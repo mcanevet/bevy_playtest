@@ -105,6 +105,7 @@ fn pile_is_one_judged_episode_with_roster_evidence() {
     let (scenario, _cleanup) = scenario_file("pile", PILE_SCENARIO);
     let report = bevy_playtest::battery::run_with_config(&bevy_playtest::battery::BatteryConfig {
         seed_override: None,
+        params_override: None,
         binary: env!("CARGO_BIN_EXE_fixture_demon_stack").to_string(),
         scenario: scenario.to_string_lossy().into_owned(),
         timeout_secs: 300,
@@ -207,6 +208,7 @@ fn fly_by_control_stays_silent() {
     let (scenario, _cleanup) = scenario_file("flyby", FLY_BY_CONTROL);
     let report = bevy_playtest::battery::run_with_config(&bevy_playtest::battery::BatteryConfig {
         seed_override: None,
+        params_override: None,
         binary: env!("CARGO_BIN_EXE_fixture_demon_stack").to_string(),
         scenario: scenario.to_string_lossy().into_owned(),
         timeout_secs: 300,
