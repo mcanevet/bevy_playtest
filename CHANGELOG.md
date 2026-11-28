@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+## [0.24.0](https://github.com/mcanevet/bevy_playtest/compare/v0.23.0...v0.24.0) - 2026-11-28
+
+### Other
+
+- Fix fixtures compile: set params_override in BatteryConfig initializers
+- Align the held-anchor docs and deduplicate the miss triage sort
+- Harden the eventually_enters miss wire and pin the all-NaN corner
+- Pin the eventually_enters behavior battery and document the rule
+- Implement the eventually_enters walker, judgment and audit
+- Add eventually_enters authoring grammar and load-time validation
+- Reference docs: parameterized scenarios (params/preset/bot_overrides)
+- Battery/sweep plumb-through for the params axis + end-to-end tests
+- Parameterized scenarios: params/preset substitution + bot_overrides
+
 ## [0.23.0](https://github.com/mcanevet/bevy_playtest/compare/v0.22.0...v0.23.0) - 2026-11-27
 
 ### Other
