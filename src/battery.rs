@@ -213,6 +213,7 @@ pub fn run(binary: &str, scenario: &str) -> Result<PlaytestReport, BatteryError>
         scenario: scenario.to_string(),
         timeout_secs: DEFAULT_TIMEOUT_SECS,
         seed_override: None,
+        params_override: None,
     })
 }
 
@@ -246,6 +247,17 @@ pub struct BatteryConfig {
     /// `BEVY_PLAYTEST_SCENARIO=battery BEVY_PLAYTEST_SEED=<seed> cargo run --features playtest --bin <game>`
     /// approximates it without the key layering and the randomness.
     pub seed_override: Option<u64>,
+    /// External parameter layer for parameterized scenarios:
+    /// preset/params/bot_overrides serialized to
+    /// [`crate::params::ENV_PARAMS`] in the child, topping the
+    /// scenario document's own declarations per key. `None` =
+    /// honor the document. Mirrors `seed_override`'s layering
+    /// doctrine: applied by the takeover AFTER scenario loading,
+    /// so it composes with any scenario the child actually loads —
+    /// and stamped on the report via `effective_params`, so a
+    /// parameterized sweep member is reproducible from its own
+    /// report without the parent's invocation.
+    pub params_override: Option<crate::params::ScenarioOverrides>,
 }
 
 impl BatteryConfig {
@@ -264,6 +276,7 @@ impl BatteryConfig {
             scenario: BUILTIN_BATTERY.to_string(),
             timeout_secs: DEFAULT_TIMEOUT_SECS,
             seed_override: None,
+            params_override: None,
         }
     }
 }
@@ -570,6 +583,26 @@ pub fn run_with_overrides(
     // with injected/scan-layered scenario variants.
     if let Some(seed) = config.seed_override {
         cmd.env(crate::plugin::ENV_SEED, seed.to_string());
+    }
+    // External parameter layer (#13): preset/params/bot_overrides
+    // as one strict JSON payload. Same layering doctrine as the
+    // seed override — consumed by the takeover after scenario
+    // loading, disclosed on the report via effective_params.
+    // Serialization of a fully-deserialized overrides struct
+    // cannot fail in practice (no unbounded recursion in a
+    // shallow bundle); if it ever does, the run fails loud as an
+    // infra error rather than silently dropping the layer.
+    if let Some(overrides) = &config.params_override {
+        match serde_json::to_string(overrides) {
+            Ok(payload) => {
+                cmd.env(crate::params::ENV_PARAMS, payload);
+            }
+            Err(err) => {
+                return Err(BatteryError::Sweep(format!(
+                    "cannot serialize params_override: {err}"
+                )))
+            }
+        }
     }
 
     // Deterministic OS randomness (Linux): preload the shim so the

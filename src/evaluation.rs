@@ -208,6 +208,7 @@ pub fn run_evaluation(
                 scenario: BUILTIN_BATTERY.to_string(),
                 timeout_secs: 900,
                 seed_override: None,
+                params_override: None,
             },
             &ScenarioOverrides {
                 seed: Some(seed),
