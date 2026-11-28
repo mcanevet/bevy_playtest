@@ -298,9 +298,13 @@
   only), and `roster` — per-entity `entity` (index),
   `nearest_distance` (the minimum outside-distance observed:
   how far the entity's closest approach fell short of the
-  face), `nearest_frame`, `last_position`, `last_frame` —
-  worst-first (nearest approach: the closest-to-having-
-  satisfied triage order), capped at 32 with
+  face; ABSENT when every in-window observation was NaN —
+  `finite_transforms` owns that finding and the field refuses
+  to invent a distance), `nearest_frame` (absent on the same
+  story), `last_position`, `last_frame` — worst-first (nearest
+  approach: the closest-to-having-satisfied triage order,
+  ties broken on the entity key so the order is
+  deterministic), capped at 32 with
   `roster_truncated` disclosing the drop. `stepping` (step-capture
   runs) predates the
   episode blocks. All fields are wire-stable names

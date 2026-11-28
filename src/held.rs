@@ -1054,19 +1054,34 @@ impl HeldBookkeeping {
             // in-window entry (frame, position, first-entry span
             // in frames — the grazing-vs-committed distinguisher).
             // Order-scoped form reports the EARLIEST entering
-            // obligated entity's entry; no-order form the earliest
-            // entering selected entity. Absent when nothing
-            // entered (the miss side's story lives in
-            // violations[], not here).
+            // OBLIGATED entity's entry — the anchor names the
+            // entity the obligation was actually about, never an
+            // untasked bystander's earlier drift-in; no-order
+            // form the earliest entering selected entity (any
+            // entry satisfies the collective obligation, so any
+            // entering entity is a legitimate witness). Absent
+            // when nothing entered (the miss side's story lives
+            // in violations[], not here).
             let (ee_entry_frame, ee_entry_position, ee_entry_span_frames) = if is_eventually_enters
             {
                 let book = &ee_book;
                 let records = book.records.get(&inv.name);
-                let entry = records.and_then(|records| {
-                    records
-                        .values()
-                        .filter(|r| r.entered)
-                        .min_by_key(|r| r.entry_frame)
+                let obligated = book.obligated_keys.get(&inv.name);
+                let entry = records.and_then(|records| match obligated {
+                    Some(keys) => records
+                        .iter()
+                        .filter(|(key, r)| r.entered && keys.contains(*key))
+                        .min_by(|(ka, a), (kb, b)| {
+                            a.entry_frame.cmp(&b.entry_frame).then_with(|| ka.cmp(kb))
+                        })
+                        .map(|(_, r)| r),
+                    None => records
+                        .iter()
+                        .filter(|(_, r)| r.entered)
+                        .min_by(|(ka, a), (kb, b)| {
+                            a.entry_frame.cmp(&b.entry_frame).then_with(|| ka.cmp(kb))
+                        })
+                        .map(|(_, r)| r),
                 });
                 entry
                     .map(|r| {

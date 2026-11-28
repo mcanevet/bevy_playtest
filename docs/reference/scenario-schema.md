@@ -1130,8 +1130,10 @@ Two distinct error classes, at different stages:
   block: the effective `after_s`/`before_s`, the obligated
   count (order-scoped only), and a capped roster of the
   never-entering entities (nearest-first: index,
-  nearest_distance, nearest_frame, last_position, last_frame,
-  truncation disclosed). `warn_only: true` downgrades the
+  nearest_distance, nearest_frame, last_position, last_frame
+  — the distance/frame pair absent when every in-window
+  observation was NaN, `finite_transforms` owning that
+  finding — truncation disclosed). `warn_only: true` downgrades the
   miss to the ADVISORY name `eventually_enters_advisory`
   (informational, never gating — the author's recorded
   choice); the advisory never touches vacuity. A satisfied
@@ -1152,7 +1154,8 @@ Two distinct error classes, at different stages:
   `path`/`resource`/`min_distance`/`tolerance`/`watch_path`/
   `sampling_s`/`spawn_only`/`allow_if`/`min_distance_from`/
   `window_s`/`driver_resource`/`driver_path`/
-  `driver_units_per_second` and the bounds fields are
+  `driver_units_per_second`/`grace_frames`/
+  `exclude_components` and the bounds fields are
   rejected at load; `order_selector`/`after_s`/`before_s`/
   `warn_only` on other rules are rejected too (foreign
   fields, both directions).

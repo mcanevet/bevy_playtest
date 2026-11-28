@@ -583,7 +583,9 @@ pub struct EventuallyEntersMissMeta {
     /// region-distance first — closest to having satisfied): the
     /// NEVER-ENTERING obligated entities for the order-scoped
     /// form, or the single nearest-approaching observed entity
-    /// for the no-order form. Capped at the roster cap;
+    /// for the no-order form (an approach-less record — all NaN
+    /// in the window — is still a witness, sorted after every
+    /// measured one). Capped at the roster cap;
     /// `roster_truncated` discloses when the miss crowd exceeded
     /// it.
     pub roster: Vec<EventuallyEntersMissRosterEntry>,
@@ -602,14 +604,25 @@ pub struct EventuallyEntersMissRosterEntry {
     /// The entity's index.
     pub entity: u32,
     /// The smallest region-distance this entity reached over
-    /// judged in-window frames (0.0 would BE an entry, so a miss
-    /// roster entry always carries a positive value).
-    pub nearest_distance: f32,
-    /// The frame the nearest approach was seen at.
-    pub nearest_frame: u64,
+    /// judged in-window frames (0.0 would BE an entry, so a
+    /// value-bearing roster entry carries a positive number).
+    /// `None` when the record folded NO finite sample — every
+    /// observed translation was NaN in the judgment window, so
+    /// there is no approach distance to cite (`finite_transforms`
+    /// owns that finding; this field refuses to invent one).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nearest_distance: Option<f32>,
+    /// The frame the nearest approach was seen at. `None` on the
+    /// same all-NaN story as `nearest_distance`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nearest_frame: Option<u64>,
     /// The entity's position at its last observed in-window
     /// frame — the "where did it end up" triage anchor.
-    pub last_position: [f32; 3],
+    /// `None` when the last observation was non-finite (the
+    /// same NaN honesty as `nearest_distance`; `finite_transforms`
+    /// owns the corruption finding).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_position: Option<[f32; 3]>,
     /// The last in-window frame the entity was observed at.
     pub last_frame: u64,
 }

@@ -99,7 +99,7 @@ fn never_arriving_courier_fails_gating() {
     assert_eq!(ee.roster.len(), 1);
     // Spawned at x=-1.0; the region's near face is at x=0.5, so
     // the nearest distance is 1.5 (the box-distance doctrine).
-    assert!((ee.roster[0].nearest_distance - 1.5).abs() < 0.2);
+    assert!((ee.roster[0].nearest_distance.unwrap() - 1.5).abs() < 0.2);
     assert!(!ee.roster_truncated);
 }
 
@@ -443,4 +443,85 @@ fn warn_only_downgrades_to_non_gating_advisory() {
         .held_invariants
         .iter()
         .all(|h| h.name != "courier_arrives"));
+}
+
+// ---------------------------------------------------------------------------
+// The all-NaN corner: the wire stays finite and honest
+// ---------------------------------------------------------------------------
+
+/// A courier whose Transform is NaN at EVERY observed frame:
+/// the miss must still fire (gating) with the roster entry
+/// carrying NO nearest_distance/nearest_frame/last_position —
+/// absent on the wire, never `null`-serialized infinities —
+/// and the finite_transforms finding owning the corruption.
+/// The whole report must remain STRICTLY JSON-round-trippable
+/// (non-finite floats would render as `null` and poison strict
+/// consumers).
+#[test]
+fn all_nan_translations_keep_the_wire_finite() {
+    let _slot = common::run_slot();
+    let mut app = App::new();
+    app.register_type::<EeCourier>();
+    app.register_type::<Transform>();
+    // A moving witness keeps the world observable (frozen_world
+    // and the vacuous_run guard stay quiet); the NAN courier is
+    // the one the miss is about.
+    app.add_systems(Update, (nan_blitz, bystander_wiggle));
+    app.world_mut()
+        .spawn((EeCourier, Transform::from_xyz(f32::NAN, f32::NAN, f32::NAN)));
+    app.world_mut().spawn(Transform::from_xyz(2.0, 0.5, 0.0));
+    let report = run_scenario(
+        &mut app,
+        &scenario_with_invariant(&format!(
+            r#""name": "courier_arrives", "rule": "eventually_enters",
+               "target_selector": {{"with_component": {{"name": "EeCourier"}}}},
+               {}"#,
+            DEST_REGION
+        )),
+    )
+    .unwrap();
+    // The run fails: at-least-once was never proved (and the
+    // transforms were corrupt besides).
+    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Fail);
+    let v = report
+        .violations
+        .iter()
+        .find(|v| v.rule == "eventually_enters")
+        .expect("the miss still fires on an all-NaN record");
+    // The detail says so plainly instead of printing a phantom
+    // distance.
+    assert!(v.detail.contains("no finite approach"), "{}", v.detail);
+    let ee = v
+        .meta
+        .as_ref()
+        .and_then(|m| m.eventually_enters_miss.as_ref())
+        .expect("miss meta block");
+    assert_eq!(ee.roster.len(), 1);
+    // THE wire contract: the evidence fields are ABSENT, not
+    // null/infinity — the roster row never invents a distance.
+    assert_eq!(ee.roster[0].nearest_distance, None);
+    assert_eq!(ee.roster[0].nearest_frame, None);
+    assert_eq!(ee.roster[0].last_position, None);
+    assert!(!ee.roster_truncated);
+    // finite_transforms owns the corruption finding.
+    assert!(report
+        .violations
+        .iter()
+        .any(|v| v.rule == "finite_transforms"));
+    // The whole report stays JSON-strict: no non-finite float can
+    // survive a round trip (serde_json renders them null and
+    // strict consumers reject the artifact).
+    let json = serde_json::to_string(&report).expect("report serializes");
+    let back: bevy_playtest::state::PlaytestReport =
+        serde_json::from_str(&json).expect("report round-trips");
+    assert_eq!(back.status, report.status);
+}
+
+/// NaN every frame: the corruption shape the all-NaN corner is
+/// about (the position is re-poisoned each tick so no legitimate
+/// finite observation can ever fold).
+fn nan_blitz(mut q: Query<&mut Transform, With<EeCourier>>) {
+    for mut t in q.iter_mut() {
+        t.translation = bevy_math::Vec3::splat(f32::NAN);
+    }
 }
