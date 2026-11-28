@@ -64,6 +64,8 @@ impl Rule {
             Self::HierarchyAbsent => "A derived_transform_consistency rule found no parented entities over the whole run: no hierarchy, no identity to check. Informational, not vacuous — a flat world is a coherent scene the rule simply cannot judge.",
             Self::UnjudgeableParent => "A derived_transform_consistency rule found a parented entity in scope but its parent was unobservable with a GlobalTransform in at least one judged frame: the compositional identity could not be judged for that subtree. Informational disclosure of an unjudgeable hierarchy, never a silent pass — a world that reads `hierarchy_absent` offered no parented entity to check, a world that reads this note has a parent chain the rule could not read.",
             Self::OccupancyCap => "Local-density spatial oracle (unpromoted, warn-only): more than `cap` selected entities within `radius` of a selected entity's position (count self-inclusive), sustained past a window_s soak — crowds are evidence, never yet a verdict. Findings carry the `unpromoted_rule` mark: the rule has no fail-power claim on record (proposal §8 acceptance table); promotion is a future evidence-gated harness event.",
+            Self::EventuallyEnters => "At-least-once region membership (judgement layer, spatial family): a selected entity must enter the declared region at least once inside the declared after_s/before_s window — the pass-side proof an intended traversal (menu → gameplay, door → corridor) actually happens, where forbidden_region is the negative form. Gating: a miss with an extant target flips the run (fly-over scenarios reading green is the false-confidence this rule kills); `warn_only: true` downgrades THIS invariant's findings to the informational advisory name.",
+            Self::EventuallyEntersAdvisory => "An `eventually_enters` finding from an invariant that declared `warn_only: true` — the same evidence under the advisory name, deliberately non-gating. The author's recorded choice, not a harness judgment: information for dense/cautious scenarios. Not reachable without the explicit clause.",
             Self::SpawnSafety => "Archetype-entry spatial oracle: every entity entering the selected archetype — a newborn or a pre-existing entity first acquiring the target component — must be at least min_distance from every anchor selected by min_distance_from, judged once at the entry frame against same-frame anchors (snapshotted post-update); the respawn-ring shape — bodies appearing inside the danger zone — is a state bug at the transition frame, not a transient.",
             Self::FiniteTransforms => "Every entity's Transform holds finite values (no NaN/inf).",
             #[cfg(feature = "render-liveness")]
@@ -94,8 +96,9 @@ impl Rule {
             | Self::ProgressSurfaceEmpty
             | Self::WindowUnelapsed
             | Self::HierarchyAbsent
-            | Self::UnjudgeableParent => true,
-            Self::OccupancyCap => true,
+            | Self::UnjudgeableParent
+            | Self::OccupancyCap
+            | Self::EventuallyEntersAdvisory => true,
             #[cfg(feature = "render-liveness")]
             Self::RenderLiveness => true,
             #[cfg(feature = "screen-liveness")]
@@ -151,6 +154,31 @@ declare_rules! {
     // mark in `_meta` and never flip run status (promotion is a
     // future §2 evidence-gated event, see the acceptance table).
     OccupancyCap => "occupancy_cap",
+
+    // At-least-once region-membership oracle (judgement layer,
+    // spatial family): a selected entity must enter the declared
+    // region at least once inside the declared window — the
+    // PASS-SIDE counterpart of forbidden_region (the no-entry
+    // form of the same region machinery). GATING: the anti-
+    // fly-over doctrine holds that a run missing the traversal
+    // it was declared to prove must not read green; the window
+    // defaults to the full run and is printed in every finding.
+    // Anti-vacuity inherited absolutely: a selector that never
+    // matches (or an order_selector that never matches, when
+    // declared) gates as vacuous_invariant — never a silent
+    // vacuous HELD.
+    EventuallyEnters => "eventually_enters",
+
+    // Advisory vehicle for `eventually_enters` invariants that
+    // declared `warn_only: true`: identical evidence, delivered
+    // under an INFORMATIONAL name. Registration keeps the
+    // status classifier pure (name-keyed): a downgraded finding
+    // is warn-only by construction because its RULE NAME is,
+    // with no per-target consultation at any gating site (the
+    // same no-drift doctrine as occupancy_cap's promption
+    // vehicle, in reverse). Subscribers grep for the gating
+    // name; the advisory name never flips status.
+    EventuallyEntersAdvisory => "eventually_enters_advisory",
 
     // A derived_transform_consistency rule with zero parented
     // entities over the whole run (judgement layer, slice 2).

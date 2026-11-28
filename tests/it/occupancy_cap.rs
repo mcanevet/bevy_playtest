@@ -694,7 +694,7 @@ fn foreign_fields_are_rejected_on_occupancy() {
         (r#", "spawn_only": true"#, "spawn_safety only"),
         (
             r#", "region": {"center": [0.0, 0.0, 0.0], "half_extents": [1.0, 1.0, 1.0]}"#,
-            "forbidden_region only",
+            "eventually_enters only",
         ),
     ] {
         let spec = format!(

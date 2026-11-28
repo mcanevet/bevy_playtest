@@ -685,6 +685,11 @@ fn lint_probe_wanted(scenario: &crate::scenario::Scenario) -> bool {
             // registry machinery at probe time (radius/cap are
             // literals — no reflect paths to confirm).
             InvariantRule::OccupancyCap => true,
+            // eventually_enters resolves its selector (and the
+            // optional order_selector) via the same registry
+            // machinery at probe time — same resolution the
+            // driver-loop episode recorder uses.
+            InvariantRule::EventuallyEnters => true,
         }
     });
     invariant_probe || progress_surface_probe_wanted(scenario)
@@ -788,6 +793,7 @@ fn lint_registry_probe(
                 InvariantRule::SpawnSafety => "spawn safety selector probes",
                 InvariantRule::EntityStagnation => "entity stagnation selector probes",
                 InvariantRule::OccupancyCap => "occupancy cap selector probes",
+                InvariantRule::EventuallyEnters => "eventually enters selector probes",
             };
             findings.push(ScenarioError::Rejected(format!(
                 "invariant '{}': {}",
@@ -1054,6 +1060,31 @@ fn lint_registry_probe(
                         if let Err(why) =
                             crate::invariant_eval::reflect_numeric_path(*value, path, "resource")
                         {
+                            findings.push(ScenarioError::Rejected(inv_name(&why)));
+                        }
+                    }
+                }
+            }
+            InvariantRule::EventuallyEnters => {
+                // Same probe doctrine as spawn_safety, applied
+                // to BOTH selectors: the target selector names
+                // the entities the obligation watches, the
+                // optional order_selector names the per-entity
+                // obligation set — both are component TYPES
+                // that must resolve, and a typo in either is a
+                // definite run error (a never-resolving
+                // order_selector would otherwise masquerade as
+                // a satisfied no-order rule for a whole run).
+                for selector in [inv.target_selector.as_ref(), inv.order_selector.as_ref()]
+                    .into_iter()
+                    .flatten()
+                {
+                    if let crate::enums::TargetSelector::WithComponent { name } = selector {
+                        if let Err(why) = crate::invariant_eval::resolve_registration(
+                            &registry,
+                            name,
+                            "component",
+                        ) {
                             findings.push(ScenarioError::Rejected(inv_name(&why)));
                         }
                     }
