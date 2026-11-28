@@ -755,6 +755,25 @@ slot, never pair_judgments), and the FIRED rule gets no held
 entry — the two sections partition by verdict even on a passing
 report. The litmus row below stays PLACEHOLDER.)
 
+(AS BUILT, the grammar-extension round the 2026-11-28 vote
+funded, superseding §7's sequencing for the post-judgement
+line: the shared fold engine hosted the follow-on slices without
+new engine machinery. Parameterized scenarios (params/preset
+token substitution + bot_overrides) rode the authoring layer,
+never the walkers — typed values expand before the strict schema
+parses, so the walkers stay grammar-unaware. `eventually_enters`
+joined the region vocabulary as the pass-side counterpart of
+`forbidden_region` — at-least-once region membership inside a
+DECLARED after_s/before_s window (never implicit scenario end),
+optional per-entity obligation scoping via `order_selector`
+(drift-in without an order discharges nothing; one entity's
+entry discharges only its own), vacuity inherited absolutely
+(zero-match selectors and never-matching order targets gate
+loud), warn-only downgrade advisory that never touches vacuity,
+and a nearest-approach evidence roster whose tie-break is total
+and process-independent, with absent-not-null evidence fields
+when no finite observation exists. Shipped v0.24.0.)
+
 ## 8. Evidence appendix — the measured failures this design must catch
 
 1. Sports sim: players converge to one point; GlobalTransform
