@@ -166,6 +166,80 @@ fn takeover_config_errors() {
     assert_stderr_contains(&out, "BEVY_PLAYTEST_TURBO");
 }
 
+/// B3 (roundtable v0.25): the report-always contract holds on the
+/// exit-3 path too. A load-rejected takeover must leave a
+/// machine-readable rejection skeleton at the derived report path
+/// — one `config_error` violation carrying the reason — so a
+/// battery parent distinguishes "config rejected" from "crashed
+/// with no report" without parsing stderr. Litmus pair: the
+/// rejection fires the skeleton, the clean load does not (its
+/// report is the ordinary run report, no `config_error` entry).
+#[test]
+fn takeover_rejection_writes_skeleton_report() {
+    let _slot = common::run_slot();
+    let dir = unique_dir("skeleton");
+
+    // RED side: schema-rejected scenario → exit 3 + skeleton report.
+    let bad = dir.join("rejected.json");
+    let mut f = std::fs::File::create(&bad).unwrap();
+    writeln!(
+        f,
+        r#"{{"bot":{{"type":"chaos","seed":1}},"duration_s":-1.0,"tps":60}}"#
+    )
+    .unwrap();
+    let report_path = dir.join("rejected.json.report.json");
+    let out = spawn_game(Some(bad.to_str().unwrap()), None, &[]);
+    assert_eq!(out.status.code(), Some(exit_code::CONFIG_ERROR));
+    let text = std::fs::read_to_string(&report_path)
+        .unwrap_or_else(|_| panic!("no rejection skeleton at {report_path:?}"));
+    let report: serde_json::Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(report["status"], "fail", "skeleton status: {text}");
+    assert_eq!(report["harness_mode"], "takeover_config");
+    let violations = report["violations"].as_array().unwrap();
+    assert!(
+        violations
+            .iter()
+            .any(|v| v["rule"] == "config_error" && !v["detail"].as_str().unwrap().is_empty()),
+        "skeleton must carry a config_error entry with the reason: {text}"
+    );
+
+    // GREEN side (negative control): an explicit ENV_REPORT must be
+    // honored by the skeleton path — the parent chooses the path.
+    let bad2 = dir.join("rejected2.json");
+    std::fs::write(&bad2, "{not json").unwrap();
+    let explicit = dir.join("explicit-skeleton.json");
+    let out = spawn_game(
+        Some(bad2.to_str().unwrap()),
+        Some(explicit.to_str().unwrap()),
+        &[],
+    );
+    assert_eq!(out.status.code(), Some(exit_code::CONFIG_ERROR));
+    let text = std::fs::read_to_string(&explicit)
+        .unwrap_or_else(|_| panic!("no skeleton at explicit {explicit:?}"));
+    let report: serde_json::Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(report["violations"][0]["rule"], "config_error");
+
+    // Discriminating control: a PASSING run's report never carries a
+    // config_error entry (the skeleton fires on rejection only).
+    let good = dir.join("good.json");
+    std::fs::write(
+        &good,
+        r#"{"bot":{"type":"chaos","seed":1},"duration_s":0.5,"tps":60}"#,
+    )
+    .unwrap();
+    let good_report = dir.join("good.json.report.json");
+    spawn_game(Some(good.to_str().unwrap()), None, &[]);
+    let text = std::fs::read_to_string(&good_report).unwrap();
+    let report: serde_json::Value = serde_json::from_str(&text).unwrap();
+    let violations = report["violations"].as_array().cloned().unwrap_or_default();
+    assert!(
+        !violations
+            .iter()
+            .any(|v| v["rule"] == "config_error"),
+        "a passing run must never carry config_error: {text}"
+    );
+}
+
 #[test]
 fn takeover_inert_without_env() {
     let _slot = common::run_slot();
@@ -342,9 +416,15 @@ fn smoke_report_defaults_to_cwd() {
 #[test]
 fn smoke_typo_is_treated_as_a_file_path() {
     let _slot = common::run_slot();
+    // Since the exit-3 rejection-skeleton slice, a rejected load
+    // WRITES a report artifact (the report-always contract) — so the
+    // child gets its own cwd, keeping the derived SMOKE.report.json
+    // out of the repo root.
+    let dir = unique_dir("smoke_typo");
     for wrong in ["SMOKE", "Smoke"] {
         let out = Command::new(game_binary())
             .env(ENV_SCENARIO, wrong)
+            .current_dir(&dir)
             .output()
             .unwrap();
         assert_eq!(

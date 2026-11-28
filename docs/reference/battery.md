@@ -78,3 +78,15 @@ disables the takeover.
 
 The takeover runner exits the game process with:
 `0` Pass, `1` Fail, `2` Crash, `3` config error (bad scenario or env).
+
+On the exit-3 path the takeover writes a **rejection skeleton report**
+to the report path (the explicit `BEVY_PLAYTEST_REPORT`, or the derived
+`<scenario>.report.json` convention) before exiting: a minimal
+`PlaytestReport` with `status: "fail"`, `harness_mode:
+"takeover_config"`, and one `config_error` violation entry whose
+`detail` carries the rejection reason — the report-always contract
+holds on every exit path, so a parent distinguishes a config rejection
+from a crash-with-no-report without parsing stderr. When no report
+path can be derived at all (no usable scenario value), the skeleton is
+skipped and stderr remains the record. A passing run's report never
+carries a `config_error` entry.
