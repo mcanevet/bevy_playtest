@@ -33,6 +33,59 @@ fn default_liveness_timeout() -> f32 {
     2.0
 }
 
+/// Typed, arm-level bot overrides — the `bot_overrides` clause
+/// (roadmap item #13). Applied AFTER scenario deserialization, so
+/// it adjusts an otherwise-complete `BotConfig` without the
+/// scenario's cooperation: external callers (the battery parent,
+/// a sweep, `BEVY_PLAYTEST_PARAMS`) flip the bot passive, change
+/// its seed or input rate, or enable exploration for one member
+/// of a fleet. Every field is optional; `None` means "leave the
+/// scenario's value" — an absent arm is never a change, and an
+/// empty override is a no-op that still rejects unknown fields.
+///
+/// Precedence (highest first): [`crate::plugin::ENV_SEED`] (the
+/// takeover-level repro knob, applied after loading), an
+/// EXTERNAL `bot_overrides` ([`crate::params::ENV_PARAMS`] /
+/// [`crate::battery::BatteryConfig`]), then the scenario's own
+/// `bot.bot` fields. All three stamp the report when they act.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+pub struct BotOverrides {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seed: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub input_rate_hz: Option<u32>,
+    /// Flip the bot passive: an input-free, purely observational
+    /// run regardless of what the scenario scripted. The passive
+    /// class of bugs (stalls invisible under active input) needs
+    /// exactly this lever from outside the scenario file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub passive: Option<bool>,
+    /// Enable/disable exploration (chaos bot).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub explore: Option<bool>,
+}
+
+impl BotOverrides {
+    /// Apply onto a `BotConfig`, arm by arm. `None` arms leave the
+    /// config untouched. Serialization-safe (all default), so an
+    /// applied override round-trips in the report verbatim.
+    pub fn apply(&self, bot: &mut BotConfig) {
+        if let Some(seed) = self.seed {
+            bot.seed = seed;
+        }
+        if let Some(rate) = self.input_rate_hz {
+            bot.input_rate_hz = rate;
+        }
+        if let Some(passive) = self.passive {
+            bot.passive = passive;
+        }
+        if let Some(explore) = self.explore {
+            bot.explore = explore;
+        }
+    }
+}
+
 /// A playtest scenario.
 #[derive(Deserialize, Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]

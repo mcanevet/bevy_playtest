@@ -103,7 +103,7 @@ pub const ENV_DETRNG_SEED: &str = "BEVY_PLAYTEST_DETRNG_SEED";
 /// parent. Listed as known so an inherited value is never rejected.
 pub const ENV_DETRNG_DISABLE: &str = "BEVY_PLAYTEST_DETRNG_DISABLE";
 
-const KNOWN_ENV_VARS: [&str; 12] = [
+const KNOWN_ENV_VARS: [&str; 13] = [
     ENV_SCENARIO,
     ENV_REPORT,
     ENV_HEADLESS,
@@ -120,6 +120,9 @@ const KNOWN_ENV_VARS: [&str; 12] = [
     ENV_SEED,
     // Lint mode; inert without ENV_SCENARIO.
     ENV_LINT,
+    // External parameter layer for parameterized scenarios
+    // (params/preset/bot_overrides; see the params module).
+    crate::params::ENV_PARAMS,
 ];
 
 /// Exit codes for the takeover process contract.
@@ -174,7 +177,10 @@ impl Plugin for PlaytestPlugin {
 }
 
 /// Env-derived takeover decision.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// `Eq` dropped: `Takeover::Run` now carries the parsed external
+/// parameter layer (serde_json values are ordered-but-not-Eq);
+/// PartialEq keeps the test comparisons intact.
+#[derive(Debug, Clone, PartialEq)]
 pub enum Takeover {
     /// No env vars set: the plugin does nothing.
     Inert,
@@ -187,10 +193,14 @@ pub enum Takeover {
 }
 
 /// Env-derived takeover configuration (full takeover only).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct TakeoverConfig {
     pub scenario_path: String,
     pub report_path: String,
+    /// Parsed external parameter layer (`BEVY_PLAYTEST_PARAMS`),
+    /// default-empty; consulted by the file-scenario loader and
+    /// stamped on the report when it contributes anything.
+    pub params: crate::params::ScenarioOverrides,
 }
 
 /// Per-entity opt-out honored by `derived_transform_consistency` in
@@ -243,9 +253,19 @@ fn read_env_config() -> Result<Takeover, String> {
                 format!("{scenario_path}.report.json")
             }
         });
+    // External parameter layer (BEVY_PLAYTEST_PARAMS): parsed here,
+    // strictly — a malformed value is a config error before any
+    // scenario is touched, matching the seed contract (a typo'd
+    // parameter set believed to have run is the worst repro failure
+    // mode there is).
+    let params = match std::env::var_os(crate::params::ENV_PARAMS) {
+        None => crate::params::ScenarioOverrides::default(),
+        Some(raw) => crate::params::parse_env_params(&raw.to_string_lossy())?,
+    };
     Ok(Takeover::Run(TakeoverConfig {
         scenario_path,
         report_path,
+        params,
     }))
 }
 
@@ -298,39 +318,58 @@ fn take_over(app: &mut App, config: TakeoverConfig) {
 }
 
 fn run_takeover(app: &mut App, config: &TakeoverConfig) -> ! {
-    let (mut scenario, source) = if config.scenario_path == SMOKE_LITERAL {
-        (
-            match smoke_scenario() {
-                Ok(s) => s,
-                Err(err) => {
-                    eprintln!("bevy_playtest: {err}");
-                    std::process::exit(exit_code::CONFIG_ERROR);
-                }
-            },
-            "builtin_smoke",
-        )
+    // Parameterization provenance: stamped on the report below when
+    // the loaded document (or the external layer) parameterized the
+    // run; `None` for builtin literals and plain scenarios —
+    // absence means "not parameterized", never "empty params".
+    let mut effective_params: Option<crate::params::EffectiveParams> = None;
+    let mut scenario = if config.scenario_path == SMOKE_LITERAL {
+        match smoke_scenario() {
+            Ok(s) => s,
+            Err(err) => {
+                eprintln!("bevy_playtest: {err}");
+                std::process::exit(exit_code::CONFIG_ERROR);
+            }
+        }
     } else if config.scenario_path == BATTERY_LITERAL {
-        (
-            match battery_scenario() {
-                Ok(s) => s,
-                Err(err) => {
-                    eprintln!("bevy_playtest: {err}");
-                    std::process::exit(exit_code::CONFIG_ERROR);
-                }
-            },
-            "builtin_battery",
-        )
+        match battery_scenario() {
+            Ok(s) => s,
+            Err(err) => {
+                eprintln!("bevy_playtest: {err}");
+                std::process::exit(exit_code::CONFIG_ERROR);
+            }
+        }
     } else {
-        (
-            match load_scenario(&config.scenario_path) {
-                Ok(scenario) => scenario,
-                Err(err) => {
-                    eprintln!("bevy_playtest: {err}");
-                    std::process::exit(exit_code::CONFIG_ERROR);
+        match load_scenario(&config.scenario_path, &config.params) {
+            Ok(LoadedScenario::File {
+                mut scenario,
+                effective,
+            }) => {
+                // The external layer's bot_overrides apply AFTER
+                // deserialization (typed, arm-level) — an external
+                // caller flips the bot passive or changes its seed
+                // without the scenario file's cooperation. They
+                // stamp the report via the provenance below (verbatim
+                // in EffectiveParams) so the run stays reproducible
+                // from its own report.
+                if let Some(bot_overrides) = &config.params.bot_overrides {
+                    bot_overrides.apply(&mut scenario.bot);
                 }
-            },
-            "file",
-        )
+                effective_params = effective;
+                scenario
+            }
+            Err(err) => {
+                eprintln!("bevy_playtest: {err}");
+                std::process::exit(exit_code::CONFIG_ERROR);
+            }
+        }
+    };
+    let source = if config.scenario_path == SMOKE_LITERAL {
+        "builtin_smoke"
+    } else if config.scenario_path == BATTERY_LITERAL {
+        "builtin_battery"
+    } else {
+        "file"
     };
     // Seed override: applied AFTER scenario loading and BEFORE the
     // pass/replay dispatch so it covers every branch the takeover
@@ -404,6 +443,17 @@ fn run_takeover(app: &mut App, config: &TakeoverConfig) -> ! {
         }
     };
     report.scenario_source = Some(source.to_string());
+    // Parameterization stamp: the run's effective merged
+    // parameters, preset name, and applied bot overrides —
+    // recorded so a parameterized run's report is reproducible
+    // from its own contents. Absent when no parameterization was
+    // involved (builtin literals, plain scenarios); absence means
+    // "not parameterized", never "empty parameters". Lint reports
+    // never reach here and never carry it (the author already
+    // knows the invocation's provenance; a lint report claiming
+    // params it never ran with would be the exact
+    // false-provenance risk this stamp exists to prevent).
+    report.effective_params = effective_params;
     match write_report(&config.report_path, &report) {
         Ok(()) => {}
         Err(err) => {
@@ -1304,11 +1354,43 @@ fn digest_series(series: &[crate::digest::StateDigest]) -> Vec<(u64, u64)> {
     series.iter().map(|d| (d.frame, d.hash)).collect()
 }
 
-fn load_scenario(path: &str) -> Result<crate::scenario::Scenario, String> {
+enum LoadedScenario {
+    File {
+        scenario: crate::scenario::Scenario,
+        /// Parameterization provenance stamped on the report when
+        /// the document (or the external layer) parameterized the
+        /// run; `None` for a plain scenario — absence on the report
+        /// means "not parameterized", never "empty params".
+        effective: Option<crate::params::EffectiveParams>,
+    },
+}
+
+/// Load a FILE scenario through the parameterization seam: parse
+/// the raw JSON, strip + merge + substitute the parameter layers
+/// (document `preset`/`params`, then the external
+/// [`crate::params::ENV_PARAMS`] layer), and only THEN hand the
+/// post-substitution tree to the strict schema. Substitution
+/// therefore cannot widen the accepted-document boundary: every
+/// strict rejection (deny_unknown_fields, validation, lint) sees
+/// exactly what the author would have written by hand. Builtin
+/// literals (smoke/battery) are typed Rust, not documents, and
+/// bypass the seam — no parameterization axis there until asked.
+fn load_scenario(
+    path: &str,
+    external: &crate::params::ScenarioOverrides,
+) -> Result<LoadedScenario, String> {
     let bytes =
         std::fs::read(path).map_err(|err| format!("cannot read scenario '{path}': {err}"))?;
-    serde_json::from_slice::<crate::scenario::Scenario>(&bytes)
-        .map_err(|err| format!("invalid scenario '{path}': {err}"))
+    let doc = serde_json::from_slice::<serde_json::Value>(&bytes)
+        .map_err(|err| format!("invalid scenario '{path}' (not valid JSON): {err}"))?;
+    let prepared = crate::params::prepare(doc, external)
+        .map_err(|err| format!("invalid scenario '{path}': {err}"))?;
+    let scenario = serde_json::from_value::<crate::scenario::Scenario>(prepared.document)
+        .map_err(|err| format!("invalid scenario '{path}': {err}"))?;
+    Ok(LoadedScenario::File {
+        scenario,
+        effective: prepared.effective,
+    })
 }
 
 fn write_report(path: &str, report: &crate::state::PlaytestReport) -> Result<(), String> {
@@ -1427,6 +1509,7 @@ mod tests {
                 Takeover::Run(TakeoverConfig {
                     scenario_path: BATTERY_LITERAL.to_string(),
                     report_path: "bevy_playtest-battery.report.json".to_string(),
+                    params: Default::default(),
                 })
             );
         });
@@ -1526,7 +1609,21 @@ mod tests {
             serde_json::from_str(r#"{"bot":{"type":"chaos","seed":3},"duration_s":0.1,"tps":60}"#)
                 .unwrap();
         std::fs::write(&path, serde_json::to_vec(&scenario).unwrap()).unwrap();
-        let loaded = load_scenario(path.to_str().unwrap()).unwrap();
+        let loaded = match load_scenario(
+            path.to_str().unwrap(),
+            &crate::params::ScenarioOverrides::default(),
+        )
+        .unwrap()
+        {
+            LoadedScenario::File {
+                scenario,
+                effective,
+            } => {
+                // Plain scenario: no parameterization involved.
+                assert!(effective.is_none());
+                scenario
+            }
+        };
         assert_eq!(
             serde_json::to_value(&loaded).unwrap(),
             serde_json::to_value(&scenario).unwrap()
