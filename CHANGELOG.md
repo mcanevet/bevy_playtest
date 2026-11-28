@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [0.24.1](https://github.com/mcanevet/bevy_playtest/compare/v0.24.0...v0.24.1) - 2026-11-28
+
+### Other
+
+- storefront README + crates.io keywords/description ([#151](https://github.com/mcanevet/bevy_playtest/pull/151))
+- publish the grammar-extension vote record and amend proposal §7
+
 ## [0.24.0](https://github.com/mcanevet/bevy_playtest/compare/v0.23.0...v0.24.0) - 2026-11-28
 
 ### Other
