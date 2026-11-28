@@ -6296,22 +6296,13 @@ pub fn judge_eventually_enters(world: &mut World, duration_s: f32) {
                         last_frame: rec.last_frame,
                     })
                     .collect();
-                let witness = {
-                    witnesses.sort_by(|a, b| {
-                        let rank = |r: &EeMissRow| {
-                            (
-                                r.nearest.unwrap_or(f32::INFINITY),
-                                r.key.index,
-                                r.key.generation,
-                            )
-                        };
-                        rank(a)
-                            .partial_cmp(&rank(b))
-                            .unwrap_or(std::cmp::Ordering::Equal)
-                    });
-                    witnesses.into_iter().next()
-                };
-                if let Some(w) = witness {
+                // One-place triage: pick the single worst witness
+                // here (the no-order wire keeps its single-row
+                // shape), then report_ee_miss re-ranks the
+                // one-element roster with the SAME comparator —
+                // idempotent by construction.
+                witnesses.sort_by(ee_triage_cmp);
+                if let Some(w) = witnesses.into_iter().next() {
                     report_ee_miss(inv, (after_s, before_s), None, vec![w], &mut violations.0);
                 }
                 // No records at all: nothing ever folded (the
@@ -6320,6 +6311,25 @@ pub fn judge_eventually_enters(world: &mut World, duration_s: f32) {
             }
         }
     });
+}
+
+/// The canonical triage rank for miss rows: nearest approach
+/// first (sample-less last — an approach that never happened is
+/// farther than any finite distance), ties broken on the entity
+/// key so the order is total and process-independent. One
+/// definition, used by every sort that orders miss evidence.
+fn ee_triage_rank(row: &EeMissRow) -> (f32, u32, u32) {
+    (
+        row.nearest.unwrap_or(f32::INFINITY),
+        row.key.index,
+        row.key.generation,
+    )
+}
+
+fn ee_triage_cmp(a: &EeMissRow, b: &EeMissRow) -> std::cmp::Ordering {
+    ee_triage_rank(a)
+        .partial_cmp(&ee_triage_rank(b))
+        .unwrap_or(std::cmp::Ordering::Equal)
 }
 
 /// A position observed at an in-window frame, or `None` when it
@@ -6354,26 +6364,15 @@ fn report_ee_miss(
         ),
         None => "no selected entity ever entered".to_string(),
     };
-    // Canonical nearest-first triage: the closest-to-having-
-    // satisfied leads. A sample-less record (every in-window
-    // observation was NaN — `finite_transforms` owns that
-    // finding) sorts AFTER any measured one, and distance ties
-    // break on the entity key (index, then generation) so the
-    // order is total and process-independent — HashMap iteration
-    // order never leaks into the wire.
+    // Canonical nearest-first triage (ee_triage_cmp — one
+    // definition, shared with the no-order witness pick): the
+    // closest-to-having-satisfied leads, sample-less records
+    // sort last (every in-window observation was NaN —
+    // `finite_transforms` owns that finding), and the order is
+    // total and process-independent — HashMap iteration order
+    // never leaks into the wire.
     let mut roster = roster;
-    roster.sort_by(|a, b| {
-        let rank = |r: &EeMissRow| {
-            (
-                r.nearest.unwrap_or(f32::INFINITY),
-                r.key.index,
-                r.key.generation,
-            )
-        };
-        rank(a)
-            .partial_cmp(&rank(b))
-            .unwrap_or(std::cmp::Ordering::Equal)
-    });
+    roster.sort_by(ee_triage_cmp);
     let Some(worst) = roster.first() else {
         return;
     };
