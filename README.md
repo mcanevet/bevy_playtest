@@ -5,9 +5,9 @@ game while oracles watch for NaN propagation, runaway transforms,
 soft-locks, panics and error spam — and fail a plain `cargo test` the
 moment any of them fires.
 
-It reads the game's own code and running world to find out what to
-press — no test hooks, no `TestApi`, no contract in game code — and
-every verdict is backed by per-frame state fingerprints, so a reported
+The bot reads your game's own sources and running world to find out
+what to press — no test hooks, no contract in game code. Every
+verdict is backed by per-frame state fingerprints, so a reported
 failure replays bit-exactly.
 
 **Doctrine: zero friction.** The recommended integration touches three
@@ -16,7 +16,9 @@ scenario to start, and compiles to zero bevy_playtest code in normal
 and release builds.
 
 **Documentation:** [tutorial](docs/tutorial/) · [how-to guides](docs/how-to/) ·
-[reference](docs/reference/) · [explanation](docs/explanation/)
+[reference](docs/reference/) · [explanation](docs/explanation/) ·
+[how the harness proves itself](docs/explanation/how-the-harness-proves-itself.md)
+(every advertised detection is paired with a test that plants that fault)
 
 ## Quick start: a playtest in three files
 
@@ -226,43 +228,24 @@ full JSON schema, and [script keys instead of
 chaos](docs/how-to/how-to-script-keys-instead-of-chaos.md) for scripted
 input).
 
-## Judging gameplay, not just detecting crashes
+## Judgement rules
 
-Generic oracles catch engine-level rot (NaNs, soft-locks, panics).
-Most gameplay bugs are invisible to them: a respawning enemy that
-always spawns inside your attack range, six monsters stacked on one
-point, a park sim whose guests queue forever, a character tunneling
-through a rail. For those, authored scenarios declare *what correct
-means* in a small JSON grammar — by reflection over the types your
-game already registers, no test hooks:
+Beyond engine-level rot (NaNs, soft-locks, panics, runaway
+geometry), authored scenarios can check gameplay semantics —
+respawns inside the danger zone, bodies stacked on one point,
+guests queuing forever, tunneling through rails — declared in a
+small JSON grammar, read by reflection over the types your game
+already registers. No test hooks. Rules: `component_check`,
+`resource_check`, `stagnant_resource`, `entity_stagnation`,
+`pairwise_separation`, `spawn_safety`, `forbidden_region`,
+`eventually_enters`, `occupancy_cap` (warn-only) — full semantics
+and honest boundaries in [the invariants
+reference](docs/reference/scenario-schema.md#invariants).
 
-- `component_check` / `resource_check` — numeric expectations on
-  registered components/resources ("score never negative",
-  "health recovers within 10s")
-- `stagnant_resource`, `entity_stagnation` — livelock and
-  immortal-guest classes: a value or an entity that must keep
-  advancing, judged against the game's own clock
-- `pairwise_separation` — coincident-body piles, folded into one
-  finding per episode with worst-pair evidence
-- `spawn_safety` — the spawn-inside-danger class, judged once at
-  the spawn frame
-- `forbidden_region` / `eventually_enters` — declarative no-go
-  boxes and their pass-side counterpart ("the player eventually
-  reaches the exit")
-- `occupancy_cap` — crowd density, warn-only until a measured
-  litmus exists
-
-Every rule's semantics, window units, and honest boundaries are
-specified in [the invariants reference](docs/reference/scenario-schema.md#invariants),
-including what each rule refuses to claim. A rule that watched
-nothing fails as `vacuous_invariant` instead of passing green; an
-unknown rule name is rejected at load, naming the offender.
-
-Passing runs are attested too: reports carry `held_invariants` (what
-your rules held, with worst-case evidence), a top-level `finding_summary`
-skim-guard, and `replay_verified` — whether this exact run was
-re-executed and produced bit-identical fingerprints. A pass states
-what it proved; it never implies more.
+Honesty is enforced in both directions: a rule that watched nothing
+fails as `vacuous_invariant` instead of passing green, and passing
+runs state what they proved (`held_invariants`, `finding_summary`,
+`replay_verified`).
 
 ## Aiming the bot at the game's real input surface
 
