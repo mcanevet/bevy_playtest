@@ -199,8 +199,12 @@
     nothing about entry safety)
   - `ee_entry_frame` / `ee_entry_position` /
     `ee_entry_span_frames` (`eventually_enters` only) — the
-    pass-side proof anchor: the frame of the FIRST in-window
-    region entry the run saw, the entering entity's position at
+    pass-side proof anchor: under an `order_selector`, the frame
+    of the earliest entering OBLIGATED entity's first in-window
+    region entry (the anchor names the entity the obligation
+    was actually about — never an untasked bystander's earlier
+    drift-in); on the no-order form, the earliest entering
+    selected entity. Plus the entering entity's position at
     that entry, and the first-entry span in FRAMES (from the
     first inside observation to the last), so a grazing
     one-frame clip (span 0) is distinguishable from a committed

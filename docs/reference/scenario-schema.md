@@ -1138,10 +1138,13 @@ Two distinct error classes, at different stages:
   (informational, never gating — the author's recorded
   choice); the advisory never touches vacuity. A satisfied
   invariant's held record carries the pass-side proof:
-  entry frame, entry position, and the first-entry span in
-  frames (grazing one-frame clip vs committed crossing),
-  plus the judged in-window frame and entity-judgment
-  workload. Vacuity is the loud-failure doctrine, gating
+  under an `order_selector`, the earliest entering OBLIGATED
+  entity's entry (never an untasked bystander's earlier
+  drift-in); on the no-order form, the earliest entering
+  selected entity — the entry frame, entry position, and the
+  first-entry span in frames (grazing one-frame clip vs
+  committed crossing), plus the judged in-window frame and
+  entity-judgment workload. Vacuity is the loud-failure doctrine, gating
   under `vacuous_invariant` in three shapes: a target
   selector that never resolved a checkable entity over the
   whole run; a declared window that never judged an
