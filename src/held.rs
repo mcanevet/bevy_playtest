@@ -231,6 +231,27 @@ pub struct HeldInvariant {
     /// vacuous twin whose anchors never resolved.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub entries_clean: Option<u64>,
+    /// `eventually_enters` only: the frame of the FIRST in-window
+    /// region entry the run saw — the pass-side proof anchor
+    /// (with its position below, the satisfied-window evidence
+    /// the anti-false-confidence doctrine requires: a pass
+    /// states WHAT WAS OBSERVED, never just "okay"). Absent when
+    /// the rule never fired its satisfied form (a miss has a
+    /// violations[] entry instead, carrying the same story as
+    /// evidence).
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub ee_entry_frame: Option<u64>,
+    /// `eventually_enters` only: the entering entity's position
+    /// at the first in-window entry. Absent with its frame.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub ee_entry_position: Option<[f32; 3]>,
+    /// `eventually_enters` only: the first-entry episode span in
+    /// FRAMES — from the first inside observation to the last —
+    /// so a grazing one-frame clip (span 0) is distinguishable
+    /// from a committed crossing on the wire. Absent when no
+    /// entry was observed.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub ee_entry_span_frames: Option<u64>,
 }
 
 /// An observed leaf extremum: the value and the FIRST frame it was
@@ -427,6 +448,9 @@ pub struct HeldSources<'a> {
     pub stag_book: &'a crate::invariant_eval::StagnationBookkeeping,
     /// Occupancy episode-fold bookkeeping.
     pub occ_book: &'a crate::invariant_eval::OccupancyBookkeeping,
+    /// Eventually-enters bookkeeping (flat fold: per-entity
+    /// records, judged-frame and workload tallies).
+    pub ee_book: &'a crate::invariant_eval::EventuallyEntersBookkeeping,
 }
 
 impl HeldBookkeeping {
@@ -596,6 +620,7 @@ impl HeldBookkeeping {
             ss_book,
             stag_book,
             occ_book,
+            ee_book,
         } = sources;
         let mut out = Vec::new();
         for inv in invariants.iter().filter(|i| {
@@ -611,6 +636,7 @@ impl HeldBookkeeping {
                     | InvariantRule::SpawnSafety
                     | InvariantRule::EntityStagnation
                     | InvariantRule::OccupancyCap
+                    | InvariantRule::EventuallyEnters
             )
         }) {
             if failed(&inv.name) {
@@ -629,6 +655,7 @@ impl HeldBookkeeping {
                     | InvariantRule::OccupancyCap
             );
             let is_spawn_safety = inv.rule == InvariantRule::SpawnSafety;
+            let is_eventually_enters = inv.rule == InvariantRule::EventuallyEnters;
             // Tier-appropriate exclusion evidence. The component tier
             // additionally treats zero judged frames as vacuous: a
             // held record for a scope that never judged anything
@@ -663,6 +690,7 @@ impl HeldBookkeeping {
                 }
             } else if !is_episode_tier
                 && !is_spawn_safety
+                && !is_eventually_enters
                 && (watched.config_errored.contains(&inv.name)
                     || !watched.matched.contains(&inv.name))
             {
@@ -756,6 +784,24 @@ impl HeldBookkeeping {
                     continue;
                 }
             }
+            // eventually_enters exclusions, mirroring the audit
+            // doctrine: config-errored already failed the run
+            // (oracle_error), and a never-matched target selector
+            // carries a `vacuous_invariant` finding (a held entry
+            // would claim evidence for an obligation about
+            // nothing). A satisfied or missed rule with real
+            // observations gets its entry; zero judged frames is
+            // the all-NaN corner and is excluded too.
+            if is_eventually_enters {
+                if ee_book.config_errored.contains(&inv.name) {
+                    continue;
+                }
+                if !ee_book.matched.contains(&inv.name)
+                    || ee_book.frames_judged.get(&inv.name).is_none_or(|&f| f == 0)
+                {
+                    continue;
+                }
+            }
             // `frames_matched`: frames the check resolved and judged
             // something — for the resource tier the resource/leaf
             // resolved; for the component tier the selector matched
@@ -765,6 +811,11 @@ impl HeldBookkeeping {
             // checkable parented entity, post-grace).
             let frames_matched = if is_component_tier {
                 self.frames_judged.get(&inv.name).copied().unwrap_or(0)
+            } else if is_eventually_enters {
+                // Judged IN-WINDOW frames (selector resolved AND ≥1
+                // checkable entity): the workload figure behind the
+                // obligation story.
+                ee_book.frames_judged.get(&inv.name).copied().unwrap_or(0)
             } else if is_episode_tier {
                 episode_tier_stats(pw_book, dtc_book, fr_book, stag_book, occ_book, inv)
                     .map(|s| s.frames_judged)
@@ -789,7 +840,17 @@ impl HeldBookkeeping {
                 } else {
                     (None, None, None)
                 };
-            let predicate = if is_episode_tier || is_spawn_safety {
+            let predicate = if is_eventually_enters {
+                // The obligation: "inside the region at least once,
+                // in-window" — a lower-bound form with the window
+                // echoed from the authoring fields.
+                match (inv.after_s, inv.before_s) {
+                    (Some(a), Some(b)) => Some(format!("inside once within {a}s..{b}s")),
+                    (Some(a), None) => Some(format!("inside once after {a}s")),
+                    (None, Some(b)) => Some(format!("inside once before {b}s")),
+                    (None, None) => Some("inside once within the run".to_string()),
+                }
+            } else if is_episode_tier || is_spawn_safety {
                 // Episode rules' predicates live in their rule-specific
                 // threshold fields, not `check`/`value`: pairwise
                 // holds distance ≥ min_distance (a lower bound);
@@ -923,6 +984,17 @@ impl HeldBookkeeping {
                     )
                     .then(|| stats.map(|s| s.entity_judgments).unwrap_or(0));
                     (entities, None, None, None, None)
+                } else if is_eventually_enters {
+                    // Run-total entity-judgments over judged
+                    // in-window frames — the same workload
+                    // doctrine, EE-shaped.
+                    (
+                        ee_book.entity_judgments.get(&inv.name).copied(),
+                        None,
+                        None,
+                        None,
+                        None,
+                    )
                 } else if is_spawn_safety {
                     // Entry-tier workload: run-total entries judged
                     // (the entity_judgments field's spawn_safety
@@ -978,6 +1050,37 @@ impl HeldBookkeeping {
             } else {
                 (None, None, None, None, None, None, None, None, None)
             };
+            // eventually_enters satisfied evidence: the first
+            // in-window entry (frame, position, first-entry span
+            // in frames — the grazing-vs-committed distinguisher).
+            // Order-scoped form reports the EARLIEST entering
+            // obligated entity's entry; no-order form the earliest
+            // entering selected entity. Absent when nothing
+            // entered (the miss side's story lives in
+            // violations[], not here).
+            let (ee_entry_frame, ee_entry_position, ee_entry_span_frames) = if is_eventually_enters
+            {
+                let book = &ee_book;
+                let records = book.records.get(&inv.name);
+                let entry = records.and_then(|records| {
+                    records
+                        .values()
+                        .filter(|r| r.entered)
+                        .min_by_key(|r| r.entry_frame)
+                });
+                entry
+                    .map(|r| {
+                        (
+                            Some(r.entry_frame),
+                            Some(r.entry_pos),
+                            r.last_inside_frame
+                                .map(|li| li.saturating_sub(r.entry_frame)),
+                        )
+                    })
+                    .unwrap_or((None, None, None))
+            } else {
+                (None, None, None)
+            };
             out.push(HeldInvariant {
                 name: inv.name.clone(),
                 rule: inv.rule.to_string(),
@@ -1008,6 +1111,9 @@ impl HeldBookkeeping {
                 peak_witness_count,
                 peak_witness_frame,
                 entries_clean,
+                ee_entry_frame,
+                ee_entry_position,
+                ee_entry_span_frames,
             });
         }
         out
@@ -1069,6 +1175,7 @@ fn leaf_target(inv: &Invariant) -> String {
         || inv.rule == InvariantRule::SpawnSafety
         || inv.rule == InvariantRule::EntityStagnation
         || inv.rule == InvariantRule::OccupancyCap
+        || inv.rule == InvariantRule::EventuallyEnters
     {
         return match inv.target_selector.as_ref() {
             Some(crate::enums::TargetSelector::WithComponent { name }) => name.clone(),
