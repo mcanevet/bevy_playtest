@@ -590,6 +590,9 @@ fn run_member(config: &SweepConfig, seed: u64) -> MemberOutcome {
         scenario: config.scenario.clone(),
         timeout_secs: config.timeout_secs,
         seed_override: Some(seed),
+        // Sweep members parameterize via ENV_PARAMS by hand today;
+        // a SweepConfig params axis can follow demand.
+        params_override: None,
     });
     match result {
         Ok(report) => {

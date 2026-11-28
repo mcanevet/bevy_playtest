@@ -42,6 +42,7 @@ fn battery_child_runs_in_its_own_cwd_and_home() {
         binary: env!("CARGO_BIN_EXE_takeover_demo_cwd_check").to_string(),
         scenario: BUILTIN_BATTERY.to_string(),
         timeout_secs: 30,
+        params_override: None,
     })
     .expect_err("marker child writes no report, so the run must fail");
     // The child exits 0 after its self-checks — that refusal to
@@ -87,6 +88,7 @@ fn gpu_panic_gets_named_failure_with_remediation() {
         binary: env!("CARGO_BIN_EXE_takeover_demo_gpu_panic").to_string(),
         scenario: BUILTIN_BATTERY.to_string(),
         timeout_secs: 30,
+        params_override: None,
     })
     .expect_err("GPU-panic child writes no report, so the run must fail");
     match &err {
@@ -119,6 +121,7 @@ fn generic_panic_keeps_plain_no_report_failure() {
         binary: env!("CARGO_BIN_EXE_takeover_demo_panic_generic").to_string(),
         scenario: BUILTIN_BATTERY.to_string(),
         timeout_secs: 30,
+        params_override: None,
     })
     .expect_err("generic-panic child writes no report, so the run must fail");
     match &err {
@@ -144,6 +147,7 @@ fn bounded_drain_survives_a_held_pipe() {
         binary: env!("CARGO_BIN_EXE_takeover_demo_stderr_grandchild").to_string(),
         scenario: BUILTIN_BATTERY.to_string(),
         timeout_secs: 3,
+        params_override: None,
     })
     .expect_err("parking child writes no report, so the run must fail");
     match &err {
@@ -184,6 +188,7 @@ fn held_pipe_does_not_block_exit_diagnosis() {
         binary: env!("CARGO_BIN_EXE_takeover_demo_stderr_grandchild_exit").to_string(),
         scenario: BUILTIN_BATTERY.to_string(),
         timeout_secs: 3,
+        params_override: None,
     })
     .expect_err("grandchild-spawning child writes no report, so the run must fail");
     match &err {
@@ -222,6 +227,7 @@ fn os_randomness_is_deterministic_per_seed() {
             scenario: scenario.to_string_lossy().into_owned(),
             timeout_secs: 60,
             seed_override,
+            params_override: None,
         })
         .expect("demo run completes")
     };

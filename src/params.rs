@@ -202,8 +202,8 @@ pub fn register_preset(preset: Preset) {
     }
 }
 
-/// Reset the registered-preset registry (test isolation).
-#[cfg(test)]
+/// Reset the registered-preset registry. Test isolation only:
+/// production code never clears a game's registrations.
 pub fn clear_registered_presets() {
     let mut guard = REGISTERED_PRESETS.lock().expect("preset registry poisoned");
     *guard = None;

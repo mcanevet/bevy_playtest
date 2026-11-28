@@ -43,6 +43,7 @@ mod lint;
 mod negative_validation;
 mod occupancy_cap;
 mod pairwise_separation;
+mod params;
 mod probe_pool;
 mod progress_liveness;
 // Drives the bevy_camera/bevy_render-typed API surface, which only
