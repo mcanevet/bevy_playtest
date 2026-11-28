@@ -12,6 +12,10 @@ scripted-input families, and every class of load-time rejection.
 ```json
 {
   "name": "string",              // [A-Za-z0-9_-] only (used in report file names)
+  "preset": "string",            // optional: name of a parameter bundle (see Parameterization)
+  "params": {                    // optional: declared parameters (see Parameterization)
+    "key": <any JSON value>      // values substituted into {{key}} tokens
+  },
   "bot": {
     "type": "chaos" | "synthetic_keyboard",
     "seed": number,               // default 42
@@ -447,6 +451,106 @@ and a verdict — "plateaued" (nothing new in the last quarter of the
 run) or "still discovering when the run ended", in which case "no
 findings" only covers what was reached.
 
+## Parameterization (`params`, `preset`, external layer)
+
+Scenario files take parameters. A document declares a `params` map
+(string keys, any JSON values) and optionally a `preset` name, and
+writes `{{key}}` tokens in any string slot of the document —
+including nested invariant arms, bot arms, and array elements:
+
+<!-- doc-lint: skip — pre-substitution template: the {{token}} slots
+     expand to typed values before the strict schema runs; the
+     strict-parse lint would see a string seed where the expansion
+     yields a number -->
+```json
+{
+  "preset": "spatial_bracket",
+  "params": { "member_seed": 11, "crowd": 5 },
+  "name": "member-3",
+  "bot": { "type": "chaos", "seed": "{{member_seed}}" },
+  "invariants": [
+    { "name": "dense-crowd", "rule": "occupancy_cap",
+      "radius": 1.5, "cap": "{{crowd}}" }
+  ]
+}
+```
+
+Substitution happens at the RAW-JSON level, before the strict
+schema ever parses the file: the document is read as a JSON tree,
+the parameter layers are merged, every token is substituted, and
+the POST-substitution tree hits the strict schema. That ordering is
+the whole power and the whole safety claim:
+
+- **Power**: any JSON value slot takes a parameter — a number, a
+  bool, a string, an array element. `"seed": "{{member_seed}}"` with
+  `"member_seed": 11` yields the NUMBER `11`, not the string.
+  (A string that IS exactly one `{{key}}` splices the value
+  node-wise; a token embedded in a longer string interpolates text:
+  strings bare, numbers/bools/null their literal, flat arrays of
+  those scalars comma-joined. Nested objects do not embed and
+  reject loudly — use the whole-string form.)
+- **Safety**: substitution can never widen the accepted-document
+  boundary. Whatever a template expands to rejects exactly as if the
+  author had written the expanded value by hand — unknown fields,
+  bad ranges, everything. A token in an object KEY position is
+  ignored (keys are structure, not value slots); single braces and
+  dangling `{{` pass through as literal authored text.
+
+**Layers** (lowest first; per-key shallow merge, higher layer wins
+a key outright):
+
+1. The named `preset`'s bundle.
+2. The document's own `params`.
+3. The external layer: `BEVY_PLAYTEST_PARAMS` on the child process
+   (written by the battery parent's
+   `BatteryConfig::params_override`, or by hand), a strict JSON
+   object `{"preset": ..., "params": {...}, "bot_overrides":
+   {...}}`. A malformed value is a config error (exit 3), never a
+   silently ignored layer. Preset NAME resolution: only one bundle
+   contributes — the external layer's `preset` choice wins a
+   contested name.
+
+**Presets** are parameter bundles only — never rule or bot fields —
+so the expanded document is ordinary scenario JSON and every strict
+rejection still applies. The crate ships two built-in genre seeds:
+`spatial_bracket` (coincident-body bracket pair for arcade/spatial
+games: `clean_min_distance`, `firing_min_distance`,
+`pair_soak_seconds`) and `crowd_density` (local-density bracket
+for tycoon/park sims: `crowd_radius`, `crowd_cap`,
+`crowd_soak_seconds`). A game registers its own via
+`bevy_playtest::params::register_preset` — idempotent per name,
+called from `PlaytestPlugin::build` (which runs before any scenario
+loads). Using part of a bundle is the designed use: preset keys are
+exempt from the unused-parameter guard, and the full adopted
+bundle still appears in the report.
+
+**`bot_overrides`** (external layer only) adjust the bot after
+deserialization, arm-level and typed: `seed`, `input_rate_hz`,
+`passive` (an input-free observational run — the passive-stall bug
+class is invisible under active input), `explore`. Precedence, high
+to low: `BEVY_PLAYTEST_SEED` (the takeover-level repro knob), the
+external `bot_overrides`, then the scenario's own `bot` fields.
+
+**Anti-false-confidence, both directions.** Parameterization
+rejects loudly at load rather than silently misconfiguring a run:
+
+- a `{{token}}` naming a missing key,
+- a document-DECLARED parameter that substitutes nowhere (the
+  authoring typo guard, the mirror image of `deny_unknown_fields`
+  — a parameter believed to configure the run when it configured
+  nothing is exactly the believed-X-ran failure),
+- an unknown preset name (the error lists every known name),
+- `preset`/`params` of the wrong JSON type,
+- an embedded nested-object or nested-array token.
+
+And it **discloses**: a parameterized run's report carries
+`effective_params` — the merged parameters with per-key layer
+provenance (`preset`/`scenario`/`external`), the preset name, and
+applied `bot_overrides` verbatim — so the run is reproducible from
+its own report, no scenario file or invocation needed. Plain runs
+omit the block; absence means "not parameterized", never "empty
+parameters".
+
 ## Rejection at load
 
 Two distinct error classes, at different stages:
@@ -497,6 +601,12 @@ Two distinct error classes, at different stages:
   along short smoke runs); scenario
   `name` outside `[A-Za-z0-9_-]` (it is embedded in report file names —
   path safety); broken bound pairs; typo'd or empty key lists.
+  Parameterization rejects with its own loud errors (see
+  [Parameterization](#parameterization-params-preset-external-layer)),
+  before the schema itself ever parses:
+  a `{{token}}` naming a missing key; a document-declared parameter
+  that substitutes nowhere; an unknown preset name; `preset`/`params`
+  of the wrong JSON type; an embedded nested-object/array token.
 
 ## Invariants
 

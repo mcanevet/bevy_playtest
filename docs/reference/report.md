@@ -279,6 +279,16 @@
 - `harness_mode`: `"in_process"` for a real run, or `"lint"` for a
   lint-mode artifact (see below)
 - `scenario_source`: `"file"`, `"builtin_smoke"`, or `"builtin_battery"`
+- `effective_params` (absent when not applicable; present only when a
+parameterization feature was actually involved — a preset named, document
+`params` declared, or an external layer supplied): the merged effective
+parameters of the run, so a parameterized run is reproducible from its own
+report without the scenario file or the invocation. Carries `preset` (the
+contributing bundle's name, when one did), `params` (the merged map — every
+recorded key substituted at least one token; unused keys reject at load), and
+`sources` (per-key provenance: `preset`, `scenario`, or `external`). Applied
+`bot_overrides` ride along verbatim. Absence means "not parameterized", never
+"empty parameters" (see [Parameterization](scenario-schema.md#parameterization-params-preset-external-layer))
 - `log_capture_available` (absent when not applicable; `log_capture_available: false` also produces an
   informational `log_capture_lost` violation — see the
   [lost-log-capture how-to](../how-to/how-to-handle-lost-log-capture.md);
