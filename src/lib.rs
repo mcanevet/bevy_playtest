@@ -16,6 +16,7 @@ pub mod injected;
 pub mod invariant_eval;
 pub mod junit;
 pub mod oracles;
+pub mod params;
 #[cfg(feature = "takeover")]
 pub mod plugin;
 pub mod progress;

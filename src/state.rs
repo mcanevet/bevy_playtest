@@ -109,6 +109,15 @@ pub struct PlaytestReport {
     /// report stubs that never executed a sourced scenario.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub scenario_source: Option<String>,
+    /// Effective parameterization of a parameterized run (preset
+    /// name, merged params with per-key layer provenance, applied
+    /// bot overrides). Present ONLY when parameterization was
+    /// actually involved — absence means "not parameterized",
+    /// never "empty parameters" (the additive-field doctrine:
+    /// older readers deserialize it as absent, `schema_version`
+    /// stays 1).
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub effective_params: Option<crate::params::EffectiveParams>,
     /// Whether log capture was active for the producing process.
     /// `Some(false)` = another tracing subscriber won the write-once
     /// global default (typically DefaultPlugins' LogPlugin), so
@@ -382,6 +391,7 @@ impl PlaytestReport {
             choices: vec![],
             harness_mode: "in_process".to_string(),
             scenario_source: None,
+            effective_params: None,
             log_capture_available: None,
             log_bridge_available: None,
             // Crashed-before-reporting stub: no game run ever

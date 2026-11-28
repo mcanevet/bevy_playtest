@@ -3302,6 +3302,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
         choices,
         harness_mode: "in_process".to_string(),
         scenario_source: None,
+        effective_params: None,
         log_capture_available: Some(log_capture_available),
         log_bridge_available: Some(sinks::bridge_won()),
         // The driver only ever performs a SINGLE pass — the two-pass
