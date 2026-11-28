@@ -5899,7 +5899,7 @@ struct EeOutcome {
 /// window" — only the run's end can prove a negative). The
 /// vacuity story folds per frame (`matched`/`order_matched`) so
 /// the post-run audit sees the whole run.
-pub fn record_eventually_enters(world: &mut World, frame: u64, tps: u64) {
+pub fn record_eventually_enters(world: &mut World, frame: u64, tps: u64, duration_s: f32) {
     let invariants: Vec<Invariant> = world
         .get_resource::<ScenarioInvariants>()
         .map(|invariants| {
@@ -5937,7 +5937,7 @@ pub fn record_eventually_enters(world: &mut World, frame: u64, tps: u64) {
     for inv in &invariants {
         outcomes.push((
             inv.clone(),
-            eval_eventually_enters(world, &registry, inv, frame, tps),
+            eval_eventually_enters(world, &registry, inv, frame, tps, duration_s),
         ));
     }
     drop(registry);
@@ -5958,6 +5958,7 @@ fn eval_eventually_enters(
     inv: &Invariant,
     frame: u64,
     tps: u64,
+    duration_s: f32,
 ) -> EeOutcome {
     let err = |why: String| EeOutcome {
         selected: vec![],
@@ -5995,11 +5996,13 @@ fn eval_eventually_enters(
     };
     // Effective window (authoring values with defaults applied —
     // precomputed at driver setup into the bookkeeping; the
-    // manual-App fallback is the full run, the same default).
+    // manual-App fallback is the full run, the same default the
+    // driver precomputes AND the judge falls back to, so all
+    // three sites agree).
     let (after_s, before_s) = world
         .get_resource::<EventuallyEntersBookkeeping>()
         .and_then(|b| b.windows.get(&inv.name).copied())
-        .unwrap_or((0.0, f32::INFINITY));
+        .unwrap_or((0.0, duration_s));
     let t = frame_clock(frame, tps).unwrap_or(0.0);
     let in_window = t >= after_s as f64 && t < before_s as f64;
     // Collect (entity, translation) for every entity carrying the
@@ -6179,9 +6182,9 @@ fn apply_ee_outcome(
 /// key with its triage figures, worst- (nearest-) first.
 struct EeMissRow {
     key: crate::episode::StagKey,
-    nearest: f32,
-    nearest_frame: u64,
-    last_pos: [f32; 3],
+    nearest: Option<f32>,
+    nearest_frame: Option<u64>,
+    last_pos: Option<[f32; 3]>,
     last_frame: u64,
 }
 
@@ -6241,15 +6244,15 @@ pub fn judge_eventually_enters(world: &mut World, duration_s: f32) {
                     .unwrap_or_default();
                 // Never-entering obligated entities, nearest-first
                 // (closest to having satisfied: the triage order).
-                let mut misses: Vec<EeMissRow> = obligated
+                let misses: Vec<EeMissRow> = obligated
                     .iter()
                     .filter_map(|key| {
                         let rec = records.get(key)?;
                         (!rec.entered).then(|| EeMissRow {
                             key: *key,
-                            nearest: rec.nearest.map(|n| n.0).unwrap_or(f32::INFINITY),
-                            nearest_frame: rec.nearest.map(|n| n.1).unwrap_or(rec.last_frame),
-                            last_pos: rec.last_pos,
+                            nearest: rec.nearest.map(|n| n.0),
+                            nearest_frame: rec.nearest.map(|n| n.1),
+                            last_pos: ee_finite_pos(rec.last_pos),
                             last_frame: rec.last_frame,
                         })
                     })
@@ -6257,11 +6260,11 @@ pub fn judge_eventually_enters(world: &mut World, duration_s: f32) {
                 if misses.is_empty() {
                     continue; // Every obligation discharged — a pass.
                 }
-                misses.sort_by(|a, b| {
-                    a.nearest
-                        .partial_cmp(&b.nearest)
-                        .unwrap_or(std::cmp::Ordering::Equal)
-                });
+                // The canonical nearest-first triage (sample-less
+                // records sort last; ties break on the entity key
+                // so the wire order is process-independent)
+                // happens inside report_ee_miss, so the detail and
+                // the roster `_meta` always agree.
                 report_ee_miss(
                     inv,
                     (after_s, before_s),
@@ -6274,34 +6277,57 @@ pub fn judge_eventually_enters(world: &mut World, duration_s: f32) {
                 if entered_any {
                     continue; // Drift-in legitimately satisfies.
                 }
-                // The nearest observed selected entity: the triage
-                // witness for the collective miss.
+                // The triage witness for the collective miss: a
+                // SINGLE row — the nearest observed selected
+                // entity, preferring a MEASURED approach. A
+                // sample-less record (all NaN in the window) is
+                // still a witness to the miss (something was
+                // judged and never entered), just an
+                // approach-less one: it must not silence the
+                // miss. report_ee_miss's canonical triage picks
+                // the nearest (measured rows first).
                 let mut witnesses: Vec<EeMissRow> = records
                     .iter()
-                    .filter_map(|(key, rec)| {
-                        rec.nearest.map(|(d, f)| EeMissRow {
-                            key: *key,
-                            nearest: d,
-                            nearest_frame: f,
-                            last_pos: rec.last_pos,
-                            last_frame: rec.last_frame,
-                        })
+                    .map(|(key, rec)| EeMissRow {
+                        key: *key,
+                        nearest: rec.nearest.map(|(d, _)| d),
+                        nearest_frame: rec.nearest.map(|(_, f)| f),
+                        last_pos: ee_finite_pos(rec.last_pos),
+                        last_frame: rec.last_frame,
                     })
                     .collect();
-                witnesses.sort_by(|a, b| {
-                    a.nearest
-                        .partial_cmp(&b.nearest)
-                        .unwrap_or(std::cmp::Ordering::Equal)
-                });
-                if let Some(w) = witnesses.into_iter().next() {
+                let witness = {
+                    witnesses.sort_by(|a, b| {
+                        let rank = |r: &EeMissRow| {
+                            (
+                                r.nearest.unwrap_or(f32::INFINITY),
+                                r.key.index,
+                                r.key.generation,
+                            )
+                        };
+                        rank(a)
+                            .partial_cmp(&rank(b))
+                            .unwrap_or(std::cmp::Ordering::Equal)
+                    });
+                    witnesses.into_iter().next()
+                };
+                if let Some(w) = witness {
                     report_ee_miss(inv, (after_s, before_s), None, vec![w], &mut violations.0);
                 }
-                // No witness at all: no nearest sample folded
-                // (all-NaN frames). The vacuity audit speaks
-                // instead — no miss on top of air.
+                // No records at all: nothing ever folded (the
+                // vacuity audit owns that story — no miss on top
+                // of air).
             }
         }
     });
+}
+
+/// A position observed at an in-window frame, or `None` when it
+/// was non-finite — the wire never carries NaN/Inf floats (JSON
+/// renders them `null` and strict consumers reject the report),
+/// and `finite_transforms` owns the corruption finding.
+fn ee_finite_pos(pos: [f32; 3]) -> Option<[f32; 3]> {
+    pos.iter().all(|c| c.is_finite()).then_some(pos)
 }
 
 /// Emit one eventually_enters miss finding (gating or advisory
@@ -6320,9 +6346,6 @@ fn report_ee_miss(
     } else {
         crate::rules::Rule::EventuallyEnters.name()
     };
-    let Some(worst) = roster.first() else {
-        return;
-    };
     let obligation = match obligated_entities {
         Some(n) => format!(
             "{misses} of {n} obligated {} (order_selector) never entered",
@@ -6331,20 +6354,55 @@ fn report_ee_miss(
         ),
         None => "no selected entity ever entered".to_string(),
     };
+    // Canonical nearest-first triage: the closest-to-having-
+    // satisfied leads. A sample-less record (every in-window
+    // observation was NaN — `finite_transforms` owns that
+    // finding) sorts AFTER any measured one, and distance ties
+    // break on the entity key (index, then generation) so the
+    // order is total and process-independent — HashMap iteration
+    // order never leaks into the wire.
+    let mut roster = roster;
+    roster.sort_by(|a, b| {
+        let rank = |r: &EeMissRow| {
+            (
+                r.nearest.unwrap_or(f32::INFINITY),
+                r.key.index,
+                r.key.generation,
+            )
+        };
+        rank(a)
+            .partial_cmp(&rank(b))
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
+    let Some(worst) = roster.first() else {
+        return;
+    };
+    // The triage sentence: a measured approach cites distance
+    // and frame; a sample-less record (all NaN in the window)
+    // says so plainly rather than printing a phantom distance —
+    // the wire stays finite and honest (the detail text still
+    // names the raw last observation for the human reader).
+    let seen_at = format!(
+        "entity #{} last seen at frame {} at {:?}",
+        worst.key.index, worst.last_frame, worst.last_pos
+    );
+    let approach_sentence = match (worst.nearest, worst.nearest_frame) {
+        (Some(d), Some(f)) => format!("worst nearest-approach was {d:.3} at frame {f} ({seen_at})"),
+        (None, _) => format!(
+            "no finite approach to cite — every observed in-window translation of \
+             entity #{} was NaN, finite_transforms owns that finding ({seen_at})",
+            worst.key.index
+        ),
+        (Some(d), None) => format!("worst nearest-approach was {d:.3} ({seen_at})"),
+    };
     violations.report(
         rule_name,
         &inv.name,
         format!(
             "invariant '{}' MISSED over the window {after_s:.3}s–{before_s:.3}s: {obligation} \
-             the declared region; worst nearest-approach was {:.3} at frame {} (entity #{} last \
-             seen at frame {} at {:?}). At-least-once entry is a positive proof an intended \
-             traversal happened; a miss here means the run ended without it",
+             the declared region; {approach_sentence}. At-least-once entry is a positive proof \
+             an intended traversal happened; a miss here means the run ended without it",
             inv.name,
-            worst.nearest,
-            worst.nearest_frame,
-            worst.key.index,
-            worst.last_frame,
-            worst.last_pos,
         ),
         worst.last_frame,
     );
@@ -6405,13 +6463,18 @@ fn ee_miss_meta_of(
 }
 
 /// Post-run audit for `eventually_enters` invariants: the
-/// loud-failure doctrine inherited absolutely from the seat
-/// round. Two vacuity questions per invariant:
+/// loud-failure doctrine, inherited from the rule family's
+/// founding stance that a rule which proves nothing must say so.
+/// Three vacuity questions per invariant:
 ///
 /// 1. Zero-match TARGET selector — the rule never had a
 ///    checkable selected entity over the whole run. An obligation
 ///    about nothing proves nothing: `vacuous_invariant`.
-/// 2. A declared order_selector that never matched — an order
+/// 2. A declared window that never opened — the target selector
+///    matched, but no in-window frame ever held a checkable
+///    entity (nothing was judged inside the window). A window
+///    that never judged proves nothing: `vacuous_invariant`.
+/// 3. A declared order_selector that never matched — an order
 ///    clause about nothing obligates nothing, and a miss under it
 ///    would read as a guarded pass (the exact false-confidence
 ///    class the rule exists to kill): `vacuous_invariant`.

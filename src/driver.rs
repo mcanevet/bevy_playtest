@@ -2617,7 +2617,12 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
             // last-position and entry evidence inside the
             // after_s/before_s window. The miss judgment is
             // run-end (only the run's end can prove a negative).
-            crate::invariant_eval::record_eventually_enters(app.world_mut(), i, tps);
+            crate::invariant_eval::record_eventually_enters(
+                app.world_mut(),
+                i,
+                tps,
+                scenario.duration_s,
+            );
             // Progress-surface sampling: same driver-loop recorder
             // doctrine as the digest above.
             crate::progress::record_progress_sample(app.world_mut(), i);
