@@ -1090,6 +1090,72 @@ Two distinct error classes, at different stages:
   `sampling_s`/`spawn_only` and the bounds fields are
   rejected at load; `radius`/`cap`/`window_s` on other rules
   are rejected too (foreign fields, both directions).
+- `eventually_enters`: the at-least-once region-membership
+  oracle — the PASS-SIDE counterpart of `forbidden_region`
+  (the same inclusive-box grammar: `center` +
+  `half_extents`, finite and strictly positive; a translation
+  lying EXACTLY on a face counts as inside, and NaN
+  translations are never inside — `finite_transforms` keeps
+  owning NaN findings, no double-reporting). Where
+  forbidden_region proves a traversal did NOT linger,
+  eventually_enters proves an intended traversal DID happen:
+  menu → gameplay, door → corridor, a courier reaching its
+  destination. `target_selector` is REQUIRED (`with_component`
+  only; an explicit `all` rejects at load) and names the
+  entities the obligation watches; marker plus `Transform`
+  (a marked entity without a `Transform` is not checkable,
+  the family doctrine). `region` is required. `after_s` and
+  `before_s` (both optional, frame-clock seconds) are the
+  JUDGMENT WINDOW: only an entry observed at a frame with
+  `after_s <= t < before_s` satisfies, and both DEFAULT — a
+  defaulted window (0.0 .. the run's duration) is printed in
+  every finding, never assumed. There is NO episode and NO
+  soak: at-least-once means the grazing one-frame clip
+  counts exactly as much as a committed stay (a miss is a
+  negative only the run's END can prove, so judgment is
+  run-end). `order_selector` (optional) narrows the
+  obligation to entities that EVER matched it during the
+  window: the no-order form is satisfied when ANY selected
+  entity enters (drift-in legitimately satisfies — the
+  omniscient-author grammar), while the order-scoped form
+  obligates EVERY matching entity individually — one
+  entity's entry discharges only ITS OWN obligation, so an
+  untasked bystander drifting in cannot mask the tasked
+  courier that never arrived (the per-entity-obligation
+  doctrine). The miss finding is GATING under the
+  `eventually_enters` name, and the detail echoes the
+  effective window and the triage evidence (worst
+  nearest-approach distance and frame, last observed
+  position); its `_meta` carries the `eventually_enters_miss`
+  block: the effective `after_s`/`before_s`, the obligated
+  count (order-scoped only), and a capped roster of the
+  never-entering entities (nearest-first: index,
+  nearest_distance, nearest_frame, last_position, last_frame,
+  truncation disclosed). `warn_only: true` downgrades the
+  miss to the ADVISORY name `eventually_enters_advisory`
+  (informational, never gating — the author's recorded
+  choice); the advisory never touches vacuity. A satisfied
+  invariant's held record carries the pass-side proof:
+  entry frame, entry position, and the first-entry span in
+  frames (grazing one-frame clip vs committed crossing),
+  plus the judged in-window frame and entity-judgment
+  workload. Vacuity is the loud-failure doctrine, gating
+  under `vacuous_invariant` in three shapes: a target
+  selector that never resolved a checkable entity over the
+  whole run; a declared window that never judged an
+  in-window frame (the selector matched, but no checkable
+  entity existed inside the window — a window that never
+  opened proves nothing); and a declared `order_selector`
+  that never matched an entity (an order clause about
+  nothing obligates nothing, and a miss under it would read
+  as a guarded pass). `check`/`value`/`eventually_s`/
+  `path`/`resource`/`min_distance`/`tolerance`/`watch_path`/
+  `sampling_s`/`spawn_only`/`allow_if`/`min_distance_from`/
+  `window_s`/`driver_resource`/`driver_path`/
+  `driver_units_per_second` and the bounds fields are
+  rejected at load; `order_selector`/`after_s`/`before_s`/
+  `warn_only` on other rules are rejected too (foreign
+  fields, both directions).
 
 ### What a `with_component` selector requires of the target type
 
@@ -1107,6 +1173,7 @@ second prerequisite:
 |---|---|---|
 | `pairwise_separation` | archetype (`ComponentId` contains-check) | **No** — registration alone |
 | `forbidden_region` (selector and `allow_if`) | archetype / `TypeId` | **No** — registration alone |
+| `eventually_enters` (target and order selectors) | archetype | **No** — registration alone |
 | `derived_transform_consistency` | archetype (child pairs, parents) | **No** — registration alone |
 | `nodes_in_bounds` | archetype | **No** — registration alone |
 | `spawn_safety` (member and anchor) | archetype | **No** — registration alone |
