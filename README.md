@@ -5,10 +5,15 @@ game while oracles watch for NaN propagation, runaway transforms,
 soft-locks, panics and error spam — and fail a plain `cargo test` the
 moment any of them fires.
 
+It reads the game's own code and running world to find out what to
+press — no test hooks, no `TestApi`, no contract in game code — and
+every verdict is backed by per-frame state fingerprints, so a reported
+failure replays bit-exactly.
+
 **Doctrine: zero friction.** The recommended integration touches three
 files — `Cargo.toml`, `src/main.rs`, `tests/playtest.rs` — needs no
-scenario to start, no contract in game code, and compiles to
-zero bevy_playtest code in normal and release builds.
+scenario to start, and compiles to zero bevy_playtest code in normal
+and release builds.
 
 **Documentation:** [tutorial](docs/tutorial/) · [how-to guides](docs/how-to/) ·
 [reference](docs/reference/) · [explanation](docs/explanation/)
@@ -20,7 +25,7 @@ that activates it only for test builds:
 
 ```toml
 [dependencies]
-bevy_playtest = { version = "0.13", optional = true }
+bevy_playtest = { version = "0.24", optional = true }
 
 [dev-dependencies]
 # Self-dependency: activates our own `playtest` feature only for
@@ -108,7 +113,7 @@ don't burn an afternoon on them:
   a test-name filter. Every test silently filters out; you get a green
   `PASS` that ran nothing. This is the nastiest failure mode because
   it looks like success.
-- **`env = {"MY_GAME": "$(location //:my_game)"}`** — `$(location)`
+- **`env = {"MY_GAME": "$(location //:my_game)"]`** — `$(location)`
   expands execroot-relative; the sandboxed test process can't reach it.
   (`$(rootpath)`/`$(rlocationpath)` exist and expand runfiles-friendly,
   but they still land you writing the same runfiles lookup the recipe
@@ -221,6 +226,44 @@ full JSON schema, and [script keys instead of
 chaos](docs/how-to/how-to-script-keys-instead-of-chaos.md) for scripted
 input).
 
+## Judging gameplay, not just detecting crashes
+
+Generic oracles catch engine-level rot (NaNs, soft-locks, panics).
+Most gameplay bugs are invisible to them: a respawning enemy that
+always spawns inside your attack range, six monsters stacked on one
+point, a park sim whose guests queue forever, a character tunneling
+through a rail. For those, authored scenarios declare *what correct
+means* in a small JSON grammar — by reflection over the types your
+game already registers, no test hooks:
+
+- `component_check` / `resource_check` — numeric expectations on
+  registered components/resources ("score never negative",
+  "health recovers within 10s")
+- `stagnant_resource`, `entity_stagnation` — livelock and
+  immortal-guest classes: a value or an entity that must keep
+  advancing, judged against the game's own clock
+- `pairwise_separation` — coincident-body piles, folded into one
+  finding per episode with worst-pair evidence
+- `spawn_safety` — the spawn-inside-danger class, judged once at
+  the spawn frame
+- `forbidden_region` / `eventually_enters` — declarative no-go
+  boxes and their pass-side counterpart ("the player eventually
+  reaches the exit")
+- `occupancy_cap` — crowd density, warn-only until a measured
+  litmus exists
+
+Every rule's semantics, window units, and honest boundaries are
+specified in [the invariants reference](docs/reference/scenario-schema.md#invariants),
+including what each rule refuses to claim. A rule that watched
+nothing fails as `vacuous_invariant` instead of passing green; an
+unknown rule name is rejected at load, naming the offender.
+
+Passing runs are attested too: reports carry `held_invariants` (what
+your rules held, with worst-case evidence), a top-level `finding_summary`
+skim-guard, and `replay_verified` — whether this exact run was
+re-executed and produced bit-identical fingerprints. A pass states
+what it proved; it never implies more.
+
 ## Aiming the bot at the game's real input surface
 
 With no flags at all, the battery parent runs a milliseconds-cost
@@ -263,6 +306,31 @@ declared-but-dead wiring raises a `declared_but_dead` finding and
 everything unproven stays a note. See [declare your actions with
 Leafwing Input Manager](docs/how-to/declare-actions-leafwing.md).
 
+## How this harness proves itself
+
+A testing tool earns trust the same way the code it tests does:
+every detection it advertises is paired with a test that plants the
+fault it claims to catch, and every "green" outcome has a test
+proving it cannot happen by accident. The repo's own suites
+([mapped here](docs/explanation/how-the-harness-proves-itself.md))
+hold the harness to that:
+
+- **Fault injection**: each oracle has a planted-fault test proving
+  it fires — a detection that has never seen its own fault is a
+  rumor.
+- **Litmus fixtures**: hand-authored games whose *only* planted
+  defect is the one a specific judgement rule must catch, alongside
+  a clean control proving the same geometry stays silent — see
+  [the fixtures below](#the-hand-maintained-fixtures).
+- **Negative validation**: configs the harness can't honor fail
+  loudly (`vacuous_invariant`, `oracle_error`), never pass silently.
+- **Process robustness**: hostile processes — stdout flooding,
+  startup crashes, competing log subscribers — cannot produce a
+  fake pass or a hang.
+- **Real games**: the fixture battery runs unmodified third-party
+  Bevy showcase games plus a ported production-shaped game
+  (thetawave) as the strongest evidence tier.
+
 ## The hand-maintained fixtures
 
 The repository carries three hand-maintained fixtures beyond the
@@ -288,8 +356,8 @@ The third is a real-world game: `fixtures/thetawave/` — a port of
 the MIT-licensed thetawave (Bevy 0.14 → 0.20) using real Leafwing
 Input Manager maps loaded from RON. It has no ground truth by
 design: its committed tests make only per-run-derivable, honest
-claims — headless boot, a clean battery, reader enumeration of the
-game's actual `MenuAction` bindings, and driven actions grading
+claims — headless boot, a clean battery, reader enumeration of
+the game's actual `MenuAction` bindings, and driven actions grading
 `manager_pipeline_ok` — the reference point for what the declared
 tier observes on a production-shaped game.
 
@@ -339,8 +407,8 @@ write-once global default. Two consequences:
 ## Panic capture
 
 Panics are captured independently of tracing: a panic during the run's
-loop lands in the run's report; a panic in the setup window (before the
-run starts) propagates out of `run_scenario` to the caller — the
+loop lands in the run's report; a panic in the setup window (before
+the run starts) propagates out of `run_scenario` to the caller — the
 harness does not swallow it, but produces no report for it.
 
 ## Integration caveats (read when something surprises you)
