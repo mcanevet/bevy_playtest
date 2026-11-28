@@ -1680,6 +1680,7 @@ fn frozen_world_oracle_system(
                         forbidden_episode: None,
                         stagnation_episode: None,
                         occupancy_episode: None,
+                        eventually_enters_miss: None,
                         unpromoted_rule: None,
                     });
                 }
@@ -2214,6 +2215,34 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
         // recorder emits can gate status.
         app.init_resource::<crate::invariant_eval::OccupancyBookkeeping>();
     }
+    if scenario
+        .invariants
+        .iter()
+        .any(|i| i.rule == crate::enums::InvariantRule::EventuallyEnters)
+    {
+        // Bookkeeping for eventually_enters: the every-frame
+        // recorder folds per-entity records into this, the
+        // run-end miss judgment and the vacuity audit read it.
+        // Windows are precomputed HERE (the scenario's duration
+        // is a driver-local): authoring after_s/before_s with
+        // the defaults applied (0.0 .. duration_s) — a defaulted
+        // window is a printed fact in every finding.
+        let mut book = crate::invariant_eval::EventuallyEntersBookkeeping::default();
+        for i in scenario
+            .invariants
+            .iter()
+            .filter(|i| i.rule == crate::enums::InvariantRule::EventuallyEnters)
+        {
+            book.windows.insert(
+                i.name.clone(),
+                (
+                    i.after_s.unwrap_or(0.0),
+                    i.before_s.unwrap_or(scenario.duration_s),
+                ),
+            );
+        }
+        app.insert_resource(book);
+    }
     if scenario.verify_replay {
         app.insert_resource(crate::replay::ReplaySeries::default());
     }
@@ -2582,6 +2611,13 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
             // frames into union-timeline episodes judged against
             // the window_s soak. WARN-ONLY: findings never gate.
             crate::invariant_eval::record_occupancy_cap(app.world_mut(), i, tps);
+            // eventually_enters: same driver-loop recorder
+            // doctrine — post-update observation of the settled
+            // frame; per-entity records fold nearest-approach,
+            // last-position and entry evidence inside the
+            // after_s/before_s window. The miss judgment is
+            // run-end (only the run's end can prove a negative).
+            crate::invariant_eval::record_eventually_enters(app.world_mut(), i, tps);
             // Progress-surface sampling: same driver-loop recorder
             // doctrine as the digest above.
             crate::progress::record_progress_sample(app.world_mut(), i);
@@ -2662,6 +2698,13 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     // Same drain for the occupancy recorder (the family doctrine:
     // an open episode is a complete stretch on its own span).
     crate::invariant_eval::close_occupancy_episodes(app.world_mut());
+    // eventually_enters run-end miss judgment: the window is
+    // over, the at-least-once question has its final answer —
+    // fire the miss for every unsatisfied obligation. Runs with
+    // the other run-end drains, BEFORE RunViolations is removed
+    // (it reports into it) and before the bookkeeping is removed
+    // for the vacuity audit below.
+    crate::invariant_eval::judge_eventually_enters(app.world_mut(), scenario.duration_s);
     let violations = app
         .world_mut()
         .remove_resource::<RunViolations>()
@@ -2946,6 +2989,28 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
         &occupancy_book,
         state.frame,
     ) {
+        // Same dedupe doctrine as the audits above.
+        if !snap
+            .iter()
+            .any(|v| v.rule == entry.rule && v.target == entry.target)
+        {
+            snap.push(entry);
+        }
+    }
+    // eventually_enters vacuity audit: the loud-failure doctrine
+    // — a zero-match target selector, or a declared
+    // order_selector that never matched, proves nothing and
+    // fails LOUD as vacuous_invariant. Runs BEFORE the
+    // non-informational status flip below so vacuous entries
+    // gate the run; the advisory downgrade applies to the MISS
+    // finding only, never to vacuity.
+    let ee_book = app
+        .world_mut()
+        .remove_resource::<crate::invariant_eval::EventuallyEntersBookkeeping>()
+        .unwrap_or_default();
+    for entry in
+        crate::invariant_eval::audit_eventually_enters(&scenario.invariants, &ee_book, state.frame)
+    {
         // Same dedupe doctrine as the audits above.
         if !snap
             .iter()
@@ -3284,6 +3349,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
             ss_book: &spawn_safety_book,
             stag_book: &stagnation_book,
             occ_book: &occupancy_book,
+            ee_book: &ee_book,
         },
         tps,
         &|name| snap.iter().any(|v| v.target == name),

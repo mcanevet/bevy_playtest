@@ -260,6 +260,9 @@ fn held_section_round_trips_through_serde() {
         peak_witness_count: None,
         peak_witness_frame: None,
         entries_clean: None,
+        ee_entry_frame: None,
+        ee_entry_position: None,
+        ee_entry_span_frames: None,
     };
     let json = serde_json::to_string(&entry).unwrap();
     let back: HeldInvariant = serde_json::from_str(&json).unwrap();
@@ -308,6 +311,9 @@ fn held_section_round_trips_through_serde() {
         peak_witness_count: None,
         peak_witness_frame: None,
         entries_clean: None,
+        ee_entry_frame: None,
+        ee_entry_position: None,
+        ee_entry_span_frames: None,
     };
     let json = serde_json::to_string(&component_entry).unwrap();
     let back: HeldInvariant = serde_json::from_str(&json).unwrap();
@@ -351,6 +357,9 @@ fn held_section_round_trips_through_serde() {
         peak_witness_count: None,
         peak_witness_frame: None,
         entries_clean: None,
+        ee_entry_frame: None,
+        ee_entry_position: None,
+        ee_entry_span_frames: None,
     };
     let json = serde_json::to_string(&episode_entry).unwrap();
     let back: HeldInvariant = serde_json::from_str(&json).unwrap();
@@ -396,6 +405,9 @@ fn held_section_round_trips_through_serde() {
         peak_witness_count: Some(4),
         peak_witness_frame: Some(0),
         entries_clean: None,
+        ee_entry_frame: None,
+        ee_entry_position: None,
+        ee_entry_span_frames: None,
     };
     let json = serde_json::to_string(&occ_entry).unwrap();
     let back: HeldInvariant = serde_json::from_str(&json).unwrap();
@@ -776,6 +788,9 @@ fn twenty_held_invariants_serialize_under_4kb() {
             peak_witness_count: None,
             peak_witness_frame: None,
             entries_clean: None,
+            ee_entry_frame: None,
+            ee_entry_position: None,
+            ee_entry_span_frames: None,
         });
     }
     let json = serde_json::to_string(&entries).unwrap();

@@ -333,6 +333,15 @@ pub struct ViolationMeta {
     /// evidence.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub occupancy_episode: Option<OccupancyEpisodeMeta>,
+    /// `eventually_enters` only: the miss evidence — the effective
+    /// window echoed (a miss judgment is meaningless without the
+    /// window it judged), the obligated-entity count for the
+    /// order-scoped form, and a nearest-approach roster (the
+    /// never-entering obligated entities, or the single nearest
+    /// observed entity for the no-order form). Carried identically
+    /// by the gating name and the `warn_only` advisory name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub eventually_enters_miss: Option<EventuallyEntersMissMeta>,
     /// Unpromoted-rule posture mark (generic by design — future
     /// §2 postures reuse it): `Some(true)` marks a finding whose
     /// rule carries no fail-power claim on record (see the
@@ -546,6 +555,65 @@ pub struct OccupancyEpisodeMeta {
     pub roster_truncated: bool,
 }
 
+/// The `eventually_enters` miss evidence block (`_meta`). Carried
+/// by a fired miss finding — under the gating name, or the
+/// warn-only advisory name (`eventually_enters_advisory`) when the
+/// invariant declared `warn_only: true` (same evidence, different
+/// name; the block is identical either way). The effective window
+/// is echoed in every finding: a miss judgment is meaningless
+/// without the window it judged, and a defaulted window is a
+/// printed fact, never an assumption. `PartialEq` only — the block
+/// carries `f32` distances, which have no total `Eq`.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct EventuallyEntersMissMeta {
+    /// Effective window bounds in frame-clock seconds — the
+    /// authoring `after_s`/`before_s` resolved (defaults: 0.0 and
+    /// the run duration). Echoed verbatim in the finding detail
+    /// too.
+    pub after_s: f32,
+    pub before_s: f32,
+    /// Distinct entities that accrued an obligation within the
+    /// window (order-scoped form only — one entry per entity
+    /// matching `order_selector` at an in-window frame). `None`
+    /// for the no-order form, whose obligation is collective:
+    /// SOME selected entity must enter.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub obligated_entities: Option<u64>,
+    /// The entities the miss is about, nearest-first (smallest
+    /// region-distance first — closest to having satisfied): the
+    /// NEVER-ENTERING obligated entities for the order-scoped
+    /// form, or the single nearest-approaching observed entity
+    /// for the no-order form. Capped at the roster cap;
+    /// `roster_truncated` discloses when the miss crowd exceeded
+    /// it.
+    pub roster: Vec<EventuallyEntersMissRosterEntry>,
+    /// True when the order-scoped miss had more never-entering
+    /// obligated entities than the roster cap admits — disclosed
+    /// truncation, never silent subsampling.
+    pub roster_truncated: bool,
+}
+
+/// One roster entry: the triage evidence for one entity a miss is
+/// about. Serialized field names are wire-stable (`entity`,
+/// `nearest_distance`, `nearest_frame`, `last_position`,
+/// `last_frame`).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct EventuallyEntersMissRosterEntry {
+    /// The entity's index.
+    pub entity: u32,
+    /// The smallest region-distance this entity reached over
+    /// judged in-window frames (0.0 would BE an entry, so a miss
+    /// roster entry always carries a positive value).
+    pub nearest_distance: f32,
+    /// The frame the nearest approach was seen at.
+    pub nearest_frame: u64,
+    /// The entity's position at its last observed in-window
+    /// frame — the "where did it end up" triage anchor.
+    pub last_position: [f32; 3],
+    /// The last in-window frame the entity was observed at.
+    pub last_frame: u64,
+}
+
 /// One roster entry: the evidence for one distinct WITNESSING
 /// entity inside an episode — an entity whose self-inclusive
 /// neighborhood count exceeded cap. Serialized field names are
@@ -594,6 +662,7 @@ mod tests {
                 forbidden_episode: None,
                 stagnation_episode: None,
                 occupancy_episode: None,
+                eventually_enters_miss: None,
                 unpromoted_rule: None,
             }),
         };
