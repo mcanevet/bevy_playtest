@@ -197,6 +197,18 @@
     the never-exercised twin; a zero-entries run earns no held
     entry at all (an archetype that never gained a member proved
     nothing about entry safety)
+  - `ee_entry_frame` / `ee_entry_position` /
+    `ee_entry_span_frames` (`eventually_enters` only) — the
+    pass-side proof anchor: the frame of the FIRST in-window
+    region entry the run saw, the entering entity's position at
+    that entry, and the first-entry span in FRAMES (from the
+    first inside observation to the last), so a grazing
+    one-frame clip (span 0) is distinguishable from a committed
+    crossing on the wire. Absent when no entry was observed —
+    the miss side's story lives in `violations[]` instead, and
+    an invariant that never judged an in-window frame earns no
+    held entry at all (a window that never opened proves
+    nothing)
   - `closest_approach` / `closest_approach_frame`
     (`pairwise_separation` only) — the smallest pair distance seen
     over the whole run and the frame of that sample: the
@@ -273,7 +285,23 @@
   worst-first (highest count, then earliest frame), capped at 32
   with `roster_truncated` disclosing the drop. The occupancy
   finding also carries `unpromoted_rule: true` in its `_meta`
-  (see below). `stepping` (step-capture
+  (see below). `eventually_enters_miss` for
+  `eventually_enters` findings (the miss fires under the
+  gating `eventually_enters` name, or the advisory
+  `eventually_enters_advisory` name when the invariant
+  declared `warn_only: true` — same evidence, the author's
+  recorded choice): `after_s` and `before_s` (the EFFECTIVE
+  window, defaults included — a miss judgment is meaningless
+  without the window it judged), `obligated_entities` (the
+  run-total distinct entities that ever matched the
+  order_selector in-window — present on the order-scoped form
+  only), and `roster` — per-entity `entity` (index),
+  `nearest_distance` (the minimum outside-distance observed:
+  how far the entity's closest approach fell short of the
+  face), `nearest_frame`, `last_position`, `last_frame` —
+  worst-first (nearest approach: the closest-to-having-
+  satisfied triage order), capped at 32 with
+  `roster_truncated` disclosing the drop. `stepping` (step-capture
   runs) predates the
   episode blocks. All fields are wire-stable names
 - `harness_mode`: `"in_process"` for a real run, or `"lint"` for a

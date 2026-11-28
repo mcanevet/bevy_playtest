@@ -31,6 +31,7 @@ mod doc_examples;
 mod driver_smoke;
 mod engine_clock_drivers;
 mod entity_stagnation;
+mod eventually_enters;
 mod explorer;
 mod fault_injection;
 mod finding_summary;
