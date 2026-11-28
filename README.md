@@ -289,31 +289,6 @@ declared-but-dead wiring raises a `declared_but_dead` finding and
 everything unproven stays a note. See [declare your actions with
 Leafwing Input Manager](docs/how-to/declare-actions-leafwing.md).
 
-## How this harness proves itself
-
-A testing tool earns trust the same way the code it tests does:
-every detection it advertises is paired with a test that plants the
-fault it claims to catch, and every "green" outcome has a test
-proving it cannot happen by accident. The repo's own suites
-([mapped here](docs/explanation/how-the-harness-proves-itself.md))
-hold the harness to that:
-
-- **Fault injection**: each oracle has a planted-fault test proving
-  it fires — a detection that has never seen its own fault is a
-  rumor.
-- **Litmus fixtures**: hand-authored games whose *only* planted
-  defect is the one a specific judgement rule must catch, alongside
-  a clean control proving the same geometry stays silent — see
-  [the fixtures below](#the-hand-maintained-fixtures).
-- **Negative validation**: configs the harness can't honor fail
-  loudly (`vacuous_invariant`, `oracle_error`), never pass silently.
-- **Process robustness**: hostile processes — stdout flooding,
-  startup crashes, competing log subscribers — cannot produce a
-  fake pass or a hang.
-- **Real games**: the fixture battery runs unmodified third-party
-  Bevy showcase games plus a ported production-shaped game
-  (thetawave) as the strongest evidence tier.
-
 ## The hand-maintained fixtures
 
 The repository carries three hand-maintained fixtures beyond the
