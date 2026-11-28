@@ -312,8 +312,11 @@
   `roster_truncated` disclosing the drop. `stepping` (step-capture
   runs) predates the
   episode blocks. All fields are wire-stable names
-- `harness_mode`: `"in_process"` for a real run, or `"lint"` for a
-  lint-mode artifact (see below)
+- `harness_mode`: `"in_process"` for a real run, `"lint"` for a
+  lint-mode artifact (see below), or `"takeover_config"` for a
+  load/config rejection skeleton — the exit-3 artifact preserving
+  the report-always contract (see the battery reference's exit-codes
+  section)
 - `scenario_source`: `"file"`, `"builtin_smoke"`, or `"builtin_battery"`
 - `effective_params` (absent when not applicable; present only when a
 parameterization feature was actually involved — a preset named, document

@@ -80,6 +80,7 @@ impl Rule {
             Self::ProgressSurfaceEmpty => "No game state was verifiable at all during progress monitoring (no reflected game types and no progress markers/resources in scope); progress cannot be assessed. Informational by default — escalate with strict_warnings or progress.require_surface.",
             Self::OracleError => "An oracle itself errored while evaluating (infrastructure failure, not a game bug).",
             Self::ScenarioError => "The scenario itself failed (rejected config) rather than the game misbehaving.",
+            Self::ConfigError => "The takeover was rejected before any run: the scenario could not be loaded or validated, or another config error occurred (exit 3). The rejection skeleton report preserves the report-always contract — this artifact is the machine-readable record of why no run happened, so a config rejection is never mistaken for a crash. Never a statement about the game's behavior.",
             Self::LintFinding => "Lint-mode finding: the scenario config failed static validation, or a definite type-resolution error was caught by the lint registry probe (BEVY_PLAYTEST_LINT). Never a statement about a real run's outcome.",
         }
     }
@@ -254,6 +255,16 @@ declare_rules! {
     // Infrastructure errors
     OracleError => "oracle_error",
     ScenarioError => "scenario_error",
+
+    // Load/config rejection (plugin.rs): the takeover exited 3 after
+    // failing to load or validate the scenario (or another config
+    // error) — the rejection skeleton report exists so the
+    // report-always contract holds on EVERY exit path. Carried by
+    // the report artifact written before the exit, never stderr
+    // alone: the battery parent (and any CI reader) must be able to
+    // distinguish "config rejected" from "crashed with no report"
+    // without parsing prose.
+    ConfigError => "config_error",
 }
 
 #[cfg(test)]
