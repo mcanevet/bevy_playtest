@@ -695,6 +695,58 @@ fn check_value_are_rejected_on_baseline_operators() {
 }
 
 #[test]
+fn tolerance_is_legal_on_growing_since_and_declared_reset() {
+    // tolerance is AUTHORED (not defaulted) on the two jitter-
+    // guard operators — the guard must not reject it as a
+    // foreign DTC knob. A regression here is the reserved-field
+    // hole in reverse: the author writes a legal knob, the
+    // harness rejects the whole scenario.
+    let growing = r#"
+    "name": "w",
+    "rule": "growing_since",
+    "resource": "T4Board",
+    "path": "depth",
+    "window_s": 1.0,
+    "tolerance": 0.25"#;
+    match validated(growing, DURATION_S) {
+        Ok(()) => {}
+        other => panic!(
+            "tolerance on growing_since must validate (the jitter guard is \
+             authored grammar): {other:?}"
+        ),
+    }
+    let reset = r#"
+    "name": "w",
+    "rule": "declared_reset",
+    "resource": "T4Board",
+    "path": "depth",
+    "signal_path": "restarts",
+    "restore_to": 0.0,
+    "window_s": 1.0,
+    "tolerance": 0.05"#;
+    match validated(reset, DURATION_S) {
+        Ok(()) => {}
+        other => panic!(
+            "tolerance on declared_reset must validate (the restore slack is \
+             authored grammar): {other:?}"
+        ),
+    }
+    // And the negative control: tolerance stays FOREIGN on
+    // response/stays (no slack in an armed-demand window or a
+    // band predicate — the band IS the declaration).
+    expect_rejected(
+        r#""name": "w", "rule": "response", "resource": "T4Board", "path": "depth",
+           "arm_above": 3.0, "drop": 2.0, "window_s": 1.0, "tolerance": 0.1"#,
+        "tolerance",
+    );
+    expect_rejected(
+        r#""name": "w", "rule": "stays", "resource": "T4Board", "path": "depth",
+           "check": "le", "value": 10.0, "window_s": 1.0, "tolerance": 0.1"#,
+        "tolerance",
+    );
+}
+
+#[test]
 fn radius_cap_watch_path_and_other_foreign_knobs_reject() {
     // Per-field foreign-knob rejections: each is either routed
     // to its owning rule's error or to the combined guard —
