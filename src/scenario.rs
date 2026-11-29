@@ -1521,10 +1521,17 @@ pub fn lint_scenario(scenario: &Scenario) -> Vec<ScenarioError> {
         // Single-owner optional fields (derived_transform_consistency
         // only): accepted-and-ignored on any other rule would be the
         // reserved-field hole in reverse — the author writes a knob,
-        // the harness parses it, no rule ever reads it.
+        // the harness parses it, no rule ever reads it. tolerance
+        // is the ONE shared member: the compositional slack (DTC),
+        // the jitter guard (growing_since) and the restore slack
+        // (declared_reset) all author it — its per-rule legality is
+        // enforced in the per-rule validation below, not here.
         if rule.rule != InvariantRule::DerivedTransformConsistency {
             let mut foreign: Vec<&str> = Vec::new();
-            if rule.tolerance.is_some() {
+            if rule.tolerance.is_some()
+                && rule.rule != InvariantRule::GrowingSince
+                && rule.rule != InvariantRule::DeclaredReset
+            {
                 foreign.push("'tolerance'");
             }
             if rule.grace_frames.is_some() {
