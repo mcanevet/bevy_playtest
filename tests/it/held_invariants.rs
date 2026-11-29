@@ -1509,3 +1509,70 @@ fn vacuous_spawn_safety_gets_no_held_entry() {
         .iter()
         .all(|h| h.name != "safe_respawns"));
 }
+
+// ---------------------------------------------------------------------------
+// entity_containment: the held trace (the O1 slice's latent gap —
+// the collector's outer filter never admitted the rule, so a
+// passing containment run produced NO held row while the
+// exclusion arm below it waited to run).
+// ---------------------------------------------------------------------------
+
+#[derive(Component, Reflect)]
+#[reflect(Component)]
+struct HeldBoxAnchor;
+
+#[derive(Component, Reflect)]
+#[reflect(Component)]
+struct HeldBoxTarget;
+
+/// A passing inside-form containment invariant: the follower
+/// tracks the anchor exactly (zero excursion, full soak).
+const HELD_CONTAINMENT_INV: &str = r#"
+    "name": "follower_tracks_anchor",
+    "rule": "entity_containment",
+    "target_selector": {"with_component": {"name": "HeldBoxTarget"}},
+    "anchor_selector": {"with_component": {"name": "HeldBoxAnchor"}},
+    "anchor_half_extents": [1.0, 1.0, 1.0],
+    "must_stay": "inside",
+    "window_s": 1.0"#;
+
+/// A PASSING containment run emits a held row: the pass-side
+/// evidence trace claims its workload (frames_matched, workload,
+/// episodes_fired) exactly like every other episode-tier rule.
+/// RED against the pre-fix collector: the outer `matches!` filter
+/// omitted `EntityContainment`, so no row was ever emitted.
+#[test]
+fn passing_containment_reports_held_row() {
+    let _slot = common::run_slot();
+    let mut app = App::new();
+    app.add_plugins((TaskPoolPlugin::default(), TransformPlugin));
+    app.register_type::<HeldBoxAnchor>();
+    app.register_type::<HeldBoxTarget>();
+    app.register_type::<Transform>();
+    // The follower copies the anchor's step every frame — a
+    // perfect tracker, zero excursions, the pass-side workload
+    // fully earned.
+    app.add_systems(Update, |mut q: Query<&mut Transform>| {
+        for mut t in q.iter_mut() {
+            t.translation.x += 0.05;
+        }
+    });
+    app.world_mut()
+        .spawn((HeldBoxAnchor, Transform::from_xyz(0.0, 0.0, 0.0)));
+    app.world_mut()
+        .spawn((HeldBoxTarget, Transform::from_xyz(0.5, 0.0, 0.0)));
+    let report = run_scenario(&mut app, &scenario_with_invariants(HELD_CONTAINMENT_INV)).unwrap();
+    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
+    let held = report
+        .held_invariants
+        .iter()
+        .find(|h| h.name == "follower_tracks_anchor")
+        .expect("held entry for passing containment");
+    assert_eq!(held.rule, "entity_containment");
+    assert_eq!(held.target, "HeldBoxTarget");
+    // Episode-tier frames_matched: the follower was checkable in
+    // every observed frame (matched from frame 0, never
+    // despawned), so the fold judged on every frame the run
+    // simulated.
+    assert_eq!(held.frames_matched, report.frame_count);
+}
