@@ -453,6 +453,9 @@ pub struct HeldSources<'a> {
     /// Eventually-enters bookkeeping (flat fold: per-entity
     /// records, judged-frame and workload tallies).
     pub ee_book: &'a crate::invariant_eval::EventuallyEntersBookkeeping,
+    /// The four L4 temporal operators' bookkeeping (episode-fold:
+    /// per-invariant machines, run-total soaks and workload).
+    pub t4_book: &'a crate::invariant_eval::TemporalBookkeeping,
 }
 
 impl HeldBookkeeping {
@@ -624,6 +627,7 @@ impl HeldBookkeeping {
             stag_book,
             occ_book,
             ee_book,
+            t4_book,
         } = sources;
         let mut out = Vec::new();
         for inv in invariants.iter().filter(|i| {
@@ -640,6 +644,10 @@ impl HeldBookkeeping {
                     | InvariantRule::EntityStagnation
                     | InvariantRule::OccupancyCap
                     | InvariantRule::EventuallyEnters
+                    | InvariantRule::GrowingSince
+                    | InvariantRule::Response
+                    | InvariantRule::Stays
+                    | InvariantRule::DeclaredReset
             )
         }) {
             if failed(&inv.name) {
@@ -660,6 +668,13 @@ impl HeldBookkeeping {
             );
             let is_spawn_safety = inv.rule == InvariantRule::SpawnSafety;
             let is_eventually_enters = inv.rule == InvariantRule::EventuallyEnters;
+            let is_temporal_l4 = matches!(
+                inv.rule,
+                InvariantRule::GrowingSince
+                    | InvariantRule::Response
+                    | InvariantRule::Stays
+                    | InvariantRule::DeclaredReset
+            );
             // Tier-appropriate exclusion evidence. The component tier
             // additionally treats zero judged frames as vacuous: a
             // held record for a scope that never judged anything
@@ -695,6 +710,7 @@ impl HeldBookkeeping {
             } else if !is_episode_tier
                 && !is_spawn_safety
                 && !is_eventually_enters
+                && !is_temporal_l4
                 && (watched.config_errored.contains(&inv.name)
                     || !watched.matched.contains(&inv.name))
             {
@@ -820,6 +836,27 @@ impl HeldBookkeeping {
                     continue;
                 }
             }
+            // The four L4 temporal operators' exclusions, the
+            // same doctrine: config-errored already failed the
+            // run (oracle_error), and a never-matched resource
+            // carries a `vacuous_invariant` finding (the audit
+            // ran before the collector; the guard stays for the
+            // manually-driven-App path). Zero observed frames
+            // means the machines judged nothing — no held entry
+            // may claim evidence they did not earn.
+            if is_temporal_l4 {
+                if t4_book.config_errored.contains(&inv.name) {
+                    continue;
+                }
+                if !t4_book.matched.contains(&inv.name)
+                    || t4_book
+                        .frames_matched
+                        .get(&inv.name)
+                        .is_none_or(|&f| f == 0)
+                {
+                    continue;
+                }
+            }
             // `frames_matched`: frames the check resolved and judged
             // something — for the resource tier the resource/leaf
             // resolved; for the component tier the selector matched
@@ -834,6 +871,11 @@ impl HeldBookkeeping {
                 // checkable entity): the workload figure behind the
                 // obligation story.
                 ee_book.frames_judged.get(&inv.name).copied().unwrap_or(0)
+            } else if is_temporal_l4 {
+                // Fully observed frames (resource AND driver both
+                // resolved): the frames the machines judged on —
+                // the temporal workload figure.
+                t4_book.frames_matched.get(&inv.name).copied().unwrap_or(0)
             } else if is_episode_tier {
                 episode_tier_stats(pw_book, dtc_book, fr_book, ec_book, stag_book, occ_book, inv)
                     .map(|s| s.frames_judged)
@@ -867,6 +909,53 @@ impl HeldBookkeeping {
                     (Some(a), None) => Some(format!("inside once after {a}s")),
                     (None, Some(b)) => Some(format!("inside once before {b}s")),
                     (None, None) => Some("inside once within the run".to_string()),
+                }
+            } else if is_temporal_l4 {
+                // The four L4 temporal operators' predicates echo
+                // their authoring thresholds in wire syntax — the
+                // same doctrine as the episode tier's field-based
+                // predicates: operator + threshold(s).
+                match inv.rule {
+                    InvariantRule::GrowingSince => Some(match (inv.tolerance, inv.window_s) {
+                        (Some(t), Some(w)) => {
+                            format!("elevated +{t} or more for at least {w} driver units")
+                        }
+                        (_, Some(w)) => format!("above baseline for at least {w} driver units"),
+                        _ => "elevated within the window".to_string(),
+                    }),
+                    InvariantRule::Response => inv.drop_amount.map(|d| match inv.window_s {
+                        Some(w) => format!("fall ge {d} within {w} driver units of arming"),
+                        None => format!("fall ge {d} of arming"),
+                    }),
+                    InvariantRule::Stays => inv.check.map(|op| {
+                        let wire = match op {
+                            CheckOp::Lt => "lt",
+                            CheckOp::Le => "le",
+                            CheckOp::Gt => "gt",
+                            CheckOp::Ge => "ge",
+                            CheckOp::Equals => "equals",
+                            CheckOp::Ne => "ne",
+                        };
+                        let value = crate::invariant_eval::cc_threshold(inv)
+                            .map(|t| t.to_string())
+                            .unwrap_or_else(|| "?".to_string());
+                        match inv.window_s {
+                            Some(w) => {
+                                format!("{wire} {value} for at least {w} driver units")
+                            }
+                            None => format!("{wire} {value} sustained"),
+                        }
+                    }),
+                    InvariantRule::DeclaredReset => {
+                        inv.restore_to.map(|r| match (inv.tolerance, inv.window_s) {
+                            (Some(t), Some(w)) => {
+                                format!("restores to {r} ±{t} within {w} driver units")
+                            }
+                            (_, Some(w)) => format!("restores to {r} within {w} driver units"),
+                            _ => format!("restores to {r}"),
+                        })
+                    }
+                    _ => None,
                 }
             } else if is_episode_tier || is_spawn_safety {
                 // Episode rules' predicates live in their rule-specific
@@ -954,6 +1043,22 @@ impl HeldBookkeeping {
                         Some(fired),
                         Some(advanced),
                         Some(format!("{driver}.{driver_path}")),
+                    )
+                } else if is_temporal_l4 {
+                    // The four L4 temporal operators ship the same
+                    // driver evidence: run-total positive advance
+                    // (the same attribution the machines use) and
+                    // the driver leaf's reflect path — the proof
+                    // the run COULD elapse obligations.
+                    let advanced = t4_book
+                        .driver_total_advance
+                        .get(&inv.name)
+                        .copied()
+                        .unwrap_or(0.0);
+                    (
+                        None,
+                        Some(advanced),
+                        Some(crate::invariant_eval::t4_driver_label(inv)),
                     )
                 } else {
                     (None, None, None)
