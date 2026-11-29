@@ -640,6 +640,7 @@ impl HeldBookkeeping {
                     | InvariantRule::PairwiseSeparation
                     | InvariantRule::DerivedTransformConsistency
                     | InvariantRule::ForbiddenRegion
+                    | InvariantRule::EntityContainment
                     | InvariantRule::SpawnSafety
                     | InvariantRule::EntityStagnation
                     | InvariantRule::OccupancyCap
