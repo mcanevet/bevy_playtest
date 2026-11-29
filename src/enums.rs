@@ -39,6 +39,10 @@ pub enum InvariantRule {
     OccupancyCap,
     EventuallyEnters,
     EntityContainment,
+    GrowingSince,
+    Response,
+    Stays,
+    DeclaredReset,
 }
 
 impl std::fmt::Display for InvariantRule {
@@ -56,6 +60,10 @@ impl std::fmt::Display for InvariantRule {
             Self::OccupancyCap => f.write_str("occupancy_cap"),
             Self::EventuallyEnters => f.write_str("eventually_enters"),
             Self::EntityContainment => f.write_str("entity_containment"),
+            Self::GrowingSince => f.write_str("growing_since"),
+            Self::Response => f.write_str("response"),
+            Self::Stays => f.write_str("stays"),
+            Self::DeclaredReset => f.write_str("declared_reset"),
         }
     }
 }

@@ -784,6 +784,16 @@ fn lint_probe_wanted(scenario: &crate::scenario::Scenario) -> bool {
             // would otherwise masquerade as "anchor never
             // observed" for the entire run.
             InvariantRule::EntityContainment => true,
+            // The L4 temporal operators resolve their resource,
+            // watched path, optional driver leaf (and
+            // declared_reset's signal leaf) via the same
+            // registry machinery at probe time — the typos there
+            // would otherwise masquerade as "never observed" /
+            // "never established" for the entire run.
+            InvariantRule::GrowingSince
+            | InvariantRule::Response
+            | InvariantRule::Stays
+            | InvariantRule::DeclaredReset => true,
         }
     });
     invariant_probe || progress_surface_probe_wanted(scenario)
@@ -889,6 +899,10 @@ fn lint_registry_probe(
                 InvariantRule::OccupancyCap => "occupancy cap selector probes",
                 InvariantRule::EventuallyEnters => "eventually enters selector probes",
                 InvariantRule::EntityContainment => "entity containment selector probes",
+                InvariantRule::GrowingSince
+                | InvariantRule::Response
+                | InvariantRule::Stays
+                | InvariantRule::DeclaredReset => "L4 temporal leaf probes",
             };
             findings.push(ScenarioError::Rejected(format!(
                 "invariant '{}': {}",
@@ -1212,6 +1226,63 @@ fn lint_registry_probe(
                 // A declared driver leaf (forbidden_region's
                 // grammar) resolves like FR's would; the probe
                 // front-loads the definite resolution error.
+                if let (Some(res_name), Some(path)) =
+                    (inv.driver_resource.as_deref(), inv.driver_path.as_deref())
+                {
+                    let view = crate::invariant_eval::reflect_resource(world, &registry, res_name);
+                    if let Err(why) = &view {
+                        findings.push(ScenarioError::Rejected(inv_name(why)));
+                    } else if let Ok(crate::invariant_eval::ResourceView::Value(value)) = &view {
+                        if let Err(why) =
+                            crate::invariant_eval::reflect_numeric_path(*value, path, "resource")
+                        {
+                            findings.push(ScenarioError::Rejected(inv_name(&why)));
+                        }
+                    }
+                }
+            }
+            InvariantRule::GrowingSince
+            | InvariantRule::Response
+            | InvariantRule::Stays
+            | InvariantRule::DeclaredReset => {
+                // The L4 temporal probe mirrors the
+                // stagnant_resource one: resolve the resource and
+                // the watched leaf; resolve the declared driver
+                // leaf when present; resolve declared_reset's
+                // signal leaf. Absence is NEVER a finding (the
+                // Absent doctrine: a late-arriving resource may
+                // still resolve later) — definite resolution
+                // errors only.
+                let Some(resource) = inv.resource.as_deref() else {
+                    continue;
+                };
+                let primary = crate::invariant_eval::reflect_resource(world, &registry, resource);
+                if let Err(why) = &primary {
+                    findings.push(ScenarioError::Rejected(inv_name(why)));
+                } else if let Ok(crate::invariant_eval::ResourceView::Value(value)) = &primary {
+                    if let Err(why) = crate::invariant_eval::reflect_numeric_path(
+                        *value,
+                        inv.path.as_deref().expect("stage-1 guaranteed"),
+                        "resource",
+                    ) {
+                        findings.push(ScenarioError::Rejected(inv_name(&why)));
+                    }
+                }
+                // declared_reset: the signal leaf lives on the
+                // SAME resource — resolve it against the primary.
+                if inv.rule == InvariantRule::DeclaredReset {
+                    if let (Ok(crate::invariant_eval::ResourceView::Value(value)), Some(sig)) =
+                        (&primary, inv.signal_path.as_deref())
+                    {
+                        if let Err(why) =
+                            crate::invariant_eval::reflect_numeric_path(*value, sig, "resource")
+                        {
+                            findings.push(ScenarioError::Rejected(inv_name(&why)));
+                        }
+                    }
+                }
+                // A declared driver leaf (the FR/stagnant grammar)
+                // resolves like stagnant's would.
                 if let (Some(res_name), Some(path)) =
                     (inv.driver_resource.as_deref(), inv.driver_path.as_deref())
                 {
