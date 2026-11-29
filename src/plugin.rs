@@ -784,6 +784,13 @@ fn lint_probe_wanted(scenario: &crate::scenario::Scenario) -> bool {
             // would otherwise masquerade as "anchor never
             // observed" for the entire run.
             InvariantRule::EntityContainment => true,
+            // tracks resolves BOTH selectors (leader and
+            // follower) via the same registry machinery at probe
+            // time, and the two leaf paths via the entity-path
+            // probe — a typo in the leader name or either leaf
+            // would otherwise masquerade as "never observed" /
+            // "never agreed" for the entire run.
+            InvariantRule::Tracks => true,
             // The L4 temporal operators resolve their resource,
             // watched path, optional driver leaf (and
             // declared_reset's signal leaf) via the same
@@ -899,6 +906,7 @@ fn lint_registry_probe(
                 InvariantRule::OccupancyCap => "occupancy cap selector probes",
                 InvariantRule::EventuallyEnters => "eventually enters selector probes",
                 InvariantRule::EntityContainment => "entity containment selector probes",
+            InvariantRule::Tracks => "tracks selector probes",
                 InvariantRule::GrowingSince
                 | InvariantRule::Response
                 | InvariantRule::Stays
@@ -1225,6 +1233,68 @@ fn lint_registry_probe(
                 }
                 // A declared driver leaf (forbidden_region's
                 // grammar) resolves like FR's would; the probe
+                // front-loads the definite resolution error.
+                if let (Some(res_name), Some(path)) =
+                    (inv.driver_resource.as_deref(), inv.driver_path.as_deref())
+                {
+                    let view = crate::invariant_eval::reflect_resource(world, &registry, res_name);
+                    if let Err(why) = &view {
+                        findings.push(ScenarioError::Rejected(inv_name(why)));
+                    } else if let Ok(crate::invariant_eval::ResourceView::Value(value)) = &view {
+                        if let Err(why) =
+                            crate::invariant_eval::reflect_numeric_path(*value, path, "resource")
+                        {
+                            findings.push(ScenarioError::Rejected(inv_name(&why)));
+                        }
+                    }
+                }
+            }
+            InvariantRule::Tracks => {
+                // The probe resolves everything the episode
+                // recorder will: both selector components (the
+                // leader and follower sets) and both leaf paths,
+                // via the fallback-aware entity-path probe
+                // (selector component first, Transform fallback —
+                // the run-time doctrine mirrored at probe time).
+                // A typo in any would masquerade as "never
+                // observed" / "never agreed" for the whole run.
+                for (selector, path) in [
+                    (
+                        inv.leader_selector.as_ref(),
+                        inv.leader_path.as_deref(),
+                    ),
+                    (
+                        inv.follower_selector.as_ref(),
+                        inv.follower_path.as_deref(),
+                    ),
+                ] {
+                    let Some(crate::enums::TargetSelector::WithComponent { name }) = selector
+                    else {
+                        // 'all' followers: no selector component
+                        // to resolve; the leaf still walked below
+                        // when a component IS at hand.
+                        continue;
+                    };
+                    if let Err(why) = crate::invariant_eval::resolve_registration(
+                        &registry,
+                        name,
+                        "component",
+                    ) {
+                        findings.push(ScenarioError::Rejected(inv_name(&why)));
+                        continue;
+                    }
+                    if let Some(p) = path {
+                        if let Err(why) = crate::invariant_eval::probe_tracks_leaf_with_fallback(
+                            &registry,
+                            name,
+                            p,
+                        ) {
+                            findings.push(ScenarioError::Rejected(inv_name(&why)));
+                        }
+                    }
+                }
+                // A declared driver leaf (the shared soak grammar)
+                // resolves like containment's would; the probe
                 // front-loads the definite resolution error.
                 if let (Some(res_name), Some(path)) =
                     (inv.driver_resource.as_deref(), inv.driver_path.as_deref())

@@ -1269,6 +1269,201 @@ pub(crate) fn not_a_reflected_component_message(name: &str) -> String {
 /// path that resolves here can STILL fail per-instance at run
 /// time (an entity whose enum currently holds a different
 /// variant) — that is the leaf_where precondition, not an error.
+/// Static probe for a tracks leaf path: walk the dotted path
+/// against a component's reflect TYPE INFO without a live
+/// instance, supporting BOTH named-field descent (structs,
+/// struct variants) and NUMERIC INDEX descent (tuple structs
+/// — the `0.translation.x` shape on GlobalTransform, the pile
+/// form's native leaf). This is `probe_entity_watch_path`'s
+/// tracks sibling: same registry machinery, same definite-
+/// error-only doctrine (a typo here would otherwise
+/// masquerade as "never agreed" for a whole run), widened for
+/// index segments because the follower leaf's canonical home
+/// is a tuple-struct field.
+pub(crate) fn probe_tracks_leaf_path(
+    registry: &TypeRegistry,
+    component: &str,
+    path: &str,
+) -> Result<(), String> {
+    use bevy_reflect::TypeInfo;
+    let registration = resolve_registration(registry, component, "component")?;
+    let mut ty: &TypeInfo = registration.type_info();
+    let segments: Vec<&str> = path.split('.').filter(|s| !s.is_empty()).collect();
+    if segments.is_empty() {
+        return Err(format!(
+            "tracks leaf path '{path}' is empty — a blank path \
+             resolves the component root, never a watchable leaf"
+        ));
+    }
+    let mut i = 0;
+    while i < segments.len() {
+        let segment = segments[i];
+        // Numeric index: tuple-struct (or tuple) field descent.
+        if let Ok(index) = segment.parse::<usize>() {
+            match ty {
+                TypeInfo::TupleStruct(info) => {
+                    let Some(field) = info.field_at(index) else {
+                        return Err(format!(
+                            "tracks leaf path '{path}' does not resolve on \
+                             component '{component}': tuple struct has no \
+                             field at index {index} (arity: {})",
+                            info.field_len()
+                        ));
+                    };
+                    let Some(next) = field.type_info() else {
+                        return Err(format!(
+                            "tracks leaf path '{path}': field '{index}' on \
+                             component '{component}' carries no static type \
+                             information — its leaf cannot be resolved at \
+                             probe time"
+                        ));
+                    };
+                    ty = next;
+                    i += 1;
+                }
+                other => {
+                    return Err(format!(
+                        "tracks leaf path '{path}' does not resolve on \
+                         component '{component}': index segment '{segment}' \
+                         descends into a {}, which carries no indexed fields \
+                         — use a named field",
+                        match other {
+                            TypeInfo::Struct(_) => "struct",
+                            TypeInfo::Enum(_) => "enum",
+                            TypeInfo::Tuple(_) => "tuple (not yet probed: \
+                             tuples appear only on unregistered local values)",
+                            _ => "non-composite value",
+                        }
+                    ));
+                }
+            }
+            continue;
+        }
+        match ty {
+            TypeInfo::Struct(info) => {
+                let Some(field) = info.field(segment) else {
+                    return Err(format!(
+                        "tracks leaf path '{path}' does not resolve on \
+                         component '{component}': struct has no field named \
+                         '{segment}' (fields: {})",
+                        info.field_names().join(", ")
+                    ));
+                };
+                let Some(next) = field.type_info() else {
+                    return Err(format!(
+                        "tracks leaf path '{path}': field '{segment}' on \
+                         component '{component}' carries no static type \
+                         information — its leaf cannot be resolved at probe time"
+                    ));
+                };
+                ty = next;
+                i += 1;
+            }
+            TypeInfo::TupleStruct(info) => {
+                return Err(format!(
+                    "tracks leaf path '{path}' does not resolve on \
+                     component '{component}': segment '{segment}' names a \
+                     field on a tuple struct, which carries unnamed fields — \
+                     address it by index (0..{})",
+                    info.field_len()
+                ));
+            }
+            TypeInfo::Enum(info) => {
+                let Some(variant) = info.variant(segment) else {
+                    return Err(format!(
+                        "tracks leaf path '{path}' does not resolve on \
+                         component '{component}': enum '{}' has no variant \
+                         named '{segment}' (variants: {})",
+                        ty.type_path(),
+                        info.iter()
+                            .map(|v| v.name().to_string())
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    ));
+                };
+                if i + 1 == segments.len() {
+                    return Ok(());
+                }
+                let struct_variant = variant.as_struct_variant().map_err(|_| {
+                    format!(
+                        "tracks leaf path '{path}' resolves into variant \
+                         '{segment}', which is not a struct variant — only \
+                         struct variants carry named fields to continue the \
+                         path"
+                    )
+                })?;
+                let next_segment = segments[i + 1];
+                let Some(field) = struct_variant.field(next_segment) else {
+                    return Err(format!(
+                        "tracks leaf path '{path}' does not resolve on \
+                         component '{component}': variant '{segment}' has \
+                         no field named '{next_segment}' (fields: {})",
+                        struct_variant.field_names().join(", ")
+                    ));
+                };
+                let Some(next) = field.type_info() else {
+                    return Err(format!(
+                        "tracks leaf path '{path}': field '{next_segment}' \
+                         inside variant '{segment}' carries no static type \
+                         information — its leaf cannot be resolved at probe \
+                         time"
+                    ));
+                };
+                ty = next;
+                i += 2;
+            }
+            other => {
+                return Err(format!(
+                    "tracks leaf path '{path}' does not resolve on \
+                     component '{component}': segment '{segment}' descends \
+                     into a {}, which carries no named fields or variants — \
+                     the path cannot continue",
+                    match other {
+                        TypeInfo::Tuple(_) => "tuple",
+                        TypeInfo::List(_) => "list",
+                        TypeInfo::Array(_) => "array",
+                        TypeInfo::Map(_) => "map",
+                        TypeInfo::Set(_) => "set",
+                        TypeInfo::Opaque(_) => "leaf value",
+                        TypeInfo::Struct(_) | TypeInfo::Enum(_) | TypeInfo::TupleStruct(_) => {
+                            unreachable!()
+                        }
+                    }
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Fallback-aware wrapper: probe a tracks leaf path against the
+/// SELECTOR COMPONENT first, falling back to Transform — the
+/// exact resolution doctrine `resolve_entity_numeric_path`
+/// enforces at run time, mirrored at probe time. A path that
+/// fails on BOTH roots is a definite authoring error naming
+/// both attempted roots (the shared-message doctrine); a path
+/// that fails on the component but resolves on Transform is
+/// the LEGAL fallback form (e.g. leader_path "translation.x"
+/// with a marker component that carries no such field).
+pub(crate) fn probe_tracks_leaf_with_fallback(
+    registry: &TypeRegistry,
+    component: &str,
+    path: &str,
+) -> Result<(), String> {
+    match probe_tracks_leaf_path(registry, component, path) {
+        Ok(()) => Ok(()),
+        Err(component_err) => match probe_tracks_leaf_path(registry, "Transform", path) {
+            Ok(()) => Ok(()),
+            Err(tf_err) => Err(format!(
+                "path '{path}' resolves on neither the selector \
+                 component ({component_err}) nor the entity's \
+                 Transform ({tf_err})"
+            )),
+        },
+    }
+}
+
+
 pub(crate) fn probe_entity_watch_path(
     registry: &TypeRegistry,
     component: &str,
