@@ -66,6 +66,10 @@ impl Rule {
             Self::OccupancyCap => "Local-density spatial oracle (unpromoted, warn-only): more than `cap` selected entities within `radius` of a selected entity's position (count self-inclusive), sustained past a window_s soak — crowds are evidence, never yet a verdict. Findings carry the `unpromoted_rule` mark: the rule has no fail-power claim on record (proposal §8 acceptance table); promotion is a future evidence-gated harness event.",
             Self::EventuallyEnters => "At-least-once region membership (judgement layer, spatial family): a selected entity must enter the declared region at least once inside the declared after_s/before_s window — the pass-side proof an intended traversal (menu → gameplay, door → corridor) actually happens, where forbidden_region is the negative form. Gating: a miss with an extant target flips the run (fly-over scenarios reading green is the false-confidence this rule kills); `warn_only: true` downgrades THIS invariant's findings to the informational advisory name.",
             Self::EntityContainment => "Agreement between two things (judgement layer, agreement/relative-frame family, rung 1): a selected entity must stay inside — or, inverted, outside — an axis-aligned box ANCHORED to another entity's live translation with author-declared half_extents. The anchor MOVES: containment is judged per frame against the anchor's current position, so this is the camera-follow/rider relation forbidden_region cannot express (its box is world-fixed). Absorbs solid_overlap in the outside form: 'no Enemy within 1.1 m of the Player anchor'. Containment-violating frames fold into episodes judged against the window_s soak (driver units), same doctrine as forbidden_region; sub-soak excursions are transient fly-bys.",
+            Self::GrowingSince => "Sustained elevation is the soft-lock signature (judgement layer, L4 temporal family): a watched numeric leaf on a reflected resource must not RISE above its pre-growth resting baseline by more than `tolerance` and STAY elevated — growth episodes that persist (or drain only past window_s of driver advance) are backlogs that never drain, the slow monotonic counter a flat threshold pin cannot distinguish from a spike. Fly-by bobbles that return to baseline within the window are transient, discarded. A leaf that never rises is the clean verdict, never vacuous.",
+            Self::Response => "Armed demand must be serviced (judgement layer, L4 temporal family): when a watched numeric leaf on a reflected resource rises above `arm_above`, it must fall by at least `drop` within window_s of driver advance — demand without service is the livelock a flat pin calls green (the queue that fills and never drains). One finding per unfulfilled arming, signature the worst shortfall; never-armed is green, and the fixture owns the trigger-proof that arming demonstrably happened.",
+            Self::Stays => "Once established, the predicate persists (judgement layer, L4 temporal family): when a watched numeric leaf on a reflected resource first satisfies the declared check/value predicate, it must KEEP satisfying it for window_s of driver advance — one false sample inside the window is a finding AT the escape frame, the instant-form evidence (the aim pitch that snaps out of band across a click). The predicate never becoming true across a whole run is vacuous (gating): a stays-rule whose subject never appears verifies nothing.",
+            Self::DeclaredReset => "A declared reset carries a restore obligation (judgement layer, L4 temporal family): when a game's monotonic reset counter (a numeric `signal_path` leaf on the same resource) increments, the watched leaf must reach `restore_to` within `tolerance` inside window_s of driver advance — 'fresh rider' rematch resets that rewind the clock but never restore the state are a lie the reset signal itself exposes. One finding per unrestored increment, worst deviation the signature. A signal that never increments is vacuous (gating): the declared reset never happened and the rule judged nothing.",
             Self::EventuallyEntersAdvisory => "An `eventually_enters` finding from an invariant that declared `warn_only: true` — the same evidence under the advisory name, deliberately non-gating. The author's recorded choice, not a harness judgment: information for dense/cautious scenarios. Not reachable without the explicit clause.",
             Self::SpawnSafety => "Archetype-entry spatial oracle: every entity entering the selected archetype — a newborn or a pre-existing entity first acquiring the target component — must be at least min_distance from every anchor selected by min_distance_from, judged once at the entry frame against same-frame anchors (snapshotted post-update); the respawn-ring shape — bodies appearing inside the danger zone — is a state bug at the transition frame, not a transient.",
             Self::FiniteTransforms => "Every entity's Transform holds finite values (no NaN/inf).",
@@ -187,6 +191,33 @@ declare_rules! {
     // vacuous HELD.
     EventuallyEnters => "eventually_enters",
     EntityContainment => "entity_containment",
+
+    // L4 temporal family (judgement layer, resource-leaf
+    // operators): four siblings on the stagnant_resource
+    // recorder machinery — episode folds, driver-unit
+    // windows, gap/retreat/freeze semantics verbatim.
+    //
+    // growing_since: sustained elevation above the
+    // pre-growth resting baseline is the soft-lock
+    // signature (the counter that climbs and never
+    // drains); bobbles returning to baseline inside the
+    // window are fly-bys, discarded.
+    GrowingSince => "growing_since",
+    // response: armed demand must be serviced — a rise
+    // above arm_above obliges a fall of at least `drop`
+    // within window_s; unfulfilled arming = one finding,
+    // never-armed = green (trigger-proof is the fixture's).
+    Response => "response",
+    // stays: once the declared predicate becomes true, it
+    // must hold for window_s of driver advance — the
+    // escape frame is the instant-form evidence. Never
+    // establishing across a whole run is vacuous (gating).
+    Stays => "stays",
+    // declared_reset: a reset-signal increment carries a
+    // restore obligation — the watched leaf must reach
+    // restore_to within tolerance inside window_s. A
+    // signal that never increments is vacuous (gating).
+    DeclaredReset => "declared_reset",
 
     // Advisory vehicle for `eventually_enters` invariants that
     // declared `warn_only: true`: identical evidence, delivered
