@@ -137,7 +137,8 @@ already registers. No test hooks. Rules: `component_check`,
 `resource_check`, `stagnant_resource`, `growing_since`,
 `response`, `stays`, `declared_reset`, `entity_stagnation`,
 `pairwise_separation`, `spawn_safety`, `forbidden_region`,
-`entity_containment`, `eventually_enters`, `occupancy_cap`
+`entity_containment`, `tracks`, `eventually_enters`,
+`occupancy_cap`
 (warn-only) — full semantics
 and honest boundaries in [the invariants
 reference](docs/reference/scenario-schema.md#invariants).

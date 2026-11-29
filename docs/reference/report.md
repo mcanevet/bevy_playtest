@@ -43,7 +43,8 @@
   `span_vs_soak` — how close this pass came to failing (instant-form
   `forbidden_region` and `entity_containment` invariants never appear
   here: window_s omitted means every closed episode fired, so a
-  passing run discarded nothing). Worst
+  passing run discarded nothing — the same holds for instant-form
+  `tracks`). Worst
   first, capped at 8 rows; the per-invariant detail stays in
   `held_invariants`. Guidance: pair any soak-family finding on a
   failing run with the passing side's `discarded_subsoak_episodes`
@@ -102,7 +103,7 @@
   `nodes_in_bounds` / `pairwise_separation` /
   `derived_transform_consistency` / `spawn_safety` / `forbidden_region` /
   `entity_containment` / `entity_stagnation` / `occupancy_cap` /
-  `growing_since` / `response` / `stays` / `declared_reset`
+  `growing_since` / `response` / `stays` / `declared_reset` / `tracks`
   invariant,
   the mirror of the
   violations list for invariants that held. A passing run previously
@@ -119,7 +120,9 @@
     component; for `entity_stagnation` the selector component; for
     `occupancy_cap` the selector component; for the four temporal
     leaf operators `Resource.leaf` — the resource tier's
-    `watched leaf`)
+    `watched leaf`; for `tracks` the FOLLOWER selector component
+    (the judged side), or `all` when the follower selector went
+    wide)
   - `frames_matched` — frames on which the check resolved and
     judged something (existence evidence; `frames_matched: 0` plus a
     `vacuous_invariant` finding is the wrong-path signal, since
@@ -132,7 +135,9 @@
     selector enumerated entities, digests or not;
     entity_containment: ≥1 frame judged a NON-SELF
     target-anchor pair (self-pairs are skipped, so presence
-    alone earns nothing); `occupancy_cap`:
+    alone earns nothing); `tracks`: ≥1 frame BOTH sides resolved
+    (≥1 checkable follower AND ≥1 live leader — the pair had
+    something to compare); `occupancy_cap`:
     ≥1 checkable entity offered — a density read runs every
     frame; for `spawn_safety`, the frames
     with ≥1 resolvable anchor — the frames an incoming entry
@@ -163,7 +168,8 @@
     `occupancy_cap` renders
     `count le <cap>` (the neighborhood bound, self-inclusive);
     `spawn_safety` renders
-    `ge <min_distance>`, pairwise-shaped)
+    `ge <min_distance>`, pairwise-shaped; `tracks` renders
+    `le <tolerance>` (the agreement band — required, no default)
   - `observed_min` / `observed_max` (`resource_check` only) —
     extrema of the sampled leaf across matched frames
   - `worst_frame` (`resource_check`, ordered predicates only) — the
@@ -355,6 +361,19 @@
   the polarity, LargerIsWorse either way), `worst_frame`,
   `violating_frames` — capped at 32 with `roster_truncated`
   disclosing the drop, so a crowd cannot hide behind the cap.
+  `tracks_episode` for `tracks` findings: `sampled_entities`
+  (distinct disagreeing FOLLOWERS this episode), `leaders` (the
+  run-wide DISTINCT leader count — the closest-leader pool's
+  provenance; the episode engine keys by follower entity, so
+  the tally accumulates over the whole run), `follower_leaf`
+  and `leader_leaf` (both sides' leaves echoed, selector-marker
+  + reflect path, so the evidence is self-describing),
+  `tolerance` (the agreement band, echoed), `roster` —
+  per-entity `entity` (index), `first_frame`,
+  `worst_disagreement` (the maximum distance beyond the band
+  from the CLOSEST leader; larger is worse), `worst_frame`,
+  `violating_frames` — capped at 32 with `roster_truncated`
+  disclosing the drop.
   `stagnation_episode` for `entity_stagnation`
   findings: `sampled_entities` (distinct stuck entities this
   episode), `roster` — per-entity `entity` (index) AND
