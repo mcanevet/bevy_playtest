@@ -231,7 +231,8 @@
     leaf, so `nodes_in_bounds` carries workload fields only
   - `episodes_observed` (episode rules: `pairwise_separation`,
     `derived_transform_consistency`, `forbidden_region`,
-    `entity_stagnation`, `occupancy_cap`) — total
+    `entity_stagnation`, `occupancy_cap`, `entity_containment`,
+    `tracks`) — total
     episodes observed this
     run INCLUDING the sub-soak ones the soak judgment discarded as
     transients: a passing run's episodes are precisely its
