@@ -444,6 +444,9 @@ pub struct HeldSources<'a> {
     pub fr_book: &'a crate::invariant_eval::ForbiddenRegionBookkeeping,
     /// Entity-containment episode-fold bookkeeping.
     pub ec_book: &'a crate::invariant_eval::EntityContainmentBookkeeping,
+    /// Tracks episode-fold bookkeeping (differential leaf
+    /// agreement; the containment doctrine keyed by follower).
+    pub tk_book: &'a crate::invariant_eval::TracksBookkeeping,
     /// Spawn-safety bookkeeping.
     pub ss_book: &'a crate::invariant_eval::SpawnSafetyBookkeeping,
     /// Stagnation episode-fold bookkeeping.
@@ -623,6 +626,7 @@ impl HeldBookkeeping {
             dtc_book,
             fr_book,
             ec_book,
+            tk_book,
             ss_book,
             stag_book,
             occ_book,
@@ -641,6 +645,7 @@ impl HeldBookkeeping {
                     | InvariantRule::DerivedTransformConsistency
                     | InvariantRule::ForbiddenRegion
                     | InvariantRule::EntityContainment
+                    | InvariantRule::Tracks
                     | InvariantRule::SpawnSafety
                     | InvariantRule::EntityStagnation
                     | InvariantRule::OccupancyCap
@@ -664,6 +669,7 @@ impl HeldBookkeeping {
                     | InvariantRule::DerivedTransformConsistency
                     | InvariantRule::ForbiddenRegion
                     | InvariantRule::EntityContainment
+                    | InvariantRule::Tracks
                     | InvariantRule::EntityStagnation
                     | InvariantRule::OccupancyCap
             );
@@ -755,6 +761,20 @@ impl HeldBookkeeping {
                                 && ec_book.anchor_matched.contains(&inv.name)
                                 && ec_book.pair_judged.contains(&inv.name),
                             ec_book.episode_stats.get(&inv.name),
+                        )
+                    } else if inv.rule == InvariantRule::Tracks {
+                        // Follower matched AND leader matched AND
+                        // at least one pair judged: the same
+                        // three-way doctrine transposed — a held
+                        // tracks entry claims a workload that had
+                        // a selectable follower, a live leader,
+                        // and actually compared the two.
+                        (
+                            tk_book.config_errored.contains(&inv.name),
+                            tk_book.follower_matched.contains(&inv.name)
+                                && tk_book.leader_matched.contains(&inv.name)
+                                && tk_book.pair_judged.contains(&inv.name),
+                            tk_book.episode_stats.get(&inv.name),
                         )
                     } else if inv.rule == InvariantRule::EntityStagnation {
                         (
@@ -878,7 +898,7 @@ impl HeldBookkeeping {
                 // the temporal workload figure.
                 t4_book.frames_matched.get(&inv.name).copied().unwrap_or(0)
             } else if is_episode_tier {
-                episode_tier_stats(pw_book, dtc_book, fr_book, ec_book, stag_book, occ_book, inv)
+                episode_tier_stats(sources, inv)
                     .map(|s| s.frames_judged)
                     .unwrap_or(0)
             } else if is_spawn_safety {
@@ -1098,7 +1118,7 @@ impl HeldBookkeeping {
                     // doctrine; the field doc names the rules).
                     // Pairwise counts PAIRS, its own field below.
                     let stats =
-                        episode_tier_stats(pw_book, dtc_book, fr_book, ec_book, stag_book, occ_book, inv);
+                        episode_tier_stats(sources, inv);
                     let entities = matches!(
                         inv.rule,
                         InvariantRule::DerivedTransformConsistency
@@ -1145,7 +1165,7 @@ impl HeldBookkeeping {
                 peak_witness_frame,
             ) = if is_episode_tier {
                 let stats =
-                    episode_tier_stats(pw_book, dtc_book, fr_book, ec_book, stag_book, occ_book, inv);
+                    episode_tier_stats(sources, inv);
                 let episodes = stats.map(|s| s.episodes_observed);
                 let (span, span_frame) = stats.and_then(|s| s.worst_span).unzip();
                 let pairs = (inv.rule == InvariantRule::PairwiseSeparation)
@@ -1263,20 +1283,27 @@ impl HeldBookkeeping {
 /// book owns its rule. `None` when the rule never folded anything
 /// (the record's absence is itself the exclusion evidence).
 fn episode_tier_stats<'a>(
-    pw_book: &'a crate::invariant_eval::PairwiseBookkeeping,
-    dtc_book: &'a crate::invariant_eval::ConsistencyBookkeeping,
-    fr_book: &'a crate::invariant_eval::ForbiddenRegionBookkeeping,
-    ec_book: &'a crate::invariant_eval::EntityContainmentBookkeeping,
-    stag_book: &'a crate::invariant_eval::StagnationBookkeeping,
-    occ_book: &'a crate::invariant_eval::OccupancyBookkeeping,
+    sources: &'a HeldSources<'a>,
     inv: &Invariant,
 ) -> Option<&'a EpisodeHeldStats> {
+    let HeldSources {
+        pw_book,
+        dtc_book,
+        fr_book,
+        ec_book,
+        tk_book,
+        stag_book,
+        occ_book,
+        ..
+    } = sources;
     if inv.rule == InvariantRule::PairwiseSeparation {
         pw_book.episode_stats.get(&inv.name)
     } else if inv.rule == InvariantRule::ForbiddenRegion {
         fr_book.episode_stats.get(&inv.name)
     } else if inv.rule == InvariantRule::EntityContainment {
         ec_book.episode_stats.get(&inv.name)
+    } else if inv.rule == InvariantRule::Tracks {
+        tk_book.episode_stats.get(&inv.name)
     } else if inv.rule == InvariantRule::EntityStagnation {
         stag_book.episode_stats.get(&inv.name)
     } else if inv.rule == InvariantRule::OccupancyCap {
@@ -1295,6 +1322,15 @@ fn episode_tier_stats<'a>(
 /// rejected at load for it); the selector component, or `all` for
 /// the whole hierarchy, for DTC.
 fn leaf_target(inv: &Invariant) -> String {
+    if inv.rule == InvariantRule::Tracks {
+        // The follower side names the judged WHO (the wide form's
+        // `all` reads as the whole-Transform world); the leaf
+        // paths ride in the finding detail and the episode meta.
+        return match inv.follower_selector.as_ref() {
+            Some(crate::enums::TargetSelector::WithComponent { name }) => name.clone(),
+            _ => "all".to_string(),
+        };
+    }
     if inv.rule == InvariantRule::NodesInBounds {
         return match inv.target_selector.as_ref() {
             Some(crate::enums::TargetSelector::WithComponent { name }) => name.clone(),
