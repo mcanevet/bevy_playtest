@@ -705,6 +705,42 @@ pub struct Invariant {
     /// signal increment. Required, finite.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub restore_to: Option<f64>,
+    /// Leader selector (`tracks` only): a `with_component`
+    /// selector naming the REFERENCE entities whose leaf the
+    /// followers must agree with. REQUIRED; `all` is not
+    /// offered (an unbounded leader set is a cost hole and a
+    /// vacuity trap). Multiple leaders mean closest-leader
+    /// pooling: a follower disagrees only when it disagrees
+    /// with EVERY leader (agreeing with any leader is
+    /// agreeing).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub leader_selector: Option<crate::enums::TargetSelector>,
+    /// Follower selector (`tracks` only): the selector for the
+    /// JUDGED entities. REQUIRED; `all` is allowed — "every
+    /// Transform-carrying entity must track the leader" is a
+    /// legitimate wide demand (the pile discriminator
+    /// authored broad). The follower and leader sets may
+    /// OVERLAP or coincide: the self-pair form (the same
+    /// entity judged through two different leaves) is
+    /// first-class.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub follower_selector: Option<crate::enums::TargetSelector>,
+    /// Numeric reflect path to the LEADER leaf (`tracks` only):
+    /// resolved per leader entity via the generic entity path
+    /// (selector-component first, Transform fallback) — e.g.
+    /// `translation.x` on the leader's Transform.
+    /// REQUIRED, non-empty.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub leader_path: Option<String>,
+    /// Numeric reflect path to the FOLLOWER leaf (`tracks`
+    /// only): resolved per follower entity the same way.
+    /// REQUIRED, non-empty. On the self-pair pile form the
+    /// follower path addresses the composed axis (e.g.
+    /// `0.translation.x` on GlobalTransform) while the leader
+    /// path addresses the local axis (`translation.x`).
+    /// REQUIRED, non-empty.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub follower_path: Option<String>,
     /// Precondition (`entity_stagnation` only): a narrow grammar
     /// `path == VariantName` — only entities whose reflected
     /// `path` currently holds `VariantName` are watched (e.g.
@@ -1523,14 +1559,16 @@ pub fn lint_scenario(scenario: &Scenario) -> Vec<ScenarioError> {
         // reserved-field hole in reverse — the author writes a knob,
         // the harness parses it, no rule ever reads it. tolerance
         // is the ONE shared member: the compositional slack (DTC),
-        // the jitter guard (growing_since) and the restore slack
-        // (declared_reset) all author it — its per-rule legality is
-        // enforced in the per-rule validation below, not here.
+        // the jitter guard (growing_since), the restore slack
+        // (declared_reset) and the agreement band (tracks) all
+        // author it — its per-rule legality is enforced in the
+        // per-rule validation below, not here.
         if rule.rule != InvariantRule::DerivedTransformConsistency {
             let mut foreign: Vec<&str> = Vec::new();
             if rule.tolerance.is_some()
                 && rule.rule != InvariantRule::GrowingSince
                 && rule.rule != InvariantRule::DeclaredReset
+                && rule.rule != InvariantRule::Tracks
             {
                 foreign.push("'tolerance'");
             }
@@ -1804,6 +1842,24 @@ pub fn lint_scenario(scenario: &Scenario) -> Vec<ScenarioError> {
             errors.push(ScenarioError::Rejected(format!(
                 "invariant '{}': 'signal_path' and 'restore_to' belong to \
                  declared_reset only — the reset-signal grammar is that rule's \
+                 authoring surface",
+                rule.name
+            )));
+        }
+        // The tracks differential vocabulary, guarded the same
+        // way: the leader/follower selectors and leaves are
+        // tracks' own grammar; on any other rule they are foreign
+        // fields that would silently pass.
+        if (rule.leader_selector.is_some()
+            || rule.follower_selector.is_some()
+            || rule.leader_path.is_some()
+            || rule.follower_path.is_some())
+            && rule.rule != InvariantRule::Tracks
+        {
+            errors.push(ScenarioError::Rejected(format!(
+                "invariant '{}': 'leader_selector', 'follower_selector', \
+                 'leader_path' and 'follower_path' belong to tracks only — \
+                 the differential leaf-agreement grammar is that rule's \
                  authoring surface",
                 rule.name
             )));
@@ -2863,6 +2919,199 @@ pub fn lint_scenario(scenario: &Scenario) -> Vec<ScenarioError> {
                          grace_frames/exclude_components — it judges entity \
                          POSITIONS against the anchored box and folds \
                          excursion frames into episodes within window_s",
+                        rule.name
+                    )));
+                }
+            }
+            InvariantRule::Tracks => {
+                // Agreement/relative-frame family, rung 2 — the
+                // differential relation. A follower entity's
+                // numeric leaf must agree with a leader entity's
+                // numeric leaf within `tolerance`, judged per
+                // frame; disagreement frames fold into episodes
+                // soaked by window_s (the legal-lag budget). The
+                // self-pair form (follower and leader the same
+                // entity, leaves differing) is first-class: it
+                // is the pile discriminator's native shape
+                // (composed axis tracks local axis).
+                let Some(crate::enums::TargetSelector::WithComponent { name: leader_name }) =
+                    rule.leader_selector.as_ref()
+                else {
+                    errors.push(ScenarioError::Rejected(format!(
+                        "invariant '{}': tracks requires \
+                         'leader_selector: {{\"with_component\": {{\"name\": ...}}}}' \
+                         — the reference entities whose leaf the followers must \
+                         agree with; 'all' is not offered (an unbounded leader \
+                         set is a cost hole and a vacuity trap: closest-leader \
+                         pooling would have to judge every follower against \
+                         every Transform in the world)",
+                        rule.name
+                    )));
+                    continue;
+                };
+                if leader_name.trim().is_empty() {
+                    errors.push(ScenarioError::Rejected(format!(
+                        "invariant '{}': leader_selector name must be non-empty",
+                        rule.name
+                    )));
+                }
+                if rule.follower_selector.is_none() {
+                    errors.push(ScenarioError::Rejected(format!(
+                        "invariant '{}': tracks requires 'follower_selector' — \
+                         the JUDGED entities ({})",
+                        rule.name,
+                        if rule.leader_selector.is_some() {
+                            "'all' is allowed here: 'everything must track the \
+                             leader' is a legitimate wide demand"
+                        } else {
+                            ""
+                        }
+                    )));
+                    continue;
+                }
+                for (label, path) in [
+                    ("leader_path", rule.leader_path.as_deref()),
+                    ("follower_path", rule.follower_path.as_deref()),
+                ] {
+                    match path {
+                        Some(p) if p.trim().is_empty() => {
+                            errors.push(ScenarioError::Rejected(format!(
+                                "invariant '{}': '{label}' must be non-empty — a \
+                                 blank path resolves the entity root, never a \
+                                 numeric leaf",
+                                rule.name
+                            )));
+                        }
+                        None => {
+                            errors.push(ScenarioError::Rejected(format!(
+                                "invariant '{}': tracks requires '{label}' — the \
+                                 numeric reflect path to the {} leaf (resolved \
+                                 per entity: selector component first, Transform \
+                                 fallback), e.g. \"translation.x\"",
+                                rule.name,
+                                if label == "leader_path" { "leader" } else { "follower" }
+                            )));
+                        }
+                        _ => {}
+                    }
+                }
+                let Some(tol) = rule.tolerance else {
+                    errors.push(ScenarioError::Rejected(format!(
+                        "invariant '{}': tracks requires 'tolerance' — the \
+                         agreement band; required because any default would \
+                         silently author a band the game never chose (the \
+                         must_stay doctrine)",
+                        rule.name
+                    )));
+                    continue;
+                };
+                if !tol.is_finite() || tol < 0.0 {
+                    errors.push(ScenarioError::Rejected(format!(
+                        "invariant '{}': tolerance must be a finite number \
+                         >= 0 (got {tol}) — the agreement band cannot be \
+                         negative and NaN never agrees with anything",
+                        rule.name
+                    )));
+                }
+                // window_s is OPTIONAL (absent = instant-fire: every
+                // closed disagreement episode is a finding). The
+                // driver triple rides the forbidden_window grammar
+                // verbatim: both halves or neither, driver fields
+                // require window_s, soaks measured in driver units.
+                match rule.window_s {
+                    None => {
+                        if rule.driver_resource.is_some()
+                            || rule.driver_path.is_some()
+                            || rule.driver_units_per_second.is_some()
+                        {
+                            errors.push(ScenarioError::Rejected(format!(
+                                "invariant '{}': tracks driver fields need \
+                                 'window_s' — they measure the soak (the \
+                                 legal-lag budget), and without a window there \
+                                 is nothing to measure; omit them for the \
+                                 instant-fire form",
+                                rule.name
+                            )));
+                        }
+                    }
+                    Some(window_s) => {
+                        if !window_s.is_finite() || window_s <= 0.0 {
+                            errors.push(ScenarioError::Rejected(format!(
+                                "invariant '{}': window_s must be a finite \
+                                 number > 0 (got {window_s})",
+                                rule.name
+                            )));
+                        }
+                        let has_dr = rule.driver_resource.is_some();
+                        let has_dp = rule.driver_path.is_some();
+                        if has_dr != has_dp {
+                            errors.push(ScenarioError::Rejected(format!(
+                                "invariant '{}': 'driver_resource' and \
+                                 'driver_path' are both halves of one driver \
+                                 declaration — declare both or neither (the \
+                                 default driver is the frame clock, seconds)",
+                                rule.name
+                            )));
+                        }
+                        let effective_wall_s = match rule.driver_units_per_second {
+                            Some(rate) => {
+                                if !rate.is_finite() || rate <= 0.0 {
+                                    errors.push(ScenarioError::Rejected(format!(
+                                        "invariant '{}': driver_units_per_second \
+                                         must be a finite number > 0 (got {rate})",
+                                        rule.name
+                                    )));
+                                    None
+                                } else {
+                                    Some(window_s / rate)
+                                }
+                            }
+                            None => Some(window_s),
+                        };
+                        if let Some(wall) = effective_wall_s {
+                            if wall > scenario.duration_s {
+                                errors.push(ScenarioError::Rejected(format!(
+                                    "invariant '{}': window_s {window_s} (driver \
+                                     units) exceeds the run's duration_s {} — \
+                                     an episode that could never soak would \
+                                     never fire",
+                                    rule.name, scenario.duration_s
+                                )));
+                            }
+                        }
+                    }
+                }
+                // Foreign fields: the reserved surface of other
+                // rules must not ride along silently.
+                if rule.resource.is_some()
+                    || rule.path.is_some()
+                    || rule.check.is_some()
+                    || rule.value.is_some()
+                    || rule.target_selector.is_some()
+                    || rule.anchor_selector.is_some()
+                    || rule.anchor_half_extents.is_some()
+                    || rule.must_stay.is_some()
+                    || rule.arm_above.is_some()
+                    || rule.drop_amount.is_some()
+                    || rule.signal_path.is_some()
+                    || rule.restore_to.is_some()
+                    || rule.min_distance.is_some()
+                    || rule.radius.is_some()
+                    || rule.cap.is_some()
+                    || rule.grace_frames.is_some()
+                    || !rule.exclude_components.is_empty()
+                {
+                    errors.push(ScenarioError::Rejected(format!(
+                        "invariant '{}': tracks does not use the \
+                         resource/predicate/bounds/anchor/L4 vocabulary \
+                         (resource, path, check, value, target_selector, \
+                         anchor_selector, anchor_half_extents, must_stay, \
+                         arm_above, drop, signal_path, restore_to, \
+                         min_distance, radius, cap, grace_frames, \
+                         exclude_components) — its authoring surface is \
+                         leader_selector, follower_selector, leader_path, \
+                         follower_path, tolerance, window_s and the driver \
+                         triple",
                         rule.name
                     )));
                 }
