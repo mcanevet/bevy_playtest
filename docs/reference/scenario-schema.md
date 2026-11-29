@@ -24,7 +24,14 @@ scripted-input families, and every class of load-time rejection.
       { "frame": number, "key": "string", "hold_frames": number }
     ],
     "mouse_clicks": [             // optional; scripted clicks, any bot type
-      { "frame": number, "x": number, "y": number,
+      { "frame": number,
+        "x": number, "y": number,  // OPTIONAL: absent pair = click IN PLACE at
+                                   // the current cursor position (no cursor
+                                   // events — real-OS parity; see below).
+                                   // Present pair = legacy teleport: cursor
+                                   // jumps to (x,y), synthesizing a frame
+                                   // delta that is disclosed in the report as
+                                   // an informational `cursor_teleport` finding
         "button": "left" | "right" | "middle" | "back" | "forward",
         "hold_frames": number }   // default 1
     ],
@@ -1242,6 +1249,21 @@ classic first-run mistake:
   it cannot convert pixels to your world plane — pin where a
   widget actually renders on screen (capturing a screenshot of
   the running game is the reliable way) before scripting a click at it.
+- A `mouse_clicks` entry with **no `x`/`y`** fires **in place**:
+  at whatever position the harness cursor currently holds, with
+  NO `CursorMoved` and NO `MouseMotion` — the exact message set a
+  real OS click without a preceding move produces. Prefer this
+  form when the position is irrelevant (or when a motion-reader
+  system — camera pan, look controls — must not see a synthetic
+  drag): it deletes the compensating-motion hazard at author
+  time. An entry WITH `x`/`y` teleports first (legacy behavior,
+  preserved for compatibility) — but every synthesized frame
+  delta is disclosed in the report as an informational
+  `cursor_teleport` finding, so a report reader always sees the
+  jumps the scenario performed. A click-in-place with no prior
+  cursor position parks at the first-appearance origin (0,0),
+  still emitting no motion (first appearance is a teleport, not
+  a movement — winit parity).
 - The CHAOS bot's random cursor draws are quantized and scaled
   into the real window's logical size when one exists, else a
   theoretical 1280×1280 viewport — so chaos clicks stay

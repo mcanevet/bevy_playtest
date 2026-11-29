@@ -840,8 +840,11 @@ fn mouse_clicks_default_hold_and_position() {
     assert_eq!(s.bot.mouse_clicks.len(), 1);
     assert_eq!(s.bot.mouse_clicks[0].frame, 3);
     assert_eq!(s.bot.mouse_clicks[0].button, "right");
-    assert_eq!(s.bot.mouse_clicks[0].x, 0.0);
-    assert_eq!(s.bot.mouse_clicks[0].y, 0.0);
+    // Absent position = click-in-place (B2, roundtable v0.25): no
+    // teleport, no cursor events — the click fires wherever the
+    // harness cursor already is.
+    assert_eq!(s.bot.mouse_clicks[0].x, None);
+    assert_eq!(s.bot.mouse_clicks[0].y, None);
     assert_eq!(s.bot.mouse_clicks[0].hold_frames, 1);
     validate_scenario(&s).unwrap();
 }

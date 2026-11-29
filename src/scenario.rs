@@ -192,15 +192,29 @@ pub struct BotConfig {
 }
 
 /// A scripted mouse click: position + button + hold, frame-indexed.
+///
+/// Position is optional since the cursor-teleport slice (roundtable
+/// v0.25, B2): with `x`/`y` ABSENT the click fires **in place**, at
+/// whatever position the harness cursor currently holds — no
+/// `CursorMoved`, no `MouseMotion`, exactly the message set a real
+/// OS click without a preceding move produces. With `x`/`y` PRESENT
+/// the legacy teleport behavior is preserved (cursor jumps to
+/// `(x, y)` first), but any synthesized frame delta is disclosed as
+/// an informational `cursor_teleport` finding in the report — the
+/// compensating-motion hazard (a motion-reader game reacting to the
+/// jump as if the player dragged) is loud, never silent. Mixing
+/// (one of `x`/`y` present, the other absent) is rejected at load.
 #[derive(Deserialize, Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct MouseClickInput {
     pub frame: u64,
-    /// Window-space cursor position in logical pixels.
-    #[serde(default = "default_click_position")]
-    pub x: f32,
-    #[serde(default = "default_click_position")]
-    pub y: f32,
+    /// Window-space cursor position in logical pixels. Optional
+    /// since the cursor-teleport slice: absent = click in place.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub x: Option<f32>,
+    /// See [`Self::x`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub y: Option<f32>,
     /// Button name: "left", "right", "middle", "back", "forward".
     #[serde(default = "default_click_button")]
     pub button: String,
@@ -208,10 +222,6 @@ pub struct MouseClickInput {
     /// chaos holds 2 to avoid same-frame press+release cancellation).
     #[serde(default = "default_hold_frames")]
     pub hold_frames: u64,
-}
-
-fn default_click_position() -> f32 {
-    0.0
 }
 
 fn default_click_button() -> String {
@@ -1313,6 +1323,21 @@ pub fn lint_scenario(scenario: &Scenario) -> Vec<ScenarioError> {
                  ButtonInput cancels)",
                 click.frame
             )));
+        }
+        // Cursor-teleport slice: position coordinates come as a PAIR
+        // — both present (legacy teleport form) or both absent
+        // (click-in-place). A half-specified position is an authoring
+        // slip that must reject loudly, not default one axis to 0.
+        match (&click.x, &click.y) {
+            (Some(_), None) | (None, Some(_)) => {
+                errors.push(ScenarioError::Rejected(format!(
+                    "mouse_clicks at frame {}: specify BOTH x and y \
+                     (teleport form) or NEITHER (click-in-place) — a \
+                     half-specified position is ambiguous",
+                    click.frame
+                )));
+            }
+            _ => {}
         }
     }
     // Scripted mouse motion: a zero-repeat entry writes nothing (a
