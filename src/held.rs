@@ -442,6 +442,8 @@ pub struct HeldSources<'a> {
     pub dtc_book: &'a crate::invariant_eval::ConsistencyBookkeeping,
     /// Forbidden-region episode-fold bookkeeping.
     pub fr_book: &'a crate::invariant_eval::ForbiddenRegionBookkeeping,
+    /// Entity-containment episode-fold bookkeeping.
+    pub ec_book: &'a crate::invariant_eval::EntityContainmentBookkeeping,
     /// Spawn-safety bookkeeping.
     pub ss_book: &'a crate::invariant_eval::SpawnSafetyBookkeeping,
     /// Stagnation episode-fold bookkeeping.
@@ -617,6 +619,7 @@ impl HeldBookkeeping {
             pw_book,
             dtc_book,
             fr_book,
+            ec_book,
             ss_book,
             stag_book,
             occ_book,
@@ -651,6 +654,7 @@ impl HeldBookkeeping {
                 InvariantRule::PairwiseSeparation
                     | InvariantRule::DerivedTransformConsistency
                     | InvariantRule::ForbiddenRegion
+                    | InvariantRule::EntityContainment
                     | InvariantRule::EntityStagnation
                     | InvariantRule::OccupancyCap
             );
@@ -720,6 +724,20 @@ impl HeldBookkeeping {
                             fr_book.config_errored.contains(&inv.name),
                             fr_book.matched.contains(&inv.name),
                             fr_book.episode_stats.get(&inv.name),
+                        )
+                    } else if inv.rule == InvariantRule::EntityContainment {
+                        // Target matched AND anchor matched AND at
+                        // least one non-self pair judged: a held
+                        // containment entry claims a workload that
+                        // had both a judged target and a live box
+                        // center — and that something was actually
+                        // checked against it.
+                        (
+                            ec_book.config_errored.contains(&inv.name),
+                            ec_book.matched.contains(&inv.name)
+                                && ec_book.anchor_matched.contains(&inv.name)
+                                && ec_book.pair_judged.contains(&inv.name),
+                            ec_book.episode_stats.get(&inv.name),
                         )
                     } else if inv.rule == InvariantRule::EntityStagnation {
                         (
@@ -817,7 +835,7 @@ impl HeldBookkeeping {
                 // obligation story.
                 ee_book.frames_judged.get(&inv.name).copied().unwrap_or(0)
             } else if is_episode_tier {
-                episode_tier_stats(pw_book, dtc_book, fr_book, stag_book, occ_book, inv)
+                episode_tier_stats(pw_book, dtc_book, fr_book, ec_book, stag_book, occ_book, inv)
                     .map(|s| s.frames_judged)
                     .unwrap_or(0)
             } else if is_spawn_safety {
@@ -974,7 +992,7 @@ impl HeldBookkeeping {
                     // doctrine; the field doc names the rules).
                     // Pairwise counts PAIRS, its own field below.
                     let stats =
-                        episode_tier_stats(pw_book, dtc_book, fr_book, stag_book, occ_book, inv);
+                        episode_tier_stats(pw_book, dtc_book, fr_book, ec_book, stag_book, occ_book, inv);
                     let entities = matches!(
                         inv.rule,
                         InvariantRule::DerivedTransformConsistency
@@ -1021,7 +1039,7 @@ impl HeldBookkeeping {
                 peak_witness_frame,
             ) = if is_episode_tier {
                 let stats =
-                    episode_tier_stats(pw_book, dtc_book, fr_book, stag_book, occ_book, inv);
+                    episode_tier_stats(pw_book, dtc_book, fr_book, ec_book, stag_book, occ_book, inv);
                 let episodes = stats.map(|s| s.episodes_observed);
                 let (span, span_frame) = stats.and_then(|s| s.worst_span).unzip();
                 let pairs = (inv.rule == InvariantRule::PairwiseSeparation)
@@ -1142,6 +1160,7 @@ fn episode_tier_stats<'a>(
     pw_book: &'a crate::invariant_eval::PairwiseBookkeeping,
     dtc_book: &'a crate::invariant_eval::ConsistencyBookkeeping,
     fr_book: &'a crate::invariant_eval::ForbiddenRegionBookkeeping,
+    ec_book: &'a crate::invariant_eval::EntityContainmentBookkeeping,
     stag_book: &'a crate::invariant_eval::StagnationBookkeeping,
     occ_book: &'a crate::invariant_eval::OccupancyBookkeeping,
     inv: &Invariant,
@@ -1150,6 +1169,8 @@ fn episode_tier_stats<'a>(
         pw_book.episode_stats.get(&inv.name)
     } else if inv.rule == InvariantRule::ForbiddenRegion {
         fr_book.episode_stats.get(&inv.name)
+    } else if inv.rule == InvariantRule::EntityContainment {
+        ec_book.episode_stats.get(&inv.name)
     } else if inv.rule == InvariantRule::EntityStagnation {
         stag_book.episode_stats.get(&inv.name)
     } else if inv.rule == InvariantRule::OccupancyCap {
@@ -1187,6 +1208,7 @@ fn leaf_target(inv: &Invariant) -> String {
     if inv.rule == InvariantRule::PairwiseSeparation
         || inv.rule == InvariantRule::DerivedTransformConsistency
         || inv.rule == InvariantRule::ForbiddenRegion
+        || inv.rule == InvariantRule::EntityContainment
         || inv.rule == InvariantRule::SpawnSafety
         || inv.rule == InvariantRule::EntityStagnation
         || inv.rule == InvariantRule::OccupancyCap

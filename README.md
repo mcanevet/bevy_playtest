@@ -136,7 +136,8 @@ small JSON grammar, read by reflection over the types your game
 already registers. No test hooks. Rules: `component_check`,
 `resource_check`, `stagnant_resource`, `entity_stagnation`,
 `pairwise_separation`, `spawn_safety`, `forbidden_region`,
-`eventually_enters`, `occupancy_cap` (warn-only) — full semantics
+`entity_containment`, `eventually_enters`, `occupancy_cap`
+(warn-only) — full semantics
 and honest boundaries in [the invariants
 reference](docs/reference/scenario-schema.md#invariants).
 

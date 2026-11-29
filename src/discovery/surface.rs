@@ -342,6 +342,16 @@ pub struct ViolationMeta {
     /// by the gating name and the `warn_only` advisory name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub eventually_enters_miss: Option<EventuallyEntersMissMeta>,
+    /// `entity_containment` only: the excursion episode's
+    /// evidence — the distinct escaping (or, inverted,
+    /// penetrating) entities (first/worst frames and a count
+    /// per entity, capped, truncation disclosed via
+    /// `roster_truncated`), plus the anchor entity-count and
+    /// polarity echo. Same doctrine as the forbidden_region
+    /// block: the detail names the worst excursion, the roster
+    /// holds the full story.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub containment_episode: Option<ContainmentEpisodeMeta>,
     /// Unpromoted-rule posture mark (generic by design — future
     /// §2 postures reuse it): `Some(true)` marks a finding whose
     /// rule carries no fail-power claim on record (see the
@@ -497,6 +507,68 @@ pub struct ForbiddenRosterEntry {
     /// The frame the worst (maximum) depth was seen at.
     pub worst_frame: u64,
     /// How many frames this entity stayed incursive within the
+    /// episode.
+    pub violating_frames: u64,
+}
+
+/// The `entity_containment` episode evidence block (`_meta`).
+/// Roster entries are single entities, ordered worst first
+/// (maximum excursion magnitude, then earliest frame). Field
+/// names are polarity-neutral (`worst_excursion`) because the
+/// value's MEANING flips with `must_stay`: for `inside`, the
+/// excursion is ESCAPE distance beyond the box's nearest face
+/// (farther is worse); for `outside`, it is PENETRATION depth
+/// toward the box's center (deeper is worse). Both are
+/// "distance from the required side", larger is worse.
+/// `PartialEq` only — the roster carries `f32` magnitudes,
+/// which have no total `Eq`.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct ContainmentEpisodeMeta {
+    /// How many DISTINCT excursive entities the episode saw in
+    /// total — `roster.len()` plus the entities the cap dropped.
+    /// Disclosed so `_meta` never lies by omission when a crowd
+    /// exceeds the cap (`roster_truncated`).
+    pub sampled_entities: u64,
+    /// Distinct excursive entities with first/worst/count
+    /// evidence, worst-first. Capped at the roster cap;
+    /// `roster_truncated` discloses when the episode had more.
+    pub roster: Vec<ContainmentRosterEntry>,
+    /// True when the episode saw more distinct entities than the
+    /// roster cap admits — disclosed truncation, never silent
+    /// subsampling.
+    pub roster_truncated: bool,
+    /// The declared polarity, echoed so the evidence is
+    /// self-describing: `worst_excursion` means escape distance
+    /// for `inside`, penetration depth for `outside`. Optional
+    /// only for serde/Default mechanics — every real
+    /// containment finding populates it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub must_stay: Option<crate::enums::ContainmentSide>,
+    /// How many DISTINCT anchor entities the run observed for
+    /// this invariant (the box center's provenance) — typically
+    /// a single anchor. Run-wide, not episode-scoped: the
+    /// episode engine keys by target entity, so the anchor
+    /// tally accumulates over the whole run.
+    pub anchors: u64,
+}
+
+/// One roster entry: the evidence for one distinct excursive
+/// entity inside an episode. Serialized field names are
+/// wire-stable (`entity`, `first_frame`, `worst_frame`,
+/// `worst_excursion`, `violating_frames`).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ContainmentRosterEntry {
+    /// The excursive entity's index.
+    pub entity: u32,
+    /// First violating frame this entity was seen in the episode.
+    pub first_frame: u64,
+    /// The maximum excursion magnitude observed for this entity
+    /// (escape distance for `inside`, penetration depth for
+    /// `outside`; farther from the required side is worse).
+    pub worst_excursion: f32,
+    /// The frame the worst (maximum) excursion was seen at.
+    pub worst_frame: u64,
+    /// How many frames this entity stayed excursive within the
     /// episode.
     pub violating_frames: u64,
 }
@@ -673,6 +745,7 @@ mod tests {
                 pairwise_episode: None,
                 consistency_episode: None,
                 forbidden_episode: None,
+                containment_episode: None,
                 stagnation_episode: None,
                 occupancy_episode: None,
                 eventually_enters_miss: None,

@@ -31,6 +31,7 @@ mod derived_transform_consistency;
 mod doc_examples;
 mod driver_smoke;
 mod engine_clock_drivers;
+mod entity_containment;
 mod entity_stagnation;
 mod eventually_enters;
 mod explorer;
