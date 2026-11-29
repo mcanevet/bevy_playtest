@@ -175,9 +175,16 @@ the driver when declared), and `declared_reset` reads two on the
 SAME resource — the watched `path` and `signal_path` (the reset
 declaration leaf; must differ from `path`); `tracks` reads two
 ENTITY-side leaves, `leader_path` and `follower_path`, resolved
-per entity via the generic entity path (selector-component first,
-`Transform` fallback — the tuple-struct descent reaches
-`GlobalTransform`'s composed axis as `0.translation.x`).
+per entity via a three-tier chain: the selector component first
+(a marker's own reflect data is tried before any fallback), then
+the entity's `Transform`, then the entity's `GlobalTransform` —
+the composed axis reachable as `0.translation.x` through the
+tuple-struct descent WITHOUT an entity-wide `GlobalTransform`
+selector, so the pile self-pair can be authored with both
+selectors naming the sprite marker (the follower set stays
+sprite-scoped; an entity-wide composed-axis selector sweeps every
+bystander — parked cameras, props, backgrounds — into the
+follower set and fires by construction).
 A path is a
 `bevy_reflect` path: field names, nested fields, and index
 accesses, composed freely.
@@ -847,9 +854,12 @@ Two distinct error classes, at different stages:
   numeric reflect paths on each side (see
   [Paths to numeric leaves](#paths-to-numeric-leaves); the
   generic entity-path doctrine resolves selector-component
-  first with a `Transform` fallback, and `GlobalTransform`'s
-  tuple-struct descent gives the composed axis as
-  `0.translation.x`); `tolerance` is REQUIRED, finite ≥ 0 — the
+  first, then the entity's `Transform`, then the entity's
+  `GlobalTransform` (the third tier lets the composed axis be
+  addressed as `0.translation.x` through the tuple-struct
+  descent WITHOUT an entity-wide `GlobalTransform` selector —
+  the pile self-pair stays marker-scoped); `tolerance` is
+  REQUIRED, finite ≥ 0 — the
   agreement band; it has no default because any default would
   silently author a band the game never chose (the
   `must_stay` doctrine). Every frame BOTH sides resolve is
@@ -1516,7 +1526,7 @@ second prerequisite:
 | `pairwise_separation` | archetype (`ComponentId` contains-check) | **No** — registration alone |
 | `forbidden_region` (selector and `allow_if`) | archetype / `TypeId` | **No** — registration alone |
 | `entity_containment` (target and anchor selectors) | archetype | **No** — registration alone |
-| `tracks` (leader and follower selectors) | archetype | **Yes — required for the SELECTOR-COMPONENT read**: leaf resolution goes selector-component first (a marker's own reflect data is tried before the `Transform` fallback), so both sides' markers need `#[reflect(Component)]` to be readable when the authored path addresses their own fields; `Transform` remains the fallback leaf for both sides either way |
+| `tracks` (leader and follower selectors) | archetype | **Yes — required for the SELECTOR-COMPONENT read**: leaf resolution goes selector-component first (a marker's own reflect data is tried before the `Transform`/`GlobalTransform` fallbacks), so both sides' markers need `#[reflect(Component)]` to be readable when the authored path addresses their own fields; `Transform` and `GlobalTransform` remain the fallback leaves for both sides either way |
 | `eventually_enters` (target and order selectors) | archetype | **No** — registration alone |
 | `derived_transform_consistency` | archetype (child pairs, parents) | **No** — registration alone |
 | `nodes_in_bounds` | archetype | **No** — registration alone |

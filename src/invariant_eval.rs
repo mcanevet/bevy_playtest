@@ -1454,11 +1454,22 @@ pub(crate) fn probe_tracks_leaf_with_fallback(
         Ok(()) => Ok(()),
         Err(component_err) => match probe_tracks_leaf_path(registry, "Transform", path) {
             Ok(()) => Ok(()),
-            Err(tf_err) => Err(format!(
-                "path '{path}' resolves on neither the selector \
-                 component ({component_err}) nor the entity's \
-                 Transform ({tf_err})"
-            )),
+            Err(tf_err) => match probe_tracks_leaf_path(registry, "GlobalTransform", path) {
+                // Third tier (tracks-only): the composed axis —
+                // the locked pile authoring names the sprite
+                // marker on both sides, so the composed leaf
+                // (`0.translation.x`) reaches only through the
+                // entity's GlobalTransform. Order-preserving:
+                // only paths that failed BOTH prior tiers reach
+                // this arm; the two-tier error strings stand.
+                Ok(()) => Ok(()),
+                Err(gt_err) => Err(format!(
+                    "path '{path}' resolves on neither the selector \
+                     component ({component_err}), nor the entity's \
+                     Transform ({tf_err}), nor the entity's \
+                     GlobalTransform ({gt_err})"
+                )),
+            },
         },
     }
 }
@@ -5538,13 +5549,37 @@ fn tk_collect_entities(
 /// `resolve_entity_numeric_path` doctrine, with the marker's
 /// reflect data fetched via ReflectComponent (the per-instance
 /// accessor — the selector already guaranteed the entity
-/// carries it).
+/// carries it) — plus a TRACKS-ONLY third tier: when the path
+/// resolves on neither, try the entity's GlobalTransform (the
+/// composed axis — the tuple-struct descent `0.translation.x`).
+/// Without it the locked pile authoring (both selectors naming
+/// the sprite marker, the follower set sprite-scoped) is
+/// unauthorable: the composed leaf fails both tiers at load and
+/// the only working shape is the entity-wide GlobalTransform
+/// selector, whose follower set is the whole scene — every
+/// bystander (a parked camera at the origin, props,
+/// backgrounds) becomes a false follower and fires by
+/// construction on any real scene (the O2 dogfood wall; three
+/// seats hit it independently). Order-preserving: only paths
+/// that failed both prior tiers ever reach the third, so
+/// existing resolutions keep their exact behavior and error
+/// strings.
 fn tk_resolve_leaf(
     entity_ref: &bevy_ecs::world::EntityRef,
     registry: &TypeRegistry,
     side_selector: Option<&crate::enums::TargetSelector>,
     path: &str,
 ) -> Result<f64, String> {
+    let global_tier = |prior_err: String| -> Result<f64, String> {
+        entity_ref
+            .get::<bevy_transform::components::GlobalTransform>()
+            .map(|g| g as &dyn bevy_reflect::Reflect)
+            .ok_or_else(|| prior_err.clone())
+            .and_then(|gt| reflect_numeric_path(gt, path, "component"))
+            .map_err(|gt_err| {
+                format!("{prior_err}; then the entity's GlobalTransform: {gt_err}")
+            })
+    };
     match side_selector {
         Some(crate::enums::TargetSelector::WithComponent { name }) => {
             let type_reg = resolve_registration(registry, name, "component")?;
@@ -5554,23 +5589,28 @@ fn tk_resolve_leaf(
                 return Err(crate::invariant_eval::not_a_reflected_component_message(name));
             };
             match reflect_component.reflect(entity_ref) {
-                Some(component) => {
-                    resolve_entity_numeric_path(component.as_reflect(), entity_ref, path)
-                }
+                Some(component) => resolve_entity_numeric_path(
+                    component.as_reflect(),
+                    entity_ref,
+                    path,
+                )
+                .or_else(&global_tier),
                 // Per-instance absence: the selector matched this
                 // entity in an EARLIER frame; this frame the marker
                 // is gone (despawn/removed mid-run). Fall through
-                // to Transform — the fallback doctrine.
-                None => {
-                    let Some(tf) = entity_ref.get::<Transform>() else {
-                        return Err(format!(
+                // to the same fallback chain, third tier included.
+                None => entity_ref
+                    .get::<Transform>()
+                    .map(|t| t as &dyn bevy_reflect::Reflect)
+                    .ok_or_else(|| {
+                        format!(
                             "entity {:?} carries neither the selector \
                              component nor a Transform",
                             entity_ref.id()
-                        ));
-                    };
-                    reflect_numeric_path(tf as &dyn bevy_reflect::Reflect, path, "component")
-                }
+                        )
+                    })
+                    .and_then(|tf| reflect_numeric_path(tf, path, "component"))
+                    .or_else(&global_tier),
             }
         }
         // 'all' followers (or a selector-less side): the
