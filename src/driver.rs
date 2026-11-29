@@ -2489,6 +2489,23 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
         }
         app.insert_resource(book);
     }
+    if scenario
+        .invariants
+        .iter()
+        .any(|i| {
+            i.rule == crate::enums::InvariantRule::GrowingSince
+                || i.rule == crate::enums::InvariantRule::Response
+                || i.rule == crate::enums::InvariantRule::Stays
+                || i.rule == crate::enums::InvariantRule::DeclaredReset
+        })
+    {
+        // Episode-fold bookkeeping for the four L4 temporal
+        // operators (the stagnant_resource doctrine): the
+        // per-frame recorder folds one state machine per
+        // invariant into this; the run-end drain and the
+        // vacuity audit read it.
+        app.init_resource::<crate::invariant_eval::TemporalBookkeeping>();
+    }
     if scenario.verify_replay {
         app.insert_resource(crate::replay::ReplaySeries::default());
     }
@@ -2874,6 +2891,13 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
             // excursion episodes against the ANCHOR entity's live
             // translation, judged against the window_s soak.
             crate::invariant_eval::record_entity_containment(app.world_mut(), i, tps);
+            // The four L4 temporal leaf operators: same
+            // driver-loop recorder doctrine — post-update
+            // observation of the settled frame; one state
+            // machine per invariant folds episodes whose soaks
+            // are measured in DRIVER units against the declared
+            // driver resource.
+            crate::invariant_eval::record_temporal_operators(app.world_mut(), i, tps);
             // spawn_safety: same driver-loop recorder doctrine —
             // post-update observation of the settled frame; the
             // generation-tracked archetype diff judges each entry
@@ -2991,6 +3015,11 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     // still open at the last frame is judged on the span it
     // already accrued before the bookkeeping is removed below.
     crate::invariant_eval::close_entity_containment_episodes(app.world_mut());
+    // The four L4 temporal operators: run-end drain — episodes
+    // still open at the end of the run are judged against their
+    // windows NOW (only the run's end can prove a sustained
+    // obligation went unserviced).
+    crate::invariant_eval::close_temporal_episodes(app.world_mut());
     // Same drain for the stagnation recorder: an episode still open
     // at the last frame is judged on the span it already accrued
     // (despawn-acquittal doctrine: turnover never refunds the
@@ -3281,6 +3310,29 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     for entry in crate::invariant_eval::audit_entity_containment(
         &scenario.invariants,
         &containment_book,
+        state.frame,
+    ) {
+        // Same dedupe doctrine as the audits above.
+        if !snap
+            .iter()
+            .any(|v| v.rule == entry.rule && v.target == entry.target)
+        {
+            snap.push(entry);
+        }
+    }
+    // The four L4 temporal operators' vacuity audit: the O1
+    // three-clause doctrine — a never-resolved resource is
+    // vacuous, a stays predicate that never became true
+    // verifies nothing, a declared_reset signal that never
+    // incremented obligates nothing (the game is never blamed
+    // for a trigger the fixture never pulled).
+    let temporal_book = app
+        .world_mut()
+        .remove_resource::<crate::invariant_eval::TemporalBookkeeping>()
+        .unwrap_or_default();
+    for entry in crate::invariant_eval::audit_temporal_operators(
+        &scenario.invariants,
+        &temporal_book,
         state.frame,
     ) {
         // Same dedupe doctrine as the audits above.
@@ -3712,6 +3764,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
             stag_book: &stagnation_book,
             occ_book: &occupancy_book,
             ee_book: &ee_book,
+            t4_book: &temporal_book,
         },
         tps,
         &|name| snap.iter().any(|v| v.target == name),
