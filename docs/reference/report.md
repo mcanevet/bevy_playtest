@@ -101,7 +101,9 @@
   `resource_check` / `stagnant_resource` / `component_check` /
   `nodes_in_bounds` / `pairwise_separation` /
   `derived_transform_consistency` / `spawn_safety` / `forbidden_region` /
-  `entity_containment` / `entity_stagnation` / `occupancy_cap` invariant,
+  `entity_containment` / `entity_stagnation` / `occupancy_cap` /
+  `growing_since` / `response` / `stays` / `declared_reset`
+  invariant,
   the mirror of the
   violations list for invariants that held. A passing run previously
   carried zero per-invariant evidence (a deadline met at frame 299 of
@@ -115,7 +117,9 @@
     selector component; for `entity_containment` the target
     selector component; for `spawn_safety` the selector
     component; for `entity_stagnation` the selector component; for
-    `occupancy_cap` the selector component)
+    `occupancy_cap` the selector component; for the four temporal
+    leaf operators `Resource.leaf` — the resource tier's
+    `watched leaf`)
   - `frames_matched` — frames on which the check resolved and
     judged something (existence evidence; `frames_matched: 0` plus a
     `vacuous_invariant` finding is the wrong-path signal, since
@@ -132,7 +136,13 @@
     ≥1 checkable entity offered — a density read runs every
     frame; for `spawn_safety`, the frames
     with ≥1 resolvable anchor — the frames an incoming entry
-    would have been judged on had one arrived)
+    would have been judged on had one arrived; for the four
+    temporal leaf operators
+    (`growing_since`/`response`/`stays`/`declared_reset`),
+    the frames the recorder resolved BOTH leaves (watched +
+    driver — the sample the machine folded), so the count is
+    existence evidence for the machine's workload, never a
+    verdict claim)
   - `predicate` (`resource_check` and `component_check`: the
     authored predicate in wire syntax, e.g. `ge 0`; episode rules:
     the rule's threshold rendered the same way — `ge <min_distance>`
@@ -146,6 +156,10 @@
     `outside at most <window_s> driver units` (by `must_stay`,
     the soak threshold; `never escaped` / `never penetrated` in
     the instant-fire form — window_s omitted);
+    the four temporal leaf operators render
+    their authored thresholds in wire syntax — see the
+    `episodes_fired` / `driver_advanced` / `driver` bullet for
+    the exact renderings;
     `occupancy_cap` renders
     `count le <cap>` (the neighborhood bound, self-inclusive);
     `spawn_safety` renders
@@ -166,7 +180,23 @@
     story lives in `episodes_observed`) — stagnation episodes that fired (0 on
     a passing run) and the run-total driver-leaf advance (sum of
     positive deltas across fully-observed frames; gaps and rewinds
-    are never credited), plus the driver reflect path
+    are never credited), plus the driver reflect path. The four
+    temporal leaf operators
+    (`growing_since`/`response`/`stays`/`declared_reset`) reuse
+    `driver_advanced`/`driver` for the same evidence (their
+    `episodes_fired` stays 0 on passing runs — an episode that
+    fired IS the violation), and their `predicate` echoes the
+    authored thresholds in wire syntax:
+    `elevated +<tolerance> or more for at least <window_s>
+    driver units` (growing_since, tolerance-omitted form drops
+    the `+`),
+    `fall ge <drop> within <window_s> driver units of arming`
+    (response),
+    `<check> <value> for at least <window_s> driver units`
+    (stays — with `sustained` in the windowless rendering),
+    `restores to <restore_to> ±<tolerance> within <window_s>
+    driver units` (declared_reset; tolerance-omitted form drops
+    the `±`)
   - `eventually_s` / `window_s` — the authored parameters, when
     present; `window_s` rides the episode rules' entries too (the
     soak the worst-span witness is compared against)

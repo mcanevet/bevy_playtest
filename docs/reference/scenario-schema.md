@@ -97,6 +97,45 @@ scripted-input families, and every class of load-time rejection.
                                       //  the driver's own unit)
       "driver_units_per_second": 20.0 // optional: driver rate, enables load-time
                                       //  fit validation (window/rate must fit the run)
+    },
+    {
+      "name": "string",
+      "rule": "growing_since",       // L4 temporal leaf operator: soft-lock signature
+      "resource": "Queue",           // watched reflected resource
+      "path": "depth",               // watched leaf: must not RISE-AND-HOLD past window_s
+      "window_s": 10.0,              // max DRIVER-LEAF advance the elevated episode
+                                      //  may soak before the backlog is a finding
+                                      //  (REQUIRED — no instant-fire form)
+      "tolerance": 0.5               // optional: jitter guard above the observed baseline
+    },
+    {
+      "name": "string",
+      "rule": "response",            // L4 temporal leaf operator: unserviced demand
+      "resource": "Heat",
+      "path": "level",               // rises above arm_above → game must drop it by `drop`
+      "arm_above": 3.0,              // arming threshold (REQUIRED, finite)
+      "drop": 2.0,                   // servicing fall (REQUIRED, > 0)
+      "window_s": 5.0                // driver advance the game gets to service it
+    },
+    {
+      "name": "string",
+      "rule": "stays",               // L4 temporal leaf operator: predicate flip
+      "resource": "Health",
+      "path": "current",             // once `check value` is true it must STAY true
+      "check": "le",                 // lt | le | gt | ge ONLY (equals/ne reject: no band)
+      "value": 10.0,
+      "window_s": 10.0               // full-window survival fulfills; escape is a finding
+    },
+    {
+      "name": "string",
+      "rule": "declared_reset",      // L4 temporal leaf operator: reset restore
+      "resource": "Session",
+      "path": "depth",               // state that must restore after the signal
+      "signal_path": "restarts",     // the game's own reset declaration (monotonic
+                                      //  counter on the SAME resource; must differ
+                                      //  from `path`)
+      "restore_to": 0.0,             // REQUIRED: the restored level
+      "window_s": 5.0                // driver advance the game gets to restore
     }
   ],
   "oracles": ["string"],          // rejected: oracle selection not implemented
@@ -130,8 +169,13 @@ did-you-mean suggestion. Mouse buttons accept the same tolerance
 
 `component_check` and `resource_check` read a numeric leaf through
 `path`; `stagnant_resource` reads two — the watched `path` and the
-driver `driver_path`. A path is a `bevy_reflect` path: field names,
-nested fields, and index accesses, composed freely.
+driver `driver_path`; the temporal leaf operators
+(`growing_since`/`response`/`stays`) read the watched `path` (plus
+the driver when declared), and `declared_reset` reads two on the
+SAME resource — the watched `path` and `signal_path` (the reset
+declaration leaf; must differ from `path`). A path is a
+`bevy_reflect` path: field names, nested fields, and index
+accesses, composed freely.
 
 | Construct | Spelling | Example |
 |---|---|---|
@@ -295,7 +339,9 @@ never exactly reaches a full-run span) rejects at load for the
 soak-family rules (`pairwise_separation`,
 `derived_transform_consistency`, `forbidden_region` (when
 `window_s` is declared — the instant-fire form has no soak to
-fit), `entity_stagnation`). Otherwise the recorder would
+fit), `entity_stagnation`, and the four temporal leaf operators
+`growing_since`/`response`/`stays`/`declared_reset`, whose
+`window_s` is always required). Otherwise the recorder would
 silently discard every episode as sub-soak — a run that proves
 nothing, reported as Pass. For `derived_transform_consistency`
 the check compounds with `grace_frames`: episodes accrue span
@@ -581,7 +627,10 @@ Two distinct error classes, at different stages:
   `derived_transform_consistency`, `forbidden_region`, and
   `entity_containment`, and —
   as the `driver`/`resource` discriminator — `entity_stagnation`),
-  and
+  and on the temporal leaf operators
+  (`growing_since`/`response`/`stays`/`declared_reset`, where
+  `window_s` is required and the driver defaults to the frame
+  clock), and
   binding any of it to `component_check` or `nodes_in_bounds` fails
   at load — a silently-ignored `window_s` on a component check
   would masquerade as a temporal bound that never existed. The
@@ -773,6 +822,125 @@ Two distinct error classes, at different stages:
   `vacuous_invariant` naming the driver (stagnation was unprovable,
   not proven);
   unknown/ambiguous names → `oracle_error`.
+- `growing_since` / `response` / `stays` / `declared_reset` —
+  the L4 TEMPORAL LEAF OPERATORS (the judgement layer's
+  resource-leaf temporal family): four episode machines built on
+  the `stagnant_resource` recorder machinery — one state machine
+  per invariant, folding samples whose episode soaks are measured
+  in DRIVER units. The common grammar is verbatim
+  `stagnant_resource` minus the rate knob: a named reflected
+  resource (`resource`), a watched numeric leaf (`path` — see
+  [Paths to numeric leaves](#paths-to-numeric-leaves)), a
+  REQUIRED `window_s` (no instant-fire form exists for this
+  family — a windowless temporal rule is rejected at load), and
+  the driver grammar (both-halves-or-neither
+  `driver_resource`/`driver_path`, defaulting to the FRAME CLOCK
+  IN SECONDS — `bevy_time::time::Time<bevy_time::virt::Virtual>`
+  at `elapsed_secs_f64` — see [Engine clock
+  drivers](#engine-clock-drivers); soaks consume the driver's own
+  units, exactly the [Window units](#window-units-windows_s-is-measured-in-the-drivers-own-units)
+  doctrine; `window_s` must be ≤ `duration_s` when driving on the
+  frame clock). Driver honesty is inherited wholesale: a
+  non-advancing driver FREEZES the window (obligations pause, no
+  guilt accrues), a retreating driver (seek/replay) RESETS
+  observational timers, an absent resource/driver or a non-finite
+  sample on either leaf is an observation GAP (re-seed without
+  findings, never an `oracle_error` for the absence — the
+  unregistered-name case stays loud), and at run end the drain
+  judges still-open obligations against the FULL-RUN span.
+  Foreign vocabulary is rejected at load, both directions:
+  `check`/`value` on `growing_since`/`declared_reset` (the
+  baseline is OBSERVED, the restore target is `restore_to`),
+  `tolerance` on `response`/`stays` (no slack in a demand or a
+  band predicate), `arm_above`/`drop`/`restore_to`/`signal_path`
+  off their owning operator, plus the component-tier vocabulary
+  (`target_selector`, bounds fields, `eventually_s`). The
+  family's cross-operator doctrine: entries ship in
+  `held_invariants` too (the pass-side evidence trace —
+  `frames_matched`, the run-total driver advance, and the
+  operator's authored thresholds rendered in wire syntax), with
+  the same exclusion guard as the resource tier (a config error
+  or a zero-frame run yields no entry — vacuous invariants get
+  no entry, so the wrong-path signal stays legible).
+  The four operators:
+  - `growing_since` — the SOFT-LOCK SIGNATURE catcher (the
+    stuck-queue family: a backlog that climbs and never drains).
+    The first witnessed sample seeds the BASELINE (the episode
+    origin doctrine: the leaf's resting level is empirical). A
+    sustained rise above `baseline + tolerance` (optional
+    `tolerance`, the jitter guard, default 0) opens an episode;
+    the episode closes when the leaf falls back to
+    `baseline + tolerance` — closing SUB-WINDOW is a transient
+    burst, discarded (the fly-by bobble control); closing at or
+    past `window_s` of driver advance is the FINDING: "rose from
+    baseline and stayed elevated", the run-worst elevation the
+    signature. While elevated, the run-worst sample is tracked;
+    a leaf that SINKS at rest lowers the baseline (the resting
+    level is empirical — follow it down). A still-open episode
+    at run end whose accrued soak exceeds `window_s` is judged
+    by the drain as "stayed elevated through the end of the
+    run". Retreat voids the episode span and re-rests (the
+    level across a rewind is the new resting truth). Never-rising
+    is CLEAN (a flat backlog owes nothing).
+  - `response` — the UNSERVICED DEMAND catcher: the leaf rises
+    above `arm_above` (required, finite) → the demand ARMS; the
+    game must service it by dropping at least `drop` (required,
+    strictly positive) within `window_s` of driver advance. A
+    fall ≥ `drop` from the armed level FULFILLS (one rising edge
+    can satisfy many overlapped armings: obligation closes on
+    the earliest-armed window's fulfillment — no
+    double-charging). The window elapsing unserviced is the
+    FINDING: ONE per unfulfilled arming, the shortfall
+    (`drop −` best observed fall) the signature. Still-armed at
+    run end with the window elapsed by the full-run span is
+    judged by the drain. Never-arming is CLEAN, no vacuity
+    (nothing owed means nothing judged — the trigger-proof
+    fixture's own doctrine). Retreat disarms without a finding
+    (demand observed, time rewound — unverifiable, not guilty).
+  - `stays` — the PREDICATE FLIP catcher (doom's
+    low-health-camper family: once a predicate establishes, it
+    must HOLD). `check` (REQUIRED: `lt`/`le`/`gt`/`ge` only —
+    `equals`/`ne` have no band semantics, rejected at load) and
+    `value` (REQUIRED) declare the band. The first TRUE sample
+    ESTABLISHES the obligation; surviving the FULL `window_s`
+    of driver advance without violation FULFILLS — and keeps-
+    holding RENEWS: the next true sample opens a fresh
+    obligation, so a leaf that keeps flipping must keep
+    re-paying, while a leaf that holds forever passes (which is
+    the point). An ESCAPE after establishment is the FINDING:
+    ONE, instant-form, AT the escape frame — the signed outward
+    excursion (boundary-relative, positive = how far OUTSIDE
+    the band) the signature. NEVER ESTABLISHED over the whole
+    run is GATING `vacuous_invariant` (a stays rule that
+    verified nothing reads vacuous, never green); retreat voids
+    the establishment span (re-establishes post-rewind).
+  - `declared_reset` — the RESET-RESTORE catcher (kickflip's
+    session-restart family: the game declares a reset, the state
+    must come back). `signal_path` (REQUIRED, a numeric leaf on
+    the SAME resource — the path vocabulary [Paths to numeric
+    leaves](#paths-to-numeric-leaves); must DIFFER from `path`
+    — a leaf cannot be both the reset signal and the state to
+    restore, rejected at load) names the game's own reset
+    declaration: typically a monotonic restart counter the game
+    raises. The first witnessed signal is a SEED (the
+    fixture's own baseline — never an increment). Each
+    witnessed INCREMENT of the signal opens a restore
+    obligation: the watched leaf must reach
+    `restore_to ± tolerance` (REQUIRED `restore_to`; optional
+    `tolerance`, the restore slack, default 0) within
+    `window_s` of driver advance. Restored in time FULFILLS
+    (the run-worst deviation tracked). The window elapsing
+    unrestored is the FINDING: ONE per unrestored decree, the
+    worst deviation the signature. A second increment while an
+    obligation is open KEEPS the original decree's timer
+    (first-decree-wins — restart on every decree would let a
+    toggle-happy reset launder the elapsed clock; the drain
+    judges against the ORIGINAL decree). A signal that NEVER
+    INCREMENTS over the whole run is GATING
+    `vacuous_invariant` (nothing was ever declared to owe a
+    restore). Retreat keeps the obligation alive with a
+    re-anchored timer (the increment is the game's own
+    declaration — it happened).
 - `pairwise_separation`: the coincident-bodies spatial oracle.
   Selects every entity carrying a named registered component
   (`target_selector: {"with_component": {"name": "..."}}` —
@@ -936,7 +1104,12 @@ Two distinct error classes, at different stages:
   live translation centers the box (typically one entity: the
   camera root, the player, the mount; MULTIPLE anchors are
   legal — inside-form is UNION semantics (in ANY anchor's box
-  satisfies), outside-form is worst-violating-anchor). The box
+  satisfies), outside-form is worst-violating-anchor — but the
+  judge is QUADRATIC in anchor count: every target is judged
+  against every anchor per frame, so a large anchor set makes
+  the containment sweep O(targets × anchors) — keep anchors to
+  the handful of frame-defining entities, never tag a whole
+  crowd). The box
   itself is `anchor_half_extents`: required, finite and
   strictly positive per axis (a zero-thickness box is a plane —
   vacuous by construction, the forbidden_region doctrine), an

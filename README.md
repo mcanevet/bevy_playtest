@@ -134,7 +134,8 @@ respawns inside the danger zone, bodies stacked on one point,
 guests queuing forever, tunneling through rails — declared in a
 small JSON grammar, read by reflection over the types your game
 already registers. No test hooks. Rules: `component_check`,
-`resource_check`, `stagnant_resource`, `entity_stagnation`,
+`resource_check`, `stagnant_resource`, `growing_since`,
+`response`, `stays`, `declared_reset`, `entity_stagnation`,
 `pairwise_separation`, `spawn_safety`, `forbidden_region`,
 `entity_containment`, `eventually_enters`, `occupancy_cap`
 (warn-only) — full semantics
