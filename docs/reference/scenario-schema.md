@@ -173,7 +173,12 @@ driver `driver_path`; the temporal leaf operators
 (`growing_since`/`response`/`stays`) read the watched `path` (plus
 the driver when declared), and `declared_reset` reads two on the
 SAME resource — the watched `path` and `signal_path` (the reset
-declaration leaf; must differ from `path`). A path is a
+declaration leaf; must differ from `path`); `tracks` reads two
+ENTITY-side leaves, `leader_path` and `follower_path`, resolved
+per entity via the generic entity path (selector-component first,
+`Transform` fallback — the tuple-struct descent reaches
+`GlobalTransform`'s composed axis as `0.translation.x`).
+A path is a
 `bevy_reflect` path: field names, nested fields, and index
 accesses, composed freely.
 
@@ -339,7 +344,9 @@ never exactly reaches a full-run span) rejects at load for the
 soak-family rules (`pairwise_separation`,
 `derived_transform_consistency`, `forbidden_region` (when
 `window_s` is declared — the instant-fire form has no soak to
-fit), `entity_stagnation`, and the four temporal leaf operators
+fit), `entity_containment` (same instant-form exemption),
+`tracks` (same instant-form exemption),
+`entity_stagnation`, and the four temporal leaf operators
 `growing_since`/`response`/`stays`/`declared_reset`, whose
 `window_s` is always required). Otherwise the recorder would
 silently discard every episode as sub-soak — a run that proves
@@ -624,8 +631,8 @@ Two distinct error classes, at different stages:
   (`resource`, `window_s`, `driver_resource`, `driver_path`) is
   meaningful only on `resource_check` / `stagnant_resource`
   (`window_s`/`driver_*` also on `pairwise_separation`,
-  `derived_transform_consistency`, `forbidden_region`, and
-  `entity_containment`, and —
+  `derived_transform_consistency`, `forbidden_region`,
+  `entity_containment`, and `tracks`, and —
   as the `driver`/`resource` discriminator — `entity_stagnation`),
   and on the temporal leaf operators
   (`growing_since`/`response`/`stays`/`declared_reset`, where
@@ -822,6 +829,79 @@ Two distinct error classes, at different stages:
   `vacuous_invariant` naming the driver (stagnation was unprovable,
   not proven);
   unknown/ambiguous names → `oracle_error`.
+- `tracks`: the differential leaf-agreement oracle (the
+  judgement layer's agreement/relative-frame family, rung 2)
+  — the rule for the incident class where one entity's state is
+  defined by its AGREEMENT with another entity's state, leaf
+  against leaf: a camera that forgot the follow, a rider that
+  outgrew its mount, and the sprite PILE discriminator's native
+  shape (an entity whose COMPOSED axis must track its own LOCAL
+  axis — the self-pair). `leader_selector` is REQUIRED
+  (`with_component` only; an explicit `all` rejects at load —
+  an unbounded leader set is a cost hole and a vacuity trap,
+  the `entity_stagnation` doctrine) and names the REFERENCE
+  entities; `follower_selector` is REQUIRED (the same selector
+  grammar) and names the JUDGED entities (`all` IS allowed
+  here: "everything must track the leader" is a legitimate
+  demand); `leader_path` and `follower_path` are REQUIRED
+  numeric reflect paths on each side (see
+  [Paths to numeric leaves](#paths-to-numeric-leaves); the
+  generic entity-path doctrine resolves selector-component
+  first with a `Transform` fallback, and `GlobalTransform`'s
+  tuple-struct descent gives the composed axis as
+  `0.translation.x`); `tolerance` is REQUIRED, finite ≥ 0 — the
+  agreement band; it has no default because any default would
+  silently author a band the game never chose (the
+  `must_stay` doctrine). Every frame BOTH sides resolve is
+  judged: DISAGREEMENT is `abs(follower − closest leader) >
+  tolerance`, opens an episode AT THE FIRST DISAGREEEMENT FRAME
+  (the violation begins when the leaves first disagreed, not
+  when it ends), and closes when a sample falls back inside
+  the band. POOLING is closest-leader: a follower disagrees
+  only when it disagrees with EVERY leader — its sample is
+  the SMALLEST distance over the leader set (the agreement it
+  could have chosen; a follower agreeing with ANY leader is
+  agreeing — the `entity_containment` escort-union doctrine).
+  SELF-PAIRS ARE JUDGED (a deliberate departure from
+  containment's self-skip: the follower and leader sets may
+  overlap or coincide, and the same-entity comparison with
+  differing leaves is exactly the pile discriminator —
+  composed axis vs local axis on one sprite). MULTI-FOLLOWER
+  is the norm: every judged entity folds its own episodes.
+  Windows use the shared episode grammar: `window_s` OPTIONAL
+  — PRESENT = the soak (a closed episode becomes a finding
+  only when its span soaks at least `window_s` of driver
+  advance; sub-soak episodes are legal catch-up lag,
+  DISCARDED) with the driver triple (`driver_resource` +
+  `driver_path`, both-halves-or-neither, frame-clock default
+  in seconds, soaks in driver units, window fits `duration_s`
+  at load when a rate is declared); ABSENT = the INSTANT-FIRE
+  form — every closed disagreement episode is a finding, no
+  minimum dwell. GAPS (either selector resolving nothing,
+  either leaf unresolvable on a matched entity, or a
+  non-finite sample) close any open episode WITHOUT findings
+  and re-seed. Still-open episodes at run end are judged
+  against the full-run span (the drain doctrine). The
+  finding's `_meta` carries a `tracks_episode` block
+  (`sampled_entities`, capped worst-first `roster` of
+  disagreeing followers, `roster_truncated`, run-wide
+  DISTINCT leader count `leaders`, both leaves echoed,
+  `tolerance` echoed) — see
+  [the report reference](report.md). Vacuity is the loud-failure
+  doctrine in THREE clauses, all gating under
+  `vacuous_invariant`, transposed from containment: a
+  follower selector that never resolved a checkable entity
+  over the whole run; a leader that never appeared
+  (followers galore must not read green with no reference to
+  track — the anti-gaming clause); and both sides alive but
+  never one judged pair (existence evidence — a wrong-variant
+  leaf starves every pair into vacuity). Foreign vocabulary
+  rejects at load, both directions: the tracks fields
+  (`leader_selector`/`follower_selector`/`leader_path`/
+  `follower_path`) belong to tracks only, and the resource
+  tier's (`resource`, `check`/`value`, `arm_above`/`drop`,
+  `signal_path`/`restore_to`, bounds fields,
+  `eventually_s`) never on tracks.
 - `growing_since` / `response` / `stays` / `declared_reset` —
   the L4 TEMPORAL LEAF OPERATORS (the judgement layer's
   resource-leaf temporal family): four episode machines built on
@@ -1436,6 +1516,7 @@ second prerequisite:
 | `pairwise_separation` | archetype (`ComponentId` contains-check) | **No** — registration alone |
 | `forbidden_region` (selector and `allow_if`) | archetype / `TypeId` | **No** — registration alone |
 | `entity_containment` (target and anchor selectors) | archetype | **No** — registration alone |
+| `tracks` (leader and follower selectors) | archetype | **Yes — required for the SELECTOR-COMPONENT read**: leaf resolution goes selector-component first (a marker's own reflect data is tried before the `Transform` fallback), so both sides' markers need `#[reflect(Component)]` to be readable when the authored path addresses their own fields; `Transform` remains the fallback leaf for both sides either way |
 | `eventually_enters` (target and order selectors) | archetype | **No** — registration alone |
 | `derived_transform_consistency` | archetype (child pairs, parents) | **No** — registration alone |
 | `nodes_in_bounds` | archetype | **No** — registration alone |
