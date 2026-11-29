@@ -233,9 +233,7 @@ fn takeover_rejection_writes_skeleton_report() {
     let report: serde_json::Value = serde_json::from_str(&text).unwrap();
     let violations = report["violations"].as_array().cloned().unwrap_or_default();
     assert!(
-        !violations
-            .iter()
-            .any(|v| v["rule"] == "config_error"),
+        !violations.iter().any(|v| v["rule"] == "config_error"),
         "a passing run must never carry config_error: {text}"
     );
 }

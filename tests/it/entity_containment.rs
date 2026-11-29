@@ -87,19 +87,22 @@ fn drifting_follow_fixture() -> App {
     app.register_type::<EcAnchor>();
     app.register_type::<EcTarget>();
     app.register_type::<Transform>();
-    app.add_systems(Update, |mut q: Query<(&mut Transform, Option<&EcAnchor>)>| {
-        for (mut t, anchor) in q.iter_mut() {
-            match anchor {
-                Some(_) => {
-                    t.translation.x += 0.05;
-                    t.translation.z = (t.translation.x * 1.1).sin() * 0.01;
-                }
-                None => {
-                    t.translation.z = (t.translation.x * 0.9).sin() * 0.01;
+    app.add_systems(
+        Update,
+        |mut q: Query<(&mut Transform, Option<&EcAnchor>)>| {
+            for (mut t, anchor) in q.iter_mut() {
+                match anchor {
+                    Some(_) => {
+                        t.translation.x += 0.05;
+                        t.translation.z = (t.translation.x * 1.1).sin() * 0.01;
+                    }
+                    None => {
+                        t.translation.z = (t.translation.x * 0.9).sin() * 0.01;
+                    }
                 }
             }
-        }
-    });
+        },
+    );
     // Follower starts INSIDE the anchor's box (distance 0.5 <
     // 1.0): stays until the anchor crawls away.
     app.world_mut()
@@ -135,7 +138,10 @@ fn drifting_follower_escapes_the_anchored_box() {
     assert_eq!(ec.sampled_entities, 1);
     assert!(!ec.roster_truncated);
     assert_eq!(ec.roster.len(), 1);
-    assert_eq!(ec.must_stay, Some(bevy_playtest::enums::ContainmentSide::Inside));
+    assert_eq!(
+        ec.must_stay,
+        Some(bevy_playtest::enums::ContainmentSide::Inside)
+    );
     assert_eq!(ec.anchors, 1, "one anchor observed over the run");
     // Escape distance grows as the anchor crawls: worst ≥ ~1.0
     // (anchor reaches x≈2 over 40+ frames, follower at 0.5).
@@ -157,20 +163,23 @@ fn tracking_follower_passes() {
     app.register_type::<EcAnchor>();
     app.register_type::<EcTarget>();
     app.register_type::<Transform>();
-    app.add_systems(Update, |mut q: Query<(&mut Transform, Option<&EcAnchor>)>| {
-        for (mut t, anchor) in q.iter_mut() {
-            if anchor.is_some() {
-                t.translation.x += 0.05;
-                t.translation.z = (t.translation.x * 1.1).sin() * 0.01;
-            } else {
-                // Track: copy the anchor's trajectory via the
-                // shared frame counter implied by t.x progression
-                // — simplified: move the same amount.
-                t.translation.x += 0.05;
-                t.translation.z = (t.translation.x * 1.1).sin() * 0.01;
+    app.add_systems(
+        Update,
+        |mut q: Query<(&mut Transform, Option<&EcAnchor>)>| {
+            for (mut t, anchor) in q.iter_mut() {
+                if anchor.is_some() {
+                    t.translation.x += 0.05;
+                    t.translation.z = (t.translation.x * 1.1).sin() * 0.01;
+                } else {
+                    // Track: copy the anchor's trajectory via the
+                    // shared frame counter implied by t.x progression
+                    // — simplified: move the same amount.
+                    t.translation.x += 0.05;
+                    t.translation.z = (t.translation.x * 1.1).sin() * 0.01;
+                }
             }
-        }
-    });
+        },
+    );
     app.world_mut()
         .spawn((EcAnchor, Transform::from_xyz(0.0, 0.0, 0.0)));
     app.world_mut()
@@ -196,16 +205,19 @@ fn penetration_fixture() -> App {
     app.register_type::<EcAnchor>();
     app.register_type::<EcTarget>();
     app.register_type::<Transform>();
-    app.add_systems(Update, |mut q: Query<(&mut Transform, Option<&EcAnchor>)>| {
-        for (mut t, anchor) in q.iter_mut() {
-            if anchor.is_some() {
-                t.translation.z = (t.translation.x * 0.3).sin() * 0.01;
-            } else {
-                t.translation.x += if t.translation.x > 0.0 { -0.1 } else { 0.0 };
-                t.translation.z = (t.translation.x * 0.9).sin() * 0.01;
+    app.add_systems(
+        Update,
+        |mut q: Query<(&mut Transform, Option<&EcAnchor>)>| {
+            for (mut t, anchor) in q.iter_mut() {
+                if anchor.is_some() {
+                    t.translation.z = (t.translation.x * 0.3).sin() * 0.01;
+                } else {
+                    t.translation.x += if t.translation.x > 0.0 { -0.1 } else { 0.0 };
+                    t.translation.z = (t.translation.x * 0.9).sin() * 0.01;
+                }
             }
-        }
-    });
+        },
+    );
     // Enemy starts OUTSIDE the player's box (x=1.0 > 0.5 half).
     app.world_mut()
         .spawn((EcAnchor, Transform::from_xyz(0.0, 0.0, 0.0)));
@@ -218,7 +230,11 @@ fn penetration_fixture() -> App {
 fn enemy_penetrating_the_player_anchor_fails() {
     let _slot = common::run_slot();
     let mut app = penetration_fixture();
-    let report = run_scenario(&mut app, &scenario_with_invariant(PERSONAL_SPACE_OUTSIDE_INV)).unwrap();
+    let report = run_scenario(
+        &mut app,
+        &scenario_with_invariant(PERSONAL_SPACE_OUTSIDE_INV),
+    )
+    .unwrap();
     assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Fail);
     let v = report
         .violations
@@ -235,7 +251,10 @@ fn enemy_penetrating_the_player_anchor_fails() {
         .containment_episode
         .as_ref()
         .expect("_meta carries the containment episode block");
-    assert_eq!(ec.must_stay, Some(bevy_playtest::enums::ContainmentSide::Outside));
+    assert_eq!(
+        ec.must_stay,
+        Some(bevy_playtest::enums::ContainmentSide::Outside)
+    );
     assert_eq!(ec.roster.len(), 1);
     // Penetration depth ≤ smallest half extent (0.5); enemy crawls
     // to the anchor center, so depth approaches 0.5.
@@ -254,21 +273,28 @@ fn distant_enemy_passes() {
     app.register_type::<EcAnchor>();
     app.register_type::<EcTarget>();
     app.register_type::<Transform>();
-    app.add_systems(Update, |mut q: Query<(&mut Transform, Option<&EcAnchor>)>| {
-        for (mut t, anchor) in q.iter_mut() {
-            if anchor.is_some() {
-                t.translation.z = (t.translation.x * 0.3).sin() *0.01;
-            } else {
-                t.translation.x += 0.05;
-                t.translation.z = (t.translation.x * 0.9).sin() * 0.01;
+    app.add_systems(
+        Update,
+        |mut q: Query<(&mut Transform, Option<&EcAnchor>)>| {
+            for (mut t, anchor) in q.iter_mut() {
+                if anchor.is_some() {
+                    t.translation.z = (t.translation.x * 0.3).sin() * 0.01;
+                } else {
+                    t.translation.x += 0.05;
+                    t.translation.z = (t.translation.x * 0.9).sin() * 0.01;
+                }
             }
-        }
-    });
+        },
+    );
     app.world_mut()
         .spawn((EcAnchor, Transform::from_xyz(0.0, 0.0, 0.0)));
     app.world_mut()
         .spawn((EcTarget, Transform::from_xyz(1.0, 0.0, 0.0)));
-    let report = run_scenario(&mut app, &scenario_with_invariant(PERSONAL_SPACE_OUTSIDE_INV)).unwrap();
+    let report = run_scenario(
+        &mut app,
+        &scenario_with_invariant(PERSONAL_SPACE_OUTSIDE_INV),
+    )
+    .unwrap();
     assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
     assert!(!report
         .violations
@@ -338,7 +364,13 @@ fn escape_episode_exactly_at_the_window_fires() {
         .iter()
         .find(|v| v.rule == "entity_containment")
         .expect("span of exactly window_s must fire");
-    let ec = v.meta.as_ref().unwrap().containment_episode.as_ref().unwrap();
+    let ec = v
+        .meta
+        .as_ref()
+        .unwrap()
+        .containment_episode
+        .as_ref()
+        .unwrap();
     assert_eq!(ec.roster[0].first_frame, 0);
 }
 
@@ -389,7 +421,8 @@ fn never_spawning_target_is_vacuous() {
         .find(|v| v.rule == "vacuous_invariant")
         .expect("a never-matching target selector is vacuous");
     assert!(
-        v.detail.contains("never resolved a checkable target entity"),
+        v.detail
+            .contains("never resolved a checkable target entity"),
         "{}",
         v.detail
     );

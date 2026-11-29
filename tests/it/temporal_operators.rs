@@ -64,23 +64,26 @@ fn scripted_app(depth: Vec<f64>, restarts: Vec<f64>) -> App {
     app.register_type::<Transform>();
     let depth_arc = depth;
     let restarts_arc = restarts;
-    app.add_systems(Update, move |mut q: Query<&mut Transform>, mut board: ResMut<T4Board>| {
-        let mut iter = q.iter_mut();
-        let mut indexer = iter.next().expect("indexer entity");
-        let i = indexer.translation.x as usize;
-        indexer.translation.x += 1.0;
-        // Micro-churn so the world never reads frozen.
-        indexer.translation.z = (i as f32 * 0.9).sin() * 0.01;
-        if let Some(mut other) = iter.next() {
-            other.translation.z = -(i as f32 * 0.7).sin() * 0.01;
-        }
-        board.depth = *depth_arc.get(i).unwrap_or(depth_arc.last().unwrap_or(&0.0));
-        board.restarts =
-            *restarts_arc.get(i).unwrap_or(restarts_arc.last().unwrap_or(&0.0));
-    });
+    app.add_systems(
+        Update,
+        move |mut q: Query<&mut Transform>, mut board: ResMut<T4Board>| {
+            let mut iter = q.iter_mut();
+            let mut indexer = iter.next().expect("indexer entity");
+            let i = indexer.translation.x as usize;
+            indexer.translation.x += 1.0;
+            // Micro-churn so the world never reads frozen.
+            indexer.translation.z = (i as f32 * 0.9).sin() * 0.01;
+            if let Some(mut other) = iter.next() {
+                other.translation.z = -(i as f32 * 0.7).sin() * 0.01;
+            }
+            board.depth = *depth_arc.get(i).unwrap_or(depth_arc.last().unwrap_or(&0.0));
+            board.restarts = *restarts_arc
+                .get(i)
+                .unwrap_or(restarts_arc.last().unwrap_or(&0.0));
+        },
+    );
     app.world_mut().spawn(Transform::from_xyz(0.0, 0.0, 0.0));
-    app.world_mut()
-        .spawn(Transform::from_xyz(0.0, 0.0, 0.0));
+    app.world_mut().spawn(Transform::from_xyz(0.0, 0.0, 0.0));
     app.insert_resource(T4Board::default());
     app
 }
@@ -228,8 +231,8 @@ fn response_unserviced_demand_fails() {
     let mut depth: Vec<f64> = vec![1.0; 30];
     depth.extend(std::iter::repeat_n(4.0, 200));
     let mut app = scripted_app(depth, vec![0.0]);
-    let report = run_scenario(&mut app, &scenario_with_invariant(RESPONSE_INV, DURATION_S))
-        .unwrap();
+    let report =
+        run_scenario(&mut app, &scenario_with_invariant(RESPONSE_INV, DURATION_S)).unwrap();
     assert_eq!(report.status, PlaytestStatus::Fail);
     let v = report
         .violations
@@ -253,8 +256,8 @@ fn response_serviced_demand_passes() {
     depth.extend(std::iter::repeat_n(4.0, 30));
     depth.extend(std::iter::repeat_n(1.5, 200));
     let mut app = scripted_app(depth, vec![0.0]);
-    let report = run_scenario(&mut app, &scenario_with_invariant(RESPONSE_INV, DURATION_S))
-        .unwrap();
+    let report =
+        run_scenario(&mut app, &scenario_with_invariant(RESPONSE_INV, DURATION_S)).unwrap();
     assert_eq!(report.status, PlaytestStatus::Pass);
     assert!(!report.violations.iter().any(|v| v.rule == "response"));
 }
@@ -268,8 +271,8 @@ fn response_never_armed_passes_clean() {
     let _slot = common::run_slot();
     let depth: Vec<f64> = vec![2.0; 240];
     let mut app = scripted_app(depth, vec![0.0]);
-    let report = run_scenario(&mut app, &scenario_with_invariant(RESPONSE_INV, DURATION_S))
-        .unwrap();
+    let report =
+        run_scenario(&mut app, &scenario_with_invariant(RESPONSE_INV, DURATION_S)).unwrap();
     assert_eq!(report.status, PlaytestStatus::Pass);
     assert!(!report.violations.iter().any(|v| v.rule == "response"));
     assert!(!report
@@ -290,8 +293,8 @@ fn response_armed_late_window_unelapsed_by_run_end_passes() {
     let mut depth: Vec<f64> = vec![1.0; 60];
     depth.extend(std::iter::repeat_n(4.0, 200));
     let mut app = scripted_app(depth, vec![0.0]);
-    let report = run_scenario(&mut app, &scenario_with_invariant(RESPONSE_INV, DURATION_S))
-        .unwrap();
+    let report =
+        run_scenario(&mut app, &scenario_with_invariant(RESPONSE_INV, DURATION_S)).unwrap();
     assert_eq!(report.status, PlaytestStatus::Pass);
     assert!(!report.violations.iter().any(|v| v.rule == "response"));
     // Held evidence: the unserviced arming ships a held record —
@@ -327,19 +330,14 @@ fn stays_flip_after_establishment_fails() {
     let mut depth: Vec<f64> = vec![10.0; 30];
     depth.extend(std::iter::repeat_n(15.0, 200));
     let mut app = scripted_app(depth, vec![0.0]);
-    let report = run_scenario(&mut app, &scenario_with_invariant(STAYS_INV, DURATION_S))
-        .unwrap();
+    let report = run_scenario(&mut app, &scenario_with_invariant(STAYS_INV, DURATION_S)).unwrap();
     assert_eq!(report.status, PlaytestStatus::Fail);
     let v = report
         .violations
         .iter()
         .find(|v| v.rule == "stays")
         .expect("expected a stays finding");
-    assert!(
-        v.detail.contains("escaped"),
-        "{}",
-        v.detail
-    );
+    assert!(v.detail.contains("escaped"), "{}", v.detail);
 }
 
 /// Negative control: the predicate establishes and HOLDS past the
@@ -350,8 +348,7 @@ fn stays_holding_leaf_passes() {
     let _slot = common::run_slot();
     let depth: Vec<f64> = vec![9.0; 240];
     let mut app = scripted_app(depth, vec![0.0]);
-    let report = run_scenario(&mut app, &scenario_with_invariant(STAYS_INV, DURATION_S))
-        .unwrap();
+    let report = run_scenario(&mut app, &scenario_with_invariant(STAYS_INV, DURATION_S)).unwrap();
     assert_eq!(report.status, PlaytestStatus::Pass);
     assert!(!report.violations.iter().any(|v| v.rule == "stays"));
 }
@@ -364,8 +361,7 @@ fn stays_never_established_is_vacuous() {
     let _slot = common::run_slot();
     let depth: Vec<f64> = vec![50.0; 240];
     let mut app = scripted_app(depth, vec![0.0]);
-    let report = run_scenario(&mut app, &scenario_with_invariant(STAYS_INV, DURATION_S))
-        .unwrap();
+    let report = run_scenario(&mut app, &scenario_with_invariant(STAYS_INV, DURATION_S)).unwrap();
     assert_eq!(report.status, PlaytestStatus::Fail);
     let v = report
         .violations
@@ -404,8 +400,7 @@ fn declared_reset_unrestored_fails() {
     let mut restarts: Vec<f64> = vec![0.0; 30];
     restarts.extend(std::iter::repeat_n(1.0, 200));
     let mut app = scripted_app(depth, restarts);
-    let report = run_scenario(&mut app, &scenario_with_invariant(RESET_INV, DURATION_S))
-        .unwrap();
+    let report = run_scenario(&mut app, &scenario_with_invariant(RESET_INV, DURATION_S)).unwrap();
     assert_eq!(report.status, PlaytestStatus::Fail);
     let v = report
         .violations
@@ -431,8 +426,7 @@ fn declared_reset_restored_in_time_passes() {
     let mut restarts: Vec<f64> = vec![0.0; 30];
     restarts.extend(std::iter::repeat_n(1.0, 200));
     let mut app = scripted_app(depth, restarts);
-    let report = run_scenario(&mut app, &scenario_with_invariant(RESET_INV, DURATION_S))
-        .unwrap();
+    let report = run_scenario(&mut app, &scenario_with_invariant(RESET_INV, DURATION_S)).unwrap();
     assert_eq!(report.status, PlaytestStatus::Pass);
     assert!(!report.violations.iter().any(|v| v.rule == "declared_reset"));
 }
@@ -445,19 +439,14 @@ fn declared_reset_signal_never_incremented_is_vacuous() {
     let depth: Vec<f64> = vec![0.0; 240];
     let restarts: Vec<f64> = vec![0.0; 240];
     let mut app = scripted_app(depth, restarts);
-    let report = run_scenario(&mut app, &scenario_with_invariant(RESET_INV, DURATION_S))
-        .unwrap();
+    let report = run_scenario(&mut app, &scenario_with_invariant(RESET_INV, DURATION_S)).unwrap();
     assert_eq!(report.status, PlaytestStatus::Fail);
     let v = report
         .violations
         .iter()
         .find(|v| v.rule == "vacuous_invariant" && v.target == "session_restart_restores_state")
         .expect("expected a declared_reset vacuity finding");
-    assert!(
-        v.detail.contains("never incremented"),
-        "{}",
-        v.detail
-    );
+    assert!(v.detail.contains("never incremented"), "{}", v.detail);
 }
 
 // ---------------------------------------------------------------------------
@@ -482,8 +471,7 @@ fn temporal_operators_on_an_absent_resource_are_vacuous() {
         app.register_type::<T4Board>();
         app.register_type::<Transform>();
         app.world_mut().spawn(Transform::from_xyz(0.0, 0.0, 0.0));
-        let report =
-            run_scenario(&mut app, &scenario_with_invariant(inv, DURATION_S)).unwrap();
+        let report = run_scenario(&mut app, &scenario_with_invariant(inv, DURATION_S)).unwrap();
         assert_eq!(
             report.status,
             PlaytestStatus::Fail,
@@ -517,10 +505,7 @@ fn temporal_operators_on_an_unregistered_resource_error_loudly() {
     let report = run_scenario(&mut app, &scenario_with_invariant(inv, DURATION_S)).unwrap();
     assert_eq!(report.status, PlaytestStatus::Fail);
     assert!(
-        report
-            .violations
-            .iter()
-            .any(|v| v.rule == "oracle_error"),
+        report.violations.iter().any(|v| v.rule == "oracle_error"),
         "an unregistered resource must fail loudly, not vacuously"
     );
 }
@@ -549,9 +534,8 @@ fn expect_rejected(inv: &str, needle: &str) {
 #[test]
 fn window_s_is_required_for_all_four() {
     for rule in ["growing_since", "response", "stays", "declared_reset"] {
-        let inv = format!(
-            r#""name": "w", "rule": "{rule}", "resource": "T4Board", "path": "depth""#
-        );
+        let inv =
+            format!(r#""name": "w", "rule": "{rule}", "resource": "T4Board", "path": "depth""#);
         let scenario = scenario_with_invariant(&inv, DURATION_S);
         match validate_scenario(&scenario) {
             Err(ScenarioError::Rejected(msg)) => assert!(

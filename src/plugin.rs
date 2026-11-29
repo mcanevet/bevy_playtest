@@ -482,10 +482,7 @@ fn run_takeover(app: &mut App, config: &TakeoverConfig) -> ! {
             Ok(seed) => scenario.bot.seed = seed,
             Err(_) => reject(
                 config,
-                &format!(
-                    "{ENV_SEED} is not a u64 ('{}')",
-                    value.to_string_lossy()
-                ),
+                &format!("{ENV_SEED} is not a u64 ('{}')", value.to_string_lossy()),
             ),
         }
     }
@@ -906,7 +903,7 @@ fn lint_registry_probe(
                 InvariantRule::OccupancyCap => "occupancy cap selector probes",
                 InvariantRule::EventuallyEnters => "eventually enters selector probes",
                 InvariantRule::EntityContainment => "entity containment selector probes",
-            InvariantRule::Tracks => "tracks selector probes",
+                InvariantRule::Tracks => "tracks selector probes",
                 InvariantRule::GrowingSince
                 | InvariantRule::Response
                 | InvariantRule::Stays
@@ -1259,14 +1256,8 @@ fn lint_registry_probe(
                 // A typo in any would masquerade as "never
                 // observed" / "never agreed" for the whole run.
                 for (selector, path) in [
-                    (
-                        inv.leader_selector.as_ref(),
-                        inv.leader_path.as_deref(),
-                    ),
-                    (
-                        inv.follower_selector.as_ref(),
-                        inv.follower_path.as_deref(),
-                    ),
+                    (inv.leader_selector.as_ref(), inv.leader_path.as_deref()),
+                    (inv.follower_selector.as_ref(), inv.follower_path.as_deref()),
                 ] {
                     let Some(crate::enums::TargetSelector::WithComponent { name }) = selector
                     else {
@@ -1275,19 +1266,15 @@ fn lint_registry_probe(
                         // when a component IS at hand.
                         continue;
                     };
-                    if let Err(why) = crate::invariant_eval::resolve_registration(
-                        &registry,
-                        name,
-                        "component",
-                    ) {
+                    if let Err(why) =
+                        crate::invariant_eval::resolve_registration(&registry, name, "component")
+                    {
                         findings.push(ScenarioError::Rejected(inv_name(&why)));
                         continue;
                     }
                     if let Some(p) = path {
                         if let Err(why) = crate::invariant_eval::probe_tracks_leaf_with_fallback(
-                            &registry,
-                            name,
-                            p,
+                            &registry, name, p,
                         ) {
                             findings.push(ScenarioError::Rejected(inv_name(&why)));
                         }

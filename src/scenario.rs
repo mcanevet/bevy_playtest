@@ -686,11 +686,7 @@ pub struct Invariant {
     /// least this amount within `window_s` of driver advance — in
     /// LEAF units, measured from the armed value. Required,
     /// finite > 0.
-    #[serde(
-        default,
-        rename = "drop",
-        skip_serializing_if = "Option::is_none"
-    )]
+    #[serde(default, rename = "drop", skip_serializing_if = "Option::is_none")]
     pub drop_amount: Option<f64>,
     /// Reset signal leaf (`declared_reset` only): a numeric leaf on
     /// the SAME resource that the game raises when IT declares a
@@ -2989,7 +2985,11 @@ pub fn lint_scenario(scenario: &Scenario) -> Vec<ScenarioError> {
                                  per entity: selector component first, Transform \
                                  fallback), e.g. \"translation.x\"",
                                 rule.name,
-                                if label == "leader_path" { "leader" } else { "follower" }
+                                if label == "leader_path" {
+                                    "leader"
+                                } else {
+                                    "follower"
+                                }
                             )));
                         }
                         _ => {}
@@ -3289,12 +3289,9 @@ pub fn lint_scenario(scenario: &Scenario) -> Vec<ScenarioError> {
                         rule.name
                     )));
                 }
-                for field in [
-                    rule.driver_resource.as_deref(),
-                    rule.driver_path.as_deref(),
-                ]
-                .into_iter()
-                .flatten()
+                for field in [rule.driver_resource.as_deref(), rule.driver_path.as_deref()]
+                    .into_iter()
+                    .flatten()
                 {
                     if field.trim().is_empty() {
                         errors.push(ScenarioError::Rejected(format!(

@@ -1117,8 +1117,7 @@ impl HeldBookkeeping {
                     // the entity-judgment field (the same workload
                     // doctrine; the field doc names the rules).
                     // Pairwise counts PAIRS, its own field below.
-                    let stats =
-                        episode_tier_stats(sources, inv);
+                    let stats = episode_tier_stats(sources, inv);
                     let entities = matches!(
                         inv.rule,
                         InvariantRule::DerivedTransformConsistency
@@ -1164,8 +1163,7 @@ impl HeldBookkeeping {
                 peak_witness_count,
                 peak_witness_frame,
             ) = if is_episode_tier {
-                let stats =
-                    episode_tier_stats(sources, inv);
+                let stats = episode_tier_stats(sources, inv);
                 let episodes = stats.map(|s| s.episodes_observed);
                 let (span, span_frame) = stats.and_then(|s| s.worst_span).unzip();
                 let pairs = (inv.rule == InvariantRule::PairwiseSeparation)

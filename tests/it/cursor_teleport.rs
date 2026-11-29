@@ -177,7 +177,9 @@ fn teleport_form_discloses_synthesized_delta() {
     // Behavior preserved: the teleport's compensating delta WAS
     // synthesized (motion from (10,10) to (200,100)).
     assert!(
-        observed.motions.contains(&bevy::math::Vec2::new(190.0, 90.0)),
+        observed
+            .motions
+            .contains(&bevy::math::Vec2::new(190.0, 90.0)),
         "legacy teleport behavior preserved — the jump must still \
          synthesize its delta: {:?}",
         observed.motions,
