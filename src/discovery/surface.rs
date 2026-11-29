@@ -352,6 +352,15 @@ pub struct ViolationMeta {
     /// holds the full story.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub containment_episode: Option<ContainmentEpisodeMeta>,
+    /// `tracks` only: the disagreement episode's evidence — the
+    /// distinct disagreeing followers (first/worst frames and a
+    /// count per entity, capped, truncation disclosed via
+    /// `roster_truncated`), the run-wide leader-pool tally, and
+    /// both leaf paths + the tolerance echoed. Same doctrine as
+    /// the containment block: the detail names the worst
+    /// disagreement, the roster holds the full story.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tracks_episode: Option<TracksEpisodeMeta>,
     /// Unpromoted-rule posture mark (generic by design — future
     /// §2 postures reuse it): `Some(true)` marks a finding whose
     /// rule carries no fail-power claim on record (see the
@@ -552,6 +561,67 @@ pub struct ContainmentEpisodeMeta {
     pub anchors: u64,
 }
 
+/// The `tracks` episode evidence block (`_meta`), the
+/// containment doctrine transposed to differential leaf
+/// agreement: the distinct disagreeing FOLLOWERS with
+/// first/worst/count evidence (worst-first, capped,
+/// truncation disclosed), the run-wide leader-pool tally, and
+/// both leaf paths + the tolerance echoed so the evidence is
+/// self-describing. `PartialEq` only — the roster carries
+/// `f32` disagreements, which have no total `Eq`.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct TracksEpisodeMeta {
+    /// How many DISTINCT disagreeing followers the episode saw
+    /// in total — `roster.len()` plus the entities the cap
+    /// dropped. Disclosed so `_meta` never lies by omission
+    /// when a crowd exceeds the cap (`roster_truncated`).
+    pub sampled_entities: u64,
+    /// Distinct disagreeing followers with first/worst/count
+    /// evidence, worst-first. Capped at the roster cap;
+    /// `roster_truncated` discloses when the episode had more.
+    pub roster: Vec<TracksRosterEntry>,
+    /// True when the episode saw more distinct entities than
+    /// the roster cap admits — disclosed truncation, never
+    /// silent subsampling.
+    pub roster_truncated: bool,
+    /// How many DISTINCT leader entities the run observed for
+    /// this invariant (the agreement reference's provenance) —
+    /// the closest-leader pool. Run-wide, not episode-scoped:
+    /// the episode engine keys by follower entity, so the
+    /// leader tally accumulates over the whole run.
+    pub leaders: u64,
+    /// The follower side's leaf, echoed (selector-marker /
+    /// `all` + reflect path) so the evidence is
+    /// self-describing.
+    pub follower_leaf: String,
+    /// The leader side's leaf, echoed.
+    pub leader_leaf: String,
+    /// The declared agreement band, echoed.
+    pub tolerance: f32,
+}
+
+/// One roster entry: the evidence for one distinct disagreeing
+/// follower inside an episode. Serialized field names are
+/// wire-stable (the containment roster's, with
+/// `worst_disagreement` naming the measured quantity).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct TracksRosterEntry {
+    /// The disagreeing follower's index.
+    pub entity: u32,
+    /// First violating frame this follower was seen in the
+    /// episode.
+    pub first_frame: u64,
+    /// The maximum disagreement beyond the band observed for
+    /// this follower (farther from the closest leader is
+    /// worse).
+    pub worst_disagreement: f32,
+    /// The frame the worst (maximum) disagreement was seen at.
+    pub worst_frame: u64,
+    /// How many frames this follower stayed disagreeing within
+    /// the episode.
+    pub violating_frames: u64,
+}
+
 /// One roster entry: the evidence for one distinct excursive
 /// entity inside an episode. Serialized field names are
 /// wire-stable (`entity`, `first_frame`, `worst_frame`,
@@ -746,6 +816,7 @@ mod tests {
                 consistency_episode: None,
                 forbidden_episode: None,
                 containment_episode: None,
+                tracks_episode: None,
                 stagnation_episode: None,
                 occupancy_episode: None,
                 eventually_enters_miss: None,

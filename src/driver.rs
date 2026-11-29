@@ -1786,6 +1786,7 @@ fn frozen_world_oracle_system(
                         consistency_episode: None,
                         forbidden_episode: None,
                         containment_episode: None,
+                        tracks_episode: None,
                         stagnation_episode: None,
                         occupancy_episode: None,
                         eventually_enters_miss: None,
@@ -2431,6 +2432,17 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     if scenario
         .invariants
         .iter()
+        .any(|i| i.rule == crate::enums::InvariantRule::Tracks)
+    {
+        // Episode-fold bookkeeping for tracks (the containment
+        // doctrine transposed: closest-leader pooling keyed by
+        // follower, plus the leader tally the vacuity audit's
+        // never-led clause reads).
+        app.init_resource::<crate::invariant_eval::TracksBookkeeping>();
+    }
+    if scenario
+        .invariants
+        .iter()
         .any(|i| i.rule == crate::enums::InvariantRule::SpawnSafety)
     {
         // Diff/judge bookkeeping for spawn_safety (the same
@@ -2891,6 +2903,11 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
             // excursion episodes against the ANCHOR entity's live
             // translation, judged against the window_s soak.
             crate::invariant_eval::record_entity_containment(app.world_mut(), i, tps);
+            // tracks: same driver-loop recorder doctrine —
+            // post-update observation of the settled frame;
+            // per-follower disagreement episodes (closest-leader
+            // pooling), judged against the window_s soak.
+            crate::invariant_eval::record_tracks(app.world_mut(), i, tps);
             // The four L4 temporal leaf operators: same
             // driver-loop recorder doctrine — post-update
             // observation of the settled frame; one state
@@ -3015,6 +3032,10 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     // still open at the last frame is judged on the span it
     // already accrued before the bookkeeping is removed below.
     crate::invariant_eval::close_entity_containment_episodes(app.world_mut());
+    // Same drain for the tracks recorder (the family doctrine:
+    // a disagreement open at the last frame is judged on the
+    // span it already accrued).
+    crate::invariant_eval::close_tracks_episodes(app.world_mut());
     // The four L4 temporal operators: run-end drain — episodes
     // still open at the end of the run are judged against their
     // windows NOW (only the run's end can prove a sustained
@@ -3310,6 +3331,30 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     for entry in crate::invariant_eval::audit_entity_containment(
         &scenario.invariants,
         &containment_book,
+        state.frame,
+    ) {
+        // Same dedupe doctrine as the audits above.
+        if !snap
+            .iter()
+            .any(|v| v.rule == entry.rule && v.target == entry.target)
+        {
+            snap.push(entry);
+        }
+    }
+    // tracks vacuity audit: THREE clauses, the containment
+    // doctrine transposed — a follower selector that never
+    // resolved proves nothing; a leader that never appeared
+    // verifies nothing (the anti-gaming clause — followers
+    // galore must not read green with no reference to track);
+    // and both sides alive but never a judged pair (existence
+    // evidence — wrong-variant leaves can starve every pair).
+    let tracks_book = app
+        .world_mut()
+        .remove_resource::<crate::invariant_eval::TracksBookkeeping>()
+        .unwrap_or_default();
+    for entry in crate::invariant_eval::audit_tracks(
+        &scenario.invariants,
+        &tracks_book,
         state.frame,
     ) {
         // Same dedupe doctrine as the audits above.
@@ -3760,6 +3805,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
             dtc_book: &consistency_book,
             fr_book: &forbidden_book,
             ec_book: &containment_book,
+            tk_book: &tracks_book,
             ss_book: &spawn_safety_book,
             stag_book: &stagnation_book,
             occ_book: &occupancy_book,
