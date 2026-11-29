@@ -13,7 +13,11 @@
   ship-gate honesty) renders its findings as ordinary entries here
   on a status `"Pass"` report; there is no separate
   informational section, and `_meta.unpromoted_rule` plus the
-  detail's warn-only sentence mark the posture. Notes ride it
+  detail's warn-only sentence mark the posture. The
+  `cursor_teleport` disclosure (a scripted click in the legacy
+  x/y teleport form synthesized a frame delta; see the scenario
+  schema's scripted-input notes) rides it too — informational,
+  never gating, one entry per jump. Notes ride it
   too: `derived_transform_consistency`'s `hierarchy_absent`
   (truly flat world) and `unjudgeable_parent` (hierarchy in
   scope, parent never readable — full or partial blindness,

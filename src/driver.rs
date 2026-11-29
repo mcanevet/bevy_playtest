@@ -1423,11 +1423,18 @@ fn scripted_motion_system(
 /// Shares `MouseHoldState` with the chaos bot so overlapping holds on
 /// the same button refcount: `Released` is emitted only when the last
 /// holder lets go.
+///
+/// Cursor-teleport slice (B2, roundtable v0.25): a click with NO
+/// authored position fires in place (no cursor events, real-OS
+/// parity); a click WITH position teleports as before but every
+/// synthesized frame delta is disclosed as an informational
+/// `cursor_teleport` finding.
 fn scripted_mouse_system(
     mut state: ResMut<RunState>,
     scenario: Res<ScenarioResource>,
     mut hold_state: ResMut<MouseHoldState>,
     mut cursor: ResMut<CursorInputResource>,
+    mut violations: ResMut<RunViolations>,
     primary_window: Query<Entity, With<bevy_window::PrimaryWindow>>,
     mut writers: BotMouseWriters,
 ) {
@@ -1464,20 +1471,73 @@ fn scripted_mouse_system(
         let Some(button) = mouse_button_from_canonical(&click.button) else {
             continue;
         };
-        let pos = Vec2::new(click.x, click.y);
+        let hold_frames = click.hold_frames.max(1);
+        // Cursor-teleport slice (B2, roundtable v0.25): a click with
+        // NO authored position fires IN PLACE — a real OS click
+        // without a preceding move produces no CursorMoved and no
+        // MouseMotion, so neither is written here. Games that read
+        // the cursor position still see the click land wherever the
+        // cursor already is (parked at the first-appearance origin,
+        // Vec2::ZERO, when nothing ever moved it).
         let last_pos = cursor.position();
-        cursor.set(pos);
-        // Both forms: raw MouseMotion needs no window (device event
-        // in real winit); the wrapped CursorMoved targets a window.
-        writers.cursor_moved(window, pos, last_pos);
+        match (click.x, click.y) {
+            (None, None) => {}
+            // Legacy teleport form: jump the cursor first, disclosing
+            // every synthesized frame delta (below) — the
+            // compensating-motion hazard (motion-reader games
+            // consuming the jump as a player drag) is loud, never
+            // silent.
+            (Some(x), Some(y)) => {
+                let pos = Vec2::new(x, y);
+                cursor.set(pos);
+                // First appearance is a teleport, not a movement —
+                // cursor_moved's `None` last_pos writes no raw
+                // MouseMotion and a window CursorMoved whose delta
+                // is None, exactly as a first real OS move does. A
+                // POSITIONED first click therefore discloses
+                // nothing (there is no delta to disclose); only
+                // actual jumps synthesize motion.
+                writers.cursor_moved(window, pos, last_pos);
+                if let Some(last) = last_pos {
+                    let delta = pos - last;
+                    cursor_teleport_disclosure(&mut violations, state.frame, x, y, delta);
+                }
+            }
+            // Mixed presence is rejected at load; unreachable here.
+            (Some(_), None) | (None, Some(_)) => {}
+        }
         writers.click(window, button, ButtonState::Pressed);
         state.metrics.input_count += 1;
-        let hold_frames = click.hold_frames.max(1);
         hold_state.press(button);
         hold_state
             .scripted_pending
             .push((button, state.frame + hold_frames));
     }
+}
+
+/// Disclose a cursor teleport: one informational `cursor_teleport`
+/// finding per synthesized jump, so the report reader sees exactly
+/// which clicks moved the cursor and by how much.
+fn cursor_teleport_disclosure(
+    violations: &mut ResMut<RunViolations>,
+    frame: u64,
+    x: f32,
+    y: f32,
+    delta: Vec2,
+) {
+    violations.0.report(
+        crate::rules::Rule::CursorTeleport.name(),
+        "cursor",
+        format!(
+            "teleport to ({:.1},{:.1}) synthesized a ({:+.1},{:+.1}) \
+             frame delta consumed by motion readers as a drag",
+            x,
+            y,
+            delta.x,
+            delta.y
+        ),
+        frame,
+    );
 }
 
 // ---------------------------------------------------------------------------

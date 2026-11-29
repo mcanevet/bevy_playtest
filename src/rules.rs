@@ -82,6 +82,7 @@ impl Rule {
             Self::ScenarioError => "The scenario itself failed (rejected config) rather than the game misbehaving.",
             Self::ConfigError => "The takeover was rejected before any run: the scenario could not be loaded or validated, or another config error occurred (exit 3). The rejection skeleton report preserves the report-always contract — this artifact is the machine-readable record of why no run happened, so a config rejection is never mistaken for a crash. Never a statement about the game's behavior.",
             Self::LintFinding => "Lint-mode finding: the scenario config failed static validation, or a definite type-resolution error was caught by the lint registry probe (BEVY_PLAYTEST_LINT). Never a statement about a real run's outcome.",
+            Self::CursorTeleport => "A scripted click in the legacy teleport form (x/y present) jumped the harness cursor to its authored position, synthesizing a frame delta (raw MouseMotion + CursorMoved) that motion-reader games consume as a player drag. Preserved for compatibility, disclosed loudly: each entry reports the exact jump so a report reader sees what the scenario did. Informational — never gates. The click-in-place form (x/y absent) moves nothing.",
         }
     }
 
@@ -99,6 +100,7 @@ impl Rule {
             | Self::HierarchyAbsent
             | Self::UnjudgeableParent
             | Self::OccupancyCap
+            | Self::CursorTeleport
             | Self::EventuallyEntersAdvisory => true,
             #[cfg(feature = "render-liveness")]
             Self::RenderLiveness => true,
@@ -265,6 +267,26 @@ declare_rules! {
     // distinguish "config rejected" from "crashed with no report"
     // without parsing prose.
     ConfigError => "config_error",
+
+    // Cursor-teleport disclosure (driver, scripted clicks): a
+    // mouse_clicks entry in the LEGACY teleport form (x/y present)
+    // jumped the harness cursor to its authored position, and the
+    // synthesized frame delta (raw MouseMotion + CursorMoved.delta)
+    // reached motion-reader games as if the player dragged. The
+    // behavior is preserved for compatibility — but the hazard is
+    // disclosed loudly, never silent: every synthesized teleport
+    // delta is reported as an informational finding so a report
+    // reader sees the exact jumps the scenario performed. The
+    // click-in-place form (x/y absent) produces no teleport and no
+    // disclosure. Informational by design: existing scenarios depend
+    // on the teleport message set, and the disclosure exists to
+    // EXPLAIN, not to gate — authors migrate at their leisure (the
+    // alternative click_in_place keyword arrives with the O5 grammar
+    // slice). Anchor: doom's Round-2 banked incident (pitch-camera
+    // corrupting its own compass bearing when a scripted click's
+    // compensating motion was summed as a player drag), ratified as
+    // blocker B2 in roundtable v0.25 (13/13).
+    CursorTeleport => "cursor_teleport",
 }
 
 #[cfg(test)]

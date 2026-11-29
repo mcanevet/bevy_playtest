@@ -523,8 +523,8 @@ impl ProbePlan {
     fn click_input(frame: u64, x: f32, y: f32) -> MouseClickInput {
         MouseClickInput {
             frame,
-            x,
-            y,
+            x: Some(x),
+            y: Some(y),
             button: "left".to_string(),
             hold_frames: TAP_HOLD_FRAMES,
         }
@@ -1248,8 +1248,8 @@ mod tests {
         let [click] = &probe.bot.mouse_clicks[..] else {
             panic!("cell probe must deliver exactly one click");
         };
-        assert_eq!(click.x, cell.norm_x * plan.mouse_click_extent_w_px);
-        assert_eq!(click.y, cell.norm_y * plan.mouse_click_extent_h_px);
+        assert_eq!(click.x, Some(cell.norm_x * plan.mouse_click_extent_w_px));
+        assert_eq!(click.y, Some(cell.norm_y * plan.mouse_click_extent_h_px));
         // Control: plan fields, not just module constants. Identity
         // either way for the default dead-center position.
         let control = plan.mouse_control_scenario().unwrap();
@@ -1258,14 +1258,20 @@ mod tests {
         };
         assert_eq!(
             ctrl.x,
-            plan.mouse_control_norm_x * plan.mouse_click_extent_w_px
+            Some(plan.mouse_control_norm_x * plan.mouse_click_extent_w_px)
         );
         assert_eq!(
             ctrl.y,
-            plan.mouse_control_norm_y * plan.mouse_click_extent_h_px
+            Some(plan.mouse_control_norm_y * plan.mouse_click_extent_h_px)
         );
-        assert_eq!(ctrl.x, MOUSE_CONTROL_NORM_X * plan.mouse_click_extent_w_px);
-        assert_eq!(ctrl.y, MOUSE_CONTROL_NORM_Y * plan.mouse_click_extent_h_px);
+        assert_eq!(
+            ctrl.x,
+            Some(MOUSE_CONTROL_NORM_X * plan.mouse_click_extent_w_px)
+        );
+        assert_eq!(
+            ctrl.y,
+            Some(MOUSE_CONTROL_NORM_Y * plan.mouse_click_extent_h_px)
+        );
     }
 
     #[test]
