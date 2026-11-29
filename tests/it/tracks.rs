@@ -82,6 +82,25 @@ const PILE_SELF_PAIR_INV: &str = r#"
     "follower_path": "0.translation.x",
     "tolerance": 0.25"#;
 
+/// The pile shape, MARKER-SCOPED (the locked authoring doctrine):
+/// BOTH selectors name the sprite marker — the follower set stays
+/// sprite-scoped, no entity-wide `GlobalTransform` selector — and
+/// the follower leaf addresses the composed axis through the
+/// third resolution tier (selector component → `Transform` →
+/// `GlobalTransform`). The entity-wide selector form above is
+/// still legal, but on a real scene it sweeps every bystander
+/// into the follower set (a parked camera at the origin, props,
+/// backgrounds) and false-fires by construction; the marker-scoped
+/// shape is the one a real tree can author.
+const PILE_SELF_PAIR_MARKER_INV: &str = r#"
+    "name": "marker_scoped_composed_tracks_local",
+    "rule": "tracks",
+    "leader_selector": {"with_component": {"name": "TkPile"}},
+    "follower_selector": {"with_component": {"name": "TkPile"}},
+    "leader_path": "translation.x",
+    "follower_path": "0.translation.x",
+    "tolerance": 0.25"#;
+
 // ---------------------------------------------------------------------------
 // Lint (schema-validation battery)
 // ---------------------------------------------------------------------------
@@ -124,6 +143,31 @@ fn tracks_parses_and_validates_clean() {
     assert!(
         errs.is_empty(),
         "well-formed tracks must lint clean: {errs:?}"
+    );
+}
+
+#[test]
+fn tracks_marker_scoped_composed_axis_leaf_lints_clean() {
+    // The locked authoring doctrine: both selectors name the
+    // sprite marker; the composed-axis leaf (`0.translation.x`)
+    // resolves through the THIRD tier (selector component →
+    // Transform → GlobalTransform). Today this rejects at load —
+    // the probe knows only the two-tier chain — which forces the
+    // entity-wide GlobalTransform selector on real scenes (the
+    // bystander sweep three seats hit in the dogfood).
+    let json = tracks_json(serde_json::json!({
+        "name": "marker_scoped_composed_tracks_local",
+        "rule": "tracks",
+        "leader_selector": {"with_component": {"name": "TkPile"}},
+        "follower_selector": {"with_component": {"name": "TkPile"}},
+        "leader_path": "translation.x",
+        "follower_path": "0.translation.x",
+        "tolerance": 0.25,
+    }));
+    let errs = lint_errors(&json);
+    assert!(
+        errs.is_empty(),
+        "the marker-scoped composed-axis shape must lint clean: {errs:?}"
     );
 }
 
@@ -748,5 +792,103 @@ fn wrong_variant_leaf_starves_every_pair_into_vacuity() {
         .find(|v| v.rule == "vacuous_invariant" && v.target == "camera_tracks_player")
         .expect("an unresolvable leader leaf must starve every pair");
     assert!(vacuous.detail.contains("never judged"));
+}
+
+// ---------------------------------------------------------------------------
+// Behavior: the marker-scoped pile self-pair (the locked authoring
+// doctrine, third resolution tier)
+//
+// The locked grammar authors the pile discriminator with BOTH
+// selectors naming the sprite marker — the follower set stays
+// sprite-scoped. The composed-axis leaf (`0.translation.x`)
+// resolves through the third tier (selector component →
+// `Transform` → `GlobalTransform`); on a real scene the
+// entity-wide `GlobalTransform` selector alternative sweeps every
+// bystander (parked cameras at origin, props, backgrounds) into
+// the follower set and false-fires by construction — the wall
+// three seats hit in the O2 dogfood.
+// ---------------------------------------------------------------------------
+
+fn marker_scoped_pile_app(defect: bool, bystander_at_origin: bool) -> App {
+    let mut app = App::new();
+    app.add_plugins((TaskPoolPlugin::default(), TransformPlugin));
+    app.register_type::<TkPile>();
+    app.register_type::<Transform>();
+    app.register_type::<GlobalTransform>();
+    // The sim advances the sprite's local position every frame.
+    app.add_systems(Update, |mut q: Query<&mut Transform, With<TkPile>>| {
+        for mut t in q.iter_mut() {
+            t.translation.x += 0.05;
+        }
+    });
+    if defect {
+        app.add_systems(
+            PostUpdate,
+            (|mut q: Query<&mut GlobalTransform>| {
+                for mut g in q.iter_mut() {
+                    *g = GlobalTransform::from_xyz(0.0, 0.0, 0.0);
+                }
+            },)
+                .after(bevy_transform::TransformSystems::Propagate),
+        );
+    }
+    app.world_mut()
+        .spawn((TkPile, Transform::from_xyz(0.0, 0.0, 0.0)));
+    if bystander_at_origin {
+        // A sibling sprite WITHOUT the marker: composed axis sits
+        // at the origin while its local axis is fine — the parked
+        // camera / prop / background in miniature. The
+        // marker-scoped follower set must exclude it.
+        app.world_mut()
+            .spawn(Transform::from_xyz(40.0, 0.0, 0.0));
+    }
+    app
+}
+
+#[test]
+fn marker_scoped_pile_self_pair_passes_with_held_evidence() {
+    let _slot = common::run_slot();
+    let mut app = marker_scoped_pile_app(false, true);
+    let report =
+        run_scenario(&mut app, &scenario_with_invariant(PILE_SELF_PAIR_MARKER_INV)).unwrap();
+    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
+    assert!(report.violations.is_empty());
+    let held = report
+        .held_invariants
+        .iter()
+        .find(|h| h.name == "marker_scoped_composed_tracks_local")
+        .expect("held entry for the marker-scoped passing self-pair");
+    assert_eq!(held.rule, "tracks");
+    assert_eq!(held.target, "TkPile");
+    assert_eq!(held.frames_matched, report.frame_count);
+}
+
+#[test]
+fn marker_scoped_frozen_composed_axis_piles_up_and_fires() {
+    let _slot = common::run_slot();
+    let mut app = marker_scoped_pile_app(true, true);
+    let report =
+        run_scenario(&mut app, &scenario_with_invariant(PILE_SELF_PAIR_MARKER_INV)).unwrap();
+    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Fail);
+    let v = report
+        .violations
+        .iter()
+        .find(|v| v.rule == "tracks")
+        .expect("the marker-scoped frozen composed axis must fire the self-pair");
+    let meta = v.meta.as_ref().unwrap().tracks_episode.as_ref().unwrap();
+    // Exactly the ONE marked sprite disagrees — the bystander at
+    // the origin (composed axis at 0, its disagreement would be
+    // 40.0) must NOT be swept into the follower set.
+    assert_eq!(meta.roster.len(), 1);
+    assert!(meta.roster[0].worst_disagreement > 10.0);
+    // The finding names both leaves through the marker-scoped
+    // selectors and the leader-pool size.
+    assert!(
+        v.detail.contains("TkPile/0.translation.x")
+            && v.detail.contains("TkPile/translation.x")
+            && v.detail.contains("1 leader in the pool"),
+        "{}",
+        v.detail
+    );
 }
 
