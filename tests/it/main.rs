@@ -68,6 +68,7 @@ mod state_trace;
 mod sweep;
 mod takeover_e2e;
 mod temporal_operators;
+mod tracks;
 mod ui_liveness;
 mod ui_surface;
 mod vacuous_invariant_rule;
