@@ -777,6 +777,13 @@ fn lint_probe_wanted(scenario: &crate::scenario::Scenario) -> bool {
             // machinery at probe time — same resolution the
             // driver-loop episode recorder uses.
             InvariantRule::EventuallyEnters => true,
+            // entity_containment resolves BOTH selectors (target
+            // and anchor) via the same registry machinery at
+            // probe time — the driver-loop episode recorder uses
+            // the same resolution; a typo in the anchor name
+            // would otherwise masquerade as "anchor never
+            // observed" for the entire run.
+            InvariantRule::EntityContainment => true,
         }
     });
     invariant_probe || progress_surface_probe_wanted(scenario)
@@ -881,6 +888,7 @@ fn lint_registry_probe(
                 InvariantRule::EntityStagnation => "entity stagnation selector probes",
                 InvariantRule::OccupancyCap => "occupancy cap selector probes",
                 InvariantRule::EventuallyEnters => "eventually enters selector probes",
+                InvariantRule::EntityContainment => "entity containment selector probes",
             };
             findings.push(ScenarioError::Rejected(format!(
                 "invariant '{}': {}",
@@ -1172,6 +1180,48 @@ fn lint_registry_probe(
                             name,
                             "component",
                         ) {
+                            findings.push(ScenarioError::Rejected(inv_name(&why)));
+                        }
+                    }
+                }
+            }
+            InvariantRule::EntityContainment => {
+                // Same probe doctrine as spawn_safety, applied
+                // to BOTH selectors: the target selector names
+                // the judged entities, the anchor_selector
+                // names the entities whose live translation
+                // centers the box — both are component TYPES
+                // that must resolve, and a typo in the ANCHOR
+                // would otherwise masquerade as "anchor never
+                // observed" (a config-error blur, not a crisp
+                // stage-1 rejection) for a whole run.
+                for selector in [inv.target_selector.as_ref(), inv.anchor_selector.as_ref()]
+                    .into_iter()
+                    .flatten()
+                {
+                    if let crate::enums::TargetSelector::WithComponent { name } = selector {
+                        if let Err(why) = crate::invariant_eval::resolve_registration(
+                            &registry,
+                            name,
+                            "component",
+                        ) {
+                            findings.push(ScenarioError::Rejected(inv_name(&why)));
+                        }
+                    }
+                }
+                // A declared driver leaf (forbidden_region's
+                // grammar) resolves like FR's would; the probe
+                // front-loads the definite resolution error.
+                if let (Some(res_name), Some(path)) =
+                    (inv.driver_resource.as_deref(), inv.driver_path.as_deref())
+                {
+                    let view = crate::invariant_eval::reflect_resource(world, &registry, res_name);
+                    if let Err(why) = &view {
+                        findings.push(ScenarioError::Rejected(inv_name(why)));
+                    } else if let Ok(crate::invariant_eval::ResourceView::Value(value)) = &view {
+                        if let Err(why) =
+                            crate::invariant_eval::reflect_numeric_path(*value, path, "resource")
+                        {
                             findings.push(ScenarioError::Rejected(inv_name(&why)));
                         }
                     }

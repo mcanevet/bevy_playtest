@@ -578,7 +578,8 @@ Two distinct error classes, at different stages:
   (`resource`, `window_s`, `driver_resource`, `driver_path`) is
   meaningful only on `resource_check` / `stagnant_resource`
   (`window_s`/`driver_*` also on `pairwise_separation`,
-  `derived_transform_consistency`, and `forbidden_region`, and —
+  `derived_transform_consistency`, `forbidden_region`, and
+  `entity_containment`, and —
   as the `driver`/`resource` discriminator — `entity_stagnation`),
   and
   binding any of it to `component_check` or `nodes_in_bounds` fails
@@ -917,6 +918,81 @@ Two distinct error classes, at different stages:
   `vacuous_invariant` (gating). `check`/`value`/`eventually_s`/
   `path`/`resource`/`min_distance`/`tolerance` and the bounds
   fields are rejected at load.
+- `entity_containment`: the entity-anchored box oracle (the
+  judgement layer's agreement/relative-frame family member) —
+  the rule for the incident class where one entity's position
+  is defined by its AGREEMENT with another entity: camera
+  follow that forgot the follow (the sprite pile-up family's
+  flagship shape), riders that outgrow their mount, followers
+  escaping the leader. Where `forbidden_region` draws a
+  world-fixed box, `entity_containment` anchors the box to
+  ANOTHER ENTITY'S LIVE TRANSLATION: the judged question is
+  per-frame against the anchor's CURRENT position, so a
+  follower a constant world-distance behind a moving anchor is
+  caught the moment it drifts. `target_selector` is REQUIRED
+  (`with_component` only; an explicit `all` rejects at load) and
+  names the judged entities; `anchor_selector` is REQUIRED (the
+  same selector grammar) and names the ANCHOR — the entity whose
+  live translation centers the box (typically one entity: the
+  camera root, the player, the mount; MULTIPLE anchors are
+  legal — inside-form is UNION semantics (in ANY anchor's box
+  satisfies), outside-form is worst-violating-anchor). The box
+  itself is `anchor_half_extents`: required, finite and
+  strictly positive per axis (a zero-thickness box is a plane —
+  vacuous by construction, the forbidden_region doctrine), an
+  axis-aligned box in the ANCHOR's local frame centered on the
+  anchor's translation. `must_stay` is REQUIRED — the polarity
+  has NO default, because the two anchor use-cases are OPPOSITE
+  obligations: `"inside"` — the camera-follow/rider relation
+  (the target must remain within the anchor's box; the
+  observation value is ESCAPE distance beyond the nearest
+  violated face, larger is worse); `"outside"` — the
+  personal-space/solid-overlap relation (the folded
+  solid_overlap scope: no selected entity within the anchor's
+  box; the observation value is PENETRATION depth to the
+  nearest face, deeper is worse — the forbidden_region severity
+  doctrine, so one number serves both polarities and its
+  MEANING flips with `must_stay`). Boundary doctrine: `inside`
+  is violated beyond any face (boundary INCLUDED on the
+  satisfying side — on-face satisfies), `outside` is violated
+  within the box inclusive of the faces (FR's on-edge
+  doctrine); NaN translations never violate either polarity
+  (comparisons are false — `finite_transforms` keeps owning
+  NaN findings, no double-reporting). SELF-ANCHORING IS
+  SKIPPED: an entity carrying BOTH the target and anchor
+  markers is never judged against its own box (a camera that
+  is its own follower is trivially contained) — but with no
+  OTHER anchor, nothing is judged and the third vacuity
+  clause fires. Excursion frames fold into EPISODES keyed by
+  target entity (the every-frame-push discipline: clean frames
+  close the open episode, so out-and-back cannot weld two
+  visits into one long stretch), with the same `window_s`
+  grammar as `forbidden_region`: PRESENT = the soak (an
+  episode only becomes a finding when its soak elapses;
+  sub-soak excursions are transient fly-bys, discarded —
+  driver fields require `window_s`, both-halves-or-neither,
+  fit checks at load); ABSENT = the INSTANT-FIRE form — every
+  closed excursion episode is a finding, no minimum dwell.
+  The finding's `_meta` carries a `containment_episode` block:
+  `must_stay` echo, the run-wide DISTINCT-anchor count
+  (`anchors` — the box center's provenance; typically a
+  single anchor), and a capped roster of distinct excursive
+  entities (worst excursion + violating-frame count per
+  entity, truncation-disclosed — a crowd cannot hide behind
+  the cap). Vacuity is the loud-failure doctrine in THREE
+  clauses, all gating under `vacuous_invariant`: a target
+  selector that never resolved a checkable entity (marker +
+  `Transform`, the family doctrine) over the whole run; a
+  never-observed ANCHOR — a box centered on nothing verifies
+  nothing (the anti-gaming clause: targets galore must not
+  read green while the box has no center); and a run that
+  never judged a NON-SELF target-anchor pair — every target
+  WAS its own anchor (self-pairs are skipped), so nothing's
+  containment was ever checked. `check`/`value`/`eventually_s`/
+  `path`/`resource`/`min_distance`/`tolerance`/`region`/`allow_if`
+  and the bounds fields are rejected at load;
+  `anchor_selector`/`anchor_half_extents`/`must_stay` on other
+  rules are rejected too (foreign fields, both directions).
 - `spawn_safety`: the archetype-entry spatial oracle — the rule
   for the pile-up incident class where a respawned body APPEARS
   inside the danger zone. Judged ONCE, at the frame an entity
@@ -1186,6 +1262,7 @@ second prerequisite:
 |---|---|---|
 | `pairwise_separation` | archetype (`ComponentId` contains-check) | **No** — registration alone |
 | `forbidden_region` (selector and `allow_if`) | archetype / `TypeId` | **No** — registration alone |
+| `entity_containment` (target and anchor selectors) | archetype | **No** — registration alone |
 | `eventually_enters` (target and order selectors) | archetype | **No** — registration alone |
 | `derived_transform_consistency` | archetype (child pairs, parents) | **No** — registration alone |
 | `nodes_in_bounds` | archetype | **No** — registration alone |

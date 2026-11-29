@@ -41,9 +41,9 @@
   discarded episode's `worst_span` / `worst_span_frame` against
   its authored `soak` (`window_s`, same driver units), and
   `span_vs_soak` — how close this pass came to failing (instant-form
-  `forbidden_region` invariants never appear here: window_s omitted
-  means every closed episode fired, so a passing run discarded
-  nothing). Worst
+  `forbidden_region` and `entity_containment` invariants never appear
+  here: window_s omitted means every closed episode fired, so a
+  passing run discarded nothing). Worst
   first, capped at 8 rows; the per-invariant detail stays in
   `held_invariants`. Guidance: pair any soak-family finding on a
   failing run with the passing side's `discarded_subsoak_episodes`
@@ -101,7 +101,7 @@
   `resource_check` / `stagnant_resource` / `component_check` /
   `nodes_in_bounds` / `pairwise_separation` /
   `derived_transform_consistency` / `spawn_safety` / `forbidden_region` /
-  `entity_stagnation` / `occupancy_cap` invariant,
+  `entity_containment` / `entity_stagnation` / `occupancy_cap` invariant,
   the mirror of the
   violations list for invariants that held. A passing run previously
   carried zero per-invariant evidence (a deadline met at frame 299 of
@@ -112,6 +112,7 @@
     component for `nodes_in_bounds`, `all` for the all-selector;
     for the episode rules the selector component, or `all` for
     DTC's whole-hierarchy scope; `forbidden_region` names its
+    selector component; for `entity_containment` the target
     selector component; for `spawn_safety` the selector
     component; for `entity_stagnation` the selector component; for
     `occupancy_cap` the selector component)
@@ -124,7 +125,10 @@
     checkable entities co-existed, DTC: ≥1 checkable parented
     entity past the grace window, forbidden_region: ≥1 checkable
     selected entity, entity_stagnation: ≥1 sampled frame the
-    selector enumerated entities, digests or not; `occupancy_cap`:
+    selector enumerated entities, digests or not;
+    entity_containment: ≥1 frame judged a NON-SELF
+    target-anchor pair (self-pairs are skipped, so presence
+    alone earns nothing); `occupancy_cap`:
     ≥1 checkable entity offered — a density read runs every
     frame; for `spawn_safety`, the frames
     with ≥1 resolvable anchor — the frames an incoming entry
@@ -137,7 +141,12 @@
     driver units` for forbidden_region (`never inside` in the
     instant-fire form — window_s omitted), `window <window_s>` for
     entity_stagnation (the soak threshold the episode judge
-    compares against); `occupancy_cap` renders
+    compares against); `entity_containment` renders
+    `inside at most <window_s> driver units` or
+    `outside at most <window_s> driver units` (by `must_stay`,
+    the soak threshold; `never escaped` / `never penetrated` in
+    the instant-fire form — window_s omitted);
+    `occupancy_cap` renders
     `count le <cap>` (the neighborhood bound, self-inclusive);
     `spawn_safety` renders
     `ge <min_distance>`, pairwise-shaped)
@@ -213,6 +222,9 @@
     parented entities per judged frame; `forbidden_region` the
     same way — its `entity_judgments` sums the selected entities
     per judged frame (a workload figure, not a census);
+    `entity_containment` the same way — its `entity_judgments`
+    sums the checkable targets per frame that judged at least
+    one non-self pair;
     `entity_stagnation` per SAMPLED frame — one digest read per
     selected entity at every cadence tick the selector enumerated,
     so a watch that judged at every sample reports its per-sample
@@ -297,7 +309,23 @@
   `worst_depth` (penetration depth to the nearest face; deeper is
   worse), `worst_frame`, `violating_frames` — capped at 32 with
   `roster_truncated` disclosing the drop, so a crowd cannot hide
-  behind the cap. `stagnation_episode` for `entity_stagnation`
+  behind the cap. `containment_episode` for
+  `entity_containment` findings:
+  `sampled_entities` (distinct excursive entities this
+  episode), `must_stay` (the polarity echoed — the roster's
+  numbers mean escape distance under `inside`, penetration
+  depth under `outside`), `anchors` (the run-wide DISTINCT
+  anchor count — the box center's provenance; the episode
+  engine keys by target entity, so the tally accumulates over
+  the whole run), `roster` — per-entity `entity` (index),
+  `first_frame`, `worst_excursion` (distance from the required
+  side: escape beyond the nearest violated face under
+  `must_stay: "inside"`; penetration depth to the nearest face
+  under `must_stay: "outside"` — one number, meaning flips with
+  the polarity, LargerIsWorse either way), `worst_frame`,
+  `violating_frames` — capped at 32 with `roster_truncated`
+  disclosing the drop, so a crowd cannot hide behind the cap.
+  `stagnation_episode` for `entity_stagnation`
   findings: `sampled_entities` (distinct stuck entities this
   episode), `roster` — per-entity `entity` (index) AND
   `generation` (slot recycling must never weld a successor to

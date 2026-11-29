@@ -1785,6 +1785,7 @@ fn frozen_world_oracle_system(
                         pairwise_episode: None,
                         consistency_episode: None,
                         forbidden_episode: None,
+                        containment_episode: None,
                         stagnation_episode: None,
                         occupancy_episode: None,
                         eventually_enters_miss: None,
@@ -2420,6 +2421,16 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     if scenario
         .invariants
         .iter()
+        .any(|i| i.rule == crate::enums::InvariantRule::EntityContainment)
+    {
+        // Episode-fold bookkeeping for entity_containment (the
+        // forbidden_region doctrine, plus the anchor tally the
+        // vacuity audit's never-anchored clause reads).
+        app.init_resource::<crate::invariant_eval::EntityContainmentBookkeeping>();
+    }
+    if scenario
+        .invariants
+        .iter()
         .any(|i| i.rule == crate::enums::InvariantRule::SpawnSafety)
     {
         // Diff/judge bookkeeping for spawn_safety (the same
@@ -2858,6 +2869,11 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
             // entity incursion episodes inside the declared region,
             // judged against the window_s soak.
             crate::invariant_eval::record_forbidden_region(app.world_mut(), i, tps);
+            // entity_containment: same driver-loop recorder doctrine —
+            // post-update observation of the settled frame; per-target
+            // excursion episodes against the ANCHOR entity's live
+            // translation, judged against the window_s soak.
+            crate::invariant_eval::record_entity_containment(app.world_mut(), i, tps);
             // spawn_safety: same driver-loop recorder doctrine —
             // post-update observation of the settled frame; the
             // generation-tracked archetype diff judges each entry
@@ -2971,6 +2987,10 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     // own — judged on its accumulated span before the bookkeeping
     // is removed for the audit below.
     crate::invariant_eval::close_forbidden_region_episodes(app.world_mut());
+    // Same drain for the entity_containment recorder: an excursion
+    // still open at the last frame is judged on the span it
+    // already accrued before the bookkeeping is removed below.
+    crate::invariant_eval::close_entity_containment_episodes(app.world_mut());
     // Same drain for the stagnation recorder: an episode still open
     // at the last frame is judged on the span it already accrued
     // (despawn-acquittal doctrine: turnover never refunds the
@@ -3238,6 +3258,29 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     for entry in crate::invariant_eval::audit_forbidden_region(
         &scenario.invariants,
         &forbidden_book,
+        state.frame,
+    ) {
+        // Same dedupe doctrine as the audits above.
+        if !snap
+            .iter()
+            .any(|v| v.rule == entry.rule && v.target == entry.target)
+        {
+            snap.push(entry);
+        }
+    }
+    // entity_containment vacuity audit: TWO clauses — a target
+    // selector that never resolved proves nothing (the FR story),
+    // and a never-observed ANCHOR is its own vacuity: a box
+    // centered on nothing verifies nothing (the anti-gaming
+    // clause — targets galore must not read green while the
+    // box has no center).
+    let containment_book = app
+        .world_mut()
+        .remove_resource::<crate::invariant_eval::EntityContainmentBookkeeping>()
+        .unwrap_or_default();
+    for entry in crate::invariant_eval::audit_entity_containment(
+        &scenario.invariants,
+        &containment_book,
         state.frame,
     ) {
         // Same dedupe doctrine as the audits above.
@@ -3664,6 +3707,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
             pw_book: &pairwise_book,
             dtc_book: &consistency_book,
             fr_book: &forbidden_book,
+            ec_book: &containment_book,
             ss_book: &spawn_safety_book,
             stag_book: &stagnation_book,
             occ_book: &occupancy_book,
