@@ -40,6 +40,7 @@ mod forbidden_region;
 mod frozen_world_detail;
 mod held_invariants;
 mod input_delivery;
+mod input_trace;
 mod isolation;
 mod lint;
 mod negative_validation;

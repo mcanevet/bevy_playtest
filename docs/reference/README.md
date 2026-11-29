@@ -127,6 +127,20 @@ Public API surface for integrators.
   repaired (each tick's tail stays lost) and is detected instead,
   reported as an informational `log_level_tampered` violation whose
   count is the number of tampered ticks.
+- **Input delivery trace** — every injected press (bot keys, scripted
+  keys, mouse buttons) is checked against the engine channel
+  (`ButtonInput<KeyCode>` / `ButtonInput<MouseButton>`, which the
+  harness seeds for `MinimalPlugins` apps) the frame AFTER injection,
+  via `just_pressed` — the fresh-press signal; `pressed` alone
+  survives a mid-frame `clear()`, so it is never counted as delivery
+  (the pressed-survivor shape gets its own detail). Undelivered
+  presses surface as one informational, never-gating
+  `input_undelivered` violation per code, plus the per-frame
+  `input_trace` series in the report. The trace names a blind ENGINE
+  channel, not game intent: a game reading only raw messages
+  legitimately ignores it, and a reader disabled by the game's own
+  logic still shows `delivered` on the channel. Last-frame presses
+  resolve `unresolved` — delivery unknown, honestly.
 - **Render liveness** (`render-liveness` feature) — informational,
   never gating: a sim-active run whose game has a render sub-app
   (the `render_liveness` report field stays absent otherwise — "not
