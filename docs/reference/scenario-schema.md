@@ -853,12 +853,18 @@ Two distinct error classes, at different stages:
   demand); `leader_path` and `follower_path` are REQUIRED
   numeric reflect paths on each side (see
   [Paths to numeric leaves](#paths-to-numeric-leaves); the
-  generic entity-path doctrine resolves selector-component
-  first, then the entity's `Transform`, then the entity's
-  `GlobalTransform` (the third tier lets the composed axis be
-  addressed as `0.translation.x` through the tuple-struct
-  descent WITHOUT an entity-wide `GlobalTransform` selector —
-  the pile self-pair stays marker-scoped); `tolerance` is
+  entity-path doctrine resolves selector-component first, then
+  the entity's `Transform`, then the entity's `GlobalTransform`
+  (the third tier lets the composed axis be addressed as
+  `0.translation.x` through the tuple-struct descent WITHOUT an
+  entity-wide `GlobalTransform` selector — the pile self-pair
+  stays marker-scoped). The third tier applies to the
+  `with_component` sides only: the wide (`all`) follower form
+  reads its leaf from the entity's `Transform` alone, so a
+  composed-axis leaf is unreachable there (there is no selector
+  component to probe — authoring it starves every pair into
+  clause-3 vacuity, loud but misattributed; keep the wide form
+  to `Transform`-reachable leaves); `tolerance` is
   REQUIRED, finite ≥ 0 — the
   agreement band; it has no default because any default would
   silently author a band the game never chose (the
@@ -1526,7 +1532,7 @@ second prerequisite:
 | `pairwise_separation` | archetype (`ComponentId` contains-check) | **No** — registration alone |
 | `forbidden_region` (selector and `allow_if`) | archetype / `TypeId` | **No** — registration alone |
 | `entity_containment` (target and anchor selectors) | archetype | **No** — registration alone |
-| `tracks` (leader and follower selectors) | archetype | **Yes — required for the SELECTOR-COMPONENT read**: leaf resolution goes selector-component first (a marker's own reflect data is tried before the `Transform`/`GlobalTransform` fallbacks), so both sides' markers need `#[reflect(Component)]` to be readable when the authored path addresses their own fields; `Transform` and `GlobalTransform` remain the fallback leaves for both sides either way |
+| `tracks` (leader and follower selectors) | archetype | **Yes — required for the SELECTOR-COMPONENT read**: leaf resolution goes selector-component first (a marker's own reflect data is tried before the `Transform`/`GlobalTransform` fallbacks), so both sides' markers need `#[reflect(Component)]` to be readable when the authored path addresses their own fields. Note the fallback tiers apply to the `with_component` sides ONLY — the wide (`all`) follower form reads its leaf from the entity's `Transform` alone, so a composed-axis leaf (`0.translation.x`) is unreachable on the wide side (it cannot be probed: there is no selector component to walk), and authoring it starves every pair into clause-3 vacuity |
 | `eventually_enters` (target and order selectors) | archetype | **No** — registration alone |
 | `derived_transform_consistency` | archetype (child pairs, parents) | **No** — registration alone |
 | `nodes_in_bounds` | archetype | **No** — registration alone |
