@@ -646,6 +646,17 @@ fn mouse_button_from_canonical(canonical: &str) -> Option<bevy_input::mouse::Mou
     })
 }
 
+/// Per-injected-press pending ledger (B1 cheap tier): writers append
+/// on every Pressed write; the driver loop drains it frame-after.
+/// The entry's frame is stamped at DRAIN time (once per tick, before
+/// resolve), so the writers never need `RunState` — systems holding
+/// `ResMut<RunState>` (every bot) would conflict with a `Res`
+/// in the writer param.
+#[derive(Resource, Default)]
+pub(crate) struct InputDeliveryLedger {
+    pub(crate) pending: Vec<PendingDelivery>,
+}
+
 /// Bundled message writers for the keyboard bots: the raw
 /// `KeyboardInput` form (feeds `ButtonInput<KeyCode>` / `ButtonInput<Key>`)
 /// and the wrapped `bevy_window::WindowEvent` form. Mirrors the mouse-bot
@@ -655,6 +666,13 @@ struct BotKeyboardWriters<'w> {
     raw: MessageWriter<'w, KeyboardInput>,
     window: MessageWriter<'w, bevy_window::WindowEvent>,
     modifiers: ResMut<'w, KeyboardModifierState>,
+    /// Delivery ledger: every Pressed write registers a pending
+    /// check (B1 cheap tier). Owned by the writers so every
+    /// injection path — chaos draws, scheduled holds, scripted key
+    /// presses, explorer escapes, combo modifiers — traces through
+    /// ONE chokepoint. The frame is stamped at drain time (see
+    /// [`InputDeliveryLedger`]).
+    ledger: ResMut<'w, InputDeliveryLedger>,
 }
 
 /// Held-modifier tracking for the bot keyboard pipeline, mirroring the
@@ -748,6 +766,21 @@ impl BotKeyboardWriters<'_> {
             self.window
                 .write(bevy_window::WindowEvent::KeyboardInput(raw));
         }
+        // Delivery trace (B1 cheap tier): presses register a pending
+        // check against ButtonInput (`just_pressed` at the check
+        // frame — the fresh-press signal; `pressed` alone survives a
+        // mid-frame clear(), probed empirically), resolved by the
+        // driver loop the frame after. Releases carry no state to
+        // trace. The frame is stamped at drain time.
+        if btn_state.is_pressed() {
+            self.ledger.pending.push(PendingDelivery {
+                frame: None,
+                kind: "key",
+                code: format!("{key_code:?}"),
+                key: Some(key_code),
+                button: None,
+            });
+        }
     }
 }
 
@@ -770,6 +803,9 @@ struct BotMouseWriters<'w, 's> {
     /// `ui_focus_system` reads to compute `Interaction` (winit sets it
     /// in a real run; the takeover has no winit).
     primary: Query<'w, 's, &'static mut bevy_window::Window, With<bevy_window::PrimaryWindow>>,
+    /// Delivery ledger (B1 cheap tier): see
+    /// [`BotKeyboardWriters::ledger`].
+    ledger: ResMut<'w, InputDeliveryLedger>,
 }
 
 impl BotMouseWriters<'_, '_> {
@@ -793,6 +829,17 @@ impl BotMouseWriters<'_, '_> {
         if primary_window.is_some() {
             self.window
                 .write(bevy_window::WindowEvent::MouseButtonInput(raw));
+        }
+        // Delivery trace (B1 cheap tier): see `BotKeyboardWriters`.
+        // The frame is stamped at drain time.
+        if btn_state.is_pressed() {
+            self.ledger.pending.push(PendingDelivery {
+                frame: None,
+                kind: "mouse_button",
+                code: format!("{button:?}").to_ascii_lowercase(),
+                key: None,
+                button: Some(button),
+            });
         }
     }
 
@@ -1846,6 +1893,131 @@ fn ui_liveness_system(
 // Run state
 // ---------------------------------------------------------------------------
 
+/// Per-injected-press delivery ledger (B1, roundtable v0.25, cheap
+/// tier). PRESS sites append a pending entry (frame, kind, code);
+/// the driver loop resolves it the frame AFTER injection by reading
+/// `ButtonInput` straight from the world — no schedule placement can
+/// guarantee ordering vs game systems, and the checked quantity
+/// (`just_pressed || pressed`) is stable across the whole post-update
+/// window, so observing outside all schedules is exact. Double
+/// registration or a foreign `clear()` would erase the state before
+/// our check, which is precisely the anomaly class the trace exists
+/// to surface.
+pub(crate) struct PendingDelivery {
+    /// Frame the press was injected on; `None` until the driver
+    /// loop's drain stamps it (writers run inside systems that
+    /// already hold `ResMut<RunState>` — the ledger cannot read
+    /// the frame itself without a system-param conflict).
+    frame: Option<u64>,
+    /// `key` or `mouse_button`.
+    kind: &'static str,
+    /// Canonical code name as authored/bot-labeled.
+    code: String,
+    /// Resolved `KeyCode` / `MouseButton` for the channel check.
+    key: Option<bevy_input::keyboard::KeyCode>,
+    button: Option<bevy_input::mouse::MouseButton>,
+}
+
+/// Resolves the pending-press ledger each frame, appending the
+/// settled trace entries. Called by the driver loop AFTER
+/// `app.update()`; the injection frame's own check happens on the
+/// NEXT loop iteration (message → `ButtonInput` translation runs in
+/// the next frame's `PreUpdate` under the harness fallback, and
+/// within the same frame under InputPlugin — checking next frame
+/// observes the state either way).
+fn resolve_input_deliveries(
+    world: &mut bevy_ecs::world::World,
+    pending: &mut Vec<PendingDelivery>,
+    trace: &mut Vec<crate::state::InputTraceEntry>,
+    current_frame: u64,
+) {
+    let mut still_pending = Vec::with_capacity(pending.len());
+    for p in pending.drain(..) {
+        // Unstamped = injected THIS tick (not yet one frame old):
+        // keep it pending for the next tick's check.
+        let Some(frame) = p.frame else {
+            still_pending.push(p);
+            continue;
+        };
+        // The check frame is frame + 1; not reached yet.
+        if current_frame <= frame {
+            still_pending.push(p);
+            continue;
+        }
+        let (just_pressed, pressed) = match (p.key, p.button) {
+            (Some(code), _) => world
+                .get_resource::<ButtonInput<bevy_input::keyboard::KeyCode>>()
+                .map(|b| (b.just_pressed(code), b.pressed(code)))
+                .unwrap_or((false, false)),
+            (_, Some(button)) => world
+                .get_resource::<ButtonInput<bevy_input::mouse::MouseButton>>()
+                .map(|b| (b.just_pressed(button), b.pressed(button)))
+                .unwrap_or((false, false)),
+            (None, None) => (true, true), // Unknown code: nothing to check.
+        };
+        // `just_pressed` is the delivery signal: the translator sets
+        // it at the check frame's PreUpdate, so a healthy graph reads
+        // true EXACTLY here. `pressed` alone is NOT delivery — a
+        // mid-frame `clear()` wipes just_pressed but leaves `pressed`
+        // alive (probed empirically: the classic double-InputPlugin /
+        // consumer-clear shape reads pressed=true at the check), so
+        // counting it as delivered would false-clear the very
+        // incident family this trace exists to surface. The
+        // pressed-survivor shape is named in the detail instead.
+        let status = if just_pressed {
+            crate::state::InputDeliveryStatus::Delivered
+        } else {
+            crate::state::InputDeliveryStatus::Undelivered
+        };
+        trace.push(crate::state::InputTraceEntry {
+            frame,
+            kind: p.kind.to_string(),
+            code: p.code.clone(),
+            status,
+            detail: (!just_pressed).then(|| {
+                if pressed {
+                    "pressed is still set but just_pressed was cleared \
+                     before the check frame — the channel is being wiped \
+                     between translation and the check (doubled \
+                     InputPlugin, or a consumer calling clear()/\
+                     just_pressed clear each frame)"
+                        .to_string()
+                } else {
+                    "no just_pressed/pressed state on ButtonInput the \
+                     frame after injection — the press went blind \
+                     between the harness and ButtonInput-reading game \
+                     code (missing or doubled InputPlugin, or a \
+                     consumer clearing the channel)"
+                        .to_string()
+                }
+            }),
+        });
+    }
+    *pending = still_pending;
+}
+
+/// Flush the never-resolved tail after the loop: presses injected on
+/// the LAST frames never saw their check frame, and honest
+/// `unresolved` beats a false `undelivered`.
+fn finalize_input_deliveries(
+    pending: Vec<PendingDelivery>,
+    trace: &mut Vec<crate::state::InputTraceEntry>,
+) {
+    for p in pending {
+        trace.push(crate::state::InputTraceEntry {
+            frame: p.frame.unwrap_or_default(),
+            kind: p.kind.to_string(),
+            code: p.code,
+            status: crate::state::InputDeliveryStatus::Unresolved,
+            detail: Some(
+                "run ended before the check frame elapsed — delivery \
+                 unknown, honestly"
+                    .to_string(),
+            ),
+        });
+    }
+}
+
 /// State resource tracking the current run.
 #[derive(Resource)]
 pub struct RunState {
@@ -2035,6 +2207,9 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
         ..Default::default()
     });
     app.insert_resource(RunViolations::default());
+    // Delivery-trace ledger (B1 cheap tier): seeded like
+    // RunViolations, drained by the driver loop.
+    app.insert_resource(InputDeliveryLedger::default());
     app.insert_resource(RunChoices(crate::choice::ChoiceStream::from_seed(
         scenario.bot.seed,
     )));
@@ -2353,6 +2528,8 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     // settled post-update world every frame, including the final frame.
     let record_fingerprint = scenario.verify_replay;
     let record_digest = scenario.record_digest;
+    // Delivery trace (B1 cheap tier): the settled trace series.
+    let mut input_trace: Vec<crate::state::InputTraceEntry> = Vec::new();
 
     // UI liveness watcher must observe this frame's changes BEFORE the
     // oracle consumes them. Registered separately so the whole system
@@ -2452,6 +2629,34 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
             sinks::assert_log_bridge_level();
             sinks::set_current_frame(i);
             app.update();
+            // Delivery trace (B1 cheap tier): resolve presses whose
+            // check frame (injection frame + 1) has elapsed. Runs
+            // after update so both translation placements (same-frame
+            // under InputPlugin, next-frame under the harness
+            // fallback) are observed.
+            {
+                let mut ledger = std::mem::take(
+                    &mut app
+                        .world_mut()
+                        .get_resource_mut::<InputDeliveryLedger>()
+                        .expect("delivery ledger seeded before loop")
+                        .pending,
+                );
+                // Stamp unstamped entries with the injection tick:
+                // the writers run inside app.update() for tick i.
+                // Leftovers from earlier ticks keep their stamps —
+                // re-stamping would postpone their check forever.
+                for p in &mut ledger {
+                    if p.frame.is_none() {
+                        p.frame = Some(i);
+                    }
+                }
+                resolve_input_deliveries(app.world_mut(), &mut ledger, &mut input_trace, i);
+                app.world_mut()
+                    .get_resource_mut::<InputDeliveryLedger>()
+                    .expect("delivery ledger seeded before loop")
+                    .pending = ledger;
+            }
             let ran_states = state_trace.borrow_mut().after_frame(app.world(), i);
             // Detection half of the defense: a level still lowered
             // after app.update() means a game system re-blinds every
@@ -2710,6 +2915,17 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     }));
     let crash_detected = loop_result.is_err();
 
+    // Delivery trace tail flush (B1 cheap tier): presses injected on
+    // the run's last frames never saw their check frame. Also swaps
+    // the ledger out of the world so nothing below borrows against it.
+    let input_trace_pending = app
+        .world_mut()
+        .remove_resource::<InputDeliveryLedger>()
+        .map(|l| l.pending)
+        .unwrap_or_default();
+    finalize_input_deliveries(input_trace_pending, &mut input_trace);
+    let input_trace = input_trace;
+
     let wall_time_s = start.elapsed().as_secs_f64();
 
     // Render-liveness verdict: derive the tier from the samples the
@@ -2791,6 +3007,43 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
         drained,
         scenario.strict_warnings,
     ));
+
+    // Delivery-trace findings (B1 cheap tier): undelivered presses →
+    // one informational `input_undelivered` finding per CODE
+    // (deduped across frames — the disclosure names the blind
+    // channel; the trace series carries the per-frame facts).
+    for code in input_trace
+        .iter()
+        .filter(|t| t.status == crate::state::InputDeliveryStatus::Undelivered)
+        .map(|t| t.code.clone())
+        .collect::<std::collections::BTreeSet<_>>()
+    {
+        let hits: Vec<u64> = input_trace
+            .iter()
+            .filter(|t| {
+                t.status == crate::state::InputDeliveryStatus::Undelivered && t.code == code
+            })
+            .map(|t| t.frame)
+            .collect();
+        snap.push(crate::state::ViolationEntry {
+            rule: Rule::InputUndelivered.name().to_string(),
+            target: code.clone(),
+            first_frame: *hits.first().unwrap_or(&0),
+            last_frame: *hits.last().unwrap_or(&0),
+            count: hits.len() as u64,
+            detail: format!(
+                "{} press(es) of '{}' injected but never registered on \
+                 ButtonInput (no just_pressed/pressed the frame after; \
+                 kind/key per-frame in input_trace). Classic causes: a \
+                 missing or doubled InputPlugin, or game code clearing \
+                 the channel",
+                hits.len(),
+                code
+            ),
+            last_detail: format!("{} undelivered press(es) of '{}'", hits.len(), code),
+            meta: None,
+        });
+    }
     snap.sort_by(|a, b| {
         (a.first_frame, &a.rule, &a.target).cmp(&(
             b.first_frame,
@@ -3430,6 +3683,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
         wall_time_s,
         error: crash_detected.then(|| "run loop panicked".to_string()),
         action_log,
+        input_trace,
         choices,
         harness_mode: "in_process".to_string(),
         scenario_source: None,
@@ -3654,6 +3908,14 @@ mod passive_backstop_tests {
         app.add_message::<bevy_window::WindowEvent>();
         app.init_resource::<KeyboardModifierState>();
         app.insert_resource(RunState::default());
+        // Delivery ledger (B1 trace): the writer params require it
+        // even on the passive path.
+        app.insert_resource(InputDeliveryLedger::default());
+        // RunViolations: pre-existing omission (the clicks backstop
+        // panicked on the missing resource even before the delivery
+        // trace) — seeded so the rig exercises the early-return path
+        // rather than aborting the system.
+        app.insert_resource(RunViolations::default());
         app.insert_resource(ScenarioResource(std::sync::Arc::new(
             passive_with_scripted(),
         )));

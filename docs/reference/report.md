@@ -56,6 +56,31 @@
   inputs; `details` on a `key_press` entry names the canonical key the
   draw resolved to (the `action` value indexes the draw-time unheld-
   candidate list, which the report does not contain)
+- `input_trace`: `[{ frame, kind, code, status, detail? }]` — the
+  input-delivery trace (B1): one entry per injected PRESS (keys and
+  mouse buttons), checked against the engine channel
+  (`ButtonInput<KeyCode>` / `ButtonInput<MouseButton>`) the frame AFTER
+  injection. `kind` is `key` or `mouse_button`; `code` is the
+  `KeyCode` debug spelling (`KeyW`, `Space`) or the canonical
+  lowercase mouse name (`left`); `status` is one of
+  - `delivered` — `just_pressed` observed at the check frame; the
+    press reached ButtonInput-reading game code
+  - `undelivered` — no fresh-press state the frame after: the press
+    went blind between the harness and the game (missing or doubled
+    `InputPlugin`, or game code clearing the channel mid-frame).
+    `detail` names the shape: a surviving `pressed` bit means a
+    wipe-between-translation-and-check; a fully cold channel means
+    the press never translated. Aggregated as one INFORMATIONAL
+    `input_undelivered` violation per undelivered `code` — it never
+    gates (a game reading only raw messages legitimately ignores the
+    channel; the trace reports the channel fact, not game intent)
+  - `unresolved` — the run ended before the check frame elapsed
+    (last-frame presses); delivery unknown, honestly
+  Scope: the trace resolves against the engine channel the harness
+  seeds, never against game message readers. A game whose reader is
+  disabled by its own logic (a console swallowing a frame's clicks)
+  still shows `delivered` on the channel — per-reader attribution is
+  deliberately not built
 - `choices` (the bot's recorded random draws): `{ frame, value, bound,
   kind, label }` — `kind` separates key-index draws (`key`), explore-mode
   combo draws (`key_combo`), per-press

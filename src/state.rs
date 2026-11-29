@@ -88,6 +88,46 @@ pub struct ActionEntry {
     pub details: Option<String>,
 }
 
+/// One per-injected-input DELIVERY trace entry (B1, roundtable
+/// v0.25, cheap tier): whether each injected press registered on
+/// the engine channel the harness seeds. `Delivered` = the frame
+/// after injection, `ButtonInput` showed `just_pressed` or
+/// `pressed` for the code. `Undelivered` = neither (the press
+/// went blind between harness and ButtonInput-reading game code).
+/// `Unresolved` = the run ended before the check frame (a press in
+/// the last frame is honestly unresolved, never a false alarm).
+/// Statuses about the ENGINE CHANNEL only — a game reading raw
+/// messages (a chat console) never appears here as anything but
+/// a delivered-to-engine fact; per-reader attribution is the
+/// polish tier, deliberately not built.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum InputDeliveryStatus {
+    /// `ButtonInput` showed the code the frame after injection.
+    Delivered,
+    /// Neither `just_pressed` nor `pressed` on the check frame.
+    Undelivered,
+    /// Run ended before the check frame elapsed.
+    Unresolved,
+}
+
+/// Per-injected-press delivery trace entry.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct InputTraceEntry {
+    /// Frame the press was INJECTED on.
+    pub frame: u64,
+    /// `key` or `mouse_button`.
+    pub kind: String,
+    /// Canonical code name as authored/bot-labeled (e.g. `KeyW`,
+    /// `left`).
+    pub code: String,
+    /// Delivery status against the harness-seeded engine channel.
+    pub status: InputDeliveryStatus,
+    /// Human-facing elaboration; `None` on plain `delivered`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+}
+
 /// Playtest report.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct PlaytestReport {
@@ -101,6 +141,17 @@ pub struct PlaytestReport {
     pub wall_time_s: f64,
     pub error: Option<String>,
     pub action_log: Vec<ActionEntry>,
+    /// Per-injected-press delivery trace (B1, roundtable v0.25,
+    /// cheap tier): one entry per injected key/mouse-button press,
+    /// resolved the frame after injection against the harness-seeded
+    /// `ButtonInput` channels. See [`InputTraceEntry`].
+    ///
+    /// `default`: reports written by pre-0.25 artifacts (an older
+    /// installed game binary behind the battery) parse cleanly with
+    /// an empty trace — absence means "not traced", never
+    /// "all delivered".
+    #[serde(default)]
+    pub input_trace: Vec<InputTraceEntry>,
     pub choices: Vec<Choice>,
     /// Mode that produced this report.
     pub harness_mode: String,
@@ -388,6 +439,7 @@ impl PlaytestReport {
             simulated_duration_s: 0.0,
             error: None,
             action_log: vec![],
+            input_trace: vec![],
             choices: vec![],
             harness_mode: "in_process".to_string(),
             scenario_source: None,

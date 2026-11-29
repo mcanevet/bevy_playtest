@@ -83,6 +83,7 @@ impl Rule {
             Self::ConfigError => "The takeover was rejected before any run: the scenario could not be loaded or validated, or another config error occurred (exit 3). The rejection skeleton report preserves the report-always contract — this artifact is the machine-readable record of why no run happened, so a config rejection is never mistaken for a crash. Never a statement about the game's behavior.",
             Self::LintFinding => "Lint-mode finding: the scenario config failed static validation, or a definite type-resolution error was caught by the lint registry probe (BEVY_PLAYTEST_LINT). Never a statement about a real run's outcome.",
             Self::CursorTeleport => "A scripted click in the legacy teleport form (x/y present) jumped the harness cursor to its authored position, synthesizing a frame delta (raw MouseMotion + CursorMoved) that motion-reader games consume as a player drag. Preserved for compatibility, disclosed loudly: each entry reports the exact jump so a report reader sees what the scenario did. Informational — never gates. The click-in-place form (x/y absent) moves nothing.",
+            Self::InputUndelivered => "An injected input press never registered on the engine channel the harness seeds (ButtonInput<KeyCode>/<MouseButton>): the frame after injection, the key/button was neither just_pressed nor pressed. The input went blind between the harness and ButtonInput-reading game code — the classic causes are a missing InputPlugin (or a double registration wiping just_pressed), or game logic consuming and clearing the channel. Informational — never gates: a game reading only raw messages (a chat console) legitimately ignores ButtonInput, so the trace names the channel fact, not a verdict.",
         }
     }
 
@@ -101,6 +102,7 @@ impl Rule {
             | Self::UnjudgeableParent
             | Self::OccupancyCap
             | Self::CursorTeleport
+            | Self::InputUndelivered
             | Self::EventuallyEntersAdvisory => true,
             #[cfg(feature = "render-liveness")]
             Self::RenderLiveness => true,
@@ -125,6 +127,18 @@ declare_rules! {
     ComponentCheck => "component_check",
     ResourceCheck => "resource_check",
     StagnantResource => "stagnant_resource",
+
+    // Per-injected-input delivery disclosure (B1, roundtable
+    // v0.25, cheap tier per the slice owner's disposition):
+    // every injected key/mouse press is checked the frame after
+    // injection against the harness-seeded ENGINE channel
+    // (ButtonInput<KeyCode> / ButtonInput<MouseButton> just_pressed
+    // or pressed). Undelivered presses get one informational
+    // finding per CODE so a silently input-blind run — the exact
+    // class overmind's two-hour misattribution hunt and its
+    // still-standing swallowed-click incident both belong to —
+    // says so on the report instead of looking inert.
+    InputUndelivered => "input_undelivered",
 
     // Coincident-bodies spatial oracle (judgement layer, slice 1):
     // pairs selected via with_component, folded into episodes,
