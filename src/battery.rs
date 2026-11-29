@@ -320,7 +320,10 @@ pub enum BatteryError {
     /// instead of inferring from a missing file). Introduced with
     /// the takeover's rejection-skeleton slice (roundtable v0.25,
     /// B3): `Ok(report)` must always mean "the game ran".
-    ConfigRejected { reason: String, exit_code: Option<i32> },
+    ConfigRejected {
+        reason: String,
+        exit_code: Option<i32>,
+    },
     /// The seed sweep failed on infrastructure (a member run that
     /// errored before producing a report, or an unreadable
     /// regression file), not on a game finding.

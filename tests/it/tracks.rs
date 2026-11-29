@@ -199,10 +199,7 @@ fn tracks_requires_both_paths() {
 
 #[test]
 fn tracks_requires_a_finite_nonnegative_tolerance() {
-    for bad in [
-        serde_json::json!(null),
-        serde_json::json!(-0.01),
-    ] {
+    for bad in [serde_json::json!(null), serde_json::json!(-0.01)] {
         let mut inv = good_tracks();
         inv["tolerance"] = bad;
         let errs = lint_errors(&tracks_json(inv));
@@ -246,7 +243,8 @@ fn tracks_rejects_lone_driver_halves_and_requires_window_s() {
     // fires FIRST (the both-halves check lives in the windowed
     // arm — the instant form rejects any driver field anyway).
     assert!(
-        errs.iter().any(|e| e.contains("driver fields need 'window_s'")),
+        errs.iter()
+            .any(|e| e.contains("driver fields need 'window_s'")),
         "an instant-fire tracks with driver fields must reject: {errs:?}"
     );
     // The lone-half shape, windowed: driver_resource absent,
@@ -312,8 +310,7 @@ fn tracks_fields_are_foreign_on_other_rules() {
     });
     let errs = lint_errors(&tracks_json(inv));
     assert!(
-        errs.iter()
-            .any(|e| e.contains("belong to tracks only")),
+        errs.iter().any(|e| e.contains("belong to tracks only")),
         "{errs:?}"
     );
 }
@@ -322,7 +319,9 @@ fn tracks_fields_are_foreign_on_other_rules() {
 // Behavior: the camera shape (two-entity agreement)
 // ---------------------------------------------------------------------------
 
-fn camera_app<S>(movement: impl bevy_ecs::system::IntoSystem<(), (), S> + Send + Sync + 'static) -> App {
+fn camera_app<S>(
+    movement: impl bevy_ecs::system::IntoSystem<(), (), S> + Send + Sync + 'static,
+) -> App {
     let mut app = App::new();
     app.add_plugins((TaskPoolPlugin::default(), TransformPlugin));
     app.register_type::<TkPlayer>();
@@ -484,16 +483,19 @@ fn multi_leader_agreement_pools_the_closest() {
     app.register_type::<TkCamera>();
     app.register_type::<Transform>();
     app.register_type::<GlobalTransform>();
-    app.add_systems(Update, |mut q: Query<&mut Transform>, mut frame: Local<u32>| {
-        // Micro-wiggle so the world never reads as frozen (the
-        // liveness oracle's Changed<Transform> heartbeat) — z only
-        // and genuinely varying per frame, so the phantom-write
-        // oracle (bit-identical rewrites) doesn't fire either.
-        *frame += 1;
-        for (i, mut t) in q.iter_mut().enumerate() {
-            t.translation.z = (*frame as f32 * 0.01 + i as f32).sin();
-        }
-    });
+    app.add_systems(
+        Update,
+        |mut q: Query<&mut Transform>, mut frame: Local<u32>| {
+            // Micro-wiggle so the world never reads as frozen (the
+            // liveness oracle's Changed<Transform> heartbeat) — z only
+            // and genuinely varying per frame, so the phantom-write
+            // oracle (bit-identical rewrites) doesn't fire either.
+            *frame += 1;
+            for (i, mut t) in q.iter_mut().enumerate() {
+                t.translation.z = (*frame as f32 * 0.01 + i as f32).sin();
+            }
+        },
+    );
     // The discriminating pooling shape: one leader AT the follower
     // (agreement), one leader at x = 100 (far outside any band).
     // Closest-leader pooling passes; an oracle that averaged,
@@ -505,7 +507,10 @@ fn multi_leader_agreement_pools_the_closest() {
         .spawn((TkLead, Transform::from_xyz(100.0, 0.0, 0.0)));
     app.world_mut()
         .spawn((TkCamera, Transform::from_xyz(0.0, 0.0, 0.0)));
-    let report = run_scenario(&mut app, &scenario_with_invariant(r#"
+    let report = run_scenario(
+        &mut app,
+        &scenario_with_invariant(
+            r#"
         "name": "midpoint_cam",
         "rule": "tracks",
         "leader_selector": {"with_component": {"name": "TkLead"}},
@@ -513,7 +518,10 @@ fn multi_leader_agreement_pools_the_closest() {
         "leader_path": "translation.x",
         "follower_path": "translation.x",
         "tolerance": 0.25,
-        "window_s": 1.0"#)).unwrap();
+        "window_s": 1.0"#,
+        ),
+    )
+    .unwrap();
     assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
     let held = report
         .held_invariants
@@ -722,7 +730,9 @@ fn never_resolved_follower_set_is_vacuous() {
         .find(|v| v.rule == "vacuous_invariant" && v.target == "camera_tracks_player")
         .expect("the never-resolved follower set must be vacuous");
     assert!(
-        vacuous.detail.contains("never resolved a checkable follower"),
+        vacuous
+            .detail
+            .contains("never resolved a checkable follower"),
         "{}",
         vacuous.detail
     );
@@ -839,8 +849,7 @@ fn marker_scoped_pile_app(defect: bool, bystander_at_origin: bool) -> App {
         // at the origin while its local axis is fine — the parked
         // camera / prop / background in miniature. The
         // marker-scoped follower set must exclude it.
-        app.world_mut()
-            .spawn(Transform::from_xyz(40.0, 0.0, 0.0));
+        app.world_mut().spawn(Transform::from_xyz(40.0, 0.0, 0.0));
     }
     app
 }
@@ -849,8 +858,11 @@ fn marker_scoped_pile_app(defect: bool, bystander_at_origin: bool) -> App {
 fn marker_scoped_pile_self_pair_passes_with_held_evidence() {
     let _slot = common::run_slot();
     let mut app = marker_scoped_pile_app(false, true);
-    let report =
-        run_scenario(&mut app, &scenario_with_invariant(PILE_SELF_PAIR_MARKER_INV)).unwrap();
+    let report = run_scenario(
+        &mut app,
+        &scenario_with_invariant(PILE_SELF_PAIR_MARKER_INV),
+    )
+    .unwrap();
     assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
     assert!(report.violations.is_empty());
     let held = report
@@ -867,8 +879,11 @@ fn marker_scoped_pile_self_pair_passes_with_held_evidence() {
 fn marker_scoped_frozen_composed_axis_piles_up_and_fires() {
     let _slot = common::run_slot();
     let mut app = marker_scoped_pile_app(true, true);
-    let report =
-        run_scenario(&mut app, &scenario_with_invariant(PILE_SELF_PAIR_MARKER_INV)).unwrap();
+    let report = run_scenario(
+        &mut app,
+        &scenario_with_invariant(PILE_SELF_PAIR_MARKER_INV),
+    )
+    .unwrap();
     assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Fail);
     let v = report
         .violations
@@ -891,4 +906,3 @@ fn marker_scoped_frozen_composed_axis_piles_up_and_fires() {
         v.detail
     );
 }
-

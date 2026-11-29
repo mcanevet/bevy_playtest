@@ -1330,7 +1330,8 @@ pub(crate) fn probe_tracks_leaf_path(
                         match other {
                             TypeInfo::Struct(_) => "struct",
                             TypeInfo::Enum(_) => "enum",
-                            TypeInfo::Tuple(_) => "tuple (not yet probed: \
+                            TypeInfo::Tuple(_) =>
+                                "tuple (not yet probed: \
                              tuples appear only on unregistered local values)",
                             _ => "non-composite value",
                         }
@@ -1473,7 +1474,6 @@ pub(crate) fn probe_tracks_leaf_with_fallback(
         },
     }
 }
-
 
 pub(crate) fn probe_entity_watch_path(
     registry: &TypeRegistry,
@@ -2640,8 +2640,7 @@ fn eval_temporal(
     };
     let driver = match (inv.driver_resource.as_deref(), inv.driver_path.as_deref()) {
         (Some(res_name), Some(path)) => {
-            match sample_declared_driver(world, registry, res_name, path)
-            {
+            match sample_declared_driver(world, registry, res_name, path) {
                 Ok(Some(v)) => Some(v),
                 // Absent resource / non-finite sample: a gap, not
                 // an error (the pairwise/FR doctrine).
@@ -2723,7 +2722,11 @@ fn apply_t4_outcome(
             let driver_note = if watched_value.is_finite() {
                 format!(
                     "driver {}.{} went non-finite",
-                    if owner.is_empty() { "frame clock" } else { owner },
+                    if owner.is_empty() {
+                        "frame clock"
+                    } else {
+                        owner
+                    },
                     if path.is_empty() { "(seconds)" } else { path }
                 )
             } else {
@@ -2764,7 +2767,13 @@ fn apply_t4_outcome(
     // advance (whatever happened during the gap is unknowable).
     let gap_resume = book.gaps.remove(&inv.name);
     if gap_resume {
-        t4_reseed(&mut machine, inv, watched_value, driver_value, outcome.signal);
+        t4_reseed(
+            &mut machine,
+            inv,
+            watched_value,
+            driver_value,
+            outcome.signal,
+        );
         book.machines.insert(inv.name.clone(), machine);
         return;
     }
@@ -2892,7 +2901,10 @@ fn t4_step(
         if inv.rule == InvariantRule::Stays {
             if let (Some(check), Some(threshold)) = (inv.check, cc_threshold(inv)) {
                 if check.holds(watched_value, threshold) {
-                    book.facts.entry(inv.name.clone()).or_default().stays_established = true;
+                    book.facts
+                        .entry(inv.name.clone())
+                        .or_default()
+                        .stays_established = true;
                     machine.phase = T4Phase::StaysEstablished {
                         origin_driver: driver_value,
                     };
@@ -3310,16 +3322,16 @@ pub fn close_temporal_episodes(world: &mut World) {
     world.resource_scope(|world, mut book: Mut<TemporalBookkeeping>| {
         let mut violations = world.resource_mut::<RunViolations>();
         for inv in &invariants {
-        let machine = book
-            .machines
-            .remove(&inv.name)
-            .unwrap_or_else(|| T4Machine {
-                baseline: None,
-                last: None,
-                last_frame: 0,
-                last_signal: None,
-                phase: t4_initial_phase(inv),
-            });
+            let machine = book
+                .machines
+                .remove(&inv.name)
+                .unwrap_or_else(|| T4Machine {
+                    baseline: None,
+                    last: None,
+                    last_frame: 0,
+                    last_signal: None,
+                    phase: t4_initial_phase(inv),
+                });
             let window_s = inv.window_s.map(|w| w as f64).unwrap_or(f64::INFINITY);
             let resource_label = format!(
                 "{}.{}",
@@ -3338,7 +3350,9 @@ pub fn close_temporal_episodes(world: &mut World) {
             };
             let drain_frame = machine.last_frame;
             match machine.phase {
-                T4Phase::GrowingEpisode { origin_driver } if inv.rule == InvariantRule::GrowingSince => {
+                T4Phase::GrowingEpisode { origin_driver }
+                    if inv.rule == InvariantRule::GrowingSince =>
+                {
                     let elapsed = last_driver - origin_driver;
                     if elapsed >= window_s {
                         let baseline = machine.baseline.unwrap_or(0.0);
@@ -3369,9 +3383,7 @@ pub fn close_temporal_episodes(world: &mut World) {
                     origin_driver,
                     best_fall,
                 } if inv.rule == InvariantRule::Response => {
-                    let drop = inv
-                        .drop_amount
-                        .unwrap_or(f64::INFINITY);
+                    let drop = inv.drop_amount.unwrap_or(f64::INFINITY);
                     let elapsed = last_driver - origin_driver;
                     if best_fall < drop && elapsed >= window_s {
                         let shortfall = drop - best_fall;
@@ -4846,12 +4858,16 @@ fn eval_entity_containment(
     // Validation guarantees these; the Options are defensive only.
     let Some(crate::enums::TargetSelector::WithComponent { name }) = inv.target_selector.as_ref()
     else {
-        return err("entity_containment requires a with_component target selector (validated)".into());
+        return err(
+            "entity_containment requires a with_component target selector (validated)".into(),
+        );
     };
     let Some(crate::enums::TargetSelector::WithComponent { name: anchor_name }) =
         inv.anchor_selector.as_ref()
     else {
-        return err("entity_containment requires a with_component anchor_selector (validated)".into());
+        return err(
+            "entity_containment requires a with_component anchor_selector (validated)".into(),
+        );
     };
     let Some(half) = inv.anchor_half_extents else {
         return err("entity_containment requires 'anchor_half_extents' (validated)".into());
@@ -4885,10 +4901,7 @@ fn eval_entity_containment(
             checkable_count: 0,
         };
     }
-    let frame_anchors: Vec<u32> = anchors
-        .iter()
-        .map(|(e, _)| e.index().index())
-        .collect();
+    let frame_anchors: Vec<u32> = anchors.iter().map(|(e, _)| e.index().index()).collect();
     if targets.is_empty() {
         // Anchors exist, no targets: not vacuous on targets
         // forever — the audit decides; this frame is clean.
@@ -5131,14 +5144,12 @@ fn judge_ec_episode(
         ),
     };
     let (relation, worst_word) = match side {
-        crate::enums::ContainmentSide::Inside => (
-            "escaped the anchored containment box",
-            "escape distance",
-        ),
-        crate::enums::ContainmentSide::Outside => (
-            "penetrated the anchored exclusion box",
-            "penetration depth",
-        ),
+        crate::enums::ContainmentSide::Inside => {
+            ("escaped the anchored containment box", "escape distance")
+        }
+        crate::enums::ContainmentSide::Outside => {
+            ("penetrated the anchored exclusion box", "penetration depth")
+        }
     };
     let worst_frame = ep.worst.frame;
     violations.report(
@@ -5306,10 +5317,7 @@ pub fn audit_entity_containment(
                      whole run; a box centered on nothing verifies nothing",
                     inv.name
                 ),
-                last_detail: format!(
-                    "invariant '{}' never observed an anchor entity",
-                    inv.name
-                ),
+                last_detail: format!("invariant '{}' never observed an anchor entity", inv.name),
                 meta: None,
             });
             continue;
@@ -5576,25 +5584,22 @@ fn tk_resolve_leaf(
             .map(|g| g as &dyn bevy_reflect::Reflect)
             .ok_or_else(|| prior_err.clone())
             .and_then(|gt| reflect_numeric_path(gt, path, "component"))
-            .map_err(|gt_err| {
-                format!("{prior_err}; then the entity's GlobalTransform: {gt_err}")
-            })
+            .map_err(|gt_err| format!("{prior_err}; then the entity's GlobalTransform: {gt_err}"))
     };
     match side_selector {
         Some(crate::enums::TargetSelector::WithComponent { name }) => {
             let type_reg = resolve_registration(registry, name, "component")?;
-            let Some(reflect_component) =
-                type_reg.data::<bevy_ecs::reflect::ReflectComponent>()
+            let Some(reflect_component) = type_reg.data::<bevy_ecs::reflect::ReflectComponent>()
             else {
-                return Err(crate::invariant_eval::not_a_reflected_component_message(name));
+                return Err(crate::invariant_eval::not_a_reflected_component_message(
+                    name,
+                ));
             };
             match reflect_component.reflect(entity_ref) {
-                Some(component) => resolve_entity_numeric_path(
-                    component.as_reflect(),
-                    entity_ref,
-                    path,
-                )
-                .or_else(&global_tier),
+                Some(component) => {
+                    resolve_entity_numeric_path(component.as_reflect(), entity_ref, path)
+                        .or_else(&global_tier)
+                }
                 // Per-instance absence: the selector matched this
                 // entity in an EARLIER frame; this frame the marker
                 // is gone (despawn/removed mid-run). Fall through
@@ -5690,10 +5695,15 @@ fn eval_tracks(
         let Ok(entity_ref) = world.get_entity(*leader) else {
             continue;
         };
-        match tk_resolve_leaf(&entity_ref, registry, inv.leader_selector.as_ref(), leader_path) {
+        match tk_resolve_leaf(
+            &entity_ref,
+            registry,
+            inv.leader_selector.as_ref(),
+            leader_path,
+        ) {
             Ok(v) if v.is_finite() => leader_samples.push((*leader, v)),
-            Ok(_) => {} // non-finite leader sample: gap for this leader
-            Err(_) => {}  // unresolvable on this instance: gap
+            Ok(_) => {}  // non-finite leader sample: gap for this leader
+            Err(_) => {} // unresolvable on this instance: gap
         }
     }
     let mut excursions: Vec<crate::episode::Observation<u32>> = Vec::new();
@@ -5998,7 +6008,10 @@ pub fn audit_tracks(
     last_frame: u64,
 ) -> Vec<crate::state::ViolationEntry> {
     let mut entries = Vec::new();
-    for inv in invariants.iter().filter(|i| i.rule == InvariantRule::Tracks) {
+    for inv in invariants
+        .iter()
+        .filter(|i| i.rule == InvariantRule::Tracks)
+    {
         if book.config_errored.contains(&inv.name) {
             continue;
         }
@@ -6035,10 +6048,7 @@ pub fn audit_tracks(
                      run; a leader that never appeared verifies nothing",
                     inv.name
                 ),
-                last_detail: format!(
-                    "invariant '{}' never observed a leader entity",
-                    inv.name
-                ),
+                last_detail: format!("invariant '{}' never observed a leader entity", inv.name),
                 meta: None,
             });
             continue;

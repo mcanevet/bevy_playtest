@@ -83,17 +83,22 @@ fn wiped_channel_marks_every_press_undelivered() {
     // Update, before/after translation — the exact interference
     // class the input_delivery suite documents (a second InputPlugin
     // copy, a mis-ordered clear).
-    app.add_systems(bevy_app::Update, |mut keys: bevy_ecs::prelude::ResMut<
-        bevy_input::ButtonInput<bevy_input::keyboard::KeyCode>,
-    >| {
-        keys.clear();
-    });
+    app.add_systems(
+        bevy_app::Update,
+        |mut keys: bevy_ecs::prelude::ResMut<
+            bevy_input::ButtonInput<bevy_input::keyboard::KeyCode>,
+        >| {
+            keys.clear();
+        },
+    );
     let report = run_scenario(&mut app, &scenario).unwrap();
 
     for code in ["KeyW", "KeyA"] {
         let entries = trace_of(&report, code);
         assert!(
-            entries.iter().any(|t| t.status == InputDeliveryStatus::Undelivered),
+            entries
+                .iter()
+                .any(|t| t.status == InputDeliveryStatus::Undelivered),
             "'{code}' must trace undelivered under the wipe: {entries:?}"
         );
     }
@@ -141,7 +146,9 @@ fn healthy_presses_trace_delivered() {
     for code in ["KeyW", "KeyA", "Space"] {
         let entries = trace_of(&report, code);
         assert!(
-            entries.iter().any(|t| t.status == InputDeliveryStatus::Delivered),
+            entries
+                .iter()
+                .any(|t| t.status == InputDeliveryStatus::Delivered),
             "'{code}' must trace delivered on the healthy graph: {entries:?}"
         );
     }
@@ -174,7 +181,9 @@ fn scripted_click_traces_delivered() {
 
     let entries = trace_of(&report, "left");
     assert!(
-        entries.iter().any(|t| t.status == InputDeliveryStatus::Delivered),
+        entries
+            .iter()
+            .any(|t| t.status == InputDeliveryStatus::Delivered),
         "click must trace delivered: {entries:?}"
     );
     assert!(
@@ -207,7 +216,9 @@ fn last_frame_press_stays_unresolved_not_undelivered() {
 
     let entries = trace_of(&report, "KeyW");
     assert!(
-        entries.iter().any(|t| t.status == InputDeliveryStatus::Unresolved),
+        entries
+            .iter()
+            .any(|t| t.status == InputDeliveryStatus::Unresolved),
         "a tail press must resolve honestly: {entries:?}"
     );
     assert!(

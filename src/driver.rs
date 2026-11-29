@@ -1578,10 +1578,7 @@ fn cursor_teleport_disclosure(
         format!(
             "teleport to ({:.1},{:.1}) synthesized a ({:+.1},{:+.1}) \
              frame delta consumed by motion readers as a drag",
-            x,
-            y,
-            delta.x,
-            delta.y
+            x, y, delta.x, delta.y
         ),
         frame,
     );
@@ -2501,16 +2498,12 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
         }
         app.insert_resource(book);
     }
-    if scenario
-        .invariants
-        .iter()
-        .any(|i| {
-            i.rule == crate::enums::InvariantRule::GrowingSince
-                || i.rule == crate::enums::InvariantRule::Response
-                || i.rule == crate::enums::InvariantRule::Stays
-                || i.rule == crate::enums::InvariantRule::DeclaredReset
-        })
-    {
+    if scenario.invariants.iter().any(|i| {
+        i.rule == crate::enums::InvariantRule::GrowingSince
+            || i.rule == crate::enums::InvariantRule::Response
+            || i.rule == crate::enums::InvariantRule::Stays
+            || i.rule == crate::enums::InvariantRule::DeclaredReset
+    }) {
         // Episode-fold bookkeeping for the four L4 temporal
         // operators (the stagnant_resource doctrine): the
         // per-frame recorder folds one state machine per
@@ -3352,11 +3345,9 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
         .world_mut()
         .remove_resource::<crate::invariant_eval::TracksBookkeeping>()
         .unwrap_or_default();
-    for entry in crate::invariant_eval::audit_tracks(
-        &scenario.invariants,
-        &tracks_book,
-        state.frame,
-    ) {
+    for entry in
+        crate::invariant_eval::audit_tracks(&scenario.invariants, &tracks_book, state.frame)
+    {
         // Same dedupe doctrine as the audits above.
         if !snap
             .iter()
