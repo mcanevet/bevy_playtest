@@ -55,6 +55,9 @@ for `cargo test` integration:
   sweep how-to)
 - `BatteryError` — infrastructure failures only: `Spawn`, `Timeout`,
   `NoReport` (game exited before reporting), `ReportParse`,
+  `ConfigRejected` (the takeover was rejected at config load — exit 3
+  with a rejection-skeleton report; the reason is read from the
+  artifact, and `Ok(report)` always means "the game ran"),
   `GpuMissing` (bevy_render found no GPU adapter — headless-CI
   hosts without a software rasterizer; see
   [the headless-CI how-to](../how-to/headless-ci-gpu.md)), and

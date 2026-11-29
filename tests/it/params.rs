@@ -10,7 +10,7 @@
 //! reproducible from its own report.
 
 use crate::common;
-use bevy_playtest::battery::{run_with_config, BatteryConfig};
+use bevy_playtest::battery::{run_with_config, BatteryConfig, BatteryError};
 use bevy_playtest::params::{
     parse_env_params, prepare, register_preset, Preset, ScenarioOverrides,
 };
@@ -124,8 +124,20 @@ fn battery_rejects_unknown_preset_in_layer() {
         params_override: Some(overrides),
     })
     .unwrap_err();
-    let msg = err.to_string();
-    assert!(msg.contains("no report") || msg.contains("exit"), "{msg}");
+    // Since the rejection-skeleton slice (B3, roundtable v0.25) the
+    // exit-3 child WRITES its rejection to a report artifact, and
+    // the battery classifies it as the distinct `ConfigRejected`
+    // infrastructure error carrying the skeleton's reason — strictly
+    // stronger than the old `NoReport` (which inferred from a
+    // missing file). The strict doctrine is unchanged: a typo'd
+    // preset believed to have run is the worst repro failure mode,
+    // so `Ok(report)` continues to mean "the game ran".
+    match err {
+        BatteryError::ConfigRejected { reason, .. } => {
+            assert!(reason.contains("no_such_preset"), "{reason}");
+        }
+        other => panic!("expected ConfigRejected, got {other}"),
+    }
 }
 
 #[test]

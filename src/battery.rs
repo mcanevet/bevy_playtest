@@ -312,6 +312,15 @@ pub enum BatteryError {
     GpuMissing { exit_code: Option<i32> },
     /// A report was written but could not be parsed.
     ReportParse(String),
+    /// The child was REJECTED at config load (exit 3 + the rejection
+    /// skeleton report): the game never ran, so there is no verdict
+    /// to return. The skeleton's reason is carried for the caller —
+    /// strictly more diagnosable than the pre-skeleton `NoReport`
+    /// (the battery reads the exact rejection from the artifact
+    /// instead of inferring from a missing file). Introduced with
+    /// the takeover's rejection-skeleton slice (roundtable v0.25,
+    /// B3): `Ok(report)` must always mean "the game ran".
+    ConfigRejected { reason: String, exit_code: Option<i32> },
     /// The seed sweep failed on infrastructure (a member run that
     /// errored before producing a report, or an unreadable
     /// regression file), not on a game finding.
@@ -345,6 +354,13 @@ impl std::fmt::Display for BatteryError {
                  the full recipe."
             ),
             Self::ReportParse(e) => write!(f, "playtest report is not valid JSON: {e}"),
+            Self::ConfigRejected { reason, exit_code } => {
+                write!(
+                    f,
+                    "the game was rejected at config load (exit {exit_code:?}) \
+                     and never ran: {reason}"
+                )
+            }
             Self::Sweep(e) => {
                 write!(f, "seed sweep infrastructure failure: {e}")
             }
@@ -715,6 +731,30 @@ pub fn run_with_overrides(
     })?;
     let mut report: PlaytestReport =
         serde_json::from_slice(&bytes).map_err(|e| BatteryError::ReportParse(e.to_string()))?;
+
+    // Config-rejection classification (rejection-skeleton slice,
+    // roundtable v0.25 B3): an exit-3 child whose report is the
+    // `takeover_config` skeleton was REJECTED before any run — the
+    // game never executed, so returning `Ok(report)` would hand
+    // the caller a "verdict" with zero frames and a single
+    // config_error row: a rejected scenario BELIEVED TO HAVE RUN is
+    // the worst repro failure mode (the params doctrine). Surface
+    // it as a distinct infrastructure error carrying the
+    // skeleton's own reason, read from the artifact — the battery
+    // says exactly why no run happened without parsing stderr.
+    if status.code() == Some(crate::plugin::exit_code::CONFIG_ERROR)
+        && report.harness_mode == "takeover_config"
+    {
+        return Err(BatteryError::ConfigRejected {
+            reason: report
+                .violations
+                .iter()
+                .find(|v| v.rule == "config_error")
+                .map(|v| v.detail.clone())
+                .unwrap_or_else(|| "unknown config rejection".to_string()),
+            exit_code: status.code(),
+        });
+    }
 
     // Randomness decision: stamped on every battery report.
     report.randomness = Some(randomness);
