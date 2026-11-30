@@ -23,6 +23,7 @@
 #[path = "../common/mod.rs"]
 mod common;
 
+mod action_effect;
 mod battery;
 mod census;
 mod component_check;
