@@ -2,6 +2,37 @@
 
 ## [Unreleased]
 
+## [0.25.0](https://github.com/mcanevet/bevy_playtest/compare/v0.24.0...v0.25.0) - 2026-11-30
+
+### Added
+
+- *(oracle)* the tracks recorder — disagreement episodes, closest-leader pooling
+- *(schema)* the tracks rule — differential leaf agreement (authoring surface)
+- *(oracle)* the t4 temporal recorder — four episode machines on the stagnant_resource machinery
+- *(schema)* L4 temporal leaf operators — growing_since/response/stays/declared_reset grammar
+- entity_containment — the entity-anchored box oracle (judgement layer O1)
+- *(trace)* input-delivery trace with informational input_undelivered
+- *(battery)* classify the rejection skeleton as ConfigRejected
+- *(bot)* click-in-place authoring form + cursor_teleport disclosure
+- *(takeover)* write a rejection skeleton report on the exit-3 path
+
+### Fixed
+
+- *(tracks)* third resolution tier — the composed axis reachable through a marker-scoped selector
+- *(held)* admit entity_containment to the held trace
+- *(validate)* tolerance is authored grammar on growing_since and declared_reset
+
+### Other
+
+- cargo fmt across the cycle's files (the CI lint job gates on fmt --all --check)
+- *(review)* scope the third tier to with_component sides; complete the episode-tier held enumeration
+- *(reference)* the tracks rule — authoring grammar, vacuity trio, episode meta, held evidence
+- *(oracle)* the tracks behavioral battery — pile self-pair RED, gap re-seed, vacuity trio
+- the four L4 temporal leaf operators across the three contract files
+- *(litmus)* behavioral battery for the four L4 temporal operators — RED + negative + vacuity + schema boundary
+- storefront README + crates.io keywords/description ([#151](https://github.com/mcanevet/bevy_playtest/pull/151))
+- publish the grammar-extension vote record and amend proposal §7
+
 ## [0.24.0](https://github.com/mcanevet/bevy_playtest/compare/v0.23.0...v0.24.0) - 2026-11-28
 
 ### Other
