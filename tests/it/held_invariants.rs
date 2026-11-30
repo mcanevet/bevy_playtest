@@ -263,6 +263,14 @@ fn held_section_round_trips_through_serde() {
         ee_entry_frame: None,
         ee_entry_position: None,
         ee_entry_span_frames: None,
+        ae_action_frame: None,
+        ae_entity_judgments: None,
+        ae_frames_judged: None,
+        ae_obligated_count: None,
+        ae_ambient_count: None,
+        ae_satisfied_at_frame: None,
+        ae_best_delta: None,
+        ae_best_delta_frame: None,
     };
     let json = serde_json::to_string(&entry).unwrap();
     let back: HeldInvariant = serde_json::from_str(&json).unwrap();
@@ -314,6 +322,14 @@ fn held_section_round_trips_through_serde() {
         ee_entry_frame: None,
         ee_entry_position: None,
         ee_entry_span_frames: None,
+        ae_action_frame: None,
+        ae_entity_judgments: None,
+        ae_frames_judged: None,
+        ae_obligated_count: None,
+        ae_ambient_count: None,
+        ae_satisfied_at_frame: None,
+        ae_best_delta: None,
+        ae_best_delta_frame: None,
     };
     let json = serde_json::to_string(&component_entry).unwrap();
     let back: HeldInvariant = serde_json::from_str(&json).unwrap();
@@ -360,6 +376,14 @@ fn held_section_round_trips_through_serde() {
         ee_entry_frame: None,
         ee_entry_position: None,
         ee_entry_span_frames: None,
+        ae_action_frame: None,
+        ae_entity_judgments: None,
+        ae_frames_judged: None,
+        ae_obligated_count: None,
+        ae_ambient_count: None,
+        ae_satisfied_at_frame: None,
+        ae_best_delta: None,
+        ae_best_delta_frame: None,
     };
     let json = serde_json::to_string(&episode_entry).unwrap();
     let back: HeldInvariant = serde_json::from_str(&json).unwrap();
@@ -408,6 +432,14 @@ fn held_section_round_trips_through_serde() {
         ee_entry_frame: None,
         ee_entry_position: None,
         ee_entry_span_frames: None,
+        ae_action_frame: None,
+        ae_entity_judgments: None,
+        ae_frames_judged: None,
+        ae_obligated_count: None,
+        ae_ambient_count: None,
+        ae_satisfied_at_frame: None,
+        ae_best_delta: None,
+        ae_best_delta_frame: None,
     };
     let json = serde_json::to_string(&occ_entry).unwrap();
     let back: HeldInvariant = serde_json::from_str(&json).unwrap();
@@ -791,6 +823,14 @@ fn twenty_held_invariants_serialize_under_4kb() {
             ee_entry_frame: None,
             ee_entry_position: None,
             ee_entry_span_frames: None,
+            ae_action_frame: None,
+            ae_entity_judgments: None,
+            ae_frames_judged: None,
+            ae_obligated_count: None,
+            ae_ambient_count: None,
+            ae_satisfied_at_frame: None,
+            ae_best_delta: None,
+            ae_best_delta_frame: None,
         });
     }
     let json = serde_json::to_string(&entries).unwrap();

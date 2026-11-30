@@ -4981,28 +4981,26 @@ pub fn lint_scenario(scenario: &Scenario) -> Vec<ScenarioError> {
                             rule.name
                         )));
                     }
-                    (Some(AmbientMode::Subtract), Some(reference)) => {
-                        match reference {
-                            crate::enums::TargetSelector::WithComponent { name } => {
-                                if name.trim().is_empty() {
-                                    errors.push(ScenarioError::Rejected(format!(
-                                        "invariant '{}': ambient_reference \
-                                         with_component name must be non-empty",
-                                        rule.name
-                                    )));
-                                }
-                            }
-                            crate::enums::TargetSelector::All => {
+                    (Some(AmbientMode::Subtract), Some(reference)) => match reference {
+                        crate::enums::TargetSelector::WithComponent { name } => {
+                            if name.trim().is_empty() {
                                 errors.push(ScenarioError::Rejected(format!(
-                                    "invariant '{}': ambient_reference requires \
-                                     the with_component form — 'all' would \
-                                     include the obligated entities in their \
-                                     own drift estimate",
+                                    "invariant '{}': ambient_reference \
+                                         with_component name must be non-empty",
                                     rule.name
                                 )));
                             }
                         }
-                    }
+                        crate::enums::TargetSelector::All => {
+                            errors.push(ScenarioError::Rejected(format!(
+                                "invariant '{}': ambient_reference requires \
+                                     the with_component form — 'all' would \
+                                     include the obligated entities in their \
+                                     own drift estimate",
+                                rule.name
+                            )));
+                        }
+                    },
                     (None, Some(_)) => {
                         errors.push(ScenarioError::Rejected(format!(
                             "invariant '{}': 'ambient_reference' is only read \

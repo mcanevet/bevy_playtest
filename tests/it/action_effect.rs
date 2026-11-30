@@ -114,8 +114,7 @@ fn all_three_observable_forms_lint_clean() {
 fn ambient_subtraction_authoring_lints_clean() {
     let mut inv = good_action_effect();
     inv["ambient"] = serde_json::json!("subtract");
-    inv["ambient_reference"] =
-        serde_json::json!({"with_component": {"name": "AeScenery"}});
+    inv["ambient_reference"] = serde_json::json!({"with_component": {"name": "AeScenery"}});
     let errs = lint_errors(&scenario_json(inv));
     assert!(
         errs.is_empty(),
@@ -146,8 +145,8 @@ fn action_effect_requires_the_with_component_scoped_to() {
     inv["scoped_to"] = serde_json::json!("all");
     let errs = lint_errors(&scenario_json(inv));
     assert!(
-        errs.iter().any(|e| e.contains("'all'")
-            && e.contains("scoped_to")),
+        errs.iter()
+            .any(|e| e.contains("'all'") && e.contains("scoped_to")),
         "an unscoped obligation is a guaranteed miss dressed as a check: {errs:?}"
     );
 }
@@ -196,8 +195,7 @@ fn the_action_must_be_unambiguous() {
         .push(serde_json::json!({"frame": 42, "key": "space"}));
     let errs = lint_errors(&json);
     assert!(
-        errs.iter()
-            .any(|e| e.contains("distinct frames")),
+        errs.iter().any(|e| e.contains("distinct frames")),
         "an ambiguous action must demand disambiguation: {errs:?}"
     );
 }
@@ -306,8 +304,8 @@ fn driver_fields_follow_the_both_halves_grammar() {
     inv["driver_resource"] = serde_json::json!("AeClock");
     let errs = lint_errors(&scenario_json(inv));
     assert!(
-        errs.iter().any(|e| e.contains("driver_resource")
-            && e.contains("driver_path")),
+        errs.iter()
+            .any(|e| e.contains("driver_resource") && e.contains("driver_path")),
         "a lone driver half must reject: {errs:?}"
     );
 }
@@ -318,8 +316,7 @@ fn window_must_fit_the_run() {
     inv["window_s"] = serde_json::json!(50.0);
     let errs = lint_errors(&scenario_json(inv));
     assert!(
-        errs.iter()
-            .any(|e| e.contains("unjudgeable")),
+        errs.iter().any(|e| e.contains("unjudgeable")),
         "a window the run can never elapse is unjudgeable: {errs:?}"
     );
 }
@@ -342,12 +339,11 @@ fn ambient_subtract_requires_an_ambient_reference() {
 #[test]
 fn ambient_reference_without_subtract_is_foreign() {
     let mut inv = good_action_effect();
-    inv["ambient_reference"] =
-        serde_json::json!({"with_component": {"name": "AeScenery"}});
+    inv["ambient_reference"] = serde_json::json!({"with_component": {"name": "AeScenery"}});
     let errs = lint_errors(&scenario_json(inv));
     assert!(
-        errs.iter().any(|e| e.contains("ambient_reference")
-            && e.contains("subtract")),
+        errs.iter()
+            .any(|e| e.contains("ambient_reference") && e.contains("subtract")),
         "a reference population nobody subtracts is a foreign field: {errs:?}"
     );
 }
@@ -412,8 +408,7 @@ fn action_effect_vocabulary_is_foreign_on_other_rules() {
         "check": "gt",
         "value": 0.0,
     });
-    inv["action"] =
-        serde_json::json!({"kind": "key", "code": "space", "frame": 0});
+    inv["action"] = serde_json::json!({"kind": "key", "code": "space", "frame": 0});
     let errs = lint_errors(&scenario_json(inv));
     assert!(
         errs.iter().any(|e| e.contains("action_effect")),

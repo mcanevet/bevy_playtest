@@ -1787,6 +1787,7 @@ fn frozen_world_oracle_system(
                         stagnation_episode: None,
                         occupancy_episode: None,
                         eventually_enters_miss: None,
+                        action_effect_miss: None,
                         unpromoted_rule: None,
                     });
                 }
@@ -2498,6 +2499,20 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
         }
         app.insert_resource(book);
     }
+    if scenario
+        .invariants
+        .iter()
+        .any(|i| i.rule == crate::enums::InvariantRule::ActionEffect)
+    {
+        // Bookkeeping for action_effect: the every-frame
+        // recorder folds scope bindings, bases and samples
+        // into this; the run-end miss judgment and the
+        // three-clause vacuity audit read it. No window
+        // precompute — the window opens at the action frame
+        // on the DRIVER clock (declared pair or frame clock),
+        // a runtime fact.
+        app.insert_resource(crate::invariant_eval::ActionEffectBookkeeping::default());
+    }
     if scenario.invariants.iter().any(|i| {
         i.rule == crate::enums::InvariantRule::GrowingSince
             || i.rule == crate::enums::InvariantRule::Response
@@ -2938,6 +2953,14 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
                 tps,
                 scenario.duration_s,
             );
+            // action_effect: same driver-loop recorder doctrine —
+            // post-update observation of the settled frame. The
+            // scope binds ONCE at the action frame (window-open),
+            // then per-frame samples fold into the bookkeeping;
+            // the miss judgment is run-end (only the run's end
+            // can prove the obligation went unserviced), and the
+            // three-clause vacuity audit follows it.
+            crate::invariant_eval::record_action_effect(app.world_mut(), i, tps);
             // Progress-surface sampling: same driver-loop recorder
             // doctrine as the digest above.
             crate::progress::record_progress_sample(app.world_mut(), i);
@@ -3049,6 +3072,13 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     // (it reports into it) and before the bookkeeping is removed
     // for the vacuity audit below.
     crate::invariant_eval::judge_eventually_enters(app.world_mut(), scenario.duration_s);
+    // Same run-end doctrine for action_effect: the window is
+    // over, the per-obligated N-of-N question has its final
+    // answer — fire the miss for every never-satisfied
+    // obligation. Reports into RunViolations BEFORE it is
+    // removed; the bookkeeping stays for the vacuity audit
+    // below.
+    crate::invariant_eval::judge_action_effect(app.world_mut(), state.frame);
     let violations = app
         .world_mut()
         .remove_resource::<RunViolations>()
@@ -3468,6 +3498,25 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
             snap.push(entry);
         }
     }
+    // action_effect vacuity audit: the loud-failure doctrine,
+    // three clauses (window never opened / zero-match scoped_to
+    // / zero-match ambient_reference) — all `vacuous_invariant`,
+    // GATING, never silence. Runs before the status flip below.
+    let ae_book = app
+        .world_mut()
+        .remove_resource::<crate::invariant_eval::ActionEffectBookkeeping>()
+        .unwrap_or_default();
+    for entry in
+        crate::invariant_eval::audit_action_effect(&scenario.invariants, &ae_book, state.frame)
+    {
+        // Same dedupe doctrine as the audits above.
+        if !snap
+            .iter()
+            .any(|v| v.rule == entry.rule && v.target == entry.target)
+        {
+            snap.push(entry);
+        }
+    }
     if status == PlaytestStatus::Pass
         && snap
             .iter()
@@ -3801,6 +3850,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
             stag_book: &stagnation_book,
             occ_book: &occupancy_book,
             ee_book: &ee_book,
+            ae_book: &ae_book,
             t4_book: &temporal_book,
         },
         tps,

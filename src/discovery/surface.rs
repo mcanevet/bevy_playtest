@@ -361,6 +361,16 @@ pub struct ViolationMeta {
     /// disagreement, the roster holds the full story.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tracks_episode: Option<TracksEpisodeMeta>,
+    /// `action_effect` only: the miss evidence — the action frame
+    /// and window echoed (a miss judgment is meaningless without
+    /// the obligation it judged), the obligated-entity count, and
+    /// the never-satisfied roster (best-achieved in the declared
+    /// direction, worst — closest to having satisfied — first).
+    /// GATING name only this slice (no advisory companion); the
+    /// evidence block carries the ambient-subtraction posture so
+    /// the reader knows the delta was drift-corrected.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub action_effect_miss: Option<ActionEffectMissMeta>,
     /// Unpromoted-rule posture mark (generic by design — future
     /// §2 postures reuse it): `Some(true)` marks a finding whose
     /// rule carries no fail-power claim on record (see the
@@ -769,6 +779,70 @@ pub struct EventuallyEntersMissRosterEntry {
     pub last_frame: u64,
 }
 
+/// The `action_effect` miss evidence block (`_meta`). Carried by a
+/// fired miss finding (gating name only this slice — no advisory
+/// companion per the grammar lock). The action frame, the effective
+/// window, and the scope/ambient posture are echoed because a miss
+/// judgment is meaningless without the obligation it judged.
+/// `PartialEq` only — the roster carries `f32` magnitudes.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct ActionEffectMissMeta {
+    /// The authored injection frame that opened the obligation
+    /// window (the action's `frame` verbatim).
+    pub action_frame: u64,
+    /// The window width in driver-leaf units, verbatim from
+    /// authoring (`window_s`).
+    pub window_s: f32,
+    /// Distinct entities obligated at the action frame (the
+    /// scoped_to match, bound once at window-open).
+    pub obligated_entities: u64,
+    /// Which observable form the obligation judged — the tag
+    /// string ("leaf" / "vector" / "region") plus the form's
+    /// direction posture in one sentence ("increasing",
+    /// "decreasing", the vector echoed, or
+    /// "toward"/"away" the region center).
+    pub observable: String,
+    /// True when ambient subtraction was applied (the drift
+    /// estimate was divided out before the direction check).
+    pub ambient_subtracted: bool,
+    /// The never-satisfied roster, worst-first (closest to having
+    /// satisfied: the entity that came nearest its obligation
+    /// leads). Capped; `roster_truncated` discloses.
+    pub roster: Vec<ActionEffectMissRosterEntry>,
+    /// True when the miss crowd exceeded the roster cap —
+    /// disclosed truncation, never silent subsampling.
+    pub roster_truncated: bool,
+}
+
+/// One roster entry: the best-achieved evidence for one
+/// never-satisfied obligated entity, in the DECLARED direction.
+/// "Best in the declared direction" means the value the judgment
+/// wanted maximized: the advancing dot product (vector form), the
+/// extreme net leaf delta (leaf form), or the extreme net
+/// distance change (region form — smallest distance reduction for
+/// "toward", smallest distance growth for "away"). Serialized
+/// field names are wire-stable.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ActionEffectMissRosterEntry {
+    /// The entity's index.
+    pub entity: u32,
+    /// The entity's generation — slot recycling must never weld
+    /// a successor to its predecessor's obligation.
+    pub generation: u32,
+    /// The best value achieved in the declared direction over
+    /// in-window frames. `None` when NO finite in-window
+    /// observation existed (leaf unresolvable every frame, or
+    /// every translation NaN — the owning oracle reports the
+    /// underlying condition; this field refuses to invent one).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub best_value: Option<f32>,
+    /// The in-window frame the best value was achieved at.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub best_frame: Option<u64>,
+    /// The last in-window frame the entity was observed at.
+    pub last_frame: u64,
+}
+
 /// One roster entry: the evidence for one distinct WITNESSING
 /// entity inside an episode — an entity whose self-inclusive
 /// neighborhood count exceeded cap. Serialized field names are
@@ -820,6 +894,7 @@ mod tests {
                 stagnation_episode: None,
                 occupancy_episode: None,
                 eventually_enters_miss: None,
+                action_effect_miss: None,
                 unpromoted_rule: None,
             }),
         };

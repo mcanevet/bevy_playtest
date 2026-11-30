@@ -252,6 +252,56 @@ pub struct HeldInvariant {
     /// entry was observed.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub ee_entry_span_frames: Option<u64>,
+    /// `action_effect` only: the authored frame the action's
+    /// obligation window opened at — the causal anchor every
+    /// held AE record is dated from.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub ae_action_frame: Option<u64>,
+    /// `action_effect` only: run-total entity-judgments over
+    /// judged in-window frames (Σ sample folds over both the
+    /// obligated and ambient populations) — the workload
+    /// doctrine verbatim; the counterweight to a vacuous twin
+    /// that never bound a scope.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub ae_entity_judgments: Option<u64>,
+    /// `action_effect` only: frames the recorder judged this
+    /// invariant — frames where the window was open and ≥1
+    /// population member produced a sample.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub ae_frames_judged: Option<u64>,
+    /// `action_effect` only: the size of the obligated population
+    /// bound at the action frame (scoped_to's match, the
+    /// once-bound snapshot).
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub ae_obligated_count: Option<u64>,
+    /// `action_effect` only: the size of the ambient reference
+    /// population bound at the action frame (net of the
+    /// obligated members). Zero when no subtraction is declared.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub ae_ambient_count: Option<u64>,
+    /// `action_effect` only: the satisfied obligation's frame —
+    /// the frame the run PROVED the action took effect (the
+    /// miss counterpart: a miss carries a violations[] roster
+    /// entry instead). The EARLIEST satisfying frame across the
+    /// obligated population (N-of-N discharges when every
+    /// obligation discharged; the earliest discharger is the
+    /// anchor, the latest is the roster's tail and rides
+    /// violations[] on a miss, never here).
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub ae_satisfied_at_frame: Option<u64>,
+    /// `action_effect` only: the best drift-corrected directed
+    /// delta any obligated entity achieved in-window and the
+    /// frame of that sample — the pass-side headroom story (a
+    /// satisfied obligation's margin), strictly larger
+    /// replacing, ties keeping the earlier frame (the extrema
+    /// doctrine). The BEST ACROSS the population (the roster's
+    /// worst-first twin).
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub ae_best_delta: Option<f64>,
+    /// `action_effect` only: the frame of the best-delta sample,
+    /// earliest frame winning ties. Absent with its delta.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub ae_best_delta_frame: Option<u64>,
 }
 
 /// An observed leaf extremum: the value and the FIRST frame it was
@@ -456,6 +506,10 @@ pub struct HeldSources<'a> {
     /// Eventually-enters bookkeeping (flat fold: per-entity
     /// records, judged-frame and workload tallies).
     pub ee_book: &'a crate::invariant_eval::EventuallyEntersBookkeeping,
+    /// Action-effect bookkeeping (flat fold: once-bound scopes,
+    /// per-entity bases + best/satisfaction records, workload
+    /// tallies).
+    pub ae_book: &'a crate::invariant_eval::ActionEffectBookkeeping,
     /// The four L4 temporal operators' bookkeeping (episode-fold:
     /// per-invariant machines, run-total soaks and workload).
     pub t4_book: &'a crate::invariant_eval::TemporalBookkeeping,
@@ -631,6 +685,7 @@ impl HeldBookkeeping {
             stag_book,
             occ_book,
             ee_book,
+            ae_book,
             t4_book,
         } = sources;
         let mut out = Vec::new();
@@ -650,6 +705,7 @@ impl HeldBookkeeping {
                     | InvariantRule::EntityStagnation
                     | InvariantRule::OccupancyCap
                     | InvariantRule::EventuallyEnters
+                    | InvariantRule::ActionEffect
                     | InvariantRule::GrowingSince
                     | InvariantRule::Response
                     | InvariantRule::Stays
@@ -675,6 +731,7 @@ impl HeldBookkeeping {
             );
             let is_spawn_safety = inv.rule == InvariantRule::SpawnSafety;
             let is_eventually_enters = inv.rule == InvariantRule::EventuallyEnters;
+            let is_action_effect = inv.rule == InvariantRule::ActionEffect;
             let is_temporal_l4 = matches!(
                 inv.rule,
                 InvariantRule::GrowingSince
@@ -717,6 +774,7 @@ impl HeldBookkeeping {
             } else if !is_episode_tier
                 && !is_spawn_safety
                 && !is_eventually_enters
+                && !is_action_effect
                 && !is_temporal_l4
                 && (watched.config_errored.contains(&inv.name)
                     || !watched.matched.contains(&inv.name))
@@ -857,6 +915,34 @@ impl HeldBookkeeping {
                     continue;
                 }
             }
+            // action_effect exclusions, mirroring the vacuity
+            // audit: config-errored already failed the run
+            // (oracle_error); a window that never opened (the run
+            // ended before the action frame) and a zero-match
+            // scoped_to both carry `vacuous_invariant` findings
+            // — a held entry must not claim evidence for an
+            // obligation that never had a subject. A satisfied or
+            // missed rule with a real bound scope gets its entry;
+            // zero judged frames means no population member was
+            // ever observable and is excluded too (the EE
+            // zero-corner doctrine).
+            if is_action_effect {
+                if ae_book.config_errored.contains(&inv.name) {
+                    continue;
+                }
+                if !ae_book.opened_at.contains_key(&inv.name)
+                    || !ae_book.scope_attempted.contains(&inv.name)
+                    || ae_book
+                        .scopes
+                        .get(&inv.name)
+                        .is_none_or(|s| s.obligated.is_empty())
+                {
+                    continue;
+                }
+                if ae_book.frames_judged.get(&inv.name).is_none_or(|&f| f == 0) {
+                    continue;
+                }
+            }
             // The four L4 temporal operators' exclusions, the
             // same doctrine: config-errored already failed the
             // run (oracle_error), and a never-matched resource
@@ -892,6 +978,11 @@ impl HeldBookkeeping {
                 // checkable entity): the workload figure behind the
                 // obligation story.
                 ee_book.frames_judged.get(&inv.name).copied().unwrap_or(0)
+            } else if is_action_effect {
+                // Judged in-window frames (window open AND ≥1
+                // population member sampled) — the same workload
+                // figure, AE-shaped.
+                ae_book.frames_judged.get(&inv.name).copied().unwrap_or(0)
             } else if is_temporal_l4 {
                 // Fully observed frames (resource AND driver both
                 // resolved): the frames the machines judged on —
@@ -931,6 +1022,17 @@ impl HeldBookkeeping {
                     (None, Some(b)) => Some(format!("inside once before {b}s")),
                     (None, None) => Some("inside once within the run".to_string()),
                 }
+            } else if is_action_effect {
+                // The causal obligation: the observable form's
+                // grammar sentence, prefixed with the window — the
+                // exact sentence the violation detail and the
+                // roster `_meta` use (one grammar everywhere).
+                inv.window_s.map(|w| {
+                    format!(
+                        "{} within {w} driver-unit window_s of the action",
+                        crate::invariant_eval::ae_observable_desc(inv)
+                    )
+                })
             } else if is_temporal_l4 {
                 // The four L4 temporal operators' predicates echo
                 // their authoring thresholds in wire syntax — the
@@ -1138,6 +1240,18 @@ impl HeldBookkeeping {
                         None,
                         None,
                     )
+                } else if is_action_effect {
+                    // Run-total sample folds over judged frames
+                    // (both populations) — the workload doctrine,
+                    // AE-shaped; the `ae_entity_judgments` wire
+                    // field below carries it.
+                    (
+                        ae_book.entity_judgments.get(&inv.name).copied(),
+                        None,
+                        None,
+                        None,
+                        None,
+                    )
                 } else if is_spawn_safety {
                     // Entry-tier workload: run-total entries judged
                     // (the entity_judgments field's spawn_safety
@@ -1238,6 +1352,65 @@ impl HeldBookkeeping {
             } else {
                 (None, None, None)
             };
+            // action_effect evidence: the causal story — the
+            // action frame the window opened at, the bound scope
+            // sizes, the earliest satisfying frame (the
+            // obligation-discharge anchor) and the best
+            // drift-corrected delta the obligated population
+            // achieved (the pass-side headroom, the roster
+            // worst-first twin's best-across-population mirror).
+            // The miss side lives in violations[] with its own
+            // roster `_meta` — never here.
+            let (
+                ae_action_frame,
+                ae_obligated_count,
+                ae_ambient_count,
+                ae_satisfied_at_frame,
+                ae_best_delta,
+                ae_best_delta_frame,
+            ) = if is_action_effect {
+                let opened_at = ae_book.opened_at.get(&inv.name).copied();
+                let scope = ae_book.scopes.get(&inv.name);
+                let records = ae_book.records.get(&inv.name);
+                let (obligated, ambient) = scope
+                    .map(|s| {
+                        (
+                            Some(s.obligated.len() as u64),
+                            Some(s.ambient_reference.len() as u64),
+                        )
+                    })
+                    .unwrap_or((None, None));
+                // Earliest satisfaction across the obligated
+                // population (ties on the frame impossible by
+                // construction — first-write-wins), latest never
+                // relevant on the pass side.
+                let satisfied = records
+                    .and_then(|records| records.values().filter_map(|r| r.satisfied_at).min());
+                // Best drift-corrected delta across the
+                // population, earliest frame winning ties (the
+                // extrema doctrine).
+                let best = records.and_then(|records| {
+                    records.values().filter_map(|r| r.best).fold(
+                        None,
+                        |acc: Option<(f64, u64)>, cur| match acc {
+                            Some((b, bf)) if b > cur.0 || (b == cur.0 && bf <= cur.1) => {
+                                Some((b, bf))
+                            }
+                            _ => Some(cur),
+                        },
+                    )
+                });
+                (
+                    opened_at,
+                    obligated,
+                    ambient,
+                    satisfied,
+                    best.map(|(v, _)| v),
+                    best.map(|(_, f)| f),
+                )
+            } else {
+                (None, None, None, None, None, None)
+            };
             out.push(HeldInvariant {
                 name: inv.name.clone(),
                 rule: inv.rule.to_string(),
@@ -1271,6 +1444,14 @@ impl HeldBookkeeping {
                 ee_entry_frame,
                 ee_entry_position,
                 ee_entry_span_frames,
+                ae_action_frame,
+                ae_entity_judgments: entity_judgments.filter(|_| is_action_effect),
+                ae_frames_judged: is_action_effect.then_some(frames_matched),
+                ae_obligated_count,
+                ae_ambient_count,
+                ae_satisfied_at_frame,
+                ae_best_delta,
+                ae_best_delta_frame,
             });
         }
         out
