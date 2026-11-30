@@ -103,7 +103,8 @@
   `nodes_in_bounds` / `pairwise_separation` /
   `derived_transform_consistency` / `spawn_safety` / `forbidden_region` /
   `entity_containment` / `entity_stagnation` / `occupancy_cap` /
-  `growing_since` / `response` / `stays` / `declared_reset` / `tracks`
+  `growing_since` / `response` / `stays` / `declared_reset` / `tracks` /
+  `action_effect`
   invariant,
   the mirror of the
   violations list for invariants that held. A passing run previously
@@ -122,7 +123,8 @@
     leaf operators `Resource.leaf` — the resource tier's
     `watched leaf`; for `tracks` the FOLLOWER selector component
     (the judged side), or `all` when the follower selector went
-    wide)
+    wide; for `action_effect` the `scoped_to` component — the
+    obligated WHO)
   - `frames_matched` — frames on which the check resolved and
     judged something (existence evidence; `frames_matched: 0` plus a
     `vacuous_invariant` finding is the wrong-path signal, since
@@ -291,6 +293,33 @@
     an invariant that never judged an in-window frame earns no
     held entry at all (a window that never opened proves
     nothing)
+  - `ae_action_frame` / `ae_entity_judgments` /
+    `ae_frames_judged` / `ae_obligated_count` /
+    `ae_ambient_count` / `ae_satisfied_at_frame` /
+    `ae_best_delta` / `ae_best_delta_frame`
+    (`action_effect` only) — the pass-side CAUSAL story:
+    the authored frame the obligation window opened at (the
+    cause the record is dated from), the run-total workload
+    figures (`ae_entity_judgments`: Σ samples folded over
+    BOTH populations — obligated and ambient — the workload
+    doctrine verbatim; `ae_frames_judged`: in-window frames
+    where ≥1 population member produced a sample), the
+    once-bound scope sizes (`ae_obligated_count`:
+    `scoped_to`'s match at the action frame;
+    `ae_ambient_count`: the reference population's size,
+    zero when no subtraction is declared), and the
+    discharge evidence (`ae_satisfied_at_frame`: the
+    EARLIEST frame any obligated entity satisfied — the run
+    PROVED the action took effect there; a miss carries a
+    violations[] roster instead, never these fields;
+    `ae_best_delta` / `ae_best_delta_frame`: the best
+    drift-corrected directed delta any obligated entity
+    achieved in-window and its earliest frame on ties — the
+    pass-side headroom, the roster's worst-first twin). A
+    vacuous or never-opened window earns no held entry at
+    all — the vacuity finding already failed the run, and a
+    held record may not claim evidence an obligation never
+    earned
   - `closest_approach` / `closest_approach_frame`
     (`pairwise_separation` only) — the smallest pair distance seen
     over the whole run and the frame of that sample: the
@@ -416,7 +445,31 @@
   approach: the closest-to-having-satisfied triage order,
   ties broken on the entity key so the order is
   deterministic), capped at 32 with
-  `roster_truncated` disclosing the drop. `stepping` (step-capture
+  `roster_truncated` disclosing the drop. `action_effect_miss`
+  for `action_effect` miss findings (the miss is ALWAYS
+  gating — no advisory companion, no `warn_only`):
+  `action_frame` (the authored injection frame that opened
+  the obligation window, verbatim), `window_s` (the
+  effective window width in driver-leaf units, verbatim
+  from authoring), `obligated_entities` (the once-bound
+  scope size), `observable` (the form's tag + direction
+  posture in one sentence — "leaf '<path> increasing",
+  "world displacement along [x, y, z] reaching
+  min_advancement <m>", or "approach toward region
+  centered [x, y, z]" / "receding away from region centered
+  [...]"), `ambient_subtracted` (whether the drift
+  correction was applied), and `roster` — per-entity
+  `entity` (index), `generation` (slot recycling must never
+  weld a successor to its predecessor's obligation),
+  `best_value` (the best drift-corrected delta achieved in
+  the declared direction over in-window frames; ABSENT
+  when NO finite in-window observation existed — the field
+  refuses to invent evidence), `best_frame` (absent on the
+  same story), `last_frame` — worst-first (LARGEST
+  best-achieved delta first: the entity that came closest
+  to discharging leads; sample-less entities last), capped
+  at 32 with `roster_truncated` disclosing the drop.
+  `stepping` (step-capture
   runs) predates the
   episode blocks. All fields are wire-stable names
 - `harness_mode`: `"in_process"` for a real run, `"lint"` for a

@@ -1534,7 +1534,16 @@ fn leaf_target(inv: &Invariant) -> String {
         || inv.rule == InvariantRule::EntityStagnation
         || inv.rule == InvariantRule::OccupancyCap
         || inv.rule == InvariantRule::EventuallyEnters
+        || inv.rule == InvariantRule::ActionEffect
     {
+        if inv.rule == InvariantRule::ActionEffect {
+            // The obligated WHO: the scoped_to match (never
+            // `all` — the lint rejects that authoring).
+            return match inv.scoped_to.as_ref() {
+                Some(crate::enums::TargetSelector::WithComponent { name }) => name.clone(),
+                _ => "?".to_string(),
+            };
+        }
         return match inv.target_selector.as_ref() {
             Some(crate::enums::TargetSelector::WithComponent { name }) => name.clone(),
             _ => "all".to_string(),

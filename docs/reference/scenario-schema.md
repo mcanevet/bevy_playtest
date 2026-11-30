@@ -136,6 +136,40 @@ scripted-input families, and every class of load-time rejection.
                                       //  from `path`)
       "restore_to": 0.0,             // REQUIRED: the restored level
       "window_s": 5.0                // driver advance the game gets to restore
+    },
+    {
+      "name": "string",
+      "rule": "action_effect",       // causal claim: injected input → world change
+      "action": {"kind": "key", "code": "space", "frame": 120},
+                                     // "key" (key_presses) | "mouse_button"
+                                     //  (mouse_clicks); MUST match exactly one
+                                     //  authored injection (kind/code/frame)
+      "scoped_to": {"with_component": {"name": "Racer"}},
+                                     // REQUIRED, with_component only; entities
+                                     //  matching AT the action frame are obligated
+      "observable": {                // REQUIRED; three forms (kind-tagged):
+        // {"kind": "leaf", "leaf": "translation.x",
+        //  "direction": "increasing|decreasing"}     — numeric reflect-path
+        //  leaf, resolved via the tracks three-tier chain, net delta sign
+        // {"kind": "vector", "vector": [1.0, 0.0, 0.0],
+        //  "min_advancement": 2.5}    — settled GlobalTransform displacement
+        //  dotted with the vector; optional min_advancement (> 0 required
+        //  when present; default demands any strict positive movement)
+        // {"kind": "region", "region": {"center": [...], "half_extents": [...]},
+        //  "approach": "toward|away"} — distance-to-CENTER trajectory
+      },
+      "window_s": 1.0,               // REQUIRED: driver-leaf width of the
+                                      //  obligation window opening at the action
+                                      //  frame (frame-clock seconds by default)
+      "ambient": "subtract",        // optional; declares ambient-drift correction
+      "ambient_reference": {"with_component": {"name": "Scenery"}},
+                                     // REQUIRED iff ambient == "subtract";
+                                      //  the drift reference population (bound
+                                      //  at the action frame, NET of the obligated)
+      "driver_resource": "Clock", "driver_path": "ticks",
+                                      // optional driver triple (both halves or
+                                      //  neither; frame clock in seconds default)
+      "driver_units_per_second": 20.0 // optional rate for load-time window-fit
     }
   ],
   "oracles": ["string"],          // rejected: oracle selection not implemented
@@ -644,7 +678,9 @@ Two distinct error classes, at different stages:
   and on the temporal leaf operators
   (`growing_since`/`response`/`stays`/`declared_reset`, where
   `window_s` is required and the driver defaults to the frame
-  clock), and
+  clock), and on `action_effect` (where `window_s` is required
+  too — the obligation horizon; the driver triple follows the
+  same both-halves-or-neither grammar), and
   binding any of it to `component_check` or `nodes_in_bounds` fails
   at load — a silently-ignored `window_s` on a component check
   would masquerade as a temporal bound that never existed. The
@@ -1514,6 +1550,67 @@ Two distinct error classes, at different stages:
   rejected at load; `order_selector`/`after_s`/`before_s`/
   `warn_only` on other rules are rejected too (foreign
   fields, both directions).
+- `action_effect`: the causal-claim oracle (the judgement
+  layer's agreement/relative-frame family, rung 3) — the rule
+  for the incident class where a scripted input was supposed
+  to MOVE the world and nothing moved: a jump key that
+  deaffened, a recall button the drones ignored, a toggle
+  wired to a dead system. The author declares the CAUSE (the
+  `action`: an injected scripted input), the SUBJECTS
+  (`scoped_to`: entities matching a `with_component` selector
+  AT the action frame become obligated, bound ONCE — the
+  window-opening snapshot), the MEASURABLE (`observable`,
+  three forms), and the HORIZON (`window_s`, REQUIRED,
+  driver-leaf units; a window the run cannot elapse rejects
+  at load). At the action frame the scope binds and every
+  obligated entity's observable BASE is sampled; within the
+  window each obligated entity's observable must STRICTLY
+  advance in the declared direction — leaf form: net delta
+  sign; vector form: displacement (settled `GlobalTransform`
+  translation, sampled post-update) dotted with the declared
+  vector, reaching `min_advancement` when authored (default:
+  any strict positive movement); region form: distance to
+  the region CENTER shrinking (`toward`) or growing (`away`).
+  Judgment is N-of-N and run-end (only the run's END can
+  prove an obligation went unserviced): every obligated
+  entity must discharge; a single never-satisfied entity
+  fires the GATING `action_effect` miss — no advisory
+  companion, no `warn_only` this slice — with the worst-first
+  `_meta` roster (see the report reference). `ambient:
+  "subtract"` declares drift correction: the MEAN directed
+  delta of the `ambient_reference` population (bound at the
+  action frame, NET of the obligated members) per frame
+  against its own bases is subtracted from each obligated
+  entity's delta before the direction check — a world
+  drifting uniformly makes bare advancement FREE, and the
+  subtraction divides exactly that out (the de-scope
+  trigger stays: zero-match reference = vacuity, never a
+  silent zero). The action must name EXACTLY ONE authored
+  injection (`key` matches `key_presses` kind/code/frame;
+  `mouse_button` matches `mouse_clicks`): zero matches reject
+  at load (the scenario never performs the declared cause),
+  and two or more reject too (an ambiguous window opening).
+  Vacuity is the loud-failure doctrine in THREE clauses,
+  all gating under `vacuous_invariant`: the window never
+  opened (the run ended before the action frame — a miss
+  on air, a pass unearned); a `scoped_to` that matched
+  ZERO entities at the action frame (an obligation about
+  nothing proves nothing); a declared `ambient: "subtract"`
+  whose `ambient_reference` matched ZERO entities at the
+  action frame (a drift estimate with no reference
+  population divides out nothing and judges nothing). A
+  satisfied invariant's held record carries the causal
+  story: the action frame, scope sizes, the earliest
+  satisfying frame and the best drift-corrected delta
+  (see the report reference). `all` rejects for
+  `scoped_to` (every Transform-bearing entity including
+  static scenery owes movement — a guaranteed miss dressed
+  as an obligation); foreign vocabulary rejects at load
+  both directions: the action_effect fields (`action`,
+  `scoped_to`, `observable`, `ambient`, `ambient_reference`)
+  belong to action_effect only, and `order_selector`/
+  `after_s`/`before_s`/`warn_only`/`grace_frames` never on
+  action_effect.
 
 ### What a `with_component` selector requires of the target type
 
@@ -1534,6 +1631,7 @@ second prerequisite:
 | `entity_containment` (target and anchor selectors) | archetype | **No** — registration alone |
 | `tracks` (leader and follower selectors) | archetype | **Yes — required for the SELECTOR-COMPONENT read**: leaf resolution goes selector-component first (a marker's own reflect data is tried before the `Transform`/`GlobalTransform` fallbacks), so both sides' markers need `#[reflect(Component)]` to be readable when the authored path addresses their own fields. Note the fallback tiers apply to the `with_component` sides ONLY — the wide (`all`) follower form reads its leaf from the entity's `Transform` alone, so a composed-axis leaf (`0.translation.x`) is unreachable on the wide side (it cannot be probed: there is no selector component to walk), and authoring it starves every pair into clause-3 vacuity |
 | `eventually_enters` (target and order selectors) | archetype | **No** — registration alone |
+| `action_effect` (`scoped_to`, `ambient_reference`) | archetype | **No** for membership (registration alone) — but the vector/region observable forms read the settled `GlobalTransform` translation, so obligated entities need a `Transform` under a plugin that propagates it; the leaf form resolves through the tracks chain, whose selector-component tier needs `#[reflect(Component)]` when the authored leaf addresses the marker's own fields |
 | `derived_transform_consistency` | archetype (child pairs, parents) | **No** — registration alone |
 | `nodes_in_bounds` | archetype | **No** — registration alone |
 | `spawn_safety` (member and anchor) | archetype | **No** — registration alone |

@@ -671,6 +671,7 @@ fn green_control_responding_racer_passes_with_held_evidence() {
         .iter()
         .find(|h| h.name == "press_moves_racers")
         .expect("a satisfied action_effect earns a held entry");
+    assert_eq!(held.target, "AeRacer");
     assert_eq!(held.ae_action_frame, Some(120));
     assert_eq!(held.ae_obligated_count, Some(1));
     assert_eq!(held.ae_ambient_count, Some(0));
