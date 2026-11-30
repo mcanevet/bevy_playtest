@@ -798,6 +798,14 @@ fn lint_probe_wanted(scenario: &crate::scenario::Scenario) -> bool {
             | InvariantRule::Response
             | InvariantRule::Stays
             | InvariantRule::DeclaredReset => true,
+            // action_effect resolves its scoped_to selector,
+            // the ambient_reference selector (when declared),
+            // and the leaf-form observable path via the
+            // registry at probe time — the typos there are the
+            // probe's whole purpose (a wrong scoped_to would
+            // otherwise masquerade as an empty obligation set
+            // for the entire run).
+            InvariantRule::ActionEffect => true,
         }
     });
     invariant_probe || progress_surface_probe_wanted(scenario)
@@ -908,6 +916,7 @@ fn lint_registry_probe(
                 | InvariantRule::Response
                 | InvariantRule::Stays
                 | InvariantRule::DeclaredReset => "L4 temporal leaf probes",
+                InvariantRule::ActionEffect => "action effect selector probes",
             };
             findings.push(ScenarioError::Rejected(format!(
                 "invariant '{}': {}",
@@ -1283,6 +1292,69 @@ fn lint_registry_probe(
                 // A declared driver leaf (the shared soak grammar)
                 // resolves like containment's would; the probe
                 // front-loads the definite resolution error.
+                if let (Some(res_name), Some(path)) =
+                    (inv.driver_resource.as_deref(), inv.driver_path.as_deref())
+                {
+                    let view = crate::invariant_eval::reflect_resource(world, &registry, res_name);
+                    if let Err(why) = &view {
+                        findings.push(ScenarioError::Rejected(inv_name(why)));
+                    } else if let Ok(crate::invariant_eval::ResourceView::Value(value)) = &view {
+                        if let Err(why) =
+                            crate::invariant_eval::reflect_numeric_path(*value, path, "resource")
+                        {
+                            findings.push(ScenarioError::Rejected(inv_name(&why)));
+                        }
+                    }
+                }
+            }
+            InvariantRule::ActionEffect => {
+                // The probe resolves what the obligation
+                // machinery will read at the action frame:
+                // the scoped_to component, the
+                // ambient_reference component (when ambient
+                // subtraction is declared), and — for the
+                // leaf observable form — the leaf path via
+                // the fallback-aware entity-path probe
+                // (selector component first, Transform
+                // fallback, GlobalTransform third tier: the
+                // tracks doctrine mirrored at probe time).
+                // Absence is NEVER a finding — definite
+                // resolution errors only.
+                let Some(crate::enums::TargetSelector::WithComponent { name }) =
+                    inv.scoped_to.as_ref()
+                else {
+                    continue;
+                };
+                if let Err(why) =
+                    crate::invariant_eval::resolve_registration(&registry, name, "component")
+                {
+                    findings.push(ScenarioError::Rejected(inv_name(&why)));
+                    continue;
+                }
+                if let Some(crate::scenario::ActionObservable::Leaf { leaf, .. }) =
+                    inv.observable.as_ref()
+                {
+                    if let Err(why) = crate::invariant_eval::probe_tracks_leaf_with_fallback(
+                        &registry, name, leaf,
+                    ) {
+                        findings.push(ScenarioError::Rejected(inv_name(&why)));
+                    }
+                }
+                if let Some(crate::enums::TargetSelector::WithComponent { name: ref_name }) =
+                    inv.ambient_reference.as_ref()
+                {
+                    if let Err(why) = crate::invariant_eval::resolve_registration(
+                        &registry,
+                        ref_name,
+                        "component",
+                    ) {
+                        findings.push(ScenarioError::Rejected(inv_name(&why)));
+                    }
+                }
+                // A declared driver leaf (the shared soak
+                // grammar) resolves like tracks' would; the
+                // probe front-loads the definite resolution
+                // error.
                 if let (Some(res_name), Some(path)) =
                     (inv.driver_resource.as_deref(), inv.driver_path.as_deref())
                 {

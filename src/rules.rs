@@ -71,6 +71,7 @@ impl Rule {
             Self::Response => "Armed demand must be serviced (judgement layer, L4 temporal family): when a watched numeric leaf on a reflected resource rises above `arm_above`, it must fall by at least `drop` within window_s of driver advance — demand without service is the livelock a flat pin calls green (the queue that fills and never drains). One finding per unfulfilled arming, signature the worst shortfall; never-armed is green, and the fixture owns the trigger-proof that arming demonstrably happened.",
             Self::Stays => "Once established, the predicate persists (judgement layer, L4 temporal family): when a watched numeric leaf on a reflected resource first satisfies the declared check/value predicate, it must KEEP satisfying it for window_s of driver advance — one false sample inside the window is a finding AT the escape frame, the instant-form evidence (the aim pitch that snaps out of band across a click). The predicate never becoming true across a whole run is vacuous (gating): a stays-rule whose subject never appears verifies nothing.",
             Self::DeclaredReset => "A declared reset carries a restore obligation (judgement layer, L4 temporal family): when a game's monotonic reset counter (a numeric `signal_path` leaf on the same resource) increments, the watched leaf must reach `restore_to` within `tolerance` inside window_s of driver advance — 'fresh rider' rematch resets that rewind the clock but never restore the state are a lie the reset signal itself exposes. One finding per unrestored increment, worst deviation the signature. A signal that never increments is vacuous (gating): the declared reset never happened and the rule judged nothing.",
+            Self::ActionEffect => "An injected scripted input opens an obligation window (judgement layer, agreement/relative-frame family rung 3, the causal-attribution vocabulary): entities matching `scoped_to` AT the injection frame become obligated, and within `window_s` each obligated entity's observable — a numeric reflect-path leaf, a world-displacement vector, or a region approach — must move in the declared direction, optionally net of ambient drift (the mean delta of a non-acted reference population, subtracted before the direction check). Per-obligated N-of-N judgment: one never-satisfied obligated entity flips the run, with best-achieved evidence in the declared direction on the miss roster. All three vacuity clauses (action frame never reached, empty obligation scope at the action frame, empty ambient reference population) gate as vacuous_invariant — never silence.",
             Self::EventuallyEntersAdvisory => "An `eventually_enters` finding from an invariant that declared `warn_only: true` — the same evidence under the advisory name, deliberately non-gating. The author's recorded choice, not a harness judgment: information for dense/cautious scenarios. Not reachable without the explicit clause.",
             Self::SpawnSafety => "Archetype-entry spatial oracle: every entity entering the selected archetype — a newborn or a pre-existing entity first acquiring the target component — must be at least min_distance from every anchor selected by min_distance_from, judged once at the entry frame against same-frame anchors (snapshotted post-update); the respawn-ring shape — bodies appearing inside the danger zone — is a state bug at the transition frame, not a transient.",
             Self::FiniteTransforms => "Every entity's Transform holds finite values (no NaN/inf).",
@@ -228,6 +229,21 @@ declare_rules! {
     // restore_to within tolerance inside window_s. A
     // signal that never increments is vacuous (gating).
     DeclaredReset => "declared_reset",
+
+    // action_effect (judgement layer, the agreement/
+    // relative-frame family's rung 3, roundtable v0.25 O3
+    // lane): an injected scripted input opens an obligation
+    // window; entities matching an order-scoped selector AT
+    // THE INJECTION FRAME become obligated; within the
+    // window each obligated entity's observable (a numeric
+    // reflect-path leaf, a world-displacement vector, or a
+    // region approach) must move in the declared direction,
+    // optionally net of ambient drift (the mean delta of a
+    // non-acted reference population). Per-obligated N-of-N
+    // judgment at run end; a miss lists the never-satisfied
+    // roster with best-achieved evidence. All three vacuity
+    // clauses gate as vacuous_invariant, never silence.
+    ActionEffect => "action_effect",
 
     // Advisory vehicle for `eventually_enters` invariants that
     // declared `warn_only: true`: identical evidence, delivered

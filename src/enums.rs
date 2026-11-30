@@ -44,6 +44,7 @@ pub enum InvariantRule {
     Response,
     Stays,
     DeclaredReset,
+    ActionEffect,
 }
 
 impl std::fmt::Display for InvariantRule {
@@ -66,6 +67,7 @@ impl std::fmt::Display for InvariantRule {
             Self::Response => f.write_str("response"),
             Self::Stays => f.write_str("stays"),
             Self::DeclaredReset => f.write_str("declared_reset"),
+            Self::ActionEffect => f.write_str("action_effect"),
         }
     }
 }
