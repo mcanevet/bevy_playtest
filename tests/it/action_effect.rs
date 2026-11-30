@@ -428,3 +428,411 @@ fn action_effect_vocabulary_is_foreign_on_other_rules() {
         "'scoped_to' on eventually_enters must reject: {errs:?}"
     );
 }
+
+// ---------------------------------------------------------------------------
+// S6: Behavior battery (runtime) — RED litmus, green control,
+// ambient-subtraction RED, vacuity clauses 1–3
+// ---------------------------------------------------------------------------
+
+use crate::common;
+use bevy_app::prelude::*;
+use bevy_ecs::prelude::*;
+use bevy_input::prelude::*;
+use bevy_playtest::driver::run_scenario;
+use bevy_playtest::enums::PlaytestStatus;
+use bevy_playtest::state::PlaytestReport;
+use bevy_reflect::Reflect;
+use bevy_transform::prelude::{GlobalTransform, Transform, TransformPlugin};
+
+/// The obligated racer marker (unique across suites; short-name
+/// resolution collides on same-named markers).
+#[derive(Component, Reflect, Default)]
+#[reflect(Component)]
+struct AeRacer;
+
+/// The ambient scenery marker: the drift-reference population.
+#[derive(Component, Reflect, Default)]
+#[reflect(Component)]
+struct AeScenery;
+
+/// A wiggling bystander: keeps `Changed<Transform>` alive so the
+/// frozen-world oracle (whole-world activity, 2.0s grace) stays
+/// quiet in the RED fixtures where the racers legitimately park.
+#[derive(Component, Reflect, Default)]
+#[reflect(Component)]
+struct AeProp;
+
+/// A world-position fixture. `TransformPlugin` is structurally
+/// necessary, not stylistic: `Transform` now REQUIRES
+/// `GlobalTransform` (bevy_transform 0.20.1), the AE sampler reads
+/// the settled `GlobalTransform` translation only
+/// (`ae_world_position`, invariant_eval.rs), and the plugin's
+/// PostUpdate propagation runs before the driver's post-update
+/// recorder each tick.
+fn ae_fixture() -> App {
+    bevy_playtest::sinks::ensure_global_subscriber();
+    let mut app = App::new();
+    app.add_plugins((TaskPoolPlugin::default(), TransformPlugin));
+    app.register_type::<AeRacer>();
+    app.register_type::<AeScenery>();
+    app.register_type::<AeProp>();
+    app.register_type::<Transform>();
+    app.register_type::<GlobalTransform>();
+    app
+}
+
+/// A bystander that genuinely changes translation every frame —
+/// keeps `Changed<Transform>` activity alive (the frozen-world
+/// oracle's whole-world streak reset) without adding a signal the
+/// AE sampler can mistake for obligation movement.
+fn wiggle_prop(app: &mut App) {
+    app.world_mut()
+        .spawn((AeProp, Transform::from_xyz(10.0, 0.0, 0.0)));
+    app.add_systems(Update, |mut q: Query<&mut Transform, With<AeProp>>| {
+        for mut t in q.iter_mut() {
+            t.translation.x += 0.001;
+        }
+    });
+}
+
+/// The GREEN game: on Space the racer advances +X (the Bevy
+/// idiom — `just_pressed`, the delivery-trace contract the driver
+/// ledger checks each injection against).
+fn move_on_space(keys: Res<ButtonInput<KeyCode>>, mut q: Query<&mut Transform, With<AeRacer>>) {
+    if keys.just_pressed(KeyCode::Space) {
+        for mut t in q.iter_mut() {
+            t.translation.x += 2.0;
+        }
+    }
+}
+
+/// The AMBIENT-SUBTRACTION game: the whole world drifts +X
+/// uniformly (scenery AND racer alike); the racer adds NOTHING of
+/// its own even on the press (the drift-estimate must cancel the
+/// racer's disguised "advancement").
+fn drift_everything(mut q: Query<&mut Transform>) {
+    for mut t in q.iter_mut() {
+        t.translation.x += 0.01;
+    }
+}
+
+fn spawn_racer(app: &mut App, x: f32) {
+    app.world_mut()
+        .spawn((AeRacer, Transform::from_xyz(x, 0.0, 0.0)));
+}
+
+fn spawn_scenery(app: &mut App, x: f32) {
+    app.world_mut()
+        .spawn((AeScenery, Transform::from_xyz(x, 0.0, 0.0)));
+}
+
+fn run_behavior(app: &mut App, mut inv: serde_json::Value) -> PlaytestReport {
+    let _slot = common::run_slot();
+    inv["name"] = serde_json::json!("press_moves_racers");
+    let json = scenario_json(inv);
+    let scenario: Scenario = serde_json::from_value(json).unwrap();
+    run_scenario(app, &scenario).unwrap()
+}
+
+/// The clause-1 runner: duration 2.0s (120 ticks, frames 0..119)
+/// with the single authored injection at frame 150 — the action is
+/// real (lint requires an authored match) but the run ends before
+/// it fires.
+fn run_short_with_unreached_action() -> PlaytestReport {
+    let _slot = common::run_slot();
+    let mut inv = good_action_effect();
+    inv["action"]["frame"] = serde_json::json!(150);
+    let json = serde_json::json!({
+        "bot": {
+            "type": "synthetic_keyboard",
+            "key_presses": [
+                {"frame": 150, "key": "space", "hold_frames": 1},
+            ],
+        },
+        "duration_s": 2.0,
+        "tps": 60,
+        "invariants": [inv],
+    });
+    let scenario: Scenario = serde_json::from_value(json).unwrap();
+    let mut app = ae_fixture();
+    spawn_racer(&mut app, 0.0);
+    wiggle_prop(&mut app);
+    run_scenario(&mut app, &scenario).unwrap()
+}
+
+fn ae_violation(report: &PlaytestReport) -> bevy_playtest::state::ViolationEntry {
+    report
+        .violations
+        .iter()
+        .find(|v| v.rule == "action_effect")
+        .cloned()
+        .expect("an action_effect miss must fire the gating rule")
+}
+
+fn vacuous_entry(report: &PlaytestReport) -> bevy_playtest::state::ViolationEntry {
+    report
+        .violations
+        .iter()
+        .find(|v| v.rule == "vacuous_invariant" && v.target == "press_moves_racers")
+        .cloned()
+        .expect("an action_effect vacuity clause must fire vacuous_invariant")
+}
+
+/// THE RED LITMUS: the game is DEAF to the press — the racer never
+/// moves. A run whose causal claim went unproven must FAIL with the
+/// `action_effect` gating rule, the worst-first roster carrying the
+/// racer's null evidence. This is the truth-test for the entire
+/// S1–S5 machinery: schema, scope binding, sampling, folding,
+/// judging.
+#[test]
+fn red_litmus_deaf_game_misses_with_roster() {
+    let mut app = ae_fixture();
+    spawn_racer(&mut app, 0.0);
+    // No movement system: the racer parks (the prop covers
+    // frozen_world; the miss must be attributed to the
+    // obligation, never to world liveness).
+    wiggle_prop(&mut app);
+    let report = run_behavior(&mut app, good_action_effect());
+    assert_eq!(report.status, PlaytestStatus::Fail);
+    let v = ae_violation(&report);
+    assert!(
+        v.detail
+            .contains("invariant 'press_moves_racers' MISSED: 1 of 1 obligated entity"),
+        "{}",
+        v.detail
+    );
+    assert!(
+        v.detail.contains("(scoped_to at frame 120) never advanced"),
+        "{}",
+        v.detail
+    );
+    assert!(
+        v.detail
+            .contains("world displacement along [1.0, 0.0, 0.0]"),
+        "{}",
+        v.detail
+    );
+    assert!(
+        v.detail
+            .contains("within 1 driver-unit window_s after the action"),
+        "{}",
+        v.detail
+    );
+    assert!(
+        v.detail.contains("best in the declared direction"),
+        "{}",
+        v.detail
+    );
+    assert!(
+        v.detail.contains("achieved 0.000 at frame 120"),
+        "the parked racer was observed every frame (the best is real zero advancement, never the no-evidence corner): {}",
+        v.detail
+    );
+    let meta = v.meta.as_ref().expect("the miss carries a _meta roster");
+    let ae = meta
+        .action_effect_miss
+        .as_ref()
+        .expect("the miss meta block is action_effect-shaped");
+    assert_eq!(ae.action_frame, 120);
+    assert_eq!(ae.window_s, 1.0);
+    assert_eq!(ae.obligated_entities, 1);
+    assert!(!ae.ambient_subtracted);
+    assert_eq!(ae.roster.len(), 1);
+    // The parked racer had a base and in-window samples but never
+    // moved: the best is exactly zero advancement (NOT the null
+    // no-evidence corner — the sampler observed it every frame).
+    assert_eq!(ae.roster[0].best_value, Some(0.0));
+    assert!(ae.roster[0].best_frame.is_some());
+}
+
+/// The GREEN CONTROL: the racer obeys the press (+2.0 along the
+/// declared vector on the frame after injection). The run must
+/// PASS and the held evidence must carry the causal story —
+/// action frame, scope sizes, satisfied-at frame, best delta.
+#[test]
+fn green_control_responding_racer_passes_with_held_evidence() {
+    let mut app = ae_fixture();
+    spawn_racer(&mut app, 0.0);
+    spawn_scenery(&mut app, 5.0); // unjudged bystander scenery
+    wiggle_prop(&mut app);
+    app.add_systems(Update, move_on_space);
+    let report = run_behavior(&mut app, good_action_effect());
+    assert_eq!(report.status, PlaytestStatus::Pass);
+    assert!(
+        report
+            .violations
+            .iter()
+            .all(|v| v.rule != "action_effect" && v.rule != "vacuous_invariant"),
+        "a discharged obligation must fire nothing: {:?}",
+        report.violations
+    );
+    let held = report
+        .held_invariants
+        .iter()
+        .find(|h| h.name == "press_moves_racers")
+        .expect("a satisfied action_effect earns a held entry");
+    assert_eq!(held.ae_action_frame, Some(120));
+    assert_eq!(held.ae_obligated_count, Some(1));
+    assert_eq!(held.ae_ambient_count, Some(0));
+    assert!(held.ae_entity_judgments.unwrap_or(0) > 0);
+    assert!(held.ae_frames_judged.unwrap_or(0) > 0);
+    // The one movement frame: press injected @120, ButtonInput
+    // sees it @121, racer jumps +2.0. Satisfaction is EXACTLY
+    // there under the driver's deterministic tick.
+    assert_eq!(held.ae_satisfied_at_frame, Some(121));
+    assert!(held.ae_best_delta.unwrap_or(0.0) > 0.0);
+    assert_eq!(held.ae_best_delta_frame, Some(121));
+}
+
+/// The AMBIENT-SUBTRACTION RED: the world drifts +X uniformly —
+/// the racer's apparent "advance" is pure ambient drift, exactly
+/// what `ambient: "subtract"` exists to divide out. Without the
+/// subtraction this run reads GREEN (false confidence); with it
+/// the corrected delta is ~0 and the miss fires.
+#[test]
+fn ambient_subtraction_divides_out_uniform_drift() {
+    let mut app = ae_fixture();
+    spawn_racer(&mut app, 0.0);
+    spawn_scenery(&mut app, 5.0);
+    spawn_scenery(&mut app, 7.0);
+    app.add_systems(Update, drift_everything);
+    wiggle_prop(&mut app);
+    let mut inv = good_action_effect();
+    inv["ambient"] = serde_json::json!("subtract");
+    inv["ambient_reference"] = serde_json::json!({"with_component": {"name": "AeScenery"}});
+    inv["observable"]["min_advancement"] = serde_json::json!(0.5);
+    let report = run_behavior(&mut app, inv);
+    assert_eq!(report.status, PlaytestStatus::Fail);
+    let v = ae_violation(&report);
+    assert!(
+        v.detail.contains("net of ambient drift (subtract)"),
+        "{}",
+        v.detail
+    );
+    assert!(
+        v.detail.contains("reaching min_advancement 0.5"),
+        "{}",
+        v.detail
+    );
+    // The roster's best is the drift-cancelled residual: far
+    // under the 0.5 bar but no longer exactly null — the
+    // cancellation left measurable evidence.
+    let meta = v.meta.as_ref().expect("_meta present");
+    let ae = meta.action_effect_miss.as_ref().expect("AE meta");
+    assert!(ae.ambient_subtracted);
+    assert_eq!(ae.obligated_entities, 1);
+    assert!(
+        ae.roster[0].best_value.is_some_and(|b| b.abs() < 0.5),
+        "cancelled drift must not masquerade as advancement: {b:?}",
+        b = ae.roster[0].best_value
+    );
+}
+
+/// Vacuity clause 1: the window never opened — the run ended
+/// before the action frame. A miss on air would be dishonest; a
+/// pass would be unearned. The audit must say `vacuous_invariant`
+/// with the run-end frame arithmetic verbatim.
+#[test]
+fn vacuity_clause_1_run_ended_before_action_frame() {
+    // Duration 2.0s @ 60 tps = 120 ticks (frames 0..119); the
+    // action at frame 150 never fires. The bot's scripted key at
+    // 150 exists (the lint requires the action to name an
+    // authored injection) but never reaches the injection loop.
+    let report = run_short_with_unreached_action();
+    assert_eq!(report.status, PlaytestStatus::Fail);
+    let v = vacuous_entry(&report);
+    assert!(
+        v.detail.contains("never had its action frame fire"),
+        "{}",
+        v.detail
+    );
+    assert!(
+        v.detail
+            .contains("run ended (frame 120) before the action's authored injection frame (150)"),
+        "{}",
+        v.detail
+    );
+    assert!(
+        report
+            .held_invariants
+            .iter()
+            .all(|h| h.name != "press_moves_racers"),
+        "no held evidence may claim an obligation that never began"
+    );
+}
+
+/// Vacuity clause 2: `scoped_to` matched ZERO entities at the
+/// action frame. The marker TYPE is registered (resolution
+/// succeeds — this is not an oracle_error), the injection really
+/// fires, but no entity owes anything: an obligation about
+/// nothing proves nothing.
+#[test]
+fn vacuity_clause_2_zero_match_scoped_to() {
+    let mut app = ae_fixture();
+    spawn_scenery(&mut app, 5.0); // populated world, no racers
+    wiggle_prop(&mut app);
+    let report = run_behavior(&mut app, good_action_effect());
+    assert_eq!(report.status, PlaytestStatus::Fail);
+    let v = vacuous_entry(&report);
+    assert!(
+        v.detail
+            .contains("scoped_to ('AeRacer') matched ZERO entities at the action frame (120)"),
+        "{}",
+        v.detail
+    );
+    assert!(
+        v.detail
+            .contains("an obligation about nothing proves nothing"),
+        "{}",
+        v.detail
+    );
+}
+
+/// Vacuity clause 3: `ambient: "subtract"` declared but the
+/// `ambient_reference` matched ZERO entities at the action frame
+/// (net of the obligated). A drift estimate with no reference
+/// population judges nothing. The obligated side stays POPULATED
+/// and SATISFIED — the finding must be about the reference
+/// population alone, never a competing miss.
+#[test]
+fn vacuity_clause_3_zero_match_ambient_reference() {
+    let mut app = ae_fixture();
+    spawn_racer(&mut app, 0.0);
+    app.add_systems(Update, move_on_space);
+    // AeScenery registered in the fixture, zero instances: the
+    // selector resolves, the population is empty.
+    let mut inv = good_action_effect();
+    inv["ambient"] = serde_json::json!("subtract");
+    inv["ambient_reference"] = serde_json::json!({"with_component": {"name": "AeScenery"}});
+    let report = run_behavior(&mut app, inv);
+    assert_eq!(report.status, PlaytestStatus::Fail);
+    let v = vacuous_entry(&report);
+    assert!(
+        v.detail.contains(
+            "ambient \"subtract\" whose ambient_reference ('AeScenery') \
+             matched ZERO entities at the action frame (120)"
+        ),
+        "{}",
+        v.detail
+    );
+    assert!(
+        v.detail
+            .contains("a drift estimate with no reference population"),
+        "{}",
+        v.detail
+    );
+    // No action_effect miss on the satisfied obligation, and no
+    // held entry either (the audit failed the run).
+    assert!(
+        report.violations.iter().all(|v| v.rule != "action_effect"),
+        "a satisfied obligation must not double-fire: {:?}",
+        report.violations
+    );
+    assert!(
+        report
+            .held_invariants
+            .iter()
+            .all(|h| h.name != "press_moves_racers"),
+        "the vacuous run may not earn held evidence"
+    );
+}
