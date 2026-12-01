@@ -30,9 +30,13 @@ for `cargo test` integration:
   or the literal `BUILTIN_BATTERY` (`"battery"`, the zero-config verdict
   run) — `"smoke"` is the equivalent built-in minimal scenario
 - `run_and_expect_findings(binary, scenario, &[(rule, target,
-  detail_needle)])` — golden verdict: panics unless the report
-  carries exactly the expected findings (same rule+target, detail
-  containing the needle) and nothing else; returns the report for
+  detail_needle)])` — golden verdict: every expectation (rule,
+  target, detail needle) must consume a matching violation entry,
+  and any GATING finding the report carries but no expectation
+  covers fails the pin; informational entries the run's own
+  verdict classified as non-gating are tolerated (an escalated
+  `log_warn` under `strict_warnings` is gating — see the scoped
+  sibling below for the full contract); returns the report for
   additional pins
 - `run_and_expect_scoped_findings(binary, scenario, &[])` — the
   stricter sibling: declares expected findings as scoped

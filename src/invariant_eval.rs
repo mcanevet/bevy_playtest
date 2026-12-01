@@ -10193,6 +10193,20 @@ pub fn judge_action_effect(world: &mut World, last_frame: u64) {
             } else {
                 ""
             };
+            // The observable description carries the direction as an
+            // adjective ("leaf 'x' increasing") — good for the vacuity
+            // clauses and the held predicate, but composing it after
+            // the direction VERB above duplicated the direction
+            // ("never increased leaf 'x' increasing"). The miss keeps
+            // the verb alone for the leaf arm (the other arms' verbs —
+            // advanced/approached/receded — never collide with their
+            // descriptions, so they keep the full description).
+            let observable_phrase = match inv.observable.as_ref() {
+                Some(crate::scenario::ActionObservable::Leaf { leaf, .. }) => {
+                    format!("leaf '{leaf}'")
+                }
+                _ => ae_observable_desc(inv),
+            };
             let detail = format!(
                 "invariant '{}' MISSED: {} of {} obligated {} (scoped_to at frame {}) never \
                  {} {} within {} driver-unit window_s after the action; worst {} (gen {}) \
@@ -10222,7 +10236,7 @@ pub fn judge_action_effect(world: &mut World, last_frame: u64) {
                         },
                     None => "moved",
                 },
-                ae_observable_desc(inv),
+                observable_phrase,
                 window_s,
                 worst.key.index,
                 worst.key.generation,

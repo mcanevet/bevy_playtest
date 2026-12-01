@@ -369,9 +369,10 @@ fn window_must_fit_the_run() {
     late["window_s"] = serde_json::json!(2.0);
     let errs = lint_errors(&scenario_json(late));
     assert!(
-        errs.iter()
-            .any(|e| e.contains("opening at the action frame (280, 4.7s in)")
-                && e.contains("exceeds the run duration (5s)")),
+        errs.iter().any(
+            |e| e.contains("opening at the action frame (280, 4.667s in)")
+                && e.contains("exceeds the run duration (5s)")
+        ),
         "the fit check must count from the action frame, not the run start: {errs:?}"
     );
     // Equilibrium: the same window opening at the DEFAULT action
@@ -825,7 +826,7 @@ fn unreached_action_frame_rejects_at_load() {
         .expect_err("a window that cannot elapse after the action frame must reject at load");
     let msg = err.to_string();
     assert!(
-        msg.contains("opening at the action frame (150, 2.5s in)"),
+        msg.contains("opening at the action frame (150, 2.500s in)"),
         "the rejection must name the action frame and its offset: {msg}"
     );
     assert!(
