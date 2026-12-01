@@ -4902,8 +4902,8 @@ pub fn lint_scenario(scenario: &Scenario) -> Vec<ScenarioError> {
                     if action_wall_s + effective_wall_s > scenario.duration_s as f64 {
                         errors.push(ScenarioError::Rejected(format!(
                             "invariant '{}': window ({window_s} driver units, \
-                             {effective_wall_s:.1}s effective) opening at the action \
-                             frame ({}, {action_wall_s:.1}s in) exceeds the run \
+                             {effective_wall_s:.3}s effective) opening at the action \
+                             frame ({}, {action_wall_s:.3}s in) exceeds the run \
                              duration ({duration}s) — the obligation window can \
                              never elapse before the run ends, so it is \
                              unjudgeable; shorten window_s, move the action \
