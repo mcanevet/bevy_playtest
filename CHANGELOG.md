@@ -2,6 +2,27 @@
 
 ## [Unreleased]
 
+## [0.26.0](https://github.com/mcanevet/bevy_playtest/compare/v0.25.0...v0.26.0) - 2026-12-01
+
+### Added
+
+- *(action_effect)* S4 runtime + S5 held evidence + driver wiring
+- *(action_effect)* O3 schema + lint + probe (RED battery first)
+
+### Fixed
+
+- *(ae-docs)* pre-0.26 string polish — miss-template leaf redundancy, window-fit precision, battery.md contract wording
+- *(review)* item-10 review round — takeover-gate the litmus module, document the exemption contract
+- *(battery)* golden-verdict pins exempt informational noise under the run's own escalation context
+- *(action_effect)* adversarial-review fixes — per-population sampling, five vacuity clauses, action-frame window fit, spelling-normalized actions
+
+### Other
+
+- ci Update taiki-e/install-action action to v2.90.12
+- *(battery)* item-10 RED litmus — informational disclosures break golden-verdict pins
+- *(action_effect)* S7 reference coverage — scenario grammar, report fields, held causal story
+- *(action_effect)* S6 behavior battery — RED litmus, green control, ambient-subtraction, vacuity clauses 1-3
+
 ## [0.25.0](https://github.com/mcanevet/bevy_playtest/compare/v0.24.0...v0.25.0) - 2026-11-30
 
 ### Added
