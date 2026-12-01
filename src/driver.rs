@@ -3499,8 +3499,10 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
         }
     }
     // action_effect vacuity audit: the loud-failure doctrine,
-    // three clauses (window never opened / zero-match scoped_to
-    // / zero-match ambient_reference) — all `vacuous_invariant`,
+    // five clauses (window never opened / zero-match scoped_to
+    // / zero-match ambient_reference / wholly-unmeasurable
+    // obligated population / reference population that never
+    // yielded a measurable sample) — all `vacuous_invariant`,
     // GATING, never silence. Runs before the status flip below.
     let ae_book = app
         .world_mut()

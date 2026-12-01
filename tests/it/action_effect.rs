@@ -170,6 +170,45 @@ fn the_action_must_match_an_authored_injection() {
         errs.iter().any(|e| e.contains("never performs")),
         "an action at a frame the injection does not occur must reject: {errs:?}"
     );
+    // Mixed spellings match (the review's MED-5): the driver
+    // normalizes key names at injection, so "space" and "Space"
+    // name the same physical key — the action↔injection match is
+    // normalized on BOTH sides.
+    let mut inv3 = good_action_effect();
+    inv3["action"]["code"] = serde_json::json!("Space");
+    let errs = lint_errors(&scenario_json(inv3));
+    assert!(
+        errs.is_empty(),
+        "action 'Space' must match authored 'space' (spelling-normalized): {errs:?}"
+    );
+    let mut inv4 = good_action_effect();
+    inv4["action"]["code"] = serde_json::json!("enter");
+    let mut j4 = scenario_json(inv4);
+    // The authored injection uses the canonical "Enter" spelling
+    // at the same frame — still the same key.
+    j4["bot"]["key_presses"]
+        .as_array_mut()
+        .unwrap()
+        .push(serde_json::json!({"frame": 120, "key": "Enter", "hold_frames": 1}));
+    let errs = lint_errors(&j4);
+    assert!(
+        errs.iter().all(|e| !e.contains("never performs")),
+        "action 'enter' must match authored 'Enter' (both normalize to the Enter key): {errs:?}"
+    );
+    // Mouse buttons too: action "Left" vs authored "left".
+    let inv5 = serde_json::json!({
+        "name": "click_left",
+        "rule": "action_effect",
+        "action": {"kind": "mouse_button", "code": "Left", "frame": 60},
+        "scoped_to": {"with_component": {"name": "AeRacer"}},
+        "observable": {"kind": "vector", "vector": [1.0, 0.0, 0.0]},
+        "window_s": 1.0,
+    });
+    let errs = lint_errors(&scenario_json(inv5));
+    assert!(
+        errs.is_empty(),
+        "mouse action 'Left' must match authored 'left' (normalized): {errs:?}"
+    );
 }
 
 #[test]
@@ -319,6 +358,31 @@ fn window_must_fit_the_run() {
         errs.iter().any(|e| e.contains("unjudgeable")),
         "a window the run can never elapse is unjudgeable: {errs:?}"
     );
+    // The fit check counts from the ACTION FRAME (the review's
+    // MED-1): window 2.0s fits the 5.0s RUN, but opens at frame
+    // 280 (4.67s in) with only 0.33s left — 2.0s can never
+    // elapse. Both the lint and the load-time validator (the
+    // same code path via validate_scenario) must reject with the
+    // action frame and its offset named.
+    let mut late = good_action_effect();
+    late["action"]["frame"] = serde_json::json!(280);
+    late["window_s"] = serde_json::json!(2.0);
+    let errs = lint_errors(&scenario_json(late));
+    assert!(
+        errs.iter()
+            .any(|e| e.contains("opening at the action frame (280, 4.7s in)")
+                && e.contains("exceeds the run duration (5s)")),
+        "the fit check must count from the action frame, not the run start: {errs:?}"
+    );
+    // Equilibrium: the same window opening at the DEFAULT action
+    // frame 120 (2.0s in) fits (2.0 + 2.0 <= 5.0) and stays clean.
+    let mut early = good_action_effect();
+    early["window_s"] = serde_json::json!(2.0);
+    let errs = lint_errors(&scenario_json(early));
+    assert!(
+        errs.is_empty(),
+        "a window that fits after its action frame is fine: {errs:?}"
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -438,6 +502,7 @@ use crate::common;
 use bevy_app::prelude::*;
 use bevy_ecs::prelude::*;
 use bevy_input::prelude::*;
+use bevy_math::prelude::Vec3;
 use bevy_playtest::driver::run_scenario;
 use bevy_playtest::enums::PlaytestStatus;
 use bevy_playtest::state::PlaytestReport;
@@ -476,6 +541,7 @@ fn ae_fixture() -> App {
     app.register_type::<AeRacer>();
     app.register_type::<AeScenery>();
     app.register_type::<AeProp>();
+    app.register_type::<AeAliasLeaf>();
     app.register_type::<Transform>();
     app.register_type::<GlobalTransform>();
     app
@@ -534,30 +600,24 @@ fn run_behavior(app: &mut App, mut inv: serde_json::Value) -> PlaytestReport {
     run_scenario(app, &scenario).unwrap()
 }
 
-/// The clause-1 runner: duration 2.0s (120 ticks, frames 0..119)
-/// with the single authored injection at frame 150 — the action is
-/// real (lint requires an authored match) but the run ends before
-/// it fires.
-fn run_short_with_unreached_action() -> PlaytestReport {
-    let _slot = common::run_slot();
-    let mut inv = good_action_effect();
-    inv["action"]["frame"] = serde_json::json!(150);
-    let json = serde_json::json!({
-        "bot": {
-            "type": "synthetic_keyboard",
-            "key_presses": [
-                {"frame": 150, "key": "space", "hold_frames": 1},
-            ],
+/// Reference scenery whose observable lives on ITS OWN component
+/// — a marker with a reflected field the leaf form can address
+/// (the HIGH-1 shape: the same-named leaf exists on both the
+/// scenery's own component and Transform, but only the
+/// population's own chain can reach the former).
+#[derive(Component, Reflect, Default)]
+#[reflect(Component)]
+struct AeAliasLeaf {
+    translation: Vec3,
+}
+
+fn spawn_alias_scenery(app: &mut App, x: f32) {
+    app.world_mut().spawn((
+        AeScenery,
+        AeAliasLeaf {
+            translation: Vec3::new(x, 0.0, 0.0),
         },
-        "duration_s": 2.0,
-        "tps": 60,
-        "invariants": [inv],
-    });
-    let scenario: Scenario = serde_json::from_value(json).unwrap();
-    let mut app = ae_fixture();
-    spawn_racer(&mut app, 0.0);
-    wiggle_prop(&mut app);
-    run_scenario(&mut app, &scenario).unwrap()
+    ));
 }
 
 fn ae_violation(report: &PlaytestReport) -> bevy_playtest::state::ViolationEntry {
@@ -729,36 +789,52 @@ fn ambient_subtraction_divides_out_uniform_drift() {
     );
 }
 
-/// Vacuity clause 1: the window never opened — the run ended
-/// before the action frame. A miss on air would be dishonest; a
-/// pass would be unearned. The audit must say `vacuous_invariant`
-/// with the run-end frame arithmetic verbatim.
+/// Vacuity clause 1 / MED-1 load rejection: the run ends before
+/// the action frame — the window never opens. Since the review
+/// fix, the WINDOW-FIT load check counts from the ACTION frame
+/// (`action.frame/tps + effective wall > duration_s` rejects),
+/// so this shape is now caught at VALIDATION, before any frame
+/// runs — the louder, earlier verdict. The runtime audit clause
+/// stays as defense-in-depth for direct-`audit_action_effect`
+/// callers.
 #[test]
-fn vacuity_clause_1_run_ended_before_action_frame() {
+fn unreached_action_frame_rejects_at_load() {
     // Duration 2.0s @ 60 tps = 120 ticks (frames 0..119); the
-    // action at frame 150 never fires. The bot's scripted key at
-    // 150 exists (the lint requires the action to name an
-    // authored injection) but never reaches the injection loop.
-    let report = run_short_with_unreached_action();
-    assert_eq!(report.status, PlaytestStatus::Fail);
-    let v = vacuous_entry(&report);
+    // action at frame 150 never fires (2.5s in + 1.0s window =
+    // 3.5s > 2.0s duration). `run_scenario` validates first:
+    // the Err names the action frame and the fit arithmetic.
+    let _slot = common::run_slot();
+    let mut inv = good_action_effect();
+    inv["action"]["frame"] = serde_json::json!(150);
+    let json = serde_json::json!({
+        "bot": {
+            "type": "synthetic_keyboard",
+            "key_presses": [
+                {"frame": 150, "key": "space", "hold_frames": 1},
+            ],
+        },
+        "duration_s": 2.0,
+        "tps": 60,
+        "invariants": [inv],
+    });
+    let scenario: Scenario = serde_json::from_value(json).unwrap();
+    let mut app = ae_fixture();
+    spawn_racer(&mut app, 0.0);
+    wiggle_prop(&mut app);
+    let err = run_scenario(&mut app, &scenario)
+        .expect_err("a window that cannot elapse after the action frame must reject at load");
+    let msg = err.to_string();
     assert!(
-        v.detail.contains("never had its action frame fire"),
-        "{}",
-        v.detail
+        msg.contains("opening at the action frame (150, 2.5s in)"),
+        "the rejection must name the action frame and its offset: {msg}"
     );
     assert!(
-        v.detail
-            .contains("run ended (frame 120) before the action's authored injection frame (150)"),
-        "{}",
-        v.detail
+        msg.contains("exceeds the run duration (2s)"),
+        "the rejection must name the run duration: {msg}"
     );
     assert!(
-        report
-            .held_invariants
-            .iter()
-            .all(|h| h.name != "press_moves_racers"),
-        "no held evidence may claim an obligation that never began"
+        msg.contains("unjudgeable"),
+        "the rejection must keep the family's unjudgeable vocabulary: {msg}"
     );
 }
 
@@ -835,5 +911,215 @@ fn vacuity_clause_3_zero_match_ambient_reference() {
             .iter()
             .all(|h| h.name != "press_moves_racers"),
         "the vacuous run may not earn held evidence"
+    );
+}
+
+/// HIGH-1 regression (the review's probe A, made permanent): the
+/// leaf-form drift reference lives on the SCENERY'S OWN component
+/// (`AeAliasLeaf.translation.x`) — a leaf the OLD shared-chain
+/// sampler could never read (it probed `scoped_to`'s `AeRacer`),
+/// so the drift estimate silently folded to zero and uniform
+/// drift masqueraded as advancement. The per-population chain
+/// fix reads the reference through its own component: the
+/// subtraction now cancels and the run FAILS.
+#[test]
+fn leaf_ambient_reference_reads_its_own_component() {
+    let mut app = ae_fixture();
+    spawn_racer(&mut app, 0.0);
+    // Reference scenery carrying the observable on its own
+    // component — NO Transform, so only the ambient_reference
+    // chain can reach the leaf.
+    spawn_alias_scenery(&mut app, 5.0);
+    spawn_alias_scenery(&mut app, 7.0);
+    // The whole world drifts +X/frame on the observable leaf:
+    // the racer via its Transform, the scenery via AeAliasLeaf.
+    app.add_systems(
+        Update,
+        (
+            |mut q: Query<&mut Transform, With<AeRacer>>| {
+                for mut t in q.iter_mut() {
+                    t.translation.x += 0.01;
+                }
+            },
+            |mut q: Query<&mut AeAliasLeaf>| {
+                for mut t in q.iter_mut() {
+                    t.translation.x += 0.01;
+                }
+            },
+        ),
+    );
+    let mut inv = good_action_effect();
+    inv["observable"] = serde_json::json!({
+        "kind": "leaf", "leaf": "translation.x", "direction": "increasing"
+    });
+    inv["ambient"] = serde_json::json!("subtract");
+    inv["ambient_reference"] = serde_json::json!({"with_component": {"name": "AeAliasLeaf"}});
+    let report = run_behavior(&mut app, inv);
+    // FALSE-GREEN BEFORE THE FIX: the shared chain sampled the
+    // scenery through AeRacer (absent) -> zero drift -> the
+    // racer's uniform drift read as its own advancement -> Pass.
+    assert_eq!(
+        report.status,
+        PlaytestStatus::Fail,
+        "the drift-cancelling subtraction must read the reference's own component"
+    );
+    let v = ae_violation(&report);
+    assert!(
+        v.detail.contains("net of ambient drift (subtract)"),
+        "{}",
+        v.detail
+    );
+    let meta = v.meta.as_ref().expect("_meta present");
+    let ae = meta.action_effect_miss.as_ref().expect("AE meta");
+    assert!(
+        ae.roster[0].best_value.is_some_and(|b| b.abs() < 0.01),
+        "cancelled drift must not masquerade as advancement: {:?}",
+        ae.roster[0].best_value
+    );
+}
+
+/// Vacuity clause 4 (the review's HIGH-2 / probe D): the
+/// obligated population is bound and non-empty but the observable
+/// never resolves for ANY member on ANY in-window frame (here:
+/// leaf "bogus.x" — unresolvable at every tier). The OLD judge
+/// read the empty record map as zero misses and the run PASSED
+/// in total silence. The loud verdict is `vacuous_invariant` —
+/// never a silent pass, never a competing miss.
+#[test]
+fn vacuity_clause_4_wholly_unmeasurable_scope() {
+    let mut app = ae_fixture();
+    spawn_racer(&mut app, 0.0);
+    wiggle_prop(&mut app);
+    let mut inv = good_action_effect();
+    inv["observable"] = serde_json::json!({
+        "kind": "leaf", "leaf": "bogus.x", "direction": "increasing"
+    });
+    let report = run_behavior(&mut app, inv);
+    assert_eq!(report.status, PlaytestStatus::Fail);
+    let v = vacuous_entry(&report);
+    assert!(
+        v.detail.contains(
+            "bound 1 obligated entity at the action frame (120) but the \
+             observable (leaf 'bogus.x' increasing) never resolved"
+        ),
+        "{}",
+        v.detail
+    );
+    assert!(
+        v.detail
+            .contains("an obligation nothing observable ever discharged proves nothing"),
+        "{}",
+        v.detail
+    );
+    assert!(
+        report.violations.iter().all(|v| v.rule != "action_effect"),
+        "the vacuous verdict owns the story — no competing miss: {:?}",
+        report.violations
+    );
+    assert!(
+        report
+            .held_invariants
+            .iter()
+            .all(|h| h.name != "press_moves_racers"),
+        "an obligation nothing observed may not earn held evidence"
+    );
+}
+
+/// Vacuity clause 5 (the review's HIGH-1 companion): the
+/// `ambient_reference` population MATCHED at the action frame
+/// but never yielded ONE measurable sample across the window
+/// (here: scenery markers WITHOUT the Transform the leaf chain
+/// needs — resolution fails at every tier, every frame). The
+/// drift estimate folded to the nothing-to-subtract zero the
+/// whole run; a silent zero is a stolen vacuity verdict.
+#[test]
+fn vacuity_clause_5_reference_never_measurable() {
+    let mut app = ae_fixture();
+    spawn_racer(&mut app, 0.0);
+    app.add_systems(Update, move_on_space);
+    // Scenery markers carry NO Transform and no alias leaf: the
+    // leaf observable cannot resolve for any of them, ever.
+    for _x in [5.0, 7.0] {
+        app.world_mut().spawn((AeScenery,));
+    }
+    wiggle_prop(&mut app);
+    let mut inv = good_action_effect();
+    inv["observable"] = serde_json::json!({
+        "kind": "leaf", "leaf": "translation.x", "direction": "increasing"
+    });
+    inv["ambient"] = serde_json::json!("subtract");
+    inv["ambient_reference"] = serde_json::json!({"with_component": {"name": "AeScenery"}});
+    let report = run_behavior(&mut app, inv);
+    assert_eq!(report.status, PlaytestStatus::Fail);
+    let v = vacuous_entry(&report);
+    assert!(
+        v.detail.contains(
+            "ambient_reference ('AeScenery') matched 2 entities at the action \
+             frame (120) but the observable (leaf 'translation.x' increasing) \
+             never resolved for any of them"
+        ),
+        "{}",
+        v.detail
+    );
+    assert!(
+        v.detail
+            .contains("a subtraction that never measured anything cannot divide anything out"),
+        "{}",
+        v.detail
+    );
+    assert!(
+        report.violations.iter().all(|v| v.rule != "action_effect"),
+        "the satisfied obligation must not double-fire: {:?}",
+        report.violations
+    );
+}
+
+/// MED-2 (the review's probe G): a MIXED scope — one racer with
+/// a Transform (observed every frame, parks at zero), one racer
+/// without (the leaf never resolves — null evidence). The miss
+/// detail and the roster must both tell the WHOLE story: 2 of 2
+/// obligated, roster length TWO, the unobserved row carrying a
+/// null `best_value` and null `last_frame` (never a fabricated
+/// sighting at frame 0).
+#[test]
+fn mixed_scope_roster_keeps_never_sampled_rows() {
+    let mut app = ae_fixture();
+    spawn_racer(&mut app, 0.0);
+    // The unobservable twin: marker WITHOUT a Transform — the
+    // leaf resolves at no tier for it.
+    app.world_mut().spawn((AeRacer,));
+    wiggle_prop(&mut app);
+    let mut inv = good_action_effect();
+    inv["observable"] = serde_json::json!({
+        "kind": "leaf", "leaf": "translation.x", "direction": "increasing"
+    });
+    let report = run_behavior(&mut app, inv);
+    assert_eq!(report.status, PlaytestStatus::Fail);
+    let v = ae_violation(&report);
+    assert!(
+        v.detail
+            .contains("invariant 'press_moves_racers' MISSED: 2 of 2 obligated entities"),
+        "{}",
+        v.detail
+    );
+    let meta = v.meta.as_ref().expect("_meta present");
+    let ae = meta.action_effect_miss.as_ref().expect("AE meta");
+    assert_eq!(ae.roster.len(), 2, "the roster is scope-complete: {ae:?}");
+    let parked = ae
+        .roster
+        .iter()
+        .find(|r| r.best_value.is_some())
+        .expect("the observed twin parks at a real zero best");
+    assert_eq!(parked.best_value, Some(0.0));
+    assert!(parked.last_frame.is_some());
+    let unobserved = ae
+        .roster
+        .iter()
+        .find(|r| r.best_value.is_none())
+        .expect("the unobservable twin must NOT vanish from the roster");
+    assert_eq!(unobserved.best_frame, None);
+    assert_eq!(
+        unobserved.last_frame, None,
+        "a never-sampled row must not fabricate a sighting"
     );
 }

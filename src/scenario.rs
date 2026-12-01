@@ -876,9 +876,12 @@ pub struct ActionRef {
     /// (bot `key_presses`) or `"mouse_button"` (bot
     /// `mouse_clicks`).
     pub kind: ActionKind,
-    /// The input code, spelled exactly as the authoring uses:
-    /// the key name ("space", "w", …) or the mouse button
-    /// ("left" default).
+    /// The input code, spelled the same way authoring accepts
+    /// spellings — the key name ("space", "w", …) or the mouse
+    /// button ("left"): the action↔injection match is
+    /// normalized on both sides, so "space" matches an
+    /// authored "Space". There is no default; every action
+    /// names its code explicitly.
     pub code: String,
     /// The AUTHORED injection frame. The obligation window
     /// opens at this frame; the scoped obligation set is read
@@ -4799,18 +4802,42 @@ pub fn lint_scenario(scenario: &Scenario) -> Vec<ScenarioError> {
                 // kind+code+frame is ambiguous (occurrence
                 // identity would be authoring order, an
                 // unstable contract).
+                //
+                // Code matching is SPELLING-NORMALIZED on both
+                // sides (MED-5): the driver normalizes key
+                // names at injection ("space"/"Space"/
+                // "Space"-aliases all inject KeyCode::Space),
+                // so the action↔authoring match runs through
+                // the SAME normalizers — an author who spells
+                // the injection "Space" and the action "space"
+                // names the same physical input. Un-
+                // normalizable garbage falls back to the raw
+                // comparison, so an unknown code still
+                // rejects honestly (it matches nothing on
+                // either side).
+                let canon = |code: &str| -> String {
+                    match action.kind {
+                        ActionKind::Key => normalize_key_name(code)
+                            .map(str::to_string)
+                            .unwrap_or_else(|| code.to_string()),
+                        ActionKind::MouseButton => normalize_mouse_button_name(code)
+                            .map(str::to_string)
+                            .unwrap_or_else(|| code.to_string()),
+                    }
+                };
+                let action_code = canon(&action.code);
                 let authored = match action.kind {
                     ActionKind::Key => scenario
                         .bot
                         .key_presses
                         .iter()
-                        .filter(|kp| kp.key == action.code && kp.frame == action.frame)
+                        .filter(|kp| kp.frame == action.frame && canon(&kp.key) == action_code)
                         .count(),
                     ActionKind::MouseButton => scenario
                         .bot
                         .mouse_clicks
                         .iter()
-                        .filter(|mc| mc.button == action.code && mc.frame == action.frame)
+                        .filter(|mc| mc.frame == action.frame && canon(&mc.button) == action_code)
                         .count(),
                 };
                 match authored {
@@ -4862,14 +4889,27 @@ pub fn lint_scenario(scenario: &Scenario) -> Vec<ScenarioError> {
                     None => Some(window_s as f64),
                 };
                 if let Some(effective_wall_s) = effective_wall_s {
-                    if effective_wall_s > scenario.duration_s as f64 {
+                    // Window fit counts from the ACTION FRAME,
+                    // not the run start: the obligation window
+                    // opens at `action.frame` (wall seconds:
+                    // frame / tps — the fixed-step contract),
+                    // so what must fit inside `duration_s` is
+                    // `action.frame / tps + effective_wall_s`
+                    // (the review's MED-1: a whole-run fit
+                    // check blessed a window that opens with
+                    // most of the run already spent).
+                    let action_wall_s = action.frame as f64 / scenario.tps.max(1) as f64;
+                    if action_wall_s + effective_wall_s > scenario.duration_s as f64 {
                         errors.push(ScenarioError::Rejected(format!(
                             "invariant '{}': window ({window_s} driver units, \
-                             {effective_wall_s:.1}s effective) exceeds the run \
-                             duration ({duration}s) — a window the run can never \
-                             elapse is unjudgeable; shorten window_s, or adjust \
-                             driver_units_per_second",
+                             {effective_wall_s:.1}s effective) opening at the action \
+                             frame ({}, {action_wall_s:.1}s in) exceeds the run \
+                             duration ({duration}s) — the obligation window can \
+                             never elapse before the run ends, so it is \
+                             unjudgeable; shorten window_s, move the action \
+                             earlier, or adjust driver_units_per_second",
                             rule.name,
+                            action.frame,
                             duration = scenario.duration_s
                         )));
                     }

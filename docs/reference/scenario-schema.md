@@ -153,8 +153,9 @@ scripted-input families, and every class of load-time rejection.
         //  leaf, resolved via the tracks three-tier chain, net delta sign
         // {"kind": "vector", "vector": [1.0, 0.0, 0.0],
         //  "min_advancement": 2.5}    — settled GlobalTransform displacement
-        //  dotted with the vector; optional min_advancement (> 0 required
-        //  when present; default demands any strict positive movement)
+        // dotted with the vector; optional min_advancement (a negative
+        // rejects; an explicit 0 composes with the strict-inequality
+        // check as "any strictly positive movement" — the default)
         // {"kind": "region", "region": {"center": [...], "half_extents": [...]},
         //  "approach": "toward|away"} — distance-to-CENTER trajectory
       },
@@ -1562,7 +1563,9 @@ Two distinct error classes, at different stages:
   window-opening snapshot), the MEASURABLE (`observable`,
   three forms), and the HORIZON (`window_s`, REQUIRED,
   driver-leaf units; a window the run cannot elapse rejects
-  at load). At the action frame the scope binds and every
+  at load — the fit counted from the ACTION frame, not the
+  run start: `action.frame / tps + effective window seconds`
+  must fit inside `duration_s`). At the action frame the scope binds and every
   obligated entity's observable BASE is sampled; within the
   window each obligated entity's observable must STRICTLY
   advance in the declared direction — leaf form: net delta
@@ -1583,22 +1586,48 @@ Two distinct error classes, at different stages:
   against its own bases is subtracted from each obligated
   entity's delta before the direction check — a world
   drifting uniformly makes bare advancement FREE, and the
-  subtraction divides exactly that out (the de-scope
-  trigger stays: zero-match reference = vacuity, never a
-  silent zero). The action must name EXACTLY ONE authored
+  subtraction divides exactly that out (the de-scope triggers
+  stay loud: a zero-MATCH reference and a never-MEASURED
+  reference are both vacuities, never a silent zero). The leaf
+  form resolves PER POPULATION, never through a shared chain:
+  the obligated side probes the `scoped_to` component first,
+  the reference side the `ambient_reference` component first
+  (each falls back to Transform, then GlobalTransform) — a
+  drift reference is read through its OWN component, never
+  through the obligated marker's. The action must name EXACTLY
+  ONE authored
   injection (`key` matches `key_presses` kind/code/frame;
-  `mouse_button` matches `mouse_clicks`): zero matches reject
+  `mouse_button` matches `mouse_clicks`): code matching is
+  SPELLING-NORMALIZED on both sides ("space" matches an
+  authored "Space" — the same normalizers the driver uses at
+  injection), zero matches reject
   at load (the scenario never performs the declared cause),
   and two or more reject too (an ambiguous window opening).
-  Vacuity is the loud-failure doctrine in THREE clauses,
-  all gating under `vacuous_invariant`: the window never
-  opened (the run ended before the action frame — a miss
-  on air, a pass unearned); a `scoped_to` that matched
+  The window clock inherits the family's driver-gap doctrine:
+  a stalled or absent declared driver never CLOSES the window —
+  `window_s` bounds only OBSERVED driver advance, so an
+  obligation whose driver gaps mid-window stays open until
+  the run ends. Vacuity is the loud-failure doctrine in FIVE
+  clauses,
+  all gating under `vacuous_invariant`: (1) the window never
+  opened (the run ended with the action's injection frame
+  never reached — a miss on air, a pass unearned; rejected at
+  load when the window-fit check catches it, retained as the
+  audit's defense-in-depth); (2) a `scoped_to` that matched
   ZERO entities at the action frame (an obligation about
-  nothing proves nothing); a declared `ambient: "subtract"`
+  nothing proves nothing); (3) a declared `ambient: "subtract"`
   whose `ambient_reference` matched ZERO entities at the
   action frame (a drift estimate with no reference
-  population divides out nothing and judges nothing). A
+  population divides out nothing and judges nothing); (4) a
+  bound, non-empty scope whose observable never resolved for
+  ANY obligated member on ANY in-window frame (an obligation
+  nothing observable ever discharged — the alternative is a
+  silent PASS certifying a causal claim the run never
+  observed); (5) a reference population that matched at the
+  action frame but never yielded ONE measurable sample across
+  the window (the drift estimate folded to the
+  nothing-to-subtract zero all run — a silent zero is a stolen
+  vacuity verdict). A
   satisfied invariant's held record carries the causal
   story: the action frame, scope sizes, the earliest
   satisfying frame and the best drift-corrected delta
