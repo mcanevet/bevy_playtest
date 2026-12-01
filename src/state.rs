@@ -361,12 +361,56 @@ pub struct PlaytestReport {
     /// happened".
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub finding_summary: Option<FindingSummary>,
+    /// Escalation context the run's verdict was computed under —
+    /// the scenario's `strict_warnings` /
+    /// `liveness.progress.require_surface` knobs, stamped at report
+    /// assembly (inside [`Self::compute_finding_summary`], the
+    /// single choke-point that already receives both flags) so
+    /// parent-side consumers — the battery's golden-verdict APIs
+    /// — classify entries under EXACTLY the context the child's
+    /// verdict used, never a drifted approximation.
+    ///
+    /// `default` follows the additive-field doctrine
+    /// ([`Self::input_trace`]): reports written by pre-field
+    /// artifacts (an older installed game binary behind the
+    /// battery) parse as non-escalated — the correct semantics,
+    /// since those runs' verdicts were computed without
+    /// escalation. `schema_version` stays 1.
+    #[serde(default)]
+    pub escalation_context: EscalationContext,
 }
 
 /// Near-miss rows cap: worst-first, bounded — a report is a skim
 /// surface, not a log (held_invariants keeps the per-invariant
 /// detail).
 const NEAR_MISS_ROW_CAP: usize = 8;
+
+/// The escalation context a run's verdict was computed under: the
+/// scenario's `strict_warnings` (generic "everything you report, I
+/// mean it" — escalates `log_warn` and `progress_surface_empty`
+/// from informational to gating) and `liveness.progress.
+/// require_surface` (progress-specific — escalates
+/// `progress_surface_empty`). Stamped on the report at assembly
+/// (inside [`PlaytestReport::compute_finding_summary`], the single
+/// choke-point that already receives both flags) so parent-side
+/// consumers — the battery's golden-verdict APIs — can classify
+/// entries under EXACTLY the context the child's verdict used,
+/// never a drifted approximation.
+///
+/// `default` follows the additive-field doctrine (`input_trace`,
+/// state.rs): reports written by pre-field artifacts (an older
+/// installed game binary behind the battery) parse as
+/// non-escalated — the correct semantics, since those runs'
+/// verdicts were computed without escalation. `schema_version`
+/// stays 1.
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct EscalationContext {
+    /// The scenario's `strict_warnings` knob, verbatim.
+    pub strict_warnings: bool,
+    /// The scenario's `liveness.progress.require_surface` knob,
+    /// verbatim.
+    pub require_surface: bool,
+}
 
 /// The top-level finding-summary block: per-verdict-class entry
 /// counts plus the near-miss aggregates over passing episode-tier
@@ -482,6 +526,7 @@ impl PlaytestReport {
             // Crash stub: the run never produced a summarizable
             // finding set; absence never means "clean".
             finding_summary: None,
+            escalation_context: EscalationContext::default(),
         }
     }
 
@@ -561,6 +606,16 @@ impl PlaytestReport {
                 .unwrap_or(std::cmp::Ordering::Equal)
         });
         near_misses.truncate(NEAR_MISS_ROW_CAP);
+        // Stamp the escalation context THE SUMMARY CLASSIFIED UNDER,
+        // at the same single choke-point, so parent-side consumers
+        // (the battery's golden-verdict APIs) replicate the child's
+        // verdict classification exactly — never a drifted
+        // approximation (the stamp and the warn_only/gating split
+        // come from the same two flags in the same call).
+        self.escalation_context = EscalationContext {
+            strict_warnings,
+            require_surface,
+        };
         self.finding_summary = Some(FindingSummary {
             gating,
             warn_only,

@@ -967,6 +967,20 @@ pub fn run_and_expect_clean(binary: &str, scenario: &str) {
 /// oracle misfire) fails the pin, and so does the pinned finding
 /// changing shape beyond its needle.
 ///
+/// "Nothing else" means nothing else that GATES: entries the
+/// run's own verdict classified as non-gating (informational
+/// disclosures — `cursor_teleport`, `input_undelivered`,
+/// non-escalated `log_warn`, ...) are report content, never
+/// verdict content, so they cannot break a golden verdict
+/// (item-10, roundtable v0.26; same exemption as the sweep's
+/// informational fingerprint skip, under the SAME escalation
+/// context the run's verdict used — an escalated `log_warn` is
+/// gating and still fails the pin). Enumerating informational
+/// entries in `expected` remains legal and keeps them checked
+/// for presence; the exemption only removes the obligation to
+/// re-adjudicate a pin every time a harness release adds an
+/// informational disclosure.
+///
 /// `expected` items are `(rule, target, detail_needle)` triples; the
 /// needle must appear in the entry's detail (a short stable phrase —
 /// full details embed frame counts and churn statistics that vary
@@ -1003,8 +1017,32 @@ pub fn run_and_expect_findings(
     }
     let expected_pairs: std::collections::BTreeSet<(&str, &str)> =
         expected.iter().map(|(r, t, _)| (*r, *t)).collect();
+    // The "stay alone" clause exempts entries the run's OWN verdict
+    // classified as non-gating, under the stamped escalation
+    // context (item-10, roundtable v0.26): informational disclosures
+    // (cursor_teleport, input_undelivered, log_warn,
+    // progress_surface_empty, ...) are REPORT CONTENT, never verdict
+    // content — they cannot flip run status, so they cannot change a
+    // golden verdict. Same precedent as the sweep's informational
+    // fingerprint skip (`FindingFingerprint::of_blocking`): the
+    // exemption consults the SAME shared classifier the child's
+    // status flips used (`is_progress_informational_public`),
+    // context included, so an escalated `log_warn` (gating under
+    // `strict_warnings`) is NOT exempt here either. Presence is
+    // unaffected: a PINNED informational finding (explicitly listed
+    // in `expected`) is still checked above and must still be
+    // present — over-pinning stays legal, the exemption only
+    // removes the OBLIGATION to enumerate every informational
+    // disclosure a harness upgrade might add.
+    let ctx = report.escalation_context;
     for v in &report.violations {
-        if !expected_pairs.contains(&(v.rule.as_str(), v.target.as_str())) {
+        if !expected_pairs.contains(&(v.rule.as_str(), v.target.as_str()))
+            && !crate::driver::is_progress_informational_public(
+                &v.rule,
+                ctx.strict_warnings,
+                ctx.require_surface,
+            )
+        {
             problems.push(format!(
                 "UNEXPECTED finding {} (target: {}): {}",
                 v.rule, v.target, v.detail
@@ -1141,9 +1179,12 @@ impl ExpectFinding {
 /// 1), so more recurrences than declared are left uncovered and
 /// fail. Any uncovered violation still fails the run, any
 /// unsatisfied expectation fails it too, and a `crash` status fails
-/// it outright regardless of matching. Note the difference from
-/// [`run_and_expect_clean`]: informational findings (warnings,
-/// capture notes) also fail unless covered by an expectation.
+/// it outright regardless of matching. Informational findings
+/// (warnings, capture notes) are covered by an expectation ONLY at
+/// the caller's choice: they fail only when the caller pins them
+/// and they are absent; an UNPINNED informational entry does not
+/// fail the run (same exemption as [`run_and_expect_findings`],
+/// under the run's stamped escalation context).
 pub fn run_and_expect_scoped_findings(binary: &str, scenario: &str, expects: &[ExpectFinding]) {
     let report = match run(binary, scenario) {
         Ok(report) => report,
@@ -1200,7 +1241,13 @@ pub fn run_and_expect_scoped_findings(binary: &str, scenario: &str, expects: &[E
         }
     }
     for (v, used) in report.violations.iter().zip(covered.iter()) {
-        if !used {
+        if !used
+            && !crate::driver::is_progress_informational_public(
+                &v.rule,
+                report.escalation_context.strict_warnings,
+                report.escalation_context.require_surface,
+            )
+        {
             problems.push(format!(
                 "UNEXPECTED violation: [{}] {} (target: {}, frames {}-{}, x{}): {}",
                 report.status, v.rule, v.target, v.first_frame, v.last_frame, v.count, v.detail,
