@@ -360,7 +360,7 @@ fn window_must_fit_the_run() {
     );
     // The fit check counts from the ACTION FRAME (the review's
     // MED-1): window 2.0s fits the 5.0s RUN, but opens at frame
-    // 280 (4.67s in) with only 0.33s left — 2.0s can never
+    // 280 (4.667s in) with only 0.333s left — 2.0s can never
     // elapse. Both the lint and the load-time validator (the
     // same code path via validate_scenario) must reject with the
     // action frame and its offset named.
@@ -801,8 +801,8 @@ fn ambient_subtraction_divides_out_uniform_drift() {
 #[test]
 fn unreached_action_frame_rejects_at_load() {
     // Duration 2.0s @ 60 tps = 120 ticks (frames 0..119); the
-    // action at frame 150 never fires (2.5s in + 1.0s window =
-    // 3.5s > 2.0s duration). `run_scenario` validates first:
+    // action at frame 150 never fires (2.500s in + 1.0s window =
+    // 3.500s > 2.0s duration). `run_scenario` validates first:
     // the Err names the action frame and the fit arithmetic.
     let _slot = common::run_slot();
     let mut inv = good_action_effect();

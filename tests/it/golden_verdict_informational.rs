@@ -193,3 +193,50 @@ fn panic_message(result: &std::thread::Result<()>) -> String {
         Ok(()) => panic!("expected run_and_expect_* to panic, but it passed"),
     }
 }
+
+/// Review F4 (roundtable v0.26 backlog → v0.26.x batch-1): a CRASHED
+/// run is never a satisfied one, even when the crash happened late
+/// enough that the report still carries rows and the pins happen to
+/// cover them. Pre-fix behavior: `run_and_expect_findings` had no
+/// crash hard-clause (its scoped sibling did, battery.rs), so a
+/// crashed report whose rows matched the pins — or an empty pin on a
+/// crash stub with only informational-shaped rows — would GREEN the
+/// pin on a crashed run. The child crashes on the very first Update
+/// tick with its observable world intact, so its report is a normal
+/// crash-preserved report (real rows or none beyond the panic
+/// entry), exercising the exact hole: the panic row is gating, but
+/// this pin pretends nothing was expected and the crashed status
+/// alone must fail it — post-fix the panic message must name the
+/// crash clause, not merely coincidence with an unexpected row.
+#[test]
+fn crashed_run_fails_golden_verdict_regardless_of_pins() {
+    let _slot = common::run_slot();
+    let scenario = write_scenario(
+        r#"{
+        "bot": {"type": "chaos", "seed": 42},
+        "duration_s": 0.3,
+        "tps": 60}"#,
+    );
+    // Discriminating shape: PIN the crash's panic row, so the
+    // presence/UNEXPECTED bookkeeping has NOTHING to complain about
+    // pre-fix — the only thing that can fail this pin is the crash
+    // clause itself (the exact hole the reviewer's correction named:
+    // a crashed run whose rows are all pinned or informational would
+    // have greened pre-fix).
+    let result = std::panic::catch_unwind(|| {
+        bevy_playtest::battery::run_and_expect_findings(
+            env!("CARGO_BIN_EXE_takeover_demo_crash"),
+            scenario.to_str().unwrap(),
+            // Target 'world': panic rows hardcode that target in the
+            // capture sink (sinks.rs) — pinning any other target
+            // would fail the litmus on presence complaints pre-fix
+            // and make it non-discriminating (review F1).
+            &[("panic", "world", "demo crash")],
+        );
+    });
+    let panic_msg = panic_message(&result);
+    assert!(
+        panic_msg.contains("RUN CRASHED"),
+        "a crashed run must fail the golden verdict with the crash clause even when every row is pinned: {panic_msg}"
+    );
+}
