@@ -51,6 +51,13 @@
   check — episodes that ALMOST soaked are the calibration signal,
   never noise
 - `metrics`: `{ input_count, frame_count, worst_frame_ms, crash_detected }`
+- `escalation_context`: `{ strict_warnings, require_surface }` (additive;
+  absent on pre-field reports, parsing as non-escalated — those runs'
+  verdicts were computed without escalation). The flags the child's
+  verdict actually used, stamped at the finding-summary choke point:
+  downstream consumers (e.g. golden-verdict expectations) classify
+  entries under EXACTLY the context the child's verdict used, never
+  a drifted approximation
 - `schema_version`, `frame_count`, `tps`, `simulated_duration_s`,
   `wall_time_s`, `error`
 - `action_log`: `[{ frame, source, action, details }]` — audited bot

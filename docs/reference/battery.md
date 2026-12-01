@@ -47,8 +47,11 @@ for `cargo test` integration:
   onset + liveness-window frames, so a window around that fire-frame
   admits only startup-phase freezes and leaves mid-game wedges red.
   Differences from `run_and_expect_clean`: informational findings
-  (warnings, capture notes) also fail unless covered by an
-  expectation, and a `crash` status fails the run outright
+  (warnings, capture notes) do NOT fail the pin when they are
+  non-gating under the run's own escalation context — the exemption
+  mirrors the driver's status logic exactly (an escalated `log_warn`
+  under `strict_warnings` still fails) — and a `crash` status fails
+  the run outright
 - `run_with_config(&BatteryConfig)` — explicit config:
   `BatteryConfig { binary, scenario, timeout_secs, seed_override }`
   (`seed_override` reproduces a sweep member exactly; see the

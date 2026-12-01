@@ -1,3 +1,5 @@
+#![cfg(feature = "takeover")]
+
 //! Item-10 litmus (roundtable v0.26): informational disclosures must
 //! not break golden-verdict pins. The v0.25 disclosure pair —
 //! `cursor_teleport` (every legacy x/y scripted click's synthesized
