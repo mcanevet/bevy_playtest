@@ -10211,7 +10211,7 @@ pub fn judge_action_effect(world: &mut World, last_frame: u64) {
                 "invariant '{}' MISSED: {} of {} obligated {} (scoped_to at frame {}) never \
                  {} {} within {} driver-unit window_s after the action; worst {} (gen {}) \
                  achieved {} — best in the declared direction, first never-satisfied leads \
-                 the roster{}; last seen frame {}). The action's effect is the causal claim \
+                 the roster{}; last seen frame {}. The action's effect is the causal claim \
                  the run had to prove and did not",
                 inv.name,
                 misses.len(),

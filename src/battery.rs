@@ -957,15 +957,17 @@ pub fn run_and_expect_clean(binary: &str, scenario: &str) {
 }
 
 /// Golden-verdict twin of [`run_and_expect_clean`]: run one scenario
-/// and assert the report carries EXACTLY the expected findings —
-/// the same rule on the same target with a detail containing the
-/// given needle — and nothing else. For a game whose honest verdict
+/// and assert the report carries the expected findings — the same
+/// rule on the same target with a detail containing the given
+/// needle — with nothing else that gates. For a game whose honest verdict
 /// under the battery IS findings (e.g. a stock demo exposing no
 /// verifiable progress surface), pinning the exact verdict turns CI
 /// red into a regression guard: the finding is expected, so it must
-/// stay present AND stay alone — a NEW finding (a regression or an
-/// oracle misfire) fails the pin, and so does the pinned finding
-/// changing shape beyond its needle.
+/// stay present — a NEW gating finding (a regression or an oracle
+/// misfire) fails the pin, and so does a pinned finding changing
+/// shape beyond its needle. Expectations match by presence (the
+/// first entry with the same rule+target): two expectations on the
+/// same rule+target may both match the same entry.
 ///
 /// "Nothing else" means nothing else that GATES: entries the
 /// run's own verdict classified as non-gating (informational
@@ -1014,6 +1016,17 @@ pub fn run_and_expect_findings(
             }
             None => problems.push(format!("expected finding {needle_desc} is missing")),
         }
+    }
+    if report.status == crate::enums::PlaytestStatus::Crash {
+        // A crashed run is never a satisfied one, however the
+        // violation bookkeeping shook out (the scoped sibling's
+        // hard clause, back-ported — review F4): a mid-run crash
+        // keeps the run's real rows, and a pinned-informational-
+        // only expectation set must not green a crashed run.
+        problems.push(format!(
+            "RUN CRASHED (status: {}) — expected findings cannot certify a crashed run",
+            report.status
+        ));
     }
     let expected_pairs: std::collections::BTreeSet<(&str, &str)> =
         expected.iter().map(|(r, t, _)| (*r, *t)).collect();
