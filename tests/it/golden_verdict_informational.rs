@@ -186,11 +186,7 @@ fn panic_message(result: &std::thread::Result<()>) -> String {
         Err(payload) => payload
             .downcast_ref::<String>()
             .cloned()
-            .or_else(|| {
-                payload
-                    .downcast_ref::<&str>()
-                    .map(|s| s.to_string())
-            })
+            .or_else(|| payload.downcast_ref::<&str>().map(|s| s.to_string()))
             .unwrap_or_else(|| "<non-string panic payload>".to_string()),
         Ok(()) => panic!("expected run_and_expect_* to panic, but it passed"),
     }

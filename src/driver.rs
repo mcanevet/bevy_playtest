@@ -3922,6 +3922,10 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
         // Stamped by compute_finding_summary below — last, after
         // every row it summarizes is final.
         finding_summary: None,
+        // Stamped by compute_finding_summary below — the same call
+        // that computes finding_summary, so the stamp can never
+        // disagree with the split it classifies.
+        escalation_context: Default::default(),
     };
     // Top-level finding summary: computed LAST, after every row it
     // summarizes (violations, held_invariants) is final. Uses the
