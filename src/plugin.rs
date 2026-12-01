@@ -1350,6 +1350,22 @@ fn lint_registry_probe(
                     ) {
                         findings.push(ScenarioError::Rejected(inv_name(&why)));
                     }
+                    // The reference population resolves through ITS
+                    // OWN chain (the runtime's per-population fix,
+                    // HIGH-1): when the observable is a leaf, probe it
+                    // against the reference component too — a drift
+                    // reference whose leaf is only reachable through
+                    // the OBLIGATED marker's component is a
+                    // guaranteed-never-measured subtraction.
+                    if let Some(crate::scenario::ActionObservable::Leaf { leaf, .. }) =
+                        inv.observable.as_ref()
+                    {
+                        if let Err(why) = crate::invariant_eval::probe_tracks_leaf_with_fallback(
+                            &registry, ref_name, leaf,
+                        ) {
+                            findings.push(ScenarioError::Rejected(inv_name(&why)));
+                        }
+                    }
                 }
                 // A declared driver leaf (the shared soak
                 // grammar) resolves like tracks' would; the

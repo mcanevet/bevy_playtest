@@ -458,17 +458,25 @@
   min_advancement <m>", or "approach toward region
   centered [x, y, z]" / "receding away from region centered
   [...]"), `ambient_subtracted` (whether the drift
-  correction was applied), and `roster` — per-entity
+  correction was applied), and `roster` — the SCOPE-COMPLETE
+  miss list (every never-satisfied obligated entity, never
+  records-only) — per-entity
   `entity` (index), `generation` (slot recycling must never
   weld a successor to its predecessor's obligation),
   `best_value` (the best drift-corrected delta achieved in
   the declared direction over in-window frames; ABSENT
   when NO finite in-window observation existed — the field
   refuses to invent evidence), `best_frame` (absent on the
-  same story), `last_frame` — worst-first (LARGEST
+  same story), `last_frame` (ABSENT when the entity never
+  folded one measurable sample — a never-sampled obligation
+  appears in the roster with all three fields absent, never
+  as a fabricated sighting) — worst-first (LARGEST
   best-achieved delta first: the entity that came closest
   to discharging leads; sample-less entities last), capped
-  at 32 with `roster_truncated` disclosing the drop.
+  at 32 with `roster_truncated` disclosing the drop. A miss
+  whose ENTIRE scope is sample-less never fires: that shape
+  is the vacuity audit's clause 4 (`vacuous_invariant`),
+  never a zero-evidence miss.
   `stepping` (step-capture
   runs) predates the
   episode blocks. All fields are wire-stable names

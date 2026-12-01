@@ -840,7 +840,11 @@ pub struct ActionEffectMissRosterEntry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub best_frame: Option<u64>,
     /// The last in-window frame the entity was observed at.
-    pub last_frame: u64,
+    /// `None` when the entity never folded a record — a roster
+    /// row for a never-sampled obligation must not fabricate a
+    /// sighting (LOW-2: the old `unwrap_or(0)` could only lie).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_frame: Option<u64>,
 }
 
 /// One roster entry: the evidence for one distinct WITNESSING

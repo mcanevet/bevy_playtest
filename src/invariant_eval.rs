@@ -9813,9 +9813,21 @@ fn ae_eval(
         if !is_obligated && !is_ambient {
             continue;
         }
+        // The resolution chain is PER POPULATION, never shared:
+        // the obligated side resolves tier-1 through
+        // `scoped_to`'s component, the reference side through
+        // `ambient_reference`'s own (a shared chain would read a
+        // reference leaf through the OBLIGATED marker's
+        // component — an unmeasurable reference silently
+        // folding to zero drift, the HIGH-1 review finding).
         let raw = match inv.observable.as_ref() {
             Some(crate::scenario::ActionObservable::Leaf { leaf, .. }) => {
-                match tk_resolve_leaf(&entity_ref, registry, Some(scoped_selector), leaf) {
+                let chain = if is_obligated {
+                    Some(scoped_selector)
+                } else {
+                    inv.ambient_reference.as_ref()
+                };
+                match tk_resolve_leaf(&entity_ref, registry, chain, leaf) {
                     // Per-instance resolution failure: a GAP
                     // this frame (the tracks judge doctrine —
                     // absence is never an error).
@@ -10133,21 +10145,44 @@ pub fn judge_action_effect(world: &mut World, last_frame: u64) {
                 continue;
             };
             let records = book.records.get(&inv.name).cloned().unwrap_or_default();
+            // The roster is SCOPE-COMPLETE, never records-only:
+            // an obligated key that never folded a record (its
+            // observable never resolved at any tier on any
+            // in-window frame) still owes its obligation — it
+            // joins the misses with null evidence rather than
+            // vanishing from the story (MED-2). When EVERY
+            // obligated key is record-less the population was
+            // wholly unobservable and the vacuity audit's
+            // clause 4 owns the finding — a miss here would
+            // compete with the vacuous truth (HIGH-2).
             let misses: Vec<AeMissRow> = scope
                 .obligated
                 .iter()
                 .filter_map(|key| {
-                    let rec = records.get(key)?;
-                    rec.satisfied_at.is_none().then(|| AeMissRow {
+                    let rec = records.get(key);
+                    // Skip only a DISCHARGED record: a record-less
+                    // key STAYS (null-evidence row — scope-complete).
+                    if rec.is_some_and(|r| r.satisfied_at.is_some()) {
+                        return None;
+                    }
+                    Some(AeMissRow {
                         key: *key,
-                        best: rec.best.map(|(v, _)| v),
-                        best_frame: rec.best.map(|(_, f)| f),
-                        last_frame: rec.last_frame,
+                        best: rec.and_then(|r| r.best.map(|(v, _)| v)),
+                        best_frame: rec.and_then(|r| r.best.map(|(_, f)| f)),
+                        last_frame: rec.and_then(|r| r.last_frame),
                     })
                 })
                 .collect();
             if misses.is_empty() {
                 continue; // Every obligation discharged — a pass.
+            }
+            let wholly_unmeasured = misses.iter().all(|r| r.last_frame.is_none())
+                && misses.len() == scope.obligated.len();
+            if wholly_unmeasured {
+                // Wholly-unmeasurable population: not one sample
+                // folded — clause 4 says it loudly; no silent
+                // pass (the judge skipped), no miss on top.
+                continue;
             }
             let mut misses = misses;
             misses.sort_by(ae_triage_cmp);
@@ -10241,7 +10276,7 @@ pub fn judge_action_effect(world: &mut World, last_frame: u64) {
                                     generation: r.key.generation,
                                     best_value: r.best.map(|v| v as f32),
                                     best_frame: r.best_frame,
-                                    last_frame: r.last_frame.unwrap_or(0),
+                                    last_frame: r.last_frame,
                                 })
                                 .collect(),
                             roster_truncated: misses.len() > cap,
@@ -10255,7 +10290,7 @@ pub fn judge_action_effect(world: &mut World, last_frame: u64) {
 }
 
 /// Post-run audit for `action_effect` invariants: the
-/// loud-failure doctrine, all three vacuity clauses
+/// loud-failure doctrine, all five vacuity clauses
 /// `vacuous_invariant` (GATING — never silence):
 ///
 /// 1. The window never opened: the run ended before the action
@@ -10266,6 +10301,19 @@ pub fn judge_action_effect(world: &mut World, last_frame: u64) {
 /// 3. An ambient subtract whose ambient_reference matched ZERO
 ///    entities at the action frame — a drift estimate from a
 ///    reference population that never existed.
+/// 4. A bound, non-empty scope whose observable never resolved
+///    for ANY obligated member on ANY in-window frame — zero
+///    records folded. An obligation nothing observable ever
+///    discharged is unjudgeable either way (a miss would have no
+///    evidence to cite; a pass would certify a claim the run
+///    never observed — the review's HIGH-2: never silence).
+/// 5. An ambient subtract whose reference population matched
+///    at the action frame but never yielded ONE measurable
+///    sample across the window — the drift estimate folded to
+///    the nothing-to-subtract zero the whole run. A silent
+///    zero is a stolen vacuity verdict (the review's HIGH-1):
+///    the subtraction is not happening; saying so beats
+///    pretending it divided something out.
 ///
 /// Config-errored invariants are suppressed (their oracle_error
 /// already told the story).
@@ -10295,13 +10343,19 @@ pub fn audit_action_effect(
             });
         };
         let Some(opened_at) = book.opened_at.get(&inv.name).copied() else {
-            // Clause 1: the run ended before the action frame.
+            // Clause 1: the run ended before (or exactly AT)
+            // the action frame — the window never opened.
+            // Boundary-honest: at equality (run end == action
+            // frame) the plain "before" would be an arithmetic
+            // lie (LOW-1); "never reached" is true at BOTH
+            // strict-before and at-equality.
             let frame = inv.action.as_ref().map(|a| a.frame).unwrap_or(0);
             push_vacuous(
                 format!(
-                    "invariant '{}' never had its action frame fire: the run ended (frame \
-                     {}) before the action's authored injection frame ({}) — the \
-                     obligation window never opened and the rule judged nothing",
+                    "invariant '{}' never had its action frame fire: the run ended \
+                     (frame {}) with the action's authored injection frame ({}) \
+                     never reached — the obligation window never opened and the \
+                     rule judged nothing",
                     inv.name, last_frame, frame
                 ),
                 format!(
@@ -10355,6 +10409,279 @@ pub fn audit_action_effect(
                 ),
             );
         }
+        // Clause 4: a bound, non-empty scope that never folded
+        // ONE obligated record across the window — the
+        // observable never resolved at any tier for any member
+        // (HIGH-2: without this clause the run reads as a
+        // silent PASS — a certified causal claim nothing ever
+        // observed).
+        if !scope.obligated.is_empty() {
+            let records = book.records.get(&inv.name);
+            let folded = records
+                .is_some_and(|recs| scope.obligated.iter().any(|key| recs.contains_key(key)));
+            if !folded {
+                push_vacuous(
+                    format!(
+                        "invariant '{}' bound {} obligated {} at the action frame \
+                         ({opened_at}) but the observable ({}) never resolved for \
+                         any of them on any in-window frame — an obligation nothing \
+                         observable ever discharged proves nothing; a pass would be \
+                         an unseen causal claim",
+                        inv.name,
+                        scope.obligated.len(),
+                        if scope.obligated.len() == 1 {
+                            "entity"
+                        } else {
+                            "entities"
+                        },
+                        ae_observable_desc(inv),
+                    ),
+                    format!(
+                        "invariant '{}' observable never resolved for any obligated entity",
+                        inv.name
+                    ),
+                );
+            }
+        }
+        // Clause 5: the reference population matched at the
+        // action frame but never produced ONE measurable sample
+        // across the window (HIGH-1): the per-population leaf
+        // fix reads the reference through its OWN component, so
+        // a post-fix unmeasurable reference is genuinely absent
+        // data — but a drift estimate that stayed at the
+        // nothing-to-subtract zero the whole run is a silent
+        // vacuity (the subtraction is not happening).
+        if inv.ambient.is_some() && !scope.ambient_reference.is_empty() {
+            let ambient_records = book.ambient_records.get(&inv.name);
+            let measured = ambient_records.is_some_and(|recs| {
+                scope
+                    .ambient_reference
+                    .iter()
+                    .any(|key| recs.contains_key(key))
+            });
+            if !measured {
+                let name = match inv.ambient_reference.as_ref() {
+                    Some(TargetSelector::WithComponent { name }) => name.clone(),
+                    _ => "the selector".to_string(),
+                };
+                push_vacuous(
+                    format!(
+                        "invariant '{}' declared ambient \"subtract\" whose \
+                         ambient_reference ('{name}') matched {} {} at the action \
+                         frame ({opened_at}) but the observable ({}) never resolved \
+                         for any of them on any in-window frame — the drift estimate \
+                         folded to zero the whole run; a subtraction that never \
+                         measured anything cannot divide anything out",
+                        inv.name,
+                        scope.ambient_reference.len(),
+                        if scope.ambient_reference.len() == 1 {
+                            "entity"
+                        } else {
+                            "entities"
+                        },
+                        ae_observable_desc(inv),
+                    ),
+                    format!(
+                        "invariant '{}' ambient_reference never yielded a measurable sample",
+                        inv.name
+                    ),
+                );
+            }
+        }
     }
     entries
+}
+
+#[cfg(test)]
+mod ae_audit_tests {
+    //! White-box tests for the `audit_action_effect` vacuity
+    //! clauses that are load-unreachable through validated
+    //! scenarios (clause 1 died to the MED-1 action-frame fit
+    //! check; 4 and 5 need a hand-built bookkeeping state the
+    //! run loop would never produce on its own). The judge-side
+    //! integration shapes (clauses 2–5, mixed rosters) live in
+    //! tests/it/action_effect.rs.
+    use super::*;
+
+    fn inv_from(json: serde_json::Value) -> Invariant {
+        serde_json::from_value(json).expect("test invariant authoring")
+    }
+
+    fn ae_inv() -> Invariant {
+        inv_from(serde_json::json!({
+            "name": "press_moves_racers",
+            "rule": "action_effect",
+            "action": {"kind": "key", "code": "space", "frame": 150},
+            "scoped_to": {"with_component": {"name": "AeRacer"}},
+            "observable": {"kind": "leaf", "leaf": "translation.x", "direction": "increasing"},
+            "window_s": 1.0,
+        }))
+    }
+
+    fn book_with(
+        inv: &Invariant,
+        obligated: &[crate::episode::StagKey],
+        ambient: &[crate::episode::StagKey],
+        obligated_records: &[crate::episode::StagKey],
+        ambient_records: &[crate::episode::StagKey],
+    ) -> ActionEffectBookkeeping {
+        let mut book = ActionEffectBookkeeping::default();
+        book.opened_at.insert(inv.name.clone(), 120);
+        book.opened_driver.insert(inv.name.clone(), Some(2.0));
+        book.scopes.insert(
+            inv.name.clone(),
+            AeScope {
+                obligated: obligated.to_vec(),
+                ambient_reference: ambient.to_vec(),
+            },
+        );
+        let recs = book.records.entry(inv.name.clone()).or_default();
+        for key in obligated_records {
+            recs.insert(
+                *key,
+                AeRecord {
+                    base: Some(AeRaw::Leaf(0.0)),
+                    best: Some((0.0, 120)),
+                    last_frame: Some(120),
+                    satisfied_at: None,
+                },
+            );
+        }
+        let amb = book.ambient_records.entry(inv.name.clone()).or_default();
+        for key in ambient_records {
+            amb.insert(
+                *key,
+                AeRecord {
+                    base: Some(AeRaw::Leaf(0.0)),
+                    best: None,
+                    last_frame: Some(120),
+                    satisfied_at: None,
+                },
+            );
+        }
+        book
+    }
+
+    fn k(index: u32) -> crate::episode::StagKey {
+        crate::episode::StagKey::new(index, 0)
+    }
+
+    /// Clause 1 keeps its equality-honest wording even when a
+    /// direct caller (no validator) hands the audit a window
+    /// that never opened. The message must NOT claim "before"
+    /// when the run ends exactly AT the action frame.
+    #[test]
+    fn audit_clause_1_wording_is_honest_at_equality() {
+        let inv = ae_inv();
+        let book = ActionEffectBookkeeping::default();
+        // Run ends exactly at the action frame (150).
+        let entries = audit_action_effect(std::slice::from_ref(&inv), &book, 150);
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].rule, "vacuous_invariant");
+        assert!(
+            entries[0]
+                .detail
+                .contains("never had its action frame fire"),
+            "{}",
+            entries[0].detail
+        );
+        assert!(
+            entries[0]
+                .detail
+                .contains("run ended (frame 150) with the action's authored injection frame (150) never reached"),
+            "at equality the wording must be \"never reached\", never \"before\": {}",
+            entries[0].detail
+        );
+        assert!(
+            !entries[0].detail.contains("before"),
+            "the arithmetic claim must not lie at the boundary: {}",
+            entries[0].detail
+        );
+    }
+
+    /// Clause 4: a bound, non-empty, wholly unobservable scope is
+    /// NEVER a silent pass — even when only the audit is asked
+    /// (the judge-side twin is the integration probe-D test).
+    #[test]
+    fn audit_clause_4_fires_on_wholly_unmeasurable_scope() {
+        let inv = ae_inv();
+        // Scope bound with two members, but not ONE record folded.
+        let book = book_with(&inv, &[k(1), k(2)], &[], &[], &[]);
+        let entries = audit_action_effect(std::slice::from_ref(&inv), &book, 240);
+        assert_eq!(entries.len(), 1);
+        assert!(
+            entries[0].detail.contains("bound 2 obligated entities"),
+            "{}",
+            entries[0].detail
+        );
+        assert!(
+            entries[0].detail.contains("never resolved for any of them"),
+            "{}",
+            entries[0].detail
+        );
+    }
+
+    /// Clause 4 stays QUIET when the population WAS observable
+    /// (records folded) — vacuity never competes with a real
+    /// judged miss.
+    #[test]
+    fn audit_clause_4_quiet_when_records_folded() {
+        let inv = ae_inv();
+        let book = book_with(&inv, &[k(1)], &[], &[k(1)], &[]);
+        let entries = audit_action_effect(std::slice::from_ref(&inv), &book, 240);
+        assert!(
+            entries.is_empty(),
+            "an observable scope's story belongs to the judge, not the audit: {entries:?}"
+        );
+    }
+
+    /// Clause 5: the reference population matched at the action
+    /// frame but never yielded one measurable sample — the drift
+    /// estimate folded to zero all run; a silent zero is a
+    /// stolen vacuity verdict.
+    #[test]
+    fn audit_clause_5_fires_on_never_measurable_reference() {
+        let mut inv = ae_inv();
+        inv.ambient = Some(crate::scenario::AmbientMode::Subtract);
+        inv.ambient_reference = Some(crate::enums::TargetSelector::WithComponent {
+            name: "AeScenery".into(),
+        });
+        // Ambitious: reference matched (2 keys), records for the
+        // OBLIGATED side folded (observable there), but the
+        // ambient side never produced a sample.
+        let book = book_with(&inv, &[k(1)], &[k(7), k(8)], &[k(1)], &[]);
+        let entries = audit_action_effect(std::slice::from_ref(&inv), &book, 240);
+        assert_eq!(entries.len(), 1);
+        assert!(
+            entries[0]
+                .detail
+                .contains("ambient_reference ('AeScenery') matched 2 entities"),
+            "{}",
+            entries[0].detail
+        );
+        assert!(
+            entries[0]
+                .detail
+                .contains("a subtraction that never measured anything"),
+            "{}",
+            entries[0].detail
+        );
+    }
+
+    /// Clause 5 stays QUIET when the reference population folded
+    /// real samples — the subtraction happened; no vacuity.
+    #[test]
+    fn audit_clause_5_quiet_when_reference_measured() {
+        let mut inv = ae_inv();
+        inv.ambient = Some(crate::scenario::AmbientMode::Subtract);
+        inv.ambient_reference = Some(crate::enums::TargetSelector::WithComponent {
+            name: "AeScenery".into(),
+        });
+        let book = book_with(&inv, &[k(1)], &[k(7)], &[k(1)], &[k(7)]);
+        let entries = audit_action_effect(std::slice::from_ref(&inv), &book, 240);
+        assert!(
+            entries.is_empty(),
+            "a working subtraction is never vacuous: {entries:?}"
+        );
+    }
 }
