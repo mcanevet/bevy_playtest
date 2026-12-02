@@ -114,6 +114,9 @@ To target a specific situation, authored scenarios are data files
 referenced from the same helper — see the
 [scenario reference](docs/reference/scenario-schema.md) and
 [script keys instead of chaos](docs/how-to/how-to-script-keys-instead-of-chaos.md).
+When a playtest failure turns out to be a real defect, the loop for
+fixing it without guessing is
+[prove a bug before fixing it](docs/how-to/how-to-prove-then-fix-a-real-bug.md).
 
 Out of the box the bot already aims at your game's real input
 surface: a milliseconds source scan replaces the default
