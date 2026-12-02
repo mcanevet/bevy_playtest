@@ -13,7 +13,12 @@ takeover runner's exit codes.
 - `bevy_playtest::replay::run_scenario_verified(build: impl Fn() -> App,
   &Scenario) -> Result<PlaytestReport, ScenarioError>` — runs the scenario
   twice on freshly built apps and compares per-frame fingerprints
-  (and, when `record_digest: true`, the broadened per-frame state digests)
+  (and, when `record_digest: true`, the broadened per-frame state digests).
+  Two fields jointly certify determinism: `replay_verified == Some(true)`
+  attests only that the two-pass compare EXECUTED; the PASS/FAIL verdict of
+  that compare lives in `status`/`violations`. A test asserting determinism
+  must assert BOTH (a passing status AND `replay_verified == Some(true)`) —
+  asserting only the stamp lets a divergent run pass as "verified"
 - `bevy_playtest::junit::reports_to_junit(&[(String, PlaytestReport)],
   &str) -> String`
 
