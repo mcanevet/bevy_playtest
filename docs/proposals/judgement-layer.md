@@ -1,14 +1,21 @@
 # Design: the 0.16 judgement layer — entity-scoped contracts
 
-Status: REVIEWED, SHIPPED AS PLAN — synthesized 2026-11-23 from
+Status: REVIEWED — then IMPLEMENTED. Synthesized 2026-11-23 from
 five dogfooding programs (a headless team-sports sim, an FPS-style
 arena shooter, a skate-physics sandbox, an RTS with a tick-domain
 sim clock, a park-management sim). Survived four adversarial
 review passes (2026-11-23): 6 blockers + 9 minors → 1 blocker +
 2 gaps + 4 minors → 1 blocker + 2 gaps + 4 minors → SHIP. The §8
-acceptance table is the gate; the one declared exception
+acceptance table was the gate; the one declared exception
 (`occupancy_cap`, grammar-until-litmus) is spelled out in §1 and
-the table. Not yet implemented.
+the table. The family shipped in full across v0.17–v0.23
+(episode-fold engine, `pairwise_separation` + its demon-stack
+litmus, `derived_transform_consistency`, the remaining spatial
+family, entity stagnation); this document is kept as the design
+record — where the built grammar diverges from the proposal's
+readability shorthand (e.g. §1's bare-string selectors), the
+shipped grammar in `docs/reference/scenario-schema.md` is
+authoritative.
 
 ## 0. The thesis
 

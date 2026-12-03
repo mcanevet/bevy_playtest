@@ -1,6 +1,6 @@
 # Scenario (JSON schema)
 
-> Applies to: bevy_playtest 0.14.x on Bevy 0.20. Update this
+> Applies to: bevy_playtest 0.27.x on Bevy 0.20. Update this
 > stamp — and the page — in the same PR that changes the behavior
 > it documents.
 
