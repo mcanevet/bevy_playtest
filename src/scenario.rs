@@ -238,16 +238,73 @@ fn default_click_button() -> String {
 #[derive(Deserialize, Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct MotionInput {
-    /// Frame index the motion starts at.
+    // Frame index the motion starts at.
     pub frame: u64,
-    /// Logical-pixel delta applied to the cursor each frame.
-    pub dx: f32,
-    /// See [`Self::dx`].
-    pub dy: f32,
-    /// Apply the delta for N frames (default 1; 0 is rejected — a
-    /// zero-repeat motion writes nothing and would silently no-op).
+    // Raw form: logical-pixel delta applied to the cursor each
+    // frame. Mutually exclusive with `turn_to`/`aim_at_point`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dx: Option<f32>,
+    // See [`Self::dx`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dy: Option<f32>,
+    // Steering form A: sweep to an absolute yaw over
+    // `repeat_frames` frames (compiled to a linear ramp of raw
+    // deltas using the declared `radians_per_pixel`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turn_to: Option<TurnToProgram>,
+    // Steering form B: compute the yaw that faces `to` from
+    // `from` (given the declared conventions), then sweep to it
+    // exactly like [`Self::turn_to`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aim_at_point: Option<AimAtPointProgram>,
+    // Apply the delta for N frames (default 1; 0 is rejected — a
+    // zero-repeat motion writes nothing and would silently no-op).
     #[serde(default = "default_repeat_frames")]
     pub repeat_frames: u64,
+}
+
+/// `turn_to`: sweep the accumulated yaw to `yaw_radians` (absolute,
+/// relative to the yaw-zero state — see [`AimAtPointProgram::
+/// yaw_zero_radians`]) over `repeat_frames` frames, ending exactly
+/// at the target. The sweep accounts for all PRIOR motion entries'
+/// accumulated dx (each scaled by ITS OWN `radians_per_pixel`), so
+/// an authored chain of turns composes; authored prior turns must
+/// appear earlier in the same `mouse_motion` list.
+#[derive(Deserialize, Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct TurnToProgram {
+    // Absolute target yaw, radians, relative to yaw-zero.
+    pub yaw_radians: f32,
+    // The game's look sensitivity: accumulated cursor dx (px)
+    // times this yields yaw (radians). REQUIRED and nonzero — a
+    // guessed default sensitivity would silently aim wrong (the
+    // repeat_frames:0 doctrine: reject what would silently no-op
+    // or silently mislead).
+    pub radians_per_pixel: f32,
+}
+
+/// `aim_at_point`: face a world point. Pure authored geometry —
+/// the compiler computes `target_yaw = atan2(to.x - from.x,
+/// to.z - from.z) + yaw_zero_radians` and hands it to the same
+/// sweep path as [`TurnToProgram`]. The harness never reads game
+/// state at compile time (position/heading conventions are the
+/// author's to declare; nothing is guessed).
+#[derive(Deserialize, Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct AimAtPointProgram {
+    // Actor position at the entry's start frame `[x, z]`.
+    pub from: [f32; 2],
+    // Point to face `[x, z]`. Must differ from `from` (a
+    // coincident aim has no defined heading — rejected).
+    pub to: [f32; 2],
+    // World-space heading the actor faces at yaw-zero, radians,
+    // in the SAME atan2(x, z) convention as the computed target
+    // (heading is measured atan2(x, z); an actor spawning facing
+    // -Z with yaw-zero declares yaw_zero_radians = pi, one facing
+    // +Z declares 0, +X declares pi/2, -X declares -pi/2).
+    pub yaw_zero_radians: f32,
+    // See [`TurnToProgram::radians_per_pixel`].
+    pub radians_per_pixel: f32,
 }
 
 fn default_repeat_frames() -> u64 {
@@ -1594,6 +1651,8 @@ pub fn lint_scenario(scenario: &Scenario) -> Vec<ScenarioError> {
     // silent no-op the author probably meant as "repeat forever"),
     // and NaN/infinite deltas would poison cursor arithmetic
     // silently.
+    let mut steering_seen = false;
+    let mut raw_seen = false;
     for motion in &scenario.bot.mouse_motion {
         if motion.repeat_frames == 0 {
             errors.push(ScenarioError::Rejected(format!(
@@ -1602,12 +1661,119 @@ pub fn lint_scenario(scenario: &Scenario) -> Vec<ScenarioError> {
                 motion.frame
             )));
         }
-        if !motion.dx.is_finite() || !motion.dy.is_finite() {
+        // Exactly one of the three programs: raw (dx+dy), turn_to,
+        // aim_at_point. More than one is an authoring collision;
+        // NONE at all (no fields) is an empty entry (nothing to
+        // write). Half-raw (one of dx/dy) mirrors the clicks'
+        // pair-form doctrine: a half-specified delta is ambiguous.
+        let programs = [
+            motion.dx.is_some() && motion.dy.is_some(),
+            motion.turn_to.is_some(),
+            motion.aim_at_point.is_some(),
+        ]
+        .iter()
+        .filter(|&&p| p)
+        .count();
+        if motion.dx.is_some() != motion.dy.is_some() {
             errors.push(ScenarioError::Rejected(format!(
-                "mouse_motion at frame {}: dx/dy must be finite (got \
-                 ({}, {})) — NaN/infinite deltas poison cursor arithmetic",
-                motion.frame, motion.dx, motion.dy
+                "mouse_motion at frame {}: specify BOTH dx and dy (raw \
+                 form) or NEITHER (steering form) — a half-specified \
+                 delta is ambiguous",
+                motion.frame
             )));
+        } else if programs == 0 && motion.dx.is_none() {
+            errors.push(ScenarioError::Rejected(format!(
+                "mouse_motion at frame {}: entry carries no program \
+                 (declare dx+dy, turn_to, or aim_at_point) — it would \
+                 write nothing (a silent no-op)",
+                motion.frame
+            )));
+        } else if programs > 1 {
+            errors.push(ScenarioError::Rejected(format!(
+                "mouse_motion at frame {}: entries are mutually \
+                 exclusive — declare exactly ONE of dx/dy, turn_to, \
+                 aim_at_point (got {} programs)",
+                motion.frame, programs
+            )));
+        }
+        if motion.turn_to.is_some() || motion.aim_at_point.is_some() {
+            steering_seen = true;
+        }
+        if motion.dx.is_some() {
+            raw_seen = true;
+        }
+        if let (Some(dx), Some(dy)) = (motion.dx, motion.dy) {
+            if !dx.is_finite() || !dy.is_finite() {
+                errors.push(ScenarioError::Rejected(format!(
+                    "mouse_motion at frame {}: dx/dy must be finite \
+                     (got ({}, {})) — NaN/infinite deltas poison \
+                     cursor arithmetic",
+                    motion.frame, dx, dy
+                )));
+            }
+        }
+        // Steering-form field sanity: the sweep math divides by
+        // radians_per_pixel and by repeat_frames, and atan2 needs
+        // a defined heading (from != to).
+        let (rpp, yaw, from, to) = match (&motion.turn_to, &motion.aim_at_point) {
+            (Some(turn), _) => (
+                Some(turn.radians_per_pixel),
+                Some(turn.yaw_radians),
+                None,
+                None,
+            ),
+            (None, Some(aim)) => (
+                Some(aim.radians_per_pixel),
+                None,
+                Some(aim.from),
+                Some(aim.to),
+            ),
+            (None, None) => (None, None, None, None),
+        };
+        if let Some(rpp) = rpp {
+            if !rpp.is_finite() || rpp == 0.0 {
+                errors.push(ScenarioError::Rejected(format!(
+                    "mouse_motion at frame {}: radians_per_pixel must \
+                     be finite and nonzero (got {}) — the sweep divides \
+                     by it; zero/NaN silently writes garbage",
+                    motion.frame, rpp
+                )));
+            }
+        }
+        if let (Some([fx, fz]), Some([tx, tz])) = (from, to) {
+            if !fx.is_finite() || !fz.is_finite() || !tx.is_finite() || !tz.is_finite() {
+                errors.push(ScenarioError::Rejected(format!(
+                    "mouse_motion at frame {}: aim_at_point from/to \
+                     must be finite — NaN/infinite geometry poisons \
+                     the heading computation",
+                    motion.frame
+                )));
+            } else if fx == tx && fz == tz {
+                errors.push(ScenarioError::Rejected(format!(
+                    "mouse_motion at frame {}: aim_at_point to == from \
+                     — a coincident aim has no defined heading",
+                    motion.frame
+                )));
+            }
+        }
+        if let Some(yaw) = yaw {
+            if !yaw.is_finite() {
+                errors.push(ScenarioError::Rejected(format!(
+                    "mouse_motion at frame {}: turn_to yaw_radians must \
+                     be finite (got {}) — NaN target poisons the sweep",
+                    motion.frame, yaw
+                )));
+            }
+        }
+        if let Some(aim) = &motion.aim_at_point {
+            if !aim.yaw_zero_radians.is_finite() {
+                errors.push(ScenarioError::Rejected(format!(
+                    "mouse_motion at frame {}: aim_at_point \
+                     yaw_zero_radians must be finite (got {}) — NaN \
+                     heading poisons the target computation",
+                    motion.frame, aim.yaw_zero_radians
+                )));
+            }
         }
         // An entry starting at/past the run end writes nothing across
         // the whole run — the same silent no-op zero-repeat guards
@@ -1621,6 +1787,23 @@ pub fn lint_scenario(scenario: &Scenario) -> Vec<ScenarioError> {
                 motion.frame, total_ticks
             )));
         }
+    }
+    // Mix rule: raw entries have NO declared yaw scale, so their yaw
+    // contribution is unknowable at compile time; mixing them with
+    // steering entries would force the compiler to guess a scale
+    // (a silent-wrong-turn hazard — the exact class the steering
+    // forms exist to remove). Reject the mix; convert by hand if
+    // truly needed (or add a turn_to for the raw segment).
+    if steering_seen && raw_seen {
+        errors.push(ScenarioError::Rejected(
+            "mouse_motion: raw dx/dy entries and steering entries \
+             (turn_to/aim_at_point) cannot mix — a raw entry's yaw \
+             contribution is unknowable at compile time, so the \
+             accumulated-yaw accounting would have to guess (a \
+             silent-wrong-turn hazard). Express the raw segment as a \
+             turn_to, or drop the steering entries"
+                .into(),
+        ));
     }
     // Chaos-bot input surface: every declared key must be a real,
     // recognized key the bot can actually press; an empty or bogus
@@ -5260,6 +5443,17 @@ pub fn lint_scenario(scenario: &Scenario) -> Vec<ScenarioError> {
 pub fn validate_scenario(scenario: &Scenario) -> Result<(), ScenarioError> {
     match lint_scenario(scenario).into_iter().next() {
         Some(err) => Err(err),
-        None => Ok(()),
+        // Post-lint steering compilation: the lints guarantee the
+        // compile preconditions (exactly-one-of, no raw/steering
+        // mix, sane sensitivities/geometries), so compiling a
+        // scratch COPY here proves the compile succeeds at
+        // load-time semantics without mutating the caller's
+        // scenario (run_scenario compiles its own clone for
+        // driving; the battery's lint/validate surfaces use this
+        // copy for the same load-time contract).
+        None => {
+            let mut scratch = scenario.clone();
+            crate::motion_compile::compile_into_deltas(&mut scratch.bot.mouse_motion)
+        }
     }
 }

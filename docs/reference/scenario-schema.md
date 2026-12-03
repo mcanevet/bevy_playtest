@@ -38,6 +38,16 @@ scripted-input families, and every class of load-time rejection.
     "mouse_motion": [             // optional; scripted motion, any bot type
       { "frame": number, "dx": number, "dy": number,
         "repeat_frames": number } // default 1; net deltas per frame
+      // OR a steering form (compiled to raw deltas at load):
+      { "frame": number,
+        "turn_to": { "yaw_radians": number,
+                     "radians_per_pixel": number },
+        "repeat_frames": number }
+      { "frame": number,
+        "aim_at_point": { "from": [x, z], "to": [x, z],
+                          "yaw_zero_radians": number,
+                          "radians_per_pixel": number },
+        "repeat_frames": number }
     ],
     "raw_surface": {              // optional; read by chaos (ignored for
                                   // synthetic_keyboard — declaring it there
@@ -1763,6 +1773,53 @@ classic first-run mistake:
   into the real window's logical size when one exists, else a
   theoretical 1280×1280 viewport — so chaos clicks stay
   plausible-on-screen headless or not.
+
+#### Steering forms: `turn_to` and `aim_at_point`
+
+A `mouse_motion` entry may declare a **steering program** instead
+of raw `dx`/`dy` — the two forms exist so turn scenarios stop
+hand-computing trig in JSON (derive the yaw on paper, divide by
+sensitivity and frame count, embed a magic pixel constant):
+
+- `turn_to: {yaw_radians, radians_per_pixel}` — sweep the
+  accumulated yaw to an ABSOLUTE target in the shortest arc,
+  ending exactly at it, as a uniform per-frame delta ramp over
+  `repeat_frames` frames.
+- `aim_at_point: {from: [x,z], to: [x,z], yaw_zero_radians,
+  radians_per_pixel}` — compute the target the same way from
+  authored geometry (`yaw_zero_radians + atan2(to.x - from.x,
+  to.z - from.z)`) and delegate to the identical sweep path.
+  Headings use the `atan2(x, z)` convention: -Z is π, +Z is 0,
+  +X is π/2; `yaw_zero_radians` is the heading the actor faces
+  when accumulated yaw is 0 (an actor spawning facing -Z
+  declares π).
+
+Both compile to the **same raw delta stream** an author could
+have written by hand (`compile_into_deltas`, at load) — the
+driver's consumption path, the winit-parity timing, and every
+existing pin are untouched, and a compiled scenario replays
+bit-identically to its hand-written equivalent.
+
+Authoring contract, the parts that can bite:
+
+- **`radians_per_pixel` is your game's look sensitivity** and is
+  REQUIRED, nonzero: the yaw contribution of cursor dx is
+  unknowable without it, and a guessed default would silently
+  aim wrong (the same doctrine that rejects `repeat_frames: 0`).
+- **Yaw accumulates from prior motion entries only** — authored
+  prior turns must appear EARLIER in the same `mouse_motion`
+  list; each entry's sweep accounts for everything the list
+  declared before it (per-entry sensitivities, summed in order).
+- **Raw and steering entries cannot mix** in one list: a raw dx
+  has no declared scale, so the accumulated-yaw accounting would
+  have to guess — the mix rejects at load. Express the raw
+  segment as a `turn_to`, or drop the steering entries.
+- Exactly one of dx/dy, `turn_to`, `aim_at_point` per entry
+  (half-specified raw pairs, empty entries, multi-program
+  entries all reject, mirroring the clicks' pair-form doctrine).
+- `aim_at_point` `to == from` rejects (a coincident aim has no
+  defined heading). Pitch is out of scope: compiled entries emit
+  `dy = 0.0` (a pitch-carrying aim is a follow-up tier).
 
 Two timing facts worth encoding in the first scenario draft:
 

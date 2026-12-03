@@ -1454,7 +1454,23 @@ fn scripted_motion_system(
         {
             continue;
         }
-        let delta = Vec2::new(motion.dx, motion.dy);
+        // Raw form only reaches the driver: steering forms were
+        // compiled to raw deltas at load (run_scenario) before this
+        // system ever saw the resource; a residual steering entry
+        // would be a compile-pipeline bug, so fail loud rather than
+        // write a wrong stream.
+        let (Some(dx), Some(dy)) = (motion.dx, motion.dy) else {
+            if motion.turn_to.is_some() || motion.aim_at_point.is_some() {
+                panic!(
+                    "scripted_motion_system: uncompiled steering \
+                     entry at frame {} — compile_into_deltas was \
+                     skipped (pipeline bug)",
+                    motion.frame
+                );
+            }
+            continue;
+        };
+        let delta = Vec2::new(dx, dy);
         // Park-at-origin on first application (see system docs).
         let last_pos = cursor.position().unwrap_or(Vec2::ZERO);
         let pos = last_pos + delta;
@@ -2154,6 +2170,13 @@ impl FrameTimingStats {
 /// Returns a structured report with violations, metrics, and action log.
 pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport, ScenarioError> {
     validate_scenario(scenario)?;
+
+    // Own a drivable copy and compile the steering forms
+    // (turn_to/aim_at_point) to raw deltas here, once: every
+    // downstream consumer (the motion system, the cursor stream,
+    // reports) sees the exact hand-authored-equivalent stream.
+    let mut scenario = scenario.clone();
+    crate::motion_compile::compile_into_deltas(&mut scenario.bot.mouse_motion)?;
 
     // Install global tracing subscriber (captures ERROR/WARN logs into the
     // run's violation buffer). The panic hook is installed separately below.
