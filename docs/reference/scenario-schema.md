@@ -1113,6 +1113,27 @@ Two distinct error classes, at different stages:
   never has a pair to check over the whole run →
   `vacuous_invariant`. `check`/`value`/`eventually_s`/`path`/
   `resource` and the bounds fields are rejected at load.
+  `spatial_frame` (pairwise only, default `"local"`): which
+  transform the enumeration reads per selected entity — `local`
+  is the historical behavior (each body's own `Transform`, the
+  parent's coordinate space; additive-safe: existing pins are
+  untouched), `global` reads the composed `GlobalTransform` (
+  world space). The tier exists because parented bodies are
+  judged in their parents' frames under `local`: two bodies
+  riding different parents into the same WORLD spot are
+  invisible (their locals differ), and coincident locals under
+  differently-posed parents are flagged although their worlds
+  are apart. The two frames DISCRIMINATE, not decorate: one
+  app-world under `global` passes what `local` flags and flags
+  what `local` passes. Note the harness gates an identity-
+  zeros trap: in a bare App without transform propagation,
+  `GlobalTransform`s stay at the origin — the global frame
+  reports every selected pair coincident (a REAL finding about
+  a non-composing world, not a false positive). Bodies
+  carrying the marker but lacking the declared frame's
+  transform are `not checkable` (the bounds-recorder
+  doctrine). The field is rejected at load on every other rule
+  (parsed-but-never-read knob doctrine).
 - `derived_transform_consistency`: the compositional identity over
   Bevy's one canonical derived relationship — every entity with a
   `Parent` must observe

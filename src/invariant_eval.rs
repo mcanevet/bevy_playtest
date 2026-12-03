@@ -3701,9 +3701,17 @@ fn eval_pairwise(
         Ok(t) => t,
         Err(why) => return err(why),
     };
+    // The frame tier (v0.27 composed-space build): `global` reads
+    // the composed position, `local` (default) the historical
+    // local read. One enumeration either way — only the per-entity
+    // translation source differs. Carrying the marker but no
+    // transform of the declared frame keeps the bounds-recorder
+    // doctrine: not checkable (an authoring gap, not a defect).
+    let global_frame = inv.spatial_frame == Some(crate::enums::SpatialFrame::Global);
     // Collect (entity index, translation) for every entity carrying
-    // the marker AND a Transform — the bounds recorder's doctrine
-    // ("carries the marker but no Transform: not checkable").
+    // the marker AND a transform of the declared frame — the
+    // bounds recorder's doctrine ("carries the marker but no
+    // transform: not checkable").
     let mut nodes: Vec<(u32, [f32; 3])> = Vec::new();
     if let Some(component_id) = world.components().get_valid_id(type_reg.type_id()) {
         for archetype in world.archetypes().iter() {
@@ -3714,16 +3722,21 @@ fn eval_pairwise(
                 let Ok(entity_ref) = world.get_entity(entry.id()) else {
                     continue;
                 };
-                let Some(transform) = entity_ref.get::<Transform>() else {
-                    continue;
+                let translation = if global_frame {
+                    let Some(global) = entity_ref.get::<bevy_transform::prelude::GlobalTransform>()
+                    else {
+                        continue;
+                    };
+                    global.translation()
+                } else {
+                    let Some(transform) = entity_ref.get::<Transform>() else {
+                        continue;
+                    };
+                    transform.translation
                 };
                 nodes.push((
                     entity_ref.id().index().index(),
-                    [
-                        transform.translation.x,
-                        transform.translation.y,
-                        transform.translation.z,
-                    ],
+                    [translation.x, translation.y, translation.z],
                 ));
             }
         }

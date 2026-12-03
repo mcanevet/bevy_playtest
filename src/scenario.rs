@@ -574,6 +574,17 @@ pub struct Invariant {
     /// (`window_s`) discards the rest.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub min_distance: Option<f32>,
+    /// Which transform the enumeration reads per selected entity
+    /// (`pairwise_separation` only): `local` (default — the
+    /// historical behavior, additive-safe for every existing
+    /// root-scoped pin) reads `Transform.translation()`;
+    /// `global` reads the composed `GlobalTransform.translation()`
+    /// — the parented-bodies tier. World-space coincidence among
+    /// parented bodies is invisible to the local read (their
+    /// locals differ), and coincident locals under differently-
+    /// posed parents are not world overlap at all.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spatial_frame: Option<crate::enums::SpatialFrame>,
     /// Numerical tolerance for the compositional identity
     /// (`derived_transform_consistency` only): the absolute
     /// per-element slack between the observed GlobalTransform and
@@ -1769,6 +1780,20 @@ pub fn lint_scenario(scenario: &Scenario) -> Vec<ScenarioError> {
                     }
                 )));
             }
+        }
+    }
+    for rule in &scenario.invariants {
+        // Single-owner optional field (pairwise_separation only):
+        // the composed-space frame qualifier accepted on any other
+        // rule would be a parsed-but-never-read knob. (The DTC-only
+        // block above rejects its own member set; this is the
+        // authoritative pairwise gate.)
+        if rule.rule != InvariantRule::PairwiseSeparation && rule.spatial_frame.is_some() {
+            errors.push(ScenarioError::Rejected(format!(
+                "invariant '{}': 'spatial_frame' is not supported by {} \
+                 — this field is pairwise_separation only",
+                rule.name, rule.rule
+            )));
         }
     }
     for rule in &scenario.invariants {
