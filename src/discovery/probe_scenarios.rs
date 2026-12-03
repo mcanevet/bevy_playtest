@@ -637,14 +637,18 @@ impl ProbePlan {
         [
             MotionInput {
                 frame,
-                dx: self.mouse_motion_dx,
-                dy: self.mouse_motion_dy,
+                dx: Some(self.mouse_motion_dx),
+                dy: Some(self.mouse_motion_dy),
+                turn_to: None,
+                aim_at_point: None,
                 repeat_frames: self.mouse_motion_cycles as u64,
             },
             MotionInput {
                 frame: frame + self.mouse_motion_cycles as u64,
-                dx: -self.mouse_motion_dx,
-                dy: -self.mouse_motion_dy,
+                dx: Some(-self.mouse_motion_dx),
+                dy: Some(-self.mouse_motion_dy),
+                turn_to: None,
+                aim_at_point: None,
                 repeat_frames: self.mouse_motion_cycles as u64,
             },
         ]
@@ -1422,11 +1426,11 @@ mod tests {
         assert_eq!(minus.frame, readiness + plan.mouse_motion_cycles as u64);
         assert_eq!(
             (plus.dx, plus.dy),
-            (plan.mouse_motion_dx, plan.mouse_motion_dy)
+            (Some(plan.mouse_motion_dx), Some(plan.mouse_motion_dy))
         );
         assert_eq!(
             (minus.dx, minus.dy),
-            (-plan.mouse_motion_dx, -plan.mouse_motion_dy)
+            (Some(-plan.mouse_motion_dx), Some(-plan.mouse_motion_dy))
         );
         assert_eq!(plus.repeat_frames, plan.mouse_motion_cycles as u64);
         assert_eq!(minus.repeat_frames, plan.mouse_motion_cycles as u64);

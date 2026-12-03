@@ -859,8 +859,8 @@ fn mouse_motion_defaults_and_parses() {
     let s: Scenario = serde_json::from_value(json).unwrap();
     assert_eq!(s.bot.mouse_motion.len(), 1);
     assert_eq!(s.bot.mouse_motion[0].frame, 3);
-    assert_eq!(s.bot.mouse_motion[0].dx, 10.0);
-    assert_eq!(s.bot.mouse_motion[0].dy, -5.0);
+    assert_eq!(s.bot.mouse_motion[0].dx, Some(10.0));
+    assert_eq!(s.bot.mouse_motion[0].dy, Some(-5.0));
     assert_eq!(s.bot.mouse_motion[0].repeat_frames, 1);
     validate_scenario(&s).expect("motion-only synthetic bot is valid");
 }
