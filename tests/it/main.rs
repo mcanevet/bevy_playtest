@@ -48,6 +48,7 @@ mod isolation;
 mod lint;
 mod negative_validation;
 mod occupancy_cap;
+mod pairwise_global_frame;
 mod pairwise_separation;
 mod params;
 mod probe_pool;
