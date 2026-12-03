@@ -18,7 +18,7 @@ takeover runner's exit codes.
   attests only that the two-pass compare EXECUTED; the PASS/FAIL verdict of
   that compare lives in `status`/`violations`. A test asserting determinism
   must assert BOTH (a passing status AND `replay_verified == Some(true)`) —
-  asserting only the stamp lets a divergent run pass as "verified"
+  asserting only the stamp lets a divergent run pass as "verified".
 - `bevy_playtest::junit::reports_to_junit(&[(String, PlaytestReport)],
   &str) -> String`
 
@@ -39,8 +39,9 @@ for `cargo test` integration:
   target, detail needle) must match an entry the report carries
   (same rule+target, detail containing the needle — matched by
   presence, not one-to-one consumption; two expectations on the
-  same rule+target may both match the same entry), and any GATING finding the report carries but no expectation
-  covers fails the pin; informational entries the run's own
+  same rule+target may both match the same entry), and any GATING
+  finding the report carries but no expectation covers fails the
+  pin; informational entries the run's own
   verdict classified as non-gating are tolerated (an escalated
   `log_warn` under `strict_warnings` is gating — see the scoped
   sibling below for the full contract); returns the report for

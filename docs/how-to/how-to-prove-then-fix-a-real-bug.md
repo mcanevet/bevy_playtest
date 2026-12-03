@@ -16,6 +16,10 @@ The core rule costs one sentence:
 > **No fix lands ahead of its flip-proof.** First prove the defect
 > fires on demand, then fix it, then prove the same scenario now passes.
 
+The artifact that makes "on demand" checkable is a RED pin — a committed
+scenario that reliably *fails* while the defect is live (the testing
+usage of RED, as in red/green/refactor).
+
 Everything below is that rule, worked out.
 
 ## Why the order matters
@@ -50,27 +54,33 @@ From a contributing game's tree (commit `1cec5ca`) — the player could
 walk through solid enemies.
 
 1. **PROVE.** A `pairwise_separation` scenario fired on the unfixed tree
-   with verbatim evidence committed: the two entities within 0.940 of
-   each other (minimum 1.15), 363 violating frames, 6.033s sustained.
-   Numbers, not adjectives — a pin that says "sometimes overlaps" can't
-   be re-checked; a pin that says 363 frames can.
+   with verbatim evidence committed: the closest pair among the selected
+   bodies within 0.940 of each other (minimum 1.15), 363 violating
+   frames, 6.033s sustained. Numbers, not adjectives — a pin that says
+   "sometimes overlaps" can't be re-checked; a pin that says 363
+   frames can.
 2. **FIX.** Circle-vs-circle push-out, chained after the existing
    pillar resolver. Smallest change that plausibly flips the pin; no
    drive-by reformatting (noise dilutes the diff the flip is judged on).
 3. **VERIFY THE FLIP.** The *same scenario, byte-identical*: finding
-   gone, 1500/1500 frames matched, 31,500 pair judgments all clean, the
-   new closest approach 1.127 — the resolver floor, not luck.
+   gone, 1500/1500 frames matched, 31,500 pair judgments, zero
+   violations — the new closest approach 1.127, the resolver's floor:
+   a never-sustained transient below the 1.15 requirement that the
+   episode soak correctly discards.
 4. **GUARD.** The RED fixture now asserts the finding's *absence* with
-   its held trace — 1500/1500 judgments prove the pin watched something;
-   without that count, an empty selector would fake the green.
+   its held trace — 1500/1500 frames matched prove the pin watched
+   enough of the run to be trusted; the harness gates a selector that
+   watched nothing (vacuous), but it can't judge one that resolved on
+   only 3 frames of 1500 — a thin witness is a nearly blind pin, and
+   the floor is what makes the green falsifiable.
 
 The RED exists to make the flip mean something. Post-fix, the pin
 exists to make sure the bug can't come back unnoticed.
 
-## The same ladder, opposite verdicts
+## The same loop, opposite verdicts
 
 Two suspects in one skateboarding game (`6688cac`, `a66e966`), examined
-with the same ladder weeks apart:
+with the same loop weeks apart:
 
 - **The dead wire.** A special-trick input suspected of being unwired.
   The proof: `specials_fired` (a counter incremented only in the arm
@@ -87,10 +97,10 @@ with the same ladder weeks apart:
   without a declared target, "looks wrong" is unfalsifiable. The
   composition violated it: roll about the *pre-shove* axis lifts the
   deck out of plane by `sin(flip)·sin(shuv)`, nose vertical at the
-  synced quarter-trick. **Verdict: a real bug.** Same ladder, fix
+  synced quarter-trick. **Verdict: a real bug.** Same loop, fix
   shipped, flip verified, guard converted.
 
-The ladder doesn't care what you hope. It measures — and the verdict
+The loop doesn't care what you hope. It measures — and the verdict
 flips on ground truth, not on suspicion strength.
 
 ## Two traps, both real
@@ -107,8 +117,8 @@ itself.
 
 **The fix that starves a sibling.** Reject-only validation of "buildings
 must found outside a clearance ring" flipped its own RED — and silently
-starved an unrelated live-ability fixture into *vacuous* (its world
-state could no longer occur). The chosen fix shape moved violating
+starved an unrelated live-ability fixture into *vacuity*: it could
+never see its world state again. The chosen fix shape moved violating
 foundings to the nearest compliant spot instead, preserving every
 pinned steady-state. When your cheap fix greens its own pin and breaks
 a sibling's *world*, stop and reshape — or escalate, if the shape is a
