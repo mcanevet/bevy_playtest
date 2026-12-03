@@ -20,7 +20,7 @@ only for test builds:
 
 ```toml
 [dependencies]
-bevy_playtest = { version = "0.13", optional = true }
+bevy_playtest = { version = "0.27", optional = true }
 
 [dev-dependencies]
 # Self-dependency: activates our own `playtest` feature only for

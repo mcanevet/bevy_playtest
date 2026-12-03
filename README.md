@@ -1,33 +1,34 @@
 # bevy_playtest
 
 A playtesting harness for Bevy games. A deterministic bot plays your
-game while oracles watch for NaN propagation, runaway transforms,
+game while oracles watch for NaN propagation, runaway geometry,
 soft-locks, panics and error spam — and fail a plain `cargo test` the
-moment any of them fires.
+moment any of them fires. No test hooks, no contract in game code:
+the bot reads your game's own sources and registered types to find
+out what to press, and verdicts can be replay-verified with
+per-frame fingerprints: a reported failure, re-run with the same
+seed, must recur bit-exactly — unless the game itself is
+nondeterministic, which the harness exposes.
 
-The bot reads your game's own sources and running world to find out
-what to press — no test hooks, no contract in game code. Every
-verdict is backed by per-frame state fingerprints, so a reported
-failure replays bit-exactly.
+The integration touches three files, needs no scenario to start, and
+compiles to zero bevy_playtest code in normal and release builds.
 
-**Doctrine: zero friction.** The recommended integration touches three
-files — `Cargo.toml`, `src/main.rs`, `tests/playtest.rs` — needs no
-scenario to start, and compiles to zero bevy_playtest code in normal
-and release builds.
+```mermaid
+flowchart LR
+    S["Scenario JSON\n(or built-in battery)"] --> B["Seeded bot\nkeys, clicks, motion"]
+    B --> G["Your game\nheadless, in-process"]
+    G --> O["Oracles\nNaN, bounds, liveness,\npanics, logs, invariants"]
+    O --> R["PlaytestReport\nviolations + evidence\n(JSON / JUnit XML)"]
+```
 
-**Documentation:** [tutorial](docs/tutorial/) · [how-to guides](docs/how-to/) ·
-[reference](docs/reference/) · [explanation](docs/explanation/) ·
-[how the harness proves itself](docs/explanation/how-the-harness-proves-itself.md)
-(every advertised detection is paired with a test that plants that fault)
-
-## Quick start: a playtest in three files
+## Quick start
 
 **1. `Cargo.toml`** — optional dependency plus the self-dev-dependency
 that activates it only for test builds:
 
 ```toml
 [dependencies]
-bevy_playtest = { version = "0.24", optional = true }
+bevy_playtest = { version = "0.27", optional = true }
 
 [dev-dependencies]
 # Self-dependency: activates our own `playtest` feature only for
@@ -38,9 +39,9 @@ my_game = { path = ".", features = ["playtest"] }
 playtest = ["dep:bevy_playtest", "bevy_playtest/takeover"]
 ```
 
-**2. `src/main.rs`** — a cfg'd plugin-picker helper plus a cfg-guarded
-call site around your existing plugin setup (use your own package
-name in place of `my_game`):
+**2. `src/main.rs`** — a cfg'd helper pair plus a cfg-guarded call
+site around your existing plugin setup (use your own package name
+in place of `my_game`):
 
 ```rust
 #[cfg(feature = "playtest")]
@@ -53,7 +54,7 @@ fn default_plugins() -> bevy::DefaultPlugins {
 }
 ```
 
-then use `.add_plugins(default_plugins().set(...))` where you had
+Use `.add_plugins(default_plugins().set(...))` where you had
 `DefaultPlugins`, and — before `.run()` — a cfg-guarded block for
 the takeover plugin:
 
@@ -63,9 +64,7 @@ the takeover plugin:
 ```
 
 The asymmetric helper keeps `cargo clippy` clean (a `-> ()` arm trips
-`unused_unit`/`unit_arg`). The one ordering rule: add `PlaytestPlugin`
-**after** any plugin group that sets a runner — the runner swap is
-last-set-wins, and added early it is silently inert.
+`unused_unit`/`unit_arg`).
 
 **3. `tests/playtest.rs`** — the whole file, no scenario needed:
 
@@ -89,104 +88,129 @@ test playtest_battery ... ok
 test result: ok. 1 passed; 0 failed
 ```
 
-That `ok` is a verdict, not a formality: for the battery's duration a
-seeded bot typed and clicked through your game while every oracle
-watched — and nothing fired. When something does, the test prints the
-findings (violation, tick, entities involved) instead.
+That `ok` is a verdict, not a formality: for the battery's duration
+(~20 s of game time) a seeded bot explored your game while every
+oracle watched — and nothing fired. When something does, the test
+prints the findings (rule, tick, entities involved) instead.
 
-Under [Bazel](docs/how-to/under-bazel.md) instead of cargo, the binary
-is located through runfiles, not `CARGO_BIN_EXE`.
+Under [Bazel](docs/how-to/under-bazel.md) instead of cargo, the
+binary is located through runfiles, not `CARGO_BIN_EXE`.
 
-## What the battery does
+## What watches a run
 
-The built-in battery runs the chaos bot in **explore** mode — keys and
-mouse clicks at 10 Hz — while the oracles watch: non-finite transforms,
-runaway geometry, a frozen world, panics, ERROR logs, and a vacuity
-guard that refuses to pass a run nothing was observable in. Same seed →
-same inputs → same bot behavior; enable
-[replay verification](docs/how-to/how-to-prove-a-scenario-is-deterministic.md)
-to prove it per run (the scenario runs twice; fingerprints must match
-bit-exactly). Full mechanics in the
-[scenario reference](docs/reference/scenario-schema.md); game-side
-randomness boundaries in [deterministic boot](docs/reference/deterministic-boot.md).
-
-To target a specific situation, authored scenarios are data files
-referenced from the same helper — see the
-[scenario reference](docs/reference/scenario-schema.md) and
-[script keys instead of chaos](docs/how-to/how-to-script-keys-instead-of-chaos.md).
-When a playtest failure turns out to be a real defect, the loop for
-fixing it without guessing is
-[prove a bug before fixing it](docs/how-to/how-to-prove-then-fix-a-real-bug.md).
-
-Out of the box the bot already aims at your game's real input
-surface: a milliseconds source scan replaces the default
-WASD+arrows chaos keys with the `KeyCode`s your sources actually
-mention, the `ui-surface` feature enumerates clickable widgets as
-they appear, and the `lw-reader` feature reads Leafwing Input
-Manager `InputMap` bindings by reflection (declared-but-dead
-wiring raises a finding). Details in the
+The built-in battery runs the chaos bot in explore mode — keys and
+mouse clicks at 10 Hz, aimed at your game's real input surface: a
+milliseconds source scan replaces the default WASD+arrows keys with
+the `KeyCode`s your sources actually mention, the `ui-surface`
+feature (on by default with takeover) enumerates clickable widgets
+as they appear, and the `lw-reader` feature reads Leafwing Input
+Manager `InputMap` bindings by reflection. Details in the
 [report reference](docs/reference/report.md) and
 [declare your actions with Leafwing Input
 Manager](docs/how-to/declare-actions-leafwing.md).
 
-## Judgement rules
+The oracles watching every run:
 
-Beyond engine-level rot (NaNs, soft-locks, panics, runaway
-geometry), authored scenarios can check gameplay semantics —
-respawns inside the danger zone, bodies stacked on one point,
-guests queuing forever, tunneling through rails — declared in a
-small JSON grammar, read by reflection over the types your game
-already registers. No test hooks. Rules: `component_check`,
-`resource_check`, `stagnant_resource`, `growing_since`,
-`response`, `stays`, `declared_reset`, `entity_stagnation`,
-`pairwise_separation`, `spawn_safety`, `forbidden_region`,
-`entity_containment`, `tracks`, `eventually_enters`,
-`occupancy_cap`
-(warn-only) — full semantics
-and honest boundaries in [the invariants
-reference](docs/reference/scenario-schema.md#invariants).
+- **NaN transforms** — any non-finite `Transform.translation` fails.
+- **Runaway geometry** — an entity outside the default ±1000 box on
+  x/y/z that keeps moving away for 0.5 s fails; far-but-static level
+  geometry is not flagged (declare bounds for strict per-axis
+  checks).
+- **Frozen world** — no entity movement across the liveness grace
+  window (default 2 s) fails; catches soft-locks.
+- **Progress heartbeat** — a world that churns without any
+  game-verifiable state evolving for 8 s reports `stalled_progress`
+  (the battery requires a verifiable surface, so a run that could
+  not check progress is not a green run).
+- **Panics** — captured into the report, status Crash.
+- **Logs** — ERROR fails; WARN is informational (escalatable via
+  `strict_warnings`).
+- **Vacuity guard** — a run where nothing observable ever existed
+  (no `Transform`- or UI-bearing entity at any point) fails loudly
+  instead of passing green: a Pass
+  that proved nothing is the worst outcome, never a convenience.
+
+Authored scenarios can add gameplay-semantic rules — respawns
+inside the danger zone, bodies stacked on one point, guests queuing
+forever, combos wiped at the buzzer — declared in a small JSON
+grammar, read by reflection over the types your game already
+registers: `component_check`, `resource_check`,
+`stagnant_resource`, `growing_since`, `response`, `stays`,
+`declared_reset`, `nodes_in_bounds`, `pairwise_separation`,
+`derived_transform_consistency`, `forbidden_region`,
+`eventually_enters`, `entity_containment`, `entity_stagnation`,
+`spawn_safety`, `tracks`, `action_effect`, and `occupancy_cap`
+(warn-only). Full semantics — and each rule's honest boundaries — in
+[the invariants reference](docs/reference/scenario-schema.md#invariants).
 
 Honesty is enforced in both directions: a rule that watched nothing
 fails as `vacuous_invariant` instead of passing green, and passing
 runs state what they proved (`held_invariants`, `finding_summary`,
-`replay_verified`).
+`replay_verified`). Every advertised detection is paired with a CI
+test that plants that fault — see [how the harness proves
+itself](docs/explanation/how-the-harness-proves-itself.md) — and
+every strict JSON example in the reference docs is parsed and
+validated against the current grammar in CI, so those examples
+cannot rot silently.
 
-The rules are litmus-tested on hand-authored fixtures (`demon_stack`,
-`known_answer`) and a real-world game port (`thetawave`); see the
-[fixture references](docs/reference/README.md).
+## Going further
+
+- **Target a specific situation** with authored scenarios (data
+  files referenced from the same helper): the
+  [scenario reference](docs/reference/scenario-schema.md) and
+  [script keys instead of
+  chaos](docs/how-to/how-to-script-keys-instead-of-chaos.md).
+- **Prove a failure reproduces**, then fix it without guessing:
+  [prove a bug before fixing
+  it](docs/how-to/how-to-prove-then-fix-a-real-bug.md) — the
+  RED → fix → flip loop.
+- **Prove determinism itself** with
+  [replay verification](docs/how-to/how-to-prove-a-scenario-is-deterministic.md)
+  (the scenario runs twice; per-frame fingerprints must match).
+- **Escape single-seed luck** with a
+  [seed sweep](docs/how-to/how-to-sweep-seeds.md) and a
+  known-findings regression file.
 
 ## How in-process takeover works
 
 When `BEVY_PLAYTEST_SCENARIO` is set, your binary becomes its own
 headless playtest runner (exit codes: 0 Pass, 1 Fail, 2 Crash, 3
-config error). Without the env var the plugin is inert, and in the
+config error; a report is written on every exit path, including
+config rejections). Without the env var the plugin is inert — in the
 recommended integration this mode only exists in playtest-enabled
-builds — normal and release builds contain zero bevy_playtest code.
-`PlaytestDefaultPlugins` drops `WinitPlugin` under the takeover env
-vars (see [why disable winit](docs/explanation/why-disable-winit.md)).
-Known limitation: rendering is software-only, so visual assertions do
-not apply.
+builds, so normal and release builds contain zero bevy_playtest
+code.
+
+One ordering rule, and it is the only silent failure in the setup:
+add `PlaytestPlugin` **after** any plugin group that sets a runner
+(the runner swap is last-set-wins; added early it is inert without
+a word). Similarly, if `bevy::DefaultPlugins`' `LogPlugin` is added
+before `PlaytestPlugin`, its tracing subscriber claims the
+process-global slot first and log capture is off for the run — the
+harness warns and the report says `log_capture_available: false`
+rather than pretending it listened — remedies in
+[lost log capture](docs/how-to/how-to-handle-lost-log-capture.md).
+Using `PlaytestDefaultPlugins`
+(as above) avoids both by construction. Known limitation: rendering
+is kept alive (headless ≠ GPU-less; see
+[GPU-less CI hosts](docs/how-to/headless-ci-gpu.md)), so visual
+assertions are not among the oracles.
 
 ## Caveats
 
-- **Release purity**: the feature activates for any test/example/bench
-  build. Enforce the clean-bin contract in CI:
+- **Release purity**: the feature activates for any test build.
+  Enforce the clean-bin contract in CI:
   `cargo tree -e normal | grep -q "bevy_playtest v" && echo LEAK`.
-  Why the pattern works, its bin-only-game and `cargo package`
-  wrinkles: [why the self-dev-dependency
+  Why the pattern works: [the self-dev-dependency
   pattern](docs/explanation/why-the-self-dev-dependency-pattern.md).
-- **Log capture** needs `PlaytestPlugin` added before the game's
-  `LogPlugin`; if the race is lost the report says so
-  (`log_capture_available: false`), never a fake green — see
-  [lost log capture](docs/how-to/how-to-handle-lost-log-capture.md).
 - One `run_scenario` at a time per process; concurrent calls are
-  rejected (`ScenarioError::Rejected`), not queued.
+  rejected, not queued (see [call `run_scenario`
+  directly](docs/how-to/how-to-run-a-scenario-in-process.md)).
 - Panics during the run land in the report; panics before the run
   starts propagate to the caller.
-- **Headless CI**: takeover drops `WinitPlugin`, not `RenderPlugin` —
-  camera-bearing games still need a GPU adapter:
-  [GPU-less CI hosts](docs/how-to/headless-ci-gpu.md).
 - Games with known findings can pin them instead of failing:
-  [pinning](docs/how-to/how-to-reproduce-a-failure.md).
+  [reproduce a failure](docs/how-to/how-to-reproduce-a-failure.md).
 
-See the [docs](docs/README.md) for the full guides.
+Full documentation: [tutorial](docs/tutorial/) (step by step) ·
+[how-to guides](docs/how-to/) · [reference](docs/reference/) ·
+[explanation](docs/explanation/) (design rationale).

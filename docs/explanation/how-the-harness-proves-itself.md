@@ -23,7 +23,7 @@ fixtures generated, see below.
 | Verification depth | `verification_depth`, `report_integrity` | 18 | verdicts and reports reflect reality |
 | Process robustness | `isolation`, `log_capture_race` | 7 | hostile games, poisoned processes, races |
 | End-to-end | `takeover_e2e`, `driver_smoke` | 33 | the whole loop, including subprocesses |
-| Real games | fixture battery | 7 games | it works on unmodified third-party games |
+| Real games | fixture battery | 10 fixtures | it works on real third-party games |
 
 Counts are `#[test]` functions per file at the time of writing; they drift as
 suites grow, the tiers do not.
@@ -116,23 +116,29 @@ imply "no errors were logged" when it was deaf.
 - `driver_smoke` runs `run_scenario` against a minimal headless app in the
   test process.
 
-## The fixture battery — real, unmodified games
+## The fixture battery — real games
 
-The strongest evidence tier: seven Bevy showcase games (`alien_cake_addict`,
-`breakout`, `contributors`, `desk_toy`, `game_menu`, `loading_screen`,
-`mines`) generated from a pinned Bevy revision by
-`scripts/fetch_bevy_examples.sh` (not committed; only `tests/playtest.rs`
+The strongest evidence tier: seven unmodified Bevy showcase games
+(`alien_cake_addict`, `breakout`, `contributors`, `desk_toy`,
+`game_menu`, `loading_screen`, `mines`) generated from a pinned Bevy
+revision by `scripts/fetch_bevy_examples.sh` (not committed; only `tests/playtest.rs`
 and `Cargo.lock` are); `thetawave` (a real-world Leafwing game port,
 fetched wholesale from a pinned commit of our fork — see
 [the thetawave fixture reference](../reference/thetawave-fixture.md));
-plus one committed hand-maintained fixture:
-`known_answer` (planted ground truth for measurement grading).
+plus two committed hand-maintained fixtures:
+`known_answer` (planted ground truth for measurement grading) and
+`demon_stack` (a planted spatial defect proving `pairwise_separation`
+can go RED — see
+[the judgement-litmus fixture reference](../reference/judgement-litmus-fixture.md)).
 
-Each fixture runs the default battery **against its own unmodified game
-binary** via a self-dev-dependency that activates the
-`playtest` feature; each game's committed `tests/playtest.rs` runs
-`bevy_playtest::battery::run(BUILTIN_BATTERY)` and asserts per-game known
-findings (e.g. `mines` and `game_menu` are pointer-driven and now run
+Each fixture runs a playtest battery **against its own unmodified
+game binary** via a self-dev-dependency that activates the
+`playtest` feature. The committed `tests/playtest.rs` runs the
+built-in battery (`BUILTIN_BATTERY`) — every fixture except
+`demon_stack`, whose golden-verdict tests instead run two authored
+litmus scenarios (the pile and the fly-by control) through
+`battery::run_with_config` — and asserts per-game known findings
+(e.g. `mines` and `game_menu` are pointer-driven and now run
 clean — the synthetic-pointer bot delivers wrapped `WindowEvent`s and
 the UI liveness watcher sees `Changed<UiTransform>`, so the run is
 healthy with no violations).
