@@ -2,6 +2,26 @@
 
 ## [Unreleased]
 
+## [0.27.0](https://github.com/mcanevet/bevy_playtest/compare/v0.26.0...v0.27.0) - 2026-12-04
+
+### Added
+
+- *(bot)* turn_to/aim_at_point steering-compile forms for mouse_motion
+- *(pairwise)* spatial_frame global tier -- composed-space pairwise_separation
+
+### Fixed
+
+- *(batch-1)* SP-N1/N3 comment + trailer polish, SP-N2 wording accuracy, F4 crash clause back-port
+
+### Other
+
+- ci Update taiki-e/install-action action to v2.90.13
+- *(readme)* rewrite against a full claim audit; fix stale pins and one inverted caveat
+- ci Update release-plz/action action to v0.5.149
+- *(how-to)* round-1 review fixes — frames/judgments consistency, thin-witness vacuity framing, soak-explains-1.127 clause
+- *(how-to)* prove-then-fix chapter — the RED -> fix -> flip loop
+- *(battery)* two-tier determinism assertion rule for verify_replay scenarios
+
 ## [0.26.0](https://github.com/mcanevet/bevy_playtest/compare/v0.25.0...v0.26.0) - 2026-12-01
 
 ### Added
