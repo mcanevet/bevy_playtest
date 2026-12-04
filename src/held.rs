@@ -488,6 +488,9 @@ pub struct HeldSources<'a> {
     pub watched_inv: &'a crate::invariant_eval::WatchedInvariants,
     /// Pairwise episode-fold bookkeeping.
     pub pw_book: &'a crate::invariant_eval::PairwiseBookkeeping,
+    /// Structure-clearance episode-fold bookkeeping.
+    /// Structure-clearance episode-fold bookkeeping.
+    pub sc_book: &'a crate::invariant_eval::StructureClearanceBookkeeping,
     /// Consistency episode-fold bookkeeping.
     pub dtc_book: &'a crate::invariant_eval::ConsistencyBookkeeping,
     /// Forbidden-region episode-fold bookkeeping.
@@ -677,6 +680,7 @@ impl HeldBookkeeping {
             watched,
             watched_inv,
             pw_book,
+            sc_book,
             dtc_book,
             fr_book,
             ec_book,
@@ -697,6 +701,7 @@ impl HeldBookkeeping {
                     | InvariantRule::ComponentCheck
                     | InvariantRule::NodesInBounds
                     | InvariantRule::PairwiseSeparation
+                    | InvariantRule::StructureClearance
                     | InvariantRule::DerivedTransformConsistency
                     | InvariantRule::ForbiddenRegion
                     | InvariantRule::EntityContainment
@@ -722,6 +727,7 @@ impl HeldBookkeeping {
             let is_episode_tier = matches!(
                 inv.rule,
                 InvariantRule::PairwiseSeparation
+                    | InvariantRule::StructureClearance
                     | InvariantRule::DerivedTransformConsistency
                     | InvariantRule::ForbiddenRegion
                     | InvariantRule::EntityContainment
@@ -799,6 +805,12 @@ impl HeldBookkeeping {
                             pw_book.config_errored.contains(&inv.name),
                             pw_book.matched.contains(&inv.name),
                             pw_book.episode_stats.get(&inv.name),
+                        )
+                    } else if inv.rule == InvariantRule::StructureClearance {
+                        (
+                            sc_book.config_errored.contains(&inv.name),
+                            sc_book.matched.contains(&inv.name),
+                            sc_book.episode_stats.get(&inv.name),
                         )
                     } else if inv.rule == InvariantRule::ForbiddenRegion {
                         (
@@ -1094,6 +1106,15 @@ impl HeldBookkeeping {
                     InvariantRule::PairwiseSeparation | InvariantRule::SpawnSafety => {
                         inv.min_distance.map(|d| format!("ge {d}"))
                     }
+                    InvariantRule::StructureClearance => {
+                        // The clearance predicate is per-entity and
+                        // only fully knowable against a live pair:
+                        // distance ≥ margin(a) + margin(b). The
+                        // authored half (margin_component.path) rides
+                        // in the record's leaf target; the threshold
+                        // slot states the RELATION, not a number.
+                        Some("ge pair-sum of margins".to_string())
+                    }
                     InvariantRule::ForbiddenRegion => match inv.window_s {
                         Some(w) => Some(format!("inside at most {w} driver units")),
                         // window_s omitted = the instant-fire form:
@@ -1280,13 +1301,15 @@ impl HeldBookkeeping {
                 let stats = episode_tier_stats(sources, inv);
                 let episodes = stats.map(|s| s.episodes_observed);
                 let (span, span_frame) = stats.and_then(|s| s.worst_span).unzip();
-                let pairs = (inv.rule == InvariantRule::PairwiseSeparation)
+                let pairs = (inv.rule == InvariantRule::PairwiseSeparation
+                    || inv.rule == InvariantRule::StructureClearance)
                     .then(|| stats.map(|s| s.pair_judgments).unwrap_or(0));
                 // Predicate-independent peak/margin extremums,
                 // per-rule slots only — a misuse for another rule
                 // cannot fake evidence (the fields never ship for
                 // it; see the HeldInvariant field docs).
-                let (ca, ca_frame) = (inv.rule == InvariantRule::PairwiseSeparation)
+                let (ca, ca_frame) = (inv.rule == InvariantRule::PairwiseSeparation
+                    || inv.rule == InvariantRule::StructureClearance)
                     .then(|| stats.and_then(|s| s.closest_approach))
                     .flatten()
                     .unzip();
@@ -1467,6 +1490,7 @@ fn episode_tier_stats<'a>(
 ) -> Option<&'a EpisodeHeldStats> {
     let HeldSources {
         pw_book,
+        sc_book,
         dtc_book,
         fr_book,
         ec_book,
@@ -1475,7 +1499,9 @@ fn episode_tier_stats<'a>(
         occ_book,
         ..
     } = sources;
-    if inv.rule == InvariantRule::PairwiseSeparation {
+    if inv.rule == InvariantRule::StructureClearance {
+        sc_book.episode_stats.get(&inv.name)
+    } else if inv.rule == InvariantRule::PairwiseSeparation {
         pw_book.episode_stats.get(&inv.name)
     } else if inv.rule == InvariantRule::ForbiddenRegion {
         fr_book.episode_stats.get(&inv.name)
@@ -1527,6 +1553,7 @@ fn leaf_target(inv: &Invariant) -> String {
         };
     }
     if inv.rule == InvariantRule::PairwiseSeparation
+        || inv.rule == InvariantRule::StructureClearance
         || inv.rule == InvariantRule::DerivedTransformConsistency
         || inv.rule == InvariantRule::ForbiddenRegion
         || inv.rule == InvariantRule::EntityContainment

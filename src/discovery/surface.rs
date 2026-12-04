@@ -316,6 +316,18 @@ pub struct ViolationMeta {
     /// holds the full story.
     #[serde(default)]
     pub forbidden_episode: Option<ForbiddenEpisodeMeta>,
+    /// `structure_clearance` only: the episode's evidence — the
+    /// distinct interpenetrating PAIRS with first/worst frames,
+    /// per-pair worst DEPTH (margin_sum − distance, larger =
+    /// deeper), a frame count per pair, capped, truncation
+    /// disclosed via `roster_truncated`. Same doctrine as the
+    /// pairwise block, with the roster's wire field named
+    /// `worst_depth` — NOT pairwise's `worst_distance`: the
+    /// observation is a shortfall, not a distance, and reusing
+    /// the distance name would silently invert the reader's
+    /// arithmetic.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub structure_episode: Option<StructureEpisodeMeta>,
     /// `entity_stagnation` only: the episode's evidence — the
     /// distinct stuck entities (first/worst frames, per-entity
     /// accrued stuck-span, capped, truncation disclosed via
@@ -423,6 +435,50 @@ pub struct PairwiseRosterEntry {
     /// The minimum distance observed for this pair.
     pub worst_distance: f32,
     /// The frame the worst (minimum) distance was seen at.
+    pub worst_frame: u64,
+    /// How many frames this pair violated within the episode.
+    pub violating_frames: u64,
+}
+
+/// The `structure_clearance` episode evidence block (`_meta`).
+/// Roster entries are ordered pairs, worst first (maximum depth,
+/// then earliest frame). `PartialEq` only — the block carries
+/// `f32` depths, which have no total `Eq`.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct StructureEpisodeMeta {
+    /// How many DISTINCT violating pairs the episode saw in total
+    /// — `roster.len()` plus the pairs the cap dropped. Disclosed
+    /// so `_meta` never lies by omission when a crowd exceeds the
+    /// cap (`roster_truncated`).
+    pub sampled_pairs: u64,
+    /// Distinct violating pairs with first/worst/count evidence,
+    /// worst-first. Capped at the roster cap; `roster_truncated`
+    /// discloses when the episode had more.
+    pub roster: Vec<StructureRosterEntry>,
+    /// True when the episode saw more distinct pairs than the
+    /// roster cap admits — disclosed truncation, never silent
+    /// subsampling.
+    pub roster_truncated: bool,
+}
+
+/// One roster entry: the evidence for one distinct interpenetrating
+/// pair inside an episode. Serialized field names are wire-stable
+/// (`first_frame`, `worst_depth`, `worst_frame`, `violating_frames`) —
+/// `worst_depth`, NOT pairwise's `worst_distance`: the observation
+/// is a shortfall (margin_sum − distance), not a distance, and
+/// reusing the distance name would silently invert the reader's
+/// arithmetic.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct StructureRosterEntry {
+    /// The ordered pair: lower entity index first.
+    pub low: u32,
+    pub high: u32,
+    /// First violating frame this pair was seen in the episode.
+    pub first_frame: u64,
+    /// The maximum penetration depth (margin_sum − distance)
+    /// observed for this pair.
+    pub worst_depth: f32,
+    /// The frame the worst (maximum) depth was seen at.
     pub worst_frame: u64,
     /// How many frames this pair violated within the episode.
     pub violating_frames: u64,
@@ -891,6 +947,7 @@ mod tests {
             meta: Some(ViolationMeta {
                 stepping: Some(true),
                 pairwise_episode: None,
+                structure_episode: None,
                 consistency_episode: None,
                 forbidden_episode: None,
                 containment_episode: None,

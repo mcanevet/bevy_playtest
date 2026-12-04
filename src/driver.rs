@@ -1796,6 +1796,7 @@ fn frozen_world_oracle_system(
                     entry.meta = Some(crate::discovery::surface::ViolationMeta {
                         stepping,
                         pairwise_episode: None,
+                        structure_episode: None,
                         consistency_episode: None,
                         forbidden_episode: None,
                         containment_episode: None,
@@ -2423,6 +2424,15 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     if scenario
         .invariants
         .iter()
+        .any(|i| i.rule == crate::enums::InvariantRule::StructureClearance)
+    {
+        // Episode-fold bookkeeping for structure_clearance: same
+        // recorder-drain-audit lifecycle as pairwise.
+        app.init_resource::<crate::invariant_eval::StructureClearanceBookkeeping>();
+    }
+    if scenario
+        .invariants
+        .iter()
         .any(|i| i.rule == crate::enums::InvariantRule::DerivedTransformConsistency)
     {
         // Episode-fold bookkeeping for derived_transform_consistency
@@ -2919,6 +2929,11 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
             // the settled frame) — selects, enumerates pairs, folds
             // into episodes via the shared fold engine.
             crate::invariant_eval::record_pairwise_separation(app.world_mut(), i, tps);
+            // structure_clearance: same driver-loop recorder doctrine —
+            // post-update observation of the settled frame; pair
+            // enumeration against per-entity margin sums, folded
+            // into episodes via the shared fold engine.
+            crate::invariant_eval::record_structure_clearance(app.world_mut(), i, tps);
             // derived_transform_consistency: same driver-loop
             // recorder doctrine — post-propagation observation of
             // the settled frame; per-entity episodes, judged
@@ -3058,6 +3073,10 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     // (it reports into it) and before the pairwise bookkeeping is
     // removed for the vacuity audit below.
     crate::invariant_eval::close_pairwise_episodes(app.world_mut());
+    // Same drain for the structure_clearance recorder: an open
+    // episode at the last frame is judged on its own accumulated
+    // span, before the bookkeeping is removed for the audit below.
+    crate::invariant_eval::close_structure_clearance_episodes(app.world_mut());
     // Same drain for the consistency recorder: an episode still open
     // at the last frame is judged on its own accumulated span,
     // before the bookkeeping is removed for the audit below.
@@ -3308,6 +3327,26 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     for entry in crate::invariant_eval::audit_pairwise_separation(
         &scenario.invariants,
         &pairwise_book,
+        state.frame,
+    ) {
+        // Same dedupe doctrine as the audits above.
+        if !snap
+            .iter()
+            .any(|v| v.rule == entry.rule && v.target == entry.target)
+        {
+            snap.push(entry);
+        }
+    }
+    // structure_clearance vacuity audit: a rule that never had a
+    // pair to check proves nothing (the zero-or-one-structure run
+    // reports vacuous_invariant, never a silent pass).
+    let structure_book = app
+        .world_mut()
+        .remove_resource::<crate::invariant_eval::StructureClearanceBookkeeping>()
+        .unwrap_or_default();
+    for entry in crate::invariant_eval::audit_structure_clearance(
+        &scenario.invariants,
+        &structure_book,
         state.frame,
     ) {
         // Same dedupe doctrine as the audits above.
@@ -3867,6 +3906,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
             watched: &watched_resources,
             watched_inv: &watched,
             pw_book: &pairwise_book,
+            sc_book: &structure_book,
             dtc_book: &consistency_book,
             fr_book: &forbidden_book,
             ec_book: &containment_book,

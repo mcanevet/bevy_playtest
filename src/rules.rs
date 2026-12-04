@@ -74,6 +74,7 @@ impl Rule {
             Self::ActionEffect => "An injected scripted input opens an obligation window (judgement layer, agreement/relative-frame family rung 3, the causal-attribution vocabulary): entities matching `scoped_to` AT the injection frame become obligated, and within `window_s` each obligated entity's observable — a numeric reflect-path leaf, a world-displacement vector, or a region approach — must move in the declared direction, optionally net of ambient drift (the mean delta of a non-acted reference population, subtracted before the direction check). Per-obligated N-of-N judgment: one never-satisfied obligated entity flips the run, with best-achieved evidence in the declared direction on the miss roster. All three vacuity clauses (action frame never reached, empty obligation scope at the action frame, empty ambient reference population) gate as vacuous_invariant — never silence.",
             Self::EventuallyEntersAdvisory => "An `eventually_enters` finding from an invariant that declared `warn_only: true` — the same evidence under the advisory name, deliberately non-gating. The author's recorded choice, not a harness judgment: information for dense/cautious scenarios. Not reachable without the explicit clause.",
             Self::SpawnSafety => "Archetype-entry spatial oracle: every entity entering the selected archetype — a newborn or a pre-existing entity first acquiring the target component — must be at least min_distance from every anchor selected by min_distance_from, judged once at the entry frame against same-frame anchors (snapshotted post-update); the respawn-ring shape — bodies appearing inside the danger zone — is a state bug at the transition frame, not a transient.",
+            Self::StructureClearance => "Variable-margin spatial oracle: every pair of selected entities must stay at least the SUM of their per-entity margins apart — the margins read live from a reflected numeric leaf on each entity (the stored-hull doctrine: one source of truth), optionally restricted to entities whose live enum variant is in the declared variant_any set. The structure-pair interpenetration a flat min_distance cannot scale (per-kind hull radii: a bastion is not a storehouse), with pairwise_separation's episode/soak doctrine verbatim; sub-soak overlaps are transient fly-bys, and a run that never had two checkable entities is vacuous — never a silent pass.",
             Self::FiniteTransforms => "Every entity's Transform holds finite values (no NaN/inf).",
             #[cfg(feature = "render-liveness")]
             Self::RenderLiveness => "A structurally live render path: a sim-active run with something to draw should have at least one camera that is enabled and written out; informational — a structural rule, it sees the main-world camera components, never the rendered pixels (a live camera rendering black passes).",
@@ -282,6 +283,30 @@ declare_rules! {
     // tracked (id, generation) diff so id reuse cannot forge or
     // hide an entry.
     SpawnSafety => "spawn_safety",
+
+    // Variable-margin spatial oracle (judgement layer, spatial
+    // family — the v0.27 structure_clearance build, overmind's
+    // first-build filing): every pair of selected entities must
+    // keep distance >= the SUM of their PER-ENTITY margins, read
+    // live from a reflected numeric leaf on the entity (the
+    // HullRadius-at-spawn doctrine — one source of truth, a
+    // retune can never silently invalidate scenarios). The
+    // optional variant_any clause restricts enumeration to
+    // entities whose live enum variant is in the named set —
+    // leaf_where's variant-equality generalized to set
+    // membership, probe-verified so a variant typo is a
+    // lint finding, never a silent "never matches". Motivating
+    // defect (proven reachable, RED twin 2de6471): structures
+    // founded under a gate that exempts one founding path
+    // (vent-anchored extractors) can complete interpenetrating;
+    // a flat min_distance cannot express per-kind hull radii,
+    // and pairwise_separation over units misses structure pairs.
+    // Episode fold + window_s soak (driver units) verbatim from
+    // pairwise_separation; observation value = penetration DEPTH
+    // (margin_sum - distance), larger-is-worse. Vacuity: a run
+    // that never had TWO checkable entities is vacuous_invariant
+    // — never a silent pass.
+    StructureClearance => "structure_clearance",
 
     // Structural render-path health (informational; render-liveness
     // feature). A visual game with no working camera is soft-broken,

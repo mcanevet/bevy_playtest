@@ -734,6 +734,42 @@ pub struct Invariant {
     /// is the same bug as a respawned one).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub spawn_only: Option<bool>,
+    /// Variant-set restriction (`structure_clearance` only): only
+    /// entities whose live enum variant — on the path the selector
+    /// component holds — is named in this list are enumerated.
+    /// `leaf_where`'s variant-equality generalized to set membership:
+    /// the motivating authoring restricts a `Kind`-selected world to
+    /// the five STRUCTURE variants so units and fauna are never
+    /// pair-checked. The path is the selector component ROOT by
+    /// construction (the component IS the enum); every entry must
+    /// name a variant that exists on that enum (probe-verified —
+    /// a typo is a lint finding, never a silent "never matches").
+    /// Optional: absent = no restriction (every selected entity
+    /// counts, variant or not).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub variant_any: Option<Vec<String>>,
+    /// Margin component (`structure_clearance` only): REQUIRED —
+    /// the registered component name (e.g. `HullRadius`) carrying
+    /// each entity's per-entity clearance margin. The one-source-
+    /// of-truth doctrine: the game stores its hull size where the
+    /// game owns retunes, and a scenario can never silently go
+    /// stale the way an authored margin map (duplicate constants)
+    /// would. Must resolve with component reflection data at
+    /// probe time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub margin_component: Option<String>,
+    /// Margin leaf path (`structure_clearance` only): REQUIRED —
+    /// the numeric reflect path on `margin_component` holding the
+    /// entity's margin (e.g. `0` for a newtype `HullRadius(f32)`).
+    /// The pair rule: distance(a, b) >= margin_a + margin_b, or
+    /// the pair violates by the DEPTH of the shortfall (the
+    /// episode observation, larger-is-worse). An entity carrying
+    /// the selector marker but NOT `margin_component` is NOT
+    /// CHECKABLE (skipped) — the bounds-recorder doctrine, an
+    /// authoring gap disclosed by vacuity, never a per-frame
+    /// error.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub margin_path: Option<String>,
     /// Scoped watch path (`entity_stagnation` only): the reflect
     /// path on the selected component whose leaf digests are
     /// compared across samples — e.g. `state.Queued.waited` (a
@@ -1966,6 +2002,39 @@ pub fn lint_scenario(scenario: &Scenario) -> Vec<ScenarioError> {
         }
     }
     for rule in &scenario.invariants {
+        // Single-owner optional fields (structure_clearance
+        // only): the variant-set restriction and the margin half
+        // accepted on any other rule would be parsed-but-never-
+        // read knobs — the reserved-field doctrine.
+        if rule.rule != InvariantRule::StructureClearance {
+            let mut foreign: Vec<&str> = Vec::new();
+            if rule.variant_any.is_some() {
+                foreign.push("'variant_any'");
+            }
+            if rule.margin_component.is_some() {
+                foreign.push("'margin_component'");
+            }
+            if rule.margin_path.is_some() {
+                foreign.push("'margin_path'");
+            }
+            if !foreign.is_empty() {
+                errors.push(ScenarioError::Rejected(format!(
+                    "invariant '{}': {} {} not supported by {} — {} \
+                     structure_clearance only",
+                    rule.name,
+                    foreign.join(", "),
+                    if foreign.len() == 1 { "is" } else { "are" },
+                    rule.rule,
+                    if foreign.len() == 1 {
+                        "this field is"
+                    } else {
+                        "these fields are"
+                    }
+                )));
+            }
+        }
+    }
+    for rule in &scenario.invariants {
         // Single-owner optional field (pairwise_separation only):
         // the composed-space frame qualifier accepted on any other
         // rule would be a parsed-but-never-read knob. (The DTC-only
@@ -2883,6 +2952,221 @@ pub fn lint_scenario(scenario: &Scenario) -> Vec<ScenarioError> {
                     )));
                 }
             }
+            InvariantRule::StructureClearance => {
+                // Variable-margin spatial oracle (the v0.27
+                // structure_clearance build): selector required,
+                // margin half REQUIRED (component + numeric path),
+                // variant_any optional but non-empty and non-blank
+                // (variant EXISTENCE is probe-time — the registry
+                // is not available at load; here only the SHAPE is
+                // checkable, but a malformed list is an authoring
+                // error caught once), window_s required with the
+                // same soak-fit arithmetic as pairwise_separation,
+                // driver triple carried verbatim.
+                let Some(crate::enums::TargetSelector::WithComponent { name }) =
+                    rule.target_selector.as_ref()
+                else {
+                    errors.push(ScenarioError::Rejected(format!(
+                        "invariant '{}': structure_clearance requires \
+                         'target_selector: {{\"with_component\": {{\"name\": ...}}}}' \
+                         — the rule judges pairs among a named component's \
+                         entities, and 'all' would pairwise every Transform \
+                         in the world (walls, camera, UI) at O(n²)",
+                        rule.name
+                    )));
+                    continue;
+                };
+                if name.trim().is_empty() {
+                    errors.push(ScenarioError::Rejected(format!(
+                        "invariant '{}': with_component name must be non-empty",
+                        rule.name
+                    )));
+                }
+                // margin_component: required, non-empty.
+                match rule.margin_component.as_deref() {
+                    None => {
+                        errors.push(ScenarioError::Rejected(format!(
+                            "invariant '{}': structure_clearance requires \
+                             'margin_component' — the registered component \
+                             carrying each entity's per-entity clearance \
+                             margin (the one-source-of-truth doctrine: the \
+                             game stores its hull size where the game owns \
+                             retunes)",
+                            rule.name
+                        )));
+                    }
+                    Some(mc) if mc.trim().is_empty() => {
+                        errors.push(ScenarioError::Rejected(format!(
+                            "invariant '{}': 'margin_component' must be non-empty",
+                            rule.name
+                        )));
+                    }
+                    _ => {}
+                }
+                // margin_path: required, non-empty.
+                match rule.margin_path.as_deref() {
+                    None => {
+                        errors.push(ScenarioError::Rejected(format!(
+                            "invariant '{}': structure_clearance requires \
+                             'margin_path' — the numeric reflect path on \
+                             margin_component holding the entity's margin \
+                             (e.g. \"0\" for a newtype HullRadius(f32))",
+                            rule.name
+                        )));
+                    }
+                    Some(mp) if mp.trim().is_empty() => {
+                        errors.push(ScenarioError::Rejected(format!(
+                            "invariant '{}': 'margin_path' must be non-empty \
+                             — a blank reflect path resolves the component \
+                             root, never a numeric leaf",
+                            rule.name
+                        )));
+                    }
+                    _ => {}
+                }
+                // variant_any: optional but never empty, and every
+                // entry non-blank. EXISTENCE against the enum's
+                // variant list is probe-time (the leaf_where
+                // doctrine: a typo must never masquerade as
+                // "never matches" for a whole run).
+                if let Some(variants) = rule.variant_any.as_deref() {
+                    if variants.is_empty() {
+                        errors.push(ScenarioError::Rejected(format!(
+                            "invariant '{}': 'variant_any' must name at least \
+                             one variant — an empty list restricts to nothing \
+                             and would silently vacuous the whole rule; \
+                             omit the field to enumerate every selected \
+                             entity",
+                            rule.name
+                        )));
+                    }
+                    if variants.iter().any(|v| v.trim().is_empty()) {
+                        errors.push(ScenarioError::Rejected(format!(
+                            "invariant '{}': every 'variant_any' entry must be \
+                             a non-empty variant name",
+                            rule.name
+                        )));
+                    }
+                }
+                // The soak: required, same arithmetic as
+                // pairwise_separation (a run that can never elapse
+                // its window judges nothing).
+                match rule.window_s {
+                    None => {
+                        errors.push(ScenarioError::Rejected(format!(
+                            "invariant '{}': structure_clearance requires \
+                             'window_s' — the soak in driver-leaf units \
+                             (default driver: the frame clock, so seconds); \
+                             episodes shorter than the soak are discarded \
+                             as transient fly-bys",
+                            rule.name
+                        )));
+                    }
+                    Some(window_s) => {
+                        if !window_s.is_finite() || window_s <= 0.0 {
+                            errors.push(ScenarioError::Rejected(format!(
+                                "invariant '{}': window_s must be a finite \
+                                 number > 0 (got {window_s})",
+                                rule.name
+                            )));
+                        }
+                        let effective_wall_s = match rule.driver_units_per_second {
+                            Some(rate) => {
+                                if !rate.is_finite() || rate <= 0.0 {
+                                    errors.push(ScenarioError::Rejected(format!(
+                                        "invariant '{}': driver_units_per_second must be a \
+                                         finite number > 0 (got {rate})",
+                                        rule.name
+                                    )));
+                                    None
+                                } else {
+                                    Some((window_s / rate) as f64)
+                                }
+                            }
+                            None => Some(window_s as f64),
+                        };
+                        if let Some(effective_wall_s) = effective_wall_s {
+                            if effective_wall_s > scenario.duration_s as f64 {
+                                errors.push(ScenarioError::Rejected(format!(
+                                    "invariant '{}': soak window ({window_s} driver units, \
+                                     {effective_wall_s:.1}s effective) exceeds the run \
+                                     duration ({duration}s) — a soak the run can never \
+                                     elapse is unjudgeable; shorten window_s, or adjust \
+                                     driver_units_per_second",
+                                    rule.name,
+                                    duration = scenario.duration_s
+                                )));
+                            }
+                        }
+                    }
+                }
+                // Driver triple: pairwise's grammar verbatim — both
+                // halves or neither (there is no `resource` to
+                // default the host to), rate requires the driver.
+                let has_dr = rule.driver_resource.is_some();
+                let has_dp = rule.driver_path.is_some();
+                if has_dr != has_dp {
+                    errors.push(ScenarioError::Rejected(format!(
+                        "invariant '{}': structure_clearance's driver needs \
+                         both 'driver_resource' and 'driver_path' — omit both \
+                         to soak against the frame clock in seconds",
+                        rule.name
+                    )));
+                }
+                if rule.driver_units_per_second.is_some() && !(has_dr && has_dp) {
+                    errors.push(ScenarioError::Rejected(format!(
+                        "invariant '{}': driver_units_per_second needs the \
+                         driver declared ('driver_resource' + 'driver_path') — \
+                         the default frame-clock driver is seconds by \
+                         definition and has no declarable rate",
+                        rule.name
+                    )));
+                }
+                if let Some(dp) = rule.driver_path.as_deref() {
+                    if dp.trim().is_empty() {
+                        errors.push(ScenarioError::Rejected(format!(
+                            "invariant '{}': 'driver_path' must be non-empty — \
+                             a blank reflect path resolves the resource root, \
+                             never a numeric leaf",
+                            rule.name
+                        )));
+                    }
+                }
+                if let Some(dr) = rule.driver_resource.as_deref() {
+                    if dr.trim().is_empty() {
+                        errors.push(ScenarioError::Rejected(format!(
+                            "invariant '{}': 'driver_resource' must be non-empty",
+                            rule.name
+                        )));
+                    }
+                }
+                // Foreign predicate/threshold fields: the reserved-
+                // field doctrine. A flat min_distance CANNOT
+                // express this rule (the whole point — per-entity
+                // margins), so accepting one would be a parsed-
+                // but-never-read knob.
+                if rule.check.is_some()
+                    || rule.value.is_some()
+                    || rule.path.is_some()
+                    || rule.resource.is_some()
+                    || rule.min_distance.is_some()
+                    || rule.min_x.is_some()
+                    || rule.max_x.is_some()
+                    || rule.min_y.is_some()
+                    || rule.max_y.is_some()
+                    || rule.min_z.is_some()
+                    || rule.max_z.is_some()
+                {
+                    errors.push(ScenarioError::Rejected(format!(
+                        "invariant '{}': structure_clearance does not use \
+                         check/value/eventually_s/path/resource/min_distance/bounds \
+                         — it judges pair DISTANCE against the SUM of the \
+                         entities' per-entity margins and folds consecutive \
+                         violating frames into episodes within window_s",
+                        rule.name
+                    )));
+                }
+            }
             InvariantRule::ForbiddenRegion => {
                 // Declarative no-go zone: selector-required ('all'
                 // would forbid every Transform in the world —
@@ -3536,6 +3820,9 @@ pub fn lint_scenario(scenario: &Scenario) -> Vec<ScenarioError> {
                     || rule.max_y.is_some()
                     || rule.min_z.is_some()
                     || rule.max_z.is_some()
+                    || rule.variant_any.is_some()
+                    || rule.margin_component.is_some()
+                    || rule.margin_path.is_some()
                 {
                     errors.push(ScenarioError::Rejected(format!(
                         "invariant '{}': {} does not use bounds fields — those \
