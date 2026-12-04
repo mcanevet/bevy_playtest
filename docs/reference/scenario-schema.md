@@ -1144,6 +1144,48 @@ Two distinct error classes, at different stages:
   transform are `not checkable` (the bounds-recorder
   doctrine). The field is rejected at load on every other rule
   (parsed-but-never-read knob doctrine).
+- `structure_clearance`: the variable-margin spatial oracle —
+  pairwise_separation's episode/soak doctrine with PER-ENTITY
+  margins read live from reflected leaves instead of one flat
+  `min_distance`. Built for the hull-space question a flat floor
+  cannot express: `distance(a, b) >= margin(a) + margin(b)` (a
+  bastion's clearance is not a storehouse's, and the pair-sum —
+  not the max, not either alone — is the geometrically correct
+  no-interpenetration bound). Fields:
+  `target_selector: {"with_component": {"name": "..."}}` —
+  required, `all` rejected (same O(n²) rationale as pairwise);
+  `margin_component` + `margin_path` — required, the registered
+  component and numeric reflect path holding each entity's
+  margin (e.g. `HullRadius(f32)` + `"0"`), one source of truth:
+  the game stores its hull size where the game owns retunes, and
+  the rule reads it live each frame (a margin that changes
+  mid-run changes the predicate, no re-authoring); an entity
+  selected but carrying no readable margin leaf is NOT
+  CHECKABLE (skipped — the bounds-recorder doctrine, disclosed
+  by vacuity, never a per-frame error); `variant_any` —
+  optional list restricting enumeration to entities whose
+  selector-enum component currently HOLDS one of the named
+  variants (the `leaf_where` variant-equality generalized to set
+  membership; for kind enums where only some variants are
+  spaced structures); `window_s` — required, the fly-by soak in
+  driver units, same grammar as `pairwise_separation` (declare
+  the driver triple for a game clock, omit for frame-clock
+  seconds; a soak the run can never elapse rejects at load).
+  Violating frames fold into episodes exactly as pairwise's
+  (maximal stretches over time, handoffs cannot split them), and
+  the OBSERVATION VALUE is the penetration DEPTH
+  (`margin_sum - distance`, larger = deeper), so the finding's
+  worst pair is the deepest interpenetration. In `_meta`, the
+  roster's per-pair worst field is `worst_depth` — NOT pairwise's
+  `worst_distance` (a depth is a shortfall, not a distance;
+  reusing the distance name would silently invert the reader's
+  arithmetic). A selector that never yields TWO checkable
+  entities over the whole run → `vacuous_invariant` (the
+  zero-or-one-structure run never silently passes).
+  `check`/`value`/`eventually_s`/`path`/`resource`/`min_distance`
+  and the bounds fields are rejected at load — a flat
+  `min_distance` CANNOT express the pair-sum predicate, so
+  accepting one would be a parsed-but-never-read knob.
 - `derived_transform_consistency`: the compositional identity over
   Bevy's one canonical derived relationship — every entity with a
   `Parent` must observe

@@ -765,6 +765,15 @@ fn lint_probe_wanted(scenario: &crate::scenario::Scenario) -> bool {
             // purpose (a variant typo would otherwise
             // masquerade as "never true" for the entire run).
             InvariantRule::EntityStagnation => true,
+            // structure_clearance resolves its selector, its
+            // variant_any names (against the selector enum's
+            // variant list), and its margin half (margin_component
+            // + margin_path) via the registry at probe time — the
+            // typos there are the probe's whole purpose (a variant
+            // or margin typo would otherwise masquerade as
+            // "never matches" / "never checkable" for the entire
+            // run).
+            InvariantRule::StructureClearance => true,
             // occupancy_cap resolves its selector via the same
             // registry machinery at probe time (radius/cap are
             // literals — no reflect paths to confirm).
@@ -908,6 +917,7 @@ fn lint_registry_probe(
                 InvariantRule::ForbiddenRegion => "forbidden region selector probes",
                 InvariantRule::SpawnSafety => "spawn safety selector probes",
                 InvariantRule::EntityStagnation => "entity stagnation selector probes",
+                InvariantRule::StructureClearance => "structure clearance selector probes",
                 InvariantRule::OccupancyCap => "occupancy cap selector probes",
                 InvariantRule::EventuallyEnters => "eventually enters selector probes",
                 InvariantRule::EntityContainment => "entity containment selector probes",
@@ -972,6 +982,62 @@ fn lint_registry_probe(
                         crate::invariant_eval::resolve_registration(&registry, name, "component")
                     {
                         findings.push(ScenarioError::Rejected(inv_name(&why)));
+                    }
+                }
+            }
+            InvariantRule::StructureClearance => {
+                // Probe doctrine: the selector and the margin
+                // component must resolve with component reflection
+                // data; the margin PATH must statically resolve on
+                // the margin component (index descent included — the
+                // newtype `HullRadius(f32)` form's native leaf is
+                // `0`); each variant_any entry must name a variant
+                // that exists on the selector enum — a typo in any
+                // of these would otherwise masquerade as "never
+                // matches" / "never checkable" for the entire run.
+                let Some(crate::enums::TargetSelector::WithComponent { name }) =
+                    inv.target_selector.as_ref()
+                else {
+                    // Stage-1 guaranteed; defensive symmetry with the
+                    // other arms.
+                    continue;
+                };
+                if let Err(why) =
+                    crate::invariant_eval::resolve_registration(&registry, name, "component")
+                {
+                    findings.push(ScenarioError::Rejected(inv_name(&why)));
+                    continue;
+                }
+                for variant in inv.variant_any.iter().flatten() {
+                    // An enum ROOT probed with the bare variant name
+                    // resolves iff the variant exists — the
+                    // leaf_where definite-resolution hinge reused
+                    // for set membership.
+                    if let Err(why) =
+                        crate::invariant_eval::probe_entity_watch_path(&registry, name, variant)
+                    {
+                        findings.push(ScenarioError::Rejected(inv_name(&why)));
+                    }
+                }
+                if let Some(margin_component) = inv.margin_component.as_deref() {
+                    if let Err(why) = crate::invariant_eval::resolve_registration(
+                        &registry,
+                        margin_component,
+                        "component",
+                    ) {
+                        findings.push(ScenarioError::Rejected(inv_name(&why)));
+                    } else if let Some(margin_path) = inv.margin_path.as_deref() {
+                        // Index descent is REQUIRED here, not a
+                        // tracks-only nicety: the canonical margin
+                        // form is a newtype `HullRadius(f32)` whose
+                        // only reflect leaf is `0`.
+                        if let Err(why) = crate::invariant_eval::probe_tracks_leaf_path(
+                            &registry,
+                            margin_component,
+                            margin_path,
+                        ) {
+                            findings.push(ScenarioError::Rejected(inv_name(&why)));
+                        }
                     }
                 }
             }

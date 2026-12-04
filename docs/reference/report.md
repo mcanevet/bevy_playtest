@@ -160,7 +160,12 @@
   - `predicate` (`resource_check` and `component_check`: the
     authored predicate in wire syntax, e.g. `ge 0`; episode rules:
     the rule's threshold rendered the same way — `ge <min_distance>`
-    for pairwise, `le <tolerance>` for DTC with the documented
+    for pairwise, `ge pair-sum of margins` for structure_clearance
+    (a RELATION, not a number: the predicate is per-entity,
+    `distance ≥ margin(a) + margin(b)` against live margins, so the
+    authored halves ride the record's `leaf_target` and the
+    threshold slot states the relation shape),
+    `le <tolerance>` for DTC with the documented
     default when the author omitted it, `inside at most <window_s>
     driver units` for forbidden_region (`never inside` in the
     instant-fire form — window_s omitted), `window <window_s>` for
@@ -258,7 +263,8 @@
     the run and earns no entry (warn-only rules excepted: a
     soaked occupancy crowd WARNs — the run still passes, the
     fired rule earning no held entry either way)
-  - `pair_judgments` (`pairwise_separation` only) — run-total
+  - `pair_judgments` (`pairwise_separation` and
+    `structure_clearance`) — run-total
     pair-judgments: `n·(n−1)/2` per frame where the selector
     resolved and ≥2 checkable entities co-existed, summed over the
     run. A workload figure, not a census (pairs re-enumerated each
@@ -328,7 +334,8 @@
     held record may not claim evidence an obligation never
     earned
   - `closest_approach` / `closest_approach_frame`
-    (`pairwise_separation` only) — the smallest pair distance seen
+    (`pairwise_separation` and `structure_clearance`) — the
+    smallest pair distance seen
     over the whole run and the frame of that sample: the
     HEADROOM story, predicate-independent. How close the closest
     pair came — including distances BELOW `min_distance` (a
@@ -341,7 +348,18 @@
     frame whose every pair distance came back non-finite
     contributes nothing, so an entry can carry
     `frames_matched > 0` with both fields absent. The earliest
-    frame wins ties
+    frame wins ties.
+    POLARITY CAVEAT for `structure_clearance`: the slot carries
+    the smallest pair CLEARANCE — `distance − margin_a −
+    margin_b`, the clearance of the tightest graze — so POSITIVE
+    means clear and NEGATIVE means interpenetrating, deliberately
+    the opposite sign convention of pairwise's raw-distance
+    slot (a clearance is a shortfall story: negative is the
+    danger side). Consumers must never port pairwise's
+    distance arithmetic onto a structure_clearance entry; the
+    two rules ship the same field NAME with opposite SEMANTICS,
+    because the depth convention is what makes `worst_depth`
+    (its episode-tier twin) monotonic in badness
   - `peak_witness_count` / `peak_witness_frame` (`occupancy_cap`
     only) — the largest self-inclusive neighborhood count any
     entity presented over the run and the frame of that sample:
@@ -374,7 +392,15 @@
 - the violation-entry `_meta` block (wire key `_meta`): rule-owned
   structured evidence appended to findings. `pairwise_episode`
   (`sampled_pairs`, capped `roster` of per-pair worst-first
-  frames + distances, `roster_truncated`),
+  frames + distances, `roster_truncated`), `structure_episode`
+  for `structure_clearance` findings (`sampled_pairs`, capped
+  `roster` of per-pair `low`/`high`, `first_frame`, `worst_depth`
+  (the penetration depth, margin_sum − distance; deeper is
+  worse), `worst_frame`, `violating_frames`, and
+  `roster_truncated`) — `worst_depth`, NOT pairwise's
+  `worst_distance`: the observation is a shortfall, not a
+  distance, and reusing the distance name would silently invert
+  the reader's arithmetic,
   `consistency_episode` (same shape for divergent entities), and
   `forbidden_region`'s `forbidden_episode`:
   `sampled_entities` (distinct incursive entities this episode),
