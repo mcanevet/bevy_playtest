@@ -16,7 +16,6 @@ git switch -c chore/beads-ledger --track origin/chore/beads-ledger
 export BEADS_DIR=$PWD/.beads
 bd init --from-jsonl -p bp --skip-hooks --skip-agents --non-interactive
 bd ready              # open work, highest priority first
-bd show bp-q9i.7      # the latest review of main and its recommendations
 ```
 
 `-p bp` keeps new issue IDs in the same `bp-` series. Always set
@@ -44,7 +43,7 @@ before starting work on another machine.
 - `bp-q9i` is the top-level goal; its description has the ground rules
   (per-PR consent, no local full test/evaluation runs, final review
   before merging).
-- `bp-q9i.7` is the review of `main` on 2026-12-04, with its
-  recommendations in priority order.
+- `bd ready` lists the open work, highest priority first.
 - `bp-q9i.7.2` records the decision to put oracles before exploration
-  (dogfooding vote), and the caveat to revisit it.
+  (dogfooding vote), and when to revisit it. Deferred exploration work
+  is one item, `bp-q9i.8`.
