@@ -24,6 +24,12 @@
       "enabled": false
     },
     {
+      "description": "Crates whose versions must track Bevy's internal wgpu stack; renovate bumps fork the graph with duplicate crate copies and break the build (PR #169: wgpu-types 31 alongside bevy's 30).",
+      "matchManagers": ["cargo"],
+      "matchDepNames": ["wgpu-types", "wgpu", "naga", "raw-window-handle"],
+      "enabled": false
+    },
+    {
       "description": "Cargo updates: keep both workspaces' lockfiles in sync",
       "matchManagers": ["cargo"],
       "groupName": "rust dependencies"
