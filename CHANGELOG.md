@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+## [0.28.0](https://github.com/mcanevet/bevy_playtest/compare/v0.27.0...v0.28.0) - 2026-12-05
+
+### Added
+
+- structure_clearance rule - variable-margin spatial oracle
+
+### Other
+
+- split scenario.rs into src/scenario/ (model / keys / validate)
+- *(renovate)* pin Bevy-locked wgpu crates against renovate bumps
+- split invariant_eval.rs into src/invariant_eval/ family modules
+- ci Update taiki-e/install-action action to v2.90.14
+
 ## [0.27.0](https://github.com/mcanevet/bevy_playtest/compare/v0.26.0...v0.27.0) - 2026-12-04
 
 ### Added
