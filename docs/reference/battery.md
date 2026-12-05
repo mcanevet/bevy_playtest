@@ -10,6 +10,11 @@ takeover runner's exit codes.
   Result<PlaytestReport, ScenarioError>` — in-process (the `in-process`
   feature; `takeover` adds the plugins, battery, and subprocess
   takeover)
+- `bevy_playtest::minimize::minimize_failure(build: impl Fn() -> App,
+  &Scenario, &PlaytestReport) -> Result<MinimizeOutcome, MinimizeError>` —
+  delta-debugs a failing run's recorded inputs to a minimal
+  reproducer and a check-in-ready regression scenario
+  ([minimizer reference](minimize.md))
 - `bevy_playtest::replay::run_scenario_verified(build: impl Fn() -> App,
   &Scenario) -> Result<PlaytestReport, ScenarioError>` — runs the scenario
   twice on freshly built apps and compares per-frame fingerprints

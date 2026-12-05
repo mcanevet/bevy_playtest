@@ -67,6 +67,7 @@ mod spawn_safety;
 mod structure_clearance;
 // Drives the capture rig and, for its GPU-positive cases, the real
 // renderer; both only exist under the feature.
+mod minimize;
 #[cfg(feature = "screen-liveness")]
 mod screen_liveness;
 mod state_digest;
