@@ -15,6 +15,10 @@ Public API surface for integrators.
 - [Battery](battery.md) — entry points (`run_scenario`,
   verified replay, JUnit output), the `run`/`run_and_expect_*`
   helpers, the plugins, and the takeover runner's exit codes
+- [Minimizer](minimize.md) — delta-debug a failing run's recorded
+  inputs down to a load-bearing minimum plus a check-in-ready
+  regression scenario; hold-duration recovery, signature matching,
+  honest-refusal semantics, and budget discipline
 - [Environment variables](environment.md) — every `BEVY_PLAYTEST_*`
   var, and which side of a battery run reads it
 - [SurfaceEntry schema](surface-entry-schema.md) — the

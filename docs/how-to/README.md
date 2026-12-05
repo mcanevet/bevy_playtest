@@ -7,6 +7,7 @@ Task-focused recipes, one per page. Each assumes the
 - [Get JUnit XML for CI](how-to-get-junit-xml-for-ci.md) — Emit JUnit XML that CI dashboards ingest
 - [Call `run_scenario` directly (in-process, no child)](how-to-run-a-scenario-in-process.md) — Use the PlaytestReport object in your own tests
 - [Reproduce a failure](how-to-reproduce-a-failure.md) — Turn a failing run into a local reproducer
+- [Shrink a failure to a minimal reproducer](how-to-shrink-a-failure.md) — Delta-debug the recorded inputs down to a check-in-ready regression scenario
 - [Handle a rejected scenario](how-to-handle-a-rejected-scenario.md) — Decode load-time rejections and fix them
 - [Handle lost log capture](how-to-handle-lost-log-capture.md) — Recover when another tracing subscriber wins the process global
 - [Run playtests on a GPU-less CI host](headless-ci-gpu.md) — Fix the `Unable to find a GPU!` panic on headless CI runners

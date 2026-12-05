@@ -164,6 +164,12 @@ cannot rot silently.
   [prove a bug before fixing
   it](docs/how-to/how-to-prove-then-fix-a-real-bug.md) — the
   RED → fix → flip loop.
+- **Shrink a reproducer to its essentials** when a fat failure log
+  buries the actual inputs: the
+  [failure minimizer](docs/how-to/how-to-shrink-a-failure.md)
+  delta-debugs the recorded stream down to a minimal, replayable
+  key list — or refuses loudly when the failure is not
+  input-reproducible.
 - **Prove determinism itself** with
   [replay verification](docs/how-to/how-to-prove-a-scenario-is-deterministic.md)
   (the scenario runs twice; per-frame fingerprints must match).
