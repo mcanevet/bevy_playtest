@@ -3844,6 +3844,26 @@ pub fn lint_scenario(scenario: &Scenario) -> Vec<ScenarioError> {
                                 )));
                             }
                         }
+                        crate::enums::TargetSelector::WithComponentAny { names } => {
+                            if names.is_empty() {
+                                errors.push(ScenarioError::Rejected(format!(
+                                    "invariant '{}': order_selector's \
+                                     with_component_any list must name at \
+                                     least one component",
+                                    rule.name
+                                )));
+                            }
+                            for order_name in names {
+                                if order_name.trim().is_empty() {
+                                    errors.push(ScenarioError::Rejected(format!(
+                                        "invariant '{}': order_selector's \
+                                         with_component_any names must be \
+                                         non-empty",
+                                        rule.name
+                                    )));
+                                }
+                            }
+                        }
                         crate::enums::TargetSelector::All => {
                             errors.push(ScenarioError::Rejected(format!(
                                 "invariant '{}': order_selector must be \
@@ -4033,6 +4053,24 @@ pub fn lint_scenario(scenario: &Scenario) -> Vec<ScenarioError> {
                                  must be non-empty",
                                 rule.name
                             )));
+                        }
+                    }
+                    crate::enums::TargetSelector::WithComponentAny { names } => {
+                        if names.is_empty() {
+                            errors.push(ScenarioError::Rejected(format!(
+                                "invariant '{}': scoped_to with_component_any \
+                                 list must name at least one component",
+                                rule.name
+                            )));
+                        }
+                        for name in names {
+                            if name.trim().is_empty() {
+                                errors.push(ScenarioError::Rejected(format!(
+                                    "invariant '{}': scoped_to with_component_any \
+                                     names must be non-empty",
+                                    rule.name
+                                )));
+                            }
                         }
                     }
                     crate::enums::TargetSelector::All => {
@@ -4282,6 +4320,26 @@ pub fn lint_scenario(scenario: &Scenario) -> Vec<ScenarioError> {
                                          with_component name must be non-empty",
                                     rule.name
                                 )));
+                            }
+                        }
+                        crate::enums::TargetSelector::WithComponentAny { names } => {
+                            if names.is_empty() {
+                                errors.push(ScenarioError::Rejected(format!(
+                                    "invariant '{}': ambient_reference \
+                                         with_component_any list must name \
+                                         at least one component",
+                                    rule.name
+                                )));
+                            }
+                            for name in names {
+                                if name.trim().is_empty() {
+                                    errors.push(ScenarioError::Rejected(format!(
+                                        "invariant '{}': ambient_reference \
+                                             with_component_any names must \
+                                             be non-empty",
+                                        rule.name
+                                    )));
+                                }
                             }
                         }
                         crate::enums::TargetSelector::All => {

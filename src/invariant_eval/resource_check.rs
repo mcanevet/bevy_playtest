@@ -505,6 +505,11 @@ fn cc_fields(inv: &Invariant) -> Option<(&str, crate::enums::CheckOp, f64)> {
 pub(crate) fn selector_component_name(inv: &Invariant) -> Option<&str> {
     match inv.target_selector.as_ref()? {
         TargetSelector::WithComponent { name } => Some(name),
+        // The union form scopes by a set of names; single-name
+        // consumers (component_check's path resolution) handle it
+        // through every-name iteration at their call sites — a
+        // bare name must not pretend to exist here.
+        TargetSelector::WithComponentAny { .. } => None,
         TargetSelector::All => None,
     }
 }
@@ -1229,10 +1234,9 @@ pub fn audit_component_checks(
     for inv in invariants.iter().filter(|i| {
         i.rule == InvariantRule::ComponentCheck
             || (i.rule == InvariantRule::NodesInBounds
-                && matches!(
-                    i.target_selector,
-                    Some(crate::enums::TargetSelector::WithComponent { .. })
-                ))
+                && i.target_selector
+                    .as_ref()
+                    .is_some_and(|sel| sel.component_names().is_some()))
     }) {
         // A config/resolution error was already reported during the
         // run (oracle_error, gating). Emitting a vacuous or deadline

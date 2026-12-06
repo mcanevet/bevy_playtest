@@ -760,10 +760,10 @@ impl HeldBookkeeping {
             // was ever observable), so the collector must not emit
             // an entry a passing-but-empty run never earned.
             let all_selector_bounds = inv.rule == InvariantRule::NodesInBounds
-                && !matches!(
-                    inv.target_selector,
-                    Some(crate::enums::TargetSelector::WithComponent { .. })
-                );
+                && !inv
+                    .target_selector
+                    .as_ref()
+                    .is_some_and(|sel| sel.component_names().is_some());
             if is_component_tier {
                 if watched_inv.config_errored.contains(&inv.name) {
                     continue;

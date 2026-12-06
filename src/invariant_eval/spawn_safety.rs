@@ -343,47 +343,97 @@ fn compute_ss_outcome(
         config_error: Some(why),
         any_anchor: false,
     };
-    // Validation guarantees these; the Options are defensive only.
-    let Some(crate::enums::TargetSelector::WithComponent { name }) = inv.target_selector.as_ref()
-    else {
-        return Some(err(
-            "spawn_safety requires a with_component target selector (validated)".into(),
-        ));
+    let target_names: Vec<String> = match inv.target_selector.as_ref() {
+        Some(sel) => match sel.component_names() {
+            Some(ns) => ns.to_vec(),
+            None => {
+                return Some(err(
+                    "spawn_safety requires a with_component target selector (validated)".into(),
+                ))
+            }
+        },
+        None => {
+            return Some(err(
+                "spawn_safety requires a with_component target selector (validated)".into(),
+            ))
+        }
     };
     if inv.min_distance.is_none() {
         return Some(err(
             "spawn_safety requires 'min_distance' (validated)".into()
         ));
     }
-    let type_reg = match resolve_registration(registry, name, "component") {
-        Ok(t) => t,
-        Err(why) => return Some(err(why)),
-    };
-    // The anchor selector's component id, when it names one.
-    let anchor_id = match inv.min_distance_from.as_ref() {
+    let mut type_regs: Vec<&bevy_reflect::TypeRegistration> = Vec::new();
+    for n in &target_names {
+        match resolve_registration(registry, n, "component") {
+            Ok(t) => type_regs.push(t),
+            Err(why) => return Some(err(why)),
+        }
+    }
+    // The anchor selectors' component ids (one name, or every
+    // union name — union-or-nothing: any unresolvable name rejects
+    // the scenario at load, overmind's "not inside a Nest OR a
+    // Production site" shape). Empty = the `all` form.
+    let mut anchor_ids: Vec<(String, std::any::TypeId)> = Vec::new();
+    match inv.min_distance_from.as_ref() {
         Some(crate::enums::TargetSelector::WithComponent { name }) => {
             match resolve_registration(registry, name, "component") {
-                Ok(t) => Some((name.clone(), t.type_id())),
+                Ok(t) => anchor_ids.push((name.clone(), t.type_id())),
                 Err(why) => return Some(err(why)),
             }
         }
-        Some(crate::enums::TargetSelector::All) => None,
+        Some(crate::enums::TargetSelector::WithComponentAny { names }) => {
+            for name in names {
+                match resolve_registration(registry, name, "component") {
+                    Ok(t) => anchor_ids.push((name.clone(), t.type_id())),
+                    Err(why) => return Some(err(why)),
+                }
+            }
+        }
+        Some(crate::enums::TargetSelector::All) => {}
         // Validation requires the field; defensive only.
         None => {
             return Some(err(
                 "spawn_safety requires 'min_distance_from' (validated)".into()
             ))
         }
-    };
-    let member_id = world.components().get_valid_id(type_reg.type_id());
-    let anchor_cid = match &anchor_id {
-        // Resolution succeeded above; the component SHOULD be
-        // valid. A non-valid id means it exists in the registry
-        // but not the world's component store yet — treat as
-        // zero anchors (same-frame absence, not an error).
-        Some((_, tid)) => world.components().get_valid_id(*tid),
-        None => None,
-    };
+    }
+    // The anchor selectors' component ids (one name, or every
+    // union name — union-or-nothing: any unresolvable name rejects
+    // the scenario at load, overmind's "not inside a Nest OR a
+    // Production site" shape). Empty = the `all` form.
+    let mut anchor_ids: Vec<(String, std::any::TypeId)> = Vec::new();
+    match inv.min_distance_from.as_ref() {
+        Some(crate::enums::TargetSelector::WithComponent { name }) => {
+            match resolve_registration(registry, name, "component") {
+                Ok(t) => anchor_ids.push((name.clone(), t.type_id())),
+                Err(why) => return Some(err(why)),
+            }
+        }
+        Some(crate::enums::TargetSelector::WithComponentAny { names }) => {
+            for name in names {
+                match resolve_registration(registry, name, "component") {
+                    Ok(t) => anchor_ids.push((name.clone(), t.type_id())),
+                    Err(why) => return Some(err(why)),
+                }
+            }
+        }
+        Some(crate::enums::TargetSelector::All) => {}
+        // Validation requires the field; defensive only.
+        None => {
+            return Some(err(
+                "spawn_safety requires 'min_distance_from' (validated)".into()
+            ))
+        }
+    }
+    let member_cids: Vec<bevy_ecs::component::ComponentId> = type_regs
+        .iter()
+        .filter_map(|t| world.components().get_valid_id(t.type_id()))
+        .collect();
+    let anchor_cids: Vec<bevy_ecs::component::ComponentId> = anchor_ids
+        .iter()
+        .filter_map(|(_, tid)| world.components().get_valid_id(*tid))
+        .collect();
     // One walk of the world: members (selector-bearing, spatially
     // observable entities with their settled global positions),
     // the existence/membership snapshot, and the anchor
@@ -409,18 +459,24 @@ fn compute_ss_outcome(
         };
         let p = global.translation();
         let pos = [p.x, p.y, p.z];
-        let is_member = member_id.is_some_and(|cid| entity_ref.contains_id(cid));
+        let is_member = member_cids.iter().any(|cid| entity_ref.contains_id(*cid));
         next_snapshot.insert(pair, is_member);
         if is_member {
             members.push((pair, pos));
         }
-        let is_anchor = match &anchor_id {
-            // with_component anchors: component + GlobalTransform
-            // (checked via contains_id; the anchor need not carry
-            // a Transform — its settled global IS the position).
-            Some((_, _)) => anchor_cid.is_some_and(|cid| entity_ref.contains_id(cid)),
+        let is_anchor = if anchor_ids.is_empty() {
             // all-anchors: every entity with a settled global.
-            None => true,
+            true
+        } else {
+            // with_component / with_component_any anchors:
+            // component (any named) + GlobalTransform (checked
+            // via contains_id; the anchor need not carry a
+            // Transform — its settled global IS the position).
+            // A non-valid id for a resolved name means it exists
+            // in the registry but not the world's component store
+            // yet — that name contributes zero anchors (same-
+            // frame absence, not an error).
+            anchor_cids.iter().any(|cid| entity_ref.contains_id(*cid))
         };
         if is_anchor {
             anchors.push((pair, pos));
