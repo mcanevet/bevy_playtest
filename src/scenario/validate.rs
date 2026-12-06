@@ -1059,21 +1059,36 @@ pub fn lint_scenario(scenario: &Scenario) -> Vec<ScenarioError> {
         // to an unimplemented rule and would silently pass otherwise).
         match rule.rule {
             InvariantRule::ComponentCheck => {
-                let Some(crate::enums::TargetSelector::WithComponent { name }) =
-                    rule.target_selector.as_ref()
-                else {
-                    errors.push(ScenarioError::Rejected(format!(
-                        "invariant '{}': component_check requires \
+                let name_names: Vec<String> = match rule.target_selector.as_ref() {
+                    Some(crate::enums::TargetSelector::WithComponent { name }) => {
+                        vec![name.clone()]
+                    }
+                    Some(crate::enums::TargetSelector::WithComponentAny { names }) => {
+                        if names.is_empty() {
+                            errors.push(ScenarioError::Rejected(format!(
+                                "invariant '{}': with_component_any list must name \
+                                 at least one component",
+                                rule.name
+                            )));
+                        }
+                        names.clone()
+                    }
+                    _ => {
+                        errors.push(ScenarioError::Rejected(format!(
+                            "invariant '{}': component_check requires \
                          'target_selector: {{\"with_component\": {{\"name\": ...}}}}'",
-                        rule.name
-                    )));
-                    continue;
+                            rule.name
+                        )));
+                        continue;
+                    }
                 };
-                if name.trim().is_empty() {
-                    errors.push(ScenarioError::Rejected(format!(
-                        "invariant '{}': with_component name must be non-empty",
-                        rule.name
-                    )));
+                for name in &name_names {
+                    if name.trim().is_empty() {
+                        errors.push(ScenarioError::Rejected(format!(
+                            "invariant '{}': target_selector names must be non-empty",
+                            rule.name
+                        )));
+                    }
                 }
                 if rule.path.is_none() {
                     errors.push(ScenarioError::Rejected(format!(
@@ -1521,22 +1536,61 @@ pub fn lint_scenario(scenario: &Scenario) -> Vec<ScenarioError> {
                 // Transform-carrying entities, folds violating
                 // frames into episodes, and judges each closed
                 // episode against window_s in driver units.
-                let Some(crate::enums::TargetSelector::WithComponent { name }) =
-                    rule.target_selector.as_ref()
-                else {
-                    errors.push(ScenarioError::Rejected(format!(
-                        "invariant '{}': pairwise_separation requires \
-                         'target_selector: {{\"with_component\": {{\"name\": ...}}}}' \
-                         — the rule judges pairs among a named component's \
-                         entities, and 'all' would pairwise every Transform \
-                         in the world (walls, camera, UI) at O(n²)",
-                        rule.name
-                    )));
-                    continue;
+                let selector_ok = match rule.target_selector.as_ref() {
+                    Some(crate::enums::TargetSelector::WithComponent { name }) => {
+                        if name.trim().is_empty() {
+                            errors.push(ScenarioError::Rejected(format!(
+                                "invariant '{}': with_component name must be non-empty",
+                                rule.name
+                            )));
+                        }
+                        true
+                    }
+                    Some(crate::enums::TargetSelector::WithComponentAny { names }) => {
+                        // Union-or-nothing at load: no names, no rule.
+                        if names.is_empty() {
+                            errors.push(ScenarioError::Rejected(format!(
+                                "invariant '{}': with_component_any list must name \
+                                 at least one component",
+                                rule.name
+                            )));
+                        }
+                        for name in names {
+                            if name.trim().is_empty() {
+                                errors.push(ScenarioError::Rejected(format!(
+                                    "invariant '{}': with_component_any names must \
+                                     be non-empty",
+                                    rule.name
+                                )));
+                            }
+                        }
+                        true
+                    }
+                    _ => {
+                        errors.push(ScenarioError::Rejected(format!(
+                            "invariant '{}': pairwise_separation requires \
+                             a with_component or with_component_any \
+                             target_selector — the rule judges pairs among \
+                             named components' entities, and 'all' would \
+                             pairwise every Transform in the world (walls, \
+                             camera, UI) at O(n²)",
+                            rule.name
+                        )));
+                        false
+                    }
                 };
-                if name.trim().is_empty() {
+                if selector_ok
+                    && rule.cross_population_only.unwrap_or(false)
+                    && !matches!(
+                        rule.target_selector,
+                        Some(crate::enums::TargetSelector::WithComponentAny { .. })
+                    )
+                {
                     errors.push(ScenarioError::Rejected(format!(
-                        "invariant '{}': with_component name must be non-empty",
+                        "invariant '{}': cross_population_only is valid only \
+                         with a with_component_any target_selector — a \
+                         single population has no other population to cross \
+                         with, and every pair would be silently skipped",
                         rule.name
                     )));
                 }
@@ -1721,24 +1775,39 @@ pub fn lint_scenario(scenario: &Scenario) -> Vec<ScenarioError> {
                 // error caught once), window_s required with the
                 // same soak-fit arithmetic as pairwise_separation,
                 // driver triple carried verbatim.
-                let Some(crate::enums::TargetSelector::WithComponent { name }) =
-                    rule.target_selector.as_ref()
-                else {
-                    errors.push(ScenarioError::Rejected(format!(
-                        "invariant '{}': structure_clearance requires \
+                let name_names: Vec<String> = match rule.target_selector.as_ref() {
+                    Some(crate::enums::TargetSelector::WithComponent { name }) => {
+                        vec![name.clone()]
+                    }
+                    Some(crate::enums::TargetSelector::WithComponentAny { names }) => {
+                        if names.is_empty() {
+                            errors.push(ScenarioError::Rejected(format!(
+                                "invariant '{}': with_component_any list must name \
+                                 at least one component",
+                                rule.name
+                            )));
+                        }
+                        names.clone()
+                    }
+                    _ => {
+                        errors.push(ScenarioError::Rejected(format!(
+                            "invariant '{}': structure_clearance requires \
                          'target_selector: {{\"with_component\": {{\"name\": ...}}}}' \
                          — the rule judges pairs among a named component's \
                          entities, and 'all' would pairwise every Transform \
                          in the world (walls, camera, UI) at O(n²)",
-                        rule.name
-                    )));
-                    continue;
+                            rule.name
+                        )));
+                        continue;
+                    }
                 };
-                if name.trim().is_empty() {
-                    errors.push(ScenarioError::Rejected(format!(
-                        "invariant '{}': with_component name must be non-empty",
-                        rule.name
-                    )));
+                for name in &name_names {
+                    if name.trim().is_empty() {
+                        errors.push(ScenarioError::Rejected(format!(
+                            "invariant '{}': target_selector names must be non-empty",
+                            rule.name
+                        )));
+                    }
                 }
                 // margin_component: required, non-empty.
                 match rule.margin_component.as_deref() {
@@ -1944,24 +2013,39 @@ pub fn lint_scenario(scenario: &Scenario) -> Vec<ScenarioError> {
                 // registered component name — the
                 // legitimate-presence exemption, flip-test
                 // discipline mandatory per the proposal).
-                let Some(crate::enums::TargetSelector::WithComponent { name }) =
-                    rule.target_selector.as_ref()
-                else {
-                    errors.push(ScenarioError::Rejected(format!(
-                        "invariant '{}': forbidden_region requires \
+                let name_names: Vec<String> = match rule.target_selector.as_ref() {
+                    Some(crate::enums::TargetSelector::WithComponent { name }) => {
+                        vec![name.clone()]
+                    }
+                    Some(crate::enums::TargetSelector::WithComponentAny { names }) => {
+                        if names.is_empty() {
+                            errors.push(ScenarioError::Rejected(format!(
+                                "invariant '{}': with_component_any list must name \
+                                 at least one component",
+                                rule.name
+                            )));
+                        }
+                        names.clone()
+                    }
+                    _ => {
+                        errors.push(ScenarioError::Rejected(format!(
+                            "invariant '{}': forbidden_region requires \
                          'target_selector: {{\"with_component\": {{\"name\": ...}}}}' \
                          — the rule judges a named component's entities against \
                          the declared region, and 'all' would forbid every \
                          Transform in the world (walls, camera, UI) from it",
-                        rule.name
-                    )));
-                    continue;
+                            rule.name
+                        )));
+                        continue;
+                    }
                 };
-                if name.trim().is_empty() {
-                    errors.push(ScenarioError::Rejected(format!(
-                        "invariant '{}': with_component name must be non-empty",
-                        rule.name
-                    )));
+                for name in &name_names {
+                    if name.trim().is_empty() {
+                        errors.push(ScenarioError::Rejected(format!(
+                            "invariant '{}': target_selector names must be non-empty",
+                            rule.name
+                        )));
+                    }
                 }
                 let Some(region) = rule.region.as_ref() else {
                     errors.push(ScenarioError::Rejected(format!(
@@ -2153,42 +2237,72 @@ pub fn lint_scenario(scenario: &Scenario) -> Vec<ScenarioError> {
                 // use-cases are opposite obligations, so
                 // `must_stay` is REQUIRED and explicit: a default
                 // would silently pick a side.
-                let Some(crate::enums::TargetSelector::WithComponent { name }) =
-                    rule.target_selector.as_ref()
-                else {
-                    errors.push(ScenarioError::Rejected(format!(
-                        "invariant '{}': entity_containment requires \
+                let name_names: Vec<String> = match rule.target_selector.as_ref() {
+                    Some(crate::enums::TargetSelector::WithComponent { name }) => {
+                        vec![name.clone()]
+                    }
+                    Some(crate::enums::TargetSelector::WithComponentAny { names }) => {
+                        if names.is_empty() {
+                            errors.push(ScenarioError::Rejected(format!(
+                                "invariant '{}': with_component_any list must name \
+                                 at least one component",
+                                rule.name
+                            )));
+                        }
+                        names.clone()
+                    }
+                    _ => {
+                        errors.push(ScenarioError::Rejected(format!(
+                            "invariant '{}': entity_containment requires \
                          'target_selector: {{\"with_component\": {{\"name\": ...}}}}' \
                          — the rule judges a named component's entities against \
                          the anchored box; 'all' would judge every Transform in \
                          the world (walls, camera, UI) against it",
-                        rule.name
-                    )));
-                    continue;
+                            rule.name
+                        )));
+                        continue;
+                    }
                 };
-                if name.trim().is_empty() {
-                    errors.push(ScenarioError::Rejected(format!(
-                        "invariant '{}': with_component name must be non-empty",
-                        rule.name
-                    )));
+                for name in &name_names {
+                    if name.trim().is_empty() {
+                        errors.push(ScenarioError::Rejected(format!(
+                            "invariant '{}': target_selector names must be non-empty",
+                            rule.name
+                        )));
+                    }
                 }
-                let Some(crate::enums::TargetSelector::WithComponent { name: anchor_name }) =
-                    rule.anchor_selector.as_ref()
-                else {
-                    errors.push(ScenarioError::Rejected(format!(
-                        "invariant '{}': entity_containment requires \
+                let anchor_name_names: Vec<String> = match rule.anchor_selector.as_ref() {
+                    Some(crate::enums::TargetSelector::WithComponent { name }) => {
+                        vec![name.clone()]
+                    }
+                    Some(crate::enums::TargetSelector::WithComponentAny { names }) => {
+                        if names.is_empty() {
+                            errors.push(ScenarioError::Rejected(format!(
+                                "invariant '{}': with_component_any list must name \
+                                 at least one component",
+                                rule.name
+                            )));
+                        }
+                        names.clone()
+                    }
+                    _ => {
+                        errors.push(ScenarioError::Rejected(format!(
+                            "invariant '{}': entity_containment requires \
                          'anchor_selector: {{\"with_component\": {{\"name\": ...}}}}' \
                          — the box is centered on the anchor's live translation; \
                          a world-fixed box is forbidden_region's job",
-                        rule.name
-                    )));
-                    continue;
+                            rule.name
+                        )));
+                        continue;
+                    }
                 };
-                if anchor_name.trim().is_empty() {
-                    errors.push(ScenarioError::Rejected(format!(
-                        "invariant '{}': anchor_selector name must be non-empty",
-                        rule.name
-                    )));
+                for anchor_name in &anchor_name_names {
+                    if anchor_name.trim().is_empty() {
+                        errors.push(ScenarioError::Rejected(format!(
+                            "invariant '{}': anchor_selector names must be non-empty",
+                            rule.name
+                        )));
+                    }
                 }
                 let Some(half) = rule.anchor_half_extents else {
                     errors.push(ScenarioError::Rejected(format!(
@@ -2331,26 +2445,41 @@ pub fn lint_scenario(scenario: &Scenario) -> Vec<ScenarioError> {
                 // entity, leaves differing) is first-class: it
                 // is the pile discriminator's native shape
                 // (composed axis tracks local axis).
-                let Some(crate::enums::TargetSelector::WithComponent { name: leader_name }) =
-                    rule.leader_selector.as_ref()
-                else {
-                    errors.push(ScenarioError::Rejected(format!(
-                        "invariant '{}': tracks requires \
+                let leader_name_names: Vec<String> = match rule.leader_selector.as_ref() {
+                    Some(crate::enums::TargetSelector::WithComponent { name }) => {
+                        vec![name.clone()]
+                    }
+                    Some(crate::enums::TargetSelector::WithComponentAny { names }) => {
+                        if names.is_empty() {
+                            errors.push(ScenarioError::Rejected(format!(
+                                "invariant '{}': with_component_any list must name \
+                                 at least one component",
+                                rule.name
+                            )));
+                        }
+                        names.clone()
+                    }
+                    _ => {
+                        errors.push(ScenarioError::Rejected(format!(
+                            "invariant '{}': tracks requires \
                          'leader_selector: {{\"with_component\": {{\"name\": ...}}}}' \
                          — the reference entities whose leaf the followers must \
                          agree with; 'all' is not offered (an unbounded leader \
                          set is a cost hole and a vacuity trap: closest-leader \
                          pooling would have to judge every follower against \
                          every Transform in the world)",
-                        rule.name
-                    )));
-                    continue;
+                            rule.name
+                        )));
+                        continue;
+                    }
                 };
-                if leader_name.trim().is_empty() {
-                    errors.push(ScenarioError::Rejected(format!(
-                        "invariant '{}': leader_selector name must be non-empty",
-                        rule.name
-                    )));
+                for leader_name in &leader_name_names {
+                    if leader_name.trim().is_empty() {
+                        errors.push(ScenarioError::Rejected(format!(
+                            "invariant '{}': leader_selector names must be non-empty",
+                            rule.name
+                        )));
+                    }
                 }
                 if rule.follower_selector.is_none() {
                     errors.push(ScenarioError::Rejected(format!(
@@ -3147,22 +3276,37 @@ pub fn lint_scenario(scenario: &Scenario) -> Vec<ScenarioError> {
                 // Component-addition is the judged event by
                 // default; `spawn_only: true` filters to brand-new
                 // (id, generation) pairs.
-                let Some(crate::enums::TargetSelector::WithComponent { name }) =
-                    rule.target_selector.as_ref()
-                else {
-                    errors.push(ScenarioError::Rejected(format!(
-                        "invariant '{}': spawn_safety requires \
+                let name_names: Vec<String> = match rule.target_selector.as_ref() {
+                    Some(crate::enums::TargetSelector::WithComponent { name }) => {
+                        vec![name.clone()]
+                    }
+                    Some(crate::enums::TargetSelector::WithComponentAny { names }) => {
+                        if names.is_empty() {
+                            errors.push(ScenarioError::Rejected(format!(
+                                "invariant '{}': with_component_any list must name \
+                                 at least one component",
+                                rule.name
+                            )));
+                        }
+                        names.clone()
+                    }
+                    _ => {
+                        errors.push(ScenarioError::Rejected(format!(
+                            "invariant '{}': spawn_safety requires \
                          'target_selector: {{\"with_component\": {{\"name\": ...}}}}' — \
                          the archetype whose entries are judged",
-                        rule.name
-                    )));
-                    continue;
+                            rule.name
+                        )));
+                        continue;
+                    }
                 };
-                if name.trim().is_empty() {
-                    errors.push(ScenarioError::Rejected(format!(
-                        "invariant '{}': with_component name must be non-empty",
-                        rule.name
-                    )));
+                for name in &name_names {
+                    if name.trim().is_empty() {
+                        errors.push(ScenarioError::Rejected(format!(
+                            "invariant '{}': target_selector names must be non-empty",
+                            rule.name
+                        )));
+                    }
                 }
                 let Some(_anchor) = rule.min_distance_from.as_ref() else {
                     errors.push(ScenarioError::Rejected(format!(
@@ -3266,24 +3410,39 @@ pub fn lint_scenario(scenario: &Scenario) -> Vec<ScenarioError> {
                 // cameras) which are legitimately inert — the
                 // same argument as pairwise's selector
                 // requirement.
-                let Some(crate::enums::TargetSelector::WithComponent { name }) =
-                    rule.target_selector.as_ref()
-                else {
-                    errors.push(ScenarioError::Rejected(format!(
-                        "invariant '{}': entity_stagnation requires \
+                let name_names: Vec<String> = match rule.target_selector.as_ref() {
+                    Some(crate::enums::TargetSelector::WithComponent { name }) => {
+                        vec![name.clone()]
+                    }
+                    Some(crate::enums::TargetSelector::WithComponentAny { names }) => {
+                        if names.is_empty() {
+                            errors.push(ScenarioError::Rejected(format!(
+                                "invariant '{}': with_component_any list must name \
+                                 at least one component",
+                                rule.name
+                            )));
+                        }
+                        names.clone()
+                    }
+                    _ => {
+                        errors.push(ScenarioError::Rejected(format!(
+                            "invariant '{}': entity_stagnation requires \
                          'target_selector: {{\"with_component\": {{\"name\": ...}}}}' \
                          — the rule watches a named component's entities; 'all' \
                          would stagnation-watch every Transform in the world \
                          (walls, cameras) that are legitimately inert",
-                        rule.name
-                    )));
-                    continue;
+                            rule.name
+                        )));
+                        continue;
+                    }
                 };
-                if name.trim().is_empty() {
-                    errors.push(ScenarioError::Rejected(format!(
-                        "invariant '{}': with_component name must be non-empty",
-                        rule.name
-                    )));
+                for name in &name_names {
+                    if name.trim().is_empty() {
+                        errors.push(ScenarioError::Rejected(format!(
+                            "invariant '{}': target_selector names must be non-empty",
+                            rule.name
+                        )));
+                    }
                 }
                 // The watched leaf: required, non-empty.
                 match rule.watch_path.as_deref() {
@@ -3549,24 +3708,39 @@ pub fn lint_scenario(scenario: &Scenario) -> Vec<ScenarioError> {
                 // rejected (the same argument as pairwise — an
                 // unbounded entity set makes a density claim
                 // meaningless).
-                let Some(crate::enums::TargetSelector::WithComponent { name }) =
-                    rule.target_selector.as_ref()
-                else {
-                    errors.push(ScenarioError::Rejected(format!(
-                        "invariant '{}': occupancy_cap requires \
+                let name_names: Vec<String> = match rule.target_selector.as_ref() {
+                    Some(crate::enums::TargetSelector::WithComponent { name }) => {
+                        vec![name.clone()]
+                    }
+                    Some(crate::enums::TargetSelector::WithComponentAny { names }) => {
+                        if names.is_empty() {
+                            errors.push(ScenarioError::Rejected(format!(
+                                "invariant '{}': with_component_any list must name \
+                                 at least one component",
+                                rule.name
+                            )));
+                        }
+                        names.clone()
+                    }
+                    _ => {
+                        errors.push(ScenarioError::Rejected(format!(
+                            "invariant '{}': occupancy_cap requires \
                          'target_selector: {{\"with_component\": {{\"name\": ...}}}}' \
                          — the rule counts a named component's entities; 'all' \
                          would density-judge every Transform in the world \
                          (walls, cameras) that legitimately cluster",
-                        rule.name
-                    )));
-                    continue;
+                            rule.name
+                        )));
+                        continue;
+                    }
                 };
-                if name.trim().is_empty() {
-                    errors.push(ScenarioError::Rejected(format!(
-                        "invariant '{}': with_component name must be non-empty",
-                        rule.name
-                    )));
+                for name in &name_names {
+                    if name.trim().is_empty() {
+                        errors.push(ScenarioError::Rejected(format!(
+                            "invariant '{}': target_selector names must be non-empty",
+                            rule.name
+                        )));
+                    }
                 }
                 // radius: required, finite > 0 (min_distance's
                 // arithmetic and phrasing — the neighborhood size
@@ -3776,25 +3950,40 @@ pub fn lint_scenario(scenario: &Scenario) -> Vec<ScenarioError> {
                 // that is the rule's point) and the driver
                 // triple (the window is frame-clock seconds by
                 // construction, not driver-leaf units).
-                let Some(crate::enums::TargetSelector::WithComponent { name }) =
-                    rule.target_selector.as_ref()
-                else {
-                    errors.push(ScenarioError::Rejected(format!(
-                        "invariant '{}': eventually_enters requires \
+                let name_names: Vec<String> = match rule.target_selector.as_ref() {
+                    Some(crate::enums::TargetSelector::WithComponent { name }) => {
+                        vec![name.clone()]
+                    }
+                    Some(crate::enums::TargetSelector::WithComponentAny { names }) => {
+                        if names.is_empty() {
+                            errors.push(ScenarioError::Rejected(format!(
+                                "invariant '{}': with_component_any list must name \
+                                 at least one component",
+                                rule.name
+                            )));
+                        }
+                        names.clone()
+                    }
+                    _ => {
+                        errors.push(ScenarioError::Rejected(format!(
+                            "invariant '{}': eventually_enters requires \
                          'target_selector: {{\"with_component\": {{\"name\": ...}}}}' \
                          — the rule proves a named component's entities enter \
                          the declared region, and 'all' would let any static \
                          entity already inside (walls, scenery) satisfy the \
                          obligation trivially — a fly-over reading green",
-                        rule.name
-                    )));
-                    continue;
+                            rule.name
+                        )));
+                        continue;
+                    }
                 };
-                if name.trim().is_empty() {
-                    errors.push(ScenarioError::Rejected(format!(
-                        "invariant '{}': with_component name must be non-empty",
-                        rule.name
-                    )));
+                for name in &name_names {
+                    if name.trim().is_empty() {
+                        errors.push(ScenarioError::Rejected(format!(
+                            "invariant '{}': target_selector names must be non-empty",
+                            rule.name
+                        )));
+                    }
                 }
                 let Some(region) = rule.region.as_ref() else {
                     errors.push(ScenarioError::Rejected(format!(

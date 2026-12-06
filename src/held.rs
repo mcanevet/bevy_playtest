@@ -1531,22 +1531,25 @@ fn leaf_target(inv: &Invariant) -> String {
         // The follower side names the judged WHO (the wide form's
         // `all` reads as the whole-Transform world); the leaf
         // paths ride in the finding detail and the episode meta.
-        return match inv.follower_selector.as_ref() {
-            Some(crate::enums::TargetSelector::WithComponent { name }) => name.clone(),
-            _ => "all".to_string(),
-        };
+        return inv
+            .follower_selector
+            .as_ref()
+            .map(|sel| sel.render())
+            .unwrap_or_else(|| "all".to_string());
     }
     if inv.rule == InvariantRule::NodesInBounds {
-        return match inv.target_selector.as_ref() {
-            Some(crate::enums::TargetSelector::WithComponent { name }) => name.clone(),
-            _ => "all".to_string(),
-        };
+        return inv
+            .target_selector
+            .as_ref()
+            .map(|sel| sel.render())
+            .unwrap_or_else(|| "all".to_string());
     }
     if inv.rule == InvariantRule::ComponentCheck {
-        let name = match inv.target_selector.as_ref() {
-            Some(crate::enums::TargetSelector::WithComponent { name }) => name.clone(),
-            _ => "?".to_string(),
-        };
+        let name = inv
+            .target_selector
+            .as_ref()
+            .map(|sel| sel.render())
+            .unwrap_or_else(|| "?".to_string());
         return match &inv.path {
             Some(path) => format!("{name}.{path}"),
             None => name,
@@ -1566,15 +1569,17 @@ fn leaf_target(inv: &Invariant) -> String {
         if inv.rule == InvariantRule::ActionEffect {
             // The obligated WHO: the scoped_to match (never
             // `all` — the lint rejects that authoring).
-            return match inv.scoped_to.as_ref() {
-                Some(crate::enums::TargetSelector::WithComponent { name }) => name.clone(),
-                _ => "?".to_string(),
-            };
+            return inv
+                .scoped_to
+                .as_ref()
+                .map(|sel| sel.render())
+                .unwrap_or_else(|| "?".to_string());
         }
-        return match inv.target_selector.as_ref() {
-            Some(crate::enums::TargetSelector::WithComponent { name }) => name.clone(),
-            _ => "all".to_string(),
-        };
+        return inv
+            .target_selector
+            .as_ref()
+            .map(|sel| sel.render())
+            .unwrap_or_else(|| "all".to_string());
     }
     match (&inv.resource, &inv.path) {
         (Some(res), Some(path)) => format!("{res}.{path}"),

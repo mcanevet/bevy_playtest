@@ -175,9 +175,16 @@ fn eval_occupancy(
         max_neighbor_count: None,
     };
     // Validation guarantees these; the Options are defensive only.
-    let Some(crate::enums::TargetSelector::WithComponent { name }) = inv.target_selector.as_ref()
-    else {
+    // Both component-scoped forms enumerate the UNION of their
+    // resolved sets (single name = one-element union):
+    // camelback's staff-in-gate shape names four markers and
+    // counts staff of any trade as one crowd.
+    let Some(selector) = inv.target_selector.as_ref() else {
         return err("occupancy_cap requires a with_component selector (validated)".into());
+    };
+    let names: Vec<String> = match selector.component_names() {
+        Some(ns) => ns.to_vec(),
+        None => return err("occupancy_cap requires a with_component selector (validated)".into()),
     };
     let Some(radius) = inv.radius else {
         return err("occupancy_cap requires 'radius' (validated)".into());
@@ -185,30 +192,46 @@ fn eval_occupancy(
     let Some(cap) = inv.cap else {
         return err("occupancy_cap requires 'cap' (validated)".into());
     };
-    let type_reg = match resolve_registration(registry, name, "component") {
-        Ok(t) => t,
-        Err(why) => return err(why),
-    };
-    // Marker membership is decided by archetype (the component_id
-    // contains-check below); the ReflectComponent data check is
-    // defensive-only (same shape as the family).
-    if type_reg
-        .data::<bevy_ecs::reflect::ReflectComponent>()
-        .is_none()
-    {
-        return err(not_a_reflected_component_message(name));
+    // Resolve every name FIRST (union-or-nothing: any unresolvable
+    // name is a config error for the whole invariant), then keep
+    // only usable members — membership is archetype-decided, the
+    // ReflectComponent data check is defensive-only (family shape).
+    let mut memberships: Vec<bevy_ecs::component::ComponentId> = Vec::new();
+    for name in &names {
+        let type_reg = match resolve_registration(registry, name, "component") {
+            Ok(t) => t,
+            Err(why) => return err(why),
+        };
+        if type_reg
+            .data::<bevy_ecs::reflect::ReflectComponent>()
+            .is_none()
+        {
+            return err(not_a_reflected_component_message(name));
+        }
+        if let Some(component_id) = world.components().get_valid_id(type_reg.type_id()) {
+            memberships.push(component_id);
+        }
     }
     // Collect (key, position) for every marker+Transform entity,
     // archetype order — the family's enumeration doctrine
     // ("carries the marker but no Transform: not checkable").
+    // Dual-marker entities are ONE node (a set union): without
+    // dedup the same entity would be both a neighbor-seeker and
+    // its own extra neighbor, double-counting the crowd.
     let mut nodes: Vec<(crate::episode::StagKey, [f32; 3])> = Vec::new();
-    if let Some(component_id) = world.components().get_valid_id(type_reg.type_id()) {
+    let mut seen: std::collections::HashSet<bevy_ecs::entity::Entity> =
+        std::collections::HashSet::new();
+    for component_id in &memberships {
         for archetype in world.archetypes().iter() {
-            if !archetype.components().contains(&component_id) {
+            if !archetype.components().contains(component_id) {
                 continue;
             }
             for entry in archetype.entities() {
-                let Ok(entity_ref) = world.get_entity(entry.id()) else {
+                let entity = entry.id();
+                if !seen.insert(entity) {
+                    continue; // dual-marker: already counted once.
+                }
+                let Ok(entity_ref) = world.get_entity(entity) else {
                     continue;
                 };
                 let Some(transform) = entity_ref.get::<Transform>() else {
@@ -557,10 +580,11 @@ pub fn audit_occupancy_cap(
             continue;
         }
         if !book.matched.contains(&inv.name) {
-            let component = match inv.target_selector.as_ref() {
-                Some(crate::enums::TargetSelector::WithComponent { name }) => name.clone(),
-                _ => "component".to_string(),
-            };
+            let component = inv
+                .target_selector
+                .as_ref()
+                .map(|sel| sel.render())
+                .unwrap_or_else(|| "component".to_string());
             let cap = inv.cap.unwrap_or(0);
             entries.push(crate::state::ViolationEntry {
                 rule: crate::rules::Rule::OccupancyCap.name().to_string(),

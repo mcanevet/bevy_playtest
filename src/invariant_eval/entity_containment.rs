@@ -193,16 +193,28 @@ pub fn record_entity_containment(world: &mut World, frame: u64, tps: u64) {
 /// checkable). Reused for both targets and anchors.
 fn ec_collect_nodes(
     world: &World,
-    type_reg: &bevy_reflect::TypeRegistration,
+    type_regs: &[bevy_reflect::TypeRegistration],
 ) -> Vec<(Entity, [f32; 3])> {
+    // UNION walk over every named registration: dual-marker
+    // entities appear once (a set union — the second walk would
+    // duplicate both the excursion census and the anchor center).
     let mut nodes: Vec<(Entity, [f32; 3])> = Vec::new();
-    if let Some(component_id) = world.components().get_valid_id(type_reg.type_id()) {
+    let mut seen: std::collections::HashSet<bevy_ecs::entity::Entity> =
+        std::collections::HashSet::new();
+    for type_reg in type_regs {
+        let Some(component_id) = world.components().get_valid_id(type_reg.type_id()) else {
+            continue; // registered, not instantiated: contributes none.
+        };
         for archetype in world.archetypes().iter() {
             if !archetype.components().contains(&component_id) {
                 continue;
             }
             for entry in archetype.entities() {
-                let Ok(entity_ref) = world.get_entity(entry.id()) else {
+                let entity = entry.id();
+                if !seen.insert(entity) {
+                    continue; // dual-marker: already collected.
+                }
+                let Ok(entity_ref) = world.get_entity(entity) else {
                     continue;
                 };
                 let Some(transform) = entity_ref.get::<Transform>() else {
@@ -241,18 +253,31 @@ fn eval_entity_containment(
         checkable_count: 0,
     };
     // Validation guarantees these; the Options are defensive only.
-    let Some(crate::enums::TargetSelector::WithComponent { name }) = inv.target_selector.as_ref()
-    else {
-        return err(
-            "entity_containment requires a with_component target selector (validated)".into(),
-        );
+    // Union-or-nothing per selector: any unresolvable name on
+    // EITHER side rejects the whole invariant, loudly.
+    let target_names: Vec<String> = match inv
+        .target_selector
+        .as_ref()
+        .and_then(|sel| sel.component_names())
+    {
+        Some(ns) => ns.to_vec(),
+        None => {
+            return err(
+                "entity_containment requires a with_component target selector (validated)".into(),
+            )
+        }
     };
-    let Some(crate::enums::TargetSelector::WithComponent { name: anchor_name }) =
-        inv.anchor_selector.as_ref()
-    else {
-        return err(
-            "entity_containment requires a with_component anchor_selector (validated)".into(),
-        );
+    let anchor_names: Vec<String> = match inv
+        .anchor_selector
+        .as_ref()
+        .and_then(|sel| sel.component_names())
+    {
+        Some(ns) => ns.to_vec(),
+        None => {
+            return err(
+                "entity_containment requires a with_component anchor_selector (validated)".into(),
+            )
+        }
     };
     let Some(half) = inv.anchor_half_extents else {
         return err("entity_containment requires 'anchor_half_extents' (validated)".into());
@@ -260,16 +285,22 @@ fn eval_entity_containment(
     let side = inv
         .must_stay
         .unwrap_or(crate::enums::ContainmentSide::Inside);
-    let type_reg = match resolve_registration(registry, name, "component") {
-        Ok(t) => t,
-        Err(why) => return err(why),
-    };
-    let anchor_reg = match resolve_registration(registry, anchor_name, "component") {
-        Ok(t) => t,
-        Err(why) => return err(why),
-    };
-    let targets = ec_collect_nodes(world, type_reg);
-    let anchors = ec_collect_nodes(world, anchor_reg);
+    let mut target_regs: Vec<bevy_reflect::TypeRegistration> = Vec::new();
+    for name in &target_names {
+        match resolve_registration(registry, name, "component") {
+            Ok(t) => target_regs.push(t.clone()),
+            Err(why) => return err(why),
+        }
+    }
+    let mut anchor_regs: Vec<bevy_reflect::TypeRegistration> = Vec::new();
+    for name in &anchor_names {
+        match resolve_registration(registry, name, "component") {
+            Ok(t) => anchor_regs.push(t.clone()),
+            Err(why) => return err(why),
+        }
+    }
+    let targets = ec_collect_nodes(world, &target_regs);
+    let anchors = ec_collect_nodes(world, &anchor_regs);
     // Empty-set doctrine: targets present but NO anchor this
     // frame → frames are clean-but-still-pushed (open episodes
     // close; the run-end audit judges the never-anchored story

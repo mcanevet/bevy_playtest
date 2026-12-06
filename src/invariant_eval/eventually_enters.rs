@@ -233,31 +233,51 @@ fn eval_eventually_enters(
         checkable_count: 0,
     };
     // Validation guarantees these; the Options are defensive only.
-    let Some(crate::enums::TargetSelector::WithComponent { name }) = inv.target_selector.as_ref()
-    else {
+    let Some(selector) = inv.target_selector.as_ref() else {
         return err("eventually_enters requires a with_component selector (validated)".into());
+    };
+    let names: Vec<String> = match selector.component_names() {
+        Some(ns) => ns.to_vec(),
+        None => {
+            return err("eventually_enters requires a with_component selector (validated)".into())
+        }
     };
     let Some(region) = inv.region else {
         return err("eventually_enters requires 'region' (validated)".into());
-    };
-    let type_reg = match resolve_registration(registry, name, "component") {
-        Ok(t) => t,
-        Err(why) => return err(why),
     };
     // Resolve the optional order_selector ONCE up front: a bad
     // name is a config error regardless of whether anyone
     // matches this frame (the exemption-resolution doctrine from
     // forbidden_region; the lint probe front-loads the same
-    // resolution).
-    let order_type_id = match inv.order_selector.as_ref() {
-        Some(crate::enums::TargetSelector::WithComponent { name: order_name }) => {
-            match resolve_registration(registry, order_name, "component") {
-                Ok(t) => Some(t.type_id()),
+    // resolution). A union order selector means an entity may
+    // satisfy the ordering via ANY named marker (its exemption
+    // marker set is the union).
+    let mut order_membership: Vec<std::any::TypeId> = Vec::new();
+    if let Some(order_names) = inv
+        .order_selector
+        .as_ref()
+        .and_then(|sel| sel.component_names())
+    {
+        for order_name in order_names {
+            let type_reg = match resolve_registration(registry, order_name, "component") {
+                Ok(t) => t,
                 Err(why) => return err(why),
-            }
+            };
+            order_membership.push(type_reg.type_id());
         }
-        _ => None,
-    };
+    }
+    // Resolve the target names (union-or-nothing: any unresolvable
+    // name rejects the whole invariant) and collect memberships.
+    let mut membership: Vec<bevy_ecs::component::ComponentId> = Vec::new();
+    for name in &names {
+        let type_reg = match resolve_registration(registry, name, "component") {
+            Ok(t) => t,
+            Err(why) => return err(why),
+        };
+        if let Some(component_id) = world.components().get_valid_id(type_reg.type_id()) {
+            membership.push(component_id);
+        }
+    }
     // Effective window (authoring values with defaults applied —
     // precomputed at driver setup into the bookkeeping; the
     // manual-App fallback is the full run, the same default the
@@ -269,17 +289,24 @@ fn eval_eventually_enters(
         .unwrap_or((0.0, duration_s));
     let t = frame_clock(frame, tps).unwrap_or(0.0);
     let in_window = t >= after_s as f64 && t < before_s as f64;
-    // Collect (entity, translation) for every entity carrying the
-    // marker AND a Transform — the forbidden_region doctrine
+    // Collect (entity, translation) for every entity carrying ANY
+    // named marker AND a Transform — the forbidden_region doctrine
     // ("carries the marker but no Transform: not checkable").
+    // Dual-marker entities are ONE node (a set union).
     let mut nodes: Vec<(Entity, [f32; 3])> = Vec::new();
-    if let Some(component_id) = world.components().get_valid_id(type_reg.type_id()) {
+    let mut seen: std::collections::HashSet<bevy_ecs::entity::Entity> =
+        std::collections::HashSet::new();
+    for component_id in &membership {
         for archetype in world.archetypes().iter() {
-            if !archetype.components().contains(&component_id) {
+            if !archetype.components().contains(component_id) {
                 continue;
             }
             for entry in archetype.entities() {
-                let Ok(entity_ref) = world.get_entity(entry.id()) else {
+                let entity = entry.id();
+                if !seen.insert(entity) {
+                    continue; // dual-marker: already collected.
+                }
+                let Ok(entity_ref) = world.get_entity(entity) else {
                     continue;
                 };
                 let Some(transform) = entity_ref.get::<Transform>() else {
@@ -335,13 +362,14 @@ fn eval_eventually_enters(
             let dz = (pos[2] - region.center[2]).abs() - region.half_extents[2];
             dx.max(dy).max(dz).max(0.0)
         };
-        if let Some(order_tid) = order_type_id {
-            let obligated = world
-                .get_entity(entity)
-                .map(|e| e.contains_type_id(order_tid))
-                .unwrap_or(false);
-            if obligated {
-                order_matched_now.push(key);
+        if !order_membership.is_empty() {
+            if let Ok(entity_ref) = world.get_entity(entity) {
+                let obligated = order_membership
+                    .iter()
+                    .any(|tid| entity_ref.contains_type_id(*tid));
+                if obligated {
+                    order_matched_now.push(key);
+                }
             }
         }
         selected.push((key, inside, distance, pos));

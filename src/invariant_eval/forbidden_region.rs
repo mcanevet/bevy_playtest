@@ -176,17 +176,31 @@ fn eval_forbidden_region(
         checkable_count: 0,
     };
     // Validation guarantees these; the Options are defensive only.
-    let Some(crate::enums::TargetSelector::WithComponent { name }) = inv.target_selector.as_ref()
-    else {
-        return err("forbidden_region requires a with_component selector (validated)".into());
+    let target_names: Vec<String> = match inv
+        .target_selector
+        .as_ref()
+        .and_then(|sel| sel.component_names())
+    {
+        Some(ns) => ns.to_vec(),
+        None => {
+            return err("forbidden_region requires a with_component selector (validated)".into())
+        }
     };
     let Some(region) = inv.region else {
         return err("forbidden_region requires 'region' (validated)".into());
     };
-    let type_reg = match resolve_registration(registry, name, "component") {
-        Ok(t) => t,
-        Err(why) => return err(why),
-    };
+    // Resolve every target name (union-or-nothing) and collect
+    // memberships; uninstantiated names contribute no entities.
+    let mut memberships: Vec<bevy_ecs::component::ComponentId> = Vec::new();
+    for name in &target_names {
+        let type_reg = match resolve_registration(registry, name, "component") {
+            Ok(t) => t,
+            Err(why) => return err(why),
+        };
+        if let Some(component_id) = world.components().get_valid_id(type_reg.type_id()) {
+            memberships.push(component_id);
+        }
+    }
     // Resolve the optional exemption component ONCE up front: a
     // bad name is a config error regardless of whether anyone is
     // inside the region this frame (the lint front-loads the
@@ -207,13 +221,19 @@ fn eval_forbidden_region(
     // check below resolves the live entity, never a reconstructed
     // index with a stale generation.
     let mut nodes: Vec<(Entity, [f32; 3])> = Vec::new();
-    if let Some(component_id) = world.components().get_valid_id(type_reg.type_id()) {
+    let mut seen: std::collections::HashSet<bevy_ecs::entity::Entity> =
+        std::collections::HashSet::new();
+    for component_id in &memberships {
         for archetype in world.archetypes().iter() {
-            if !archetype.components().contains(&component_id) {
+            if !archetype.components().contains(component_id) {
                 continue;
             }
             for entry in archetype.entities() {
-                let Ok(entity_ref) = world.get_entity(entry.id()) else {
+                let entity = entry.id();
+                if !seen.insert(entity) {
+                    continue; // dual-marker: already collected.
+                }
+                let Ok(entity_ref) = world.get_entity(entity) else {
                     continue;
                 };
                 let Some(transform) = entity_ref.get::<Transform>() else {

@@ -516,14 +516,23 @@ pub(crate) fn selector_component_name(inv: &Invariant) -> Option<&str> {
 
 /// Immutable-phase evaluation of one component_check invariant.
 fn eval_one(world: &World, registry: &TypeRegistry, inv: &Invariant) -> CcOutcome {
-    let Some(name) = selector_component_name(inv) else {
-        return CcOutcome {
-            matched: 0,
-            all_held: true,
-            example_bad: None,
-            nearest_margin: None,
-            config_error: Some("component_check requires a with_component target selector".into()),
-        };
+    let names: Vec<String> = match inv
+        .target_selector
+        .as_ref()
+        .and_then(|sel| sel.component_names())
+    {
+        Some(ns) => ns.to_vec(),
+        None => {
+            return CcOutcome {
+                matched: 0,
+                all_held: true,
+                example_bad: None,
+                nearest_margin: None,
+                config_error: Some(
+                    "component_check requires a with_component target selector".into(),
+                ),
+            }
+        }
     };
     let Some((path, check, threshold)) = cc_fields(inv) else {
         return CcOutcome {
@@ -536,27 +545,37 @@ fn eval_one(world: &World, registry: &TypeRegistry, inv: &Invariant) -> CcOutcom
             ),
         };
     };
-    let registration = match resolve_registration(registry, name, "component") {
-        Ok(r) => r,
-        Err(why) => {
+    // Per-name reflective tiers (union-or-nothing: every name
+    // resolves registration + ReflectComponent data — the rule
+    // READS component values, so every marker must be readable).
+    let mut tiers: Vec<bevy_ecs::reflect::ReflectComponent> = Vec::new();
+    for name in &names {
+        let registration = match resolve_registration(registry, name, "component") {
+            Ok(r) => r,
+            Err(why) => {
+                return CcOutcome {
+                    matched: 0,
+                    all_held: true,
+                    example_bad: None,
+                    nearest_margin: None,
+                    config_error: Some(why),
+                };
+            }
+        };
+        let Some(reflect_component) = registration
+            .data::<bevy_ecs::reflect::ReflectComponent>()
+            .cloned()
+        else {
             return CcOutcome {
                 matched: 0,
                 all_held: true,
                 example_bad: None,
                 nearest_margin: None,
-                config_error: Some(why),
+                config_error: Some(not_a_reflected_component_message(name)),
             };
-        }
-    };
-    let Some(reflect_component) = registration.data::<bevy_ecs::reflect::ReflectComponent>() else {
-        return CcOutcome {
-            matched: 0,
-            all_held: true,
-            example_bad: None,
-            nearest_margin: None,
-            config_error: Some(not_a_reflected_component_message(name)),
         };
-    };
+        tiers.push(reflect_component);
+    }
 
     let mut outcome = CcOutcome {
         matched: 0,
@@ -565,69 +584,83 @@ fn eval_one(world: &World, registry: &TypeRegistry, inv: &Invariant) -> CcOutcom
         nearest_margin: None,
         config_error: None,
     };
-    for entity_ref in world.iter_entities() {
-        let Some(reflect) = reflect_component.reflect(entity_ref) else {
-            continue;
-        };
-        outcome.matched += 1;
-        // The selector component IDENTIFIES the entity; the numeric
-        // leaf may live on it (e.g. a game component with a `hp`
-        // field) or on the entity's Transform (the universal spatial
-        // component). Try the selector component first, then the
-        // spatial fallback — this lets identity components like
-        // `Camera3d` select while the check reads `translation.z`.
-        // The error names BOTH attempted roots so the author can see
-        // which one (or both) failed and on WHICH entity.
-        let value = resolve_entity_numeric_path(reflect, &entity_ref, path);
-        match value {
-            Ok(current) => {
-                if check.holds(current, threshold) {
-                    // Nearest-margin tracking: among entities that
-                    // held, keep the sample closest to the threshold
-                    // — the held record's "how close did it get"
-                    // evidence. Violating frames contribute no
-                    // margin (the held record only exists for
-                    // passing runs).
-                    let margin = (current - threshold).abs();
-                    if outcome.nearest_margin.is_none_or(|m| margin < m) {
-                        outcome.nearest_margin = Some(margin);
-                    }
-                } else {
-                    outcome.all_held = false;
-                    if outcome.example_bad.is_none() {
-                        outcome.example_bad = Some((entity_ref.id(), current));
+    // UNION walk: every tier's reflected set, dual-marker entities
+    // judged ONCE (first tier that reflects it wins — the
+    // name-order tiebreak, deterministic as the authored list).
+    let mut seen: std::collections::HashSet<bevy_ecs::entity::Entity> =
+        std::collections::HashSet::new();
+    for reflect_component in &tiers {
+        for entity_ref in world.iter_entities() {
+            if !seen.insert(entity_ref.id()) {
+                continue; // dual-marker: already judged.
+            }
+            let Some(reflect) = reflect_component.reflect(entity_ref) else {
+                // This entity is not in THIS tier's set (it will
+                // appear in the tier that owns its other marker —
+                // or not at all); keep the seen entry so a later
+                // tier judges it exactly once.
+                continue;
+            };
+            outcome.matched += 1;
+            // The selector component IDENTIFIES the entity; the numeric
+            // leaf may live on it (e.g. a game component with a `hp`
+            // field) or on the entity's Transform (the universal spatial
+            // component). Try the selector component first, then the
+            // spatial fallback — this lets identity components like
+            // `Camera3d` select while the check reads `translation.z`.
+            // The error names BOTH attempted roots so the author can see
+            // which one (or both) failed and on WHICH entity.
+            let value = resolve_entity_numeric_path(reflect, &entity_ref, path);
+            match value {
+                Ok(current) => {
+                    if check.holds(current, threshold) {
+                        // Nearest-margin tracking: among entities that
+                        // held, keep the sample closest to the threshold
+                        // — the held record's "how close did it get"
+                        // evidence. Violating frames contribute no
+                        // margin (the held record only exists for
+                        // passing runs).
+                        let margin = (current - threshold).abs();
+                        if outcome.nearest_margin.is_none_or(|m| margin < m) {
+                            outcome.nearest_margin = Some(margin);
+                        }
+                    } else {
+                        outcome.all_held = false;
+                        if outcome.example_bad.is_none() {
+                            outcome.example_bad = Some((entity_ref.id(), current));
+                        }
                     }
                 }
-            }
-            Err(why) => {
-                // Config error: the check as authored cannot be
-                // evaluated for this entity. Reported instead of the
-                // predicate result — but WITHOUT discarding the
-                // witnesses already collected: they are folded into
-                // the message so earlier entities' genuine
-                // violations stay visible.
-                let witness = match outcome.example_bad {
-                    Some((entity, value)) => format!(
-                        " (among them, entity {entity:?} = {value:.3} violates {} \
+                Err(why) => {
+                    // Config error: the check as authored cannot be
+                    // evaluated for this entity. Reported instead of the
+                    // predicate result — but WITHOUT discarding the
+                    // witnesses already collected: they are folded into
+                    // the message so earlier entities' genuine
+                    // violations stay visible.
+                    let witness = match outcome.example_bad {
+                        Some((entity, value)) => format!(
+                            " (among them, entity {entity:?} = {value:.3} violates {} \
                          {threshold:.3})",
-                        check
-                    ),
-                    None => String::new(),
-                };
-                let others = outcome.matched - 1;
-                let other_word = if others == 1 { "entity" } else { "entities" };
-                let violations_note = if outcome.example_bad.is_some() {
-                    "with at least one violation"
-                } else {
-                    "with no violations"
-                };
-                outcome.config_error = Some(format!(
-                    "{why}; note: {others} other matched {other_word} evaluated \
+                            check
+                        ),
+                        None => String::new(),
+                    };
+                    let others = outcome.matched - 1;
+                    let other_word = if others == 1 { "entity" } else { "entities" };
+                    let violations_note = if outcome.example_bad.is_some() {
+                        "with at least one violation"
+                    } else {
+                        "with no violations"
+                    };
+                    outcome.config_error = Some(format!(
+                        "{why}; note: {others} other matched {other_word} evaluated \
                      fine this frame {violations_note}{witness}"
-                ));
-                outcome.matched = 0;
-                outcome.all_held = true;
-                return outcome;
+                    ));
+                    outcome.matched = 0;
+                    outcome.all_held = true;
+                    return outcome;
+                }
             }
         }
     }

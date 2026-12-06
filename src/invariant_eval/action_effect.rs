@@ -148,26 +148,39 @@ struct AeOutcome {
     folds: bool,
 }
 
-/// Collect the entity keys matching a with_component selector
-/// at this frame (validation guarantees the with_component
-/// form; the archetype-enumeration doctrine is tracks').
+/// Collect the entity keys matching a component-scoped selector
+/// (single name or union) at this frame (validation guarantees
+/// the component-scoped form; the archetype-enumeration doctrine
+/// is tracks'). Dual-marker entities appear once (a set union).
 fn ae_collect_scoped(
     world: &World,
     registry: &TypeRegistry,
     selector: Option<&TargetSelector>,
 ) -> Result<Vec<crate::episode::StagKey>, String> {
-    let Some(TargetSelector::WithComponent { name }) = selector else {
+    let Some(names) = selector.and_then(|sel| sel.component_names()) else {
         return Ok(vec![]);
     };
-    let type_reg = resolve_registration(registry, name, "component")?;
+    let mut memberships: Vec<bevy_ecs::component::ComponentId> = Vec::new();
+    for name in names {
+        let type_reg = resolve_registration(registry, name, "component")?;
+        if let Some(component_id) = world.components().get_valid_id(type_reg.type_id()) {
+            memberships.push(component_id);
+        }
+    }
     let mut keys = Vec::new();
-    if let Some(component_id) = world.components().get_valid_id(type_reg.type_id()) {
+    let mut seen: std::collections::HashSet<bevy_ecs::entity::Entity> =
+        std::collections::HashSet::new();
+    for component_id in &memberships {
         for archetype in world.archetypes().iter() {
-            if !archetype.components().contains(&component_id) {
+            if !archetype.components().contains(component_id) {
                 continue;
             }
             for entry in archetype.entities() {
-                if let Ok(entity_ref) = world.get_entity(entry.id()) {
+                let entity = entry.id();
+                if !seen.insert(entity) {
+                    continue; // dual-marker: already collected.
+                }
+                if let Ok(entity_ref) = world.get_entity(entity) {
                     keys.push(crate::episode::StagKey::new(
                         entity_ref.id().index().index(),
                         entity_ref.id().generation().to_bits(),
@@ -950,10 +963,11 @@ pub fn audit_action_effect(
         };
         if scope.obligated.is_empty() {
             // Clause 2: zero-match scoped_to at the action frame.
-            let name = match inv.scoped_to.as_ref() {
-                Some(TargetSelector::WithComponent { name }) => name.clone(),
-                _ => "the selector".to_string(),
-            };
+            let name = inv
+                .scoped_to
+                .as_ref()
+                .map(|sel| sel.render())
+                .unwrap_or_else(|| "the selector".to_string());
             push_vacuous(
                 format!(
                     "invariant '{}' scoped_to ('{name}') matched ZERO entities at the \
@@ -971,10 +985,11 @@ pub fn audit_action_effect(
         if inv.ambient.is_some() && scope.ambient_reference.is_empty() {
             // Clause 3: zero-match ambient_reference at the
             // action frame.
-            let name = match inv.ambient_reference.as_ref() {
-                Some(TargetSelector::WithComponent { name }) => name.clone(),
-                _ => "the selector".to_string(),
-            };
+            let name = inv
+                .ambient_reference
+                .as_ref()
+                .map(|sel| sel.render())
+                .unwrap_or_else(|| "the selector".to_string());
             push_vacuous(
                 format!(
                     "invariant '{}' declared ambient \"subtract\" whose ambient_reference \
@@ -1040,10 +1055,11 @@ pub fn audit_action_effect(
                     .any(|key| recs.contains_key(key))
             });
             if !measured {
-                let name = match inv.ambient_reference.as_ref() {
-                    Some(TargetSelector::WithComponent { name }) => name.clone(),
-                    _ => "the selector".to_string(),
-                };
+                let name = inv
+                    .ambient_reference
+                    .as_ref()
+                    .map(|sel| sel.render())
+                    .unwrap_or_else(|| "the selector".to_string());
                 push_vacuous(
                     format!(
                         "invariant '{}' declared ambient \"subtract\" whose \

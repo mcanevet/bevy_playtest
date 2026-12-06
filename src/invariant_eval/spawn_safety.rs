@@ -398,34 +398,6 @@ fn compute_ss_outcome(
             ))
         }
     }
-    // The anchor selectors' component ids (one name, or every
-    // union name — union-or-nothing: any unresolvable name rejects
-    // the scenario at load, overmind's "not inside a Nest OR a
-    // Production site" shape). Empty = the `all` form.
-    let mut anchor_ids: Vec<(String, std::any::TypeId)> = Vec::new();
-    match inv.min_distance_from.as_ref() {
-        Some(crate::enums::TargetSelector::WithComponent { name }) => {
-            match resolve_registration(registry, name, "component") {
-                Ok(t) => anchor_ids.push((name.clone(), t.type_id())),
-                Err(why) => return Some(err(why)),
-            }
-        }
-        Some(crate::enums::TargetSelector::WithComponentAny { names }) => {
-            for name in names {
-                match resolve_registration(registry, name, "component") {
-                    Ok(t) => anchor_ids.push((name.clone(), t.type_id())),
-                    Err(why) => return Some(err(why)),
-                }
-            }
-        }
-        Some(crate::enums::TargetSelector::All) => {}
-        // Validation requires the field; defensive only.
-        None => {
-            return Some(err(
-                "spawn_safety requires 'min_distance_from' (validated)".into()
-            ))
-        }
-    }
     let member_cids: Vec<bevy_ecs::component::ComponentId> = type_regs
         .iter()
         .filter_map(|t| world.components().get_valid_id(t.type_id()))
@@ -495,10 +467,10 @@ fn compute_ss_outcome(
 /// Display form of the target selector's component name (the
 /// finding's vocabulary for the entered archetype).
 fn selector_display(inv: &Invariant) -> String {
-    match inv.target_selector.as_ref() {
-        Some(crate::enums::TargetSelector::WithComponent { name }) => name.clone(),
-        _ => "all".to_string(),
-    }
+    inv.target_selector
+        .as_ref()
+        .map(|sel| sel.render())
+        .unwrap_or_else(|| "all".to_string())
 }
 
 /// Run-end vacuity audit for `spawn_safety` (the pairwise audit's

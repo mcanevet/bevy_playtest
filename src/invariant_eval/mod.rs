@@ -332,54 +332,76 @@ pub fn record_bounds_with_component(world: &mut World, frame: u64) {
     );
     let mut findings: Vec<BoundsFinding> = Vec::with_capacity(invariants.len());
     for inv in &invariants {
-        let Some(crate::enums::TargetSelector::WithComponent { name }) =
-            inv.target_selector.as_ref()
-        else {
-            continue;
+        // Both component-scoped forms enumerate the UNION of their
+        // resolved sets (single name = one-element union). Any
+        // unresolvable name is a config error for the whole
+        // invariant — union-or-nothing (the load-time doctrine);
+        // a name registered but never instantiated contributes
+        // zero entities (not vacuous if another name matched).
+        let names: Vec<String> = match inv
+            .target_selector
+            .as_ref()
+            .and_then(|sel| sel.component_names())
+        {
+            Some(ns) => ns.to_vec(),
+            None => continue, // `all` shape handled elsewhere; unreachable here.
         };
         let bounds = bounds_of(inv);
-        match resolve_registration(&registry, name, "component") {
-            Ok(type_reg) => {
-                // Iterate matching entities: the type's ComponentId
-                // must exist in this world (only registered-component
-                // types get one), then every archetype row carrying it
-                // is a match (exact, like the digest's per-type counts).
-                let Some(component_id) = world.components().get_valid_id(type_reg.type_id()) else {
-                    findings.push((inv, None, 0, vec![])); // Not instantiated: vacuous.
+        let mut config_error: Option<String> = None;
+        let mut checkable = 0usize;
+        let mut witnesses: Vec<(Entity, [f32; 3])> = Vec::new();
+        let mut seen: std::collections::HashSet<bevy_ecs::entity::Entity> =
+            std::collections::HashSet::new();
+        'names: for name in &names {
+            let type_reg = match resolve_registration(&registry, name, "component") {
+                Ok(t) => t,
+                Err(problem) => {
+                    config_error = Some(problem);
+                    break 'names;
+                }
+            };
+            let Some(component_id) = world.components().get_valid_id(type_reg.type_id()) else {
+                // This name is registered but not instantiated — it
+                // contributes zero entities this frame; other names
+                // still may (see BN-r: never silently DROP a name at
+                // resolution; here resolution succeeded).
+                continue;
+            };
+            for archetype in world.archetypes().iter() {
+                if !archetype.components().contains(&component_id) {
                     continue;
-                };
-                let mut checkable = 0usize;
-                let mut witnesses: Vec<(Entity, [f32; 3])> = Vec::new();
-                for archetype in world.archetypes().iter() {
-                    if !archetype.components().contains(&component_id) {
+                }
+                for entry in archetype.entities() {
+                    let entity = entry.id();
+                    // A dual-marker entity (in two resolved sets) is
+                    // judged ONCE: the union is a set union, and the
+                    // second walk would double-count it into both
+                    // checkable and witnesses.
+                    if !seen.insert(entity) {
                         continue;
                     }
-                    for entry in archetype.entities() {
-                        let entity = entry.id();
-                        let Ok(entity_ref) = world.get_entity(entity) else {
-                            continue;
-                        };
-                        let Some(transform) = entity_ref.get::<Transform>() else {
-                            continue; // Carries the marker but no Transform: not checkable.
-                        };
-                        checkable += 1;
-                        let t = transform.translation;
-                        let [mn, mx] = bounds;
-                        let out = t.x < mn[0]
-                            || t.x > mx[0]
-                            || t.y < mn[1]
-                            || t.y > mx[1]
-                            || t.z < mn[2]
-                            || t.z > mx[2];
-                        if out {
-                            witnesses.push((entity, [t.x, t.y, t.z]));
-                        }
+                    let Ok(entity_ref) = world.get_entity(entity) else {
+                        continue;
+                    };
+                    let Some(transform) = entity_ref.get::<Transform>() else {
+                        continue; // Carries the marker but no Transform: not checkable.
+                    };
+                    checkable += 1;
+                    let t = transform.translation;
+                    let [mn, mx] = bounds;
+                    let out = t.x < mn[0]
+                        || t.x > mx[0]
+                        || t.y < mn[1]
+                        || t.y > mx[1]
+                        || t.z < mn[2]
+                        || t.z > mx[2];
+                    if out {
+                        witnesses.push((entity, [t.x, t.y, t.z]));
                     }
                 }
-                findings.push((inv, None, checkable, witnesses));
             }
-            Err(problem) => findings.push((inv, Some(problem), 0, vec![])),
         }
+        findings.push((inv, config_error, checkable, witnesses));
     }
     drop(registry);
 
