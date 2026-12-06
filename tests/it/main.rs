@@ -46,6 +46,7 @@ mod input_delivery;
 mod input_trace;
 mod isolation;
 mod lint;
+mod marker_union;
 mod motion_compile;
 mod negative_validation;
 mod occupancy_cap;

@@ -1023,12 +1023,19 @@ fn eval_stagnation(
         let reflect_component = type_reg
             .data::<bevy_ecs::reflect::ReflectComponent>()
             .cloned();
-        if reflect_component.is_none()
-            && probe_entity_watch_path(registry, name, watch_path).is_err()
-        {
-            return err(not_a_reflected_component_message(name), false);
+        // Decision 10(a): the watch_path must resolve on EVERY
+        // named component — names WITHOUT reflect data, or whose
+        // static probe fails, reject the whole rule LOUDLY at
+        // probe time. There is NO Transform-tier fallback here:
+        // stagnation reads the path off the MARKER's own reflect
+        // data (the single-name doctrine carried over per name).
+        if let Err(why) = probe_entity_watch_path(registry, name, watch_path) {
+            return err(why, false);
         }
-        tiers.push((name.clone(), reflect_component));
+        let Some(reflect_component) = reflect_component else {
+            return err(not_a_reflected_component_message(name), false);
+        };
+        tiers.push((name.clone(), Some(reflect_component)));
     }
     // Cadence: the stride, cached per-invariant in the bookkeeping
     // (write phase), is recomputed here cheaply and must agree —
@@ -1083,27 +1090,26 @@ fn eval_stagnation(
                     continue;
                 };
                 enumerated += 1;
-                // Per-tier scoped watch leaf: reflect data present →
-                // the marker's own leaf; absent → the Transform tier
-                // (entity_stagnation's two-tier rule, per name).
-                let leaf_holder: Option<&dyn bevy_reflect::Reflect> = match reflect_component {
-                    Some(rc) => rc
-                        .reflect(entity_ref)
-                        .map(|r| r.as_reflect() as &dyn bevy_reflect::Reflect),
-                    None => entity_ref
-                        .get::<Transform>()
-                        .map(|t| t as &dyn bevy_reflect::Reflect),
+                // Per-tier scoped watch leaf: the MARKER's own
+                // reflect data (decision 10(a): every name carries
+                // the path — there is no Transform tier here; the
+                // two-tier fallback is onze's separate tier
+                // feature, not marker-union doctrine).
+                let Some(rc) = reflect_component else {
+                    // Defensive: the tier loop guaranteed reflect
+                    // data above (probe-time rejection otherwise).
+                    continue;
                 };
-                let Some(source) = leaf_holder else {
+                let Some(source) = rc
+                    .reflect(entity_ref)
+                    .map(|r| r.as_reflect() as &dyn bevy_reflect::Reflect)
+                else {
                     continue; // No reflect source this frame: not digestible.
                 };
                 // leaf_where precondition: `path == Variant` must
                 // hold NOW (variant-equality only). Under a union
                 // the precondition is per ENTITY SOURCE — the marker
-                // whose set the entity came from, or the Transform
-                // tier (where a variant precondition is only
-                // satisfiable when it holds against the tier
-                // source; per-name heterogeneous tiering composes).
+                // whose set the entity came from.
                 if let Some((lw_path, lw_variant)) = &leaf_where {
                     let holds = source
                         .reflect_path(lw_path.as_str())

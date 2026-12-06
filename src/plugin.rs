@@ -937,31 +937,44 @@ fn lint_registry_probe(
         return findings;
     };
     let registry = atr.read();
+
+    /// Every component name a selector names — the single form yields
+    /// one name, the union form yields its members (authored order),
+    /// and `all` yields none. Stage-2 probe arms iterate this so a
+    /// union target gets the SAME definite-resolution probes a single
+    /// name gets (union-or-nothing, the failing name in the error).
+    fn probe_selector_names(selector: Option<&crate::enums::TargetSelector>) -> Vec<&str> {
+        match selector {
+            Some(crate::enums::TargetSelector::WithComponent { name }) => vec![name.as_str()],
+            Some(crate::enums::TargetSelector::WithComponentAny { names }) => {
+                names.iter().map(|n| n.as_str()).collect()
+            }
+            _ => Vec::new(),
+        }
+    }
     for inv in &scenario.invariants {
         let inv_name = |finding: &str| format!("invariant '{}': {finding}", inv.name);
         match inv.rule {
             InvariantRule::ComponentCheck => {
                 // Stage 1 already guaranteed the shape (the probe runs
-                // only on a stage-1-clean scenario).
-                let Some(crate::enums::TargetSelector::WithComponent { name }) =
-                    inv.target_selector.as_ref()
-                else {
-                    continue;
-                };
+                // only on a stage-1-clean scenario). Union-or-nothing:
+                // EVERY named component gets the full path probe
+                // (decision 10) — the union walk dedups entities at
+                // eval, so the probe is per name.
                 let Some(path) = inv.path.as_deref() else {
                     continue;
                 };
-                probe_component_check(world, &registry, inv_name, name, path)
-                    .into_iter()
-                    .for_each(|f| findings.push(f));
+                for name in probe_selector_names(inv.target_selector.as_ref()) {
+                    probe_component_check(world, &registry, inv_name, name, path)
+                        .into_iter()
+                        .for_each(|f| findings.push(f));
+                }
             }
             InvariantRule::NodesInBounds => {
                 // Selector names resolve dynamically at run time via
                 // the same machinery the component_check probe below
                 // uses; nothing extra to probe here beyond it.
-                if let Some(crate::enums::TargetSelector::WithComponent { name }) =
-                    inv.target_selector.as_ref()
-                {
+                for name in probe_selector_names(inv.target_selector.as_ref()) {
                     // Only the TYPE needs to resolve for bounds
                     // recording; there is no numeric path to confirm.
                     if let Err(why) =
@@ -975,9 +988,7 @@ fn lint_registry_probe(
                 // Same probe doctrine as nodes_in_bounds: the
                 // selector names a component TYPE that must resolve
                 // at run time; there is no numeric path to confirm.
-                if let Some(crate::enums::TargetSelector::WithComponent { name }) =
-                    inv.target_selector.as_ref()
-                {
+                for name in probe_selector_names(inv.target_selector.as_ref()) {
                     if let Err(why) =
                         crate::invariant_eval::resolve_registration(&registry, name, "component")
                     {
@@ -995,28 +1006,36 @@ fn lint_registry_probe(
                 // that exists on the selector enum — a typo in any
                 // of these would otherwise masquerade as "never
                 // matches" / "never checkable" for the entire run.
-                let Some(crate::enums::TargetSelector::WithComponent { name }) =
-                    inv.target_selector.as_ref()
-                else {
-                    // Stage-1 guaranteed; defensive symmetry with the
-                    // other arms.
-                    continue;
-                };
-                if let Err(why) =
-                    crate::invariant_eval::resolve_registration(&registry, name, "component")
-                {
-                    findings.push(ScenarioError::Rejected(inv_name(&why)));
-                    continue;
-                }
-                for variant in inv.variant_any.iter().flatten() {
-                    // An enum ROOT probed with the bare variant name
-                    // resolves iff the variant exists — the
-                    // leaf_where definite-resolution hinge reused
-                    // for set membership.
+                // Probe doctrine: the selector and the margin
+                // component must resolve with component reflection
+                // data; the margin PATH must statically resolve on
+                // the margin component (index descent included — the
+                // newtype `HullRadius(f32)` form's native leaf is
+                // `0`); each variant_any entry must name a variant
+                // that exists on the selector enum — a typo in any
+                // of these would otherwise masquerade as "never
+                // matches" / "never checkable" for the entire run.
+                // Decision 10(b): under a union EVERY named
+                // component must carry the variant — one name
+                // lacking it rejects loudly naming it.
+                let names = probe_selector_names(inv.target_selector.as_ref());
+                for name in &names {
                     if let Err(why) =
-                        crate::invariant_eval::probe_entity_watch_path(&registry, name, variant)
+                        crate::invariant_eval::resolve_registration(&registry, name, "component")
                     {
                         findings.push(ScenarioError::Rejected(inv_name(&why)));
+                        continue;
+                    }
+                    for variant in inv.variant_any.iter().flatten() {
+                        // An enum ROOT probed with the bare variant name
+                        // resolves iff the variant exists — the
+                        // leaf_where definite-resolution hinge reused
+                        // for set membership.
+                        if let Err(why) =
+                            crate::invariant_eval::probe_entity_watch_path(&registry, name, variant)
+                        {
+                            findings.push(ScenarioError::Rejected(inv_name(&why)));
+                        }
                     }
                 }
                 if let Some(margin_component) = inv.margin_component.as_deref() {
@@ -1048,9 +1067,7 @@ fn lint_registry_probe(
                 // definite component resolution (exact name, not a
                 // prefix), so a typo in it is a DEFINITE run error
                 // the lint front-loads.
-                if let Some(crate::enums::TargetSelector::WithComponent { name }) =
-                    inv.target_selector.as_ref()
-                {
+                for name in probe_selector_names(inv.target_selector.as_ref()) {
                     if let Err(why) =
                         crate::invariant_eval::resolve_registration(&registry, name, "component")
                     {
@@ -1077,9 +1094,7 @@ fn lint_registry_probe(
                 // resolution is the wrong question, and the
                 // progress surface sets the precedent of leaving
                 // excludes unprobed.
-                if let Some(crate::enums::TargetSelector::WithComponent { name }) =
-                    inv.target_selector.as_ref()
-                {
+                for name in probe_selector_names(inv.target_selector.as_ref()) {
                     if let Err(why) =
                         crate::invariant_eval::resolve_registration(&registry, name, "component")
                     {
@@ -1096,7 +1111,7 @@ fn lint_registry_probe(
                     .into_iter()
                     .flatten()
                 {
-                    if let crate::enums::TargetSelector::WithComponent { name } = selector {
+                    for name in probe_selector_names(Some(selector)) {
                         if let Err(why) = crate::invariant_eval::resolve_registration(
                             &registry,
                             name,
@@ -1151,54 +1166,53 @@ fn lint_registry_probe(
                 // the resource driver when declared. All
                 // definite-error — a typo in any would
                 // masquerade as "never true" for the whole run.
-                let Some(crate::enums::TargetSelector::WithComponent { name }) =
-                    inv.target_selector.as_ref()
-                else {
-                    // Stage-1 guaranteed; the match above stayed
-                    // fallible for symmetry with the other arms.
-                    continue;
-                };
-                // Selector type must resolve with component
-                // reflection data. Instance-level watch-path
-                // resolution is NOT probed per-entity: an entity
-                // whose enum is in a different variant fails
-                // path resolution legitimately (the leaf_where
-                // precondition, not an error) — only
-                // definite-type-level failures count, and the
-                // registry holds those.
-                if let Err(why) =
-                    crate::invariant_eval::resolve_registration(&registry, name, "component")
-                {
-                    findings.push(ScenarioError::Rejected(inv_name(&why)));
-                    continue;
-                }
-                // The variant-bearing portion of watch_path:
-                // every segment must exist on the component's
-                // reflect data — fields resolve via the registry
-                // without needing a live instance, and an enum
-                // VARIANT name is checkable against the enum's
-                // variant list. This is the leaf_where "definite
-                // resolution" hinge (Q2): a variant typo can
-                // never masquerade as "never true."
-                if let Some(watch_path) = inv.watch_path.as_deref() {
+                // Decision 10(a): under a union the watch_path
+                // must resolve on EVERY named component; any
+                // name that fails rejects with the FAILING NAME
+                // in the error — never a silently narrowed set.
+                for name in probe_selector_names(inv.target_selector.as_ref()) {
+                    // Selector type must resolve with component
+                    // reflection data. Instance-level watch-path
+                    // resolution is NOT probed per-entity: an entity
+                    // whose enum is in a different variant fails
+                    // path resolution legitimately (the leaf_where
+                    // precondition, not an error) — only
+                    // definite-type-level failures count, and the
+                    // registry holds those.
                     if let Err(why) =
-                        crate::invariant_eval::probe_entity_watch_path(&registry, name, watch_path)
+                        crate::invariant_eval::resolve_registration(&registry, name, "component")
                     {
                         findings.push(ScenarioError::Rejected(inv_name(&why)));
+                        continue;
                     }
-                }
-                if let Some(leaf_where) = inv.leaf_where.as_deref() {
-                    // Stage-1 guaranteed the `path == Variant`
-                    // shape.
-                    let (lw_path, variant) = leaf_where
-                        .split_once("==")
-                        .expect("stage-1 guaranteed shape");
-                    if let Err(why) = crate::invariant_eval::probe_entity_watch_path(
-                        &registry,
-                        name,
-                        format!("{}.{}", lw_path.trim(), variant.trim()).as_str(),
-                    ) {
-                        findings.push(ScenarioError::Rejected(inv_name(&why)));
+                    // The variant-bearing portion of watch_path:
+                    // every segment must exist on the component's
+                    // reflect data — fields resolve via the registry
+                    // without needing a live instance, and an enum
+                    // VARIANT name is checkable against the enum's
+                    // variant list. This is the leaf_where "definite
+                    // resolution" hinge (Q2): a variant typo can
+                    // never masquerade as "never true."
+                    if let Some(watch_path) = inv.watch_path.as_deref() {
+                        if let Err(why) = crate::invariant_eval::probe_entity_watch_path(
+                            &registry, name, watch_path,
+                        ) {
+                            findings.push(ScenarioError::Rejected(inv_name(&why)));
+                        }
+                    }
+                    if let Some(leaf_where) = inv.leaf_where.as_deref() {
+                        // Stage-1 guaranteed the `path == Variant`
+                        // shape.
+                        let (lw_path, variant) = leaf_where
+                            .split_once("==")
+                            .expect("stage-1 guaranteed shape");
+                        if let Err(why) = crate::invariant_eval::probe_entity_watch_path(
+                            &registry,
+                            name,
+                            format!("{}.{}", lw_path.trim(), variant.trim()).as_str(),
+                        ) {
+                            findings.push(ScenarioError::Rejected(inv_name(&why)));
+                        }
                     }
                 }
                 // A declared resource driver: resolve the leaf
@@ -1230,9 +1244,7 @@ fn lint_registry_probe(
                 // (pairwise's grammar) resolves like
                 // pairwise's would; the probe front-loads the
                 // definite resolution error.
-                if let Some(crate::enums::TargetSelector::WithComponent { name }) =
-                    inv.target_selector.as_ref()
-                {
+                for name in probe_selector_names(inv.target_selector.as_ref()) {
                     if let Err(why) =
                         crate::invariant_eval::resolve_registration(&registry, name, "component")
                     {
@@ -1268,7 +1280,7 @@ fn lint_registry_probe(
                     .into_iter()
                     .flatten()
                 {
-                    if let crate::enums::TargetSelector::WithComponent { name } = selector {
+                    for name in probe_selector_names(Some(selector)) {
                         if let Err(why) = crate::invariant_eval::resolve_registration(
                             &registry,
                             name,
@@ -1293,7 +1305,7 @@ fn lint_registry_probe(
                     .into_iter()
                     .flatten()
                 {
-                    if let crate::enums::TargetSelector::WithComponent { name } = selector {
+                    for name in probe_selector_names(Some(selector)) {
                         if let Err(why) = crate::invariant_eval::resolve_registration(
                             &registry,
                             name,
@@ -1334,24 +1346,28 @@ fn lint_registry_probe(
                     (inv.leader_selector.as_ref(), inv.leader_path.as_deref()),
                     (inv.follower_selector.as_ref(), inv.follower_path.as_deref()),
                 ] {
-                    let Some(crate::enums::TargetSelector::WithComponent { name }) = selector
-                    else {
-                        // 'all' followers: no selector component
-                        // to resolve; the leaf still walked below
-                        // when a component IS at hand.
-                        continue;
-                    };
-                    if let Err(why) =
-                        crate::invariant_eval::resolve_registration(&registry, name, "component")
-                    {
-                        findings.push(ScenarioError::Rejected(inv_name(&why)));
-                        continue;
-                    }
-                    if let Some(p) = path {
-                        if let Err(why) = crate::invariant_eval::probe_tracks_leaf_with_fallback(
-                            &registry, name, p,
+                    // Union-or-nothing (decision 10): every named
+                    // component resolves, and a declared leaf path
+                    // probes against EVERY name — the tracks
+                    // fallback-aware probe per name. `all`
+                    // followers have no selector component to
+                    // resolve; the leaf still walks below when a
+                    // component IS at hand.
+                    for name in probe_selector_names(selector) {
+                        if let Err(why) = crate::invariant_eval::resolve_registration(
+                            &registry,
+                            name,
+                            "component",
                         ) {
                             findings.push(ScenarioError::Rejected(inv_name(&why)));
+                            continue;
+                        }
+                        if let Some(p) = path {
+                            if let Err(why) = crate::invariant_eval::probe_tracks_leaf_with_fallback(
+                                &registry, name, p,
+                            ) {
+                                findings.push(ScenarioError::Rejected(inv_name(&why)));
+                            }
                         }
                     }
                 }
@@ -1385,30 +1401,29 @@ fn lint_registry_probe(
                 // fallback, GlobalTransform third tier: the
                 // tracks doctrine mirrored at probe time).
                 // Absence is NEVER a finding — definite
-                // resolution errors only.
-                let Some(crate::enums::TargetSelector::WithComponent { name }) =
-                    inv.scoped_to.as_ref()
-                else {
-                    continue;
-                };
-                if let Err(why) =
-                    crate::invariant_eval::resolve_registration(&registry, name, "component")
-                {
-                    findings.push(ScenarioError::Rejected(inv_name(&why)));
-                    continue;
-                }
-                if let Some(crate::scenario::ActionObservable::Leaf { leaf, .. }) =
-                    inv.observable.as_ref()
-                {
-                    if let Err(why) = crate::invariant_eval::probe_tracks_leaf_with_fallback(
-                        &registry, name, leaf,
-                    ) {
+                // resolution errors only. Union-or-nothing
+                // (decision 10): the leaf observable probes
+                // against EVERY scoped_to name and EVERY
+                // ambient_reference name.
+                let scoped_names = probe_selector_names(inv.scoped_to.as_ref());
+                for name in &scoped_names {
+                    if let Err(why) =
+                        crate::invariant_eval::resolve_registration(&registry, name, "component")
+                    {
                         findings.push(ScenarioError::Rejected(inv_name(&why)));
+                        continue;
+                    }
+                    if let Some(crate::scenario::ActionObservable::Leaf { leaf, .. }) =
+                        inv.observable.as_ref()
+                    {
+                        if let Err(why) = crate::invariant_eval::probe_tracks_leaf_with_fallback(
+                            &registry, name, leaf,
+                        ) {
+                            findings.push(ScenarioError::Rejected(inv_name(&why)));
+                        }
                     }
                 }
-                if let Some(crate::enums::TargetSelector::WithComponent { name: ref_name }) =
-                    inv.ambient_reference.as_ref()
-                {
+                for ref_name in probe_selector_names(inv.ambient_reference.as_ref()) {
                     if let Err(why) = crate::invariant_eval::resolve_registration(
                         &registry,
                         ref_name,
