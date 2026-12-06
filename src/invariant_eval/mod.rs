@@ -147,6 +147,13 @@ pub fn evaluate_invariants_system(
                 // as the component_check recorder).
                 continue;
             }
+            TargetSelector::WithComponentAny { .. } => {
+                // Same driver-loop recorder doctrine as the single-
+                // name form: the recorder walks union names through
+                // the identical resolve_registration + ComponentId
+                // path.
+                continue;
+            }
         }
     }
 }
@@ -280,10 +287,9 @@ pub fn record_bounds_with_component(world: &mut World, frame: u64) {
                 .iter()
                 .filter(|i| {
                     i.rule == InvariantRule::NodesInBounds
-                        && matches!(
-                            i.target_selector,
-                            Some(crate::enums::TargetSelector::WithComponent { .. })
-                        )
+                        && i.target_selector
+                            .as_ref()
+                            .is_some_and(|sel| sel.component_names().is_some())
                 })
                 .cloned()
                 .collect()

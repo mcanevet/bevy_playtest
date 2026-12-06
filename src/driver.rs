@@ -2387,10 +2387,9 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
         .any(|i| i.rule == crate::enums::InvariantRule::ComponentCheck)
         || scenario.invariants.iter().any(|i| {
             i.rule == crate::enums::InvariantRule::NodesInBounds
-                && matches!(
-                    i.target_selector,
-                    Some(crate::enums::TargetSelector::WithComponent { .. })
-                )
+                && i.target_selector
+                    .as_ref()
+                    .is_some_and(|sel| sel.component_names().is_some())
         })
     {
         app.init_resource::<crate::invariant_eval::WatchedInvariants>();

@@ -171,21 +171,38 @@ fn tk_collect_entities(
     registry: &TypeRegistry,
     selector: Option<&crate::enums::TargetSelector>,
 ) -> Result<Vec<Entity>, String> {
-    match selector {
-        Some(crate::enums::TargetSelector::WithComponent { name }) => {
-            let type_reg = resolve_registration(registry, name, "component")?;
-            let mut entities: Vec<Entity> = Vec::new();
-            if let Some(component_id) = world.components().get_valid_id(type_reg.type_id()) {
-                for archetype in world.archetypes().iter() {
-                    if !archetype.components().contains(&component_id) {
-                        continue;
-                    }
-                    for entry in archetype.entities() {
-                        if let Ok(entity_ref) = world.get_entity(entry.id()) {
-                            entities.push(entity_ref.id());
-                        }
+    let collect_by_name = |name: &str, entities: &mut Vec<Entity>| -> Result<(), String> {
+        let type_reg = resolve_registration(registry, name, "component")?;
+        if let Some(component_id) = world.components().get_valid_id(type_reg.type_id()) {
+            for archetype in world.archetypes().iter() {
+                if !archetype.components().contains(&component_id) {
+                    continue;
+                }
+                for entry in archetype.entities() {
+                    if let Ok(entity_ref) = world.get_entity(entry.id()) {
+                        entities.push(entity_ref.id());
                     }
                 }
+            }
+        }
+        Ok(())
+    };
+    match selector {
+        // Both component-scoped forms enumerate the UNION of their
+        // resolved sets (a single name is a one-element union);
+        // duplicates in a union list dedup naturally — the same
+        // entity pushed twice is skipped at the judged/seen-set
+        // level. Every name resolves or the whole call errs
+        // (union-or-nothing, the load-time doctrine).
+        Some(crate::enums::TargetSelector::WithComponent { name }) => {
+            let mut entities: Vec<Entity> = Vec::new();
+            collect_by_name(name, &mut entities)?;
+            Ok(entities)
+        }
+        Some(crate::enums::TargetSelector::WithComponentAny { names }) => {
+            let mut entities: Vec<Entity> = Vec::new();
+            for name in names {
+                collect_by_name(name, &mut entities)?;
             }
             Ok(entities)
         }

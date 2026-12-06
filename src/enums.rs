@@ -177,6 +177,58 @@ pub enum TargetSelector {
         /// Registered component type name.
         name: String,
     },
+    /// Apply to every entity that has ANY of the components named
+    /// in `names` — the marker-UNION form (dogfood poll, four seats'
+    /// demand): each name resolves through the same full-path /
+    /// unambiguous-short-path walk as `with_component`, and the
+    /// selected set is the UNION of the resolved archetype sets.
+    /// Loud-failure doctrine (union-or-nothing): an empty list
+    /// rejects at validation; any name that fails to resolve —
+    /// unknown, or an ambiguous short name — rejects the WHOLE
+    /// scenario at load naming the offender, because silently
+    /// dropping it would check a different population than the
+    /// author intended. Rule features that resolve a path or
+    /// variant against the selector's component (watch_path,
+    /// leaf_where, variant_any) demand it resolve on EVERY named
+    /// component, same union-or-nothing rejection.
+    WithComponentAny {
+        /// Registered component type names (len >= 1, validated).
+        names: Vec<String>,
+    },
+}
+
+impl TargetSelector {
+    /// The component names this selector scopes by, in authored
+    /// order — `Some(&[name])` for `WithComponent`, `Some(names)`
+    /// for `WithComponentAny`, `None` for `All`. THE single
+    /// semantic point for name-based handling: every `matches!`/
+    /// `if let` gate that branches on "is this selector
+    /// component-scoped?" routes through here, so a future variant
+    /// cannot silently fork the bookkeeping lifecycle the way a
+    /// `matches!` on one variant would (the four nodes_in_bounds
+    /// lifecycle gates — driver WatchedInvariants init, the
+    /// recorder filter, the audit tier test, held's routing — are
+    /// the house case study: each was invisible to exhaustiveness
+    /// checking until routed through this accessor).
+    pub fn component_names(&self) -> Option<&[String]> {
+        match self {
+            Self::All => None,
+            Self::WithComponent { name } => Some(std::slice::from_ref(name)),
+            Self::WithComponentAny { names } => Some(names),
+        }
+    }
+
+    /// Deterministic rendering for reports and error strings:
+    /// the authored name(s), joined with `|` for unions — never
+    /// the "?"/"all" fallback (a `?` leaf on a component-scoped
+    /// rule is disclosure degradation).
+    pub fn render(&self) -> String {
+        match self.component_names() {
+            None => "all".to_string(),
+            Some([one]) => one.clone(),
+            Some(many) => many.join("|"),
+        }
+    }
 }
 
 /// Containment polarity for `entity_containment` invariants
