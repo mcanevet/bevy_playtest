@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [0.28.1](https://github.com/mcanevet/bevy_playtest/compare/v0.28.0...v0.28.1) - 2026-12-06
+
+### Added
+
+- ddmin failure minimizer
+
+### Other
+
+- ci Update taiki-e/install-action action to v2.90.15
+
 ## [0.28.0](https://github.com/mcanevet/bevy_playtest/compare/v0.27.0...v0.28.0) - 2026-12-05
 
 ### Added
