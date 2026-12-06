@@ -152,6 +152,40 @@ pub fn record_pairwise_separation(world: &mut World, frame: u64, tps: u64) {
 
 /// Enumerate the frame's violating pairs for one invariant (the
 /// read phase).
+/// Read the entity's declared-frame translation, or None when it
+/// carries no transform of that frame (the bounds-recorder
+/// doctrine: not checkable — an authoring gap, not a defect).
+fn read_translation(
+    entity_ref: &bevy_ecs::world::EntityRef,
+    global_frame: bool,
+) -> Option<(bevy_math::Vec3,)> {
+    if global_frame {
+        entity_ref
+            .get::<bevy_transform::prelude::GlobalTransform>()
+            .map(|g| (g.translation(),))
+    } else {
+        entity_ref.get::<Transform>().map(|t| (t.translation,))
+    }
+}
+
+/// Collapse dual-marker duplicates: an entity in two resolved sets
+/// appears once per set in `nodes`; keep ONE node carrying the
+/// union of its mask bits, so cross-only sees full membership.
+fn dedup_nodes_union(nodes: Vec<(u32, [f32; 3], u32)>) -> Vec<(u32, [f32; 3], u32)> {
+    let mut seen: std::collections::HashMap<u32, (u32, usize)> = std::collections::HashMap::new();
+    let mut out: Vec<(u32, [f32; 3], u32)> = Vec::with_capacity(nodes.len());
+    for (idx, pos, mask) in nodes {
+        match seen.get_mut(&idx) {
+            Some((_mask, slot)) => out[*slot].2 |= mask,
+            None => {
+                seen.insert(idx, (mask, out.len()));
+                out.push((idx, pos, mask));
+            }
+        }
+    }
+    out
+}
+
 fn eval_pairwise(
     world: &World,
     registry: &TypeRegistry,
@@ -168,55 +202,87 @@ fn eval_pairwise(
         min_pair_distance: None,
     };
     // Validation guarantees these; the Options are defensive only.
-    let Some(crate::enums::TargetSelector::WithComponent { name }) = inv.target_selector.as_ref()
-    else {
+    // Both component-scoped forms enumerate the UNION of their
+    // resolved sets (single name = one-element union, which under
+    // cross_population_only yields zero pairs — hence the
+    // validation-time rejection of that combination).
+    let Some(selector) = inv.target_selector.as_ref() else {
         return err("pairwise_separation requires a with_component selector (validated)".into());
     };
+    let cross_only = inv.cross_population_only.unwrap_or(false);
+    // The frame tier (v0.27 composed-space build): `global` reads
+    // the composed position, `local` (default) the historical
+    // local read; only the per-entity translation source differs.
+    let global_frame = inv.spatial_frame == Some(crate::enums::SpatialFrame::Global);
     let Some(min_distance) = inv.min_distance else {
         return err("pairwise_separation requires 'min_distance' (validated)".into());
     };
-    let type_reg = match resolve_registration(registry, name, "component") {
-        Ok(t) => t,
-        Err(why) => return err(why),
-    };
-    // The frame tier (v0.27 composed-space build): `global` reads
-    // the composed position, `local` (default) the historical
-    // local read. One enumeration either way — only the per-entity
-    // translation source differs. Carrying the marker but no
-    // transform of the declared frame keeps the bounds-recorder
-    // doctrine: not checkable (an authoring gap, not a defect).
-    let global_frame = inv.spatial_frame == Some(crate::enums::SpatialFrame::Global);
-    // Collect (entity index, translation) for every entity carrying
-    // the marker AND a transform of the declared frame — the
-    // bounds recorder's doctrine ("carries the marker but no
-    // transform: not checkable").
-    let mut nodes: Vec<(u32, [f32; 3])> = Vec::new();
-    if let Some(component_id) = world.components().get_valid_id(type_reg.type_id()) {
-        for archetype in world.archetypes().iter() {
-            if !archetype.components().contains(&component_id) {
-                continue;
+    // (entity index, translation, membership mask bit per union name)
+    let mut nodes: Vec<(u32, [f32; 3], u32)> = Vec::new();
+    match selector {
+        crate::enums::TargetSelector::All => {
+            return err("pairwise_separation requires a with_component selector (validated)".into())
+        }
+        crate::enums::TargetSelector::WithComponent { name } => {
+            let type_reg = match resolve_registration(registry, name, "component") {
+                Ok(t) => t,
+                Err(why) => return err(why),
+            };
+            let cid = world.components().get_valid_id(type_reg.type_id());
+            if let Some(component_id) = cid {
+                for archetype in world.archetypes().iter() {
+                    if !archetype.components().contains(&component_id) {
+                        continue;
+                    }
+                    for entry in archetype.entities() {
+                        let Ok(entity_ref) = world.get_entity(entry.id()) else {
+                            continue;
+                        };
+                        if let Some((translation,)) = read_translation(&entity_ref, global_frame) {
+                            nodes.push((
+                                entity_ref.id().index().index(),
+                                [translation.x, translation.y, translation.z],
+                                0u32,
+                            ));
+                        }
+                    }
+                }
             }
-            for entry in archetype.entities() {
-                let Ok(entity_ref) = world.get_entity(entry.id()) else {
+        }
+        crate::enums::TargetSelector::WithComponentAny { names } => {
+            for (bit, name) in names.iter().enumerate() {
+                let type_reg = match resolve_registration(registry, name, "component") {
+                    Ok(t) => t,
+                    Err(why) => return err(why),
+                };
+                let Some(component_id) = world.components().get_valid_id(type_reg.type_id()) else {
+                    // Registered but never instantiated: zero
+                    // entities from this name; others still may.
                     continue;
                 };
-                let translation = if global_frame {
-                    let Some(global) = entity_ref.get::<bevy_transform::prelude::GlobalTransform>()
-                    else {
+                for archetype in world.archetypes().iter() {
+                    if !archetype.components().contains(&component_id) {
                         continue;
-                    };
-                    global.translation()
-                } else {
-                    let Some(transform) = entity_ref.get::<Transform>() else {
-                        continue;
-                    };
-                    transform.translation
-                };
-                nodes.push((
-                    entity_ref.id().index().index(),
-                    [translation.x, translation.y, translation.z],
-                ));
+                    }
+                    for entry in archetype.entities() {
+                        let Ok(entity_ref) = world.get_entity(entry.id()) else {
+                            continue;
+                        };
+                        if let Some((translation,)) = read_translation(&entity_ref, global_frame) {
+                            nodes.push((
+                                entity_ref.id().index().index(),
+                                [translation.x, translation.y, translation.z],
+                                1u32 << bit,
+                            ));
+                        }
+                    }
+                }
             }
+            // DEDUP dual-marker entities: a member of multiple
+            // resolved sets carries several mask bits; keep ONE
+            // node with the UNION of its bits so cross-only
+            // exclusion (mask AND) sees its full membership.
+            nodes = dedup_nodes_union(nodes);
         }
     }
     // Registered but never instantiated, or a lone survivor: zero
@@ -242,8 +308,19 @@ fn eval_pairwise(
     let mut min_pair_distance: Option<f64> = None;
     for i in 0..nodes.len() {
         for j in (i + 1)..nodes.len() {
-            let (a_index, a_pos) = nodes[i];
-            let (b_index, b_pos) = nodes[j];
+            let (a_index, a_pos, a_mask) = nodes[i];
+            let (b_index, b_pos, b_mask) = nodes[j];
+            // CROSS-POPULATION-ONLY: skip pairs sharing a union
+            // membership (same population members — a mutual bit
+            // means both entities belong to the same named set).
+            // Dual-marker entities carry the union of their bits,
+            // so they pair with EVERYONE: an intersection entity
+            // and a same-other-population member share no bit and
+            // are judged; two members of one population share one
+            // and are not. mask AND == 0 ⇔ crossing.
+            if cross_only && (a_mask & b_mask) != 0 {
+                continue;
+            }
             let dx = a_pos[0] - b_pos[0];
             let dy = a_pos[1] - b_pos[1];
             let dz = a_pos[2] - b_pos[2];

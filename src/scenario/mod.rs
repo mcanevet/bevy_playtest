@@ -642,6 +642,21 @@ pub struct Invariant {
     /// posed parents are not world overlap at all.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub spatial_frame: Option<crate::enums::SpatialFrame>,
+    /// CROSS-POPULATION-ONLY pairs (`pairwise_separation` only,
+    /// kickflip's form): judge ONLY pairs whose two entities carry
+    /// DIFFERENT union member markers (a mobile rider vs many
+    /// static props — prop-prop pairs are pure noise, firing by
+    /// construction). Valid ONLY alongside a `with_component_any`
+    /// target_selector (rejected otherwise at validation — there
+    /// are no populations to cross in the single-name or `all`
+    /// forms). Dual-marker (intersection) entities are in every
+    /// set they match and therefore pair with EVERYONE, including
+    /// same-other-population members — intersection entities are
+    /// never excluded from pairing. Default false: all pairs in
+    /// the union (the four-seat majority form — guest-guest and
+    /// staff-staff interpenetration are real bugs too).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cross_population_only: Option<bool>,
     /// Numerical tolerance for the compositional identity
     /// (`derived_transform_consistency` only): the absolute
     /// per-element slack between the observed GlobalTransform and

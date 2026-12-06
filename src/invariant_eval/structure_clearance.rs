@@ -175,9 +175,15 @@ fn eval_structure_clearance(
         checkable_count: 0,
         min_headroom: None,
     };
-    let Some(crate::enums::TargetSelector::WithComponent { name }) = inv.target_selector.as_ref()
-    else {
-        return err("structure_clearance requires a with_component selector (validated)".into());
+    let target_names: Vec<String> = match inv
+        .target_selector
+        .as_ref()
+        .and_then(|sel| sel.component_names())
+    {
+        Some(ns) => ns.to_vec(),
+        None => {
+            return err("structure_clearance requires a with_component selector (validated)".into())
+        }
     };
     let Some(margin_component) = inv.margin_component.as_deref() else {
         return err("structure_clearance requires 'margin_component' (validated)".into());
@@ -185,13 +191,29 @@ fn eval_structure_clearance(
     let Some(margin_path) = inv.margin_path.as_deref() else {
         return err("structure_clearance requires 'margin_path' (validated)".into());
     };
-    let type_reg = match resolve_registration(registry, name, "component") {
-        Ok(t) => t,
-        Err(why) => return err(why),
-    };
-    let Some(reflect_component) = type_reg.data::<bevy_ecs::reflect::ReflectComponent>() else {
-        return err(not_a_reflected_component_message(name));
-    };
+    // Per-name reflective tiers (union-or-nothing: every name
+    // resolves its registration + ReflectComponent data — the
+    // margin read goes through the MARGIN component, orthogonal
+    // to the selector union; see the marker-union memo's G2
+    // orthogonality ruling).
+    let mut tiers: Vec<bevy_ecs::reflect::ReflectComponent> = Vec::new();
+    let mut memberships: Vec<bevy_ecs::component::ComponentId> = Vec::new();
+    for name in &target_names {
+        let type_reg = match resolve_registration(registry, name, "component") {
+            Ok(t) => t,
+            Err(why) => return err(why),
+        };
+        let Some(reflect_component) = type_reg
+            .data::<bevy_ecs::reflect::ReflectComponent>()
+            .cloned()
+        else {
+            return err(not_a_reflected_component_message(name));
+        };
+        tiers.push(reflect_component);
+        if let Some(component_id) = world.components().get_valid_id(type_reg.type_id()) {
+            memberships.push(component_id);
+        }
+    }
     let margin_reg = match resolve_registration(registry, margin_component, "component") {
         Ok(t) => t,
         Err(why) => return err(why),
@@ -207,13 +229,20 @@ fn eval_structure_clearance(
     // carrying the marker AND a Transform AND a readable numeric
     // margin leaf — the not-checkable doctrine skips the rest.
     let mut nodes: Vec<(u32, [f32; 3], f64)> = Vec::new();
-    if let Some(component_id) = world.components().get_valid_id(type_reg.type_id()) {
+    let mut seen: std::collections::HashSet<bevy_ecs::entity::Entity> =
+        std::collections::HashSet::new();
+    for (tier_i, component_id) in memberships.iter().enumerate() {
+        let reflect_component = &tiers[tier_i];
         for archetype in world.archetypes().iter() {
-            if !archetype.components().contains(&component_id) {
+            if !archetype.components().contains(component_id) {
                 continue;
             }
             for entry in archetype.entities() {
-                let Ok(entity_ref) = world.get_entity(entry.id()) else {
+                let entity = entry.id();
+                if !seen.insert(entity) {
+                    continue; // dual-marker: already collected.
+                }
+                let Ok(entity_ref) = world.get_entity(entity) else {
                     continue;
                 };
                 let Some(transform) = entity_ref.get::<Transform>() else {

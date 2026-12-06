@@ -289,6 +289,76 @@ pub(crate) fn tk_resolve_leaf(
                     .or_else(&global_tier),
             }
         }
+        Some(crate::enums::TargetSelector::WithComponentAny { names }) => {
+            // Per-name tier walk (decision 10: every name must
+            // carry the path or the rule rejects loudly at probe
+            // time; at RUN time an entity came from some name's
+            // resolved set — try names in authored order, first
+            // successful resolution wins. An entity carrying
+            // several named markers resolves on the first name
+            // that both reflects AND resolves the path; names
+            // whose marker the entity lacks are skipped, not
+            // errors — the entity never belonged to their sets).
+            // Registered-but-uninstantiated names contribute no
+            // entities and are never walked here.
+            let mut first_err: Option<String> = None;
+            for name in names {
+                let Ok(type_reg) = resolve_registration(registry, name, "component") else {
+                    // Union-or-nothing held at probe time; a name
+                    // vanishing from the registry mid-run is not a
+                    // supported runtime event — keep the loudest
+                    // story: record the first error and try the
+                    // remaining names' tiers (Transform tier
+                    // still resolves).\
+                    if first_err.is_none() {
+                        first_err = Some(format!("selector name '{name}' no longer resolves"));
+                    }
+                    continue;
+                };
+                let Some(reflect_component) =
+                    type_reg.data::<bevy_ecs::reflect::ReflectComponent>()
+                else {
+                    // Name without reflect data: its entities watch
+                    // through the Transform tier — try it below.
+                    continue;
+                };
+                if let Some(component) = reflect_component.reflect(entity_ref) {
+                    match resolve_entity_numeric_path(component.as_reflect(), entity_ref, path) {
+                        Ok(v) => return Ok(v),
+                        Err(e) => {
+                            if first_err.is_none() {
+                                first_err = Some(e);
+                            }
+                            continue;
+                        }
+                    }
+                }
+            }
+            // No named marker resolved the path: the Transform /
+            // GlobalTransform fallback tiers (the same chain
+            // the single-name form uses when its marker is
+            // absent on this instance).
+            entity_ref
+                .get::<Transform>()
+                .map(|t| t as &dyn bevy_reflect::Reflect)
+                .ok_or_else(|| {
+                    first_err.clone().unwrap_or_else(|| {
+                        format!(
+                            "entity {:?} carries no selector marker and no Transform",
+                            entity_ref.id()
+                        )
+                    })
+                })
+                .and_then(|tf| reflect_numeric_path(tf, path, "component"))
+                .or_else(&global_tier)
+                .map_err(|e| {
+                    if let Some(fe) = &first_err {
+                        format!("{fe}; then the entity's Transform tiers: {e}")
+                    } else {
+                        e
+                    }
+                })
+        }
         // 'all' followers (or a selector-less side): the
         // Transform-rooted generic path — resolve_entity_numeric_
         // path's selector-component-first doctrine degenerates
@@ -616,17 +686,17 @@ fn tracks_meta_of(
 /// Extract the selector's marker name (the message's provenance
 /// echo), "?" on the wide form.
 fn follower_selector_name(inv: &Invariant) -> String {
-    match inv.follower_selector.as_ref() {
-        Some(crate::enums::TargetSelector::WithComponent { name }) => name.clone(),
-        _ => "all".into(),
-    }
+    inv.follower_selector
+        .as_ref()
+        .map(|sel| sel.render())
+        .unwrap_or_else(|| "all".into())
 }
 
 fn leader_selector_name(inv: &Invariant) -> String {
-    match inv.leader_selector.as_ref() {
-        Some(crate::enums::TargetSelector::WithComponent { name }) => name.clone(),
-        _ => "?".into(),
-    }
+    inv.leader_selector
+        .as_ref()
+        .map(|sel| sel.render())
+        .unwrap_or_else(|| "?".into())
 }
 
 /// Run-end drain: a disagreement still open at the last frame is

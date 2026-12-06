@@ -257,27 +257,26 @@ fn eval_consistency(
     // The selector, when present, names a component TYPE the entity
     // must carry (validation + lint guarantee resolution when the
     // type exists at all). Absent or `all` = the whole hierarchy.
-    let mut selector_id: Option<bevy_ecs::component::ComponentId> = None;
-    if let Some(crate::enums::TargetSelector::WithComponent { name }) = inv.target_selector.as_ref()
+    // A union selector = ANY-member archetype membership (a set
+    // union: an entity bearing any named marker is in scope).
+    let mut selector_ids: Vec<bevy_ecs::component::ComponentId> = Vec::new();
+    if let Some(names) = inv
+        .target_selector
+        .as_ref()
+        .and_then(|sel| sel.component_names())
     {
-        let type_reg = match resolve_registration(registry, name, "component") {
-            Ok(t) => t,
-            Err(why) => return err(why),
-        };
-        match world.components().get_valid_id(type_reg.type_id()) {
-            Some(id) => selector_id = Some(id),
-            // Registered but carrying no component role in this
-            // app: NO entity can bear it, so no frame is ever
-            // checkable — the flat-world vacuity audit's call.
-            None => {
-                return DtcOutcome {
-                    obs: vec![],
-                    driver,
-                    config_error: None,
-                    parented_seen: false,
-                    unjudgeable_parent: false,
-                    checkable_count: 0,
-                };
+        for name in names {
+            let type_reg = match resolve_registration(registry, name, "component") {
+                Ok(t) => t,
+                Err(why) => return err(why),
+            };
+            match world.components().get_valid_id(type_reg.type_id()) {
+                Some(id) => selector_ids.push(id),
+                // Registered but carrying no component role in this
+                // app: NO entity can bear it, so it contributes no
+                // entities (other names still may — union-or-
+                // nothing holds the resolution, not instantiation).
+                None => continue,
             }
         }
     }
@@ -359,10 +358,12 @@ fn eval_consistency(
                 continue;
             }
         }
-        if let Some(selector_id) = selector_id {
-            if !archetype.components().contains(&selector_id) {
-                continue;
-            }
+        if !selector_ids.is_empty()
+            && !selector_ids
+                .iter()
+                .any(|id| archetype.components().contains(id))
+        {
+            continue;
         }
         if !exclude_ids.is_empty()
             && archetype
@@ -979,12 +980,28 @@ fn eval_stagnation(
         enumerated: 0,
     };
     // Validation guarantees these; the Options are defensive only.
-    let Some(crate::enums::TargetSelector::WithComponent { name }) = inv.target_selector.as_ref()
-    else {
+    // Union-or-nothing with two-tier path resolution (decision 10):
+    // every named component resolves BOTH its type registration AND
+    // its own leaf tier (selector component first, Transform
+    // fallback) — one name failing either rejects the WHOLE rule,
+    // loudly, naming the offender. Heterogeneous tiering across
+    // names is LEGAL: name A may resolve on its marker's reflect
+    // data while name B watches the same path on the entity's
+    // Transform.
+    let Some(selector) = inv.target_selector.as_ref() else {
         return err(
             "entity_stagnation requires a with_component selector (validated)".into(),
             false,
         );
+    };
+    let names: Vec<String> = match selector.component_names() {
+        Some(ns) => ns.to_vec(),
+        None => {
+            return err(
+                "entity_stagnation requires a with_component selector (validated)".into(),
+                false,
+            )
+        }
     };
     let Some(watch_path) = inv.watch_path.as_deref() else {
         return err(
@@ -992,13 +1009,27 @@ fn eval_stagnation(
             false,
         );
     };
-    let type_reg = match resolve_registration(registry, name, "component") {
-        Ok(t) => t,
-        Err(why) => return err(why, false),
-    };
-    let Some(reflect_component) = type_reg.data::<bevy_ecs::reflect::ReflectComponent>() else {
-        return err(not_a_reflected_component_message(name), false);
-    };
+    // Per-name tiered resolution: (name, reflect component data).
+    // Names WITHOUT reflect data watch the path on the entity's
+    // Transform (the tier fallback) — probe_watch_path_on_type
+    // guaranteed per-name resolution at lint; the recorder holds
+    // the same doctrine defensively.
+    let mut tiers: Vec<(String, Option<bevy_ecs::reflect::ReflectComponent>)> = Vec::new();
+    for name in &names {
+        let type_reg = match resolve_registration(registry, name, "component") {
+            Ok(t) => t,
+            Err(why) => return err(why, false),
+        };
+        let reflect_component = type_reg
+            .data::<bevy_ecs::reflect::ReflectComponent>()
+            .cloned();
+        if reflect_component.is_none()
+            && probe_entity_watch_path(registry, name, watch_path).is_err()
+        {
+            return err(not_a_reflected_component_message(name), false);
+        }
+        tiers.push((name.clone(), reflect_component));
+    }
     // Cadence: the stride, cached per-invariant in the bookkeeping
     // (write phase), is recomputed here cheaply and must agree —
     // it is a pure function of the immutable invariant + tps.
@@ -1023,23 +1054,58 @@ fn eval_stagnation(
     });
     let mut digests: Vec<(crate::episode::StagKey, u64)> = Vec::new();
     let mut enumerated = 0usize;
-    if let Some(component_id) = world.components().get_valid_id(type_reg.type_id()) {
+    // UNION walk: every named component's resolved set, dual-marker
+    // entities digested ONCE (a set union). Tier-per-name: a name
+    // WITH reflect data reads its marker's scoped leaf; a name
+    // WITHOUT reflects the Transform tier (the same per-name rule
+    // the single-selector form applies, applied per name).
+    let mut seen: std::collections::HashSet<bevy_ecs::entity::Entity> =
+        std::collections::HashSet::new();
+    for (name, reflect_component) in &tiers {
+        let Some(type_reg) = resolve_registration(registry, name, "component").ok() else {
+            continue;
+        };
+        let Some(component_id) = world.components().get_valid_id(type_reg.type_id()) else {
+            // Registered but not instantiated: this name contributes
+            // no entities this frame; other names still may.
+            continue;
+        };
         for archetype in world.archetypes().iter() {
             if !archetype.components().contains(&component_id) {
                 continue;
             }
             for entry in archetype.entities() {
-                let Ok(entity_ref) = world.get_entity(entry.id()) else {
-                    continue;
-                };
-                let Some(reflect) = reflect_component.reflect(entity_ref) else {
+                let entity = entry.id();
+                if !seen.insert(entity) {
+                    continue; // dual-marker: already digested once.
+                }
+                let Ok(entity_ref) = world.get_entity(entity) else {
                     continue;
                 };
                 enumerated += 1;
+                // Per-tier scoped watch leaf: reflect data present →
+                // the marker's own leaf; absent → the Transform tier
+                // (entity_stagnation's two-tier rule, per name).
+                let leaf_holder: Option<&dyn bevy_reflect::Reflect> = match reflect_component {
+                    Some(rc) => rc
+                        .reflect(entity_ref)
+                        .map(|r| r.as_reflect() as &dyn bevy_reflect::Reflect),
+                    None => entity_ref
+                        .get::<Transform>()
+                        .map(|t| t as &dyn bevy_reflect::Reflect),
+                };
+                let Some(source) = leaf_holder else {
+                    continue; // No reflect source this frame: not digestible.
+                };
                 // leaf_where precondition: `path == Variant` must
-                // hold NOW (variant-equality only).
+                // hold NOW (variant-equality only). Under a union
+                // the precondition is per ENTITY SOURCE — the marker
+                // whose set the entity came from, or the Transform
+                // tier (where a variant precondition is only
+                // satisfiable when it holds against the tier
+                // source; per-name heterogeneous tiering composes).
                 if let Some((lw_path, lw_variant)) = &leaf_where {
-                    let holds = reflect
+                    let holds = source
                         .reflect_path(lw_path.as_str())
                         .ok()
                         .and_then(|leaf| {
@@ -1056,14 +1122,11 @@ fn eval_stagnation(
                         continue;
                     }
                 }
-                // The scoped watch leaf, variant-aware (bevy_reflect's
-                // path grammar cannot dispatch variants). An entity
+                // The scoped watch leaf, variant-aware. An entity
                 // in the WRONG enum variant fails resolution
-                // legitimately — the precondition lapsed (the
-                // leaf_where mechanism when the watch path is
-                // variant-qualified), not an error.
-                let reflect: &dyn bevy_reflect::Reflect = reflect.as_reflect();
-                let Some(leaf) = scoped_watch_leaf(reflect, watch_path) else {
+                // legitimately — the precondition lapsed, not an
+                // error.
+                let Some(leaf) = scoped_watch_leaf(source, watch_path) else {
                     continue;
                 };
                 let mut hasher = crate::digest::fnv_hasher();
