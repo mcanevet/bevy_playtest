@@ -228,6 +228,20 @@ pub struct PlaytestReport {
     /// readers deserialize it as empty, so `schema_version` stays 1.
     #[serde(skip_serializing_if = "Vec::is_empty", default)]
     pub held_invariants: Vec<crate::held::HeldInvariant>,
+    /// Fulfilled authored captures (the soluce duty): one entry per
+    /// capture that landed, ordered by the REQUESTED (settled)
+    /// frame — the sort key the scenario determines; the landed
+    /// frame is a per-entry field, never the sort order (a GPU-slow
+    /// run may land captures out of request order, and ordering
+    /// must not vary with it). Absent (empty) on capture-less
+    /// runs — the additive-field doctrine; absence means "no
+    /// captures authored or none landed", which the run's
+    /// violations (if any) distinguish. Capture digests are
+    /// INFORMATIONAL ONLY (never verdict input; see
+    /// [`ReportCapture`]). Pre-0.30 reports deserialize with an
+    /// empty list, so `schema_version` stays 1.
+    #[serde(skip_serializing_if = "Vec::is_empty", default)]
+    pub captures: Vec<ReportCapture>,
     /// Build profile of the GAME binary that produced this report.
     /// In-process and takeover runs alike stamp the reporting
     /// process's own `cfg!(debug_assertions)` — the report-writing
@@ -470,6 +484,33 @@ pub struct NearMissRow {
     pub span_vs_soak: f64,
 }
 
+/// One authored capture as it appears in the report: the tag, the
+/// requested (authored trigger) frame, the frame the capture
+/// actually LANDED (async readback settles late — the manifest
+/// records both, and the difference is evidence), and the
+/// informational pixel digest (phash_4b). Digests NEVER join the
+/// pass/fail verdict (verdict-isolation doctrine): they exist so
+/// reruns can compare artifacts structurally, and their absence
+/// never means a capture did not happen.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct ReportCapture {
+    /// Scenario-unique tag (also the PNG filename stem).
+    pub tag: String,
+    /// Authored trigger frame (frame triggers: the authored
+    /// `frame` + `settle_frames`; event/transition triggers: the
+    /// frame the trigger fired plus any settle).
+    pub requested_frame: u64,
+    /// Frame the capture actually landed (readback completed).
+    pub landed_frame: u64,
+    /// Informational pixel digest (phash_4b) — never verdict
+    /// input.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub digest: Option<u64>,
+    /// The authored caption, carried verbatim to the manifest.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub caption: Option<String>,
+}
+
 impl PlaytestReport {
     pub fn crashed_empty() -> Self {
         Self {
@@ -499,6 +540,7 @@ impl PlaytestReport {
             state_digest: vec![],
             progress_samples: vec![],
             held_invariants: vec![],
+            captures: vec![],
             source_derived_keys: None,
             source_derived_notes: None,
             #[cfg(feature = "lw-reader")]

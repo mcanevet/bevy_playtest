@@ -810,6 +810,10 @@ impl ProbePlan {
             strict_warnings: false,
             duration_s: self.duration_s,
             invariants: vec![],
+            // Discovery probes never author captures (the soluce duty
+            // is scenario-author territory; probes are input
+            // ladders).
+            captures: vec![],
             oracles: None,
             // Progress-liveness monitoring is meaningless for a 2-3s
             // input-discovery probe (and the default 8s window cannot

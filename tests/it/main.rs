@@ -25,6 +25,7 @@ mod common;
 
 mod action_effect;
 mod battery;
+mod captures_schema;
 mod census;
 mod component_check;
 mod cursor_teleport;

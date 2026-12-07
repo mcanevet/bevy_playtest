@@ -118,6 +118,19 @@ pub struct Scenario {
     pub duration_s: f32,
     #[serde(default)]
     pub invariants: Vec<Invariant>,
+    /// Scenario-authored screenshot captures (the soluce duty):
+    /// zero by default; every entry declares one capture via exactly
+    /// one trigger form (`frame`, `on_event`, `on_transition`), a
+    /// scenario-unique tag (also the PNG filename stem), an optional
+    /// `settle_frames` delay, an optional `caption`, and an optional
+    /// `expect_clear` tripwire opt-out. Validated by
+    /// [`validate_scenario`]: missing/duplicate/colliding tags and
+    /// past-run-end trigger frames reject at load. Capture DIGESTS
+    /// never join the pass/fail verdict (verdict-isolation
+    /// doctrine). Additive: absence means today's behavior,
+    /// byte-compatible reports.
+    #[serde(default)]
+    pub captures: Vec<CaptureSpec>,
     /// Typed-oracle selection. None = run ALL registered typed oracles;
     /// Some(names) restricts to the listed ones. Unknown names reject at
     /// load time.
@@ -140,6 +153,72 @@ pub struct Scenario {
     /// a divergence fails the run.
     #[serde(default)]
     pub record_digest: bool,
+}
+
+/// One authored screenshot capture (the soluce grammar).
+///
+/// Exactly ONE trigger form per entry: `frame` (absolute tick,
+/// the frame-scripted storyboard form), `on_transition` (fires
+/// when a reflected resource transitions `from` -> `to`), or
+/// `on_event` (RESERVED fast-follow form — parses, but v0.29.0
+/// rejects it at load naming the fast-follow status).
+/// `settle_frames` delays the actual capture N frames after the
+/// trigger — VFX-peak timing (particles at full throw) and
+/// render-latency (a state change takes frames to appear on
+/// screen) are BOTH honored by the same modifier.
+///
+/// `tag` is the PNG filename stem: it must be scenario-unique and
+/// path-safe (validated). `expect_clear: true` opts this capture
+/// out of the black-capture tripwire (legitimate fade-to-black
+/// moments). `caption` rides the manifest verbatim (app-side
+/// prose, harness-owned ordering).
+#[derive(Deserialize, Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct CaptureSpec {
+    /// Absolute frame index (0-based, driver ticks) at which the
+    /// capture triggers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frame: Option<u64>,
+    /// Fire on the first observation of this event type short
+    /// name. RESERVED fast-follow form: v0.29.0 REJECTS it at
+    /// load naming the fast-follow status (there is no runtime
+    /// named-message tap in the harness yet); never a silent
+    /// phantom trigger.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on_event: Option<String>,
+    /// Fire when the reflected resource's state field transitions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on_transition: Option<CaptureTransition>,
+    /// Frames to wait AFTER the trigger before capturing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub settle_frames: Option<u64>,
+    /// Scenario-unique, path-safe tag (the PNG filename stem).
+    pub tag: String,
+    /// Optional manifest caption (prose, app-authored).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub caption: Option<String>,
+    /// Opt OUT of the black-capture tripwire for this capture
+    /// (a legitimate fade-to-black moment; probe-source
+    /// tripwire is otherwise GATING).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expect_clear: Option<bool>,
+}
+
+/// The `on_transition` trigger payload: fires when the
+/// resource named `resource` (short-name resolution) shows a
+/// state/field transition `from` -> `to` (reflect-compared
+/// values; both sides optional — an absent side matches any
+/// change).
+#[derive(Deserialize, Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct CaptureTransition {
+    pub resource: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub field: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<String>,
 }
 
 /// Bot configuration.

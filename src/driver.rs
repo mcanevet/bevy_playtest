@@ -3959,6 +3959,12 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
         state_digest,
         progress_samples: progress_audit.map(|a| a.samples).unwrap_or_default(),
         held_invariants,
+        // Authored captures are fulfilled and attached by the capture
+        // engine (screen-liveness-feature family) AFTER the run loop;
+        // the in-process driver core itself authors none here. Empty
+        // stays empty (skip-serializing-if): a capture-less scenario
+        // produces a byte-compatible report.
+        captures: vec![],
         source_derived_keys: None,
         source_derived_notes: None,
         #[cfg(feature = "lw-reader")]
