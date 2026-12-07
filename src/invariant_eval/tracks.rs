@@ -391,7 +391,7 @@ fn eval_tracks(
         checkable_count: 0,
     };
     // Validation guarantees these; the Options are defensive only.
-    // Union-aware (Winston round-1 G1): the leader set may be a
+    // Union-aware (review round-1 G1): the leader set may be a
     // `with_component_any` union — the gate routes through
     // component_names() so no future selector form silently
     // forks the lifecycle (the G1 silent-gate doctrine).

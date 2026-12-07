@@ -1559,7 +1559,7 @@ pub fn lint_scenario(scenario: &Scenario) -> Vec<ScenarioError> {
                         // named population (the cross_population_only
                         // discriminator): a longer union would shift
                         // overflow - loud at load, never a silently
-                        // aliased mask (Winston round-1 NG-2).
+                        // aliased mask (review round-1 NG-2).
                         if names.len() > 32 {
                             errors.push(ScenarioError::Rejected(format!(
                                 "invariant '{}': with_component_any lists at most \
