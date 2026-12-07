@@ -131,7 +131,10 @@
     `watched leaf`; for `tracks` the FOLLOWER selector component
     (the judged side), or `all` when the follower selector went
     wide; for `action_effect` the `scoped_to` component — the
-    obligated WHO)
+    obligated WHO). A `with_component_any` union selector
+    renders everywhere as `Name1|Name2` — pipe-joined in
+    authored order — so a narrowed or widened union is
+    visible in every selector surface it reaches
   - `frames_matched` — frames on which the check resolved and
     judged something (existence evidence; `frames_matched: 0` plus a
     `vacuous_invariant` finding is the wrong-path signal, since

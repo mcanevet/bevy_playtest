@@ -726,6 +726,88 @@ Two distinct error classes, at different stages:
   that substitutes nowhere; an unknown preset name; `preset`/`params`
   of the wrong JSON type; an embedded nested-object/array token.
 
+## Union selectors: `with_component_any`
+
+Every component-selecting side that accepts
+`{"with_component": {"name": "..."}}` also accepts the union
+form
+`{"with_component_any": {"names": ["Name1", "Name2"]}}`:
+the judged set is the UNION of each member's entities - an
+entity carrying ANY member marker is selected, and an entity
+carrying SEVERAL member markers is judged ONCE (dual-marker
+entities are members of every population they match; recorder
+walks dedup per entity). Semantics per rule follow the
+single-name form exactly, with the union walked per name:
+
+- **Load validation**: the list must name at least one
+  component and no blank members - both reject at load via the
+  scenario validator. An unknown member is NOT caught at load
+  (load validation is registry-blind); it surfaces at run
+  time as a gating `oracle_error` naming the offending member,
+  rejecting the whole rule - never a silently narrowed union.
+- **Resolution**: each name resolves through the same
+  `with_component` chain (full registered path, or an
+  unambiguous short path - the did-you-mean/ambiguity errors
+  name the offending member). A name registered but never
+  instantiated contributes ZERO entities without dropping the
+  invariant; a union where SOME members instantiate is judged
+  normally and is NOT vacuous.
+- **`pairwise_separation` unions**: every pair of
+  union-selected entities must respect `min_distance`. The
+  optional `cross_population_only: true` (pairwise only, and
+  valid ONLY with a `with_component_any` selector - rejected
+  at load otherwise) restricts judgement to pairs whose two
+  entities carry DIFFERENT member markers: the one-rider-many-
+  props shape, where prop-prop overlaps are noise. The default
+  (`false`, or omitted) judges ALL pairs - the union majority
+  form. Dual-marker (intersection) entities are in every
+  population they match, so under cross-only they pair with
+  EVERYONE - they are never excluded from pairing. An exact
+  discriminator is the count: same-population pairs skipped,
+  cross pairs all judged, so a world of N distinct-population
+  bodies yields exactly C(N,2) minus same-population pairs -
+  the deterministic-twin standard pins the arithmetic.
+- **Path features are union-or-nothing**: rules whose data
+  reads walk a path (`component_check`, `entity_stagnation`
+  watch paths, `tracks` leader/follower leaf resolution,
+  `structure_clearance` variant tiers) probe EVERY named
+  member - a path that fails to resolve on ANY member rejects
+  the rule loudly naming that member at probe time, never a
+  per-member narrowing of the judgement.
+- **Rendering**: findings, held records, and provenance echoes
+  render a union selector as `Name1|Name2` (pipe-joined in
+  authored order) - the `target` of a union rule's finding is
+  the invariant's `name` as usual, but selector surfaces
+  (`held_invariants[].target`, error strings) show the union
+  render so a narrowed or widened union is visible in the
+  report.
+
+Which sides accept a union: `pairwise_separation`
+(`target_selector`), `forbidden_region` (`target_selector`),
+`nodes_in_bounds` (`target_selector`), `occupancy_cap`
+(`target_selector`), `entity_containment` (both the target
+and the anchor selector), `eventually_enters` (both the target
+and the `order_selector` - the obligated subset is the union
+of both lists' populations, and the enter ORDER is judged
+among whatever the order selector's union enumerates),
+`spawn_safety` (both the `target_selector` members and the
+`min_distance_from` anchors), `structure_clearance` (both
+selectors, margins still rooted in each named margin
+component), `tracks` (leader and follower; union leaf
+resolution is per member in AUTHORED ORDER with
+first-successful-resolution winning), `action_effect`
+(`scoped_to` and `ambient_reference`),
+`component_check`/`entity_stagnation` audit tiers and the
+`resource_check` audit filter (per-name reflective tiers,
+dual-marker entities judged once via the per-name walk with
+first-tier-wins in authored order), and
+`derived_transform_consistency`'s filters. The
+`with_component_any` prerequisites are per MEMBER the same as
+the `with_component` row for that rule (see the table below);
+a marker component (`#[derive(Component, Reflect)]` with
+`#[reflect(Component)]`) satisfies every row for every
+member.
+
 ## Invariants
 
 - `nodes_in_bounds`: per-entity AABB check on every entity with a
@@ -1091,6 +1173,10 @@ Two distinct error classes, at different stages:
   `Transform` in the world — walls, camera, UI — at O(n²) is
   never what an author means) and requires every PAIR of
   selected entities to stay at least `min_distance` apart.
+  The selector also accepts the union form
+  `{"with_component_any": ...}` with optional
+  `cross_population_only` — see
+  [Union selectors](#union-selectors-with_component_any).
   `min_distance` has ε semantics: it is "coincident bodies",
   NOT "personal space" — author it BELOW gameplay-speed
   closing distances or legitimate fly-bys false-positive.
@@ -1720,7 +1806,10 @@ Every `with_component` selector (and `allow_if` exemptions,
 `min_distance_from` anchors) resolves the SAME way: full
 registered type path, or an unambiguous final path segment
 (with a did-you-mean suggestion for close typos; an ambiguous
-short name instead rejects listing the candidates). Resolution succeeds
+short name instead rejects listing the candidates). The same
+holds PER MEMBER for `with_component_any` union selectors
+(see [Union selectors](#union-selectors-with_component_any)):
+the table below applies to each named member of a union.
 once the type carries `#[derive(Reflect)]` and has been passed
 to `App::register_type` — but what the RULE then does with
 the resolved type differs, and that difference decides the
