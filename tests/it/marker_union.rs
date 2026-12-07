@@ -601,3 +601,158 @@ fn union_forbidden_region_fires_on_any_member_incursion() {
         "the MuA incursion must fire under the union"
     );
 }
+
+// ---------------------------------------------------------------------------
+// Vacuity-bookkeeping twin (M3): one name matching is enough
+// ---------------------------------------------------------------------------
+
+/// A union where only ONE name ever matched (MuAbsent never
+/// instantiates) must NOT be vacuous — the vacuity bookkeeping
+/// keys per-invariant, and the "union resolving only one name"
+/// shape is a judged rule, not a vacuous one. The negative
+/// control for the all-names-required mutation.
+#[test]
+fn partially_instantiated_union_is_not_vacuous() {
+    let _slot = common::run_slot();
+    let mut app = App::new();
+    app.register_type::<MuA>();
+    app.register_type::<MuAbsent>();
+    app.register_type::<Transform>();
+    // Two MuA bodies, far apart: the rule holds cleanly.
+    app.world_mut()
+        .spawn((MuA(0.0), Transform::from_xyz(-3.0, 0.0, 0.0)));
+    app.world_mut()
+        .spawn((MuA(0.0), Transform::from_xyz(3.0, 0.0, 0.0)));
+    add_moving_background(&mut app);
+    let inv = r#"
+        "name": "alive_but_sparse_union",
+        "rule": "pairwise_separation",
+        "target_selector": {"with_component_any": {"names": ["MuA", "MuAbsent"]}},
+        "min_distance": 1.0,
+        "window_s": 1.0"#;
+    let report = run_scenario(&mut app, &scenario_with_invariant(inv)).unwrap();
+    assert_eq!(
+        report.status,
+        bevy_playtest::enums::PlaytestStatus::Pass,
+        "violations: {:?}",
+        report
+            .violations
+            .iter()
+            .map(|v| (v.rule.clone(), v.target.clone()))
+            .collect::<Vec<_>>()
+    );
+    assert!(
+        !report
+            .violations
+            .iter()
+            .any(|v| v.rule == "vacuous_invariant"),
+        "a union with one matching name judged pairs — it is not vacuous"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// Duplicate-name twin (M4): clean acceptance, never a panic
+// ---------------------------------------------------------------------------
+
+/// A duplicate name in a union list is redundant, not broken:
+/// the set union is idempotent (["MuA", "MuA"] selects the same
+/// set as ["MuA"]) and dual-marker dedup already collapses the
+/// walk. The twin pins CLEAN behavior - pass or graceful reject,
+/// never a panic - under a fuzz-ish duplicate input.
+#[test]
+fn duplicate_union_names_stay_clean() {
+    let _slot = common::run_slot();
+    let mut app = App::new();
+    app.register_type::<MuA>();
+    app.register_type::<Transform>();
+    app.world_mut()
+        .spawn((MuA(0.0), Transform::from_xyz(-3.0, 0.0, 0.0)));
+    app.world_mut()
+        .spawn((MuA(0.0), Transform::from_xyz(3.0, 0.0, 0.0)));
+    add_moving_background(&mut app);
+    let inv = r#"
+        "name": "idempotent_union",
+        "rule": "pairwise_separation",
+        "target_selector": {"with_component_any": {"names": ["MuA", "MuA"]}},
+        "min_distance": 1.0,
+        "window_s": 1.0"#;
+    let report = run_scenario(&mut app, &scenario_with_invariant(inv)).unwrap();
+    // Same set as ["MuA"]: holds cleanly, judged (not vacuous).
+    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
+    assert!(
+        !report
+            .violations
+            .iter()
+            .any(|v| v.rule == "vacuous_invariant"),
+        "a duplicated name still selects a live set - not vacuous"
+    );
+}
+
+/// A whitespace-only name rejects cleanly (the guard), while a
+/// duplicate pair holds the same semantics as its deduplicated
+/// form - the discriminator between "reject" and "collapse".
+#[test]
+fn whitespace_union_name_rejects_cleanly() {
+    let inv = r#"
+        "name": "blank_union_member",
+        "rule": "pairwise_separation",
+        "target_selector": {"with_component_any": {"names": ["MuA", "   "]}},
+        "min_distance": 1.0,
+        "window_s": 1.0"#;
+    let s = scenario_with_invariant(inv);
+    let err = validate_scenario(&s).expect_err("a blank union member must reject");
+    assert!(matches!(err, ScenarioError::Rejected(_)), "got {err:?}");
+}
+
+// ---------------------------------------------------------------------------
+// Cross-only NEGATIVE CONTROL (M6): same-population-only
+// ---------------------------------------------------------------------------
+
+/// THE M6 discriminator: a scenario where ONLY same-population
+/// pairs violate (two MuA bodies stacked, no MuB anywhere near)
+/// must PASS CLEAN under cross_population_only — prop-prop
+/// overlap is pure noise. The all-pairs behavior (the M6
+/// mutant: cross-only plumbed but ignored) would FAIL this
+/// run — that is the flip.
+#[test]
+fn cross_population_only_passes_clean_when_only_same_population_overlaps() {
+    let _slot = common::run_slot();
+    let mut app = App::new();
+    app.register_type::<MuA>();
+    app.register_type::<MuB>();
+    app.register_type::<Transform>();
+    // Two MuA bodies stacked (same population, violating min 1.0)
+    // and one MuB far away (clean of everything).
+    app.world_mut()
+        .spawn((MuA(0.0), Transform::from_xyz(0.0, 0.0, 0.0)));
+    app.world_mut()
+        .spawn((MuA(0.0), Transform::from_xyz(0.2, 0.0, 0.0)));
+    app.world_mut()
+        .spawn((MuB(0.0), Transform::from_xyz(9.0, 0.0, 0.0)));
+    add_moving_background(&mut app);
+    let inv = r#"
+        "name": "props_never_noise",
+        "rule": "pairwise_separation",
+        "target_selector": {"with_component_any": {"names": ["MuA", "MuB"]}},
+        "cross_population_only": true,
+        "min_distance": 1.0,
+        "window_s": 1.0"#;
+    let report = run_scenario(&mut app, &scenario_with_invariant(inv)).unwrap();
+    assert_eq!(
+        report.status,
+        bevy_playtest::enums::PlaytestStatus::Pass,
+        "violations: {:?}",
+        report
+            .violations
+            .iter()
+            .map(|v| (v.rule.clone(), v.target.clone()))
+            .collect::<Vec<_>>()
+    );
+    assert!(
+        !report
+            .violations
+            .iter()
+            .any(|v| v.rule == "pairwise_separation"),
+        "same-population overlap under cross-only is noise, not a finding"
+    );
+}
