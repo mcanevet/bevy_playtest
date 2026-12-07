@@ -1091,10 +1091,11 @@ fn eval_stagnation(
                 };
                 enumerated += 1;
                 // Per-tier scoped watch leaf: the MARKER's own
-                // reflect data (decision 10(a): every name carries
-                // the path — there is no Transform tier here; the
-                // two-tier fallback is onze's separate tier
-                // feature, not marker-union doctrine).
+                // reflect data first (decision 10(a): every name
+                // carries the path). Below, the two-tier fallback
+                // (onze's tier feature, merged in): a path that
+                // fails on the marker data falls back to the
+                // entity's Transform — per entity, never per name.
                 let Some(rc) = reflect_component else {
                     // Defensive: the tier loop guaranteed reflect
                     // data above (probe-time rejection otherwise).
@@ -1130,9 +1131,35 @@ fn eval_stagnation(
                 }
                 // The scoped watch leaf, variant-aware. An entity
                 // in the WRONG enum variant fails resolution
-                // legitimately — the precondition lapsed, not an
-                // error.
-                let Some(leaf) = scoped_watch_leaf(source, watch_path) else {
+                // legitimately — the precondition lapsed (the
+                // leaf_where mechanism when the watch path is
+                // variant-qualified), not an error.
+                //
+                // SECOND TIER (the tracks doctrine, imported for
+                // entity_stagnation): a watch_path that fails on the
+                // SELECTOR COMPONENT (under a union: the tier's own
+                // marker reflect data) falls back to the ENTITY'S
+                // Transform before giving up. Without it a marker
+                // whose only reflect data is a constant (bone tags
+                // like AnimationTargetId — a UUID that never changes)
+                // cannot express "the selected entities' POSES must
+                // churn": the author would need a bespoke mirror
+                // component on every bone, which the game must then
+                // keep honest BY HAND — an oracle that audits a
+                // hand-maintained copy of the truth it means to
+                // check. Order-preserving like the tracks third tier:
+                // only paths that fail on the marker tier's own
+                // reflect data ever reach the Transform, so existing
+                // scenarios keep their exact behavior. Under a union
+                // the fallback applies per entity (the tier that
+                // owned it plus its own Transform), never per name.
+                let leaf = match scoped_watch_leaf(source, watch_path) {
+                    Some(leaf) => Some(leaf),
+                    None => entity_ref
+                        .get::<bevy_transform::components::Transform>()
+                        .and_then(|tf| scoped_watch_leaf(tf, watch_path)),
+                };
+                let Some(leaf) = leaf else {
                     continue;
                 };
                 let mut hasher = crate::digest::fnv_hasher();

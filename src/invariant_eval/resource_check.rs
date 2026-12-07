@@ -1069,9 +1069,39 @@ pub(crate) fn probe_entity_watch_path(
     component: &str,
     path: &str,
 ) -> Result<(), String> {
-    use bevy_reflect::TypeInfo;
+    // SECOND TIER (the tracks/resolve_entity_numeric_path doctrine,
+    // mirrored for the stagnation watch): a path that fails on the
+    // selector component falls back to the ENTITY'S Transform before
+    // rejecting — so a marker whose reflect data is a constant (bone
+    // tags like AnimationTargetId — a UUID that never changes) can
+    // still author "the selected entities' POSES must churn"
+    // (watch_path: "rotation"). Probe-first on the component keeps
+    // every existing scenario's resolution — and error string —
+    // byte-identical.
     let registration = resolve_registration(registry, component, "component")?;
-    let mut ty: &TypeInfo = registration.type_info();
+    probe_watch_path_on_type(registration.type_info(), path, component).or_else(|component_err| {
+        let tf_info = <Transform as bevy_reflect::Typed>::type_info();
+        probe_watch_path_on_type(tf_info, path, "Transform (the entity's)").map_err(|tf_err| {
+            format!(
+                "watch path '{path}' resolves on neither the selector \
+                         component ({component_err}) nor the entity's \
+                         Transform ({tf_err})"
+            )
+        })
+    })
+}
+
+/// The registry probe half of the watch-path resolution: the same
+/// segment walk the live scoped_watch_leaf performs, but on STATIC
+/// type information, so a typo dies at lint instead of starving
+/// the recorder into silence.
+fn probe_watch_path_on_type(
+    ty_start: &'static bevy_reflect::TypeInfo,
+    path: &str,
+    component: &str,
+) -> Result<(), String> {
+    use bevy_reflect::TypeInfo;
+    let mut ty: &TypeInfo = ty_start;
     let segments: Vec<&str> = path.split('.').filter(|s| !s.is_empty()).collect();
     if segments.is_empty() {
         return Err(format!(

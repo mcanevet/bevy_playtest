@@ -977,3 +977,101 @@ fn never_stuck_watch_keeps_a_held_entry_with_zero_episodes() {
     assert_eq!(held.entity_judgments, Some(0), "no digests were ever read");
     assert_eq!(held.episodes_observed, Some(0));
 }
+
+// ---------------------------------------------------------------------------
+// Transform tier: watching a POSE through a constant tag
+// ---------------------------------------------------------------------------
+
+/// The statue incident class (the onze 3D-pivot dogfood wall): the
+/// selector component is a TAG whose only reflect data is a
+/// constant — Bevy's own `AnimationTargetId` is a UUID that never
+/// changes — so the watchable fact is not on the component at
+/// all; it is the entity's `Transform` (the animated bone pose).
+/// Before the Transform tier, a `watch_path` failing on the
+/// selector component was treated as per-entity resolution lapse:
+/// the oracle counted zero digests and quietly PASSED while every
+/// avatar stood statue-still and the game looked live. The tier
+/// lets the author write `watch_path: "rotation"` under the tag
+/// selector and catch the freeze.
+///
+/// Fixture: two bone-tagged entities; one's Transform is animated
+/// every frame (the live world's churn — it also keeps the
+/// frozen-world oracle quiet), the other's never moves. The
+/// watch probes `rotation` — constant on the tag, so it reads the
+/// bone's pose. The animated bone is exempt by churn; the frozen
+/// one soaks past the window and must gate the run RED. The `id`
+/// field is the distinguishing datum the watch MUST not care
+/// about: the digest is scoped to `rotation`, so different ids
+/// with identical poses read digest-equal — the frozen twin thus
+/// isolates a POSE freeze from mere identity churn.
+#[derive(Component, Reflect, Default)]
+#[reflect(Component)]
+struct BoneTag {
+    #[reflect(ignore)]
+    #[expect(dead_code)] // identity datum intentionally UNREAD: its
+    // presence proves the scoped digest ignores sibling fields
+    id: u32,
+}
+
+const STATUE_INV: &str = r#"
+    "name": "bones_must_churn_while_clock_runs",
+    "rule": "entity_stagnation",
+    "target_selector": {"with_component": {"name": "BoneTag"}},
+    "watch_path": "rotation",
+    "window_s": 2.0"#;
+
+#[test]
+fn frozen_pose_through_a_constant_tag_gates_the_run() {
+    let _slot = common::run_slot();
+    let mut app = base_app();
+    app.register_type::<BoneTag>();
+    app.world_mut()
+        .spawn((BoneTag { id: 0 }, Transform::default()));
+    app.world_mut()
+        .spawn((BoneTag { id: 1 }, Transform::from_xyz(0.0, 0.0, 0.0)));
+    let report = run_scenario(&mut app, &scenario_with_invariant(STATUE_INV)).unwrap();
+    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Fail);
+    let v = report
+        .violations
+        .iter()
+        .find(|v| v.rule == "entity_stagnation")
+        .expect("the frozen bone's pose must soak past the window");
+    assert!(v.detail.contains("stayed digest-constant"), "{}", v.detail);
+}
+
+/// The animated complement: both bones' poses churn every frame,
+/// the watch reads through the same constant tag, and no entity
+/// ever accrues a stint — the run PASSES with live evidence
+/// (entity judgments recorded, zero episodes). This is the shape
+/// the onze battery pin will authorize on the real game.
+#[test]
+fn animated_poses_through_a_constant_tag_pass() {
+    let _slot = common::run_slot();
+    let mut app = base_app();
+    app.register_type::<BoneTag>();
+    app.add_systems(Update, |mut q: Query<&mut Transform>, mut t: Local<f32>| {
+        *t += 1.0 / 60.0;
+        let axis = bevy_math::Vec3::Y;
+        for mut tf in q.iter_mut() {
+            tf.rotation = bevy_math::Quat::from_axis_angle(axis, t.sin());
+        }
+    });
+    app.world_mut()
+        .spawn((BoneTag { id: 0 }, Transform::default()));
+    app.world_mut()
+        .spawn((BoneTag { id: 1 }, Transform::from_xyz(0.0, 0.0, 0.0)));
+    let report = run_scenario(&mut app, &scenario_with_invariant(STATUE_INV)).unwrap();
+    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
+    let held = report
+        .held_invariants
+        .iter()
+        .find(|h| h.name == "bones_must_churn_while_clock_runs")
+        .expect("a watch with live selector scope keeps its held entry");
+    // Both bones judged every sampled frame; the Transform tier
+    // must not silently starve the recorder back to zero digests.
+    assert!(
+        held.entity_judgments.unwrap_or_default() > 0,
+        "the Transform tier must still record digests, not resolve-lapse: {held:#?}"
+    );
+    assert_eq!(held.episodes_observed, Some(0));
+}

@@ -2334,4 +2334,55 @@ mod tests {
             "bogus driver_path on primary resource must be a finding: {findings:?}"
         );
     }
+
+    /// entity_stagnation probe tier pin (G1, round-1 review): the
+    /// watch_path probe falls back to the ENTITY'S Transform when
+    /// the selector component lacks the path - the same doctrine
+    /// the runtime recorder follows. Dropping the probe's second
+    /// tier (the .or_else in resource_check.rs probe_entity_
+    /// watch_path) leaves every other suite green, because the
+    /// statue twins (tests/it/entity_stagnation.rs) run stage-1
+    /// validation only and never exercise the lint path. These
+    /// two forms are the only tests whose verdicts flip under that
+    /// mutation.
+    #[test]
+    fn probe_entity_stagnation_transform_tier() {
+        // POSITIVE: a Transform-resolving watch_path (Health has no
+        // rotation field; the spawned entity's Transform does) must
+        // lint CLEAN - the tier accepts pose watches under a
+        // component-only marker.
+        let scenario = probe_json(serde_json::json!([
+            { "name": "stagnation_tf_fallback", "rule": "entity_stagnation",
+              "target_selector": { "with_component": { "name": "Health" } },
+              "watch_path": "rotation.z", "window_s": 2.0 }
+        ]));
+        let mut app = probe_game::app();
+        let findings = lint_registry_probe(&mut app, &scenario);
+        assert!(
+            findings.is_empty(),
+            "Transform-tier watch under a selector-component-only marker must lint clean: {findings:?}"
+        );
+
+        // NEGATIVE: a path resolving on NEITHER root rejects naming
+        // BOTH the component failure and the Transform failure -
+        // the message-content twin of the runtime rejection; both
+        // roots named is the load-time honesty contract.
+        let scenario = probe_json(serde_json::json!([
+            { "name": "stagnation_tf_fallback", "rule": "entity_stagnation",
+              "target_selector": { "with_component": { "name": "Health" } },
+              "watch_path": "rotatio.x", "window_s": 2.0 }
+        ]));
+        let mut app = probe_game::app();
+        let findings = lint_registry_probe(&mut app, &scenario);
+        let text = findings
+            .iter()
+            .map(|f| f.to_string())
+            .find(|t| t.contains("rotatio.x"))
+            .unwrap_or_else(|| panic!("bogus watch_path must be a finding: {findings:?}"));
+        assert!(
+            text.contains("resolves on neither the selector component")
+                && text.contains("nor the entity's Transform"),
+            "rejection must name BOTH roots (component and Transform): {text}"
+        );
+    }
 }
