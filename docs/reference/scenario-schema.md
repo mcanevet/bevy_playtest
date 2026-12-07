@@ -1523,7 +1523,28 @@ member.
   PATH of the leaf whose value is digest-compared across
   samples — e.g. `hunger` (a plain field) or
   `state.Queued.waited` (a variant-qualified path reaching
-  into an enum's struct variant). The watch is SCOPED: a
+  into an enum's struct variant). Resolution is TWO-TIERED,
+  selector component first, then the entity's `Transform`:
+  a path that fails on the component falls back to the
+  entity's own `Transform` (probe-time too, with both roots
+  named in the rejection), so a marker whose reflect data is
+  a CONSTANT can still watch a POSE — Bevy's own bone tags
+  (`AnimationTargetId`) carry a UUID that never changes, and
+  `watch_path: "rotation"` under that selector authors
+  "animated characters must actually animate" without any
+  hand-maintained mirror component. THE SELECT-EVERYTHING TRAP:
+  do NOT select every bone under such a tag and demand churn
+  of all of them — most real rigs are mostly curve-less
+  (skinned-mesh attachments, hair, outfit proxies: measured
+  on a 22-character 3D football rig, ~65% of `AnimationTarget`
+  entities never rotate because the clips only drive the
+  23-node core skeleton), so a whole-rig watch FALSE-FIRES on
+  legitimately still auxiliaries. The canary-bone mitigation:
+  tag the bones every clip drives (a rig's hips is typically
+  driven by all clips — verify against the clip's channel
+  list) and watch the CANARIES; a frozen canary means the
+  animation pipeline went dark for that avatar, and
+  curve-less extras never judge. The watch is SCOPED: a
   mutation anywhere OUTSIDE the path does not clear stagnation
   (watching `state` does not care that `hunger` mutated), and
   the digest comparison is BITWISE on the leaf's value — f32
