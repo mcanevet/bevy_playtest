@@ -53,6 +53,12 @@ without touching its finding (a real example below).
 From a contributing game's tree (commit `1cec5ca`) — the player could
 walk through solid enemies.
 
+(The union-selector variant of the same trick: when several distinct
+marker types name the SAME interesting bodies — players AND enemies —
+a `with_component_any` selector picks the combined set in one rule
+instead of one pairwise rule per pairing; see
+[union selectors](../reference/scenario-schema.md#union-selectors-with_component_any).)
+
 1. **PROVE.** A `pairwise_separation` scenario fired on the unfixed tree
    with verbatim evidence committed: the closest pair among the selected
    bodies within 0.940 of each other (minimum 1.15), 363 violating
