@@ -740,8 +740,11 @@ walks dedup per entity). Semantics per rule follow the
 single-name form exactly, with the union walked per name:
 
 - **Load validation**: the list must name at least one
-  component and no blank members - both reject at load via the
-  scenario validator. An unknown member is NOT caught at load
+  component and no blank members — both reject at load via the
+  scenario validator. On `pairwise_separation` the list caps at
+  32 members (the population mask is one u32 bit per member —
+  the cap rejects loudly instead of shifting overflow). An
+  unknown member is NOT caught at load
   (load validation is registry-blind); it surfaces at run
   time as a gating `oracle_error` naming the offending member,
   rejecting the whole rule - never a silently narrowed union.
@@ -799,9 +802,10 @@ first-successful-resolution winning), `action_effect`
 (`scoped_to` and `ambient_reference`),
 `component_check`/`entity_stagnation` audit tiers and the
 `resource_check` audit filter (per-name reflective tiers,
-dual-marker entities judged once via the per-name walk with
-first-tier-wins in authored order), and
-`derived_transform_consistency`'s filters. The
+membership-gated: an entity is judged once, by the FIRST tier
+whose marker it actually carries — authored order breaks the
+dual-marker tie; an entity carrying no member is judged by
+none), and `derived_transform_consistency`'s filters. The
 `with_component_any` prerequisites are per MEMBER the same as
 the `with_component` row for that rule (see the table below);
 a marker component (`#[derive(Component, Reflect)]` with
