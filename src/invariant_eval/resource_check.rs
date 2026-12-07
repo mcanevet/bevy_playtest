@@ -585,7 +585,7 @@ fn eval_one(world: &World, registry: &TypeRegistry, inv: &Invariant) -> CcOutcom
             let Some(reflect) = reflect_component.reflect(entity_ref) else {
                 // This entity is not in THIS tier's set — the
                 // dedup slot is NOT consumed (membership gates
-                // the dedup, Winston round-1 G2: inserting
+                // the dedup, review round-1 G2: inserting
                 // before the reflect check let tier 1 starve
                 // every later tier, silently narrowing the
                 // union to its first name in authored order).

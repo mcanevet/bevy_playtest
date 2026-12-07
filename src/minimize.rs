@@ -527,7 +527,7 @@ fn encode_with_probes(
     // alias-declared keys as probes and pin their holds at the
     // floor where the run delivered floor+draw — understated
     // holds can flip a reproducer clean and surface as spurious
-    // NotReproducible (Winston round-1 G2).
+    // NotReproducible (review round-1 G2).
     let owned: Vec<String> = scenario
         .bot
         .raw_surface
@@ -595,7 +595,7 @@ fn encode_with_probes(
                 // driver.rs), so it is a bookkeeping artifact of the
                 // recording, not an input we failed to replay.
                 // Counting it "dropped" inflated the disclosure
-                // (Winston round-1 NG-1).
+                // (review round-1 NG-1).
                 if matches!(
                     iter.peek(),
                     Some(next) if next.kind == ChoiceKind::KeyHoldFrames && next.frame == c.frame

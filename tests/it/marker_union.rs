@@ -20,7 +20,7 @@
 //! - the union reaches every selector slot grammar-wide, and the
 //!   SILENT lifecycle (nodes_in_bounds watcher init, recorder
 //!   filter, vacuity audit) treats it exactly like the single
-//!   name form (Winston G1 — the twins pin the wiring).
+//!   name form (review round-1 G1 — the twins pin the wiring).
 //!
 //! Twins are RED-first per the litmus doctrine: every passing
 //! twin asserts the union fires where it must, every negative
@@ -359,7 +359,7 @@ fn never_instantiated_union_member_contributes_nothing() {
 }
 
 // ---------------------------------------------------------------------------
-// nodes_in_bounds twins: the SILENT LIFECYCLE (Winston G1)
+// nodes_in_bounds twins: the SILENT LIFECYCLE (review G1)
 // ---------------------------------------------------------------------------
 
 /// THE G1 lifecycle pin: a union-selected nodes_in_bounds rule
@@ -758,7 +758,7 @@ fn cross_population_only_passes_clean_when_only_same_population_overlaps() {
 }
 
 // ---------------------------------------------------------------------------
-// G1/G2 round-1 review twins (Winston): the tracks union leader
+// G1/G2 round-1 review twins: the tracks union leader
 // and the component_check per-tier dedup order.
 // ---------------------------------------------------------------------------
 
@@ -778,7 +778,7 @@ struct MuShieldHp {
     hp: f32,
 }
 
-/// G2 RED twin (Winston round 1): a component_check union where
+/// G2 RED twin (review round 1): a component_check union where
 /// the SECOND member's entity violates. The buggy per-tier walk
 /// inserted every world entity into the dedup set on tier 1
 /// BEFORE checking that tier's membership, so no later tier ever
@@ -828,7 +828,7 @@ fn component_check_union_second_member_violates_both_orders() {
     }
 }
 
-/// G1 RED twin (Winston round 1): a tracks rule with a UNION
+/// G1 RED twin (review round 1): a tracks rule with a UNION
 /// leader selector. The unconverted runtime gate demanded the
 /// single-name WithComponent form and oracle_errored on a union
 /// — despite validation accepting it and the stage-2 probe
@@ -897,7 +897,7 @@ fn tracks_union_leader_selects_its_members() {
     );
 }
 
-/// NG-2 twin (Winston round 1): the pairwise membership mask is
+/// NG-2 twin (review round 1): the pairwise membership mask is
 /// one u32 bit per named population. A union longer than 32
 /// members would overflow the shift (panic in debug, silent
 /// population aliasing in release) — it rejects LOUDLY at load
