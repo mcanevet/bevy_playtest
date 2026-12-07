@@ -2,6 +2,26 @@
 
 ## [Unreleased]
 
+## [0.29.0](https://github.com/mcanevet/bevy_playtest/compare/v0.28.1...v0.29.0) - 2026-12-07
+
+### Added
+
+- *(entity_stagnation)* Transform-tier fallback for watch_path — watch poses through constant tags
+- *(selectors)* mutation-sweep controls for the marker-union litmus - M1-M7 twins
+- *(selectors)* marker-union litmus suite + union-aware stage-2 probes - phase 3 of the marker-union build
+- *(selectors)* union evaluation across every oracle - phase 2 of the marker-union build
+- *(selectors)* with_component_any marker-union form - grammar variant, accessor, and silent-gate reroute
+
+### Fixed
+
+- *(selectors)* review round-1 G1/G2 + NG-1/NG-2 - union leader gate, membership-gated dedup, union render, mask cap
+
+### Other
+
+- *(comments)* refer to the round-1 review by role, not by name
+- union selector grammar - with_component_any across rules, cross_population_only, union rendering
+- ci Update taiki-e/install-action action to v2.90.16
+
 ## [0.28.1](https://github.com/mcanevet/bevy_playtest/compare/v0.28.0...v0.28.1) - 2026-12-06
 
 ### Added
