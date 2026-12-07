@@ -243,3 +243,71 @@ fn captureless_report_serializes_without_captures_key() {
     let back: bevy_playtest::state::PlaytestReport = serde_json::from_str(&ser).unwrap();
     assert!(back.captures.is_empty());
 }
+
+// ---------------------------------------------------------------------------
+// Grammar for the phase-1 engine surface (written RED before the
+// fields exist): the outdir root (OQ5: scenario field, never an env
+// var — the battery strips BEVY_PLAYTEST_*), the capture resolution
+// (D3c: configurable per scenario, default 1280x720), and the
+// run-indexed outdir grammar riding the report rows (D6/G3).
+// ---------------------------------------------------------------------------
+
+/// The outdir root travels as a top-level scenario field
+/// `captures_root`: absolute or relative path, applied verbatim as
+/// the parent of `<scenario>/<n>/` run directories.
+#[test]
+fn captures_root_parses_as_scenario_field() {
+    let json = r#"{"bot":{"type":"chaos","seed":42},"duration_s":3.0,"tps":60,
+        "captures":[{"frame":60,"tag":"rooted"}],
+        "captures_root":"/tmp/bp-root-pin"}"#;
+    let scenario: Scenario = serde_json::from_str(json).unwrap();
+    assert_eq!(
+        scenario.captures_root.as_deref(),
+        Some("/tmp/bp-root-pin"),
+        "captures_root must parse as a scenario field"
+    );
+}
+
+/// `captures_resolution` parses with `[width, height]` semantics
+/// (the default stays 1280x720 when absent — D3c).
+#[test]
+fn captures_resolution_parses_when_authored() {
+    let json = r#"{"bot":{"type":"chaos","seed":42},"duration_s":3.0,"tps":60,
+        "captures":[{"frame":60,"tag":"hi-res"}],
+        "captures_resolution":[1920,1080]}"#;
+    let scenario: Scenario = serde_json::from_str(json).unwrap();
+    assert_eq!(scenario.captures_resolution, Some((1920, 1080)));
+}
+
+/// Report rows carry the run-indexed outdir string (D6: "the chosen
+/// n rides report.captures.outdir"); absence (None) must not
+/// serialize — pre-persistence-era reports stay byte-compatible.
+#[test]
+fn report_row_outdir_round_trips_and_hides_when_absent() {
+    let row = bevy_playtest::state::ReportCapture {
+        tag: "evidence".into(),
+        requested_frame: 42,
+        landed_frame: 44,
+        digest: None,
+        caption: None,
+        outdir: Some("/root/my-scenario/3".into()),
+    };
+    let ser = serde_json::to_string(&row).unwrap();
+    assert!(
+        ser.contains("\"outdir\""),
+        "authored outdir serializes: {ser}"
+    );
+    let back: bevy_playtest::state::ReportCapture = serde_json::from_str(&ser).unwrap();
+    assert_eq!(back.outdir.as_deref(), Some("/root/my-scenario/3"));
+    // Absence hides: pre-persistence reports byte-compatible.
+    let row = bevy_playtest::state::ReportCapture {
+        outdir: None,
+        tag: "evidence".into(),
+        requested_frame: 42,
+        landed_frame: 44,
+        digest: None,
+        caption: None,
+    };
+    let ser = serde_json::to_string(&row).unwrap();
+    assert!(!ser.contains("outdir"), "absent outdir hides: {ser}");
+}

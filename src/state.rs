@@ -509,6 +509,13 @@ pub struct ReportCapture {
     /// The authored caption, carried verbatim to the manifest.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub caption: Option<String>,
+    /// The run-indexed directory this run's captures were
+    /// persisted to (`<root>/<scenario>/<n>/`; run-exclusive
+    /// allocation at run start — reruns never touch each
+    /// other's files). `None` until the engine persists, or
+    /// when a report predates persistence entirely.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub outdir: Option<String>,
 }
 
 impl PlaytestReport {

@@ -131,6 +131,21 @@ pub struct Scenario {
     /// byte-compatible reports.
     #[serde(default)]
     pub captures: Vec<CaptureSpec>,
+    /// The soluce outdir ROOT (OQ5 ruling: a scenario field,
+    /// never an env var — the battery strips every
+    /// `BEVY_PLAYTEST_*` variable from the child, so an env
+    /// surface would die in battery runs). Absolute or relative
+    /// path, applied verbatim as the parent of
+    /// `<scenario>/<n>/` run directories; absent means the
+    /// harness-managed default root.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub captures_root: Option<String>,
+    /// Capture resolution `[width, height]` (D3c): the offscreen
+    /// capture target's size — the capture camera retargets the
+    /// game camera to an image of these dimensions. Default
+    /// 1280x720 when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub captures_resolution: Option<(u32, u32)>,
     /// Typed-oracle selection. None = run ALL registered typed oracles;
     /// Some(names) restricts to the listed ones. Unknown names reject at
     /// load time.

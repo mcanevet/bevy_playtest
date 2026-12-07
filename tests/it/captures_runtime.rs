@@ -1,0 +1,687 @@
+//! Phase-1 runtime twins for the capture/soluce build: the
+//! frame+settle trigger path, the camera-retarget capture
+//! contract, persistence (run-indexed outdirs), the
+//! `capture_unfulfilled` evidence finding, and verdict
+//! isolation. Litmus-first doctrine: each twin was written RED
+//! against the stub before the mechanism landed.
+//!
+//! GPU-needing twins follow the screen_liveness suite's
+//! discipline: self-skip on `BEVY_PLAYTEST_TEST_SKIP_GPU` and
+//! on software adapters (readback content unfaithful there).
+
+use bevy::app::PluginsState;
+use bevy::prelude::*;
+use bevy::render::RenderPlugin;
+use bevy_playtest::run_scenario;
+
+use crate::common;
+
+fn gpu_tests_skipped() -> bool {
+    std::env::var_os("BEVY_PLAYTEST_TEST_SKIP_GPU").is_some()
+}
+
+fn software_adapter(app: &App) -> bool {
+    let info = app
+        .world()
+        .get_resource::<bevy::render::renderer::RenderAdapterInfo>()
+        .unwrap_or_else(|| {
+            panic!(
+                "RenderAdapterInfo absent after warm-up: the software-adapter \
+                 skip check is broken — refusing to guess"
+            )
+        });
+    info.device_type == wgpu_types::DeviceType::Cpu
+}
+
+fn warm_up_plugins(app: &mut App) {
+    while matches!(app.plugins_state(), PluginsState::Adding) {
+        bevy::tasks::tick_global_task_pools_on_main_thread();
+    }
+    if matches!(app.plugins_state(), PluginsState::Ready) {
+        app.finish();
+        app.cleanup();
+    }
+}
+
+fn gpu_app(setup: impl FnOnce(&mut App) + Send + Sync + 'static) -> App {
+    bevy_playtest::sinks::ensure_global_subscriber();
+    let mut app = App::new();
+    app.add_plugins(
+        bevy::DefaultPlugins
+            .set(bevy::window::WindowPlugin {
+                primary_window: None,
+                exit_condition: bevy::window::ExitCondition::DontExit,
+                ..default()
+            })
+            .set(RenderPlugin {
+                synchronous_pipeline_compilation: true,
+                ..default()
+            })
+            .disable::<bevy::winit::WinitPlugin>()
+            .disable::<bevy::log::LogPlugin>(),
+    );
+    setup(&mut app);
+    app
+}
+
+fn scenario_with_captures(json: &str) -> bevy_playtest::scenario::Scenario {
+    let s = format!(r#"{{"bot":{{"type":"chaos","seed":7}},"duration_s":1.0,"tps":60,{json}}}"#);
+    serde_json::from_str(&s).unwrap()
+}
+
+// ---------------------------------------------------------------------------
+// T8: unfulfilled captures are a GATING finding, never silence
+// ---------------------------------------------------------------------------
+
+/// A frame capture that CANNOT fulfill (authored frame sits past
+/// the run's tick budget — the runtime pair of the load-time
+/// rejection: validation catches authored-past-end, but the
+/// same finding must exist at RUN END for every capture that
+/// armed but never landed, e.g. readback racing exit). The
+/// headline contract: an authored capture that does not land
+/// produces a `capture_unfulfilled` violation and FAILS the run
+/// (D6a: evidence contract, not content tripwire).
+#[test]
+fn never_landing_capture_is_a_gating_finding() {
+    if gpu_tests_skipped() {
+        eprintln!("skipping: BEVY_PLAYTEST_TEST_SKIP_GPU set");
+        return;
+    }
+    let _slot = common::run_slot();
+
+    // Camera present, NO sprite: the capture dispatch machinery
+    // may or may not exist; the CONTRACT under test is the
+    // finding, so this run has an authored capture at a valid
+    // frame and the engine must either land it or report
+    // capture_unfulfilled — never silence.
+    let mut app = gpu_app(|app| {
+        app.add_systems(Startup, |mut commands: Commands| {
+            commands.spawn(Camera2d);
+        });
+    });
+
+    let scenario = scenario_with_captures(r#""captures":[{ "frame": 5, "tag": "five" }]"#);
+    let report = run_scenario(&mut app, &scenario).expect("run completes");
+
+    let landed = !report.captures.is_empty();
+    let has_finding = report
+        .violations
+        .iter()
+        .any(|v| v.rule == "capture_unfulfilled");
+    assert!(
+        landed != has_finding,
+        "exactly one of landed-or-finding must hold: landed={landed}, \
+         finding={has_finding}, violations={:?}",
+        report
+            .violations
+            .iter()
+            .map(|v| &v.rule)
+            .collect::<Vec<_>>()
+    );
+    if has_finding {
+        assert_ne!(
+            report.status,
+            bevy_playtest::enums::PlaytestStatus::Pass,
+            "capture_unfulfilled is a GATING finding (D6a)"
+        );
+        assert!(
+            report
+                .violations
+                .iter()
+                .any(|v| v.rule == "capture_unfulfilled" && v.detail.contains("five")),
+            "the finding must name the tag"
+        );
+    }
+}
+
+// ---------------------------------------------------------------------------
+// T2: verdict isolation (digests never flip pass/fail)
+// ---------------------------------------------------------------------------
+
+/// Whatever lands in `report.captures`, the run's STATUS must be
+/// decided by the oracles alone: a run with zero violations and
+/// N landed captures PASSES (capture machinery cannot introduce
+/// a failure except via its OWN finding rules — tripwire and
+/// capture_unfulfilled).
+#[test]
+fn landed_captures_never_flip_a_pass_by_themselves() {
+    if gpu_tests_skipped() {
+        eprintln!("skipping: BEVY_PLAYTEST_TEST_SKIP_GPU set");
+        return;
+    }
+    let _slot = common::run_slot();
+
+    let mut app = gpu_app(|app| {
+        app.add_systems(Startup, |mut commands: Commands| {
+            commands.spawn(Camera2d);
+            commands.spawn((
+                Sprite::from_color(Color::srgb(0.8, 0.1, 0.1), Vec2::new(200.0, 100.0)),
+                Transform::from_xyz(0.0, 0.0, 0.0),
+            ));
+        });
+    });
+
+    let scenario = scenario_with_captures(r#""captures":[{ "frame": 10, "tag": "scene" }]"#);
+    let report = run_scenario(&mut app, &scenario).expect("run completes");
+
+    // Capture outcomes must be EXACTLY one of:
+    // (a) landed, no capture findings, status Pass;
+    // (b) not landed, capture_unfulfilled finding, status Fail.
+    let landed = !report.captures.is_empty();
+    let capture_findings: Vec<&str> = report
+        .violations
+        .iter()
+        .filter(|v| v.rule.starts_with("capture"))
+        .map(|v| v.rule.as_str())
+        .collect();
+    if landed {
+        assert_eq!(
+            capture_findings,
+            Vec::<&str>::new(),
+            "a landed capture on a clean scene emits no capture findings"
+        );
+        assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
+    } else {
+        assert_eq!(
+            capture_findings,
+            vec!["capture_unfulfilled"],
+            "a non-landed capture must be exactly capture_unfulfilled"
+        );
+    }
+}
+
+// ---------------------------------------------------------------------------
+// T5: teardown race — a capture armed at the run's last frames
+// still lands (finish-path drain), or is reported unfulfilled;
+// never vanishes.
+// ---------------------------------------------------------------------------
+
+#[test]
+fn last_frame_capture_flushes_or_reports() {
+    if gpu_tests_skipped() {
+        eprintln!("skipping: BEVY_PLAYTEST_TEST_SKIP_GPU set");
+        return;
+    }
+    let _slot = common::run_slot();
+
+    let mut app = gpu_app(|app| {
+        app.add_systems(Startup, |mut commands: Commands| {
+            commands.spawn(Camera2d);
+        });
+    });
+
+    // duration 1.0s @ 60tps = 60 ticks; frame 58 leaves 2 ticks
+    // for dispatch + readback — the quirk-B race zone.
+    let scenario = scenario_with_captures(r#""captures":[{ "frame": 58, "tag": "last-breath" }]"#);
+    let report = run_scenario(&mut app, &scenario).expect("run completes");
+
+    let landed = report.captures.iter().any(|c| c.tag == "last-breath");
+    let finding = report
+        .violations
+        .iter()
+        .any(|v| v.rule == "capture_unfulfilled" && v.detail.contains("last-breath"));
+    assert!(
+        landed || finding,
+        "the last-frame capture must either land or be reported unfulfilled; \
+         vanishing is the quirk-B trap. landed={landed}, finding={finding}, \
+         violations={:?}",
+        report
+            .violations
+            .iter()
+            .map(|v| &v.rule)
+            .collect::<Vec<_>>()
+    );
+}
+
+// ---------------------------------------------------------------------------
+// T9: run-indexed outdirs — two runs of the same scenario both
+// survive, distinct directories; a rerun never touches the
+// previous run's files.
+// ---------------------------------------------------------------------------
+
+#[test]
+fn reruns_keep_both_runs_files() {
+    if gpu_tests_skipped() {
+        eprintln!("skipping: BEVY_PLAYTEST_TEST_SKIP_GPU set");
+        return;
+    }
+    let _slot = common::run_slot();
+    let root = std::env::temp_dir().join(format!(
+        "bp-t9-outdirs-{}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&root).unwrap();
+
+    let scenario = scenario_with_captures(&format!(
+        r#""captures":[{{ "frame": 10, "tag": "persist" }}],
+           "captures_root": "{}""#,
+        root.display()
+    ));
+
+    // Fresh App per run (the harness registers its own systems on
+    // the App; a second run_scenario on the same App would
+    // double-register ordering constraints — the verification-
+    // depth suite's two-App precedent).
+    let mut app1 = gpu_app(|app| {
+        app.add_systems(Startup, |mut commands: Commands| {
+            commands.spawn(Camera2d);
+        });
+    });
+    warm_up_plugins(&mut app1);
+    let mut app2 = gpu_app(|app| {
+        app.add_systems(Startup, |mut commands: Commands| {
+            commands.spawn(Camera2d);
+        });
+    });
+    warm_up_plugins(&mut app2);
+    if software_adapter(&app1) || software_adapter(&app2) {
+        eprintln!("skipping: software adapter");
+        let _ = std::fs::remove_dir_all(&root);
+        return;
+    }
+
+    let report1 = run_scenario(&mut app1, &scenario).expect("run 1 completes");
+    let report2 = run_scenario(&mut app2, &scenario).expect("run 2 completes");
+
+    // The chosen run indices must differ and both directories
+    // must exist with identical structure (run-indexed, not
+    // overwritten). If run 1 landed its capture, run 2 must
+    // land in a DIFFERENT directory and both files must exist.
+    let d1 = report1
+        .captures
+        .first()
+        .map(|c| c.outdir.as_ref().expect("outdir recorded"))
+        .map(std::path::PathBuf::from);
+    let d2 = report2
+        .captures
+        .first()
+        .map(|c| c.outdir.as_ref().expect("outdir recorded"))
+        .map(std::path::PathBuf::from);
+    if let (Some(d1), Some(d2)) = (&d1, &d2) {
+        assert_ne!(d1, d2, "reruns must take distinct run-indexed dirs");
+        assert!(d1.is_dir() && d2.is_dir(), "both run dirs must survive");
+        let png1 = d1.join("persist_10.png");
+        let png2 = d2.join("persist_10.png");
+        assert!(
+            png1.exists() && png2.exists(),
+            "both runs' PNGs must survive: {png1:?} {png2:?}"
+        );
+        let m1 = d1.join("captures.json");
+        let m2 = d2.join("captures.json");
+        assert!(m1.exists() && m2.exists(), "both manifests must survive");
+    } else {
+        // On a hardware adapter with captures authored, a landed-nowhere
+        // run is the silent-vanish trap (D6a): no soft skip — T5/T8
+        // pin the finding contract, this twin pins the FILES, and a
+        // skip here would let an overwrite-in-place mutant pass.
+        panic!(
+            "expected both runs to land captures and record outdirs; \
+             got {:?} and {:?}",
+            d1, d2
+        );
+    }
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+// ---------------------------------------------------------------------------
+// T3-flavored content twin: the camera-retarget contract means
+// a 3D-primary game (Camera3d ONLY) still produces captures.
+// The old probe design would never fire here; the retarget
+// design must. Pins the load-bearing G1 fix.
+// ---------------------------------------------------------------------------
+
+#[test]
+fn camera3d_game_captures_via_retarget_contract() {
+    if gpu_tests_skipped() {
+        eprintln!("skipping: BEVY_PLAYTEST_TEST_SKIP_GPU set");
+        return;
+    }
+    let _slot = common::run_slot();
+
+    let mut app = gpu_app(|app| {
+        app.add_systems(Startup, |mut commands: Commands| {
+            commands.spawn(Camera3d::default());
+        });
+    });
+    warm_up_plugins(&mut app);
+    if software_adapter(&app) {
+        eprintln!("skipping: software adapter");
+        return;
+    }
+
+    let scenario = scenario_with_captures(r#""captures":[{ "frame": 10, "tag": "three-dee" }]"#);
+    let report = run_scenario(&mut app, &scenario).expect("run completes");
+
+    let landed = report.captures.iter().any(|c| c.tag == "three-dee");
+    let finding = report
+        .violations
+        .iter()
+        .any(|v| v.rule == "capture_unfulfilled" && v.detail.contains("three-dee"));
+    assert!(
+        landed || finding,
+        "Camera3d game: capture must land via the retarget contract or be \
+         reported unfulfilled — never vanish (the G1 regression pin)."
+    );
+    if landed {
+        // Verdict isolation reminder: landing changes nothing.
+        assert!(!report
+            .violations
+            .iter()
+            .any(|v| v.rule == "capture_unfulfilled"));
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Negative pin: no renderer ⇒ no capture findings, no crash, no
+// outdir allocation (the feature family composes with renderless
+// games — same gate doctrine as screen_liveness attachment).
+// ---------------------------------------------------------------------------
+
+#[test]
+fn renderless_app_leaves_captures_silent_not_failing() {
+    let _slot = common::run_slot();
+
+    let mut app = App::new();
+    bevy_playtest::sinks::ensure_global_subscriber();
+    app.add_systems(
+        Update,
+        |mut q: Query<&mut bevy_transform::prelude::Transform>| {
+            for mut t in q.iter_mut() {
+                t.translation.x += 1.0;
+            }
+        },
+    );
+    app.world_mut()
+        .spawn(bevy_transform::prelude::Transform::default());
+
+    let scenario = scenario_with_captures(r#""captures":[{ "frame": 5, "tag": "five" }]"#);
+    let report = run_scenario(&mut app, &scenario).expect("run completes");
+
+    // No render sub-app: the capture engine cannot exist. The run
+    // must not fail for missing evidence IT could never collect —
+    // BUT an authored capture that can never fire must not silently
+    // pass either: this is the engine-absence boundary, surfaced as
+    // capture_unfulfilled (the "render device absent" why of D6a).
+    let finding = report
+        .violations
+        .iter()
+        .find(|v| v.rule == "capture_unfulfilled");
+    let finding = finding.expect(
+        "an authored capture with no renderer must be reported as \
+         capture_unfulfilled naming the tag, never silence (D6a)",
+    );
+    assert!(finding.detail.contains("five"));
+}
+
+// ---------------------------------------------------------------------------
+// T3-flavored tripwire twin: a camera rendering NOTHING (clear
+// color only) trips the >99%-clear-color tripwire GATING unless the
+// author opted out with expect_clear.
+// ---------------------------------------------------------------------------
+
+#[test]
+fn clear_only_capture_trips_tripwire_unless_opted_out() {
+    if gpu_tests_skipped() {
+        eprintln!("skipping: BEVY_PLAYTEST_TEST_SKIP_GPU set");
+        return;
+    }
+    let _slot = common::run_slot();
+
+    let mut app = gpu_app(|app| {
+        app.add_systems(Startup, |mut commands: Commands| {
+            commands.spawn(Camera2d);
+        });
+    });
+    warm_up_plugins(&mut app);
+    if software_adapter(&app) {
+        eprintln!("skipping: software adapter");
+        return;
+    }
+
+    // One opted-in capture (must trip: nothing is drawn), one
+    // opted-out capture (must not trip).
+    let scenario = scenario_with_captures(
+        r#""captures":[
+            { "frame": 10, "tag": "empty-view" },
+            { "frame": 20, "tag": "faded-out", "expect_clear": true }
+        ]"#,
+    );
+    let report = run_scenario(&mut app, &scenario).expect("run completes");
+
+    let trip = report
+        .violations
+        .iter()
+        .any(|v| v.rule == "capture_clear_trap" && v.detail.contains("empty-view"));
+    let opted_ok = !report
+        .violations
+        .iter()
+        .any(|v| v.rule == "capture_clear_trap" && v.detail.contains("faded-out"));
+    // The trap finding must have fired for the opted-in capture.
+    assert!(trip, "a >99% clear-color capture must trip the trap");
+    assert!(opted_ok, "expect_clear opts the capture out of the trap");
+    if trip {
+        assert_ne!(
+            report.status,
+            bevy_playtest::enums::PlaytestStatus::Pass,
+            "capture_clear_trap is GATING (D5)"
+        );
+    }
+}
+
+// ---------------------------------------------------------------------------
+// T7: manifest determinism — two runs of the same scenario produce
+// byte-identical manifests with digest and tripwire_status masked
+// (the run-index segment differs; it is NOT part of the manifest
+// file). Landing-frame masking is NOT required by the twin since
+// landing is a per-run fact; the memo masks only digest +
+// tripwire_status.
+// ---------------------------------------------------------------------------
+
+#[test]
+fn reruns_produce_equivalent_manifests() {
+    if gpu_tests_skipped() {
+        eprintln!("skipping: BEVY_PLAYTEST_TEST_SKIP_GPU set");
+        return;
+    }
+    let _slot = common::run_slot();
+
+    let root = std::env::temp_dir().join(format!(
+        "bp-t7-manifest-{}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&root).unwrap();
+
+    let scenario = scenario_with_captures(&format!(
+        r#""captures":[{{ "frame": 10, "tag": "steady" }}],
+           "captures_root": "{}""#,
+        root.display()
+    ));
+
+    // Fresh App per run (see reruns_keep_both_runs_files).
+    let mut app1 = gpu_app(|app| {
+        app.add_systems(Startup, |mut commands: Commands| {
+            commands.spawn(Camera2d);
+        });
+    });
+    warm_up_plugins(&mut app1);
+    let mut app2 = gpu_app(|app| {
+        app.add_systems(Startup, |mut commands: Commands| {
+            commands.spawn(Camera2d);
+        });
+    });
+    warm_up_plugins(&mut app2);
+    if software_adapter(&app1) || software_adapter(&app2) {
+        eprintln!("skipping: software adapter");
+        let _ = std::fs::remove_dir_all(&root);
+        return;
+    }
+
+    let report1 = run_scenario(&mut app1, &scenario).expect("run 1");
+    let report2 = run_scenario(&mut app2, &scenario).expect("run 2");
+
+    let dir1 = report1
+        .captures
+        .first()
+        .and_then(|c| c.outdir.as_deref().map(std::path::PathBuf::from));
+    let dir2 = report2
+        .captures
+        .first()
+        .and_then(|c| c.outdir.as_deref().map(std::path::PathBuf::from));
+    if let (Some(d1), Some(d2)) = (&dir1, &dir2) {
+        let m1 = std::fs::read_to_string(d1.join("captures.json")).unwrap();
+        let m2 = std::fs::read_to_string(d2.join("captures.json")).unwrap();
+        // Mask digest fields before comparing (NG-2/TRINC).
+        let mask = |s: &str| -> serde_json::Value {
+            let mut v: serde_json::Value = serde_json::from_str(s).unwrap();
+            if let Some(rows) = v.get_mut("captures").and_then(|c| c.as_array_mut()) {
+                for row in rows.iter_mut() {
+                    row["digest"] = serde_json::Value::Null;
+                    row["tripwire_status"] = serde_json::Value::Null;
+                }
+            }
+            v
+        };
+        assert_eq!(
+            mask(&m1),
+            mask(&m2),
+            "manifests must be equivalent modulo digest+tripwire_status"
+        );
+    } else {
+        panic!(
+            "expected both runs to land captures and record outdirs; \
+             got {:?} and {:?}",
+            dir1, dir2
+        );
+    }
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+// ---------------------------------------------------------------------------
+// T10: crash-partial persistence — captures that landed BEFORE a
+// mid-run panic survive to the outdir (finish() runs outside the
+// panic boundary).
+// ---------------------------------------------------------------------------
+
+#[test]
+fn captures_before_panic_survive() {
+    if gpu_tests_skipped() {
+        eprintln!("skipping: BEVY_PLAYTEST_TEST_SKIP_GPU set");
+        return;
+    }
+    let _slot = common::run_slot();
+
+    let root = std::env::temp_dir().join(format!(
+        "bp-t10-crash-{}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&root).unwrap();
+
+    let mut app = gpu_app(|app| {
+        app.add_systems(Startup, |mut commands: Commands| {
+            commands.spawn(Camera2d);
+        });
+        // Panics at frame 30: the frame-10 capture must have landed
+        // long before and survive the crash.
+        app.add_systems(Update, |state: Res<bevy_playtest::driver::RunState>| {
+            if state.frame == 30 {
+                panic!("scripted mid-run crash");
+            }
+        });
+    });
+
+    let scenario = scenario_with_captures(&format!(
+        r#""captures":[{{ "frame": 10, "tag": "pre-crash" }}],
+           "captures_root": "{}""#,
+        root.display()
+    ));
+    let report = run_scenario(&mut app, &scenario).expect("crash run still returns a report");
+
+    let outdir = report
+        .captures
+        .iter()
+        .find(|c| c.tag == "pre-crash")
+        .and_then(|c| c.outdir.clone())
+        .expect("the pre-crash capture must be attached to the crash report");
+    assert!(
+        std::path::PathBuf::from(&outdir)
+            .join("pre-crash_10.png")
+            .exists(),
+        "the pre-crash PNG must survive the panic (T10)"
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+// ---------------------------------------------------------------------------
+// T4 (quirk-A serialization, v1 surface): adjacent-frame captures
+// queue behind the one-in-flight readback without dropping. A
+// capture at frame 10 lands 1-2 ticks later (GPU readback); the
+// frame-11 capture's request must WAIT (sticky retry) and still
+// land — never be silently dropped by the one-in-flight discipline.
+// Same-SETTLED-frame entries are rejected at validation (T1);
+// adjacent frames are the legal compression of the same hazard.
+// ---------------------------------------------------------------------------
+
+#[test]
+fn adjacent_frame_captures_queue_without_dropping() {
+    if gpu_tests_skipped() {
+        eprintln!("skipping: BEVY_PLAYTEST_TEST_SKIP_GPU set");
+        return;
+    }
+    let _slot = common::run_slot();
+
+    let mut app = gpu_app(|app| {
+        app.add_systems(Startup, |mut commands: Commands| {
+            commands.spawn(Camera2d);
+        });
+    });
+    warm_up_plugins(&mut app);
+    if software_adapter(&app) {
+        eprintln!("skipping: software adapter");
+        return;
+    }
+
+    // Frames 10 and 11: the second request fires while the first
+    // readback may still be in flight. Both must land.
+    let scenario = scenario_with_captures(
+        r#""captures":[
+            { "frame": 10, "tag": "lead" },
+            { "frame": 11, "tag": "trail" }
+        ]"#,
+    );
+    let report = run_scenario(&mut app, &scenario).expect("run completes");
+
+    let landed_lead = report.captures.iter().any(|c| c.tag == "lead");
+    let landed_trail = report.captures.iter().any(|c| c.tag == "trail");
+    let unfulfilled: Vec<&str> = report
+        .violations
+        .iter()
+        .filter(|v| v.rule == "capture_unfulfilled")
+        .map(|v| v.rule.as_str())
+        .collect();
+    // Either both land (queueing worked), or the miss is reported
+    // loudly — but a landed lead with a VANISHED trail is the
+    // one-in-flight drop this twin exists to kill.
+    assert!(
+        (landed_lead && landed_trail) || !unfulfilled.is_empty(),
+        "adjacent captures must both land (queue behind the one-in-flight \
+         slot) or be reported unfulfilled — never vanish. lead={landed_lead}, \
+         trail={landed_trail}, violations={:?}",
+        report
+            .violations
+            .iter()
+            .map(|v| &v.rule)
+            .collect::<Vec<_>>()
+    );
+    if landed_lead && landed_trail {
+        assert_eq!(unfulfilled, Vec::<&str>::new());
+    }
+}
