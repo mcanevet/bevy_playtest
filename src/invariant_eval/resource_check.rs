@@ -480,7 +480,10 @@ fn apply_outcome(
                 format!(
                     "{}.{} = {value:.3} on entity {entity:?} violates {} {threshold:.3} \
                      (path '{path}')",
-                    selector_component_name(inv).unwrap_or("?"),
+                    inv.target_selector
+                        .as_ref()
+                        .map(|sel| sel.render())
+                        .unwrap_or_else(|| "?".to_string()),
                     path,
                     check
                 ),
@@ -500,18 +503,6 @@ pub(crate) fn cc_threshold(inv: &Invariant) -> Option<f64> {
 /// specified (validation guarantees presence).
 fn cc_fields(inv: &Invariant) -> Option<(&str, crate::enums::CheckOp, f64)> {
     Some((inv.path.as_deref()?, inv.check?, cc_threshold(inv)?))
-}
-
-pub(crate) fn selector_component_name(inv: &Invariant) -> Option<&str> {
-    match inv.target_selector.as_ref()? {
-        TargetSelector::WithComponent { name } => Some(name),
-        // The union form scopes by a set of names; single-name
-        // consumers (component_check's path resolution) handle it
-        // through every-name iteration at their call sites — a
-        // bare name must not pretend to exist here.
-        TargetSelector::WithComponentAny { .. } => None,
-        TargetSelector::All => None,
-    }
 }
 
 /// Immutable-phase evaluation of one component_check invariant.
@@ -591,16 +582,18 @@ fn eval_one(world: &World, registry: &TypeRegistry, inv: &Invariant) -> CcOutcom
         std::collections::HashSet::new();
     for reflect_component in &tiers {
         for entity_ref in world.iter_entities() {
+            let Some(reflect) = reflect_component.reflect(entity_ref) else {
+                // This entity is not in THIS tier's set — the
+                // dedup slot is NOT consumed (membership gates
+                // the dedup, Winston round-1 G2: inserting
+                // before the reflect check let tier 1 starve
+                // every later tier, silently narrowing the
+                // union to its first name in authored order).
+                continue;
+            };
             if !seen.insert(entity_ref.id()) {
                 continue; // dual-marker: already judged.
             }
-            let Some(reflect) = reflect_component.reflect(entity_ref) else {
-                // This entity is not in THIS tier's set (it will
-                // appear in the tier that owns its other marker —
-                // or not at all); keep the seen entry so a later
-                // tier judges it exactly once.
-                continue;
-            };
             outcome.matched += 1;
             // The selector component IDENTIFIES the entity; the numeric
             // leaf may live on it (e.g. a game component with a `hp`

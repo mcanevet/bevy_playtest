@@ -1555,6 +1555,19 @@ pub fn lint_scenario(scenario: &Scenario) -> Vec<ScenarioError> {
                                 rule.name
                             )));
                         }
+                        // The pairwise membership mask is a u32 bit per
+                        // named population (the cross_population_only
+                        // discriminator): a longer union would shift
+                        // overflow - loud at load, never a silently
+                        // aliased mask (Winston round-1 NG-2).
+                        if names.len() > 32 {
+                            errors.push(ScenarioError::Rejected(format!(
+                                "invariant '{}': with_component_any lists at most \
+                                 32 members on pairwise_separation - the \
+                                 population mask is one u32 bit per member",
+                                rule.name
+                            )));
+                        }
                         for name in names {
                             if name.trim().is_empty() {
                                 errors.push(ScenarioError::Rejected(format!(

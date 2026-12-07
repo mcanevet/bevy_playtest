@@ -443,7 +443,10 @@ pub fn record_bounds_with_component(world: &mut World, frame: u64) {
                         "entity {entity:?} out of bounds [{:.2},{:.2}]x[{:.2},{:.2}]x[{:.2},{:.2}] \
                          via with_component '{}': ({x:.2},{y:.2},{z:.2})",
                         mn[0], mx[0], mn[1], mx[1], mn[2], mx[2],
-                        selector_component_name(inv).unwrap_or("?")
+                        inv.target_selector
+                            .as_ref()
+                            .map(|sel| sel.render())
+                            .unwrap_or_else(|| "?".to_string())
                     ),
                         frame,
                     );

@@ -756,3 +756,169 @@ fn cross_population_only_passes_clean_when_only_same_population_overlaps() {
         "same-population overlap under cross-only is noise, not a finding"
     );
 }
+
+// ---------------------------------------------------------------------------
+// G1/G2 round-1 review twins (Winston): the tracks union leader
+// and the component_check per-tier dedup order.
+// ---------------------------------------------------------------------------
+
+/// Named-field health fixture: the component_check union twin's
+/// first member (a `hp`-bearing marker, the SECOND member's twin
+/// `MuShieldHp` below shares the leaf name so one authored path
+/// serves both tiers).
+#[derive(Component, Reflect, Clone)]
+#[reflect(Component)]
+struct MuHpBody {
+    hp: f32,
+}
+
+#[derive(Component, Reflect, Clone)]
+#[reflect(Component)]
+struct MuShieldHp {
+    hp: f32,
+}
+
+/// G2 RED twin (Winston round 1): a component_check union where
+/// the SECOND member's entity violates. The buggy per-tier walk
+/// inserted every world entity into the dedup set on tier 1
+/// BEFORE checking that tier's membership, so no later tier ever
+/// judged anything — the shield's negative hp was invisible and
+/// the run passed green. Judgement must follow MEMBERSHIP, and
+/// both authored name ORDERS must see the violation.
+#[test]
+fn component_check_union_second_member_violates_both_orders() {
+    for names in [
+        r#"{"with_component_any": {"names": ["MuHpBody", "MuShieldHp"]}}"#,
+        r#"{"with_component_any": {"names": ["MuShieldHp", "MuHpBody"]}}"#,
+    ] {
+        let _slot = common::run_slot();
+        let mut app = App::new();
+        app.register_type::<MuHpBody>();
+        app.register_type::<MuShieldHp>();
+        app.register_type::<Transform>();
+        // The healthy first-population body and the violating
+        // second-population shield (hp = -5, below the 0 floor).
+        app.world_mut()
+            .spawn((MuHpBody { hp: 10.0 }, Transform::from_xyz(0.0, 0.0, 0.0)));
+        app.world_mut()
+            .spawn((MuShieldHp { hp: -5.0 }, Transform::from_xyz(0.0, 0.0, 0.0)));
+        add_moving_background(&mut app);
+        let inv = format!(
+            r#"
+        "name": "hp_floor_union",
+        "rule": "component_check",
+        "target_selector": {names},
+        "path": "hp",
+        "check": "gt",
+        "value": 0.0"#
+        );
+        let report = run_scenario(&mut app, &scenario_with_invariant(&inv)).unwrap();
+        assert_eq!(
+            report.status,
+            bevy_playtest::enums::PlaytestStatus::Fail,
+            "orders {names}: the second member's violating entity must be judged"
+        );
+        assert!(
+            report
+                .violations
+                .iter()
+                .any(|v| v.rule == "component_check"),
+            "orders {names}: a component_check finding must exist"
+        );
+    }
+}
+
+/// G1 RED twin (Winston round 1): a tracks rule with a UNION
+/// leader selector. The unconverted runtime gate demanded the
+/// single-name WithComponent form and oracle_errored on a union
+/// — despite validation accepting it and the stage-2 probe
+/// iterating it per name. The twin exercises the union-leader
+/// shape (two leaders, one follower): with both leaders in the
+/// pool, closest-leader pooling finds the agreed one and the
+/// run must PASS with no config error.
+#[test]
+fn tracks_union_leader_selects_its_members() {
+    let _slot = common::run_slot();
+    let mut app = App::new();
+    app.add_plugins((
+        bevy_app::TaskPoolPlugin::default(),
+        bevy_transform::prelude::TransformPlugin,
+    ));
+    app.register_type::<MuA>();
+    app.register_type::<MuB>();
+    app.register_type::<MuC>();
+    app.register_type::<Transform>();
+    app.register_type::<bevy_transform::prelude::GlobalTransform>();
+    app.add_systems(
+        Update,
+        |mut q: Query<&mut Transform>, mut frame: bevy_ecs::system::Local<u32>| {
+            // Frame-varying micro-wiggle (the house pattern): keeps
+            // frozen_world quiet in GREEN fixtures without moving x.
+            *frame += 1;
+            for (i, mut t) in q.iter_mut().enumerate() {
+                t.translation.z = (*frame as f32 * 0.01 + i as f32).sin() * 0.01;
+            }
+        },
+    );
+    // Two leaders (MuA at 0, MuB far away at 100 — the pooling
+    // discriminator) and one MuC follower agreeing with MuA.
+    app.world_mut()
+        .spawn((MuA(0.0), Transform::from_xyz(0.0, 0.0, 0.0)));
+    app.world_mut()
+        .spawn((MuB(0.0), Transform::from_xyz(100.0, 0.0, 0.0)));
+    app.world_mut()
+        .spawn((MuC(0.0), Transform::from_xyz(0.1, 0.0, 0.0)));
+    let inv = r#"
+        "name": "follows_either_union",
+        "rule": "tracks",
+        "leader_selector": {"with_component_any": {"names": ["MuA", "MuB"]}},
+        "follower_selector": {"with_component": {"name": "MuC"}},
+        "leader_path": "translation.x",
+        "follower_path": "translation.x",
+        "tolerance": 0.25,
+        "window_s": 1.0"#;
+    let report = run_scenario(&mut app, &scenario_with_invariant(inv)).unwrap();
+    assert_eq!(
+        report.status,
+        bevy_playtest::enums::PlaytestStatus::Pass,
+        "violations: {:?}",
+        report
+            .violations
+            .iter()
+            .map(|v| (v.rule.clone(), v.target.clone()))
+            .collect::<Vec<_>>()
+    );
+    assert!(
+        report
+            .held_invariants
+            .iter()
+            .any(|h| h.name == "follows_either_union"),
+        "the union-leader tracks rule must be judged and held"
+    );
+}
+
+/// NG-2 twin (Winston round 1): the pairwise membership mask is
+/// one u32 bit per named population. A union longer than 32
+/// members would overflow the shift (panic in debug, silent
+/// population aliasing in release) — it rejects LOUDLY at load
+/// instead, naming the cap and its reason.
+#[test]
+fn pairwise_union_longer_than_32_members_rejects_at_load() {
+    let names: Vec<String> = (0..33).map(|i| format!("MuOver{i}")).collect();
+    let names_json = serde_json::to_string(&names).unwrap();
+    let inv = format!(
+        r#"
+        "name": "oversized_union",
+        "rule": "pairwise_separation",
+        "target_selector": {{"with_component_any": {{"names": {names_json}}}}},
+        "min_distance": 1.0,
+        "window_s": 1.0"#
+    );
+    let s = scenario_with_invariant(&inv);
+    let err = validate_scenario(&s).expect_err("a 33-member union must reject at load");
+    assert!(matches!(err, ScenarioError::Rejected(_)), "got {err:?}");
+    assert!(
+        format!("{err:?}").contains("at most 32 members"),
+        "the error must name the cap: {err:?}"
+    );
+}

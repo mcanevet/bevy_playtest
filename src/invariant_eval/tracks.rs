@@ -391,11 +391,18 @@ fn eval_tracks(
         checkable_count: 0,
     };
     // Validation guarantees these; the Options are defensive only.
-    let Some(crate::enums::TargetSelector::WithComponent { name: _leader_name }) =
-        inv.leader_selector.as_ref()
-    else {
+    // Union-aware (Winston round-1 G1): the leader set may be a
+    // `with_component_any` union — the gate routes through
+    // component_names() so no future selector form silently
+    // forks the lifecycle (the G1 silent-gate doctrine).
+    if inv
+        .leader_selector
+        .as_ref()
+        .and_then(|sel| sel.component_names())
+        .is_none()
+    {
         return err("tracks requires a with_component leader_selector (validated)".into());
-    };
+    }
     let followers = match tk_collect_entities(world, registry, inv.follower_selector.as_ref()) {
         Ok(f) => f,
         Err(why) => return err(why),
