@@ -1,6 +1,6 @@
 [package]
 name = "bevy_playtest"
-version = "0.28.1"
+version = "0.29.0"
 edition = "2021"
 rust-version = "1.97"
 description = "Playtesting harness for Bevy games: a deterministic bot explores your game while oracles watch for NaNs, soft-locks, stuck entities and spawn hazards — and fails a plain cargo test in CI the moment one fires. Replay-verified verdicts, three-file integration."
