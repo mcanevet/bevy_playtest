@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.31.0](https://github.com/mcanevet/bevy_playtest/compare/v0.30.0...v0.31.0) - 2026-12-08
+
+### Added
+
+- *(bei)* bevy_enhanced_input declared-tier reader, intent-tap, and reconcile (bei-reader) ([#184](https://github.com/mcanevet/bevy_playtest/pull/184))
+
 ## [0.30.0](https://github.com/mcanevet/bevy_playtest/compare/v0.29.0...v0.30.0) - 2026-12-08
 
 ### Added
