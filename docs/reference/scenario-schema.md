@@ -676,9 +676,9 @@ Two distinct error classes, at different stages:
   `eventually_s` (except on `component_check` and `resource_check`,
   where it is supported),
   `oracles` selection,
-  `liveness.mode: "off"`, capture `on_event` triggers (reserved
-  fast-follow form — see
-  [Scenario-authored captures](#scenario-authored-captures-captures-the-walkthrough-build)).
+  `liveness.mode: "off"` (see
+  [Scenario-authored captures](#scenario-authored-captures-captures-the-walkthrough-build))
+  for the capture trigger forms.
   A build without the `scenario-captures` feature instead REJECTS
   any `captures` list outright with `Rejected` (the engine is
   compiled out; parsed captures would never fire).
@@ -2015,9 +2015,27 @@ PNGs, and the harness refuses to guess (see
 Each capture declares exactly one trigger form:
 
 - `frame`: an absolute 0-based driver tick.
-- `on_event`: **reserved fast-follow form** — v1 rejects it with
-  `NotImplemented` naming the fast-follow status rather than
-  accepting a trigger that can never fire.
+- `on_event`: fires whenever the named message type is WRITTEN.
+  The value is the message type's SHORT NAME — its final path
+  segment (`ObjectiveWon` for `my_game::events::ObjectiveWon`) —
+  resolved at run start against the game's registered message
+  channels (`app.add_message::<T>()` — the registration the game
+  needs anyway to send the event). Detection is a per-frame
+  change-tick poll on the channel's wrapper resource: NO Reflect
+  derive on the event type, no payload inspection — "any
+  `ObjectiveWon` written this frame". Same-frame multi-sends
+  coalesce to ONE occurrence (v1 honest gap). An unresolvable
+  short name (typo / never added / ambiguous final segment)
+  rejects the run at start with a message naming the tag and the
+  authored name; a build whose dependency graph lacks
+  `bevy_ecs/debug` (component names masked) rejects with a
+  count-diagnostic and the remediation — masking is a graph-wide
+  property, so when it holds, ALL name resolution fails. An
+  armed event that never fires across the run surfaces as a
+  gating `capture_unfulfilled` finding naming the tag AND the
+  event name. Like `on_transition`, an event capture re-arms
+  after landing and fires on EVERY occurrence, with
+  `settle_frames` applying per occurrence.
 - `on_transition`: fires when a reflected resource transitions —
   `{ "resource": ..., "field": ..., "from": ..., "to": ... }`
   with short-name resource resolution; `from`/`to` are optional

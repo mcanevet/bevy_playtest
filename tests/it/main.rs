@@ -30,6 +30,7 @@ mod battery;
 // plain `cargo test` stays green (screen_liveness precedent).
 #[cfg(feature = "scenario-captures")]
 mod captures_events;
+#[cfg(feature = "scenario-captures")]
 mod captures_runtime;
 #[cfg(feature = "scenario-captures")]
 mod captures_schema;

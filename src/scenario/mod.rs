@@ -175,8 +175,10 @@ pub struct Scenario {
 /// Exactly ONE trigger form per entry: `frame` (absolute tick,
 /// the frame-scripted storyboard form), `on_transition` (fires
 /// when a reflected resource transitions `from` -> `to`), or
-/// `on_event` (RESERVED fast-follow form — parses, but v0.29.0
-/// rejects it at load naming the fast-follow status).
+/// `on_event` (fires when the named message type — final path
+/// segment, resolved against registered `Messages<T>` channels
+/// at run start — is written; poll-detected, no Reflect needed
+/// on the event type).
 /// `settle_frames` delays the actual capture N frames after the
 /// trigger — VFX-peak timing (particles at full throw) and
 /// render-latency (a state change takes frames to appear on
@@ -194,11 +196,14 @@ pub struct CaptureSpec {
     /// capture triggers.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub frame: Option<u64>,
-    /// Fire on the first observation of this event type short
-    /// name. RESERVED fast-follow form: v0.29.0 REJECTS it at
-    /// load naming the fast-follow status (there is no runtime
-    /// named-message tap in the harness yet); never a silent
-    /// phantom trigger.
+    /// Fire whenever the named message type is written. The
+    /// value is the message type's SHORT NAME (final path
+    /// segment, e.g. `ObjectiveWon` for
+    /// `my_game::events::ObjectiveWon`); it is resolved at run
+    /// start against registered `Messages<T>` channels — a typo
+    /// or a masked-names build rejects loudly before the first
+    /// tick, and detection is a per-frame change-tick poll on
+    /// the wrapper resource (NO Reflect on the event type).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub on_event: Option<String>,
     /// Fire when the reflected resource's state field transitions.
