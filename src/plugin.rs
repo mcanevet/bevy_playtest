@@ -450,7 +450,12 @@ fn run_takeover(app: &mut App, config: &TakeoverConfig) -> ! {
                 // in EffectiveParams) so the run stays reproducible
                 // from its own report.
                 if let Some(bot_overrides) = &config.params.bot_overrides {
-                    bot_overrides.apply(&mut scenario.bot);
+                    // Fleet lever (R1): arm-level overrides apply to
+                    // EVERY effective bot — a `bots:` fleet sweeps
+                    // passively or explores together.
+                    for bot in scenario.bots.iter_mut().chain(scenario.bot.as_mut()) {
+                        bot_overrides.apply(bot);
+                    }
                 }
                 effective_params = effective;
                 scenario
@@ -479,7 +484,13 @@ fn run_takeover(app: &mut App, config: &TakeoverConfig) -> ! {
     // configured option.
     if let Some(value) = std::env::var_os(ENV_SEED) {
         match value.to_string_lossy().parse::<u64>() {
-            Ok(seed) => scenario.bot.seed = seed,
+            Ok(seed) => {
+                // Fleet lever (R1): the seed stamps every effective
+                // bot, matching the battery's override precedence.
+                for bot in scenario.bots.iter_mut().chain(scenario.bot.as_mut()) {
+                    bot.seed = seed;
+                }
+            }
             Err(_) => reject(
                 config,
                 &format!("{ENV_SEED} is not a u64 ('{}')", value.to_string_lossy()),
@@ -2051,7 +2062,7 @@ mod tests {
     #[test]
     fn smoke_literal_resolves_to_valid_scenario() {
         let scenario = smoke_scenario().expect("smoke validates");
-        assert_eq!(scenario.bot.bot_type, crate::enums::BotType::Chaos);
+        assert_eq!(scenario.single_bot().bot_type, crate::enums::BotType::Chaos);
         assert_eq!(scenario.duration_s, 5.0);
         assert_eq!(scenario.name.as_deref(), Some("smoke"));
     }

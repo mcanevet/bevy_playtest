@@ -261,12 +261,24 @@ fn is_probe(key: &str, declared: &std::collections::BTreeSet<&str>, keys_found: 
 pub fn replay_scenario(scenario: &Scenario, inputs: &[KeyPressInput], duration_s: f32) -> Scenario {
     let mut regression = scenario.clone();
     regression.duration_s = duration_s;
-    regression.bot.bot_type = crate::enums::BotType::SyntheticKeyboard;
-    regression.bot.key_presses = inputs.to_vec();
-    regression.bot.mouse_clicks = Vec::new();
-    regression.bot.mouse_motion = Vec::new();
-    regression.bot.raw_surface = None;
-    regression.bot.explore = false;
+    // R2 (memo §6): single-bot regression reconstruction — the
+    // input-minimizer operates on ONE stream of labeled inputs,
+    // so the regression replay is the SINGULAR-bot form. A
+    // multi-bot scenario reaching here means a caller bypassed
+    // the `MultiBotNotSupported` rejection upstream; fail loudly
+    // rather than reconstructing a silent single-bot forgery of
+    // a co-op script (the ddmin surface REJECTS multi-bot with
+    // its own error arm before ever calling here).
+    let bot = regression
+        .bot
+        .as_mut()
+        .expect("replay_scenario: multi-bot scenarios were rejected before reaching here (MinimizeError::MultiBotNotSupported)");
+    bot.bot_type = crate::enums::BotType::SyntheticKeyboard;
+    bot.key_presses = inputs.to_vec();
+    bot.mouse_clicks = Vec::new();
+    bot.mouse_motion = Vec::new();
+    bot.raw_surface = None;
+    bot.explore = false;
     // Empty candidate: the zero-press minimum. Validation forbids an
     // empty scripted bot WITHOUT the passive opt-in (accidental-typo
     // guard), but an intentionally input-free regression is exactly
@@ -276,7 +288,7 @@ pub fn replay_scenario(scenario: &Scenario, inputs: &[KeyPressInput], duration_s
     // failure, whose true minimum is empty) and makes the
     // zero-press regression scenario honest: emits no inputs,
     // reports a first-frame violation.
-    regression.bot.passive = inputs.is_empty();
+    bot.passive = inputs.is_empty();
     regression
 }
 
@@ -302,6 +314,14 @@ pub enum MinimizeError {
     /// setup). Distinct from a clean pass: a broken candidate tells
     /// us nothing about the signature.
     Scenario(ScenarioError),
+    /// The scenario being minimized is MULTI-BOT (a `bots` fleet).
+    /// v1 minimization operates on ONE labeled input stream; a
+    /// co-op script (per-bot streams, possible same-key overlaps
+    /// that make labels ambiguous) cannot be honestly collapsed
+    /// to a single-bot replay. LOUD by design (R2, memo §6):
+    /// never silently collapse a fleet into `bot` — the author
+    /// must restate the minimized failure as a single-bot scenario.
+    MultiBotNotSupported,
 }
 
 impl std::fmt::Display for MinimizeError {
@@ -318,6 +338,11 @@ impl std::fmt::Display for MinimizeError {
                  mouse inputs)"
             ),
             Self::Scenario(e) => write!(f, "{e}"),
+            Self::MultiBotNotSupported => write!(
+                f,
+                "multi-bot scenarios ('bots' fleets) are not minimizable in v1 — \
+                 restate the minimized failure as a single-bot scenario"
+            ),
             Self::BudgetExhaustedBeforeHonorCheck => {
                 write!(f, "max_replays is zero: even the honor check cannot run")
             }
@@ -400,6 +425,14 @@ pub fn minimize_failure_with_budget(
     signature: Option<FailureSignature>,
     max_replays: usize,
 ) -> Result<MinimizeOutcome, MinimizeError> {
+    // R2 (memo §6): multi-bot scenarios are REJECTED loudly — the
+    // input-minimizer operates on ONE stream of labeled inputs,
+    // and a fleet's per-bot streams (with possible same-key
+    // overlaps) cannot be honestly collapsed into a single-bot
+    // replay. This is the gate; everything below assumes `bot`.
+    if scenario.is_multi_bot() {
+        return Err(MinimizeError::MultiBotNotSupported);
+    }
     let sig = signature.or_else(|| FailureSignature::of(report)).ok_or(
         MinimizeError::NotReproducible {
             signature: FailureSignature::Crash,
@@ -529,7 +562,7 @@ fn encode_with_probes(
     // holds can flip a reproducer clean and surface as spurious
     // NotReproducible (review round-1 G2).
     let owned: Vec<String> = scenario
-        .bot
+        .single_bot()
         .raw_surface
         .as_ref()
         .map(|s| {

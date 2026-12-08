@@ -15,7 +15,7 @@ fn parse(json: serde_json::Value) -> Scenario {
 #[test]
 fn parses_minimal_chaos_scenario() {
     let s = parse(minimal_scenario("chaos"));
-    assert_eq!(s.bot.bot_type, BotType::Chaos);
+    assert_eq!(s.single_bot().bot_type, BotType::Chaos);
     assert_eq!(s.tps, 60);
     assert_eq!(s.duration_s, 1.0);
     assert!(s.simulated_time);
@@ -837,15 +837,15 @@ fn mouse_clicks_default_hold_and_position() {
     let mut json = minimal_scenario("chaos");
     json["bot"]["mouse_clicks"] = serde_json::json!([{ "frame": 3, "button": "right" }]);
     let s: Scenario = serde_json::from_value(json).unwrap();
-    assert_eq!(s.bot.mouse_clicks.len(), 1);
-    assert_eq!(s.bot.mouse_clicks[0].frame, 3);
-    assert_eq!(s.bot.mouse_clicks[0].button, "right");
+    assert_eq!(s.single_bot().mouse_clicks.len(), 1);
+    assert_eq!(s.single_bot().mouse_clicks[0].frame, 3);
+    assert_eq!(s.single_bot().mouse_clicks[0].button, "right");
     // Absent position = click-in-place (B2, roundtable v0.25): no
     // teleport, no cursor events — the click fires wherever the
     // harness cursor already is.
-    assert_eq!(s.bot.mouse_clicks[0].x, None);
-    assert_eq!(s.bot.mouse_clicks[0].y, None);
-    assert_eq!(s.bot.mouse_clicks[0].hold_frames, 1);
+    assert_eq!(s.single_bot().mouse_clicks[0].x, None);
+    assert_eq!(s.single_bot().mouse_clicks[0].y, None);
+    assert_eq!(s.single_bot().mouse_clicks[0].hold_frames, 1);
     validate_scenario(&s).unwrap();
 }
 
@@ -857,11 +857,11 @@ fn mouse_motion_defaults_and_parses() {
     let mut json = minimal_scenario("synthetic_keyboard");
     json["bot"]["mouse_motion"] = serde_json::json!([{ "frame": 3, "dx": 10.0, "dy": -5.0 }]);
     let s: Scenario = serde_json::from_value(json).unwrap();
-    assert_eq!(s.bot.mouse_motion.len(), 1);
-    assert_eq!(s.bot.mouse_motion[0].frame, 3);
-    assert_eq!(s.bot.mouse_motion[0].dx, Some(10.0));
-    assert_eq!(s.bot.mouse_motion[0].dy, Some(-5.0));
-    assert_eq!(s.bot.mouse_motion[0].repeat_frames, 1);
+    assert_eq!(s.single_bot().mouse_motion.len(), 1);
+    assert_eq!(s.single_bot().mouse_motion[0].frame, 3);
+    assert_eq!(s.single_bot().mouse_motion[0].dx, Some(10.0));
+    assert_eq!(s.single_bot().mouse_motion[0].dy, Some(-5.0));
+    assert_eq!(s.single_bot().mouse_motion[0].repeat_frames, 1);
     validate_scenario(&s).expect("motion-only synthetic bot is valid");
 }
 
@@ -933,7 +933,11 @@ fn raw_surface_defaults_include_mouse_buttons() {
     let mut json = minimal_scenario("chaos");
     json["bot"]["raw_surface"] = serde_json::json!({});
     let s: Scenario = serde_json::from_value(json).unwrap();
-    let surface = s.bot.raw_surface.clone().expect("raw_surface present");
+    let surface = s
+        .single_bot()
+        .raw_surface
+        .clone()
+        .expect("raw_surface present");
     assert_eq!(
         surface.keys,
         vec![
@@ -966,7 +970,11 @@ fn mouse_only_chaos_surface_is_valid() {
     let mut json = minimal_scenario("chaos");
     json["bot"]["raw_surface"] = serde_json::json!({ "keys": [] });
     let s: Scenario = serde_json::from_value(json).unwrap();
-    let surface = s.bot.raw_surface.clone().expect("raw_surface present");
+    let surface = s
+        .single_bot()
+        .raw_surface
+        .clone()
+        .expect("raw_surface present");
     assert!(surface.keys.is_empty(), "keys explicitly emptied");
     assert_eq!(surface.mouse_buttons.len(), 3, "mouse defaults retained");
     validate_scenario(&s).unwrap();
@@ -998,7 +1006,7 @@ fn roundtrips_through_serde() {
     let s: Scenario = serde_json::from_value(json).unwrap();
     let out = serde_json::to_value(&s).unwrap();
     let s2: Scenario = serde_json::from_value(out).unwrap();
-    assert_eq!(s.bot.seed, s2.bot.seed);
+    assert_eq!(s.single_bot().seed, s2.single_bot().seed);
     assert_eq!(s.invariants.len(), s2.invariants.len());
 }
 

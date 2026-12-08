@@ -94,7 +94,30 @@ pub struct Scenario {
     /// a report needs to be attributable to a named case.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
-    pub bot: BotConfig,
+    /// The scenario's single bot. SINGULAR, DEPRECATED in the schema
+    /// prose (retained for byte-compatibility with every existing
+    /// scenario): prefer `bots`. Mutually exclusive with a non-empty
+    /// `bots` (validated at load — declaring both rejects). Absent
+    /// plus empty/absent `bots` rejects ("declare a bot or a bots");
+    /// absent with a non-empty `bots` is the multi-bot run.
+    ///
+    /// `Option` (not a defaulted `BotConfig`) is the only honest
+    /// presence carrier: `BotConfig`'s own serde defaults would
+    /// make an authored bot indistinguishable from a minted
+    /// default, breaking the mutual-exclusion contract in the
+    /// silent-rule direction the house forbids.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bot: Option<BotConfig>,
+    /// The scenario's bots — the co-op form: each entry is one
+    /// scripted player, with its OWN keyboard timeline
+    /// (independent frame indices, no cross-bot arbitration).
+    /// v1 restricts entries to `synthetic_keyboard` bots with
+    /// keyboard-only input (no `mouse_clicks`/`mouse_motion`),
+    /// validated at load naming the entry index. Non-empty AND a
+    /// singular `bot` rejects; the singular form stays valid
+    /// alone (byte-identical behavior, pinned by twins).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bots: Vec<BotConfig>,
     /// Simulation ticks per second. Each `app.update()` advances simulated
     /// time by exactly 1/tps when `simulated_time` is true.
     #[serde(default = "default_tps")]
@@ -1211,6 +1234,69 @@ pub struct RegionBox {
     /// finite and > 0 (a zero-thickness wall is a plane, not a
     /// volume; use positive extents).
     pub half_extents: [f32; 3],
+}
+
+impl Scenario {
+    /// The scenario's EFFECTIVE bot set — the ONE accessor every
+    /// consumer funnels through (the `component_names()` lesson:
+    /// no consumer re-derives the effective set). Yields `bots`
+    /// when non-empty, else the singular `bot` as a one-item
+    /// (possibly empty) iterator. A scenario reaching the driver
+    /// is guaranteed non-empty by validation (rule 4: neither
+    /// present rejects), so consumers may treat empty as
+    /// unreachable defense.
+    pub fn effective_bots(&self) -> impl Iterator<Item = &BotConfig> {
+        if !self.bots.is_empty() {
+            Either::Left(self.bots.iter())
+        } else {
+            Either::Right(self.bot.as_ref().into_iter())
+        }
+    }
+
+    /// Whether the run is multi-bot (a non-empty `bots` list). The
+    /// singular `bot` is exactly today's behavior, so this is the
+    /// flag for surfaces that need the v1 multi-bot restrictions
+    /// (e.g. minimize's loud REJECT).
+    pub fn is_multi_bot(&self) -> bool {
+        !self.bots.is_empty()
+    }
+
+    /// The SINGULAR bot, for the single-owner systems (chaos,
+    /// scripted mouse, scripted motion). Validation guarantees a
+    /// scenario reaching the driver has at least one effective bot
+    /// (lint rule 4), and every chaos/mouse-armed bot is singular
+    /// in v1 (lint rules 6/7 reject multi-bot chaos and multi-bot
+    /// mouse inputs), so a validated scenario never hits the
+    /// `expect` here. Loud panic over silent no-op (the
+    /// component-names lesson: silent holes are the enemy).
+    /// Multi-bot consumers must NOT use this — they iterate
+    /// [`Scenario::effective_bots`].
+    pub fn single_bot(&self) -> &BotConfig {
+        self.bot
+            .as_ref()
+            .expect("validated scenarios carry a singular bot for single-owner systems")
+    }
+}
+
+/// The two-iterator `Either` the accessor needs (avoids boxing);
+/// private to the scenario module.
+enum Either<L, R> {
+    Left(L),
+    Right(R),
+}
+
+impl<L, R> Iterator for Either<L, R>
+where
+    L: Iterator,
+    R: Iterator<Item = L::Item>,
+{
+    type Item = L::Item;
+    fn next(&mut self) -> Option<Self::Item> {
+        match self {
+            Either::Left(l) => l.next(),
+            Either::Right(r) => r.next(),
+        }
+    }
 }
 
 impl RegionBox {
