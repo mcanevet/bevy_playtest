@@ -538,10 +538,18 @@ pub fn run_with_overrides(
                 let mut scenario = crate::plugin::battery_scenario().map_err(|e| {
                     BatteryError::Spawn(format!("source-layered battery scenario: {e}"))
                 })?;
-                scenario.bot.raw_surface = Some(crate::scenario::RawSurface {
-                    keys: layered.keys.clone(),
-                    ..Default::default()
-                });
+                // Fleet levers (R1): the seed/surface overrides stamp
+                // EVERY effective bot — a `bots:`-authored scenario is
+                // a fleet of players all swept the same way. Mutually
+                // exclusive with `bot`, so touching both arms is
+                // harmless when the scenario is single-bot (one arm
+                // is always empty/None).
+                for bot in scenario.bots.iter_mut().chain(scenario.bot.as_mut()) {
+                    bot.raw_surface = Some(crate::scenario::RawSurface {
+                        keys: layered.keys.clone(),
+                        ..Default::default()
+                    });
+                }
                 let layered_path = dir.join("scenario.source_layered.json");
                 let json = serde_json::to_string_pretty(&scenario).map_err(|e| {
                     BatteryError::Spawn(format!("serialize source-layered scenario: {e}"))
@@ -568,7 +576,10 @@ pub fn run_with_overrides(
                 .map_err(|e| BatteryError::Spawn(format!("parse scenario {scenario_arg}: {e}")))?
         };
         if let Some(seed) = overrides.seed {
-            scenario.bot.seed = seed;
+            // Fleet lever (R1): seed every effective bot.
+            for bot in scenario.bots.iter_mut().chain(scenario.bot.as_mut()) {
+                bot.seed = seed;
+            }
         }
         if let Some(duration_s) = overrides.duration_s {
             scenario.duration_s = duration_s;
@@ -808,15 +819,22 @@ fn detrng_decision(
             crate::plugin::battery_scenario()
                 .map_err(|e| format!("battery scenario: {e}"))?
                 .bot
+                .expect("builtin battery scenario declares its bot")
                 .seed
         }
         None => {
             let text = std::fs::read_to_string(scenario_arg)
                 .map_err(|e| format!("read scenario for its seed: {e}"))?;
-            serde_json::from_str::<crate::scenario::Scenario>(&text)
-                .map_err(|e| format!("parse scenario for its seed: {e}"))?
-                .bot
-                .seed
+            let scenario = serde_json::from_str::<crate::scenario::Scenario>(&text)
+                .map_err(|e| format!("parse scenario for its seed: {e}"))?;
+            // Effective-bot seed: a bots-list scenario uses entry 0
+            // (the fleet sweeps one seed at a time, R1).
+            scenario
+                .bots
+                .first()
+                .or(scenario.bot.as_ref())
+                .map(|bot| bot.seed)
+                .ok_or_else(|| format!("scenario {scenario_arg} declares no bot"))?
         }
     };
     Ok((DETRNG_SO, seed))

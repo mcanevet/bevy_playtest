@@ -542,8 +542,14 @@ mod bei_census {
         // Two separate player graphs (one spawn_scene each):
         // census identity is per (context, action) ENTITY, so two
         // roots are the honest per-player shape.
-        app.add_input_context::<MbRig0>().finish();
-        app.add_input_context::<MbRig1>().finish();
+        // Two contexts, DISJOINT key sets (KeyJ vs KeyK/KeyN) — two
+        // humans on one keyboard, TRINC's per-player rig shape.
+        // Both contexts register BEFORE the ONE `.finish()` — the
+        // finish consumes the plugin's registries (a second
+        // `add_input_context` after a finish would find no registry).
+        app.add_input_context::<MbRig0>()
+            .add_input_context::<MbRig1>()
+            .finish();
         app.world_mut()
             .spawn_scene(bsn! {
                 MbRigPlayer

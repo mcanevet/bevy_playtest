@@ -484,6 +484,58 @@ pub fn lint_scenario(scenario: &Scenario) -> Vec<ScenarioError> {
             )));
         }
     }
+    // Bot-set grammar (the multi-bot surface, memo §3.1 rules
+    // 1-7). Hoisted BEFORE every per-bot lint: the structural
+    // rules are bot-count-independent, and the per-bot loop
+    // below must run on the VALIDATED effective set (a both-present
+    // scenario would otherwise lint the singular bot while the
+    // multi-bot half rode along silently).
+    // Rule 2: `bot` XOR `bots`, never both. (Rule 1 — `bot` alone
+    // — is the existing battery, byte-identical.)
+    if scenario.bot.is_some() && !scenario.bots.is_empty() {
+        errors.push(ScenarioError::Rejected(
+            "scenario declares both 'bot' and a non-empty 'bots' — \
+             they are mutually exclusive; move the bots into 'bots' \
+             and drop 'bot' (the singular field is deprecated)"
+                .into(),
+        ));
+    }
+    // Rules 4+5: neither present (an EMPTY `bots` counts as
+    // absent — OQ-2, generator-friendliness). The typo case (a
+    // `bots:` array with nothing in it and no `bot`) lands here
+    // with a message naming both fields.
+    if scenario.bot.is_none() && scenario.bots.is_empty() {
+        errors.push(ScenarioError::Rejected(
+            "scenario must declare a bot or a non-empty bots list — \
+             neither 'bot' nor 'bots' carries a player"
+                .into(),
+        ));
+    }
+    // Rules 6+7: v1 multi-bot restrictions, per-entry and LOUD.
+    // A non-synthetic_keyboard entry or a mouse-armed entry would
+    // otherwise be a silent single-owner artifact — the scripted
+    // mouse systems read ONE owner's list today. Names the entry
+    // INDEX so fleet logs and lint mode point at the offender.
+    if !scenario.bots.is_empty() {
+        for (i, bot) in scenario.bots.iter().enumerate() {
+            if bot.bot_type != BotType::SyntheticKeyboard {
+                errors.push(ScenarioError::Rejected(format!(
+                    "bots entry {i} is a {} bot — multi-bot scenarios \
+                     accept synthetic_keyboard entries only in v1 \
+                     (one scripted keyboard per player)",
+                    bot.bot_type
+                )));
+            }
+            if !bot.mouse_clicks.is_empty() || !bot.mouse_motion.is_empty() {
+                errors.push(ScenarioError::Rejected(format!(
+                    "bots entry {i} declares mouse_clicks or \
+                     mouse_motion — multi-bot scenarios drive \
+                     keyboards only in v1 (remove the mouse inputs \
+                     or move them to a single-bot scenario)",
+                )));
+            }
+        }
+    }
     // Passive runs promise no inputs — the OBSERVE-ONLY contract.
     // Both honesty guards are HOISTED out of the per-bot-type
     // blocks below: the promise is bot-independent, and the
@@ -496,281 +548,323 @@ pub fn lint_scenario(scenario: &Scenario) -> Vec<ScenarioError> {
     // an implementation detail; declaring them at all contradicts
     // the flag, so the loader must reject either way. Either
     // side can give: remove the inputs or drop "passive".
-    if scenario.bot.passive
-        && (!scenario.bot.key_presses.is_empty()
-            || !scenario.bot.mouse_clicks.is_empty()
-            || !scenario.bot.mouse_motion.is_empty())
-    {
-        errors.push(ScenarioError::Rejected(
-            "passive bot declares scripted inputs (key_presses, \
-             mouse_clicks or mouse_motion) — passive runs emit no \
-             inputs; remove the inputs or drop \"passive\""
-                .into(),
-        ));
-    }
-    if let Some(surface) = &scenario.bot.raw_surface {
-        if scenario.bot.passive && (!surface.keys.is_empty() || !surface.mouse_buttons.is_empty()) {
-            errors.push(ScenarioError::Rejected(
-                "passive bot declares an input surface (raw_surface with \
-                 keys or mouse_buttons) — passive runs emit no inputs; \
-                 remove the surface or drop \"passive\""
-                    .into(),
-            ));
-        }
-    }
-    // Bot-specific requirements.
-    if scenario.bot.bot_type == BotType::SyntheticKeyboard {
-        // `key_presses` OR `mouse_clicks` must be non-empty: a
-        // mouse-only scripted scenario is valid (the docs advertise
-        // `mouse_clicks` as orthogonal to the bot's keyboard half).
-        // `passive: true` opts OUT: an intentional observe-only run
-        // (empty lists, no inputs emitted) — the accidental-typo
-        // guard applies only without the explicit opt-in.
-        if !scenario.bot.passive
-            && scenario.bot.key_presses.is_empty()
-            && scenario.bot.mouse_clicks.is_empty()
-            && scenario.bot.mouse_motion.is_empty()
+    //
+    // Multi-bot (memo §3.2): the same honesty guards run PER
+    // EFFECTIVE BOT — a passive entry is a legal SPECTATOR while
+    // its siblings play; a passive bot declaring inputs is an
+    // authoring contradiction whoever makes it. Rule 9: explore
+    // and seed on a bots entry are parsed-and-inert in v1
+    // (keyboard-only multi-bot never draws chaos choices),
+    // documented in the schema page, NOT rejected (silent-parse
+    // hazard rejected elsewhere refers to knobs no behavior
+    // reads; these two have defined semantics: none).
+    let effective_bots: Vec<&BotConfig> = if scenario.bots.is_empty() {
+        scenario.bot.as_ref().into_iter().collect()
+    } else {
+        scenario.bots.iter().collect()
+    };
+    let multi = scenario.is_multi_bot();
+    for (idx, bot) in effective_bots.iter().enumerate() {
+        if bot.passive
+            && (!bot.key_presses.is_empty()
+                || !bot.mouse_clicks.is_empty()
+                || !bot.mouse_motion.is_empty())
         {
             errors.push(ScenarioError::Rejected(
-                "synthetic_keyboard bot requires a non-empty key_presses, \
-                 mouse_clicks or mouse_motion list (or \"passive\": true for \
-                 an intentional observe-only run)"
+                "passive bot declares scripted inputs (key_presses, \
+                 mouse_clicks or mouse_motion) — passive runs emit no \
+                 inputs; remove the inputs or drop \"passive\""
                     .into(),
             ));
         }
-        for kp in &scenario.bot.key_presses {
-            if normalize_key_name(&kp.key).is_none() {
-                errors.push(ScenarioError::Rejected(unknown_key_error(
-                    &kp.key,
-                    Some(kp.frame),
-                )));
-            }
-        }
-    }
-    // Scripted mouse clicks: every button must be a real button the
-    // harness can inject (an unknown name would silently no-op).
-    for click in &scenario.bot.mouse_clicks {
-        if normalize_mouse_button_name(&click.button).is_none() {
-            errors.push(ScenarioError::Rejected(unknown_mouse_button_error(
-                &click.button,
-                Some(click.frame),
-            )));
-        }
-        if click.hold_frames == 0 {
-            errors.push(ScenarioError::Rejected(format!(
-                "mouse_clicks at frame {}: hold_frames must be >= 1 (a \
-                 zero-frame hold is a same-frame press+release, which \
-                 ButtonInput cancels)",
-                click.frame
-            )));
-        }
-        // Cursor-teleport slice: position coordinates come as a PAIR
-        // — both present (legacy teleport form) or both absent
-        // (click-in-place). A half-specified position is an authoring
-        // slip that must reject loudly, not default one axis to 0.
-        match (&click.x, &click.y) {
-            (Some(_), None) | (None, Some(_)) => {
-                errors.push(ScenarioError::Rejected(format!(
-                    "mouse_clicks at frame {}: specify BOTH x and y \
-                     (teleport form) or NEITHER (click-in-place) — a \
-                     half-specified position is ambiguous",
-                    click.frame
-                )));
-            }
-            _ => {}
-        }
-    }
-    // Scripted mouse motion: a zero-repeat entry writes nothing (a
-    // silent no-op the author probably meant as "repeat forever"),
-    // and NaN/infinite deltas would poison cursor arithmetic
-    // silently.
-    let mut steering_seen = false;
-    let mut raw_seen = false;
-    for motion in &scenario.bot.mouse_motion {
-        if motion.repeat_frames == 0 {
-            errors.push(ScenarioError::Rejected(format!(
-                "mouse_motion at frame {}: repeat_frames must be >= 1 (a \
-                 zero-repeat motion writes nothing — a silent no-op)",
-                motion.frame
-            )));
-        }
-        // Exactly one of the three programs: raw (dx+dy), turn_to,
-        // aim_at_point. More than one is an authoring collision;
-        // NONE at all (no fields) is an empty entry (nothing to
-        // write). Half-raw (one of dx/dy) mirrors the clicks'
-        // pair-form doctrine: a half-specified delta is ambiguous.
-        let programs = [
-            motion.dx.is_some() && motion.dy.is_some(),
-            motion.turn_to.is_some(),
-            motion.aim_at_point.is_some(),
-        ]
-        .iter()
-        .filter(|&&p| p)
-        .count();
-        if motion.dx.is_some() != motion.dy.is_some() {
-            errors.push(ScenarioError::Rejected(format!(
-                "mouse_motion at frame {}: specify BOTH dx and dy (raw \
-                 form) or NEITHER (steering form) — a half-specified \
-                 delta is ambiguous",
-                motion.frame
-            )));
-        } else if programs == 0 && motion.dx.is_none() {
-            errors.push(ScenarioError::Rejected(format!(
-                "mouse_motion at frame {}: entry carries no program \
-                 (declare dx+dy, turn_to, or aim_at_point) — it would \
-                 write nothing (a silent no-op)",
-                motion.frame
-            )));
-        } else if programs > 1 {
-            errors.push(ScenarioError::Rejected(format!(
-                "mouse_motion at frame {}: entries are mutually \
-                 exclusive — declare exactly ONE of dx/dy, turn_to, \
-                 aim_at_point (got {} programs)",
-                motion.frame, programs
-            )));
-        }
-        if motion.turn_to.is_some() || motion.aim_at_point.is_some() {
-            steering_seen = true;
-        }
-        if motion.dx.is_some() {
-            raw_seen = true;
-        }
-        if let (Some(dx), Some(dy)) = (motion.dx, motion.dy) {
-            if !dx.is_finite() || !dy.is_finite() {
-                errors.push(ScenarioError::Rejected(format!(
-                    "mouse_motion at frame {}: dx/dy must be finite \
-                     (got ({}, {})) — NaN/infinite deltas poison \
-                     cursor arithmetic",
-                    motion.frame, dx, dy
-                )));
-            }
-        }
-        // Steering-form field sanity: the sweep math divides by
-        // radians_per_pixel and by repeat_frames, and atan2 needs
-        // a defined heading (from != to).
-        let (rpp, yaw, from, to) = match (&motion.turn_to, &motion.aim_at_point) {
-            (Some(turn), _) => (
-                Some(turn.radians_per_pixel),
-                Some(turn.yaw_radians),
-                None,
-                None,
-            ),
-            (None, Some(aim)) => (
-                Some(aim.radians_per_pixel),
-                None,
-                Some(aim.from),
-                Some(aim.to),
-            ),
-            (None, None) => (None, None, None, None),
-        };
-        if let Some(rpp) = rpp {
-            if !rpp.is_finite() || rpp == 0.0 {
-                errors.push(ScenarioError::Rejected(format!(
-                    "mouse_motion at frame {}: radians_per_pixel must \
-                     be finite and nonzero (got {}) — the sweep divides \
-                     by it; zero/NaN silently writes garbage",
-                    motion.frame, rpp
-                )));
-            }
-        }
-        if let (Some([fx, fz]), Some([tx, tz])) = (from, to) {
-            if !fx.is_finite() || !fz.is_finite() || !tx.is_finite() || !tz.is_finite() {
-                errors.push(ScenarioError::Rejected(format!(
-                    "mouse_motion at frame {}: aim_at_point from/to \
-                     must be finite — NaN/infinite geometry poisons \
-                     the heading computation",
-                    motion.frame
-                )));
-            } else if fx == tx && fz == tz {
-                errors.push(ScenarioError::Rejected(format!(
-                    "mouse_motion at frame {}: aim_at_point to == from \
-                     — a coincident aim has no defined heading",
-                    motion.frame
-                )));
-            }
-        }
-        if let Some(yaw) = yaw {
-            if !yaw.is_finite() {
-                errors.push(ScenarioError::Rejected(format!(
-                    "mouse_motion at frame {}: turn_to yaw_radians must \
-                     be finite (got {}) — NaN target poisons the sweep",
-                    motion.frame, yaw
-                )));
-            }
-        }
-        if let Some(aim) = &motion.aim_at_point {
-            if !aim.yaw_zero_radians.is_finite() {
-                errors.push(ScenarioError::Rejected(format!(
-                    "mouse_motion at frame {}: aim_at_point \
-                     yaw_zero_radians must be finite (got {}) — NaN \
-                     heading poisons the target computation",
-                    motion.frame, aim.yaw_zero_radians
-                )));
-            }
-        }
-        // An entry starting at/past the run end writes nothing across
-        // the whole run — the same silent no-op zero-repeat guards
-        // against, and the driver's window bound would otherwise add
-        // two author-controlled u64s unchecked.
-        if motion.frame >= total_ticks {
-            errors.push(ScenarioError::Rejected(format!(
-                "mouse_motion at frame {}: entry starts at/past the run \
-                 end ({} ticks) — it would apply on no frame (a silent \
-                 no-op)",
-                motion.frame, total_ticks
-            )));
-        }
-    }
-    // Mix rule: raw entries have NO declared yaw scale, so their yaw
-    // contribution is unknowable at compile time; mixing them with
-    // steering entries would force the compiler to guess a scale
-    // (a silent-wrong-turn hazard — the exact class the steering
-    // forms exist to remove). Reject the mix; convert by hand if
-    // truly needed (or add a turn_to for the raw segment).
-    if steering_seen && raw_seen {
-        errors.push(ScenarioError::Rejected(
-            "mouse_motion: raw dx/dy entries and steering entries \
-             (turn_to/aim_at_point) cannot mix — a raw entry's yaw \
-             contribution is unknowable at compile time, so the \
-             accumulated-yaw accounting would have to guess (a \
-             silent-wrong-turn hazard). Express the raw segment as a \
-             turn_to, or drop the steering entries"
-                .into(),
-        ));
-    }
-    // Chaos-bot input surface: every declared key must be a real,
-    // recognized key the bot can actually press; an empty or bogus
-    // surface yields a bot that silently does nothing.
-    if scenario.bot.bot_type == BotType::Chaos {
-        if let Some(surface) = &scenario.bot.raw_surface {
-            for key in &surface.keys {
-                if normalize_key_name(key).is_none() {
-                    errors.push(ScenarioError::Rejected(unknown_key_error(key, None)));
-                }
-            }
-            // An explicitly empty `keys` list opts out of chaos keys
-            // (mouse-only chaos) — valid only if the mouse surface is
-            // non-empty; a fully-empty surface can do nothing.
-            // `passive: true` opts into exactly that: an intentional
-            // observe-only run.
-            if surface.keys.is_empty() && surface.mouse_buttons.is_empty() && !scenario.bot.passive
-            {
+        if let Some(surface) = &bot.raw_surface {
+            if bot.passive && (!surface.keys.is_empty() || !surface.mouse_buttons.is_empty()) {
                 errors.push(ScenarioError::Rejected(
-                    "raw_surface is empty — a chaos bot with no keys and no \
-                     mouse buttons can do nothing (vacuous run; declare \
-                     \"passive\": true for an intentional observe-only run)"
+                    "passive bot declares an input surface (raw_surface with \
+                     keys or mouse_buttons) — passive runs emit no inputs; \
+                     remove the surface or drop \"passive\""
                         .into(),
                 ));
             }
-            for button in &surface.mouse_buttons {
-                if normalize_mouse_button_name(button).is_none() {
-                    errors.push(ScenarioError::Rejected(unknown_mouse_button_error(
-                        button, None,
-                    )));
+        }
+        // Bot-specific requirements.
+        if bot.bot_type == BotType::SyntheticKeyboard {
+            // `key_presses` OR `mouse_clicks` must be non-empty: a
+            // mouse-only scripted scenario is valid (the docs advertise
+            // `mouse_clicks` as orthogonal to the bot's keyboard half).
+            // `passive: true` opts OUT: an intentional observe-only run
+            // (empty lists, no inputs emitted) — the accidental-typo
+            // guard applies only without the explicit opt-in.
+            if !bot.passive
+                && bot.key_presses.is_empty()
+                && bot.mouse_clicks.is_empty()
+                && bot.mouse_motion.is_empty()
+            {
+                errors.push(ScenarioError::Rejected(
+                    "synthetic_keyboard bot requires a non-empty key_presses, \
+                     mouse_clicks or mouse_motion list (or \"passive\": true for \
+                     an intentional observe-only run)"
+                        .into(),
+                ));
+            }
+            for kp in &bot.key_presses {
+                if normalize_key_name(&kp.key).is_none() {
+                    // Fleet entries NAME THEIR INDEX (T-multi-5): a
+                    // bots-list error must point at the offending
+                    // entry, not just the key. The singular bot keeps
+                    // today's message byte-identically (rule 1).
+                    let err = unknown_key_error(&kp.key, Some(kp.frame));
+                    if multi {
+                        errors.push(ScenarioError::Rejected(format!("bots entry {idx}: {err}")));
+                    } else {
+                        errors.push(ScenarioError::Rejected(err));
+                    }
                 }
             }
         }
     }
+    // The single-owner fields below (scripted mouse clicks/motion
+    // validation, chaos surface validation) run on the SINGULAR
+    // bot only: rule 7 already rejected any bots entry carrying
+    // mouse inputs, and rule 6 rejected non-keyboard entries, so
+    // a validated multi-bot scenario has nothing for these loops
+    // to find. The singular bot keeps every existing lint
+    // byte-identically (rule 1).
+    //
+    // NO early return here: the run-level checks AFTER this block
+    // (invariant-name/duplicate validation and friends) apply to
+    // multi-bot scenarios exactly as to single-bot ones — a
+    // `bots:`-authored scenario with a duplicate invariant name
+    // must reject identically.
+    if let Some(single_bot) = scenario.bot.as_ref() {
+        // Scripted mouse clicks: every button must be a real button the
+        // harness can inject (an unknown name would silently no-op).
+        for click in &single_bot.mouse_clicks {
+            if normalize_mouse_button_name(&click.button).is_none() {
+                errors.push(ScenarioError::Rejected(unknown_mouse_button_error(
+                    &click.button,
+                    Some(click.frame),
+                )));
+            }
+            if click.hold_frames == 0 {
+                errors.push(ScenarioError::Rejected(format!(
+                    "mouse_clicks at frame {}: hold_frames must be >= 1 (a \
+                     zero-frame hold is a same-frame press+release, which \
+                     ButtonInput cancels)",
+                    click.frame
+                )));
+            }
+            // Cursor-teleport slice: position coordinates come as a PAIR
+            // — both present (legacy teleport form) or both absent
+            // (click-in-place). A half-specified position is an authoring
+            // slip that must reject loudly, not default one axis to 0.
+            match (&click.x, &click.y) {
+                (Some(_), None) | (None, Some(_)) => {
+                    errors.push(ScenarioError::Rejected(format!(
+                        "mouse_clicks at frame {}: specify BOTH x and y \
+                         (teleport form) or NEITHER (click-in-place) — a \
+                         half-specified position is ambiguous",
+                        click.frame
+                    )));
+                }
+                _ => {}
+            }
+        }
+        // Scripted mouse motion: a zero-repeat entry writes nothing (a
+        // silent no-op the author probably meant as "repeat forever"),
+        // and NaN/infinite deltas would poison cursor arithmetic
+        // silently.
+        let mut steering_seen = false;
+        let mut raw_seen = false;
+        for motion in &single_bot.mouse_motion {
+            if motion.repeat_frames == 0 {
+                errors.push(ScenarioError::Rejected(format!(
+                    "mouse_motion at frame {}: repeat_frames must be >= 1 (a \
+                     zero-repeat motion writes nothing — a silent no-op)",
+                    motion.frame
+                )));
+            }
+            // Exactly one of the three programs: raw (dx+dy), turn_to,
+            // aim_at_point. More than one is an authoring collision;
+            // NONE at all (no fields) is an empty entry (nothing to
+            // write). Half-raw (one of dx/dy) mirrors the clicks'
+            // pair-form doctrine: a half-specified delta is ambiguous.
+            let programs = [
+                motion.dx.is_some() && motion.dy.is_some(),
+                motion.turn_to.is_some(),
+                motion.aim_at_point.is_some(),
+            ]
+            .iter()
+            .filter(|&&p| p)
+            .count();
+            if motion.dx.is_some() != motion.dy.is_some() {
+                errors.push(ScenarioError::Rejected(format!(
+                    "mouse_motion at frame {}: specify BOTH dx and dy (raw \
+                     form) or NEITHER (steering form) — a half-specified \
+                     delta is ambiguous",
+                    motion.frame
+                )));
+            } else if programs == 0 && motion.dx.is_none() {
+                errors.push(ScenarioError::Rejected(format!(
+                    "mouse_motion at frame {}: entry carries no program \
+                     (declare dx+dy, turn_to, or aim_at_point) — it would \
+                     write nothing (a silent no-op)",
+                    motion.frame
+                )));
+            } else if programs > 1 {
+                errors.push(ScenarioError::Rejected(format!(
+                    "mouse_motion at frame {}: entries are mutually \
+                     exclusive — declare exactly ONE of dx/dy, turn_to, \
+                     aim_at_point (got {} programs)",
+                    motion.frame, programs
+                )));
+            }
+            if motion.turn_to.is_some() || motion.aim_at_point.is_some() {
+                steering_seen = true;
+            }
+            if motion.dx.is_some() {
+                raw_seen = true;
+            }
+            if let (Some(dx), Some(dy)) = (motion.dx, motion.dy) {
+                if !dx.is_finite() || !dy.is_finite() {
+                    errors.push(ScenarioError::Rejected(format!(
+                        "mouse_motion at frame {}: dx/dy must be finite \
+                         (got ({}, {})) — NaN/infinite deltas poison \
+                         cursor arithmetic",
+                        motion.frame, dx, dy
+                    )));
+                }
+            }
+            // Steering-form field sanity: the sweep math divides by
+            // radians_per_pixel and by repeat_frames, and atan2 needs
+            // a defined heading (from != to).
+            let (rpp, yaw, from, to) = match (&motion.turn_to, &motion.aim_at_point) {
+                (Some(turn), _) => (
+                    Some(turn.radians_per_pixel),
+                    Some(turn.yaw_radians),
+                    None,
+                    None,
+                ),
+                (None, Some(aim)) => (
+                    Some(aim.radians_per_pixel),
+                    None,
+                    Some(aim.from),
+                    Some(aim.to),
+                ),
+                (None, None) => (None, None, None, None),
+            };
+            if let Some(rpp) = rpp {
+                if !rpp.is_finite() || rpp == 0.0 {
+                    errors.push(ScenarioError::Rejected(format!(
+                        "mouse_motion at frame {}: radians_per_pixel must \
+                         be finite and nonzero (got {}) — the sweep divides \
+                         by it; zero/NaN silently writes garbage",
+                        motion.frame, rpp
+                    )));
+                }
+            }
+            if let (Some([fx, fz]), Some([tx, tz])) = (from, to) {
+                if !fx.is_finite() || !fz.is_finite() || !tx.is_finite() || !tz.is_finite() {
+                    errors.push(ScenarioError::Rejected(format!(
+                        "mouse_motion at frame {}: aim_at_point from/to \
+                         must be finite — NaN/infinite geometry poisons \
+                         the heading computation",
+                        motion.frame
+                    )));
+                } else if fx == tx && fz == tz {
+                    errors.push(ScenarioError::Rejected(format!(
+                        "mouse_motion at frame {}: aim_at_point to == from \
+                         — a coincident aim has no defined heading",
+                        motion.frame
+                    )));
+                }
+            }
+            if let Some(yaw) = yaw {
+                if !yaw.is_finite() {
+                    errors.push(ScenarioError::Rejected(format!(
+                        "mouse_motion at frame {}: turn_to yaw_radians must \
+                         be finite (got {}) — NaN target poisons the sweep",
+                        motion.frame, yaw
+                    )));
+                }
+            }
+            if let Some(aim) = &motion.aim_at_point {
+                if !aim.yaw_zero_radians.is_finite() {
+                    errors.push(ScenarioError::Rejected(format!(
+                        "mouse_motion at frame {}: aim_at_point \
+                         yaw_zero_radians must be finite (got {}) — NaN \
+                         heading poisons the target computation",
+                        motion.frame, aim.yaw_zero_radians
+                    )));
+                }
+            }
+            // An entry starting at/past the run end writes nothing across
+            // the whole run — the same silent no-op zero-repeat guards
+            // against, and the driver's window bound would otherwise add
+            // two author-controlled u64s unchecked.
+            if motion.frame >= total_ticks {
+                errors.push(ScenarioError::Rejected(format!(
+                    "mouse_motion at frame {}: entry starts at/past the run \
+                     end ({} ticks) — it would apply on no frame (a silent \
+                     no-op)",
+                    motion.frame, total_ticks
+                )));
+            }
+        }
+        // Mix rule: raw entries have NO declared yaw scale, so their yaw
+        // contribution is unknowable at compile time; mixing them with
+        // steering entries would force the compiler to guess a scale
+        // (a silent-wrong-turn hazard — the exact class the steering
+        // forms exist to remove). Reject the mix; convert by hand if
+        // truly needed (or add a turn_to for the raw segment).
+        if steering_seen && raw_seen {
+            errors.push(ScenarioError::Rejected(
+                "mouse_motion: raw dx/dy entries and steering entries \
+                 (turn_to/aim_at_point) cannot mix — a raw entry's yaw \
+                 contribution is unknowable at compile time, so the \
+                 accumulated-yaw accounting would have to guess (a \
+                 silent-wrong-turn hazard). Express the raw segment as a \
+                 turn_to, or drop the steering entries"
+                    .into(),
+            ));
+        }
+        // Chaos-bot input surface: every declared key must be a real,
+        // recognized key the bot can actually press; an empty or bogus
+        // surface yields a bot that silently does nothing.
+        if single_bot.bot_type == BotType::Chaos {
+            if let Some(surface) = &single_bot.raw_surface {
+                for key in &surface.keys {
+                    if normalize_key_name(key).is_none() {
+                        errors.push(ScenarioError::Rejected(unknown_key_error(key, None)));
+                    }
+                }
+                // An explicitly empty `keys` list opts out of chaos keys
+                // (mouse-only chaos) — valid only if the mouse surface is
+                // non-empty; a fully-empty surface can do nothing.
+                // `passive: true` opts into exactly that: an intentional
+                // observe-only run.
+                if surface.keys.is_empty()
+                    && surface.mouse_buttons.is_empty()
+                    && !single_bot.passive
+                {
+                    errors.push(ScenarioError::Rejected(
+                        "raw_surface is empty — a chaos bot with no keys and no \
+                         mouse buttons can do nothing (vacuous run; declare \
+                         \"passive\": true for an intentional observe-only run)"
+                            .into(),
+                    ));
+                }
+                for button in &surface.mouse_buttons {
+                    if normalize_mouse_button_name(button).is_none() {
+                        errors.push(ScenarioError::Rejected(unknown_mouse_button_error(
+                            button, None,
+                        )));
+                    }
+                }
+            }
+        }
+    } // end: if let Some(single_bot)
+
     // Invariant names key the eventual-state and dedup tables —
     // duplicates would silently shadow each other.
     let mut seen = HashSet::new();
@@ -4460,15 +4554,13 @@ pub fn lint_scenario(scenario: &Scenario) -> Vec<ScenarioError> {
                 let action_code = canon(&action.code);
                 let authored = match action.kind {
                     ActionKind::Key => scenario
-                        .bot
-                        .key_presses
-                        .iter()
+                        .effective_bots()
+                        .flat_map(|bot| bot.key_presses.iter())
                         .filter(|kp| kp.frame == action.frame && canon(&kp.key) == action_code)
                         .count(),
                     ActionKind::MouseButton => scenario
-                        .bot
-                        .mouse_clicks
-                        .iter()
+                        .effective_bots()
+                        .flat_map(|bot| bot.mouse_clicks.iter())
                         .filter(|mc| mc.frame == action.frame && canon(&mc.button) == action_code)
                         .count(),
                 };
@@ -4897,7 +4989,15 @@ pub fn validate_scenario(scenario: &Scenario) -> Result<(), ScenarioError> {
         // copy for the same load-time contract).
         None => {
             let mut scratch = scenario.clone();
-            crate::motion_compile::compile_into_deltas(&mut scratch.bot.mouse_motion)
+            // Steering compilation touches the SINGULAR bot's
+            // mouse_motion only (rule 7: multi-bot entries carry
+            // no mouse inputs, so the precondition holds trivially
+            // for them — nothing to compile).
+            if let Some(bot) = scratch.bot.as_mut() {
+                crate::motion_compile::compile_into_deltas(&mut bot.mouse_motion)
+            } else {
+                Ok(())
+            }
         }
     }
 }

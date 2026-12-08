@@ -269,7 +269,7 @@ fn explore_failure_minimizes_with_pin2_encodings() {
     // or prior-membership inverted all diverge from the map.
     use bevy_playtest::choice::ChoiceKind;
     let declared: Vec<String> = scen
-        .bot
+        .single_bot()
         .raw_surface
         .as_ref()
         .map(|s| {
@@ -575,7 +575,7 @@ fn zero_press_minimum_is_reachable() {
         outcome.minimal_inputs
     );
     // The EMPTY regression scenario validates and fails immediately.
-    assert!(outcome.regression_scenario.bot.passive);
+    assert!(outcome.regression_scenario.single_bot().passive);
     let mut app2 = app_fixture();
     let rep2 = run_scenario(&mut app2, &outcome.regression_scenario).unwrap();
     assert_eq!(rep2.status, bevy_playtest::enums::PlaytestStatus::Fail);

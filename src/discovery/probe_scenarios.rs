@@ -569,7 +569,11 @@ impl ProbePlan {
         self.validate_mouse_grid()?;
         self.validate_mouse_fit(readiness)?;
         let mut scenario = self.base_scenario(format!("probe_mouse_{}_readiness", cell.id()));
-        scenario.bot.mouse_clicks = vec![Self::click_input(
+        scenario
+            .bot
+            .as_mut()
+            .expect("probe scenarios carry a singular bot")
+            .mouse_clicks = vec![Self::click_input(
             readiness,
             cell.norm_x * self.mouse_click_extent_w_px,
             // No flip: `norm_y` is top-to-bottom (row 0 = top of the
@@ -593,7 +597,11 @@ impl ProbePlan {
         self.validate_mouse_grid()?;
         self.validate_mouse_fit(readiness)?;
         let mut scenario = self.base_scenario("probe_mouse_control_readiness".to_string());
-        scenario.bot.mouse_clicks = vec![Self::click_input(
+        scenario
+            .bot
+            .as_mut()
+            .expect("probe scenarios carry a singular bot")
+            .mouse_clicks = vec![Self::click_input(
             readiness,
             self.mouse_control_norm_x * self.mouse_click_extent_w_px,
             // Same top-down convention as cell probes (see
@@ -682,8 +690,16 @@ impl ProbePlan {
         let readiness = probe_points(self.duration_s, self.tps)[0].frame;
         self.validate_motion_fit(readiness)?;
         let mut scenario = self.base_scenario("probe_motion_readiness".to_string());
-        scenario.bot.key_presses = vec![Self::tap_press(readiness, &self.control_key)];
-        scenario.bot.mouse_motion = self.motion_inputs(readiness).to_vec();
+        scenario
+            .bot
+            .as_mut()
+            .expect("probe scenarios carry a singular bot")
+            .key_presses = vec![Self::tap_press(readiness, &self.control_key)];
+        scenario
+            .bot
+            .as_mut()
+            .expect("probe scenarios carry a singular bot")
+            .mouse_motion = self.motion_inputs(readiness).to_vec();
         validate_scenario(&scenario)?;
         Ok(scenario)
     }
@@ -700,7 +716,11 @@ impl ProbePlan {
         let readiness = probe_points(self.duration_s, self.tps)[0].frame;
         self.validate_motion_fit(readiness)?;
         let mut scenario = self.base_scenario("probe_motion_control_readiness".to_string());
-        scenario.bot.key_presses = vec![Self::tap_press(readiness, &self.control_key)];
+        scenario
+            .bot
+            .as_mut()
+            .expect("probe scenarios carry a singular bot")
+            .key_presses = vec![Self::tap_press(readiness, &self.control_key)];
         validate_scenario(&scenario)?;
         Ok(scenario)
     }
@@ -744,7 +764,11 @@ impl ProbePlan {
     pub fn focus_walk_probe_scenario(&self) -> Result<Scenario, ScenarioError> {
         let readiness = probe_points(self.duration_s, self.tps)[0].frame;
         let mut scenario = self.base_scenario("probe_focus_walk".to_string());
-        scenario.bot.key_presses = vec![Self::tap_press(readiness, FOCUS_WALK_KEY)];
+        scenario
+            .bot
+            .as_mut()
+            .expect("probe scenarios carry a singular bot")
+            .key_presses = vec![Self::tap_press(readiness, FOCUS_WALK_KEY)];
         validate_scenario(&scenario)?;
         Ok(scenario)
     }
@@ -768,7 +792,11 @@ impl ProbePlan {
     pub fn focus_walk_control_scenario(&self) -> Result<Scenario, ScenarioError> {
         let readiness = probe_points(self.duration_s, self.tps)[0].frame;
         let mut scenario = self.base_scenario("probe_focus_walk_control".to_string());
-        scenario.bot.key_presses = vec![Self::tap_press(readiness, &self.control_key)];
+        scenario
+            .bot
+            .as_mut()
+            .expect("probe scenarios carry a singular bot")
+            .key_presses = vec![Self::tap_press(readiness, &self.control_key)];
         validate_scenario(&scenario)?;
         Ok(scenario)
     }
@@ -791,19 +819,23 @@ impl ProbePlan {
     /// recording ON (the diff input), replay verification OFF
     /// (the double-control run IS the determinism gate).
     fn base_scenario(&self, name: String) -> Scenario {
+        // Probes construct the SINGULAR bot (a one-keyboard probe;
+        // discovery is single-actor by design).
+        let bot = BotConfig {
+            bot_type: BotType::SyntheticKeyboard,
+            seed: 42,
+            input_rate_hz: 10,
+            key_presses: vec![],
+            mouse_clicks: vec![],
+            mouse_motion: vec![],
+            raw_surface: None,
+            explore: false,
+            passive: false,
+        };
         Scenario {
             name: Some(name),
-            bot: BotConfig {
-                bot_type: BotType::SyntheticKeyboard,
-                seed: 42,
-                input_rate_hz: 10,
-                key_presses: vec![],
-                mouse_clicks: vec![],
-                mouse_motion: vec![],
-                raw_surface: None,
-                explore: false,
-                passive: false,
-            },
+            bot: Some(bot),
+            bots: Vec::new(),
             tps: self.tps,
             simulated_time: true,
             single_threaded: true,
@@ -835,7 +867,11 @@ impl ProbePlan {
     /// The probe scenario for `key` tapped at `point`.
     pub fn probe_scenario(&self, key: &str, point: ProbePoint) -> Result<Scenario, ScenarioError> {
         let mut scenario = self.base_scenario(format!("probe_{key}_{}", point.label));
-        scenario.bot.key_presses = vec![Self::tap_press(point.frame, key)];
+        scenario
+            .bot
+            .as_mut()
+            .expect("probe scenarios carry a singular bot")
+            .key_presses = vec![Self::tap_press(point.frame, key)];
         validate_scenario(&scenario)?;
         Ok(scenario)
     }
@@ -844,7 +880,11 @@ impl ProbePlan {
     /// probe runs except the pressed key is the control key.
     pub fn control_scenario(&self, point: ProbePoint) -> Result<Scenario, ScenarioError> {
         let mut scenario = self.base_scenario(format!("probe_control_{}", point.label));
-        scenario.bot.key_presses = vec![Self::tap_press(point.frame, &self.control_key)];
+        scenario
+            .bot
+            .as_mut()
+            .expect("probe scenarios carry a singular bot")
+            .key_presses = vec![Self::tap_press(point.frame, &self.control_key)];
         validate_scenario(&scenario)?;
         Ok(scenario)
     }
@@ -1092,10 +1132,10 @@ mod tests {
         let probe = plan.probe_scenario("Digit1", readiness).unwrap();
         let control = plan.control_scenario(readiness).unwrap();
 
-        let [p] = &probe.bot.key_presses[..] else {
+        let [p] = &probe.single_bot().key_presses[..] else {
             panic!("probe run must press exactly one key");
         };
-        let [c] = &control.bot.key_presses[..] else {
+        let [c] = &control.single_bot().key_presses[..] else {
             panic!("control run must press exactly one key");
         };
         assert_eq!(p.frame, c.frame, "press frame must match");
@@ -1103,9 +1143,12 @@ mod tests {
         assert_eq!(p.key, "Digit1");
         assert_eq!(c.key, DEFAULT_CONTROL_KEY);
 
-        assert_eq!(probe.bot.bot_type, control.bot.bot_type);
-        assert_eq!(probe.bot.seed, control.bot.seed);
-        assert_eq!(probe.bot.input_rate_hz, control.bot.input_rate_hz);
+        assert_eq!(probe.single_bot().bot_type, control.single_bot().bot_type);
+        assert_eq!(probe.single_bot().seed, control.single_bot().seed);
+        assert_eq!(
+            probe.single_bot().input_rate_hz,
+            control.single_bot().input_rate_hz
+        );
         assert_eq!(probe.tps, control.tps);
         assert_eq!(probe.duration_s, control.duration_s);
         assert_eq!(probe.simulated_time, control.simulated_time);
@@ -1121,13 +1164,17 @@ mod tests {
         // run is the independence requirement.
         for run in plan.probe_runs().unwrap() {
             assert!(run.record_digest, "probe run must record digests");
-            assert_eq!(run.bot.key_presses.len(), 1, "one tap per probe run");
-            assert_eq!(run.bot.key_presses[0].hold_frames, TAP_HOLD_FRAMES);
+            assert_eq!(
+                run.single_bot().key_presses.len(),
+                1,
+                "one tap per probe run"
+            );
+            assert_eq!(run.single_bot().key_presses[0].hold_frames, TAP_HOLD_FRAMES);
             assert!(run.single_threaded);
         }
         for run in plan.control_runs().unwrap() {
             assert!(run.record_digest, "control run must record digests");
-            assert_eq!(run.bot.key_presses.len(), 1);
+            assert_eq!(run.single_bot().key_presses.len(), 1);
         }
     }
 
@@ -1189,9 +1236,9 @@ mod tests {
                 "scenario name '{name}' must be schema-safe"
             );
             // Mouse-only bots: clicks present, no key presses.
-            assert_eq!(run.bot.key_presses.len(), 0);
-            assert_eq!(run.bot.mouse_clicks.len(), 1);
-            let [click] = &run.bot.mouse_clicks[..] else {
+            assert_eq!(run.single_bot().key_presses.len(), 0);
+            assert_eq!(run.single_bot().mouse_clicks.len(), 1);
+            let [click] = &run.single_bot().mouse_clicks[..] else {
                 panic!("mouse runs carry exactly one click");
             };
             assert_eq!(click.hold_frames, TAP_HOLD_FRAMES);
@@ -1219,10 +1266,10 @@ mod tests {
         let probe = plan.mouse_cell_scenario(cell).unwrap();
         let control = plan.mouse_control_scenario().unwrap();
 
-        let [p] = &probe.bot.mouse_clicks[..] else {
+        let [p] = &probe.single_bot().mouse_clicks[..] else {
             panic!("cell probe must deliver exactly one click");
         };
-        let [c] = &control.bot.mouse_clicks[..] else {
+        let [c] = &control.single_bot().mouse_clicks[..] else {
             panic!("control run must deliver exactly one click");
         };
         assert_eq!(p.frame, c.frame, "click frame must match");
@@ -1232,9 +1279,12 @@ mod tests {
         assert_ne!(p.x, c.x);
         assert_ne!(p.y, c.y);
 
-        assert_eq!(probe.bot.bot_type, control.bot.bot_type);
-        assert_eq!(probe.bot.seed, control.bot.seed);
-        assert_eq!(probe.bot.input_rate_hz, control.bot.input_rate_hz);
+        assert_eq!(probe.single_bot().bot_type, control.single_bot().bot_type);
+        assert_eq!(probe.single_bot().seed, control.single_bot().seed);
+        assert_eq!(
+            probe.single_bot().input_rate_hz,
+            control.single_bot().input_rate_hz
+        );
         assert_eq!(probe.tps, control.tps);
         assert_eq!(probe.duration_s, control.duration_s);
         assert_eq!(probe.simulated_time, control.simulated_time);
@@ -1255,7 +1305,7 @@ mod tests {
         let plan = ProbePlan::default();
         let cell = &plan.mouse_cells()[0];
         let probe = plan.mouse_cell_scenario(cell).unwrap();
-        let [click] = &probe.bot.mouse_clicks[..] else {
+        let [click] = &probe.single_bot().mouse_clicks[..] else {
             panic!("cell probe must deliver exactly one click");
         };
         assert_eq!(click.x, Some(cell.norm_x * plan.mouse_click_extent_w_px));
@@ -1263,7 +1313,7 @@ mod tests {
         // Control: plan fields, not just module constants. Identity
         // either way for the default dead-center position.
         let control = plan.mouse_control_scenario().unwrap();
-        let [ctrl] = &control.bot.mouse_clicks[..] else {
+        let [ctrl] = &control.single_bot().mouse_clicks[..] else {
             panic!("control run must deliver exactly one click");
         };
         assert_eq!(
@@ -1397,35 +1447,35 @@ mod tests {
             Some("probe_motion_control_readiness")
         );
         // The one bit: probe has the oscillation, control does not.
-        assert_eq!(probe.bot.mouse_motion.len(), 2);
-        assert!(control.bot.mouse_motion.is_empty());
+        assert_eq!(probe.single_bot().mouse_motion.len(), 2);
+        assert!(control.single_bot().mouse_motion.is_empty());
         // Everything else is identical: same inert key tap (compared
         // field-by-field — `KeyPressInput` deliberately carries no
         // `PartialEq`)...
-        assert_eq!(probe.bot.key_presses.len(), 1);
-        assert_eq!(control.bot.key_presses.len(), 1);
+        assert_eq!(probe.single_bot().key_presses.len(), 1);
+        assert_eq!(control.single_bot().key_presses.len(), 1);
         assert_eq!(
             (
-                probe.bot.key_presses[0].frame,
-                probe.bot.key_presses[0].key.as_str(),
-                probe.bot.key_presses[0].hold_frames
+                probe.single_bot().key_presses[0].frame,
+                probe.single_bot().key_presses[0].key.as_str(),
+                probe.single_bot().key_presses[0].hold_frames
             ),
             (
-                control.bot.key_presses[0].frame,
-                control.bot.key_presses[0].key.as_str(),
-                control.bot.key_presses[0].hold_frames
+                control.single_bot().key_presses[0].frame,
+                control.single_bot().key_presses[0].key.as_str(),
+                control.single_bot().key_presses[0].hold_frames
             )
         );
         // ...same bot shape, same run geometry.
-        assert_eq!(probe.bot.bot_type, control.bot.bot_type);
-        assert_eq!(probe.bot.seed, control.bot.seed);
+        assert_eq!(probe.single_bot().bot_type, control.single_bot().bot_type);
+        assert_eq!(probe.single_bot().seed, control.single_bot().seed);
         assert_eq!(probe.tps, control.tps);
         assert_eq!(probe.duration_s, control.duration_s);
         assert!(probe.record_digest && control.record_digest);
         // Oscillation geometry: +d for `cycles` frames then −d for
         // `cycles` frames — balanced, so net displacement is zero.
-        let readiness = probe.bot.key_presses[0].frame;
-        let [plus, minus] = &probe.bot.mouse_motion[..] else {
+        let readiness = probe.single_bot().key_presses[0].frame;
+        let [plus, minus] = &probe.single_bot().mouse_motion[..] else {
             panic!("probe carries exactly two motion entries");
         };
         assert_eq!(plus.frame, readiness);
@@ -1490,8 +1540,8 @@ mod tests {
         for run in plan.mouse_runs().unwrap() {
             assert!(run.record_digest, "mouse run must record digests");
             assert!(run.single_threaded);
-            assert_eq!(run.bot.mouse_clicks[0].frame, readiness);
-            assert!(run.bot.key_presses.is_empty());
+            assert_eq!(run.single_bot().mouse_clicks[0].frame, readiness);
+            assert!(run.single_bot().key_presses.is_empty());
         }
     }
 }

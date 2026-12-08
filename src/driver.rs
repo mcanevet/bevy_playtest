@@ -31,6 +31,21 @@ use crate::{rules, sinks};
 #[derive(Resource)]
 struct ScenarioResource(Arc<Scenario>);
 
+impl ScenarioResource {
+    /// The SINGULAR bot, for the single-owner systems (chaos,
+    /// scripted mouse, scripted motion). Validation guarantees a
+    /// scenario reaching the driver has at least one effective bot
+    /// (lint rule 4), and every chaos/mouse-armed bot is singular
+    /// in v1 (lint rules 6/7 reject multi-bot chaos and multi-bot
+    /// mouse inputs) — so the `expect` is unreachable-unless-buggy,
+    /// and a loud panic is the honest failure mode over silently
+    /// doing nothing. The multi-bot keyboard system does NOT use
+    /// this: it iterates [`Scenario::effective_bots`].
+    fn single_bot(&self) -> &crate::scenario::BotConfig {
+        self.0.single_bot()
+    }
+}
+
 /// Wrapper giving core's Bevy-free Violations Resource status in this crate.
 #[derive(Resource, Default)]
 pub struct RunViolations(pub crate::state::Violations);
@@ -287,7 +302,7 @@ fn chaos_bot_system(
     primary_window: Query<Entity, With<bevy_window::PrimaryWindow>>,
     mut keyboard: BotKeyboardWriters,
 ) {
-    let rate = scenario.0.bot.input_rate_hz.max(1);
+    let rate = scenario.single_bot().input_rate_hz.max(1);
     let interval = (state.tps / rate as u64).max(1);
 
     // Release expired holds, oldest first. `release` reports whether
@@ -325,7 +340,7 @@ fn chaos_bot_system(
     // Passive opt-in: the bot promised no inputs — emit none (the
     // empty-surface arms below cover declared-surface passivity;
     // this covers the default-surface case).
-    if scenario.0.bot.passive {
+    if scenario.single_bot().passive {
         return;
     }
     // Explore mode: the keyboard presses on its own tick only (see
@@ -333,8 +348,7 @@ fn chaos_bot_system(
     // drag holds the mouse (declared keys only then: a probe could never
     // be credited). Without a mouse, every tick is the keyboard's.
     let mouse_off = scenario
-        .0
-        .bot
+        .single_bot()
         .raw_surface
         .as_ref()
         .is_some_and(|s| s.mouse_buttons.is_empty());
@@ -358,7 +372,7 @@ fn chaos_bot_system(
     // never decides between the arms). A declared surface is
     // authoritative: an explicitly empty `keys` list opts out of
     // chaos keys (mouse-only chaos).
-    let keys: Vec<&str> = match &scenario.0.bot.raw_surface {
+    let keys: Vec<&str> = match &scenario.single_bot().raw_surface {
         Some(surface) => surface.keys.iter().map(String::as_str).collect(),
         None => {
             // BEI explorer seeding (memo §3.4, T-BEI-5): with no
@@ -596,10 +610,22 @@ fn chaos_bot_system(
 /// Synthetic keyboard bot: replays scheduled key presses through the real
 /// keyboard input chain. Presses are held for `hold_frames` frames before
 /// release to avoid the same-frame press+release cancellation bug.
+/// Synthetic keyboard bot: replays scheduled key presses through the real
+/// keyboard input chain. Presses are held for `hold_frames` frames before
+/// release to avoid the same-frame press+release cancellation bug.
+/// ONE bot's scheduled-keyboard hold queue. A bots fleet gets one
+/// queue PER BOT (memo §3.2, D-1): each queue independently tracks
+/// its own press/hold/release cycle, and the driver merges the
+/// per-bot emissions onto the one game-visible `KeyboardInput`
+/// stream (there is no cross-bot arbitration — two players can
+/// hold the same key at once, and both holds produce their own
+/// Pressed/Released pairs, exactly like two people sharing one
+/// keyboard).
 #[derive(Resource, Default)]
 struct ScheduledHoldState {
-    /// Queue of (key_code, release_frame) for held keys.
-    held: Vec<(bevy_input::keyboard::KeyCode, u64)>,
+    /// Hold queues, one per effective bot, in `effective_bots()`
+    /// order (entry index). Singleton scenarios use slot 0.
+    held: Vec<Vec<(bevy_input::keyboard::KeyCode, u64)>>,
 }
 
 fn synthetic_keyboard_bot_system(
@@ -609,42 +635,60 @@ fn synthetic_keyboard_bot_system(
     primary_window: Query<Entity, With<bevy_window::PrimaryWindow>>,
     mut keyboard: BotKeyboardWriters,
 ) {
-    // Passive defense-in-depth: validation (hoisted in the scenario
-    // loader) already rejects any scripted key declared alongside
-    // "passive", so these entries are empty here. Guard anyway:
-    // the promise is "emit no inputs", and a future validation gap
-    // must not turn into a silent input leak.
-    if scenario.0.bot.passive {
-        return;
+    let effective_bots: Vec<&crate::scenario::BotConfig> = scenario.0.effective_bots().collect();
+    // Defense-in-depth (per-bot, matching the hoisted lint): a
+    // passive bot promised no inputs. Validation already rejected a
+    // passive bot declaring scripted inputs, so the list below is
+    // empty for passive bots — but a future validation gap must not
+    // turn into a silent input leak.
+    // Resize the per-bot queue fleet to match the effective set.
+    // Extra slots only appear when the scenario was mutated mid-run
+    // (not a supported operation); shrink likewise.
+    if hold_state.held.len() != effective_bots.len() {
+        hold_state.held.resize(effective_bots.len(), Vec::new());
     }
-    // Release any keys whose hold duration expired.
-    hold_state.held.retain(|(code, release_at)| {
-        if state.frame >= *release_at {
-            keyboard.key_event(*code, ButtonState::Released, primary_window.single().ok());
-            false
-        } else {
-            true
-        }
-    });
-
-    for kp in &scenario.0.bot.key_presses {
-        if kp.frame != state.frame {
+    // Release pass first (all bots), so press and release of the
+    // same key in the same frame by different bots merge as
+    // bot-0-release-then-bot-1-press on the stream (author order,
+    // stable).
+    for queue in hold_state.held.iter_mut() {
+        queue.retain(|(code, release_at)| {
+            if state.frame >= *release_at {
+                keyboard.key_event(*code, ButtonState::Released, primary_window.single().ok());
+                false
+            } else {
+                true
+            }
+        });
+    }
+    // Press pass: iterate bots in AUTHOR order (the declared entry
+    // order — stable, deterministic), firing each bot's frame-scheduled
+    // presses. Same-key, same-frame presses from different bots are
+    // both emitted (D-1: per-bot messages — a shared keyboard sees
+    // both key-downs, exactly like two people).
+    for (slot, bot) in effective_bots.iter().enumerate() {
+        if bot.passive {
             continue;
         }
-        let Some(canonical) = crate::scenario::normalize_key_name(&kp.key) else {
-            continue;
-        };
-        let Some(code) = keycode_from_canonical(canonical) else {
-            continue;
-        };
-        // Per-press hold duration (default 1 frame after the press).
-        let hold_frames = kp.hold_frames.max(1);
-        // Dual-form emission mirrors winit's pipeline: raw `KeyboardInput`
-        // plus wrapped `WindowEvent::KeyboardInput`, with `logical_key`
-        // derived for the key code and `text` set on printable presses.
-        keyboard.key_event(code, ButtonState::Pressed, primary_window.single().ok());
-        state.metrics.input_count += 1;
-        hold_state.held.push((code, state.frame + hold_frames));
+        for kp in &bot.key_presses {
+            if kp.frame != state.frame {
+                continue;
+            }
+            let Some(canonical) = crate::scenario::normalize_key_name(&kp.key) else {
+                continue;
+            };
+            let Some(code) = keycode_from_canonical(canonical) else {
+                continue;
+            };
+            // Per-press hold duration (default 1 frame after the press).
+            let hold_frames = kp.hold_frames.max(1);
+            // Dual-form emission mirrors winit's pipeline: raw `KeyboardInput`
+            // plus wrapped `WindowEvent::KeyboardInput`, with `logical_key`
+            // derived for the key code and `text` set on printable presses.
+            keyboard.key_event(code, ButtonState::Pressed, primary_window.single().ok());
+            state.metrics.input_count += 1;
+            hold_state.held[slot].push((code, state.frame + hold_frames));
+        }
     }
 }
 
@@ -1165,7 +1209,7 @@ fn chaos_mouse_system(
     primary_window: Query<Entity, With<bevy_window::PrimaryWindow>>,
     mut writers: BotMouseWriters,
 ) {
-    let rate = scenario.0.bot.input_rate_hz.max(1);
+    let rate = scenario.single_bot().input_rate_hz.max(1);
     let interval = (state.tps / rate as u64).max(1);
     let hold_frames = 2u64;
 
@@ -1231,7 +1275,7 @@ fn chaos_mouse_system(
     // Passive opt-in: the bot promised no inputs — emit none (the
     // empty-surface arm below covers declared-surface passivity;
     // this covers the default-surface case).
-    if scenario.0.bot.passive {
+    if scenario.single_bot().passive {
         return;
     }
     // Explore mode: the mouse presses on its own tick, or takes the
@@ -1249,7 +1293,7 @@ fn chaos_mouse_system(
     // Surface: declared mouse_buttons. `Some(surface)` is authoritative:
     // an explicitly empty list opts OUT of chaos mouse (keyboard-only
     // chaos). Absent surface = default three buttons (default-on).
-    let buttons: Vec<String> = match &scenario.0.bot.raw_surface {
+    let buttons: Vec<String> = match &scenario.single_bot().raw_surface {
         Some(surface) => surface.mouse_buttons.clone(),
         None => vec!["Left".into(), "Right".into(), "Middle".into()],
     };
@@ -1478,10 +1522,15 @@ fn scripted_motion_system(
     // promise is "emit no inputs", and a future validation gap must
     // not turn into a silent input leak. (Nothing held can leak
     // either: with no scripted entry ever applied, no hold started.)
-    if scenario.0.bot.passive {
+    // Fleets carry no singular bot (v1 rule 7: bots entries are
+    // keyboard-only) — nothing for this system to do.
+    let Some(single_bot) = scenario.0.bot.as_ref() else {
+        return;
+    };
+    if single_bot.passive {
         return;
     }
-    for motion in &scenario.0.bot.mouse_motion {
+    for motion in &single_bot.mouse_motion {
         // Window [frame, frame + repeat_frames): strict bounds so a
         // zero-repeat entry (rejected by validation, but defensive)
         // applies nothing. Saturating add: frame windows are
@@ -1540,6 +1589,11 @@ fn scripted_mouse_system(
     mut writers: BotMouseWriters,
 ) {
     let window = primary_window.single().ok();
+    // Fleets carry no singular bot (v1 rule 7: bots entries are
+    // keyboard-only) — nothing for this system to do.
+    let Some(single_bot) = scenario.0.bot.as_ref() else {
+        return;
+    };
     // Passive defense-in-depth: validation (hoisted in the scenario
     // loader) already rejects any scripted click declared alongside
     // "passive", so no scripted hold was ever pressed and this
@@ -1547,7 +1601,7 @@ fn scripted_mouse_system(
     // the promise is "emit no inputs" — including Released tails —
     // and a future validation gap must not turn into a silent
     // input leak.
-    if scenario.0.bot.passive {
+    if single_bot.passive {
         return;
     }
     // Release scripted holds whose duration expired. Only the last
@@ -1565,7 +1619,7 @@ fn scripted_mouse_system(
         }
     }
 
-    for click in &scenario.0.bot.mouse_clicks {
+    for click in &single_bot.mouse_clicks {
         if click.frame != state.frame {
             continue;
         }
@@ -2215,7 +2269,12 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     // downstream consumer (the motion system, the cursor stream,
     // reports) sees the exact hand-authored-equivalent stream.
     let mut scenario = scenario.clone();
-    crate::motion_compile::compile_into_deltas(&mut scenario.bot.mouse_motion)?;
+    // Steering compile touches the SINGULAR bot only (v1 rule 7:
+    // multi-bot entries carry no mouse inputs — nothing to
+    // compile for them).
+    if let Some(bot) = scenario.bot.as_mut() {
+        crate::motion_compile::compile_into_deltas(&mut bot.mouse_motion)?;
+    }
 
     // Install global tracing subscriber (captures ERROR/WARN logs into the
     // run's violation buffer). The panic hook is installed separately below.
@@ -2272,8 +2331,16 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     // Delivery-trace ledger (B1 cheap tier): seeded like
     // RunViolations, drained by the driver loop.
     app.insert_resource(InputDeliveryLedger::default());
+    // ChoiceStream seed: effective-bot 0's seed (fleet law: one
+    // choice stream per RUN — every bot shares the stream, seeded
+    // from entry 0; v1 fleets are keyboard-scripted and never draw
+    // from it, so this only pins determinism of shared infra).
     app.insert_resource(RunChoices(crate::choice::ChoiceStream::from_seed(
-        scenario.bot.seed,
+        scenario
+            .effective_bots()
+            .next()
+            .map(|b| b.seed)
+            .unwrap_or_default(),
     )));
 
     if scenario.simulated_time {
@@ -2415,8 +2482,14 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     // BEI-declared key surface bridge (see [`BeiKeySurface`]).
     #[cfg(all(feature = "bei-reader", feature = "in-process"))]
     app.insert_resource(BeiKeySurface::default());
+    // Explorer arming: chaos explore is single-owner in v1 (lint
+    // rule 6), so the singular read is THE read. A bots fleet is
+    // keyboard-scripted only — `explore` on an entry is inert.
     app.insert_resource(crate::explorer::Explorer::new(
-        scenario.bot.explore && scenario.bot.bot_type == BotType::Chaos,
+        scenario
+            .bot
+            .as_ref()
+            .is_some_and(|b| b.explore && b.bot_type == BotType::Chaos),
     ));
 
     app.insert_resource(crate::invariant_eval::ScenarioInvariants(
@@ -4190,11 +4263,25 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
 }
 
 fn is_chaos_bot(scenario: Option<Res<ScenarioResource>>) -> bool {
-    scenario.is_some_and(|s| s.0.bot.bot_type == BotType::Chaos)
+    // Fleet-aware (memo §3.2): the run condition answers for ANY
+    // effective bot — though in v1 a chaos bot can only be the
+    // singular one (lint rule 6), so the singular read is
+    // equivalent; the fleet form is the forward-honest one.
+    scenario.is_some_and(|s| {
+        s.0.effective_bots()
+            .any(|bot| bot.bot_type == BotType::Chaos)
+    })
 }
 
 fn is_synthetic_keyboard_bot(scenario: Option<Res<ScenarioResource>>) -> bool {
-    scenario.is_some_and(|s| s.0.bot.bot_type == BotType::SyntheticKeyboard)
+    // Fleet-aware: ANY synthetic_keyboard effective bot schedules
+    // the keyboard system. In v1 that means the singular bot, or
+    // every entry of a bots-list fleet (rule 6 restricts entries
+    // to synthetic_keyboard).
+    scenario.is_some_and(|s| {
+        s.0.effective_bots()
+            .any(|bot| bot.bot_type == BotType::SyntheticKeyboard)
+    })
 }
 
 /// Public re-export of the child-side informational classifier for
@@ -4331,7 +4418,7 @@ mod passive_backstop_tests {
             "mouse_motion":[{"frame":0,"dx":5.0,"dy":5.0}]}}"#,
         )
         .unwrap();
-        s.bot.passive = true;
+        s.bot.as_mut().unwrap().passive = true;
         s
     }
 
@@ -4372,9 +4459,15 @@ mod passive_backstop_tests {
         app.add_systems(Update, synthetic_keyboard_bot_system);
         app.update();
         // No hold bookkeeping: an unguarded frame-0 KeyW press would
-        // land in `held` for its hold_frames duration.
+        // land in `held` for its hold_frames duration. The state is a
+        // per-bot fleet (outer = one slot per effective bot); BOTH
+        // levels must be empty of holds.
         assert!(
-            app.world().resource::<ScheduledHoldState>().held.is_empty(),
+            app.world()
+                .resource::<ScheduledHoldState>()
+                .held
+                .iter()
+                .all(|queue| queue.is_empty()),
             "passive backstop: no scheduled hold may linger"
         );
         // And no input was counted: the press arm increments

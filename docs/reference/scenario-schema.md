@@ -16,7 +16,9 @@ scripted-input families, and every class of load-time rejection.
   "params": {                    // optional: declared parameters (see Parameterization)
     "key": <any JSON value>      // values substituted into {{key}} tokens
   },
-  "bot": {
+  "bot": {                       // the SINGLE-BOT form (see `bots` for the
+                                  // co-op alternative — the two are mutually
+                                  // exclusive; declaring both rejects)
     "type": "chaos" | "synthetic_keyboard",
     "seed": number,               // default 42
     "input_rate_hz": number,      // default 10
@@ -61,6 +63,13 @@ scripted-input families, and every class of load-time rejection.
                                    // (which otherwise reject) and rejects any declared
                                    // inputs alongside it
   },
+  "bots": [                       // the CO-OP form: one entry per scripted player,
+                                   // each a full bot object (same shape as `bot`)
+                                   // with its OWN keyboard timeline. v1: entries
+                                   // must be synthetic_keyboard with keyboard-only
+                                   // input; other rejections name the entry index
+                                   // (see "Multi-bot scenarios")
+  ],
   "tps": number,                  // default 60; range 1..=1000
   "simulated_time": boolean,      // default true
   "single_threaded": boolean,      // default true
@@ -663,6 +672,37 @@ its own report, no scenario file or invocation needed. Plain runs
 omit the block; absence means "not parameterized", never "empty
 parameters".
 
+## Multi-bot scenarios (`bots`)
+
+`bot` is the single-player form: ONE scripted player, one keyboard
+or chaos timeline. `bots` is the co-op form: each entry is a full
+bot object (the same shape as `bot`) driving its OWN keyboard
+timeline — independent frame indices, no cross-bot arbitration.
+Two players can press the same key in the same frame: each hold
+emits its own Pressed/Released pair onto the one merged
+`KeyboardInput` stream, in author (entry-index) order — exactly
+like two people sharing one keyboard.
+
+The two fields are MUTUALLY EXCLUSIVE and validated at load:
+
+- Declaring BOTH a `bot` and a non-empty `bots` rejects.
+- Declaring NEITHER rejects (`bots: []` counts as absent — an
+  empty fleet is not a fleet).
+- A non-empty `bots` list with no `bot` is the multi-bot run.
+- A `bot` alone is exactly today's behavior, byte-identical.
+
+v1 restricts `bots` entries: each must be a `synthetic_keyboard`
+bot with keyboard-only input — no `mouse_clicks`, no
+`mouse_motion`, no chaos. (Scripted mouse/motion and chaos remain
+single-owner.) Violations reject at load NAMING THE ENTRY INDEX
+(`bots entry 1: ...`). `explore` and `seed` on a bots entry parse
+but are inert in v1 (keyboard-scripted fleets never draw from the
+choice stream). Bot-level linters (overrides, seeds, sweeps) apply
+to EVERY effective bot uniformly; failure minimization (`minimize`)
+REJECTS multi-bot scenarios loudly rather than collapsing the fleet
+into a single-bot forgery — restate the minimized failure as a
+single-bot scenario.
+
 ## Rejection at load
 
 Two distinct error classes, at different stages:
@@ -724,7 +764,13 @@ Two distinct error classes, at different stages:
   config is exempt from the duration-coupled checks so it can ride
   along short smoke runs); scenario
   `name` outside `[A-Za-z0-9_-]` (it is embedded in report file names —
-  path safety); broken bound pairs; typo'd or empty key lists.
+  path safety); broken bound pairs; typo'd or empty key lists
+  (a multi-bot entry's unknown key names the entry index:
+  `bots entry N: ...`); the multi-bot grammar
+  ([Multi-bot scenarios](#multi-bot-scenarios-bots)): both `bot`
+  and a non-empty `bots` declared together, neither declared, a
+  non-`synthetic_keyboard` bots entry, or a bots entry carrying
+  mouse inputs.
   Parameterization rejects with its own loud errors (see
   [Parameterization](#parameterization-params-preset-external-layer)),
   before the schema itself ever parses:

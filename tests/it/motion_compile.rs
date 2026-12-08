@@ -257,8 +257,11 @@ fn compiled_turn_matches_hand_written_corpus_constant() {
             "repeat_frames": 30,
         })))
         .unwrap();
-    bevy_playtest::motion_compile::compile_into_deltas(&mut scenario.bot.mouse_motion).unwrap();
-    let entry = &scenario.bot.mouse_motion[0];
+    bevy_playtest::motion_compile::compile_into_deltas(
+        &mut scenario.bot.as_mut().unwrap().mouse_motion,
+    )
+    .unwrap();
+    let entry = &scenario.single_bot().mouse_motion[0];
     let (Some(dx), Some(dy)) = (entry.dx, entry.dy) else {
         panic!("steering entry must compile to a raw delta");
     };
@@ -292,10 +295,16 @@ fn aim_compiles_to_the_same_deltas_as_turn_to() {
         "turn_to": {"yaw_radians": target_yaw, "radians_per_pixel": 0.02},
         "repeat_frames": 45,
     }));
-    bevy_playtest::motion_compile::compile_into_deltas(&mut aimed.bot.mouse_motion).unwrap();
-    bevy_playtest::motion_compile::compile_into_deltas(&mut turned.bot.mouse_motion).unwrap();
-    let a = &aimed.bot.mouse_motion[0];
-    let t = &turned.bot.mouse_motion[0];
+    bevy_playtest::motion_compile::compile_into_deltas(
+        &mut aimed.bot.as_mut().unwrap().mouse_motion,
+    )
+    .unwrap();
+    bevy_playtest::motion_compile::compile_into_deltas(
+        &mut turned.bot.as_mut().unwrap().mouse_motion,
+    )
+    .unwrap();
+    let a = &aimed.single_bot().mouse_motion[0];
+    let t = &turned.single_bot().mouse_motion[0];
     assert_eq!(a.dx, t.dx, "aim and turn_to must share the sweep path");
     assert_eq!(a.dy, t.dy);
 }
@@ -326,14 +335,17 @@ fn successive_turns_compose_via_accumulated_yaw() {
             "duration_s": 5.0,
         }))
         .unwrap();
-        bevy_playtest::motion_compile::compile_into_deltas(&mut s.bot.mouse_motion).unwrap();
+        bevy_playtest::motion_compile::compile_into_deltas(
+            &mut s.bot.as_mut().unwrap().mouse_motion,
+        )
+        .unwrap();
         s
     };
     let s = mk(vec![
         json!({"frame": 10, "turn_to": {"yaw_radians": std::f64::consts::FRAC_PI_4, "radians_per_pixel": 0.01}, "repeat_frames": 30}),
         json!({"frame": 40, "turn_to": {"yaw_radians": -std::f64::consts::FRAC_PI_4, "radians_per_pixel": 0.01}, "repeat_frames": 60}),
     ]);
-    let [first, second] = &s.bot.mouse_motion[..] else {
+    let [first, second] = &s.single_bot().mouse_motion[..] else {
         panic!("two entries")
     };
     let fr_cx = std::f64::consts::FRAC_PI_4 / 30.0 / 0.01;
@@ -366,13 +378,16 @@ fn compilation_is_deterministic() {
                 "repeat_frames": 30,
             })))
             .unwrap();
-        bevy_playtest::motion_compile::compile_into_deltas(&mut s.bot.mouse_motion).unwrap();
+        bevy_playtest::motion_compile::compile_into_deltas(
+            &mut s.bot.as_mut().unwrap().mouse_motion,
+        )
+        .unwrap();
         s
     };
     let a = mk();
     let b = mk();
-    let da = &a.bot.mouse_motion[0];
-    let db = &b.bot.mouse_motion[0];
+    let da = &a.single_bot().mouse_motion[0];
+    let db = &b.single_bot().mouse_motion[0];
     assert_eq!(da.dx, db.dx);
     assert_eq!(da.dy, db.dy);
     assert_eq!(da.repeat_frames, db.repeat_frames);
