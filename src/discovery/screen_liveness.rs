@@ -356,16 +356,26 @@ impl ScreenLivenessRig {
         tick_index: u64,
         interval: u64,
         sim_active: bool,
-    ) {
+    ) -> Vec<(Entity, Image)> {
         debug_assert!(interval > 0, "interval must be >= 1");
 
         // --- 1. Drain landed captures --------------------------------
+        // Purpose discrimination (D2-i): entries that pair with a
+        // LIVENESS request are consumed here; the REST are landed
+        // captures that are NOT ours (the game's own screenshot
+        // requests AND the capture engine's authored requests —
+        // the shared sink is funnel-first, ownership is decided by
+        // pairing) and are RETURNED for the driver to route: the
+        // authored engine pairs them against its own pending map.
+        let mut unowned: Vec<(Entity, Image)> = Vec::new();
         let landed_now: Vec<(Entity, Image)> = std::mem::take(&mut *self.sink.lock().unwrap());
         for (request_entity, image) in landed_now {
             let Some(request_tick) = self.pending.remove(&request_entity) else {
-                // Not ours (the game's own screenshot request) —
-                // ignore: the rule observes the game, never judges
-                // the game's own tooling.
+                // Not ours (the game's own screenshot request, or
+                // the capture engine's authored request): the rule
+                // observes the game, never judges the game's own
+                // tooling — route it back to the caller untouched.
+                unowned.push((request_entity, image));
                 continue;
             };
             self.record_capture(request_tick, &image);
@@ -375,12 +385,12 @@ impl ScreenLivenessRig {
         let due = Self::cadence_due(self.ticks_seen, tick_index, interval);
         self.ticks_seen += 1;
         if !due {
-            return;
+            return unowned;
         }
         let game_2d = game_camera2d_exists(world);
         self.ever_2d |= game_2d;
         if !game_2d {
-            return;
+            return unowned;
         }
         self.ensure_spawns(world);
         // One request in flight per target: upstream
@@ -389,9 +399,14 @@ impl ScreenLivenessRig {
         // Deduplicated: a slow GPU can stall MANY consecutive
         // cadence boundaries; one note is evidence, thirty is spam
         // starving the bounded note budget.
+        //
+        // Authored-capture PRECEDENCE (NG-4): the capture engine
+        // uses a DISTINCT target, so its occupancy never blocks the
+        // cadence; conversely, when an authored request is in
+        // flight the liveness cadence still samples (its own
+        // target is free). No interaction, by construction.
         if !self.pending.is_empty() {
-            let line = "previous capture still in flight at the next cadence \
-                        boundary; skipped a sample (slow GPU readback?)"
+            let line = "previous capture still in flight at the next cadence \n                        boundary; skipped a sample (slow GPU readback?)"
                 .to_string();
             // Sticky-flag dedup (not notes.last()-matching, which an
             // interleaved note defeats): emit once per RUN of
@@ -400,7 +415,7 @@ impl ScreenLivenessRig {
                 self.note(line);
                 self.in_flight_note_open = true;
             }
-            return;
+            return unowned;
         }
         self.requests += 1;
         self.request_flags.push((tick_index, sim_active));
@@ -416,6 +431,7 @@ impl ScreenLivenessRig {
             .id();
         world.flush();
         self.pending.insert(request_entity, tick_index);
+        unowned
     }
 
     /// Lazily create the probe camera, target image, and the ONE
@@ -479,7 +495,10 @@ impl ScreenLivenessRig {
     /// verdict. The driver attaches the RESULT only when
     /// prerequisites passed; `not_evaluated_3d` is a tier INSIDE an
     /// attached result, not a missing one.
-    pub(crate) fn finish(mut self, world: &mut World) -> ScreenLivenessResult {
+    pub(crate) fn finish(
+        mut self,
+        world: &mut World,
+    ) -> (ScreenLivenessResult, Vec<(Entity, Image)>) {
         // GPU wait-poll: block until submitted work (including any
         // pending readback) completes — bevy's externally-driven
         // headless idiom. Absent RenderDevice (never attached or
@@ -498,11 +517,17 @@ impl ScreenLivenessRig {
         // without a `tick()` ever seeing it. Dropping it would
         // discard evidence that existed — and could flip a live
         // crash run to a false `frozen_while_sim_active` finding.
-        // Same pairing path as `tick()`: owned requests only.
+        // Same pairing path as `tick()`: owned requests only; the
+        // REST route back to the caller (authored captures — D2-i
+        // purpose discrimination; the game's own tooling is
+        // dropped by the driver's router, not re-ingested).
+        let mut unowned: Vec<(Entity, Image)> = Vec::new();
         let stranded: Vec<(Entity, Image)> = std::mem::take(&mut *self.sink.lock().unwrap());
         for (request_entity, image) in stranded {
             if let Some(request_tick) = self.pending.remove(&request_entity) {
                 self.record_capture(request_tick, &image);
+            } else {
+                unowned.push((request_entity, image));
             }
         }
         // Direct channel drain (no schedule tick — harness systems
@@ -516,6 +541,8 @@ impl ScreenLivenessRig {
             while let Ok((entity, image)) = chan.try_recv() {
                 if let Some(request_tick) = self.pending.remove(&entity) {
                     self.record_capture(request_tick, &image);
+                } else {
+                    unowned.push((entity, image));
                 }
             }
         }
@@ -555,18 +582,21 @@ impl ScreenLivenessRig {
             frozen_span_sim_active,
         );
 
-        ScreenLivenessResult {
-            requests: self.requests,
-            captures: self.captures,
-            max_hamming: self.max_hamming,
-            // Honest span statement: any capture request whose tick
-            // the driver flagged sim-active (limited to requests —
-            // ticks between requests are approximated by the
-            // endpoints, since the cadence gate only samples there).
-            sim_active_ever: self.request_flags.iter().any(|(_, active)| *active),
-            tier,
-            notes: self.notes,
-        }
+        (
+            ScreenLivenessResult {
+                requests: self.requests,
+                captures: self.captures,
+                max_hamming: self.max_hamming,
+                // Honest span statement: any capture request whose tick
+                // the driver flagged sim-active (limited to requests —
+                // ticks between requests are approximated by the
+                // endpoints, since the cadence gate only samples there).
+                sim_active_ever: self.request_flags.iter().any(|(_, active)| *active),
+                tier,
+                notes: self.notes,
+            },
+            unowned,
+        )
     }
 
     /// Bounded push (same doctrine as every other tracker). Any

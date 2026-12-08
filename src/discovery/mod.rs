@@ -20,6 +20,8 @@
 //!   runner); the probe-vs-control discovery flow built on them was
 //!   removed.
 
+#[cfg(feature = "scenario-captures")]
+pub(crate) mod captures;
 pub mod census;
 pub mod diff;
 #[cfg(feature = "lw-reader")]

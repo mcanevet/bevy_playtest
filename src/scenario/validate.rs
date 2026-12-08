@@ -236,7 +236,7 @@ fn validate_progress_config(
     }
 }
 
-/// Validate the authored `captures` list (the soluce grammar).
+/// Validate the authored `captures` list (the walkthrough grammar).
 /// Every rejection is a load-time honesty finding — the doctrine
 /// throughout the harness: a malformed capture must never
 /// silently never-fire and leave a missing PNG the author
@@ -262,102 +262,118 @@ fn validate_captures(scenario: &Scenario, errors: &mut Vec<ScenarioError>) {
     if scenario.captures.is_empty() {
         return; // Opt-in grammar: nothing authored, nothing to check.
     }
-    // Total tick budget, mirroring the run-length cap's arithmetic.
-    let total_ticks = (scenario.duration_s * scenario.tps as f32).ceil() as u64;
-    let mut seen_tags: std::collections::HashSet<&str> = std::collections::HashSet::new();
-    // Effective (settled) frame per capture, for collision checks
-    // (frame triggers only — event/transition captures fire when
-    // they fire; colliding with a frame capture is runtime
-    // serialization's business, handled by the one-in-flight
-    // discipline, and does not lose a capture).
-    let mut settled_frames: std::collections::HashSet<u64> = std::collections::HashSet::new();
-    for cap in &scenario.captures {
-        if cap.on_event.is_some() {
-            // Reserved fast-follow form (round-1 G2): v0.29.0 must
-            // not claim behavior it does not ship. Load-time
-            // honesty — never silence, never a phantom trigger
-            // that would never fire and surface only as a missing
-            // PNG.
-            errors.push(ScenarioError::NotImplemented(format!(
-                "capture '{}' uses on_event, a reserved fast-follow \
+    // D6a load-rejection: a build without the `scenario-captures`
+    // feature has no capture engine — authored captures could only
+    // parse and never fire, surfacing as missing PNGs long after the
+    // fact. Reject LOUDLY at load instead (never silence).
+    #[cfg(not(feature = "scenario-captures"))]
+    {
+        errors.push(ScenarioError::Rejected(format!(
+            "scenario authors {} capture(s), but this bevy_playtest \n                 build lacks the `scenario-captures` feature: the \n                 capture engine is compiled out and the captures \n                 could never fire (they would silently vanish; add \n                 the feature or remove the captures)",
+            scenario.captures.len()
+        )));
+        return;
+    }
+    #[cfg(feature = "scenario-captures")]
+    {
+        // Total tick budget, mirroring the run-length cap's arithmetic.
+        let total_ticks = (scenario.duration_s * scenario.tps as f32).ceil() as u64;
+        let mut seen_tags: std::collections::HashSet<&str> = std::collections::HashSet::new();
+        // Effective (settled) frame per capture, for collision checks
+        // (frame triggers only — event/transition captures fire when
+        // they fire; colliding with a frame capture is runtime
+        // serialization's business, handled by the one-in-flight
+        // discipline, and does not lose a capture).
+        let mut settled_frames: std::collections::HashSet<u64> = std::collections::HashSet::new();
+        for cap in &scenario.captures {
+            if cap.on_event.is_some() {
+                // Reserved fast-follow form (round-1 G2): v0.29.0 must
+                // not claim behavior it does not ship. Load-time
+                // honesty — never silence, never a phantom trigger
+                // that would never fire and surface only as a missing
+                // PNG.
+                errors.push(ScenarioError::NotImplemented(format!(
+                    "capture '{}' uses on_event, a reserved fast-follow \
                  trigger form not yet implemented — use frame (or \
                  on_transition when it lands) for now",
-                cap.tag
-            )));
-        }
-        // 1. Exactly-one trigger form.
-        let forms = [
-            cap.frame.is_some(),
-            cap.on_event.is_some(),
-            cap.on_transition.is_some(),
-        ]
-        .iter()
-        .filter(|b| **b)
-        .count();
-        if forms == 0 {
-            errors.push(ScenarioError::Rejected(format!(
-                "capture '{}' declares no trigger — exactly one of frame, \
+                    cap.tag
+                )));
+            }
+            // 1. Exactly-one trigger form.
+            let forms = [
+                cap.frame.is_some(),
+                cap.on_event.is_some(),
+                cap.on_transition.is_some(),
+            ]
+            .iter()
+            .filter(|b| **b)
+            .count();
+            if forms == 0 {
+                errors.push(ScenarioError::Rejected(format!(
+                    "capture '{}' declares no trigger — exactly one of frame, \
                  on_event, or on_transition is required",
-                cap.tag
-            )));
-        } else if forms > 1 {
-            errors.push(ScenarioError::Rejected(format!(
-                "capture '{}' declares multiple triggers — exactly one of \
+                    cap.tag
+                )));
+            } else if forms > 1 {
+                errors.push(ScenarioError::Rejected(format!(
+                    "capture '{}' declares multiple triggers — exactly one of \
                  frame, on_event, or on_transition is required",
-                cap.tag
-            )));
-        }
-        // 2. Tag discipline.
-        let tag = cap.tag.trim();
-        if tag.is_empty() {
-            errors.push(ScenarioError::Rejected(
-                "capture tags must not be blank — a blank tag is a \
+                    cap.tag
+                )));
+            }
+            // 2. Tag discipline.
+            let tag = cap.tag.trim();
+            if tag.is_empty() {
+                errors.push(ScenarioError::Rejected(
+                    "capture tags must not be blank — a blank tag is a \
                  filename collision waiting to happen and a typo in \
                  intent, indistinguishable from a mistake"
-                    .into(),
-            ));
-        } else if tag.chars().any(|c| {
-            c.is_whitespace() || matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|')
-        }) {
-            errors.push(ScenarioError::Rejected(format!(
-                "capture tag '{}' contains filename-unsafe characters \
+                        .into(),
+                ));
+            } else if tag.chars().any(|c| {
+                c.is_whitespace()
+                    || matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|')
+            }) {
+                errors.push(ScenarioError::Rejected(format!(
+                    "capture tag '{}' contains filename-unsafe characters \
                  (whitespace, separators, or reserved punctuation) — tags \
                  are PNG filename stems",
-                cap.tag
-            )));
-        }
-        if !seen_tags.insert(cap.tag.as_str()) {
-            errors.push(ScenarioError::Rejected(format!(
-                "duplicate capture tag '{}' — tags must be unique within a \
-                 scenario; tag-named PNG files would overwrite each other",
-                cap.tag
-            )));
-        }
-        // 3. Frame-budget discipline (frame triggers).
-        if let Some(frame) = cap.frame {
-            let settle = cap.settle_frames.unwrap_or(0);
-            let effective = frame.saturating_add(settle);
-            if effective >= total_ticks {
+                    cap.tag
+                )));
+            }
+            if !seen_tags.insert(cap.tag.as_str()) {
                 errors.push(ScenarioError::Rejected(format!(
-                    "capture '{}' settles at frame {} (frame {frame} + \
+                    "duplicate capture tag '{}' — tags must be unique within a \
+                 scenario; tag-named PNG files would overwrite each other",
+                    cap.tag
+                )));
+            }
+            // 3. Frame-budget discipline (frame triggers).
+            if let Some(frame) = cap.frame {
+                let settle = cap.settle_frames.unwrap_or(0);
+                let effective = frame.saturating_add(settle);
+                if effective >= total_ticks {
+                    errors.push(ScenarioError::Rejected(format!(
+                        "capture '{}' settles at frame {} (frame {frame} + \
                      settle {settle}), past the run's total tick budget \
                      {total_ticks} (duration_s {} x tps {}) — it can never \
                      fire; author it earlier or extend duration_s",
-                    cap.tag, effective, scenario.duration_s, scenario.tps
-                )));
-            } else if !settled_frames.insert(effective) {
-                // 4. Same-frame collision.
-                errors.push(ScenarioError::Rejected(format!(
-                    "capture '{}' collides on settled frame {effective} with an \
+                        cap.tag, effective, scenario.duration_s, scenario.tps
+                    )));
+                } else if !settled_frames.insert(effective) {
+                    // 4. Same-frame collision.
+                    errors.push(ScenarioError::Rejected(format!(
+                        "capture '{}' collides on settled frame {effective} with an \
                      earlier capture — two frame captures landing on the same \
                      frame cannot both dispatch (one screenshot request per \
                      render frame — the upstream duplicate-target drop); use \
                      distinct frames or tags",
-                    cap.tag
-                )));
+                        cap.tag
+                    )));
+                }
             }
         }
-    }
+    } // cfg(scenario-captures)
 }
 /// the aggregate-all-errors form the lint mode (`BEVY_PLAYTEST_LINT`)
 /// needs: one pass shows the author every rejection at once instead of

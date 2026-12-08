@@ -25,7 +25,12 @@ mod common;
 
 mod action_effect;
 mod battery;
+// Capture-engine twins (runtime + schema): the engine and its
+// grammar fields only exist under `scenario-captures`; gated so
+// plain `cargo test` stays green (screen_liveness precedent).
+#[cfg(feature = "scenario-captures")]
 mod captures_runtime;
+#[cfg(feature = "scenario-captures")]
 mod captures_schema;
 mod census;
 mod component_check;

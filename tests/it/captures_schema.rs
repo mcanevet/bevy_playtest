@@ -1,6 +1,6 @@
 //! Scenario-authored captures: load-time validation twins (T1) and
 //! the additive-honesty report contract (T6). Litmus battery for
-//! the capture/soluce build — every grammar rejection here is a
+//! the capture/walkthrough build — every grammar rejection here is a
 //! RED twin written BEFORE the grammar type exists (the build's
 //! litmus-first doctrine), then kept forever as the regression pin.
 //!
@@ -182,7 +182,7 @@ fn capture_frame_with_settle_and_caption_loads_clean() {
     validate_scenario(&scenario).expect("valid capture grammar must load");
 }
 
-/// Multiple distinct tags on distinct frames are fine (the soluce
+/// Multiple distinct tags on distinct frames are fine (the walkthrough
 /// storyboard shape every seat authored).
 #[test]
 fn capture_series_with_distinct_tags_loads_clean() {

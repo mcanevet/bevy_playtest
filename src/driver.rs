@@ -2699,6 +2699,22 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     #[cfg(feature = "screen-liveness")]
     let screen_liveness_interval = crate::discovery::screen_liveness::sample_interval(tps);
 
+    // Walkthrough capture engine (`scenario-captures`): one engine
+    // per run, ALWAYS constructed when the scenario authors
+    // captures — even renderless (the engine-absence boundary is a
+    // `capture_unfulfilled` finding, never silence and never a
+    // crash: D6a). The engine shares the liveness rig's observer
+    // and channel (D2-i: one wire, purpose discrimination at
+    // pairing); its own target image is private, so the cadence
+    // never blocks it and vice versa (NG-4 precedence by
+    // construction). Sticky retry (D2-ii): a due authored request
+    // re-attempts every tick until served; adjacency queues, never
+    // drops.
+    #[cfg(feature = "scenario-captures")]
+    let mut capture_engine = (!scenario.captures.is_empty()).then(|| {
+        crate::discovery::captures::CaptureEngine::new(&scenario, scenario.name.as_deref())
+    });
+
     let loop_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         for i in 0..total_ticks {
             // Defense against a foreign log::set_max_level(Off): the
@@ -2902,13 +2918,28 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
             // later via the game's own ScreenshotPlugin schedule
             // and the rig's global observer.
             #[cfg(feature = "screen-liveness")]
-            if screen_liveness_attached {
-                screen_liveness_rig.borrow_mut().tick(
-                    app.world_mut(),
-                    i,
-                    screen_liveness_interval,
-                    sim_active_this_tick,
-                );
+            let unowned: Vec<(bevy_ecs::prelude::Entity, bevy_image::Image)> =
+                if screen_liveness_attached {
+                    screen_liveness_rig.borrow_mut().tick(
+                        app.world_mut(),
+                        i,
+                        screen_liveness_interval,
+                        sim_active_this_tick,
+                    )
+                } else {
+                    Vec::new()
+                };
+            // Walkthrough captures: route the rig's UNOWNED sink
+            // entries (purpose discrimination — D2-i) to the engine,
+            // then tick the engine's own dispatch logic. Placed
+            // right after the rig tick so authored landings register
+            // BEFORE the engine considers its wire state this tick.
+            #[cfg(feature = "scenario-captures")]
+            if let Some(engine) = capture_engine.as_mut() {
+                for (entity, image) in unowned {
+                    engine.route_landed(entity, image);
+                }
+                engine.tick(app.world_mut(), i);
             }
             // component_check evaluation: a driver-loop recorder (NOT
             // a scheduled system — `&World` reflection access cannot
@@ -3054,8 +3085,42 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     // gate stays the sub-app + asset-store gate from construction:
     // never attached ⇒ `None` ⇒ "not evaluated".
     #[cfg(feature = "screen-liveness")]
-    let screen_liveness_result = screen_liveness_attached
-        .then(|| std::cell::RefCell::into_inner(screen_liveness_rig).finish(app.world_mut()));
+    let (screen_liveness_result, liveness_unowned) = if screen_liveness_attached {
+        let (result, unowned) =
+            std::cell::RefCell::into_inner(screen_liveness_rig).finish(app.world_mut());
+        (Some(result), unowned)
+    } else {
+        (None, Vec::new())
+    };
+
+    // Walkthrough capture engine FINISH (outside the panic
+    // boundary — pre-crash landings persist, T10): GPU wait-poll
+    // once (the rig already polled — idempotent), sweep the direct
+    // channel for OUR entities (the rig's sweep left them —
+    // pairing is by entity, both sweeps coexist), persist PNGs
+    // atomically, write the manifest, and emit capture findings
+    // into the run's violation list. Runs even when the rig was
+    // NOT attached (renderless apps: the engine never ticked, so
+    // every authored capture lands in the unfulfilled audit — the
+    // D6a engine-absence boundary).
+    #[cfg(feature = "scenario-captures")]
+    let (capture_rows, capture_engine_handle) = match capture_engine {
+        Some(engine) => {
+            let mut engine = engine;
+            for (entity, image) in liveness_unowned {
+                engine.route_landed(entity, image);
+            }
+            let mut violations = crate::state::Violations::default();
+            // finish consumes the engine: persists PNGs + manifest,
+            // then audits every non-landed slot into the violations
+            // list (D6a).
+            let rows = engine.finish(app.world_mut(), &mut violations);
+            (rows, Some(violations))
+        }
+        None => (Vec::new(), None),
+    };
+    #[cfg(not(feature = "scenario-captures"))]
+    let capture_rows = Vec::new();
 
     let state = app
         .world_mut()
@@ -3120,11 +3185,22 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     // removed; the bookkeeping stays for the vacuity audit
     // below.
     crate::invariant_eval::judge_action_effect(app.world_mut(), state.frame);
-    let violations = app
+    let mut violations = app
         .world_mut()
         .remove_resource::<RunViolations>()
         .map(|v| v.0)
         .unwrap_or_default();
+    // Walkthrough capture findings (scenario-captures): the
+    // engine's own violation list (capture_unfulfilled D6a,
+    // capture_clear_trap D5 — both GATING via the rules
+    // registry) joins the run's violation list. Both lists use
+    // the same (rule, target) keying, so merge is collision-safe;
+    // findings ride the SAME status computation below (gating
+    // count, finding summary) — no separate wiring.
+    #[cfg(feature = "scenario-captures")]
+    if let Some(mut capture_violations) = capture_engine_handle {
+        violations.merge(&mut capture_violations);
+    }
 
     // Extract the per-frame state digest series if the scenario opted in.
     let state_digest = app
@@ -3959,12 +4035,12 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
         state_digest,
         progress_samples: progress_audit.map(|a| a.samples).unwrap_or_default(),
         held_invariants,
-        // Authored captures are fulfilled and attached by the capture
-        // engine (screen-liveness-feature family) AFTER the run loop;
-        // the in-process driver core itself authors none here. Empty
-        // stays empty (skip-serializing-if): a capture-less scenario
-        // produces a byte-compatible report.
-        captures: vec![],
+        // Fulfilled walkthrough captures, from the engine (one row
+        // per landed occurrence; empty for capture-less scenarios —
+        // skip-serializing keeps older-schema reports byte-
+        // compatible). Crafted AFTER the run loop: pre-crash
+        // landings ride the crash report (T10).
+        captures: capture_rows,
         source_derived_keys: None,
         source_derived_notes: None,
         #[cfg(feature = "lw-reader")]

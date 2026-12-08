@@ -118,7 +118,7 @@ pub struct Scenario {
     pub duration_s: f32,
     #[serde(default)]
     pub invariants: Vec<Invariant>,
-    /// Scenario-authored screenshot captures (the soluce duty):
+    /// Scenario-authored screenshot captures (the walkthrough duty):
     /// zero by default; every entry declares one capture via exactly
     /// one trigger form (`frame`, `on_event`, `on_transition`), a
     /// scenario-unique tag (also the PNG filename stem), an optional
@@ -131,7 +131,7 @@ pub struct Scenario {
     /// byte-compatible reports.
     #[serde(default)]
     pub captures: Vec<CaptureSpec>,
-    /// The soluce outdir ROOT (OQ5 ruling: a scenario field,
+    /// The walkthrough outdir ROOT (OQ5 ruling: a scenario field,
     /// never an env var — the battery strips every
     /// `BEVY_PLAYTEST_*` variable from the child, so an env
     /// surface would die in battery runs). Absolute or relative
@@ -170,7 +170,7 @@ pub struct Scenario {
     pub record_digest: bool,
 }
 
-/// One authored screenshot capture (the soluce grammar).
+/// One authored screenshot capture (the walkthrough grammar).
 ///
 /// Exactly ONE trigger form per entry: `frame` (absolute tick,
 /// the frame-scripted storyboard form), `on_transition` (fires

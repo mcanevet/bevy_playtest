@@ -36,6 +36,30 @@ pub struct Violations {
 }
 
 impl Violations {
+    /// Merge another violation list into this one (post-run
+    /// aggregation — e.g. the capture engine's findings joining
+    /// the run's list). Takes the donor's entries (draining it);
+    /// same-key collisions follow the `report` convention (count
+    /// + last-frame/detail extend the existing entry).
+    pub fn merge(&mut self, donor: &mut Self) {
+        let donor_entries = std::mem::take(&mut donor.entries);
+        for ((rule, target), entry) in donor_entries {
+            let key = (rule.clone(), target.clone());
+            match self.entries.get_mut(&key) {
+                Some(existing) => {
+                    existing.count += entry.count;
+                    existing.last_frame = existing.last_frame.max(entry.last_frame);
+                    if existing.last_detail.len() < entry.last_detail.len() {
+                        existing.last_detail = entry.last_detail;
+                    }
+                }
+                None => {
+                    self.entries.insert(key, entry);
+                }
+            }
+        }
+    }
+
     pub fn report(&mut self, rule: &str, target: &str, detail: String, frame: u64) {
         let key = (rule.to_string(), target.to_string());
         // Details are reported verbatim: consumers (JUnit renderers,
@@ -228,7 +252,7 @@ pub struct PlaytestReport {
     /// readers deserialize it as empty, so `schema_version` stays 1.
     #[serde(skip_serializing_if = "Vec::is_empty", default)]
     pub held_invariants: Vec<crate::held::HeldInvariant>,
-    /// Fulfilled authored captures (the soluce duty): one entry per
+    /// Fulfilled authored captures (the walkthrough duty): one entry per
     /// capture that landed, ordered by the REQUESTED (settled)
     /// frame — the sort key the scenario determines; the landed
     /// frame is a per-entry field, never the sort order (a GPU-slow

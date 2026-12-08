@@ -1,4 +1,4 @@
-//! Phase-1 runtime twins for the capture/soluce build: the
+//! Phase-1 runtime twins for the capture/walkthrough build: the
 //! frame+settle trigger path, the camera-retarget capture
 //! contract, persistence (run-indexed outdirs), the
 //! `capture_unfulfilled` evidence finding, and verdict

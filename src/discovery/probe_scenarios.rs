@@ -810,7 +810,7 @@ impl ProbePlan {
             strict_warnings: false,
             duration_s: self.duration_s,
             invariants: vec![],
-            // Discovery probes never author captures (the soluce duty
+            // Discovery probes never author captures (the walkthrough duty
             // is scenario-author territory; probes are input
             // ladders).
             captures: vec![],
