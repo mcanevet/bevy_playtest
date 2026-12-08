@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.30.0](https://github.com/mcanevet/bevy_playtest/compare/v0.29.0...v0.30.0) - 2026-12-08
+
+### Added
+
+- *(captures)* scenario-authored walkthrough captures, phase 1 ([#182](https://github.com/mcanevet/bevy_playtest/pull/182))
+
 ## [0.29.0](https://github.com/mcanevet/bevy_playtest/compare/v0.28.1...v0.29.0) - 2026-12-07
 
 ### Added
