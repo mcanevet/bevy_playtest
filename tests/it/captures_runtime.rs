@@ -868,16 +868,18 @@ fn transition_capture_multi_fire_occurrences_survive() {
             commands.spawn(Camera2d);
         });
         // Three flips: frames 15, 25, 35.
-        app.add_systems(Update, |state: Res<bevy_playtest::driver::RunState>, mut f: ResMut<FlipCounter>| {
-            if [15u64, 25, 35].contains(&state.frame) {
-                f.0 += 1;
-            }
-        });
+        app.add_systems(
+            Update,
+            |state: Res<bevy_playtest::driver::RunState>, mut f: ResMut<FlipCounter>| {
+                if [15u64, 25, 35].contains(&state.frame) {
+                    f.0 += 1;
+                }
+            },
+        );
     });
     warm_up_plugins(&mut app);
     if software_adapter(&app) {
         eprintln!("skipping: software adapter");
-        let _ = std::fs::remove_dir_all(&std::path::PathBuf::from("/nonexistent"));
         return;
     }
 
@@ -886,11 +888,7 @@ fn transition_capture_multi_fire_occurrences_survive() {
     );
     let report = run_scenario(&mut app, &scenario).expect("run completes");
 
-    let landed = report
-        .captures
-        .iter()
-        .filter(|c| c.tag == "flips")
-        .count();
+    let landed = report.captures.iter().filter(|c| c.tag == "flips").count();
     let unfulfilled: Vec<&str> = report
         .violations
         .iter()
@@ -899,11 +897,13 @@ fn transition_capture_multi_fire_occurrences_survive() {
         .collect();
     // Either every occurrence lands, or the misses are LOUD AND
     // TRUTHFUL (never "never observed" — the transitions fired).
-    let lying_never_observed = report.violations.iter().any(|v| {
-        v.rule == "capture_unfulfilled" && v.detail.contains("never observed")
-    });
+    let lying_never_observed = report
+        .violations
+        .iter()
+        .any(|v| v.rule == "capture_unfulfilled" && v.detail.contains("never observed"));
     assert!(
-        (landed >= 3 && unfulfilled.is_empty()) || (!unfulfilled.is_empty() && !lying_never_observed),
+        (landed >= 3 && unfulfilled.is_empty())
+            || (!unfulfilled.is_empty() && !lying_never_observed),
         "three transition occurrences must land as three captures (D5a) or \
          be reported unfulfilled with a truthful why — got {landed} landed, \
          violations {:?}",
@@ -937,11 +937,14 @@ fn rapid_transitions_queue_both_occurrences() {
             commands.spawn(Camera2d);
         });
         // Back-to-back flips: frames 15 and 16.
-        app.add_systems(Update, |state: Res<bevy_playtest::driver::RunState>, mut f: ResMut<FlipCounter>| {
-            if [15u64, 16].contains(&state.frame) {
-                f.0 += 1;
-            }
-        });
+        app.add_systems(
+            Update,
+            |state: Res<bevy_playtest::driver::RunState>, mut f: ResMut<FlipCounter>| {
+                if [15u64, 16].contains(&state.frame) {
+                    f.0 += 1;
+                }
+            },
+        );
     });
     warm_up_plugins(&mut app);
     if software_adapter(&app) {
@@ -954,11 +957,7 @@ fn rapid_transitions_queue_both_occurrences() {
     );
     let report = run_scenario(&mut app, &scenario).expect("run completes");
 
-    let landed = report
-        .captures
-        .iter()
-        .filter(|c| c.tag == "wipee")
-        .count();
+    let landed = report.captures.iter().filter(|c| c.tag == "wipee").count();
     let lying_never_observed = report.violations.iter().any(|v| {
         v.rule == "capture_unfulfilled"
             && v.detail.contains("wipee")

@@ -434,12 +434,15 @@ impl ScreenLivenessRig {
         unowned
     }
 
-    /// Lazily create the probe camera, target image, and the ONE
+    /// Lazily create the probe camera, target image, and the
     /// global capture observer (idempotent). Called only on
     /// cadence-eligible ticks where a game 2D camera exists.
     fn ensure_spawns(&mut self, world: &mut World) {
-        if self.observer.is_some() {
-            return;
+        if self.camera.is_some() {
+            return; // probe already spawned (the observer may be
+                    // older — the driver demands it up-front
+                    // when captures are authored; see
+                    // ensure_observer's B1 note)
         }
         // Target image: render-world-only usage (no CPU asset copy;
         // readbacks come back as fresh in-memory images).
@@ -470,12 +473,30 @@ impl ScreenLivenessRig {
             .id();
         self.camera = Some(camera);
 
-        // ONE global observer: every `ScreenshotCaptured` (ours or
-        // the game's own) funnels into the sink; ownership is
-        // decided by `pending` pairing at drain time. The observer
-        // ENTITY carries the marker too (it lives in this world for
-        // the whole run; census hygiene applies to it like any
-        // probe entity).
+        self.ensure_observer(world);
+    }
+
+    /// Spawn the ONE global capture observer (idempotent),
+    /// UNCONDITIONALLY of the 2D cadence gate. Every
+    /// `ScreenshotCaptured` (ours, the game's own, or the capture
+    /// engine's authored requests) funnels into the sink;
+    /// ownership is decided by `pending` pairing at drain time.
+    ///
+    /// B1 (round-1 review): the authored-capture wire DEPENDS on
+    /// this observer existing — in Camera3D-only apps the 2D
+    /// cadence gate never opens, and before this split the
+    /// observer never spawned: authored readbacks fired
+    /// `ScreenshotCaptured` into a world with no listener and
+    /// vanished (the scheduled channel consumer gave nothing
+    /// back). The driver demands the observer whenever the
+    /// scenario authors captures; the 2D probe camera stays
+    /// lazy and cadence-gated (a Camera2d probe in a 3D-only
+    /// world would capture an empty view — useless, and its
+    /// existence must not gate authored delivery).
+    pub(crate) fn ensure_observer(&mut self, world: &mut World) {
+        if self.observer.is_some() {
+            return;
+        }
         let sink = Arc::clone(&self.sink);
         let observer = world
             .add_observer(

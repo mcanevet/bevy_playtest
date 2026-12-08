@@ -115,8 +115,12 @@ pub(crate) enum Slot {
     Pending { fire_at: Option<u64> },
     /// Request dispatched; readback in flight.
     InFlight { dispatched_at: u64 },
-    /// Landed: (dispatch tick, image). Persisted at finish.
-    Landed { dispatched_at: u64, image: Image },
+    /// Landed (terminal for FRAME captures; transition captures
+    /// re-arm to Pending in record_landing). The image itself
+    /// lives in `landed_evidence` the moment it pairs (B2); the
+    /// slot's Landed state is only wire bookkeeping for the
+    /// unfulfilled audit.
+    Landed,
     /// Terminal failure with the loud reason (becomes a
     /// capture_unfulfilled finding at finish).
     Unfulfilled(String),
@@ -160,6 +164,20 @@ pub(crate) struct CaptureEngine {
     /// against ITS map and ROUTES the rest here; every entry in
     /// this map is an authored request by construction.
     pending: HashMap<Entity, (usize, u64)>,
+    /// LANDED occurrence evidence, appended the MOMENT a readback
+    /// pairs (B2: mid-run landings must survive the multi-fire
+    /// re-arm; the slot goes back to watching while the image is
+    /// retained here for finish-time persistence and judging).
+    landed_evidence: Vec<(usize, u64, Image)>,
+    /// Per-spec count of OBSERVED transition occurrences (N1:
+    /// the unfulfilled audit must never claim "never observed"
+    /// after a transition fired — false evidence is worse than
+    /// silence). Counts edge hits in watch_transitions.
+    observed_fires: Vec<u32>,
+    /// Per-spec last resource-watch error (N1: a permanently
+    /// unresolvable resource names its error in the unfulfilled
+    /// reason, never masquerades as "never observed").
+    watch_errors: Vec<Option<String>>,
 }
 
 /// Where captures persist when the scenario does not name a
@@ -229,6 +247,9 @@ impl CaptureEngine {
             camera: None,
             target_handle: None,
             pending: HashMap::new(),
+            landed_evidence: Vec::new(),
+            observed_fires: vec![0; scenario.captures.len()],
+            watch_errors: vec![None; scenario.captures.len()],
         }
     }
 
@@ -251,10 +272,19 @@ impl CaptureEngine {
             // pending map); ignore defensively.
             return;
         };
-        self.slots[index] = Slot::Landed {
-            dispatched_at,
-            image,
-        };
+        // Retain the landing the moment it pairs (B2): the
+        // evidence vec is the source of truth at finish; the SLOT
+        // tracks only the CURRENT occurrence's wire state.
+        self.landed_evidence
+            .push((index, dispatched_at, image.clone()));
+        if self.specs[index].on_transition.is_some() {
+            // Multi-fire (D5a): back to watching immediately —
+            // the slot never rests on a landed transition
+            // occurrence.
+            self.slots[index] = Slot::Pending { fire_at: None };
+        } else {
+            self.slots[index] = Slot::Landed;
+        }
     }
 
     /// Between-tick hook (after the screen-liveness rig's tick):
@@ -296,36 +326,35 @@ impl CaptureEngine {
                 }
             }
             // Queued transition fires: earliest first (FIFO
-            // matches the wire).
+            // matches the wire). Pop by POSITION (B3): retaining
+            // by index would wipe EVERY queued occurrence of the
+            // same spec — two rapid transitions queue two
+            // occurrences and both must eventually dispatch.
             if self.pending.is_empty() {
-                if let Some(&(index, _fire_at)) = self
+                if let Some(pos) = self
                     .queued_fires
                     .iter()
-                    .find(|&(_, fire_at)| *fire_at <= tick)
+                    .position(|&(_, fire_at)| fire_at <= tick)
                 {
-                    self.queued_fires.retain(|&(i, _)| i != index);
+                    let (index, _fire_at) = self.queued_fires.remove(pos);
                     self.dispatch(world, index, tick);
                 }
             }
         }
-        // 3. Re-arm multi-fire transition captures whose previous
-        //    occurrence landed (D5a): back to watching.
-        for index in 0..self.specs.len() {
-            if matches!(self.slots[index], Slot::Landed { .. })
-                && self.specs[index].on_transition.is_some()
-            {
-                self.slots[index] = Slot::Pending { fire_at: None };
-            }
-        }
+        // (Re-arm now happens in record_landing, the moment a
+        // transition occurrence's readback pairs — B2: mid-run
+        // landings must immediately return the slot to watching
+        // while their images are retained as evidence.)
     }
 
     /// Fire detection for `on_transition` captures: read the
     /// reflected resource field, compare to the baseline, queue a
-    /// fire on change. Errors never fire and never abort the run
-    /// (the run-end unfulfilled path names them); a resource
-    /// that never arrives leaves the capture pending until run
-    /// end, where it is unfulfilled with the never-observed
-    /// reason.
+    /// fire on change. Errors never fire and never abort the run;
+    /// the LATEST error is remembered per spec and the run-end
+    /// unfulfilled audit NAMES it when the resource was never
+    /// resolvable across the whole run (a resource that arrives
+    /// late simply starts watching — first observation is the
+    /// baseline).
     fn watch_transitions(&mut self, world: &World, tick: u64) {
         use bevy_reflect::GetPath;
         let Some(atr) = world.get_resource::<bevy_ecs::reflect::AppTypeRegistry>() else {
@@ -343,7 +372,14 @@ impl CaptureEngine {
             }
             let view = match crate::invariant_eval::reflect_resource(world, &atr, &tr.resource) {
                 Ok(v) => v,
-                Err(_) => continue, // unknown-for-now; see finish
+                Err(why) => {
+                    // Unknown-for-now is common early (registration
+                    // races); remember the LATEST error so a
+                    // permanently unresolvable resource names it
+                    // at the unfulfilled audit (N1).
+                    self.watch_errors[index] = Some(why);
+                    continue;
+                }
             };
             let current: Option<String> = match &view {
                 crate::invariant_eval::ResourceView::Absent => continue,
@@ -405,6 +441,7 @@ impl CaptureEngine {
                     let from_ok = tr.from.as_deref().is_none_or(|f| f == prev);
                     let to_ok = tr.to.as_deref().is_none_or(|t| t == current);
                     if from_ok && to_ok {
+                        self.observed_fires[index] += 1;
                         let settle = self.specs[index].settle_frames.unwrap_or(0);
                         let fire_at = tick + settle;
                         self.queued_fires.push((index, fire_at));
@@ -538,25 +575,13 @@ impl CaptureEngine {
                 }
             }
         }
-        // Collect every landed occurrence (slot-held images are
-        // released from their slots into the persist list; the
-        // stranded channel sweep joins them). NON-landed slots are
-        // RESTORED — the unfulfilled audit below must see the
-        // slot's real state, never a tombstone.
-        let mut occ: Vec<(usize, u64, Image)> = Vec::new();
-        for index in 0..self.specs.len() {
-            let slot = std::mem::replace(
-                &mut self.slots[index],
-                Slot::Unfulfilled("consumed at finish".to_string()),
-            );
-            match slot {
-                Slot::Landed {
-                    dispatched_at,
-                    image,
-                } => occ.push((index, dispatched_at, image)),
-                other => self.slots[index] = other, // restore verbatim
-            }
-        }
+        // Landed evidence (B2): every mid-run pairing already
+        // retained its image in `landed_evidence`; the finish
+        // channel sweep contributes any stragglers. The SLOTS are
+        // untouched — the unfulfilled audit below reads their real
+        // state (frame captures rest in Landed, transition
+        // captures in re-armed Pending).
+        let mut occ: Vec<(usize, u64, Image)> = std::mem::take(&mut self.landed_evidence);
         occ.extend(stranded);
         // Sort by dispatch tick: the manifest and rows are
         // deterministic in LANDING order per occurrence.
@@ -824,15 +849,39 @@ impl CaptureEngine {
                     );
                 }
                 Slot::Pending { fire_at } => {
+                    // N1 (evidence honesty): a transition capture
+                    // that landed at least one occurrence is
+                    // FULFILLED — the slot sits in re-armed
+                    // watching. Only a capture with zero landings
+                    // reports here, and its why must be truthful
+                    // about observations.
+                    if self.specs[index].on_transition.is_some()
+                        && self.landed_evidence.iter().any(|(i, _, _)| *i == index)
+                    {
+                        continue;
+                    }
                     let why = match fire_at {
                         Some(f) => format!(
                             "triggered at frame {f} but the run ended before the \
                              request could dispatch (render path or run too \
                              short)"
                         ),
-                        None => "the on_transition condition was never observed \
-                                before the run ended"
-                            .to_string(),
+                        None => match self.observed_fires[index] {
+                            0 => match &self.watch_errors[index] {
+                                Some(err) => format!(
+                                    "the on_transition resource was never \
+                                     resolvable across the whole run: {err}"
+                                ),
+                                None => "the on_transition condition was never \
+                                      observed before the run ended"
+                                    .to_string(),
+                            },
+                            n => format!(
+                                "the on_transition condition was observed {n} \
+                                 time(s) but no occurrence landed before the \
+                                 run ended (readback raced the run end?)"
+                            ),
+                        },
                     };
                     violations.report(
                         Rule::CaptureUnfulfilled.name(),

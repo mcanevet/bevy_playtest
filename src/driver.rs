@@ -2714,6 +2714,20 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     let mut capture_engine = (!scenario.captures.is_empty()).then(|| {
         crate::discovery::captures::CaptureEngine::new(&scenario, scenario.name.as_deref())
     });
+    // B1 (round-1 review): the authored-capture wire needs the
+    // global ScreenshotCaptured observer REGARDLESS of the 2D
+    // cadence gate — Camera3D-only apps never open that gate, and
+    // without an observer their authored readbacks fire into a
+    // world with no listener and vanish. Demand the observer
+    // up-front (idempotent) whenever captures are authored and
+    // the rig is attachable; the 2D probe camera stays lazy and
+    // cadence-gated.
+    #[cfg(all(feature = "scenario-captures", feature = "screen-liveness"))]
+    if capture_engine.is_some() && screen_liveness_attached {
+        screen_liveness_rig
+            .borrow_mut()
+            .ensure_observer(app.world_mut());
+    }
 
     let loop_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         for i in 0..total_ticks {

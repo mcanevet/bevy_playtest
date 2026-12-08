@@ -2029,9 +2029,11 @@ Each capture declares exactly one trigger form:
 
 Shared fields: `settle_frames` waits N frames after the trigger
 before the request dispatches; `tag` is the scenario-unique,
-filename-safe PNG stem; `caption` is optional manifest prose;
-`expect_clear: true` opts this capture out of the black-capture
-tripwire.
+filename-safe PNG stem; `caption` is optional manifest prose
+(carried VERBATIM into the walkthrough document — trusted
+scenario input, not sanitized; a caption is markdown of the
+author's choosing); `expect_clear: true` opts this capture out
+of the black-capture tripwire.
 
 Load-time discipline (all rejected loudly, never warned):
 
