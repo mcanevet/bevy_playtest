@@ -461,6 +461,15 @@ fn apply_outcome(
         None
     };
     held.observe_component_frame(&inv.name, outcome.matched, frame, margin);
+    // Numeric arc: the component tier's extrema — min/max across
+    // (frames x entities), the resource tier's extrema doctrine
+    // extended to the per-entity sweep (strictly smaller/larger
+    // replaces, ties keep the earliest frame). Folds every judged
+    // frame, hold-state irrelevant — nearest_margin keeps its
+    // stricter all-held gate above.
+    if let (Some(lo), Some(hi)) = (outcome.sample_min, outcome.sample_max) {
+        held.observe_cc_extrema(&inv.name, lo, hi, frame);
+    }
     if outcome.all_held {
         // Earliest-holding frame wins: insert only on the first
         // sighting so late frames cannot "restart the clock".
@@ -519,6 +528,8 @@ fn eval_one(world: &World, registry: &TypeRegistry, inv: &Invariant) -> CcOutcom
                 all_held: true,
                 example_bad: None,
                 nearest_margin: None,
+                sample_min: None,
+                sample_max: None,
                 config_error: Some(
                     "component_check requires a with_component target selector".into(),
                 ),
@@ -531,6 +542,8 @@ fn eval_one(world: &World, registry: &TypeRegistry, inv: &Invariant) -> CcOutcom
             all_held: true,
             example_bad: None,
             nearest_margin: None,
+            sample_min: None,
+            sample_max: None,
             config_error: Some(
                 "component_check requires 'path', 'check' and a numeric 'value'".into(),
             ),
@@ -549,6 +562,8 @@ fn eval_one(world: &World, registry: &TypeRegistry, inv: &Invariant) -> CcOutcom
                     all_held: true,
                     example_bad: None,
                     nearest_margin: None,
+                    sample_min: None,
+                    sample_max: None,
                     config_error: Some(why),
                 };
             }
@@ -562,6 +577,8 @@ fn eval_one(world: &World, registry: &TypeRegistry, inv: &Invariant) -> CcOutcom
                 all_held: true,
                 example_bad: None,
                 nearest_margin: None,
+                sample_min: None,
+                sample_max: None,
                 config_error: Some(not_a_reflected_component_message(name)),
             };
         };
@@ -573,6 +590,8 @@ fn eval_one(world: &World, registry: &TypeRegistry, inv: &Invariant) -> CcOutcom
         all_held: true,
         example_bad: None,
         nearest_margin: None,
+        sample_min: None,
+        sample_max: None,
         config_error: None,
     };
     // UNION walk: every tier's reflected set, dual-marker entities
@@ -606,6 +625,21 @@ fn eval_one(world: &World, registry: &TypeRegistry, inv: &Invariant) -> CcOutcom
             let value = resolve_entity_numeric_path(reflect, &entity_ref, path);
             match value {
                 Ok(current) => {
+                    // Cross-entity extrema fold: track the smallest
+                    // and largest sample ANY matched entity
+                    // presented this frame — the per-frame seed of
+                    // the held record's observed_min/observed_max
+                    // (the numeric-arc evidence; every judged frame
+                    // folds, hold-state irrelevant — the resolved-
+                    // never-conflated-with-held doctrine).
+                    outcome.sample_min = Some(match outcome.sample_min {
+                        Some(lo) if current >= lo => lo,
+                        _ => current,
+                    });
+                    outcome.sample_max = Some(match outcome.sample_max {
+                        Some(hi) if current <= hi => hi,
+                        _ => current,
+                    });
                     if check.holds(current, threshold) {
                         // Nearest-margin tracking: among entities that
                         // held, keep the sample closest to the threshold
@@ -652,6 +686,8 @@ fn eval_one(world: &World, registry: &TypeRegistry, inv: &Invariant) -> CcOutcom
                     ));
                     outcome.matched = 0;
                     outcome.all_held = true;
+                    outcome.sample_min = None;
+                    outcome.sample_max = None;
                     return outcome;
                 }
             }

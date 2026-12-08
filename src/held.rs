@@ -30,13 +30,22 @@
 //!   "resolved", never conflated with "held".)
 //! - `observed_min`/`observed_max`: extrema of the sampled leaf
 //!   across matched frames — the "how close did it get" number for
-//!   always-mode predicates.
+//!   always-mode predicates. For `component_check` the extrema span
+//!   every (frame × entity) sample — the selector population's
+//!   numeric arc (min/max across frames AND entities), folded on
+//!   every judged frame regardless of hold-state, so a passing
+//!   eventually_s run can disclose a pre-crossing dip below the
+//!   threshold (the resolved-never-conflated-with-held doctrine;
+//!   the same honesty the pairwise `closest_approach` field
+//!   practices).
 //! - `worst_frame`: the frame of the extremum CLOSEST TO VIOLATING
 //!   (the margin frame). For `lt`/`le` that is the max sample; for
 //!   `gt`/`ge` the min sample; earliest frame wins ties. Omitted for
 //!   `equals`/`ne`, where "closest to violating" is not totally
 //!   ordered (both sides of the threshold violate in different
 //!   ways) — the extrema already carry the distance information.
+//!   Applies to `resource_check` AND `component_check` (same
+//!   direction rule over that tier's cross-entity extrema).
 //! - `driver_advanced`: run-total driver-leaf advance — the sum of
 //!   POSITIVE driver deltas across fully-observed frames. Distinct
 //!   from the per-episode `driver_elapsed` budget, which resets
@@ -83,14 +92,19 @@ pub struct HeldInvariant {
     /// Frames on which the resource resolved and the leaf was read
     /// (existence evidence; see module docs for the semantics).
     pub frames_matched: u64,
-    /// Extrema of the sampled leaf across matched frames. Absent for
+    /// Extrema of the sampled leaf across matched frames. For
+    /// `resource_check`: the single leaf per frame. For
+    /// `component_check`: min/max across every (frame × entity)
+    /// sample — the selector population's numeric arc. Absent for
     /// rule kinds without a numeric observable leaf.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub observed_min: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub observed_max: Option<f64>,
     /// Frame of the extremum closest to violating (earliest wins).
-    /// Omitted for `equals`/`ne` predicates (see module docs).
+    /// `resource_check` and `component_check`, ordered predicates
+    /// only. Omitted for `equals`/`ne` predicates (see module
+    /// docs).
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub worst_frame: Option<u64>,
     /// Eventually-mode only: first frame the predicate held
@@ -614,12 +628,51 @@ impl HeldBookkeeping {
         }
     }
 
+    /// Fold one judged frame's cross-entity leaf extrema of a
+    /// `component_check` invariant into the SHARED extrema map
+    /// (the same map `observe_resource_leaf` folds into — safe
+    /// because an invariant is exactly one rule, so the tiers'
+    /// keys never collide). The pair becomes the held record's
+    /// `observed_min`/`observed_max`, stamped with the frame each
+    /// extremum was FIRST seen at; strictly smaller/larger samples
+    /// replace, ties keep the earliest frame (the extrema
+    /// doctrine). Folds EVERY judged frame, hold-state irrelevant:
+    /// the extrema describe the OBSERVED series (the module's
+    /// resolved-never-conflated-with-held doctrine), so a passing
+    /// eventually_s run can disclose a pre-crossing dip below the
+    /// threshold — the same honesty the pairwise
+    /// `closest_approach` field practices. Called only when
+    /// `sample_min`/`sample_max` are `Some` (the judge resolved
+    /// ≥1 entity's numeric leaf this frame).
+    pub fn observe_cc_extrema(&mut self, name: &str, sample_min: f64, sample_max: f64, frame: u64) {
+        match self.extrema.entry(name.to_string()) {
+            std::collections::hash_map::Entry::Occupied(mut e) => {
+                let ((lo, lo_f), (hi, hi_f)) = e.get_mut();
+                if sample_min < *lo {
+                    *lo = sample_min;
+                    *lo_f = frame;
+                }
+                if sample_max > *hi {
+                    *hi = sample_max;
+                    *hi_f = frame;
+                }
+            }
+            std::collections::hash_map::Entry::Vacant(e) => {
+                e.insert(((sample_min, frame), (sample_max, frame)));
+            }
+        }
+    }
+
     /// The frame of the extremum closest to violating, for predicates
     /// where that extremum is well-defined (`lt`/`le` → the max
     /// sample, `gt`/`ge` → the min sample; earliest frame wins ties).
     /// `None` for `equals`/`ne` — "closest to violating" is not
     /// totally ordered there (both sides of the threshold violate in
     /// different ways), and the extrema already carry the distance.
+    /// Shared by `resource_check` (single leaf per frame) and
+    /// `component_check` (min/max across frames × entities): both
+    /// tiers fold into the same extrema map, so one formula serves
+    /// both directions.
     pub fn worst_frame_for(&self, name: &str, op: CheckOp) -> Option<u64> {
         let ((_lo, lo_f), (_hi, hi_f)) = self.extrema.get(name)?;
         match op {
@@ -1012,18 +1065,23 @@ impl HeldBookkeeping {
             } else {
                 self.frames_matched.get(&inv.name).copied().unwrap_or(0)
             };
-            // Extrema and the margin frame, tracked only for
-            // resource_check (single leaf per frame). Stagnant
-            // invariants judge RATE, not value margins — their
-            // watched-leaf extrema carry no margin meaning.
-            let (observed_min, observed_max, worst_frame) =
-                if inv.rule == InvariantRule::ResourceCheck {
-                    let extrema = self.extrema.get(&inv.name);
-                    let worst = inv.check.and_then(|op| self.worst_frame_for(&inv.name, op));
-                    (extrema.map(|e| (e.0).0), extrema.map(|e| (e.1).0), worst)
-                } else {
-                    (None, None, None)
-                };
+            // Extrema and the margin frame, tracked for
+            // resource_check (single leaf per frame) and
+            // component_check (min/max across frames x entities,
+            // frame-stamped — the TRINC dogfood gap: the walk
+            // proof's numeric arc). Stagnant invariants judge
+            // RATE, not value margins — their watched-leaf extrema
+            // carry no margin meaning, so they stay excluded.
+            let (observed_min, observed_max, worst_frame) = if inv.rule
+                == InvariantRule::ResourceCheck
+                || inv.rule == InvariantRule::ComponentCheck
+            {
+                let extrema = self.extrema.get(&inv.name);
+                let worst = inv.check.and_then(|op| self.worst_frame_for(&inv.name, op));
+                (extrema.map(|e| (e.0).0), extrema.map(|e| (e.1).0), worst)
+            } else {
+                (None, None, None)
+            };
             let predicate = if is_eventually_enters {
                 // The obligation: "inside the region at least once,
                 // in-window" — a lower-bound form with the window
