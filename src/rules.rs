@@ -80,6 +80,10 @@ impl Rule {
             Self::RenderLiveness => "A structurally live render path: a sim-active run with something to draw should have at least one camera that is enabled and written out; informational — a structural rule, it sees the main-world camera components, never the rendered pixels (a live camera rendering black passes).",
             #[cfg(feature = "screen-liveness")]
             Self::ScreenLiveness => "A screen that reflects its simulation: a sim-active run's captured frames should not be bit-identical forever; informational — pixel-hash evidence from a harness-owned capture rig (2D views only; legitimately static screens like menus are a judgment call, not an oracle).",
+            #[cfg(feature = "scenario-captures")]
+            Self::CaptureUnfulfilled => "An authored capture request that never landed: the scenario asked for walkthrough evidence and the run ended without it — a silently vanished capture is missing evidence, never a quiet pass. Names the capture tag and the reason it never landed (no camera, ambiguous cameras, renderless app, or request still in flight at run end).",
+            #[cfg(feature = "scenario-captures")]
+            Self::CaptureClearTrap => "A landed capture that is near-uniform and matches the capture camera's effective clear color: almost certainly the render-target-not-rendering trap — the black-screenshot class where the image came back but the scene did not render into it. Strict uniformity-to-clear-color comparison (quantization tolerance included), never luma-based; opted out per-capture with expect_clear.",
             Self::VacuousRun => "Nothing was ever observable: no entities to check and no inputs emitted — the run proves nothing about the game.",
             Self::VacuousInvariant => "An invariant matched zero entities; the check proves nothing until there is something to check.",
             Self::WindowUnelapsed => "A stagnant_resource window (in driver-leaf units) never elapsed: the driver never advanced past the window over the whole run, so the stagnation verdict is unjudgeable for THIS run — lengthen the run, shrink the window, or accept the note. Informational: a driver that legitimately rests (frozen world aside) is correct behavior, not a failure.",
@@ -325,6 +329,24 @@ declare_rules! {
     // out entirely when the feature is off.
     #[cfg(feature = "screen-liveness")]
     ScreenLiveness => "screen_liveness",
+
+    // Authored-capture evidence contract (gating; scenario-captures
+    // feature, src/discovery/captures.rs). A scenario author's capture
+    // request that never landed is a GATING finding: the walkthrough build
+    // exists precisely so captures cannot silently vanish — a dropped
+    // capture means missing walkthrough evidence, never a quiet pass.
+    #[cfg(feature = "scenario-captures")]
+    CaptureUnfulfilled => "capture_unfulfilled",
+
+    // Clear-color tripwire (gating; scenario-captures feature): a
+    // landed capture that is near-uniform and matches the capture
+    // camera's effective clear color is almost certainly the
+    // render-target-not-rendering trap — the "black screenshot"
+    // class the design memo (D5) mandates the engine catch. Strict
+    // uniformity-to-clear-color comparison, never luma-based;
+    // opted out per-capture with expect_clear.
+    #[cfg(feature = "scenario-captures")]
+    CaptureClearTrap => "capture_clear_trap",
 
     // Vacuity guard: a run where nothing was ever observable.
     VacuousRun => "vacuous_run",
