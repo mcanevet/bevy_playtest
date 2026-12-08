@@ -207,6 +207,57 @@ fn t_multi_2_interleaved_presses_share_one_stream_in_author_order() {
         x_of(0),
         x_of(1)
     );
+
+    // P1 (round-1, the memo's law-3 discrimination arm): a ONE-BOT
+    // control pressing the SAME two keys at the SAME frames must
+    // produce a BYTE-IDENTICAL input_trace — the merged stream is
+    // the only game-visible artifact, and it cannot tell two
+    // keyboards from one. Bot attribution is author-side only.
+    // This is the anti-"the harness did something special for
+    // fleets" control: whatever the multi-bot path emits must be
+    // exactly what the battle-tested single-bot pipeline emits for
+    // the same physical inputs.
+    let control: Scenario = serde_json::from_str(
+        r#"{
+        "name": "mb-interleave-control",
+        "bot": {"type": "synthetic_keyboard",
+             "key_presses": [
+                {"frame": 10, "key": "d", "hold_frames": 5},
+                {"frame": 12, "key": "d", "hold_frames": 3},
+                {"frame": 10, "key": "right", "hold_frames": 5},
+                {"frame": 12, "key": "right", "hold_frames": 3}
+             ]},
+        "duration_s": 1.0, "tps": 60
+    }"#,
+    )
+    .expect("one-bot control parses (singular form is valid)");
+    let mut ctrl_app = mb_two_avatar_app();
+    ctrl_app.insert_resource(MbKeyOrderProbe::default());
+    ctrl_app.add_systems(Update, mb_key_order_probe);
+    let ctrl_report = run_scenario(&mut ctrl_app, &control).expect("control run completes");
+    // Byte-compare the SERIALIZED traces (the report file's own
+    // bytes — stronger than field-by-field, and the honest
+    // definition of "byte-identical").
+    let trace_bytes = |r: &bevy_playtest::state::PlaytestReport| {
+        serde_json::to_vec(r.input_trace.as_slice()).expect("trace serializes")
+    };
+    assert_eq!(
+        trace_bytes(&report),
+        trace_bytes(&ctrl_report),
+        "law-3: the merged tape is key-order-only — one bot pressing \
+         the same keys at the same frames must leave a byte-identical \
+         trace (multi: {:?}, control: {:?})",
+        report.input_trace,
+        ctrl_report.input_trace
+    );
+    // And the merged MESSAGE order matched too (the probe tape):
+    // author order in the fleet equals chronological order in the
+    // control (same frames, same keys).
+    assert_eq!(
+        ctrl_app.world().resource::<MbKeyOrderProbe>().pressed,
+        vec!["KeyD", "ArrowRight", "KeyD", "ArrowRight"],
+        "the control's message order matches the fleet's author order"
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -344,6 +395,31 @@ fn t_multi_4_two_players_through_the_doorway_are_deterministic() {
             .map(|(_, x)| *x)
             .expect("avatar present")
     };
+    // B1 (round-1): the outcome must pin BOTH avatars' finals, not
+    // just the order. Under the silent-second-bot-drop mutant (M2,
+    // effective_bots() yielding only entry 0) only KeyD presses:
+    // avatar 1 never moves and sits at x = -14 while avatar 0
+    // marches to 25 — an order-only assertion (25 > -14) happily
+    // passes and the twin goes blind to the exact defect it
+    // exists to catch. Exact finals: press frame 5, hold 40 →
+    // movement frames 6..=45 (one-frame ButtonInput lag), spawns
+    // -15/-14, 40 advance frames each; the pair is inside the
+    // [20, 22) contention band on frames 40 and 41, where player 1
+    // backs off 1.0 (lower id wins): x0 = -15 + 40 = 25,
+    // x1 = -14 + 40 - 2 = 24. Integers, deterministically — the
+    // assertion is exact, no tolerance.
+    assert_eq!(
+        x_of(0),
+        25.0,
+        "player 0 cleared the doorway: exact final (25, 40 advances)"
+    );
+    assert_eq!(
+        x_of(1),
+        24.0,
+        "player 1 followed through: exact final (24, 40 advances - 2 \
+         contended-frame backups); under the silent-drop mutant this is \
+         -14 and the flip is loud"
+    );
     assert!(
         x_of(0) > x_of(1),
         "the doorway law resolved contention: player 0 ({}) must lead player 1 ({})",
@@ -386,7 +462,7 @@ fn mb_door_contention(mut avatars: Query<(&MbAvatar, &mut Transform)>) {
 // T-multi-5: grammar guards (rejections)
 // ---------------------------------------------------------------------------
 
-fn assert_load_rejects(json: &str, needle: &str) {
+fn assert_load_rejects(json: &str, needles: &[&str]) {
     let text = match serde_json::from_str::<Scenario>(json) {
         // Parsed: the LINT layer must reject (guards 2/4/6/7 are
         // validation-time, not parse-time).
@@ -397,10 +473,16 @@ fn assert_load_rejects(json: &str, needle: &str) {
         // rejection, as long as it names the right thing.
         Err(e) => e.to_string(),
     };
-    assert!(
-        text.to_lowercase().contains(&needle.to_lowercase()),
-        "rejection must mention '{needle}': {text}"
-    );
+    // P3: EVERY needle must appear — a lone "bot" would match
+    // serde's expected-field listing ("expected one of 'name',
+    // 'bot', ...") and let a post-grammar rejection naming only
+    // one field pass undetected.
+    for needle in needles {
+        assert!(
+            text.to_lowercase().contains(&needle.to_lowercase()),
+            "rejection must mention '{needle}': {text}"
+        );
+    }
 }
 
 /// `bot` and `bots` together: ambiguity, never guess.
@@ -412,7 +494,7 @@ fn t_multi_5_rejects_bot_and_bots_together() {
             "bots": [{"type": "synthetic_keyboard",
                       "key_presses": [{"frame": 1, "key": "w"}]}],
             "duration_s": 0.5, "tps": 60}"#,
-        "bot",
+        &["bot", "bots"],
     );
 }
 
@@ -426,7 +508,7 @@ fn t_multi_5_rejects_chaos_entry_naming_the_index() {
                "key_presses": [{"frame": 1, "key": "w"}]},
               {"type": "chaos"}
             ], "duration_s": 0.5, "tps": 60}"#,
-        "entry 1",
+        &["bots", "entry 1", "chaos"],
     );
 }
 
@@ -440,7 +522,7 @@ fn t_multi_5_rejects_scripted_mouse_entry() {
                 "key_presses": [{"frame": 1, "key": "w"}],
                 "mouse_clicks": [{"frame": 2, "button": "left"}]}
             ], "duration_s": 0.5, "tps": 60}"#,
-        "mouse",
+        &["bots", "entry 0", "mouse"],
     );
 }
 
@@ -455,21 +537,24 @@ fn t_multi_5_rejects_bad_key_naming_the_entry() {
               {"type": "synthetic_keyboard",
                "key_presses": [{"frame": 1, "key": "zzz"}]}
             ], "duration_s": 0.5, "tps": 60}"#,
-        "entry 1",
+        &["bots entry 1", "zzz"],
     );
 }
 
 /// Neither `bot` nor `bots`: the scenario has no actor at all.
 #[test]
 fn t_multi_5_rejects_neither_bot_nor_bots() {
-    assert_load_rejects(r#"{"duration_s": 0.5, "tps": 60}"#, "bot");
+    assert_load_rejects(r#"{"duration_s": 0.5, "tps": 60}"#, &["bot", "bots"]);
 }
 
 /// `bots: []` with no `bot`: the empty list is absent-equivalent,
 /// so this falls into the neither-present rejection (OQ-2).
 #[test]
 fn t_multi_5_empty_bots_list_with_no_bot_rejects() {
-    assert_load_rejects(r#"{"bots": [], "duration_s": 0.5, "tps": 60}"#, "bot");
+    assert_load_rejects(
+        r#"{"bots": [], "duration_s": 0.5, "tps": 60}"#,
+        &["bot", "bots"],
+    );
 }
 
 // ---------------------------------------------------------------------------
