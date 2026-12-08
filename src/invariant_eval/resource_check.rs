@@ -626,20 +626,35 @@ fn eval_one(world: &World, registry: &TypeRegistry, inv: &Invariant) -> CcOutcom
             match value {
                 Ok(current) => {
                     // Cross-entity extrema fold: track the smallest
-                    // and largest sample ANY matched entity
+                    // and largest FINITE sample ANY matched entity
                     // presented this frame — the per-frame seed of
                     // the held record's observed_min/observed_max
                     // (the numeric-arc evidence; every judged frame
                     // folds, hold-state irrelevant — the resolved-
-                    // never-conflated-with-held doctrine).
-                    outcome.sample_min = Some(match outcome.sample_min {
-                        Some(lo) if current >= lo => lo,
-                        _ => current,
-                    });
-                    outcome.sample_max = Some(match outcome.sample_max {
-                        Some(hi) if current <= hi => hi,
-                        _ => current,
-                    });
+                    // never-conflated-with-held doctrine). NaN
+                    // comparisons are false, so a NaN at THIS fold
+                    // would either seed the per-frame pair with a
+                    // poison value (min/max frozen for the frame)
+                    // or, worse, one that survives into the held
+                    // map and freezes the whole run's arc. Finite
+                    // samples only — the observe_closest_approach
+                    // doctrine (a non-finite leaf is the oracle's /
+                    // violation channel's finding, never held-side
+                    // evidence). A `ne` predicate can hold a NaN
+                    // value, so a PASSING run can legitimately mix
+                    // a NaN sample with finite ones — the NaN is
+                    // discarded here, keeping the finite
+                    // population's arc.
+                    if current.is_finite() {
+                        outcome.sample_min = Some(match outcome.sample_min {
+                            Some(lo) if current >= lo => lo,
+                            _ => current,
+                        });
+                        outcome.sample_max = Some(match outcome.sample_max {
+                            Some(hi) if current <= hi => hi,
+                            _ => current,
+                        });
+                    }
                     if check.holds(current, threshold) {
                         // Nearest-margin tracking: among entities that
                         // held, keep the sample closest to the threshold

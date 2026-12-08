@@ -644,21 +644,50 @@ impl HeldBookkeeping {
     /// `closest_approach` field practices. Called only when
     /// `sample_min`/`sample_max` are `Some` (the judge resolved
     /// ≥1 entity's numeric leaf this frame).
+    ///
+    /// Finite samples only (the `EpisodeHeldStats::
+    /// observe_closest_approach` doctrine verbatim): a non-finite
+    /// leaf is the `finite_transforms` oracle's finding (or a
+    /// game-side data defect the violation channel discloses via
+    /// the ordered predicates), never held-side evidence — and a
+    /// NaN sample must not poison the arc, because NaN comparisons
+    /// are false so a poisoned entry can never be replaced again.
+    /// On a frame whose cross-entity pair mixes finite and
+    /// non-finite samples, only the finite half rides (a `ne`
+    /// predicate can hold a NaN value, so a passing run CAN see
+    /// this shape — the fold discards the NaN, keeping the finite
+    /// population's arc).
     pub fn observe_cc_extrema(&mut self, name: &str, sample_min: f64, sample_max: f64, frame: u64) {
+        // Filter each half independently: min/max are folded as
+        // separate comparisons, so a NaN at one end must not block
+        // the other. On a frame whose extrema are both non-finite
+        // nothing folds (the entry stays absent or unchanged).
+        let (sample_min, sample_max) = (
+            sample_min.is_finite().then_some(sample_min),
+            sample_max.is_finite().then_some(sample_max),
+        );
         match self.extrema.entry(name.to_string()) {
             std::collections::hash_map::Entry::Occupied(mut e) => {
                 let ((lo, lo_f), (hi, hi_f)) = e.get_mut();
-                if sample_min < *lo {
-                    *lo = sample_min;
-                    *lo_f = frame;
+                if let Some(sample_min) = sample_min {
+                    if sample_min < *lo {
+                        *lo = sample_min;
+                        *lo_f = frame;
+                    }
                 }
-                if sample_max > *hi {
-                    *hi = sample_max;
-                    *hi_f = frame;
+                if let Some(sample_max) = sample_max {
+                    if sample_max > *hi {
+                        *hi = sample_max;
+                        *hi_f = frame;
+                    }
                 }
             }
             std::collections::hash_map::Entry::Vacant(e) => {
-                e.insert(((sample_min, frame), (sample_max, frame)));
+                if let Some(sample_min) = sample_min {
+                    if let Some(sample_max) = sample_max {
+                        e.insert(((sample_min, frame), (sample_max, frame)));
+                    }
+                }
             }
         }
     }
