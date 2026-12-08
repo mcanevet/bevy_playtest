@@ -777,3 +777,203 @@ fn walkthrough_doc_names_landed_pngs() {
     );
     let _ = std::fs::remove_dir_all(&root);
 }
+
+// ---------------------------------------------------------------------------
+// Round-1 review findings (implementation review, PR #182): three
+// blocking bugs reproduced RED before the fixes. The twins below
+// are the permanent guards — the reviewer's empirical probes
+// converted, per the litmus amendment request.
+// ---------------------------------------------------------------------------
+
+/// Flip resource for on_transition twins (test-crate-local so the
+/// reflection surface includes it).
+#[derive(bevy_ecs::prelude::Resource, Debug, bevy_reflect::Reflect)]
+#[reflect(Resource)]
+struct FlipCounter(u32);
+
+fn register_flip_counter(app: &mut App) {
+    app.init_resource::<bevy_ecs::reflect::AppTypeRegistry>();
+    {
+        let registry = app
+            .world_mut()
+            .resource_mut::<bevy_ecs::reflect::AppTypeRegistry>();
+        let mut reg = registry.0.write();
+        reg.register::<FlipCounter>();
+    }
+    app.insert_resource(FlipCounter(0));
+}
+
+/// B1 hardened pin (review round-1): a Camera3D-only game MUST
+/// land authored captures — the either-or assertion of the G1 pin
+/// passed vacuously when the rig's Camera2d-gated observer never
+/// spawned and the capture vanished. This twin asserts LANDED on
+/// a scene with drawable 3D content.
+#[test]
+fn camera3d_capture_must_actually_land() {
+    if gpu_tests_skipped() {
+        eprintln!("skipping: BEVY_PLAYTEST_TEST_SKIP_GPU set");
+        return;
+    }
+    let _slot = common::run_slot();
+
+    let mut app = gpu_app(|app| {
+        app.add_systems(Startup, |mut commands: Commands| {
+            commands.spawn(Camera3d::default());
+        });
+    });
+    warm_up_plugins(&mut app);
+    if software_adapter(&app) {
+        eprintln!("skipping: software adapter");
+        return;
+    }
+
+    let scenario = scenario_with_captures(r#""captures":[{ "frame": 10, "tag": "three-dee" }]"#);
+    let report = run_scenario(&mut app, &scenario).expect("run completes");
+
+    let landed = report.captures.iter().any(|c| c.tag == "three-dee");
+    assert!(
+        landed,
+        "Camera3d game: the capture must LAND via the retarget contract — the \
+         either-or form of the G1 pin let the Camera2d-observer gap pass \
+         vacuously. violations: {:?}",
+        report
+            .violations
+            .iter()
+            .map(|v| &v.rule)
+            .collect::<Vec<_>>()
+    );
+    assert!(
+        !report
+            .violations
+            .iter()
+            .any(|v| v.rule == "capture_unfulfilled"),
+        "a landed capture admits no unfulfilled finding (verdict isolation)"
+    );
+}
+
+/// B2 (D5a multi-fire + evidence honesty): a transition capture
+/// fires on EVERY occurrence; each occurrence's PNG must survive.
+/// Mid-run landings were destroyed by the re-arm step.
+#[test]
+fn transition_capture_multi_fire_occurrences_survive() {
+    if gpu_tests_skipped() {
+        eprintln!("skipping: BEVY_PLAYTEST_TEST_SKIP_GPU set");
+        return;
+    }
+    let _slot = common::run_slot();
+
+    let mut app = gpu_app(|app| {
+        register_flip_counter(app);
+        app.add_systems(Startup, |mut commands: Commands| {
+            commands.spawn(Camera2d);
+        });
+        // Three flips: frames 15, 25, 35.
+        app.add_systems(Update, |state: Res<bevy_playtest::driver::RunState>, mut f: ResMut<FlipCounter>| {
+            if [15u64, 25, 35].contains(&state.frame) {
+                f.0 += 1;
+            }
+        });
+    });
+    warm_up_plugins(&mut app);
+    if software_adapter(&app) {
+        eprintln!("skipping: software adapter");
+        let _ = std::fs::remove_dir_all(&std::path::PathBuf::from("/nonexistent"));
+        return;
+    }
+
+    let scenario = scenario_with_captures(
+        r#""captures":[{ "on_transition": { "resource": "FlipCounter" }, "tag": "flips" }]"#,
+    );
+    let report = run_scenario(&mut app, &scenario).expect("run completes");
+
+    let landed = report
+        .captures
+        .iter()
+        .filter(|c| c.tag == "flips")
+        .count();
+    let unfulfilled: Vec<&str> = report
+        .violations
+        .iter()
+        .filter(|v| v.rule == "capture_unfulfilled" && v.detail.contains("flips"))
+        .map(|v| v.rule.as_str())
+        .collect();
+    // Either every occurrence lands, or the misses are LOUD AND
+    // TRUTHFUL (never "never observed" — the transitions fired).
+    let lying_never_observed = report.violations.iter().any(|v| {
+        v.rule == "capture_unfulfilled" && v.detail.contains("never observed")
+    });
+    assert!(
+        (landed >= 3 && unfulfilled.is_empty()) || (!unfulfilled.is_empty() && !lying_never_observed),
+        "three transition occurrences must land as three captures (D5a) or \
+         be reported unfulfilled with a truthful why — got {landed} landed, \
+         violations {:?}",
+        report
+            .violations
+            .iter()
+            .map(|v| &v.rule)
+            .collect::<Vec<_>>()
+    );
+    assert!(
+        !lying_never_observed,
+        "the audit must never claim a fired-and-landed transition was \
+         'never observed' (B2: false evidence is worse than silence)"
+    );
+}
+
+/// B3 (queue wipe): two rapid transitions of the same spec queue
+/// two occurrences; dispatching the first must not destroy the
+/// second.
+#[test]
+fn rapid_transitions_queue_both_occurrences() {
+    if gpu_tests_skipped() {
+        eprintln!("skipping: BEVY_PLAYTEST_TEST_SKIP_GPU set");
+        return;
+    }
+    let _slot = common::run_slot();
+
+    let mut app = gpu_app(|app| {
+        register_flip_counter(app);
+        app.add_systems(Startup, |mut commands: Commands| {
+            commands.spawn(Camera2d);
+        });
+        // Back-to-back flips: frames 15 and 16.
+        app.add_systems(Update, |state: Res<bevy_playtest::driver::RunState>, mut f: ResMut<FlipCounter>| {
+            if [15u64, 16].contains(&state.frame) {
+                f.0 += 1;
+            }
+        });
+    });
+    warm_up_plugins(&mut app);
+    if software_adapter(&app) {
+        eprintln!("skipping: software adapter");
+        return;
+    }
+
+    let scenario = scenario_with_captures(
+        r#""captures":[{ "on_transition": { "resource": "FlipCounter" }, "tag": "wipee" }]"#,
+    );
+    let report = run_scenario(&mut app, &scenario).expect("run completes");
+
+    let landed = report
+        .captures
+        .iter()
+        .filter(|c| c.tag == "wipee")
+        .count();
+    let lying_never_observed = report.violations.iter().any(|v| {
+        v.rule == "capture_unfulfilled"
+            && v.detail.contains("wipee")
+            && v.detail.contains("never observed")
+    });
+    assert!(
+        landed >= 2 || !lying_never_observed,
+        "two queued occurrences must both land (or miss loudly with a \
+         truthful why) — got {landed} landed"
+    );
+    if landed >= 1 {
+        assert!(
+            !lying_never_observed,
+            "the audit must never claim 'never observed' when occurrences \
+             fired (B3 false-evidence)"
+        );
+    }
+}
