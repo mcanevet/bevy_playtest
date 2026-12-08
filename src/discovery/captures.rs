@@ -571,16 +571,42 @@ impl CaptureEngine {
             let chan = chan.lock().unwrap();
             while let Ok((entity, image)) = chan.try_recv() {
                 if let Some((index, dispatched_at)) = self.pending.remove(&entity) {
+                    // Face 2 of R2-1: a straggler rescued HERE is
+                    // a real landing — the SLOT must tell the
+                    // truth afterwards (frame captures land,
+                    // transition captures re-arm to watching).
+                    // Without this, an InFlight slot would still
+                    // report "never landed" next to its own
+                    // landed row: evidence and findings may never
+                    // contradict.
+                    self.slots[index] = if self.specs[index].on_transition.is_some() {
+                        Slot::Pending { fire_at: None }
+                    } else {
+                        Slot::Landed
+                    };
                     stranded.push((index, dispatched_at, image));
                 }
             }
         }
+        // R2-1 (audit/evidence desync): landed counts per spec,
+        // computed BEFORE landed_evidence is consumed — the
+        // source of truth the unfulfilled audit must consult.
+        // (The previous fulfillment-skip read the vec AFTER
+        // mem::take, i.e. always empty: healthy multi-fire runs
+        // shipped a false "no occurrence landed" gating finding
+        // next to their own 3/3 landed PNGs.)
+        let mut landed_counts: Vec<u32> = vec![0; self.specs.len()];
+        for (index, _, _) in self.landed_evidence.iter() {
+            landed_counts[*index] += 1;
+        }
+        for (index, _, _) in stranded.iter() {
+            landed_counts[*index] += 1;
+        }
         // Landed evidence (B2): every mid-run pairing already
         // retained its image in `landed_evidence`; the finish
-        // channel sweep contributes any stragglers. The SLOTS are
-        // untouched — the unfulfilled audit below reads their real
-        // state (frame captures rest in Landed, transition
-        // captures in re-armed Pending).
+        // channel sweep contributes any stragglers. The SLOTS
+        // carry only wire state; the audit reads slots AND these
+        // counts together.
         let mut occ: Vec<(usize, u64, Image)> = std::mem::take(&mut self.landed_evidence);
         occ.extend(stranded);
         // Sort by dispatch tick: the manifest and rows are
@@ -777,7 +803,7 @@ impl CaptureEngine {
         // still Pending — the engine-absence boundary is loud,
         // never a silent pass and never a crash). Runs INSIDE
         // finish so the driver only shuttles one value.
-        self.audit_unfulfilled(violations);
+        self.audit_unfulfilled(violations, &landed_counts);
         rows
     }
 
@@ -836,9 +862,10 @@ impl CaptureEngine {
     /// the engine never dispatched) land here with every slot
     /// still Pending, surfacing the engine-absence boundary
     /// loudly.
-    fn audit_unfulfilled(&self, violations: &mut Violations) {
+    fn audit_unfulfilled(&self, violations: &mut Violations, landed_counts: &[u32]) {
         for index in 0..self.specs.len() {
             let tag = &self.specs[index].tag;
+            let landed = landed_counts[index];
             match &self.slots[index] {
                 Slot::Unfulfilled(why) if why != "consumed at finish" => {
                     violations.report(
@@ -852,12 +879,14 @@ impl CaptureEngine {
                     // N1 (evidence honesty): a transition capture
                     // that landed at least one occurrence is
                     // FULFILLED — the slot sits in re-armed
-                    // watching. Only a capture with zero landings
-                    // reports here, and its why must be truthful
-                    // about observations.
-                    if self.specs[index].on_transition.is_some()
-                        && self.landed_evidence.iter().any(|(i, _, _)| *i == index)
-                    {
+                    // watching (D5a asks for one PNG per occurrence
+                    // that CAN land; misses surface as InFlight/
+                    // queued findings, never as erasure of the
+                    // landed evidence). Consult the COUNTS captured
+                    // before consumption (R2-1: reading the
+                    // evidence vec here post-take saw only
+                    // emptiness and LIED about healthy runs).
+                    if self.specs[index].on_transition.is_some() && landed > 0 {
                         continue;
                     }
                     let why = match fire_at {
@@ -891,12 +920,18 @@ impl CaptureEngine {
                     );
                 }
                 Slot::InFlight { dispatched_at } => {
+                    // Truthful per-occurrence miss (R2-1): names
+                    // the dispatched frame of THE missed
+                    // occurrence. A stranded-sweep rescue already
+                    // moved the slot out of InFlight, so reaching
+                    // here means this occurrence's readback
+                    // genuinely never arrived.
                     violations.report(
                         Rule::CaptureUnfulfilled.name(),
                         tag,
                         format!(
-                            "capture '{tag}' was dispatched at frame {dispatched_at} \
-                             but its readback never landed before the run ended \
+                            "capture '{tag}' occurrence dispatched at frame \
+                             {dispatched_at} did not land before the run ended \
                              (slow GPU readback? render teardown race?)"
                         ),
                         *dispatched_at,
