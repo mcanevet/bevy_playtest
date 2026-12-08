@@ -976,3 +976,192 @@ fn rapid_transitions_queue_both_occurrences() {
         );
     }
 }
+
+// ---------------------------------------------------------------------------
+// R2-1 (round-2 review): the unfulfilled audit is desynchronized
+// from the landed evidence. finish() consumed landed_evidence
+// (mem::take) BEFORE audit_unfulfilled ran, so the N1
+// fulfillment-skip consulted an always-empty vec — a PERFECTLY
+// HEALTHY multi-fire run (every occurrence landed) still shipped
+// a false gating capture_unfulfilled finding ("observed 3 time(s)
+// but no occurrence landed"). Loud-and-truthful must be pinned by
+// landed counts and run status, never by substring absence.
+// ---------------------------------------------------------------------------
+
+/// Clean multi-fire run: three flips, real content on screen
+/// (sprite — an empty scene is 100% clear color and would trip
+/// the trap for the wrong reason). Every occurrence lands, so
+/// the run MUST be Pass with ZERO capture_unfulfilled findings.
+#[test]
+fn clean_multifire_run_must_pass_with_no_findings() {
+    if gpu_tests_skipped() {
+        eprintln!("skipping: BEVY_PLAYTEST_TEST_SKIP_GPU set");
+        return;
+    }
+    let _slot = common::run_slot();
+
+    let mut app = gpu_app(|app| {
+        register_flip_counter(app);
+        app.add_systems(Startup, |mut commands: Commands| {
+            commands.spawn(Camera2d);
+            commands.spawn(bevy::sprite::Sprite::from_color(
+                Color::srgb(0.9, 0.6, 0.1),
+                Vec2::new(400.0, 240.0),
+            ));
+        });
+        // Three flips: frames 15, 25, 35.
+        app.add_systems(
+            Update,
+            |state: Res<bevy_playtest::driver::RunState>, mut f: ResMut<FlipCounter>| {
+                if [15u64, 25, 35].contains(&state.frame) {
+                    f.0 += 1;
+                }
+            },
+        );
+    });
+    warm_up_plugins(&mut app);
+    if software_adapter(&app) {
+        eprintln!("skipping: software adapter");
+        return;
+    }
+
+    let scenario = scenario_with_captures(
+        r#""captures":[{ "on_transition": { "resource": "FlipCounter" }, "tag": "cleanflips" }]"#,
+    );
+    let report = run_scenario(&mut app, &scenario).expect("run completes");
+
+    let landed = report
+        .captures
+        .iter()
+        .filter(|c| c.tag == "cleanflips")
+        .count();
+    let unfulfilled: Vec<&str> = report
+        .violations
+        .iter()
+        .filter(|v| v.rule == "capture_unfulfilled" && v.detail.contains("cleanflips"))
+        .map(|v| v.detail.as_str())
+        .collect();
+    assert_eq!(
+        landed, 3,
+        "all three transition occurrences must land (got {landed})"
+    );
+    assert!(
+        unfulfilled.is_empty(),
+        "a run where every occurrence landed must carry ZERO \
+         capture_unfulfilled findings — got {unfulfilled:?}"
+    );
+    assert_eq!(
+        report.status,
+        bevy_playtest::enums::PlaytestStatus::Pass,
+        "a fully-landed capture set must not flip the run to FAIL"
+    );
+}
+
+/// Partial fulfillment (contention): the transition lands
+/// occurrence 1, occurrence 2 fires behind a blocking frame
+/// capture and misses. Evidence and findings must not contradict:
+/// a tag with LANDED evidence must never carry a "no occurrence
+/// landed"-class finding; the frame capture's genuine miss MAY
+/// report (its slot truly never landed) — truthfulness is judged
+/// per-tag against landed counts, not by substring absence.
+#[test]
+fn partial_fulfillment_findings_must_match_landed_counts() {
+    if gpu_tests_skipped() {
+        eprintln!("skipping: BEVY_PLAYTEST_TEST_SKIP_GPU set");
+        return;
+    }
+    let _slot = common::run_slot();
+
+    let mut app = gpu_app(|app| {
+        register_flip_counter(app);
+        app.add_systems(Startup, |mut commands: Commands| {
+            commands.spawn(Camera2d);
+            commands.spawn(bevy::sprite::Sprite::from_color(
+                Color::srgb(0.2, 0.7, 0.9),
+                Vec2::new(400.0, 240.0),
+            ));
+        });
+        // Flips at 15 and 59; the frame capture at 50 occupies the
+        // wire, so the flip-59 occurrence queues behind it and
+        // cannot re-arm before the run ends.
+        app.add_systems(
+            Update,
+            |state: Res<bevy_playtest::driver::RunState>, mut f: ResMut<FlipCounter>| {
+                if [15u64, 59].contains(&state.frame) {
+                    f.0 += 1;
+                }
+            },
+        );
+    });
+    warm_up_plugins(&mut app);
+    if software_adapter(&app) {
+        eprintln!("skipping: software adapter");
+        return;
+    }
+
+    let scenario = scenario_with_captures(
+        r#""captures":[
+            { "on_transition": { "resource": "FlipCounter" }, "tag": "contended" },
+            { "frame": 50, "tag": "blocker" }
+        ]"#,
+    );
+    let report = run_scenario(&mut app, &scenario).expect("run completes");
+
+    let landed_contended = report
+        .captures
+        .iter()
+        .filter(|c| c.tag == "contended")
+        .count();
+    // Occurrence 1 lands well before contention; it is evidence.
+    assert!(
+        landed_contended >= 1,
+        "the uncontended occurrence must land (got {landed_contended})"
+    );
+    // A tag with landed evidence must not carry a
+    // "no occurrence landed"-class finding (per-tag count check,
+    // never substring matching on the whole report).
+    let lying = report.violations.iter().any(|v| {
+        v.rule == "capture_unfulfilled"
+            && v.detail.contains("contended")
+            && v.detail.contains("no occurrence landed")
+    });
+    assert!(
+        !lying,
+        "a tag with {landed_contended} landed occurrences must never \
+         carry a 'no occurrence landed' finding: {:?}",
+        report
+            .violations
+            .iter()
+            .map(|v| (v.rule.as_str(), v.detail.as_str()))
+            .collect::<Vec<_>>()
+    );
+    // Two occurrences authored by the flips. If BOTH landed,
+    // NO finding may exist for the tag at all (face 2 of R2-1: a
+    // finish-sweep rescue must update the slot — evidence and
+    // findings may never contradict). If only one landed, the
+    // finding for the missed occurrence must NAME it (dispatch
+    // or trigger info), not erase the landed evidence.
+    let contended_findings: Vec<&str> = report
+        .violations
+        .iter()
+        .filter(|v| v.rule == "capture_unfulfilled" && v.detail.contains("contended"))
+        .map(|v| v.detail.as_str())
+        .collect();
+    if landed_contended >= 2 {
+        assert!(
+            contended_findings.is_empty(),
+            "both occurrences landed — no capture_unfulfilled finding may \
+             exist for 'contended': {contended_findings:?}"
+        );
+    } else {
+        for detail in &contended_findings {
+            let names_missed_occurrence = detail.contains("dispatched at")
+                || detail.contains("triggered at frame");
+            assert!(
+                names_missed_occurrence,
+                "findings on a partially-landed tag must name the missed \
+                 occurrence (got: {detail})"
+            );
+        }
+    }
+}
