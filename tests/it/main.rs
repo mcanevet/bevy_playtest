@@ -29,6 +29,7 @@ mod battery;
 // grammar fields only exist under `scenario-captures`; gated so
 // plain `cargo test` stays green (screen_liveness precedent).
 #[cfg(feature = "scenario-captures")]
+mod captures_events;
 mod captures_runtime;
 #[cfg(feature = "scenario-captures")]
 mod captures_schema;

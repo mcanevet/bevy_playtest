@@ -311,3 +311,40 @@ fn report_row_outdir_round_trips_and_hides_when_absent() {
     let ser = serde_json::to_string(&row).unwrap();
     assert!(!ser.contains("outdir"), "absent outdir hides: {ser}");
 }
+
+// ---------------------------------------------------------------------------
+// on_event fast-follow twins (T-EVENT-4; T-EVENT-6 lives as a unit
+// twin on the resolution/diagnostic seam — masked names cannot be
+// exercised from this build, whose host graph carries bevy_ecs/debug
+// via the bevy metacrate; the unit twin feeds masked ComponentInfo
+// inputs directly).
+// ---------------------------------------------------------------------------
+
+/// T-EVENT-4: an unresolvable short name rejects at LOAD naming the
+/// typo'd name — NEVER a runtime unfulfilled (a phantom trigger
+/// accepted at load would die silently as a missing PNG). Under
+/// the current tree on_event still carries the fast-follow
+/// rejection; when the mechanism lands this twin turns GREEN with
+/// the typo-class wording: the rejection must NOT carry the
+/// masked-names count-diagnostic (that is T-EVENT-6's class).
+#[test]
+fn capture_on_event_unresolvable_short_name_rejects_at_load() {
+    let scenario = scenario_with_captures(r#"{ "on_event": "ObjectiveWhon", "tag": "typo" }"#);
+    let err = validate_scenario(&scenario).unwrap_err();
+    let msg = err.to_string();
+    assert!(
+        msg.contains("typo"),
+        "the load-time rejection must name the tag, got: {msg}"
+    );
+    assert!(
+        msg.contains("ObjectiveWhon"),
+        "the load-time rejection must name the typo'd short name, got: {msg}"
+    );
+    assert!(
+        !msg.contains("names masked"),
+        "a typo'd name is the TYPO class — the masked-names \
+         count-diagnostic belongs to T-EVENT-6's class, got: {msg}"
+    );
+    // And never a silent accept: validation must error at all.
+    // (Reached: unwrap_err above.)
+}
