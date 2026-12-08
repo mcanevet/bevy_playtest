@@ -49,6 +49,7 @@
 
 use bevy::prelude::*;
 use bevy::input::InputPlugin;
+use bevy::input::keyboard::KeyboardInput;
 use bevy_enhanced_input::prelude::*;
 
 // ---------------------------------------------------------------------------
@@ -216,10 +217,24 @@ fn tap_credits_pipeline_ok_on_the_press_tick() {
     for _ in 0..2 {
         app.update();
     }
-    // The bot's injection model (one layer below BEI):
+    // The bot's injection model (driver.rs dual-form emission):
+    // a raw `KeyboardInput` MESSAGE, which
+    // `keyboard_input_system` translates into an in-frame press —
+    // NOT a direct `ButtonInput::press()`, whose just-pressed edge
+    // is wiped by that same system's PreUpdate `clear()` before
+    // post-update readers can see it.
     app.world_mut()
-        .resource_mut::<bevy::input::ButtonInput<KeyCode>>()
-        .press(KeyCode::Space);
+        .resource_mut::<bevy::ecs::message::Messages<KeyboardInput>>()
+        .write(KeyboardInput {
+            key_code: KeyCode::Space,
+            logical_key: bevy::input::keyboard::Key::Unidentified(
+                bevy::input::keyboard::NativeKey::Unidentified,
+            ),
+            state: bevy::input::ButtonState::Pressed,
+            repeat: false,
+            window: bevy::ecs::entity::Entity::PLACEHOLDER,
+            text: None,
+        });
     app.update(); // BEI evaluates in this PreUpdate window
 
     let tapped = bevy_playtest::discovery::bei::tap_manager_pipeline(
