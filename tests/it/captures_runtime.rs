@@ -685,3 +685,95 @@ fn adjacent_frame_captures_queue_without_dropping() {
         assert_eq!(unfulfilled, Vec::<&str>::new());
     }
 }
+
+// ---------------------------------------------------------------------------
+// T11: the walkthrough doc — the build's named goal. A landed
+// capture must yield walkthrough.md referring to the PNG that
+// actually persisted, on the authored timeline.
+// ---------------------------------------------------------------------------
+
+#[test]
+fn walkthrough_doc_names_landed_pngs() {
+    if gpu_tests_skipped() {
+        eprintln!("skipping: BEVY_PLAYTEST_TEST_SKIP_GPU set");
+        return;
+    }
+    let _slot = common::run_slot();
+
+    let root = std::env::temp_dir().join(format!(
+        "bp-t11-doc-{}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&root).unwrap();
+
+    let scenario = scenario_with_captures(&format!(
+        r#""captures":[
+            {{ "frame": 10, "tag": "opening", "caption": "The first moment." }},
+            {{ "frame": 40, "tag": "closing" }}
+        ],
+           "captures_root": "{}""#,
+        root.display()
+    ));
+
+    let mut app = gpu_app(|app| {
+        app.add_systems(Startup, |mut commands: Commands| {
+            commands.spawn(Camera2d);
+            // Real content on screen: a colored sprite (the
+            // established no-asset-IO pattern in this suite). An
+            // EMPTY scene is 100% clear color — the trap would
+            // correctly trip there; this twin asserts the trap
+            // stays QUIET on genuine content.
+            commands.spawn(bevy::sprite::Sprite::from_color(
+                Color::srgb(0.9, 0.6, 0.1),
+                Vec2::new(400.0, 240.0),
+            ));
+        });
+    });
+    warm_up_plugins(&mut app);
+    if software_adapter(&app) {
+        eprintln!("skipping: software adapter");
+        let _ = std::fs::remove_dir_all(&root);
+        return;
+    }
+
+    let report = run_scenario(&mut app, &scenario).expect("run completes");
+    let outdir = report
+        .captures
+        .first()
+        .and_then(|c| c.outdir.as_deref().map(std::path::PathBuf::from))
+        .expect("captures landed and recorded an outdir");
+
+    let doc = std::fs::read_to_string(outdir.join("walkthrough.md"))
+        .expect("walkthrough.md exists when captures landed");
+    // Header, ordered sections, captions, image refs that point
+    // at PNGs that EXIST on disk.
+    assert!(doc.contains("# Walkthrough"), "doc header: {doc}");
+    assert!(
+        doc.find("## opening").unwrap() < doc.find("## closing").unwrap(),
+        "sections follow the authored timeline (opening before closing)"
+    );
+    assert!(doc.contains("The first moment."), "caption carried: {doc}");
+    for (tag, frame) in [("opening", 10), ("closing", 40)] {
+        let png = format!("{tag}_{frame}.png");
+        assert!(
+            doc.contains(&format!("![{tag}](./{png})")),
+            "doc refers to {png}"
+        );
+        assert!(
+            std::fs::metadata(outdir.join(&png)).is_ok(),
+            "{png} exists on disk"
+        );
+    }
+    // No clear-trap noise on real renders.
+    assert!(
+        !report
+            .violations
+            .iter()
+            .any(|v| v.rule == "capture_clear_trap"),
+        "healthy Camera2d captures do not trip the clear trap"
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}

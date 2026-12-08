@@ -563,6 +563,10 @@ impl CaptureEngine {
         occ.sort_by_key(|(index, dispatched, _)| (*dispatched, *index));
 
         let mut rows: Vec<ReportCapture> = Vec::new();
+        // Walkthrough doc sections (tag, png file, requested
+        // frame, landed frame, caption, tripwire status) — only
+        // for captures that PERSISTED and were judged.
+        let mut walkthrough: Vec<WalkthroughSection> = Vec::new();
         for (index, dispatched_at, image) in occ {
             let spec = &self.specs[index];
             let digest = crate::discovery::screen_liveness::phash_4b(
@@ -620,11 +624,30 @@ impl CaptureEngine {
                 caption: spec.caption.clone(),
                 outdir: self.outdir.as_ref().map(|p| p.display().to_string()),
             });
-            let _ = tripwire;
+            if self.outdir.is_some() {
+                // Persisted and judged: a walkthrough section for
+                // this capture (the doc refers to the PNG on disk).
+                walkthrough.push(WalkthroughSection {
+                    tag: spec.tag.clone(),
+                    file: file.clone(),
+                    requested_frame,
+                    landed_frame: dispatched_at,
+                    caption: spec.caption.clone(),
+                    tripwire_status: tripwire.clone(),
+                });
+            }
         }
         // Manifest (D6/R1): sorted by requested frame, written
         // even on partial runs (crash evidence survives). The
         // header carries the expected-vs-landed count (D6a).
+        let mut walkthrough_status: std::collections::HashMap<(String, u64), Option<String>> =
+            std::collections::HashMap::new();
+        for section in &walkthrough {
+            walkthrough_status.insert(
+                (section.tag.clone(), section.requested_frame),
+                section.tripwire_status.clone(),
+            );
+        }
         if let Some(dir) = &self.outdir {
             let mut manifest_rows = rows.clone();
             manifest_rows.sort_by_key(|r| (r.requested_frame, r.landed_frame));
@@ -639,11 +662,10 @@ impl CaptureEngine {
                         landed_frame: r.landed_frame,
                         digest: r.digest,
                         caption: r.caption.clone(),
-                        tripwire_status: None, // tripped captures
-                                               // never reach here
-                                               // unreported; the
-                                               // finding is the
-                                               // record
+                        tripwire_status: walkthrough_status
+                            .get(&(r.tag.clone(), r.requested_frame))
+                            .cloned()
+                            .flatten(),
                     })
                     .collect(),
             };
@@ -680,6 +702,49 @@ impl CaptureEngine {
                     );
                 }
             }
+            // The walkthrough doc (the build's named goal):
+            // markdown referring to the landed PNGs, sorted on
+            // the authored timeline. Written under the same
+            // evidence contract — failure discloses, never
+            // silently degrades.
+            let mut doc = String::new();
+            doc.push_str("# Walkthrough\n\n");
+            doc.push_str(&format!(
+                "Scenario-authored captures: {} expected, {} landed.\n\n",
+                self.specs.len(),
+                rows.len()
+            ));
+            for section in &walkthrough {
+                doc.push_str("## ");
+                doc.push_str(&section.tag);
+                doc.push('\n');
+                if let Some(caption) = &section.caption {
+                    doc.push('\n');
+                    doc.push_str(caption);
+                    doc.push('\n');
+                }
+                doc.push_str(&format!(
+                    "\nTrigger frame {}, landed at frame {}.\n\n",
+                    section.requested_frame, section.landed_frame
+                ));
+                doc.push_str(&format!("![{}](./{})\n\n", section.tag, section.file));
+            }
+            let doc_path = dir.join("walkthrough.md");
+            let doc_tmp = dir.join("walkthrough.md.tmp");
+            if std::fs::write(&doc_tmp, doc)
+                .and_then(|_| std::fs::rename(&doc_tmp, &doc_path))
+                .is_err()
+            {
+                violations.report(
+                    Rule::CaptureUnfulfilled.name(),
+                    "walkthrough.md",
+                    "the walkthrough document could not be written — PNGs \
+                     and manifest may exist without the doc (check \
+                     captures_root writability)"
+                        .to_string(),
+                    0,
+                );
+            }
         }
         // Post-run unfulfilled audit (D6a): every non-landed slot
         // becomes a capture_unfulfilled finding naming the tag
@@ -696,8 +761,9 @@ impl CaptureEngine {
     /// (camera override or the world's `ClearColor` resource),
     /// compared per-pixel as sRGB u8 within tolerance, over the
     /// fraction of pixels matching. Strict
-    /// uniformity-to-clear-color, NEVER luma. Returns the
-    /// tripped status (for the manifest) after reporting.
+    /// uniformity-to-clear-color, NEVER luma. Returns the judged
+    /// status for the manifest (T7-masking: reruns compare with
+    /// `tripwire_status` masked, never sorted on it).
     fn judge_one(
         &self,
         world: &World,
@@ -705,12 +771,17 @@ impl CaptureEngine {
         image: &Image,
         violations: &mut Violations,
         spec: &CaptureSpec,
-    ) -> Option<()> {
+    ) -> Option<String> {
         if spec.expect_clear.unwrap_or(false) {
-            return None; // opted out; the manifest records none
+            return Some("opted_out".to_string()); // author's clear moment
         }
-        let camera = self.camera?;
-        let effective: [u8; 4] = effective_clear_color(world, camera)?;
+        let Some(camera) = self.camera else {
+            return None; // camera gone before judge time — the
+                         // unfulfilled audit owns the missing-camera story
+        };
+        let Some(effective) = effective_clear_color(world, camera) else {
+            return Some("skipped_no_effective_clear".to_string());
+        };
         let Some(mismatch_frac) = clear_mismatch_fraction(image, effective) else {
             return None; // unreadable format — never guessed
         };
@@ -729,9 +800,9 @@ impl CaptureEngine {
                 ),
                 0,
             );
-            return Some(());
+            return Some("tripped".to_string());
         }
-        None
+        Some("ok".to_string())
     }
 
     /// Post-run unfulfilled audit (D6a): every non-landed slot
@@ -795,6 +866,17 @@ struct ManifestDoc {
     expected: u64,
     landed: u64,
     captures: Vec<ManifestRow>,
+}
+
+/// One walkthrough-doc section (written at finish):
+/// the PNG as persisted on disk, on the authored timeline.
+struct WalkthroughSection {
+    tag: String,
+    file: String,
+    requested_frame: u64,
+    landed_frame: u64,
+    caption: Option<String>,
+    tripwire_status: Option<String>,
 }
 
 #[derive(serde::Serialize)]
