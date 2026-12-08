@@ -721,6 +721,74 @@ fn component_check_extrema_span_the_selector_population() {
     assert_eq!(held.worst_frame, Some(0));
 }
 
+// ---------------------------------------------------------------------------
+// component_check extrema: finite-only fold (adversarial round-1 NIT 1)
+// ---------------------------------------------------------------------------
+
+/// RED twin (adversarial review round 1, NIT 1): a NON-FINITE leaf
+/// sample must not poison the component_check extrema. Under `ne`
+/// (the only predicate a NaN value holds — ordered comparisons
+/// fail NaN, but `ne` uses !approx_eq, and (NaN − thr).abs() is
+/// NaN, so NaN > eps is false and ne HOLDS) a NaN leaf used to
+/// seed the extrema map and then FREEZE it for the whole run: NaN
+/// comparisons are false so neither extremum could ever be
+/// replaced again, and the arc silently died — observed_min/
+/// observed_max = NaN on a PASSING run. The Transform cannot carry
+/// the NaN (the finite_transforms oracle fires loudly, failing the
+/// run), so the twin plants it on a custom reflected component's
+/// leaf — the shape the reviewer proved the hole with. The sibling
+/// `EpisodeHeldStats::observe_closest_approach` already filters
+/// ("NaN is the finite_transforms oracle's finding, never folded
+/// here"); this twin pins the same doctrine for
+/// `observe_cc_extrema` — non-finite samples are never folded.
+#[test]
+fn component_check_extrema_ignore_non_finite_samples() {
+    let _slot = common::run_slot();
+    #[derive(Component, Reflect, Default)]
+    #[reflect(Component)]
+    struct HeldFp {
+        hp: f32,
+    }
+    let mut app = marker_app(drift_forward);
+    app.register_type::<HeldFp>();
+    // The drifting marker carries a finite hp arc; a second marker
+    // carries NaN on the same leaf — `ne -250` holds for BOTH (NaN
+    // ne -250 holds via !approx_eq), so the run PASSES and folds
+    // every sample, including the NaN that must be discarded.
+    app.world_mut().spawn((
+        HeldMarker,
+        HeldFp { hp: 10.0 },
+        Transform::from_xyz(0.0, 1.0, 1.0),
+    ));
+    app.world_mut().spawn((
+        HeldMarker,
+        HeldFp { hp: f32::NAN },
+        Transform::from_xyz(0.0, 1.0, 0.0),
+    ));
+    let report = run_scenario(
+        &mut app,
+        &scenario_with_invariants(
+            r#""name": "nan_does_not_poison_arc", "rule": "component_check",
+               "target_selector": {"with_component": {"name": "HeldFp"}},
+               "path": "hp", "check": "ne", "value": -250.0"#,
+        ),
+    )
+    .unwrap();
+    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
+    let held = report
+        .held_invariants
+        .iter()
+        .find(|h| h.name == "nan_does_not_poison_arc")
+        .expect("held entry for passing component_check");
+    // The finite marker's arc must survive the NaN neighbor
+    // untouched: hp stays 10.0 every frame, so min == max == 10.0,
+    // neither poisoned to NaN.
+    assert_eq!(held.observed_min, Some(10.0));
+    assert_eq!(held.observed_max, Some(10.0));
+    // ne ⇒ no direction rule ⇒ no worst frame.
+    assert_eq!(held.worst_frame, None);
+}
+
 /// A FAILING component_check lands in violations, never in the
 /// held section — the partition-by-verdict doctrine holds for the
 /// component tier exactly as for the resource tier.
