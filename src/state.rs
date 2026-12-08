@@ -312,6 +312,24 @@ pub struct PlaytestReport {
     #[cfg(feature = "lw-reader")]
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub lw_reconciled: Option<crate::discovery::lw::ReconciledLw>,
+    /// BEI declared bindings (context, action) rows read from the
+    /// game's BSN graph during this run (`bei-reader` feature;
+    /// skipped when the game spawns no BEI state). Same additive
+    /// honesty contract as [`Self::lw_declared`].
+    #[cfg(all(feature = "bei-reader", feature = "in-process"))]
+    #[serde(skip_serializing_if = "Vec::is_empty", default)]
+    pub bei_declared: Vec<crate::discovery::bei::BeiDeclaration>,
+    /// BEI intent-tap statistics accumulated across this run
+    /// (`bei-reader` feature). Same additive contract.
+    #[cfg(all(feature = "bei-reader", feature = "in-process"))]
+    #[serde(skip_serializing_if = "Vec::is_empty", default)]
+    pub bei_run_stats: Vec<crate::discovery::bei::BeiRunStat>,
+    /// BEI reconcile: `DeclaredButDead` alarms and note grades per
+    /// the locked memo (§3.3). `None` when the game has no BEI
+    /// state or the feature is off.
+    #[cfg(all(feature = "bei-reader", feature = "in-process"))]
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub bei_findings: Option<Vec<crate::discovery::bei::BeiFinding>>,
     /// What the game did during the run, observed generically: state
     /// schedules that ran (and those that never did) and game
     /// resources that changed. `None` on crash stubs and pre-field
@@ -580,6 +598,12 @@ impl PlaytestReport {
             lw_tap_stats: vec![],
             #[cfg(feature = "lw-reader")]
             lw_reconciled: None,
+            #[cfg(all(feature = "bei-reader", feature = "in-process"))]
+            bei_declared: vec![],
+            #[cfg(all(feature = "bei-reader", feature = "in-process"))]
+            bei_run_stats: vec![],
+            #[cfg(all(feature = "bei-reader", feature = "in-process"))]
+            bei_findings: None,
             state_trace: None,
             randomness: None,
             exploration: None,

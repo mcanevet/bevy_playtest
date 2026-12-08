@@ -320,9 +320,14 @@ mod in_process {
             .capability_census
             .as_ref()
             .expect("run_scenario must attach the census to every report");
+        // Six rows since the bei-reader build added the
+        // DeclaredBeiContexts capability (a registry read, present
+        // even on bei-off harness builds, honestly Inactive when
+        // the game declares no BEI contexts — the census is
+        // FEATURELESS, mirroring the DeclaredInputMaps precedent).
         assert!(
-            census.rows().len() == 5,
-            "the census must carry all five capability rows, got {:?}",
+            census.rows().len() == 6,
+            "the census must carry all six capability rows, got {:?}",
             census.rows()
         );
 

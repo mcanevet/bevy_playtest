@@ -102,6 +102,10 @@ pub enum CapabilityKind {
     /// Declared input maps (Leafwing-style `InputMap<A>` reflected
     /// registrations).
     DeclaredInputMaps,
+    /// Declared BEI input contexts (per-context `ActionOf<C>`
+    /// reflected registrations — the BSN graph the `bei-reader`
+    /// declared tier walks).
+    DeclaredBeiContexts,
 }
 
 impl CapabilityKind {
@@ -114,6 +118,7 @@ impl CapabilityKind {
             Self::GameMessageChannels => "game_message_channels",
             Self::GameSystems => "game_systems",
             Self::DeclaredInputMaps => "declared_input_maps",
+            Self::DeclaredBeiContexts => "declared_bei_contexts",
         }
     }
 }
@@ -468,6 +473,26 @@ fn declared_input_maps(app: &App) -> usize {
         .count()
 }
 
+/// Count declared BEI input contexts: per-context `ActionOf<C>`
+/// registrations in the type registry (the `bei-reader`'s BSN-graph
+/// edge; `type_path = false` in BEI hides the natural path, but the
+/// GenericTypePathCell registration embeds the context type name —
+/// runtime-probe-verified as
+/// `bevy_enhanced_input::action::relationship::ActionOf<` + the
+/// game's context path. A registry-prefix read works without the
+/// feature, mirroring [`declared_input_maps`]).
+fn declared_bei_contexts(app: &App) -> usize {
+    const ACTION_OF_PREFIX: &str = "bevy_enhanced_input::action::relationship::ActionOf<";
+    let Some(registry) = app.world().get_resource::<AppTypeRegistry>() else {
+        return 0;
+    };
+    let registry = registry.0.read();
+    registry
+        .iter()
+        .filter(|t| t.type_info().type_path().starts_with(ACTION_OF_PREFIX))
+        .count()
+}
+
 /// Run the capability census against a booted app.
 ///
 /// Pure read (plus schedule force-initialization, the documented
@@ -525,6 +550,18 @@ pub fn run_capability_census(app: &mut App) -> CapabilityCensus {
             0,
             "no declared input maps found — this game drives via raw input \
              reads, or uses an unmapped input abstraction",
+        )
+    });
+
+    let bei = declared_bei_contexts(app);
+    census.rows.push(if bei > 0 {
+        CapabilityRow::active(CapabilityKind::DeclaredBeiContexts, bei)
+    } else {
+        CapabilityRow::inactive(
+            CapabilityKind::DeclaredBeiContexts,
+            0,
+            "no bevy_enhanced_input contexts found — the game drives via raw \
+             input reads or another input abstraction",
         )
     });
 

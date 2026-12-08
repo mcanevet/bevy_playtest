@@ -281,6 +281,9 @@ fn chaos_bot_system(
     mut hold_state: ResMut<ChaosHoldState>,
     mut explorer: ResMut<crate::explorer::Explorer>,
     ui_targets: Res<UiClickTargets>,
+    #[cfg(all(feature = "bei-reader", feature = "in-process"))] bei_keys: Option<
+        Res<BeiKeySurface>,
+    >,
     primary_window: Query<Entity, With<bevy_window::PrimaryWindow>>,
     mut keyboard: BotKeyboardWriters,
 ) {
@@ -357,7 +360,24 @@ fn chaos_bot_system(
     // chaos keys (mouse-only chaos).
     let keys: Vec<&str> = match &scenario.0.bot.raw_surface {
         Some(surface) => surface.keys.iter().map(String::as_str).collect(),
-        None => crate::scenario::BACKBONE_KEYS.to_vec(),
+        None => {
+            // BEI explorer seeding (memo §3.4, T-BEI-5): with no
+            // authored surface, the game's DECLARED key surface
+            // (reader-published, key-eligible bindings only)
+            // replaces the blind backbone fallback — the chaos
+            // pool starts from real intent. An authored
+            // `raw_surface` stays authoritative (precedence note,
+            // §3.4). Feature-off builds degrade to the backbone
+            // (there is no reader to publish a surface).
+            #[cfg(all(feature = "bei-reader", feature = "in-process"))]
+            if let Some(res) = bei_keys.as_deref() {
+                crate::discovery::bei::chaos_key_candidates(None, Some(res.keys.as_slice()))
+            } else {
+                crate::scenario::BACKBONE_KEYS.to_vec()
+            }
+            #[cfg(not(all(feature = "bei-reader", feature = "in-process")))]
+            crate::scenario::BACKBONE_KEYS.to_vec()
+        }
     };
     if keys.is_empty() {
         return; // chaos keyboard opted out
@@ -1011,6 +1031,24 @@ pub(crate) struct UiClickTargets {
     pub(crate) draggable: Vec<bool>,
     /// Whether each center accepts drops, same order.
     pub(crate) drop_target: Vec<bool>,
+}
+
+/// The BEI-declared KEY surface (`bei-reader`), captured post-
+/// update by the driver loop from `discovery::bei::read_declared`
+/// and consumed next tick by the chaos keyboard turn. Same
+/// resource-bridge doctrine as [`UiClickTargets`]: the bot's
+/// in-schedule code cannot reach driver-loop locals, and seeding
+/// the explorer pool from the game's real intent surface (memo
+/// §3.4) is exactly this kind of one-way, one-writer channel.
+/// Holds KEY-ELIGIBLE canonical names only (bare Keyboard /
+/// MouseButton with empty mod_keys — memo N4; motion/wheel/gamepad/
+/// AnyKey/Custom/None never seed a key-press pool).
+#[cfg(all(feature = "bei-reader", feature = "in-process"))]
+#[derive(Resource, Default)]
+pub(crate) struct BeiKeySurface {
+    /// Canonical key names, deterministically ordered (reader row
+    /// order — context entity, action entity, binding entity).
+    pub(crate) keys: Vec<String>,
 }
 
 /// The node a click on `hovered` should credit, if any. A game handling
@@ -2374,6 +2412,9 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     // driver loop after the first update; empty until then, which
     // routes every click through the legacy targeting path.
     app.insert_resource(UiClickTargets::default());
+    // BEI-declared key surface bridge (see [`BeiKeySurface`]).
+    #[cfg(all(feature = "bei-reader", feature = "in-process"))]
+    app.insert_resource(BeiKeySurface::default());
     app.insert_resource(crate::explorer::Explorer::new(
         scenario.bot.explore && scenario.bot.bot_type == BotType::Chaos,
     ));
@@ -2644,6 +2685,16 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     let mut lw_declared_captured = false;
     #[cfg(feature = "lw-reader")]
     let mut lw_tap_stats: Vec<crate::discovery::lw::LwTapStats> = Vec::new();
+    // BEI declared tier (`bei-reader`): same recorder doctrine as
+    // the lw reader above — declarations captured ONCE at the
+    // first frame where BEI state exists, taps observed post-
+    // update every frame, run evidence absorbed per frame.
+    #[cfg(all(feature = "bei-reader", feature = "in-process"))]
+    let mut bei_declared: Vec<crate::discovery::bei::BeiDeclaration> = Vec::new();
+    #[cfg(all(feature = "bei-reader", feature = "in-process"))]
+    let mut bei_declared_captured = false;
+    #[cfg(all(feature = "bei-reader", feature = "in-process"))]
+    let mut bei_run_stats: Vec<crate::discovery::bei::BeiRunStat> = Vec::new();
 
     // Declared UI surface capture (`ui-surface`). Same recorder
     // doctrine as the lw capture above: invoked from the driver loop,
@@ -3062,6 +3113,29 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
                     &lw_declared,
                     &mut lw_tap_stats,
                 );
+            }
+            #[cfg(all(feature = "bei-reader", feature = "in-process"))]
+            {
+                if !bei_declared_captured {
+                    let declared = crate::discovery::bei::read_declared(app.world());
+                    if !declared.is_empty() {
+                        bei_declared = declared;
+                        bei_declared_captured = true;
+                        // Explorer seeding (memo §3.4): publish the
+                        // key-ELIGIBLE declared names to the bot's
+                        // key surface resource — the same one-way
+                        // bridge doctrine as UiClickTargets.
+                        if let Some(mut res) = app.world_mut().get_resource_mut::<BeiKeySurface>() {
+                            res.keys = crate::discovery::bei::declared_key_pool(&bei_declared);
+                        }
+                    }
+                }
+                for row in crate::discovery::bei::tap_manager_pipeline(
+                    app.world(),
+                    crate::discovery::bei::pressed_keys_this_frame(app.world()),
+                ) {
+                    row.absorb_into(&mut bei_run_stats);
+                }
             }
             if let Some(mut state) = app.world_mut().get_resource_mut::<RunState>() {
                 state.frame += 1;
@@ -3980,6 +4054,19 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
             },
         ))
     };
+    // BEI reconcile (`bei-reader`): declared bindings joined with
+    // run tap evidence — DeclaredButDead alarms per the locked
+    // six-clause conjunction (memo §3.3), plus chord-class and
+    // context-inactive notes.
+    #[cfg(all(feature = "bei-reader", feature = "in-process"))]
+    let bei_findings = if bei_declared.is_empty() && bei_run_stats.is_empty() {
+        None
+    } else {
+        Some(crate::discovery::bei::reconcile(
+            &bei_declared,
+            &bei_run_stats,
+        ))
+    };
     // Held-invariant evidence (passing-invariant trace): collected from the
     // accumulator resource plus the watched bookkeeping AFTER the
     // post-run audits (so `failed` judges against the final, audited
@@ -4063,6 +4150,12 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
         lw_tap_stats,
         #[cfg(feature = "lw-reader")]
         lw_reconciled,
+        #[cfg(all(feature = "bei-reader", feature = "in-process"))]
+        bei_declared,
+        #[cfg(all(feature = "bei-reader", feature = "in-process"))]
+        bei_run_stats,
+        #[cfg(all(feature = "bei-reader", feature = "in-process"))]
+        bei_findings,
         state_trace: Some(state_trace.into_inner().into_result()),
         randomness: None,
         exploration: app

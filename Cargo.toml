@@ -132,6 +132,12 @@ wgpu-types = "30.0.2"
 # graphs never see leafwing, even with `lw-reader` ON (the reader is
 # pure reflection and works against any conforming registration).
 leafwing-input-manager = "0.22"
+# bei-reader twin: REAL bevy_enhanced_input 0.27 registrations for the
+# reflection-contract twins (the BSN spawn shapes, conditions, mock
+# spans, consume_input semantics the alarm spec leans on). Dev/test-
+# only, same isolation argument as leafwing above: the BEI reader is
+# pure reflection and never links this crate.
+bevy_enhanced_input = "0.27"
 # Register an engine resource (bevy_time::Time<Virtual>) as REFLECTED in
 # the exclusion test: the harness's narrow bevy_time dep (no reflect)
 # covers runtime use, but the test must prove the bevy_* filter drops a
@@ -454,6 +460,23 @@ scenario-captures = ["screen-liveness", "dep:image", "image/png", "dep:bevy_colo
 # dependency set is unchanged; ON in dev/test all-features runs and
 # requested by the known_answer fixture's `playtest` feature.
 lw-reader = []
+
+# bevy_enhanced_input declared-binding reader + intent-tap (bei-
+# reader; design memo `.local/design-bei-reader.md`, locked
+# 2026-12-08 after two design-review rounds). Pure reflection, same
+# shape as `lw-reader`: no bevy_enhanced_input dependency in this
+# crate — the reader matches BEI's registered type paths via
+# AppTypeRegistry (BSN graph walk: binding <- BindingOf <- action
+# <- ActionOf<C> <- context) and reads Binding/TriggerState/
+# ActionEvents/ActionMock/ModKeys reflectively. OFF by default; ON in
+# dev/test all-features runs and requested by the known_answer
+# fixture's `playtest` feature. Chains `bevy_ecs/serialize`: the
+# declared rows carry raw `Entity` ids (binding/action/context),
+# which only serialize under that flag - mirroring the ui-surface
+# precedent for raw-Entity report payloads; without the chain,
+# any consumer enabling in-process + bei-reader without the
+# takeover chain cannot compile.
+bei-reader = ["bevy_ecs/serialize"]
 
 # Local dev speedup: line-tables-only debuginfo (fast link, much
 # smaller target/ — full debuginfo made each Bevy rlib 190-370 MB).
