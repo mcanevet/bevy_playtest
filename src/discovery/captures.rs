@@ -803,6 +803,28 @@ impl CaptureEngine {
         // still Pending — the engine-absence boundary is loud,
         // never a silent pass and never a crash). Runs INSIDE
         // finish so the driver only shuttles one value.
+        // R3-1 (queued occurrence disclosure): whatever STILL
+        // sits in queued_fires after the final tick is a missed
+        // occurrence - observed, never dispatched, never
+        // readback. The audit may neither lie NOR omit; each
+        // residue entry becomes a capture_unfulfilled finding
+        // naming the occurrence's trigger/settle frame (after
+        // the stranded sweep, so rescues are already counted).
+        // This is the queued half of the promised "misses surface
+        // as InFlight/queued findings".
+        for &(index, fire_at) in &self.queued_fires {
+            let tag = &self.specs[index].tag;
+            violations.report(
+                Rule::CaptureUnfulfilled.name(),
+                tag,
+                format!(
+                    "capture '{tag}' occurrence triggered (settle due \
+                     at frame {fire_at}) never dispatched: the capture \
+                     wire stayed occupied until the run ended"
+                ),
+                fire_at,
+            );
+        }
         self.audit_unfulfilled(violations, &landed_counts);
         rows
     }
