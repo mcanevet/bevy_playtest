@@ -676,7 +676,13 @@ Two distinct error classes, at different stages:
   `eventually_s` (except on `component_check` and `resource_check`,
   where it is supported),
   `oracles` selection,
-  `liveness.mode: "off"`. Unknown rule values
+  `liveness.mode: "off"`, capture `on_event` triggers (reserved
+  fast-follow form — see
+  [Scenario-authored captures](#scenario-authored-captures-captures-the-walkthrough-build)).
+  A build without the `scenario-captures` feature instead REJECTS
+  any `captures` list outright with `Rejected` (the engine is
+  compiled out; parsed captures would never fire).
+  Unknown rule values
   (e.g. `custom`) and unknown bot types (e.g. `pursuit`, `replay`) fail
   deserialization naming the offender. Rule-scoped reserved fields
   reject with `Rejected` naming the invariant: the resource vocabulary
@@ -1994,3 +2000,80 @@ Two timing facts worth encoding in the first scenario draft:
   the same button — `Released` fires only when the last holder
   lets go, so a scripted press overlapping a chaos hold
   releases at the later of the two expiry frames.
+
+## Scenario-authored captures (`captures`, the walkthrough build)
+
+The `captures` list authors screenshot moments for the generated
+walkthrough: each entry describes WHEN a capture fires and HOW its
+PNG lands on disk. The whole surface requires the
+`scenario-captures` cargo feature (default-off); a build without
+the feature REJECTS any scenario that authors captures at load —
+parsed-but-never-fired captures would silently vanish as missing
+PNGs, and the harness refuses to guess (see
+[Rejection at load](#rejection-at-load)).
+
+Each capture declares exactly one trigger form:
+
+- `frame`: an absolute 0-based driver tick.
+- `on_event`: **reserved fast-follow form** — v1 rejects it with
+  `NotImplemented` naming the fast-follow status rather than
+  accepting a trigger that can never fire.
+- `on_transition`: fires when a reflected resource transitions —
+  `{ "resource": ..., "field": ..., "from": ..., "to": ... }`
+  with short-name resource resolution; `from`/`to` are optional
+  reflect-compared values (an absent side matches any change), a
+  missing `field` watches the whole resource, and the FIRST
+  observation establishes the baseline (never fires on it). A
+  transition capture re-arms after landing and fires on EVERY
+  subsequent occurrence.
+
+Shared fields: `settle_frames` waits N frames after the trigger
+before the request dispatches; `tag` is the scenario-unique,
+filename-safe PNG stem; `caption` is optional manifest prose;
+`expect_clear: true` opts this capture out of the black-capture
+tripwire.
+
+Load-time discipline (all rejected loudly, never warned):
+
+- exactly one trigger form per capture;
+- tags non-blank, filename-safe, unique within the scenario
+  (duplicate tags would overwrite each other's PNGs);
+- `frame` captures whose settled frame (`frame + settle_frames`)
+  falls past the run's total tick budget reject — they can never
+  fire;
+- two frame captures colliding on the same settled frame reject
+  (one screenshot request per render frame — the upstream wire
+  drops duplicate-target requests).
+
+Runtime behavior:
+
+- The capture camera is a full clone of the selected game camera
+  (exactly-one → take; else the highest-`order` window camera)
+  retargeted to a private offscreen image from birth; ambiguous
+  or missing candidates surface as a `capture_unfulfilled` finding
+  naming them.
+- Adjacent-frame captures queue through the one-in-flight
+  discipline (a blocked request retries every tick — sticky); no
+  authored capture is dropped without a finding.
+- Persistence: `<tag>_<requested_frame>.png` plus a
+  `captures.json` manifest (sorted by requested frame, header
+  counts expected-vs-landed) under a run-indexed exclusive-create
+  directory `<captures_root>/<scenario>/<n>/` (default under the
+  OS temp dir). Manifest write failures are findings, never
+  silent degradation. An empty `captures_root` selects the
+  default root; the field is per-scenario, not an env var.
+- **Honest v1 gap**: multiple simultaneous game cameras render a
+  composite the single capture camera cannot reproduce
+  faithfully — author one view per capture moment for now.
+
+Two gating rules ride the findings surface:
+
+- `capture_unfulfilled`: an authored capture that never lands
+  (renderless app, missing camera, or a stranded request)
+  reports its tag and why — a loud boundary, never a silent
+  pass, never a crash.
+- `capture_clear_trap`: a landed capture that is ≥99% the
+  effective clear color (camera override or the world's
+  `ClearColor`, ±3 per channel, never luminance) is almost
+  certainly a renders-nothing proxy or a fade to black — gating
+  unless the scenario says `expect_clear: true`.
