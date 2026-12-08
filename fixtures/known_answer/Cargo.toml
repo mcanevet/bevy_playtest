@@ -19,6 +19,10 @@ playtest = [
     # Declared-tier discovery (D1-d): the LW reader/tap/reconcile
     # machinery compiled into the harness the fixture drives.
     "bevy_playtest/lw-reader",
+    # Declared-tier discovery (bei-reader): same shape as the LW arm
+    # above — the BEI reader/tap/reconcile machinery compiled into
+    # the harness the fixture drives.
+    "bevy_playtest/bei-reader",
 ]
 # Measurement/mutation harness opt-in (tests/measure.rs,
 # tests/mutation.rs): needs exclusive probe-pool access and is SLOW,
@@ -37,6 +41,12 @@ leafwing-input-manager = "0.22"
 # map is loaded from a RON asset string at startup.
 serde = { version = "1.0.229", features = ["derive"] }
 ron = "0.12.3"
+# Bei-reader declared-tier plant: real bevy_enhanced_input 0.27
+# (lockstep with our Bevy ^0.20 pin — same compat note as Leafwing
+# above). The declared surface is planted in src/main.rs (a BEI
+# context + actions + bindings) and pinned by
+# tests/bei_reflection_contracts.rs.
+bevy_enhanced_input = "0.27"
 
 [dev-dependencies]
 # Self-dependency: activates OUR OWN `playtest` feature only for
