@@ -62,6 +62,10 @@ mod isolation;
 mod lint;
 mod marker_union;
 mod motion_compile;
+// Multi-bot scenario twins (RED-first): the co-op grammar — two
+// scripted players, one merged input stream. T-multi-1's BEI arm
+// gates itself on bei-reader inside the suite module.
+mod multi_bots;
 mod negative_validation;
 mod occupancy_cap;
 mod pairwise_global_frame;
