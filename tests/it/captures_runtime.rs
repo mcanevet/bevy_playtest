@@ -977,6 +977,95 @@ fn rapid_transitions_queue_both_occurrences() {
     }
 }
 
+/// R3-1 (round-3 review): the QUEUED occurrence must be
+/// disclosed at finish. The wire's one-in-flight limit strands a
+/// late transition occurrence in queued_fires (observed, never
+/// dispatched); the fix's doc comment promises "misses surface as
+/// InFlight/queued findings" but finish() audited only slots -
+/// the queued half was unimplemented and the miss was SILENT.
+/// Blocker AT the late flip (frame 59) is the inverse race of the
+/// contention twin (blocker at 50 lets the wire free; at 59 the
+/// queue strand is deterministic on the same hardware).
+#[test]
+fn queued_occurrence_miss_is_disclosed_not_erased() {
+    if gpu_tests_skipped() {
+        eprintln!("skipping: BEVY_PLAYTEST_TEST_SKIP_GPU set");
+        return;
+    }
+    let _slot = common::run_slot();
+
+    let mut app = gpu_app(|app| {
+        register_flip_counter(app);
+        app.add_systems(Startup, |mut commands: Commands| {
+            commands.spawn(Camera2d);
+            commands.spawn(bevy::sprite::Sprite::from_color(
+                Color::srgb(0.2, 0.7, 0.9),
+                Vec2::new(400.0, 240.0),
+            ));
+        });
+        // Flips at 15 and 59; the frame capture AT 59 occupies
+        // the wire at the very tick the second flip fires, so
+        // the occurrence queues and the run ends before it can
+        // ever dispatch.
+        app.add_systems(
+            Update,
+            |state: Res<bevy_playtest::driver::RunState>, mut f: ResMut<FlipCounter>| {
+                if [15u64, 59].contains(&state.frame) {
+                    f.0 += 1;
+                }
+            },
+        );
+    });
+    warm_up_plugins(&mut app);
+    if software_adapter(&app) {
+        eprintln!("skipping: software adapter");
+        return;
+    }
+
+    let scenario = scenario_with_captures(
+        r#""captures":[
+            { "on_transition": { "resource": "FlipCounter" }, "tag": "tailflips" },
+            { "frame": 59, "tag": "blocker" }
+        ]"#,
+    );
+    let report = run_scenario(&mut app, &scenario).expect("run completes");
+
+    let landed_tailflips = report
+        .captures
+        .iter()
+        .filter(|c| c.tag == "tailflips")
+        .count();
+    assert_eq!(
+        landed_tailflips, 1,
+        "exactly the uncontended occurrence may land (got {landed_tailflips})"
+    );
+    // The missed occurrence MUST be disclosed by a finding that
+    // names it (trigger/settle frame), never erased silently.
+    let disclosing: Vec<&str> = report
+        .violations
+        .iter()
+        .filter(|v| {
+            v.rule == "capture_unfulfilled"
+                && v.detail.contains("tailflips")
+                && (v.detail.contains("triggered at")
+                    || v.detail.contains("dispatched at")
+                    || v.detail.contains("settle due"))
+        })
+        .map(|v| v.detail.as_str())
+        .collect();
+    assert!(
+        !disclosing.is_empty(),
+        "the queued-and-never-dispatched occurrence must be disclosed \
+         by a capture_unfulfilled finding naming its trigger/settle \
+         frame — violations were {:?}",
+        report
+            .violations
+            .iter()
+            .map(|v| (v.rule.as_str(), v.detail.as_str()))
+            .collect::<Vec<_>>()
+    );
+}
+
 // ---------------------------------------------------------------------------
 // R2-1 (round-2 review): the unfulfilled audit is desynchronized
 // from the landed evidence. finish() consumed landed_evidence
@@ -1154,9 +1243,19 @@ fn partial_fulfillment_findings_must_match_landed_counts() {
              exist for 'contended': {contended_findings:?}"
         );
     } else {
+        // R3-1: when an occurrence is missed (landed < authored),
+        // a finding MUST EXIST disclosing it. Validating whatever
+        // findings happen to be present is vacuous when the miss
+        // is silent - the audit may neither lie NOR omit.
+        assert!(
+            !contended_findings.is_empty(),
+            "the missed occurrence (landed {landed_contended}/2) was \
+             disclosed by NO finding - silent omission is an evidence \
+             breach"
+        );
         for detail in &contended_findings {
-            let names_missed_occurrence = detail.contains("dispatched at")
-                || detail.contains("triggered at frame");
+            let names_missed_occurrence =
+                detail.contains("dispatched at") || detail.contains("triggered at frame");
             assert!(
                 names_missed_occurrence,
                 "findings on a partially-landed tag must name the missed \
