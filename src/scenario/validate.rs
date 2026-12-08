@@ -286,18 +286,23 @@ fn validate_captures(scenario: &Scenario, errors: &mut Vec<ScenarioError>) {
         // discipline, and does not lose a capture).
         let mut settled_frames: std::collections::HashSet<u64> = std::collections::HashSet::new();
         for cap in &scenario.captures {
+            // on_event grammar: this layer checks SHAPE only (the
+            // exactly-one-trigger rule below). The short-name
+            // RESOLUTION runs at run START (the driver, before the
+            // first tick): it needs the World (registered channels),
+            // and run-start is still "load time" from the author's
+            // perspective — the run never ticks, they get the
+            // structured rejection naming the typo'd name or the
+            // masked-build condition.
             if cap.on_event.is_some() {
-                // Reserved fast-follow form (round-1 G2): v0.29.0 must
-                // not claim behavior it does not ship. Load-time
-                // honesty — never silence, never a phantom trigger
-                // that would never fire and surface only as a missing
-                // PNG.
-                errors.push(ScenarioError::NotImplemented(format!(
-                    "capture '{}' uses on_event, a reserved fast-follow \
-                 trigger form not yet implemented — use frame (or \
-                 on_transition when it lands) for now",
-                    cap.tag
-                )));
+                let name = cap.on_event.as_deref().unwrap_or("").trim();
+                if name.is_empty() {
+                    errors.push(ScenarioError::Rejected(format!(
+                        "capture '{}' uses on_event with a blank name — \
+                         name the message type by its final path segment",
+                        cap.tag
+                    )));
+                }
             }
             // 1. Exactly-one trigger form.
             let forms = [

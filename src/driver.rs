@@ -2762,9 +2762,66 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     // re-attempts every tick until served; adjacency queues, never
     // drops.
     #[cfg(feature = "scenario-captures")]
-    let mut capture_engine = (!scenario.captures.is_empty()).then(|| {
-        crate::discovery::captures::CaptureEngine::new(&scenario, scenario.name.as_deref())
-    });
+    let mut capture_engine = (!scenario.captures.is_empty())
+        .then(|| -> Result<crate::discovery::captures::CaptureEngine, crate::scenario::ScenarioError> {
+        // on_event load resolution (memo-locked, M1-GENERIC): the
+        // short names resolve against registered `Messages<T>`
+        // channels BEFORE the engine exists and BEFORE the first
+        // tick. Unresolvable (typo/absent/ambiguous) and masked-
+        // names failures return a STRUCTURED run-start rejection
+        // (load-time honesty: the author learns at run start,
+        // never from a silently missing PNG); armed watches print
+        // the twinned census arming line (resolved path +
+        // detection plan) so feedback is earliest and the census
+        // cannot drift from the mechanism.
+        let mut event_watches: Vec<
+            Option<crate::discovery::captures::EventWatch>,
+        > = Vec::new();
+        let channels = crate::discovery::captures::registered_message_channels(app.world())
+            .map_err(|why| crate::scenario::ScenarioError::Rejected(why.to_string()))?;
+        for cap in &scenario.captures {
+            let Some(short_name) = cap.on_event.as_deref() else {
+                event_watches.push(None);
+                continue;
+            };
+            let watch = crate::discovery::captures::resolve_event_short_name(
+                &channels,
+                short_name,
+            )
+            .and_then(|channel| {
+                crate::discovery::captures::arm_event_watch(app.world(), channel)
+            });
+            match watch {
+                Ok(watch) => {
+                    eprintln!(
+                        "bevy_playtest: on_event '{}': wrapped resource tick-watch on {}",
+                        short_name, watch.full_path
+                    );
+                    event_watches.push(Some(watch));
+                }
+                Err(why) => {
+                    // Structured run-start rejection, naming the
+                    // tag: the author may have several on_event
+                    // captures and must know WHICH one.
+                    return Err(
+                        crate::scenario::ScenarioError::Rejected(format!(
+                            "capture '{}' — on_event resolution failed: {why}",
+                            cap.tag
+                        )),
+                    );
+                }
+            }
+        }
+        Ok(crate::discovery::captures::CaptureEngine::new(
+            &scenario,
+            scenario.name.as_deref(),
+            event_watches,
+        ))
+    })
+    .transpose()?;
+    // (Run-start resolution errors propagate above: an on_event
+    // capture with an unresolvable short name rejects the run
+    // BEFORE the first tick — load-time honesty.)
     // B1 (round-1 review): the authored-capture wire needs the
     // global ScreenshotCaptured observer REGARDLESS of the 2D
     // cadence gate — Camera3D-only apps never open that gate, and

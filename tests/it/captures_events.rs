@@ -103,6 +103,10 @@ fn event_fired_at_frame_lands_capture() {
         app.add_message::<ObjectiveWon>();
         app.add_systems(Startup, |mut commands: Commands| {
             commands.spawn(Camera2d);
+            commands.spawn((
+                Sprite::from_color(Color::srgb(0.8, 0.1, 0.1), Vec2::new(200.0, 100.0)),
+                Transform::from_xyz(0.0, 0.0, 0.0),
+            ));
         });
         // Fire the message at a deterministic mid-run frame.
         app.add_systems(
@@ -175,6 +179,10 @@ fn never_written_event_is_a_gating_finding() {
         app.add_message::<ObjectiveWon>();
         app.add_systems(Startup, |mut commands: Commands| {
             commands.spawn(Camera2d);
+            commands.spawn((
+                Sprite::from_color(Color::srgb(0.8, 0.1, 0.1), Vec2::new(200.0, 100.0)),
+                Transform::from_xyz(0.0, 0.0, 0.0),
+            ));
         });
         // No writer: the event never fires.
     });
@@ -233,6 +241,10 @@ fn event_fires_twice_both_occurrences_land() {
         app.add_message::<ObjectiveWon>();
         app.add_systems(Startup, |mut commands: Commands| {
             commands.spawn(Camera2d);
+            commands.spawn((
+                Sprite::from_color(Color::srgb(0.8, 0.1, 0.1), Vec2::new(200.0, 100.0)),
+                Transform::from_xyz(0.0, 0.0, 0.0),
+            ));
         });
         app.add_systems(
             Update,
@@ -294,6 +306,10 @@ fn clean_event_run_is_pass_with_zero_capture_findings() {
         app.add_message::<ObjectiveWon>();
         app.add_systems(Startup, |mut commands: Commands| {
             commands.spawn(Camera2d);
+            commands.spawn((
+                Sprite::from_color(Color::srgb(0.8, 0.1, 0.1), Vec2::new(200.0, 100.0)),
+                Transform::from_xyz(0.0, 0.0, 0.0),
+            ));
         });
         app.add_systems(
             Update,

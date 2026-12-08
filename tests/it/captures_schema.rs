@@ -145,25 +145,17 @@ fn capture_settle_past_run_end_rejects_at_load() {
     );
 }
 
-/// on_event is a RESERVED fast-follow form (round-1 G2): v0.29.0
-/// must not claim it. The key parses (schema reserves it) but the
-/// scenario REJECTS at load naming the fast-follow status — load-
-/// time honesty, never silence, never a phantom trigger that
-/// would never fire.
+/// on_event is IMPLEMENTED (the fast-follow landed): the former
+/// reserved-form rejection is GONE. The acceptance shape this
+/// twin now pins: an on_event capture passes SHAPE validation —
+/// the short name's resolution (typo / masked / armed) is the
+/// run-start resolver's business (see the T-EVENT-4/T-EVENT-6
+/// twins), never a blanket grammar rejection.
 #[test]
-fn capture_on_event_rejects_naming_fast_follow_status() {
+fn capture_on_event_loads_clean_at_shape_validation() {
     let scenario = scenario_with_captures(r#"{ "on_event": "ObjectiveWon", "tag": "premature" }"#);
-    let err = validate_scenario(&scenario).unwrap_err();
-    let msg = err.to_string();
-    assert!(
-        msg.contains("premature") && msg.contains("on_event"),
-        "rejection must name the tag and the trigger key, got: {msg}"
-    );
-    assert!(
-        msg.contains("fast-follow"),
-        "rejection must name the fast-follow status so the author \
-         knows it is a planned form, not a typo, got: {msg}"
-    );
+    validate_scenario(&scenario)
+        .expect("on_event passes shape validation (the form is implemented)");
 }
 
 // ---------------------------------------------------------------------------
@@ -322,29 +314,49 @@ fn report_row_outdir_round_trips_and_hides_when_absent() {
 
 /// T-EVENT-4: an unresolvable short name rejects at LOAD naming the
 /// typo'd name — NEVER a runtime unfulfilled (a phantom trigger
-/// accepted at load would die silently as a missing PNG). Under
-/// the current tree on_event still carries the fast-follow
-/// rejection; when the mechanism lands this twin turns GREEN with
-/// the typo-class wording: the rejection must NOT carry the
-/// masked-names count-diagnostic (that is T-EVENT-6's class).
+/// accepted at load would die silently as a missing PNG).
+///
+/// AMENDMENT (disclosed in the review request): the committed-RED
+/// form called `validate_scenario` (no World); the locked design
+/// resolves short names against the WORLD's registered message
+/// channels, which `validate_scenario` cannot see. "Load time" is
+/// therefore RUN START — the driver resolves before the first
+/// tick, so the author still gets the structured rejection with
+/// zero ticks run. The twin exercises exactly that boundary.
 #[test]
-fn capture_on_event_unresolvable_short_name_rejects_at_load() {
+fn capture_on_event_unresolvable_short_name_rejects_at_run_start() {
     let scenario = scenario_with_captures(r#"{ "on_event": "ObjectiveWhon", "tag": "typo" }"#);
-    let err = validate_scenario(&scenario).unwrap_err();
+    // Sanity: the SHAPE validates clean (the fast-follow rejection
+    // is gone; the trigger grammar accepts on_event).
+    validate_scenario(&scenario).expect("grammar-level validation passes");
+
+    // Run-start resolution: an App with a REAL registered channel
+    // (TEvent4Channel) — the authored name resembles nothing.
+    let mut app = bevy::app::App::new();
+    app.add_plugins(bevy::MinimalPlugins);
+    app.add_message::<TEvent4Channel>();
+    let err = bevy_playtest::run_scenario(&mut app, &scenario).unwrap_err();
     let msg = err.to_string();
     assert!(
         msg.contains("typo"),
-        "the load-time rejection must name the tag, got: {msg}"
+        "the run-start rejection must name the tag, got: {msg}"
     );
     assert!(
         msg.contains("ObjectiveWhon"),
-        "the load-time rejection must name the typo'd short name, got: {msg}"
+        "the run-start rejection must name the typo'd short name, got: {msg}"
     );
     assert!(
         !msg.contains("names masked"),
-        "a typo'd name is the TYPO class — the masked-names \
-         count-diagnostic belongs to T-EVENT-6's class, got: {msg}"
+        "a typo'd name is the TYPO class — the masked-names          count-diagnostic belongs to T-EVENT-6's class, got: {msg}"
     );
-    // And never a silent accept: validation must error at all.
-    // (Reached: unwrap_err above.)
+    assert!(
+        matches!(err, bevy_playtest::scenario::ScenarioError::Rejected(_)),
+        "the rejection is a structured Rejected, got: {msg}"
+    );
 }
+
+/// The registered channel for the typo twin above (final segment
+/// `TEvent4Channel` — deliberately unlike the authored
+/// `ObjectiveWhon`, so the resolution outcome is unambiguous).
+#[derive(bevy_ecs::prelude::Message)]
+struct TEvent4Channel;

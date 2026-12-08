@@ -47,7 +47,12 @@
 //!   reflected resource's field (reflect-compared value; an
 //!   absent `from`/`to` matches any) transitions, on EVERY
 //!   occurrence (multi-fire, D5a), with a settle countdown per
-//!   occurrence. `on_event` is rejected at load (fast-follow).
+//!   occurrence. **`on_event`** (fast-follow, memo-locked) fires
+//!   when a registered `Messages<T>` channel's wrapper resource
+//!   `changed`-tick advances since the previous frame - the
+//!   M1-GENERIC poll (name resolved at LOAD against registered
+//!   resource component names; NO Reflect on `T`; tick-delta the
+//!   ONLY observable, P2).
 //! - **Persistence (D6/R1)**: PNG via the `image` crate directly
 //!   (upstream `save_to_disk` requires an AssetServer; the
 //!   driver-loop context has none), written ATOMICALLY (temp
@@ -78,6 +83,9 @@ use bevy_ecs::world::World;
 use bevy_image::Image;
 use bevy_render::render_resource::TextureFormat;
 
+use std::ops::Deref;
+
+use crate::discovery::census::{MASKED_NAME_SENTINEL, MESSAGES_RESOURCE_PREFIX};
 use crate::injected::HarnessInjected;
 use crate::rules::Rule;
 use crate::scenario::{CaptureSpec, Scenario};
@@ -178,6 +186,46 @@ pub(crate) struct CaptureEngine {
     /// unresolvable resource names its error in the unfulfilled
     /// reason, never masquerades as "never observed").
     watch_errors: Vec<Option<String>>,
+    /// on_event (M1-GENERIC): per-spec armed watch, resolved at
+    /// load. `None` = not an event capture. The tuple is the
+    /// wrapper resource's ComponentId, its full type path (the
+    /// arming census line prints it), and the LAST frame's
+    /// changed-tick snapshot (the poll invariant's comparison
+    /// basis: delta vs PREVIOUS frame, never an at-load baseline).
+    event_watches: Vec<Option<EventWatch>>,
+}
+
+/// Whether this spec's trigger is the WATCHING class
+/// (on_transition / on_event): multi-fire (D5a — one PNG per
+/// occurrence that can land, re-arm on landing) and the
+/// run-end truthfulness special case (a watched capture with
+/// landed occurrences is FULFILLED; misses disclose as
+/// InFlight/queued findings).
+fn is_watch_trigger(spec: &CaptureSpec) -> bool {
+    spec.on_transition.is_some() || spec.on_event.is_some()
+}
+
+/// One armed on_event watch (per spec), per the locked poll
+/// invariant: poll EXACTLY ONCE PER DRIVER FRAME at the
+/// post-update recorder slot (this engine's `tick` — the driver
+/// calls it after `app.update()`, hence after
+/// `message_update_system`); compare the wrapper resource's
+/// changed tick to the PREVIOUS frame's snapshot; a delta is ONE
+/// occurrence (same-frame multi-sends coalesce — the documented
+/// v1 gap). Cleared-but-bumped counts: the registry's buffer
+/// swap runs under `bypass_change_detection`, but buffer swaps
+/// NEVER SET the changed tick — only `Mut` writes do — and
+/// `Messages::clear` resets buffers WITHOUT touching ticks, so a
+/// write is observable at the post-update slot regardless of
+/// what the registry did to the buffers in between.
+pub(crate) struct EventWatch {
+    component_id: bevy_ecs::component::ComponentId,
+    /// Full registered wrapper path (arming line + findings).
+    pub(crate) full_path: String,
+    /// Previous frame's changed-tick snapshot (u32; the poll
+    /// compares raw values — see `watch_events` for the
+    /// saturation rationale).
+    last_changed_tick: u32,
 }
 
 /// Where captures persist when the scenario does not name a
@@ -194,7 +242,11 @@ impl CaptureEngine {
     /// captures. `scenario_name` is the directory-safe scenario
     /// identity (falls back to "unnamed"); the run outdir is
     /// allocated exclusively so reruns never overwrite.
-    pub(crate) fn new(scenario: &Scenario, scenario_name: Option<&str>) -> Self {
+    pub(crate) fn new(
+        scenario: &Scenario,
+        scenario_name: Option<&str>,
+        event_watches: Vec<Option<EventWatch>>,
+    ) -> Self {
         let specs = scenario.captures.clone();
         let n = specs.len();
         let resolution = scenario
@@ -208,6 +260,12 @@ impl CaptureEngine {
                     fire_at: Some(frame + spec.settle_frames.unwrap_or(0)),
                 });
             } else if spec.on_transition.is_some() {
+                slots.push(Slot::Pending { fire_at: None });
+            } else if spec.on_event.is_some() {
+                // on_event: resolution happened at run start (the
+                // driver fills event_watches BEFORE construction —
+                // unresolvable/masked names never reach an engine).
+                // Pending with fire_at None = watching.
                 slots.push(Slot::Pending { fire_at: None });
             } else {
                 // Validation rejects on_event and no-trigger forms
@@ -250,6 +308,7 @@ impl CaptureEngine {
             landed_evidence: Vec::new(),
             observed_fires: vec![0; scenario.captures.len()],
             watch_errors: vec![None; scenario.captures.len()],
+            event_watches,
         }
     }
 
@@ -277,9 +336,9 @@ impl CaptureEngine {
         // tracks only the CURRENT occurrence's wire state.
         self.landed_evidence
             .push((index, dispatched_at, image.clone()));
-        if self.specs[index].on_transition.is_some() {
+        if is_watch_trigger(&self.specs[index]) {
             // Multi-fire (D5a): back to watching immediately —
-            // the slot never rests on a landed transition
+            // the slot never rests on a landed watching
             // occurrence.
             self.slots[index] = Slot::Pending { fire_at: None };
         } else {
@@ -293,7 +352,15 @@ impl CaptureEngine {
     /// a due request that cannot dispatch stays due (it retries
     /// every tick until served; D2-ii).
     pub(crate) fn tick(&mut self, world: &mut World, tick: u64) {
-        // 1. Transition watch (on BEFORE firing: a change this
+        // 1a. Event watch (BEFORE firing, same slot discipline as
+        //     transitions; the driver calls tick exactly once per
+        //     frame, AFTER app.update() — hence after
+        //     message_update_system — satisfying the poll
+        //     invariant's slot-after-update requirement). A tick
+        //     delta since LAST frame's snapshot is one occurrence.
+        self.watch_events(world, tick);
+
+        // 1b. Transition watch (on BEFORE firing: a change this
         //    tick queues a fire with settle counted from here).
         self.watch_transitions(world, tick);
 
@@ -345,6 +412,67 @@ impl CaptureEngine {
         // transition occurrence's readback pairs — B2: mid-run
         // landings must immediately return the slot to watching
         // while their images are retained as evidence.)
+    }
+
+    /// Fire detection for `on_event` captures (M1-GENERIC poll,
+    /// memo-locked): per armed spec, poll the wrapper resource
+    /// entity's `changed` tick by ComponentId and compare to the
+    /// PREVIOUS frame's snapshot (delta, never an at-load
+    /// baseline). A delta is exactly ONE occurrence (same-frame
+    /// multi-sends coalesce — the documented v1 gap); it queues
+    /// a fire at `tick + settle` exactly like a transition. The
+    /// tick-delta is the ONLY observable consulted (P2): buffer
+    /// state (messages_a/messages_b) is never read. Saturation is
+    /// a non-issue (review round-1): change ticks wrap at ~2^20
+    /// and the world check_tick re-basepoints component ticks,
+    /// but the POLL compares consecutive frames — consecutive
+    /// snapshots cannot be "older" than the check window unless
+    /// the driver stalls > MAX_CHANGE_AGE frames between polls,
+    /// which the per-frame poll cadence makes impossible.
+    fn watch_events(&mut self, world: &World, tick: u64) {
+        for index in 0..self.specs.len() {
+            let Some(watch) = self.event_watches[index].as_ref() else {
+                continue;
+            };
+            if !matches!(self.slots[index], Slot::Pending { fire_at: None }) {
+                // Not in the watching state (in flight, landed
+                // awaiting re-arm, or terminal): skip the POLL too
+                // (the snapshot must not advance while we are not
+                // looking, or the return-to-watch poll would eat
+                // fires that happened mid-flight).
+                continue;
+            }
+            let Some(entity) = world.resource_entities().get(watch.component_id) else {
+                continue;
+            };
+            let Some(ticks) = world
+                .get_entity(entity)
+                .ok()
+                .and_then(|e| e.get_change_ticks_by_id(watch.component_id))
+            else {
+                continue;
+            };
+            let now = ticks.changed.get();
+            let prev = watch.last_changed_tick;
+            if now != prev {
+                // One occurrence. Record BEFORE queueing so a
+                // later never-landed audit can distinguish
+                // "observed N fires, M landed" from "never
+                // observed" (N1 truthfulness parity).
+                self.observed_fires[index] += 1;
+                let settle = self.specs[index].settle_frames.unwrap_or(0);
+                self.queued_fires.push((index, tick + settle));
+            }
+            // Advance the snapshot UNCONDITIONALLY after the poll
+            // (even mid-gap polls where the slot was skipped: the
+            // skip branch above early-continues BEFORE here, so
+            // this line only runs on POLLED frames — the
+            // comparison basis stays the previous POLLED frame,
+            // which for a watching slot is the previous frame).
+            if let Some(watch) = self.event_watches[index].as_mut() {
+                watch.last_changed_tick = now;
+            }
+        }
     }
 
     /// Fire detection for `on_transition` captures: read the
@@ -579,7 +707,7 @@ impl CaptureEngine {
                     // report "never landed" next to its own
                     // landed row: evidence and findings may never
                     // contradict.
-                    self.slots[index] = if self.specs[index].on_transition.is_some() {
+                    self.slots[index] = if is_watch_trigger(&self.specs[index]) {
                         Slot::Pending { fire_at: None }
                     } else {
                         Slot::Landed
@@ -908,7 +1036,7 @@ impl CaptureEngine {
                     // before consumption (R2-1: reading the
                     // evidence vec here post-take saw only
                     // emptiness and LIED about healthy runs).
-                    if self.specs[index].on_transition.is_some() && landed > 0 {
+                    if is_watch_trigger(&self.specs[index]) && landed > 0 {
                         continue;
                     }
                     let why = match fire_at {
@@ -917,22 +1045,48 @@ impl CaptureEngine {
                              request could dispatch (render path or run too \
                              short)"
                         ),
-                        None => match self.observed_fires[index] {
-                            0 => match &self.watch_errors[index] {
-                                Some(err) => format!(
-                                    "the on_transition resource was never \
-                                     resolvable across the whole run: {err}"
-                                ),
-                                None => "the on_transition condition was never \
-                                      observed before the run ended"
-                                    .to_string(),
-                            },
-                            n => format!(
-                                "the on_transition condition was observed {n} \
-                                 time(s) but no occurrence landed before the \
-                                 run ended (readback raced the run end?)"
-                            ),
-                        },
+                        None => {
+                            // Trigger-class-aware wording: the
+                            // event class must name the EVENT
+                            // SHORT NAME (T-EVENT-2 — the finding
+                            // identifies the message type, not
+                            // just the tag); transitions keep
+                            // their established wording.
+                            if let Some(short_name) = &self.specs[index].on_event {
+                                match self.observed_fires[index] {
+                                    0 => format!(
+                                        "the event '{short_name}' was armed but \
+                                         never written before the run ended"
+                                    ),
+                                    n => format!(
+                                        "the event '{short_name}' was observed \
+                                         {n} time(s) but no occurrence landed \
+                                         before the run ended (readback raced \
+                                         the run end?)"
+                                    ),
+                                }
+                            } else {
+                                match self.observed_fires[index] {
+                                    0 => match &self.watch_errors[index] {
+                                        Some(err) => format!(
+                                            "the on_transition resource was \
+                                             never resolvable across the whole \
+                                             run: {err}"
+                                        ),
+                                        None => "the on_transition condition \
+                                              was never observed before the \
+                                              run ended"
+                                            .to_string(),
+                                    },
+                                    n => format!(
+                                        "the on_transition condition was \
+                                         observed {n} time(s) but no occurrence \
+                                         landed before the run ended (readback \
+                                         raced the run end?)"
+                                    ),
+                                }
+                            }
+                        }
                     };
                     violations.report(
                         Rule::CaptureUnfulfilled.name(),
@@ -1190,5 +1344,370 @@ fn sanitize_dir_name(name: &str) -> String {
         "unnamed".to_string()
     } else {
         cleaned
+    }
+}
+
+// ---------------------------------------------------------------------------
+// on_event (fast-follow, memo-locked): M1-GENERIC load-time resolution
+// ---------------------------------------------------------------------------
+
+/// One registered message channel extracted from the world: the
+/// `Messages<T>` wrapper resource component's id, its readable
+/// full type path, and the inner message type `T`'s path (the
+/// short-name match key).
+#[derive(Debug)]
+pub(crate) struct EventChannel {
+    /// ComponentId of the `Messages<T>` wrapper RESOURCE — the
+    /// change-tick poll target (the probe's verified chain).
+    pub(crate) component_id: bevy_ecs::component::ComponentId,
+    /// Full registered type path of the wrapper
+    /// (`bevy_ecs::message::messages::Messages<path::T>`),
+    /// printed by the arming census line (review B1's twinning
+    /// sentence).
+    pub(crate) full_path: String,
+    /// The inner `T`'s type path (stripped of the wrapper prefix
+    /// and suffix); FINAL SEGMENT of this is the short-name key.
+    pub(crate) inner_type: String,
+}
+
+/// Why an `on_event` short name could not be resolved at load.
+/// The rejection MUST say WHICH class it is (review round-1 P1):
+/// a typo and a masked build are DIFFERENT failures with
+/// different remediations.
+#[derive(Debug)]
+pub(crate) enum EventResolutionFailure {
+    /// No registered message channel's inner type has this final
+    /// path segment (typo / never added / spelled with full path).
+    /// Carries the authored name and the resolvable channel
+    /// count (context: "0 channels registered" reads very
+    /// differently from "3 channels, none named that").
+    Unresolvable { short_name: String, channels: usize },
+    /// Component names are MASKED in this host build — a
+    /// GRAPH-WIDE property (the `debug` feature lives in the
+    /// shared bevy_ecs the whole dependency graph uses; when
+    /// masked, ALL name resolution fails, not just some names —
+    /// P1's correction). Honest counting limitation: classifying
+    /// a resource as a `Messages<T>` wrapper NEEDS readable
+    /// names, so this carries the count of registered resource
+    /// components that could not be INSPECTED, not of message
+    /// channels per se (the engine's own channel registry is
+    /// private in bevy_ecs 0.20.1).
+    NamesMasked { uninspectable_resources: usize },
+}
+
+impl std::fmt::Display for EventResolutionFailure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Unresolvable {
+                short_name,
+                channels,
+            } => write!(
+                f,
+                "no registered message channel matches the on_event short \
+                 name '{short_name}' ({channels} resolvable channel(s) \
+                 registered) — the event type must be registered with \
+                 app.add_message::<T>() in the game and named by its final \
+                 path segment (check the spelling)"
+            ),
+            Self::NamesMasked {
+                uninspectable_resources,
+            } => write!(
+                f,
+                "names masked — {uninspectable_resources} registered resource \
+                 component(s) could not be inspected, so the on_event short \
+                 name cannot be resolved in this build: enable the \
+                 bevy_ecs/debug feature (or bevy's debug feature) in the \
+                 game's dependency graph and rebuild"
+            ),
+        }
+    }
+}
+
+/// Extract the world's registered message channels (load-time,
+/// before the first tick): every `Messages<T>` wrapper resource
+/// component whose inner type is NOT engine machinery (same
+/// ownership filter as the census's channel count). A masked
+/// name means the TABLE cannot be built — masking is graph-wide
+/// (`DebugName` is compile-time feature-gated in bevy_utils), so
+/// partial tables are impossible; the caller gets the masked
+/// count diagnostic instead.
+pub(crate) fn registered_message_channels(
+    world: &World,
+) -> Result<Vec<EventChannel>, EventResolutionFailure> {
+    // Walk RESOURCE entities only (the census's channel count
+    // precedent: `Messages<T>` wrappers are resources; the
+    // resource-entities sparse set bounds the walk too).
+    let mut entries: Vec<(bevy_ecs::component::ComponentId, String)> = Vec::new();
+    for (id, _entity) in world.resource_entities().iter() {
+        let Some(info) = world.components().get_info(id) else {
+            continue;
+        };
+        entries.push((id, info.name().deref().to_string()));
+    }
+    classify_resource_components(&entries)
+}
+
+/// PURE classification of registered resource-component names
+/// into message channels (T-EVENT-6's unit-twin seam: the masked
+/// sentinel is fed here directly, no World needed). Returns
+/// `Err(masked_count)` when ANY entry carries the masked
+/// sentinel — masking is graph-wide, so one masked name poisons
+/// the whole table (partial resolution is impossible by
+/// construction). The masked count is the closest HONEST
+/// measure available: classifying a resource as a `Messages<T>`
+/// wrapper NEEDS readable names, and bevy_ecs 0.20.1's own
+/// channel registry is private, so "registered message channels"
+/// cannot be counted exactly in a masked build — the count is of
+/// un-inspectable registered resource components.
+fn classify_resource_components(
+    entries: &[(bevy_ecs::component::ComponentId, String)],
+) -> Result<Vec<EventChannel>, EventResolutionFailure> {
+    let mut channels = Vec::new();
+    for (id, name) in entries {
+        if name == MASKED_NAME_SENTINEL {
+            let masked = entries
+                .iter()
+                .filter(|(_, n)| n == MASKED_NAME_SENTINEL)
+                .count();
+            return Err(EventResolutionFailure::NamesMasked {
+                uninspectable_resources: masked,
+            });
+        }
+        let Some(inner) = name.as_str().strip_prefix(MESSAGES_RESOURCE_PREFIX) else {
+            continue;
+        };
+        let inner = inner.strip_suffix('>').unwrap_or(inner);
+        if crate::discovery::census::is_engine_type(inner) {
+            continue;
+        }
+        channels.push(EventChannel {
+            component_id: *id,
+            full_path: name.clone(),
+            inner_type: inner.to_string(),
+        });
+    }
+    Ok(channels)
+}
+
+/// Arm one resolved channel: look up the wrapper resource
+/// ENTITY and take the INITIAL changed-tick snapshot (the poll
+/// invariant's comparison basis is the PREVIOUS FRAME'S
+/// snapshot — for frame 0 this IS the baseline, so the
+/// first driver-frame poll compares against it). Run start only;
+/// no dispatch here.
+pub(crate) fn arm_event_watch(
+    world: &World,
+    channel: EventChannel,
+) -> Result<EventWatch, EventResolutionFailure> {
+    let Some(entity) = world.resource_entities().get(channel.component_id) else {
+        // add_message registered the ComponentInfo but the
+        // resource entity is gone (deregistered?). Honest, loud.
+        return Err(EventResolutionFailure::Unresolvable {
+            short_name: channel.inner_type.clone(),
+            channels: 0,
+        });
+    };
+    let ticks = world
+        .get_entity(entity)
+        .ok()
+        .and_then(|e| e.get_change_ticks_by_id(channel.component_id));
+    let Some(ticks) = ticks else {
+        return Err(EventResolutionFailure::Unresolvable {
+            short_name: channel.inner_type.clone(),
+            channels: 0,
+        });
+    };
+    Ok(EventWatch {
+        component_id: channel.component_id,
+        full_path: channel.full_path,
+        last_changed_tick: ticks.changed.get(),
+    })
+}
+
+/// Resolve ONE `on_event` short name against the extracted
+/// channels: final path-segment match (probe-verified form —
+/// `ObjectiveWon` matches `my_game::events::ObjectiveWon` and
+/// `ObjectiveWon` itself). More than one distinct channel
+/// matching the same final segment is AMBIGUITY, never a silent
+/// pick: returns the candidates so the load rejection names all.
+pub(crate) fn resolve_event_short_name(
+    channels: &[EventChannel],
+    short_name: &str,
+) -> Result<EventChannel, EventResolutionFailure> {
+    let matches: Vec<&EventChannel> = channels
+        .iter()
+        .filter(|ch| {
+            ch.inner_type
+                .rsplit("::")
+                .next()
+                .is_some_and(|seg| seg == short_name)
+        })
+        .collect();
+    match matches.len() {
+        0 => Err(EventResolutionFailure::Unresolvable {
+            short_name: short_name.to_string(),
+            channels: channels.len(),
+        }),
+        1 => Ok(EventChannel {
+            component_id: matches[0].component_id,
+            full_path: matches[0].full_path.clone(),
+            inner_type: matches[0].inner_type.clone(),
+        }),
+        _ => Err(EventResolutionFailure::Unresolvable {
+            short_name: format!(
+                "'{short_name}' is ambiguous — matches {} channels \
+                 ({}); qualify by renaming the event type or consolidating",
+                matches.len(),
+                matches
+                    .iter()
+                    .map(|c| c.full_path.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+            channels: channels.len(),
+        }),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Unit twins: on_event resolution seam (T-EVENT-6 and companions).
+// The masked-names case CANNOT be produced from the `it` suite (the
+// host graph carries bevy_ecs/debug via the bevy metacrate), so the
+// resolution/classification seam is pure over fed inputs and pinned
+// here.
+// ---------------------------------------------------------------------------
+#[cfg(test)]
+mod event_resolution_tests {
+    use super::*;
+
+    fn cid(i: u8) -> bevy_ecs::component::ComponentId {
+        // Synthetic ids: the classification keys on them, never on
+        // real-world allocation.
+        bevy_ecs::component::ComponentId::new(i as usize)
+    }
+
+    /// Clean build (names readable): game channels extract with
+    /// full paths; engine-internal channels are filtered out.
+    #[test]
+    fn classification_extracts_game_channels_only() {
+        let entries = vec![
+            (
+                cid(1),
+                "bevy_ecs::message::messages::Messages<trinc::events::Whack>".to_string(),
+            ),
+            // Engine-owned message channel: filtered (same
+            // ownership rule as the census channel count).
+            (
+                cid(2),
+                "bevy_ecs::message::messages::Messages<bevy_ecs::message::MessageCursor<bevy_ecs::message::Wack>>".to_string(),
+            ),
+            // Unrelated resource: not a message wrapper at all.
+            (cid(3), "my_game::resources::ScoreBoard".to_string()),
+        ];
+        let channels = classify_resource_components(&entries).expect("readable names classify");
+        assert_eq!(channels.len(), 1, "only the game channel survives");
+        assert_eq!(channels[0].inner_type, "trinc::events::Whack");
+        assert_eq!(
+            channels[0].full_path,
+            "bevy_ecs::message::messages::Messages<trinc::events::Whack>"
+        );
+    }
+
+    /// T-EVENT-6 (the masked-names twin, P3): a masked entry in
+    /// the resource table REJECTS with the count-diagnostic and
+    /// the game-developer remediation — the TYPO wording never
+    /// appears (that is T-EVENT-4's class), and the count names
+    /// how many registered resources could not be inspected.
+    #[test]
+    fn masked_names_reject_with_count_diagnostic_not_typo_wording() {
+        let entries = vec![
+            (cid(1), MASKED_NAME_SENTINEL.to_string()),
+            (cid(2), MASKED_NAME_SENTINEL.to_string()),
+            (cid(3), "my_game::resources::ScoreBoard".to_string()),
+        ];
+        let err = classify_resource_components(&entries).unwrap_err();
+        match &err {
+            EventResolutionFailure::NamesMasked {
+                uninspectable_resources,
+            } => {
+                assert_eq!(
+                    *uninspectable_resources, 2,
+                    "the count names the un-inspectable resources"
+                );
+            }
+            other => panic!("masked names must yield NamesMasked, got {other:?}"),
+        }
+        let msg = err.to_string();
+        assert!(
+            msg.contains("names masked"),
+            "the diagnostic must carry the masked class marker, got: {msg}"
+        );
+        assert!(
+            msg.contains("2"),
+            "the diagnostic carries the count, got: {msg}"
+        );
+        assert!(
+            msg.contains("debug"),
+            "the diagnostic states the remediation in game-developer \
+             terms (enable bevy_ecs/debug in the game's dependency \
+             graph), got: {msg}"
+        );
+        assert!(
+            !msg.contains("spelling"),
+            "masked is NOT the typo class — no spelling wording, got: {msg}"
+        );
+        assert!(
+            !msg.contains("add_message"),
+            "masked is NOT the typo class — no add_message remediation, \
+             got: {msg}"
+        );
+    }
+
+    /// Short-name resolution (T-EVENT-4's seam, pure half): final
+    /// path-segment match; ambiguity is loud, never a silent pick.
+    #[test]
+    fn short_name_resolution_matches_final_segment_and_rejects_ambiguity_loudly() {
+        let entries = vec![
+            (
+                cid(1),
+                "bevy_ecs::message::messages::Messages<trinc::events::Whack>".to_string(),
+            ),
+            (
+                cid(2),
+                "bevy_ecs::message::messages::Messages<menu::Whack>".to_string(),
+            ),
+            (
+                cid(3),
+                "bevy_ecs::message::messages::Messages<trinc::events::MenuOpened>".to_string(),
+            ),
+        ];
+        let channels = classify_resource_components(&entries).unwrap();
+        // Unique final segment: arms the RIGHT channel.
+        let hit = resolve_event_short_name(&channels, "MenuOpened").expect("unique name arms");
+        assert_eq!(hit.component_id, cid(3));
+        assert_eq!(hit.inner_type, "trinc::events::MenuOpened");
+        // Ambiguous final segment: loud, naming BOTH candidates.
+        let err = resolve_event_short_name(&channels, "Whack").unwrap_err();
+        let msg = err.to_string();
+        assert!(
+            msg.contains("ambiguous"),
+            "an ambiguous short name never picks silently, got: {msg}"
+        );
+        assert!(
+            msg.contains("menu::Whack") && msg.contains("trinc::events::Whack"),
+            "the ambiguity names every candidate, got: {msg}"
+        );
+        // Typo class: counts the resolvable channels as context.
+        let err = resolve_event_short_name(&channels, "MonkWhak").unwrap_err();
+        let msg = err.to_string();
+        assert!(
+            msg.contains("MonkWhak") && msg.contains("3 resolvable"),
+            "the typo rejection names the authored name and channel \
+             context, got: {msg}"
+        );
+        assert!(
+            msg.contains("add_message"),
+            "the typo remediation is in game-developer terms, got: {msg}"
+        );
     }
 }
