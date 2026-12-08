@@ -161,6 +161,75 @@ fn without_bei_the_same_seed_never_draws_the_declared_keys() {
     );
 }
 
+/// T-BEI-3 fires-side LIVE arm: a real BSN action severed by a
+/// REAL `ActionMock { state: None, enabled, Manual }` must produce
+/// the `DeclaredButDead` alarm with `mocked=true` in the report —
+/// the end-to-end seam through the reflected read of ActionMock in
+/// `tap_manager_pipeline` (the unit twin pins `reconcile`'s
+/// handling of synthetic stats; THIS pins the reflective read of
+/// the live struct: Struct with fields state/value/span/enabled).
+/// The press is scripted (`synthetic_keyboard`, deterministic):
+/// the bot presses KeyJ exactly once, the mocked action can never
+/// report Fired (mock.rs: bindings are ignored while mocked, the
+/// action reports the MOCKED state — None), so every clause of the
+/// six-clause conjunction holds except firing.
+#[test]
+fn live_sever_via_action_mock_yields_declared_but_dead_mocked() {
+    let _slot = common::run_slot();
+    let mut app = bei_app();
+    // Sever TestFire with a real ActionMock (Manual span so the
+    // sever never expires mid-run — mock.rs semantics).
+    let mut q = app
+        .world_mut()
+        .query_filtered::<Entity, With<Action<TestFire>>>();
+    let action_entity = q
+        .single(app.world())
+        .expect("exactly one TestFire action entity");
+    app.world_mut()
+        .entity_mut(action_entity)
+        .insert(ActionMock {
+            state: TriggerState::None,
+            value: false.into(),
+            span: MockSpan::Manual,
+            enabled: true,
+        });
+    let scenario: Scenario = serde_json::from_str(
+        r#"{"bot":{"type":"synthetic_keyboard","seed":42,
+            "key_presses":[{"frame":6,"key":"KeyJ","hold_frames":2}]},
+           "duration_s":1.0,"tps":60}"#,
+    )
+    .expect("scenario parses");
+    let report = run_scenario(&mut app, &scenario).expect("run completes");
+
+    let findings = report
+        .bei_findings
+        .as_ref()
+        .expect("bei-reader findings ride the report under the feature");
+    let mut alarms = findings
+        .iter()
+        .filter_map(|f| match f {
+            bevy_playtest::discovery::bei::BeiFinding::DeclaredButDead {
+                action,
+                key,
+                mocked,
+                ..
+            } => Some((action.as_str(), key.as_str(), *mocked)),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    alarms.sort();
+    assert_eq!(alarms.len(), 1, "exactly one alarm; got {alarms:?}");
+    let (action, key, mocked) = alarms[0];
+    assert!(
+        action.ends_with("TestFire") && key == "KeyJ",
+        "the mocked-severed pressed binding alarms; got {alarms:?}"
+    );
+    assert!(
+        mocked,
+        "the alarm annotates the observed live ActionMock (mocked=true)"
+    );
+}
+
 /// T-BEI-5 precedence: an AUTHORED raw_surface stays authoritative —
 /// the declared pool must NOT leak into the draws (memo §3.4). KeyJ
 /// and KeyK are declared by the BSN but NOT in the authored surface,

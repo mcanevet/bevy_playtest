@@ -71,6 +71,15 @@ jobs:
       - name: Feature combination guard (no-default-features in-process)
         run: cargo check --locked --no-default-features --features in-process
 
+      # Same guard for the reader combinations that do NOT drag the
+      # takeover -> ui-surface chain: bei-reader rows serialize raw
+      # Entity ids, which need `bevy_ecs/serialize` chained from the
+      # FEATURE (mirroring ui-surface); --all-features gates cannot
+      # catch a broken advertised combination because takeover drags
+      # the flag in transitively.
+      - name: Feature combination guard (in-process + bei-reader, no takeover)
+        run: cargo check --locked --no-default-features --features in-process,bei-reader
+
       # Doc build: cheap (--no-deps documents only this crate).
       - name: Doc build (deny rustdoc warnings)
         env:

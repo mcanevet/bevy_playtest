@@ -470,8 +470,13 @@ lw-reader = []
 # <- ActionOf<C> <- context) and reads Binding/TriggerState/
 # ActionEvents/ActionMock/ModKeys reflectively. OFF by default; ON in
 # dev/test all-features runs and requested by the known_answer
-# fixture's `playtest` feature.
-bei-reader = []
+# fixture's `playtest` feature. Chains `bevy_ecs/serialize`: the
+# declared rows carry raw `Entity` ids (binding/action/context),
+# which only serialize under that flag - mirroring the ui-surface
+# precedent for raw-Entity report payloads; without the chain,
+# any consumer enabling in-process + bei-reader without the
+# takeover chain cannot compile.
+bei-reader = ["bevy_ecs/serialize"]
 
 # Local dev speedup: line-tables-only debuginfo (fast link, much
 # smaller target/ — full debuginfo made each Bevy rlib 190-370 MB).

@@ -35,15 +35,31 @@
 //!    MockSpan::Manual } severs the wiring for the DeclaredButDead
 //!    alarm (T-BEI-3 fires-side); a binding-level condition and a
 //!    modded binding must NOT alarm (T-BEI-3/T-BEI-4 silent-side);
+//!    PINNED ELSEWHERE: the reconcile alarm matrix (both silent-side
+//!    arms and the fires-side sever) is pinned harness-side — unit
+//!    twins on synthetic rows in `src/discovery/bei.rs::tests`
+//!    plus a LIVE sever twin in `tests/it/bei_reader.rs` (real
+//!    ActionMock insertion, scripted press, report asserts
+//!    DeclaredButDead mocked=true). These fixture tests pin only
+//!    the REFLECTION contracts above (1-5); the alarm semantics
+//!    need driver-grade observations the fixture world cannot
+//!    produce;
 //! 7. consume_input shadowing: the higher-priority consuming
 //!    action fires and the same-key shadowed binding earns NO
-//!    alarm while the tap credits only the consumer (T-BEI-4).
+//!    alarm while the tap credits only the consumer (T-BEI-4);
+//!    PINNED ELSEWHERE: same batch as 6 (unit twin in
+//!    `src/discovery/bei.rs::tests::consume_input_shadowed_key_
+//!    never_false_alarms`).
 //!
 //! RED-twin status (litmus-first): these tests call
 //! `bevy_playtest::discovery::bei` APIs that DO NOT EXIST YET —
 //! the module lands compile-RED until the reader is implemented.
 //! Per the house rhythm the RED mode is recorded verbatim in the
 //! red-twin record before any fix.
+//!
+//! (Headers may not exceed rustfmt width — kept as one doc
+//! comment; the PINNED ELSEWHERE amendments date from the
+//! implementation-review round-3 fix commit.)
 
 #![allow(dead_code)]
 
