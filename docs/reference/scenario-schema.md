@@ -676,9 +676,9 @@ Two distinct error classes, at different stages:
   `eventually_s` (except on `component_check` and `resource_check`,
   where it is supported),
   `oracles` selection,
-  `liveness.mode: "off"` (see
-  [Scenario-authored captures](#scenario-authored-captures-captures-the-walkthrough-build))
-  for the capture trigger forms.
+  `liveness.mode: "off"`
+  ([Scenario-authored captures](#scenario-authored-captures-captures-the-walkthrough-build)
+  explains it and the capture trigger forms).
   A build without the `scenario-captures` feature instead REJECTS
   any `captures` list outright with `Rejected` (the engine is
   compiled out; parsed captures would never fire).
@@ -2024,7 +2024,11 @@ Each capture declares exactly one trigger form:
   change-tick poll on the channel's wrapper resource: NO Reflect
   derive on the event type, no payload inspection — "any
   `ObjectiveWon` written this frame". Same-frame multi-sends
-  coalesce to ONE occurrence (v1 honest gap). An unresolvable
+  coalesce to ONE occurrence, and likewise writes during a
+  capture that is still in flight coalesce into the next
+  occurrence once the slot re-arms — a write landing in a window
+  that never re-arms before run end is missed (v1 honest gap: one
+  screenshot per occurrence that can land). An unresolvable
   short name (typo / never added / ambiguous final segment)
   rejects the run at start with a message naming the tag and the
   authored name; a build whose dependency graph lacks

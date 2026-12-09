@@ -2774,14 +2774,22 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
         // the twinned census arming line (resolved path +
         // detection plan) so feedback is earliest and the census
         // cannot drift from the mechanism.
+        // Index-aligned with the specs (None = not an on_event
+        // capture; watch_events indexes by spec position).
         let mut event_watches: Vec<
             Option<crate::discovery::captures::EventWatch>,
-        > = Vec::new();
+        > = scenario.captures.iter().map(|_| None).collect();
+        // Belt-and-braces (round-3 review): walk the resource
+        // table ONLY when an on_event capture needs it — in a
+        // masked build, frame/on_transition-only scenarios must
+        // not trip the masked-names diagnostic (unreachable from
+        // the harness graph itself, which unifies bevy_ecs/debug
+        // on, but the boundary belongs at the requirement).
+        if scenario.captures.iter().any(|cap| cap.on_event.is_some()) {
         let channels = crate::discovery::captures::registered_message_channels(app.world())
             .map_err(|why| crate::scenario::ScenarioError::Rejected(why.to_string()))?;
-        for cap in &scenario.captures {
+        for (index, cap) in scenario.captures.iter().enumerate() {
             let Some(short_name) = cap.on_event.as_deref() else {
-                event_watches.push(None);
                 continue;
             };
             let watch = crate::discovery::captures::resolve_event_short_name(
@@ -2797,7 +2805,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
                         "bevy_playtest: on_event '{}': wrapped resource tick-watch on {}",
                         short_name, watch.full_path
                     );
-                    event_watches.push(Some(watch));
+                    event_watches[index] = Some(watch);
                 }
                 Err(why) => {
                     // Structured run-start rejection, naming the
@@ -2811,6 +2819,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
                     );
                 }
             }
+        }
         }
         Ok(crate::discovery::captures::CaptureEngine::new(
             &scenario,

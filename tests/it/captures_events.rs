@@ -141,13 +141,17 @@ fn event_fired_at_frame_lands_capture() {
             .collect::<Vec<_>>()
     );
     if let Some(row) = report.captures.iter().find(|c| c.tag == "won") {
-        // requested_frame stamps the settle frame (settle 0 =>
-        // the fire frame; the driver's frame accounting is
-        // trusted elsewhere, so assert presence not exactness).
-        assert!(
-            row.requested_frame >= 30,
-            "requested_frame must reflect the fire (settle) frame, got {}",
-            row.requested_frame
+        // requested_frame stamps the settle frame EXACTLY (settle
+        // 0, dispatch is same-tick and queue-empty, so a capture
+        // whose poll moves ANYWHERE but after app.update() goes
+        // RED here: a poll-before-update mutant would stamp 31,
+        // a poll-before-writers mutant never fires at all —
+        // round-3 F4: pin the slot, not just presence).
+        assert_eq!(
+            row.requested_frame, 30,
+            "requested_frame must stamp the FIRE frame exactly (settle 0, \
+             single capture, empty queue — the poll slot is part of the \
+             frozen poll invariant)",
         );
     }
 }
