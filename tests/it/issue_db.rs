@@ -1561,6 +1561,83 @@ fn t_issue_12b_scenario_key_is_a_digest_input_not_decoration() {
 }
 
 // ---------------------------------------------------------------------------
+// T-ISSUE-13 (nits fold, review round-1): pin the two seams the
+// comment/reality audit flagged.
+// ---------------------------------------------------------------------------
+
+/// Nit-1: the next-to-scenario-file resolution arm. NOTE: the
+/// driver currently passes `None` for the scenario path
+/// (src/driver.rs, `LoadOutcome::resolve(None, ...)` in the
+/// issue-gate tail) — every in-process twin therefore resolves
+/// the file via `ENV_ISSUES_FILE` — so this twin drives the
+/// resolution code DIRECTLY with a scenario path argument:
+/// an issues file sitting NEXT TO a scenario file loads from
+/// its directory even with no override var set. If the takeover
+/// ever starts passing a real scenario path, this twin is the
+/// pin that keeps that arm live (and honest).
+#[test]
+fn t_issue_13_next_to_scenario_file_resolution_arm_works_when_driven() {
+    let _slot = common::run_slot();
+    let dir = unique_dir("t13");
+    let scenario_path = dir.join("scenario.json");
+    std::fs::write(&scenario_path, r#"{"bot":{"type":"chaos","seed":42}}"#).unwrap();
+
+    // Issues file next to the scenario, with an entry seeded for
+    // the runaway finding under this run's key (fingerprint
+    // hand-derived from the documented digest recipe:
+    // rule=nodes_in_bounds[15 bytes], target=entity[6],
+    // key=issue-nit-res[13], fourth=""[0]).
+    let issues_path = dir.join("bevy_playtest.issues.json");
+    std::fs::write(
+        &issues_path,
+        r#"{
+  "schema_version": 1,
+  "issues": [
+    {
+      "id": "BP-001",
+      "fingerprint": "7481fba7c900e94479e44f891809d2c6619ed2f88125a7c28699ccc39f3f5ec9",
+      "scenario_key": "issue-nit-res",
+      "rule": "nodes_in_bounds",
+      "target": "entity",
+      "status": "open",
+      "summary": "would soften via the next-to-scenario file"
+    }
+  ]
+}"#,
+    )
+    .unwrap();
+
+    // Drive the resolution seam directly — no ENV_ISSUES_FILE:
+    // the file must resolve from the scenario path's directory.
+    let load =
+        bevy_playtest::issues::LoadOutcome::resolve(Some(&scenario_path), Some("issue-nit-res"))
+            .expect("resolution succeeds");
+    assert_eq!(
+        load.path.as_deref(),
+        Some(issues_path.as_path()),
+        "T-ISSUE-13 (nit-1): with a scenario path, the issues file \nresolves NEXT TO the scenario file (no override var needed)."
+    );
+    assert_eq!(
+        load.by_fingerprint.len(),
+        1,
+        "T-ISSUE-13 (nit-1): the next-to-scenario file LOADS (one \nadmissible entry)."
+    );
+
+    // And the arm composes with the gate end to end: same dir, no
+    // override var, a full run reading the file through this seam —
+    // pinned as a resolve(None-vs-Some) discrimination: the resolve
+    // call above proved the file loads THROUGH THE SCENARIO PATH;
+    // the resolve(None) call below proves the driver's current call
+    // shape finds NOTHING (no override, no scenario path).
+    let load_none = bevy_playtest::issues::LoadOutcome::resolve(None, Some("issue-nit-res"))
+        .expect("resolution succeeds");
+    assert_eq!(
+        load_none.path, None,
+        "T-ISSUE-13 (nit-1): the takeover runner passes None today \n(src/driver.rs issue-gate tail) — no override, no file. If a \ndriver change makes THIS assert fail, update the comment pins \nat the resolve() doc and here in the same commit."
+    );
+}
+
+// ---------------------------------------------------------------------------
 // Seeded fingerprints -- hand-derived constants (twin-integrity
 // fold, review round-1)
 // ---------------------------------------------------------------------------

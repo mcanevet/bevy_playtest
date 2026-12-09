@@ -406,6 +406,12 @@ impl LoadOutcome {
     /// name next to `scenario_path` (the plugin passes the
     /// scenario file's directory; inline scenarios have none —
     /// no override means no file, behavior identical to today).
+    /// Callers today: the driver passes `None` for the scenario
+    /// path (every in-process run resolves via the override var
+    /// or not at all); the next-to-scenario arm is driven directly
+    /// by tests (T-ISSUE-13, tests/it/issue_db.rs) and is the seam
+    /// a future takeover that knows the scenario file's location
+    /// will light up.
     /// An override + UNNAMED scenario is REFUSED loudly here
     /// (memo 2.5a): the collision is only preventable before it
     /// happens.
