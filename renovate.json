@@ -24,9 +24,9 @@
       "enabled": false
     },
     {
-      "description": "Crates whose versions must track Bevy's internal wgpu stack; renovate bumps fork the graph with duplicate crate copies and break the build (PR #169: wgpu-types 31 alongside bevy's 30).",
+      "description": "Crates whose versions must track Bevy's internal lock graph (its wgpu stack and its bundled accesskit); renovate bumps fork the graph with duplicate crate copies and break the build (PR #169: wgpu-types 31 alongside bevy's 30; PR #194: accesskit 0.25 alongside bevy_a11y's 0.24).",
       "matchManagers": ["cargo"],
-      "matchDepNames": ["wgpu-types", "wgpu", "naga", "raw-window-handle"],
+      "matchDepNames": ["wgpu-types", "wgpu", "naga", "raw-window-handle", "accesskit"],
       "enabled": false
     },
     {
