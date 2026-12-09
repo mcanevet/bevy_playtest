@@ -76,6 +76,11 @@ mod multi_bots;
 // the hierarchy bevy_a11y documents.
 #[cfg(feature = "ui-surface")]
 mod a11y_tree;
+// Measured entity-to-pixel projection twins (RED-first; the
+// dump is a `ui-surface` rider): sprite/text/mesh entities
+// projected to physical window pixels via the camera pipeline.
+#[cfg(feature = "ui-surface")]
+mod entities_on_screen;
 mod negative_validation;
 mod occupancy_cap;
 mod pairwise_global_frame;
