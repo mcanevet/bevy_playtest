@@ -62,6 +62,24 @@
 //!   finish, rows sorted by requested frame. Outdirs are
 //!   run-indexed exclusive-create (`<root>/<scenario>/<n>/`) so
 //!   reruns never touch each other's files.
+//! - **Attestation** (the report-row upgrade): every row is
+//!   self-describing evidence — `status` (honest outcome:
+//!   `captured` / `capture_failed`), `width`/`height` (to
+//!   interpret the digest), `png_file_name` (with `outdir`,
+//!   locates the PNG unambiguously),
+//!   `digest_absent_reason` (a null digest is named, never
+//!   silent) and `state_digest_at_frame` (the run's state
+//!   digest AT the requested frame, when `record_digest` was
+//!   on). A capture that LANDS but cannot persist still gets
+//!   its row (status `capture_failed`, digest KEPT — the
+//!   pixels were read back before persistence failed);
+//!   never-landed captures stay violations-only. The manifest
+//!   carries the same rows, so its diff against the report's
+//!   stable subset is the deterministic visual-regression
+//!   check: two runs of the same seeded scenario produce
+//!   byte-identical manifests (run-allocated facts — the outdir
+//!   index/path — live in the report row only, never in the
+//!   manifest).
 //! - **Verdict isolation**: digests land in the report row but
 //!   never join the pass/fail verdict; the ONLY capture findings
 //!   are the two gating rules above. Conversely, landed captures
@@ -101,6 +119,24 @@ pub const CAPTURE_H: u32 = 720;
 /// scene that draws anything at 1280x720 covers >1% of the image
 /// except at extreme zooms.
 const CLEAR_TRAP_FRACTION: f64 = 0.99;
+
+/// Row/manifest `status` for a capture whose PNG persisted (the
+/// walkthrough duty discharged). The pair with
+/// [`STATUS_CAPTURE_FAILED`] is the row's honest-outcome field.
+pub(crate) const STATUS_CAPTURED: &str = "captured";
+
+/// Row/manifest `status` for a capture that LANDED but whose
+/// evidence could not persist (PNG write failure, outdir
+/// allocation failure). The finding rides `violations` as
+/// `capture_unfulfilled`; the row stays as the attested record —
+/// digest absence on such a row is named BY the status, never
+/// silent.
+pub(crate) const STATUS_CAPTURE_FAILED: &str = "capture_failed";
+
+/// `digest_absent_reason` for a `captured` row whose readback
+/// bytes could not hash (empty/short pixel data — phash_4b
+/// refuses degenerate input rather than guessing).
+pub(crate) const UNREADABLE_PIXEL_DATA: &str = "unreadable_pixel_data";
 
 /// Per-channel tolerance for matching a pixel to the clear color
 /// (quantization noise between the rendered clear and the
@@ -748,6 +784,15 @@ impl CaptureEngine {
         // frame, landed frame, caption, tripwire status) — only
         // for captures that PERSISTED and were judged.
         let mut walkthrough: Vec<WalkthroughSection> = Vec::new();
+        // Per-frame state digests (opt-in `record_digest: true`):
+        // looked up once so every row can weld its VISUAL
+        // evidence to the state hash at its requested frame.
+        // The recorder is still in the world here — the driver
+        // removes it AFTER the capture engine finishes.
+        let state_digest_series: Vec<(u64, u64)> = world
+            .get_resource::<crate::digest::StateDigestRecorder>()
+            .map(|r| r.digests.iter().map(|d| (d.frame, d.hash)).collect())
+            .unwrap_or_default();
         for (index, dispatched_at, image) in occ {
             let spec = &self.specs[index];
             let digest = crate::discovery::screen_liveness::phash_4b(
@@ -755,6 +800,10 @@ impl CaptureEngine {
                 image.width(),
                 image.height(),
             );
+            // Digest honesty: a hashable capture whose hash came
+            // back None may NOT carry a silent null — the row
+            // names the reason (degenerate readback bytes).
+            let digest_absent_reason = digest.is_none().then(|| UNREADABLE_PIXEL_DATA.to_string());
             // Persist (D6): tag + requested-frame filename. The
             // REQUESTED frame is the authored trigger (the
             // scenario-author's timeline); it is the memo's
@@ -762,41 +811,53 @@ impl CaptureEngine {
             // transition tag never collides with itself).
             let requested_frame = requested_frame_of(spec, index, dispatched_at);
             let file = format!("{}_{requested_frame}.png", spec.tag);
+            let (w, h) = (image.width(), image.height());
+            let state_digest_at_frame = state_digest_series
+                .iter()
+                .find(|(frame, _)| *frame == requested_frame)
+                .map(|(_, hash)| *hash);
             let tripwire = self.judge_one(world, index, &image, violations, spec);
+            let mut persisted = false;
+            let mut failure: Option<String> = None;
             if let Some(dir) = &self.outdir {
                 let path = dir.join(&file);
                 match encode_png(&image, &path) {
-                    Ok(()) => {}
+                    Ok(()) => persisted = true,
                     Err(why) => {
                         // A PNG that failed to write is missing
                         // evidence: LOUD, never silent.
-                        violations.report(
-                            Rule::CaptureUnfulfilled.name(),
-                            &spec.tag,
-                            format!(
-                                "capture '{tag}' landed but its PNG could not be \
-                                 written to {path}: {why}",
-                                tag = spec.tag,
-                                path = path.display()
-                            ),
-                            dispatched_at,
-                        );
-                        continue;
+                        failure = Some(format!(
+                            "PNG could not be written to {}: {why}",
+                            path.display()
+                        ));
                     }
                 }
             } else {
                 // Outdir allocation failed at construction:
                 // evidence cannot persist — report it.
+                failure = Some(
+                    "the run outdir could not be created \
+                     (captures_root unwritable?) — the PNG cannot persist"
+                        .to_string(),
+                );
+            }
+            if let Some(reason) = &failure {
                 violations.report(
                     Rule::CaptureUnfulfilled.name(),
                     &spec.tag,
-                    "capture landed but the run outdir could not be created \
-                     (captures_root unwritable?) — the PNG cannot persist"
-                        .to_string(),
+                    format!(
+                        "capture '{tag}' landed but its evidence could not \
+                         persist: {reason}",
+                        tag = spec.tag
+                    ),
                     dispatched_at,
                 );
-                continue;
             }
+            let status = if persisted {
+                STATUS_CAPTURED
+            } else {
+                STATUS_CAPTURE_FAILED
+            };
             rows.push(ReportCapture {
                 tag: spec.tag.clone(),
                 requested_frame,
@@ -804,8 +865,14 @@ impl CaptureEngine {
                 digest,
                 caption: spec.caption.clone(),
                 outdir: self.outdir.as_ref().map(|p| p.display().to_string()),
+                status: Some(status.to_string()),
+                width: Some(w),
+                height: Some(h),
+                png_file_name: persisted.then(|| file.clone()),
+                digest_absent_reason,
+                state_digest_at_frame,
             });
-            if self.outdir.is_some() {
+            if persisted {
                 // Persisted and judged: a walkthrough section for
                 // this capture (the doc refers to the PNG on disk).
                 walkthrough.push(WalkthroughSection {
@@ -832,9 +899,19 @@ impl CaptureEngine {
         if let Some(dir) = &self.outdir {
             let mut manifest_rows = rows.clone();
             manifest_rows.sort_by_key(|r| (r.requested_frame, r.landed_frame));
+            // `landed` counts the captures whose evidence PERSISTED
+            // (the walkthrough duty: one PNG per occurrence that
+            // landed); `capture_failed` rows ride `captures` as the
+            // attested record of a landed-but-unpersistable capture
+            // so cross-run diffs surface a disappearance instead
+            // of hiding it in a count.
+            let persisted_count = manifest_rows
+                .iter()
+                .filter(|r| r.status.as_deref() == Some(STATUS_CAPTURED))
+                .count() as u64;
             let manifest = ManifestDoc {
                 expected: self.specs.len() as u64,
-                landed: rows.len() as u64,
+                landed: persisted_count,
                 captures: manifest_rows
                     .iter()
                     .map(|r| ManifestRow {
@@ -847,6 +924,12 @@ impl CaptureEngine {
                             .get(&(r.tag.clone(), r.requested_frame))
                             .cloned()
                             .flatten(),
+                        width: r.width,
+                        height: r.height,
+                        png_file_name: r.png_file_name.clone(),
+                        status: r.status.clone(),
+                        digest_absent_reason: r.digest_absent_reason.clone(),
+                        state_digest_at_frame: r.state_digest_at_frame,
                     })
                     .collect(),
             };
@@ -1152,6 +1235,27 @@ struct ManifestRow {
     caption: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     tripwire_status: Option<String>,
+    /// Captured image width in pixels (attestation: interprets
+    /// the digest's 8x8 cells and sanity-checks cross-run
+    /// manifest diffs).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    width: Option<u32>,
+    /// Captured image height in pixels (see `width`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    height: Option<u32>,
+    /// The persisted PNG's file name (`None` on failed rows —
+    /// no file exists to name).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    png_file_name: Option<String>,
+    /// Honest outcome: `captured` / `capture_failed` (report
+    /// row parity — the manifest is byte-comparable against
+    /// the report's stable subset).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    status: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    digest_absent_reason: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    state_digest_at_frame: Option<u64>,
 }
 
 /// Compute the requested (authored trigger) frame for a spec.

@@ -355,6 +355,12 @@ pub struct PlaytestReport {
     /// INFORMATIONAL ONLY (never verdict input; see
     /// [`ReportCapture`]). Pre-0.30 reports deserialize with an
     /// empty list, so `schema_version` stays 1.
+    ///
+    /// Attested rows: each entry carries its honest persistence
+    /// outcome (`status`), image dimensions, PNG file name, and
+    /// — when the run recorded them — the state digest at the
+    /// capture's requested frame; see [`ReportCapture`] for the
+    /// full attestation contract.
     #[serde(skip_serializing_if = "Vec::is_empty", default)]
     pub captures: Vec<ReportCapture>,
     /// Build profile of the GAME binary that produced this report.
@@ -651,6 +657,21 @@ pub struct NearMissRow {
 /// pass/fail verdict (verdict-isolation doctrine): they exist so
 /// reruns can compare artifacts structurally, and their absence
 /// never means a capture did not happen.
+///
+/// ATTESTATION fields (additive, `schema_version` stays 1):
+/// `status`, `width`, `height`, `png_file_name`,
+/// `digest_absent_reason`, `state_digest_at_frame` — a capture
+/// row is now self-describing evidence: what happened
+/// (`status`), where the PNG is (`outdir` + `png_file_name`),
+/// what the pixels hashed to (`digest`, with `width`/`height` to
+/// interpret it), and — when the run recorded per-frame state
+/// digests — the state hash AT the capture's requested frame
+/// (`state_digest_at_frame`, welding visual and state evidence
+/// to the same frame). A `digest: null` is honest only WITH a
+/// named reason: `capture_failed` (no PNG persisted — the
+/// run-allocated `status` says so) or
+/// `digest_absent_reason: "unreadable_pixel_data"` on a
+/// captured row whose readback bytes could not hash.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct ReportCapture {
     /// Scenario-unique tag (also the PNG filename stem).
@@ -675,6 +696,53 @@ pub struct ReportCapture {
     /// when a report predates persistence entirely.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub outdir: Option<String>,
+    /// Honest outcome of this capture's persistence attempt:
+    /// `"captured"` (the PNG persisted) or `"capture_failed"`
+    /// (the capture LANDED but its evidence could not persist —
+    /// PNG write failure or outdir allocation failure; the
+    /// finding rides `violations` as `capture_unfulfilled`, the
+    /// row stays as the attested record). Absent on pre-
+    /// attestation reports: the only status those rows could
+    /// have had is `"captured"` (a failure emitted no row at
+    /// all), so absence reads as captured per the established
+    /// additive-field convention — never a guess about a
+    /// different outcome.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub status: Option<String>,
+    /// Captured image width in pixels (needed to interpret the
+    /// digest — phash_4b's 8x8 cells scale with the resolution —
+    /// and to sanity-check manifests). Present on every
+    /// post-attestation row of a LANDED capture, persisted or
+    /// not (the pixels existed even when the PNG could not be
+    /// written).
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub width: Option<u32>,
+    /// Captured image height in pixels (see `width`).
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub height: Option<u32>,
+    /// The persisted PNG's file name (`<tag>_<requested_frame>`
+    /// ".png") — with `outdir` this locates the evidence file
+    /// UNAMBIGUOUSLY (multi-fire occurrences disambiguate by
+    /// requested frame in the name; deriving the name from
+    /// `tag`+`requested_frame` would silently drift if the
+    /// naming rule ever changes). Absent when no PNG persisted.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub png_file_name: Option<String>,
+    /// Why a `"captured"` row still carries `digest: null`:
+    /// `"unreadable_pixel_data"` (the readback's pixel bytes
+    /// were empty or short — phash_4b refuses degenerate input
+    /// rather than guessing). A `digest: null` NEVER appears
+    /// without a named reason somewhere on the row.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub digest_absent_reason: Option<String>,
+    /// The run's broadened state digest
+    /// (`record_digest: true`) AT this capture's requested
+    /// frame — welding the VISUAL evidence (the PNG and its
+    /// phash) to the STATE evidence at the same frame. Absent
+    /// when the run did not record digests, or no digest was
+    /// recorded at exactly the requested frame.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub state_digest_at_frame: Option<u64>,
 }
 
 impl PlaytestReport {

@@ -2178,6 +2178,67 @@ Runtime behavior:
   composite the single capture camera cannot reproduce
   faithfully — author one view per capture moment for now.
 
+### Attestation and the deterministic manifest
+
+Every landed capture's report row is ATTESTED — self-describing
+evidence, additive fields only (`schema_version` stays 1;
+pre-attestation rows deserialize with the fields absent, which
+reads as `captured`, the only outcome those rows could carry):
+
+- `status` — the honest persistence outcome: `"captured"`
+  (the PNG persisted) or `"capture_failed"` (the capture
+  LANDED but its evidence could not persist: PNG write
+  failure or outdir allocation failure). A failed capture's
+  row KEEPS its digest — the pixels were read back before
+  persistence failed — and the `capture_unfulfilled` finding
+  rides `violations` as before; never-landed captures stay
+  violations-only (no speculative rows).
+- `digest` — the `phash_4b` perceptual hash of the readback
+  pixels. **What the digest proves**: that the same pixels
+  flowed through the same camera at the same frame on this
+  machine. It is RENDERER-DEPENDENT — llvmpipe CI and local
+  Metal may produce different pixels for the same scene, so
+  digest equality is a same-rig claim, never a cross-machine
+  pixel-truth claim. A `digest: null` never appears silently:
+  either the row's `status` is `capture_failed`, or the row
+  carries `digest_absent_reason: "unreadable_pixel_data"`
+  (degenerate readback bytes — the hash refuses to guess).
+- `width` / `height` — the captured image's pixel dimensions
+  (needed to interpret the 8x8 hash cells, and to sanity-check
+  manifest diffs). Equals the authored `captures_resolution`
+  (default 1280x720).
+- `png_file_name` — the persisted PNG's file name; with
+  `outdir` it locates the evidence file unambiguously.
+- `state_digest_at_frame` — present only when the scenario
+  authored `record_digest: true`: the run's broadened state
+  digest at the capture's requested frame, welding the visual
+  evidence to the state evidence at the same frame.
+
+The manifest (`captures.json`) carries the same rows, so its
+DIFF is the deterministic visual-regression check:
+
+- **How to compare two runs**: run the same seeded scenario
+  twice (the same machine, the same renderer) and `diff` the two
+  `captures.json` files. Equal files mean same tags, same
+  frames, same digests, same sizes — the walkthrough did not
+  visibly drift. A differing digest names the exact capture
+  where pixels changed. Nothing in the manifest is masked.
+- **Run-stable fields** (identical across two seeded runs on the
+  same rig): `tag`, `requested_frame`, `landed_frame`,
+  `digest`, `width`, `height`, `png_file_name`, `status`,
+  `caption`, `tripwire_status`, `digest_absent_reason`,
+  `state_digest_at_frame`.
+- **Run-allocated fields** (never compared): the report row's
+  `outdir` — its index is allocated per run — and the on-disk
+  location it names. The manifest contains NEITHER, which is
+  why two manifests of the same seeded run are byte-identical.
+- **Never commit goldens**: digest drift is DISCLOSURE, never a
+  gate. Renderer differences (llvmpipe vs Metal) legitimately
+  shift pixels, so no cargo test may hang a verdict on digest
+  equality — compare two manifests of runs YOU control, never
+  committed expected bytes (the vacuous-pass doctrine forbids
+  golden-image gating).
+
 Two gating rules ride the findings surface:
 
 - `capture_unfulfilled`: an authored capture that never lands

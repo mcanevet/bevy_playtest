@@ -283,6 +283,12 @@ fn report_row_outdir_round_trips_and_hides_when_absent() {
         digest: None,
         caption: None,
         outdir: Some("/root/my-scenario/3".into()),
+        status: None,
+        width: None,
+        height: None,
+        png_file_name: None,
+        digest_absent_reason: None,
+        state_digest_at_frame: None,
     };
     let ser = serde_json::to_string(&row).unwrap();
     assert!(
@@ -299,6 +305,12 @@ fn report_row_outdir_round_trips_and_hides_when_absent() {
         landed_frame: 44,
         digest: None,
         caption: None,
+        status: None,
+        width: None,
+        height: None,
+        png_file_name: None,
+        digest_absent_reason: None,
+        state_digest_at_frame: None,
     };
     let ser = serde_json::to_string(&row).unwrap();
     assert!(!ser.contains("outdir"), "absent outdir hides: {ser}");
