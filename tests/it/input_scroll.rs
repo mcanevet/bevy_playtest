@@ -33,8 +33,8 @@
 
 use crate::common;
 
-use bevy::prelude::*;
 use bevy::input::mouse::MouseScrollUnit;
+use bevy::prelude::*;
 use bevy_playtest::run_scenario;
 use bevy_playtest::scenario::Scenario;
 use bevy_transform::prelude::Transform;
@@ -62,24 +62,6 @@ fn scroll_probe(
     }
 }
 
-/// A zoom-camera rig driven by the canonical scroll API: the minimal
-/// fixture a scroll-consuming game is. Camera-scale changes are the
-/// observable effect; the probe components above carry the exact-delta
-/// assertions.
-#[derive(Component)]
-struct ZoomRig;
-
-fn zoom_camera_system(
-    scroll: Res<bevy::input::mouse::AccumulatedMouseScroll>,
-    mut q: Query<&mut Transform, With<ZoomRig>>,
-) {
-    if scroll.delta.y.abs() > 0.0 {
-        for mut t in q.iter_mut() {
-            t.scale /= 1.0 + scroll.delta.y * 0.01;
-        }
-    }
-}
-
 /// T-sc-1 (RED twin): a scenario-authored `mouse_scrolls` list drives
 /// the raw `MouseWheel` form — `AccumulatedMouseScroll` must see the
 /// authored deltas, 3 scrolling frames (one per authored entry),
@@ -91,7 +73,7 @@ fn zoom_camera_system(
 fn scripted_scrolls_reach_accumulated_mouse_scroll_raw_form() {
     let _slot = common::run_slot();
     let scenario: Scenario = serde_json::from_str(
-        r#"{"name":"scroll-raw","bot":{"type":"synthetic_keyboard","seed":1,"raw_surface":{"keys":[],"mouse_buttons":[]},"mouse_scrolls":[{"frame":10,"dx":0.0,"dy":3.0},{"frame":30,"dx":2.0,"dy":0.0},{"frame":50,"dx":0.0,"dy":-3.0}]},"duration_s":2.0,"tps":60,"invariants":[]}"#,
+        r#"{"name":"scroll-raw","bot":{"type":"synthetic_keyboard","seed":1,"raw_surface":{"keys":[],"mouse_buttons":[]},"mouse_scrolls":[{"frame":10,"dx":0.0,"dy":3.0},{"frame":30,"dx":2.0,"dy":0.0},{"frame":50,"dx":-2.0,"dy":-3.0}]},"duration_s":2.0,"tps":60,"invariants":[]}"#,
     )
     .expect("scenario parses");
 
@@ -124,9 +106,10 @@ fn scripted_scrolls_reach_accumulated_mouse_scroll_raw_form() {
         probe.scrolling_frames
     );
     assert_eq!(
-        probe.total_delta, Vec2::ZERO,
+        probe.total_delta,
+        Vec2::ZERO,
         "scroll oscillation did not net zero: accumulated total {probe:?} — \
-         expected (+2, +3) then (0, −3) to cancel to exactly (0, 0).",
+         expected (+2, +3) then (−2, −3) to cancel to exactly (0, 0).",
     );
 }
 
@@ -140,7 +123,7 @@ fn scripted_scrolls_reach_accumulated_mouse_scroll_raw_form() {
 /// (b) end-to-end picking: the wrapped form must be translated into
 ///     picking's `PointerScroll`, TARGETED at the fullscreen UI node
 ///     (not the window entity — the bare-firing-count trap the
-///     wrapped-click twin documented).
+///     engaged).
 ///
 /// Hover plumbing the picking layer needs (why the scenario scripts a
 /// cursor move first): picking's mouse pointer only gains a
@@ -154,7 +137,7 @@ fn scripted_scrolls_reach_accumulated_mouse_scroll_raw_form() {
 fn scripted_scrolls_reach_wrapped_window_event_and_picking() {
     let _slot = common::run_slot();
     let scenario: Scenario = serde_json::from_str(
-        r#"{"name":"scroll-wrapped","bot":{"type":"synthetic_keyboard","seed":1,"raw_surface":{"keys":[],"mouse_buttons":[]},"mouse_motion":[{"frame":5,"dx":640.0,"dy":360.0}],"mouse_scrolls":[{"frame":10,"dx":0.0,"dy":3.0},{"frame":30,"dx":2.0,"dy":0.0},{"frame":50,"dx":0.0,"dy":-3.0}]},"duration_s":2.0,"tps":60,"invariants":[]}"#,
+        r#"{"name":"scroll-wrapped","bot":{"type":"synthetic_keyboard","seed":1,"raw_surface":{"keys":[],"mouse_buttons":[]},"mouse_motion":[{"frame":5,"dx":640.0,"dy":360.0}],"mouse_scrolls":[{"frame":10,"dx":0.0,"dy":3.0},{"frame":30,"dx":2.0,"dy":0.0},{"frame":50,"dx":-2.0,"dy":-3.0}]},"duration_s":2.0,"tps":60,"invariants":[]}"#,
     )
     .expect("scenario parses");
 
@@ -188,9 +171,8 @@ fn scripted_scrolls_reach_wrapped_window_event_and_picking() {
     // Layer (b): end-to-end picking probe (fullscreen node).
     #[derive(Resource, Default, Debug)]
     struct PickingScrollProbe {
-        count: u32,
-        targets: Vec<Entity>,
-        net_y: f32,
+        /// (target entity, vertical delta) per dispatched event.
+        events: Vec<(Entity, f32)>,
     }
     app.insert_resource(PickingScrollProbe::default());
     app.add_systems(Startup, |mut commands: Commands| {
@@ -207,9 +189,7 @@ fn scripted_scrolls_reach_wrapped_window_event_and_picking() {
     app.add_observer(
         |trigger: On<bevy::picking::events::PointerScroll>,
          mut probe: ResMut<PickingScrollProbe>| {
-            probe.count += 1;
-            probe.targets.push(trigger.entity);
-            probe.net_y += trigger.y;
+            probe.events.push((trigger.entity, trigger.y));
         },
     );
     app.add_systems(Startup, |mut commands: Commands| {
@@ -234,41 +214,137 @@ fn scripted_scrolls_reach_wrapped_window_event_and_picking() {
         wrapped.count
     );
     assert_eq!(
-        wrapped.net, Vec2::ZERO,
+        wrapped.net,
+        Vec2::ZERO,
         "wrapped MouseWheel deltas did not net zero: {wrapped:?}"
     );
     assert!(
-        wrapped
-            .units
-            .iter()
-            .all(|&u| u == MouseScrollUnit::Line),
+        wrapped.units.iter().all(|&u| u == MouseScrollUnit::Line),
         "authored Line-unit scrolls must arrive in the Line unit: {wrapped:?}"
     );
     // Layer (b): picking translated the wrapped form into PointerScroll,
     // targeted at the fullscreen node (hit-testing engaged, not the
-    // window-entity empty-space path).
+    // window-entity-only path).
     let picking = app.world().resource::<PickingScrollProbe>();
+    // The window-entity pointer path is BACKEND-PROOF, so bevy_picking
+    // fans each scroll out to the hovered UI node AND the window (see
+    // `window::update_window_hits`, the PickingPlugin default): expect
+    // two target entities per authored entry, one of them the probe
+    // node. The window duplicates carry the same x/y — they fan out
+    // from ONE `PointerInput`, not a doubled emission.
     assert_eq!(
-        picking.count, 3,
-        "picking fired {} PointerScroll events — expected exactly 3 (one \
-         per authored entry); the wrapped form is not reaching picking's \
-         mouse backend.",
-        picking.count
+        picking.events.len(),
+        6,
+        "picking dispatched {} PointerScroll events — expected exactly 6 \
+         (3 authored scrolls x 2 hovered targets: the fullscreen node plus \
+         the window entity, picking's built-in window backend)",
+        picking.events.len()
     );
-    assert!(
+    let node_net_y: f32 = picking
+        .events
+        .iter()
+        .filter(|&&(e, _)| app.world().get::<ScrollProbeMarker>(e).is_some())
+        .map(|&(_, y)| y)
+        .sum();
+    assert_eq!(
         picking
-            .targets
+            .events
             .iter()
-            .all(|&e| app.world().get::<ScrollProbeMarker>(e).is_some()),
-        "PointerScroll fired but not at the fullscreen UI node (targets: \
-         {:?}) — hit-testing never engaged; picks landed on the window \
-         entity.",
-        picking.targets
+            .filter(|&&(e, _)| app.world().get::<ScrollProbeMarker>(e).is_some())
+            .count(),
+        3,
+        "PointerScroll fired {} times at the fullscreen UI node — expected \
+         exactly 3 (one per authored entry); the wrapped form is not \
+         reaching picking's mouse backend.",
+        picking.events.len()
     );
     assert!(
-        picking.net_y.abs() < f32::EPSILON * 4.0,
-        "picking-visible scroll did not net zero: net_y {} from {picking:?}",
-        picking.net_y
+        node_net_y.abs() < f32::EPSILON * 4.0,
+        "node-visible scroll did not net zero: net_y {} — each of the 3 \
+         fanned-out events must see the authored (dx, dy)",
+        node_net_y
+    );
+}
+
+/// T-sc-3 (pixel-unit twin): the `"pixel"` arm of the unit map.
+/// T-sc-1/T-sc-2 author the default (`"line"`), so without this
+/// twin a regression that mangled or dropped the `Pixel`
+/// mapping (validation rejecting it, or the driver coercing it to
+/// Line) would pass the battery green — the unit is LOAD-BEARING
+/// because `AccumulatedMouseScroll` and picking consumers both
+/// carry it onward (a zoom that divides by pixels-vs-lines differs
+/// by orders of magnitude). Asserts the DELIVERY end-to-end: the
+/// wrapped reader sees a `Pixel`-unit event with the authored
+/// delta (trackpads deliver fractional pixel deltas, hence the
+/// non-integral dy).
+#[test]
+fn scripted_pixel_unit_scrolls_arrive_in_pixel_unit() {
+    let _slot = common::run_slot();
+    let scenario: Scenario = serde_json::from_str(
+        r#"{"name":"scroll-pixel","bot":{"type":"synthetic_keyboard","seed":1,"raw_surface":{"keys":[],"mouse_buttons":[]},"mouse_scrolls":[{"frame":10,"dx":0.0,"dy":0.25,"unit":"pixel"},{"frame":30,"dx":0.0,"dy":-0.25,"unit":"pixel"}]},"duration_s":2.0,"tps":60,"invariants":[]}"#,
+    )
+    .expect("scenario parses");
+
+    let mut app = App::new();
+    app.add_plugins(
+        bevy::DefaultPlugins
+            .build()
+            .disable::<bevy_winit::WinitPlugin>(),
+    );
+    #[derive(Resource, Default, Debug)]
+    struct PixelScrollProbe {
+        count: u32,
+        net_y: f32,
+        saw_pixel_unit: bool,
+        saw_line_unit: bool,
+    }
+    app.insert_resource(PixelScrollProbe::default());
+    app.add_systems(
+        Update,
+        |mut reader: bevy::ecs::message::MessageReader<bevy::window::WindowEvent>,
+         mut probe: ResMut<PixelScrollProbe>| {
+            for event in reader.read() {
+                if let bevy::window::WindowEvent::MouseWheel(wheel) = event {
+                    probe.count += 1;
+                    probe.net_y += wheel.y;
+                    match wheel.unit {
+                        MouseScrollUnit::Pixel => probe.saw_pixel_unit = true,
+                        MouseScrollUnit::Line => probe.saw_line_unit = true,
+                    }
+                }
+            }
+        },
+    );
+    app.add_systems(Startup, |mut commands: Commands| {
+        commands.spawn(Transform::from_xyz(0.0, 0.0, 0.0));
+    });
+    app.add_systems(Update, |mut q: Query<&mut Transform>| {
+        for mut t in q.iter_mut() {
+            t.translation.x += 0.05;
+        }
+    });
+
+    run_scenario(&mut app, &scenario).expect("run completes");
+
+    let probe = app.world().resource::<PixelScrollProbe>();
+    assert_eq!(
+        probe.count, 2,
+        "pixel-unit scroll entries did not deliver — expected exactly 2 \
+         wrapped events (one per entry), got {} ({probe:?})",
+        probe.count
+    );
+    assert!(
+        probe.saw_pixel_unit,
+        "unit \"pixel\" must arrive as MouseScrollUnit::Pixel, not be \
+         coerced to Line: {probe:?}"
+    );
+    assert!(
+        !probe.saw_line_unit,
+        "a pixel-only scenario must not emit Line-unit events: {probe:?}"
+    );
+    assert_eq!(
+        probe.net_y, 0.0,
+        "balanced +0.25/-0.25 pixel deltas must net exactly zero: {probe:?}"
     );
 }
 

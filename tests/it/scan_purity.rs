@@ -166,10 +166,18 @@ mod in_process {
             scan.reader_count(DeviceClass::MouseMotion),
             scan.readers
         );
+        // Same deliberate parity as the motion fallback: on a bare
+        // (!InputPlugin) app the harness registers the engine's
+        // accumulate_mouse_scroll_system in PreUpdate so scrolls reach
+        // AccumulatedMouseScroll identically. Expected count: exactly 1.
         assert_eq!(
             scan.reader_count(DeviceClass::MouseWheel),
-            0,
-            "harness wheel/window writers leaked into the captured scan: {:?}",
+            1,
+            "MouseWheel count drifted from the deliberate-parity pin: expected \
+             exactly 1 (the !InputPlugin fallback accumulate_mouse_scroll_system), \
+             got {} (readers: {:?}). 0 means the fallback disappeared; >1 means \
+             something new is reading MouseWheel on this bare app.",
+            scan.reader_count(DeviceClass::MouseWheel),
             scan.readers
         );
         assert_eq!(

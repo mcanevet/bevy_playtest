@@ -54,6 +54,18 @@ pub fn normalize_mouse_button_name(name: &str) -> Option<&'static str> {
     Some(canonical)
 }
 
+/// Normalize a mouse-scroll unit name ("line"/"pixel", case-insensitive)
+/// to the `MouseScrollUnit` the driver writes. Returns `None` for
+/// unknown names — a typo must reject loudly, not silently default to
+/// lines (the unknown-button-name doctrine).
+pub fn scroll_unit_from_authored(name: &str) -> Option<bevy_input::mouse::MouseScrollUnit> {
+    match name.to_ascii_lowercase().as_str() {
+        "line" => Some(bevy_input::mouse::MouseScrollUnit::Line),
+        "pixel" => Some(bevy_input::mouse::MouseScrollUnit::Pixel),
+        _ => None,
+    }
+}
+
 /// Known mouse-button names, for did-you-mean suggestions.
 pub const KNOWN_MOUSE_BUTTONS: &[&str] = &["left", "right", "middle", "back", "forward"];
 
@@ -531,10 +543,13 @@ pub fn lint_scenario(scenario: &Scenario) -> Vec<ScenarioError> {
                     bot.bot_type
                 )));
             }
-            if !bot.mouse_clicks.is_empty() || !bot.mouse_motion.is_empty() {
+            if !bot.mouse_clicks.is_empty()
+                || !bot.mouse_motion.is_empty()
+                || !bot.mouse_scrolls.is_empty()
+            {
                 errors.push(ScenarioError::Rejected(format!(
-                    "bots entry {i} declares mouse_clicks or \
-                     mouse_motion — multi-bot scenarios drive \
+                    "bots entry {i} declares mouse_clicks, mouse_motion \
+                     or mouse_scrolls — multi-bot scenarios drive \
                      keyboards only in v1 (remove the mouse inputs \
                      or move them to a single-bot scenario)",
                 )));
@@ -573,12 +588,13 @@ pub fn lint_scenario(scenario: &Scenario) -> Vec<ScenarioError> {
         if bot.passive
             && (!bot.key_presses.is_empty()
                 || !bot.mouse_clicks.is_empty()
-                || !bot.mouse_motion.is_empty())
+                || !bot.mouse_motion.is_empty()
+                || !bot.mouse_scrolls.is_empty())
         {
             errors.push(ScenarioError::Rejected(
                 "passive bot declares scripted inputs (key_presses, \
-                 mouse_clicks or mouse_motion) — passive runs emit no \
-                 inputs; remove the inputs or drop \"passive\""
+                 mouse_clicks, mouse_motion or mouse_scrolls) — passive \
+                 runs emit no inputs; remove the inputs or drop \"passive\""
                     .into(),
             ));
         }
@@ -604,11 +620,12 @@ pub fn lint_scenario(scenario: &Scenario) -> Vec<ScenarioError> {
                 && bot.key_presses.is_empty()
                 && bot.mouse_clicks.is_empty()
                 && bot.mouse_motion.is_empty()
+                && bot.mouse_scrolls.is_empty()
             {
                 errors.push(ScenarioError::Rejected(
                     "synthetic_keyboard bot requires a non-empty key_presses, \
-                     mouse_clicks or mouse_motion list (or \"passive\": true for \
-                     an intentional observe-only run)"
+                     mouse_clicks, mouse_motion or mouse_scrolls list (or \
+                     \"passive\": true for an intentional observe-only run)"
                         .into(),
                 ));
             }
@@ -832,6 +849,47 @@ pub fn lint_scenario(scenario: &Scenario) -> Vec<ScenarioError> {
                  turn_to, or drop the steering entries"
                     .into(),
             ));
+        }
+        // Scripted scroll wheel: a zero-delta entry writes a message
+        // nothing reacts to (the same silent-no-op doctrine as
+        // `repeat_frames: 0`); NaN/infinite deltas poison zoom
+        // arithmetic silently; an unknown unit name would be
+        // indistinguishable from an author meaning "line" and getting
+        // a default — rejected loudly instead, mirroring the unknown
+        // button-name doctrine.
+        for scroll in &single_bot.mouse_scrolls {
+            if scroll.dx == 0.0 && scroll.dy == 0.0 {
+                errors.push(ScenarioError::Rejected(format!(
+                    "mouse_scrolls at frame {}: dx and dy are both zero — a \
+                     zero-delta scroll writes a message nothing reacts to \
+                     (a silent no-op)",
+                    scroll.frame
+                )));
+            }
+            if !scroll.dx.is_finite() || !scroll.dy.is_finite() {
+                errors.push(ScenarioError::Rejected(format!(
+                    "mouse_scrolls at frame {}: dx/dy must be finite \
+                     (got ({}, {})) — NaN/infinite deltas poison zoom \
+                     arithmetic",
+                    scroll.frame, scroll.dx, scroll.dy
+                )));
+            }
+            if scroll_unit_from_authored(&scroll.unit).is_none() {
+                errors.push(ScenarioError::Rejected(format!(
+                    "mouse_scrolls at frame {}: unknown unit '{}' — use \
+                     \"line\" (mouse-wheel notches) or \"pixel\" \
+                     (trackpad smooth scroll)",
+                    scroll.frame, scroll.unit
+                )));
+            }
+            if scroll.frame >= total_ticks {
+                errors.push(ScenarioError::Rejected(format!(
+                    "mouse_scrolls at frame {}: entry starts at/past the run \
+                     end ({} ticks) — it would fire on no frame (a silent \
+                     no-op)",
+                    scroll.frame, total_ticks
+                )));
+            }
         }
         // Chaos-bot input surface: every declared key must be a real,
         // recognized key the bot can actually press; an empty or bogus

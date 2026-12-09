@@ -22,7 +22,7 @@ scripted-input families, and every class of load-time rejection.
     "type": "chaos" | "synthetic_keyboard",
     "seed": number,               // default 42
     "input_rate_hz": number,      // default 10
-    "key_presses": [              // synthetic_keyboard needs this, mouse_clicks or mouse_motion
+    "key_presses": [              // synthetic_keyboard needs this or another input list
       { "frame": number, "key": "string", "hold_frames": number }
     ],
     "mouse_clicks": [             // optional; scripted clicks, any bot type
@@ -50,6 +50,11 @@ scripted-input families, and every class of load-time rejection.
                           "yaw_zero_radians": number,
                           "radians_per_pixel": number },
         "repeat_frames": number }
+    ],
+    "mouse_scrolls": [             // optional; scripted scroll wheel, any bot type
+      { "frame": number,          // fires ONCE on this exact frame
+        "dx": number, "dy": number,  // wheel deltas; "dy" positive = up (winit)
+        "unit": "line" | "pixel" }   // default "line" (mouse notches)
     ],
     "raw_surface": {              // optional; read by chaos (ignored for
                                   // synthetic_keyboard — declaring it there
@@ -693,7 +698,8 @@ The two fields are MUTUALLY EXCLUSIVE and validated at load:
 
 v1 restricts `bots` entries: each must be a `synthetic_keyboard`
 bot with keyboard-only input — no `mouse_clicks`, no
-`mouse_motion`, no chaos. (Scripted mouse/motion and chaos remain
+`mouse_motion`, no `mouse_scrolls`, no chaos. (Scripted mouse/motion
+and chaos remain
 single-owner.) Violations reject at load NAMING THE ENTRY INDEX
 (`bots entry 1: ...`). `explore` and `seed` on a bots entry parse
 but are inert in v1 (keyboard-scripted fleets never draw from the
@@ -1981,6 +1987,34 @@ classic first-run mistake:
   into the real window's logical size when one exists, else a
   theoretical 1280×1280 viewport — so chaos clicks stay
   plausible-on-screen headless or not.
+
+#### The scroll wheel: `mouse_scrolls`
+
+A `mouse_scrolls` entry fires a wheel event ONCE on its exact `frame` —
+no `repeat_frames`, no hold state, no cursor movement. The deltas
+`(dx, dy)` are delivered VERBATIM in the declared `unit` (default
+`"line"` — the OS wheel-notch unit a real mouse reports under winit;
+`"pixel"` for trackpad-style smooth scroll). `dy` is POSITIVE UP,
+winit's convention (scrolling up zooms in, in most games).
+
+Every entry is written through BOTH delivery forms, exactly like
+clicks and motion: the raw `bevy_input::mouse::MouseWheel` (which the
+`accumulate_mouse_scroll_system` sums into `AccumulatedMouseScroll`,
+the canonical zoom-reader API) and the wrapped
+`bevy_window::WindowEvent::MouseWheel` (the only form bevy_picking's
+mouse backend reads — scrollable-UI games consume this path). A
+scroll never moves the harness cursor and never synthesizes motion:
+motion stays a separate channel, winit parity. Because a scroll never
+teleports or moves the cursor either, a picking-driven scroll consumer
+(a bevy_ui list, a picking-based zoom overlay) needs a PRIOR cursor
+park — a leading `mouse_motion` (or `mouse_click`) entry putting the
+cursor over the UI before the first scroll — to populate the hover
+state; without it a scroll-only scenario silently never hits the UI
+(see the frame-0 parking note below for where the cursor starts).
+
+Rejections at load (mirroring the sibling doctrines): a zero-delta
+entry (both `dx` and `dy` zero — a silent no-op), NaN/infinite deltas,
+an unknown `unit` name, or an entry starting at/past the run end.
 
 #### Steering forms: `turn_to` and `aim_at_point`
 

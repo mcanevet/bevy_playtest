@@ -533,6 +533,23 @@ fn t_multi_5_rejects_scripted_mouse_entry() {
     );
 }
 
+/// The scroll arm of the same fleet guard: the family pins each
+/// mouse input KIND separately so a future refactor that narrows
+/// the guard (say, dropping `mouse_scrolls` from the emptiness
+/// check while leaving clicks/motion covered) cannot pass on the
+/// clicks twin's generic `"mouse"` assertion alone. The fleet
+/// message itself names all three kinds.
+#[test]
+fn t_multi_5_rejects_scripted_mouse_scrolls_entry() {
+    assert_load_rejects(
+        r#"{"bots": [{"type": "synthetic_keyboard",
+                "key_presses": [{"frame": 1, "key": "w"}],
+                "mouse_scrolls": [{"frame": 2, "dx": 0.0, "dy": 1.0}]}
+            ], "duration_s": 0.5, "tps": 60}"#,
+        &["bots entry 0", "mouse_scrolls"],
+    );
+}
+
 /// A bad key in entry 1: the message names the entry, not just
 /// the frame.
 #[test]
