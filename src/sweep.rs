@@ -26,7 +26,7 @@ use crate::battery::{self, BatteryConfig, BatteryError, DEFAULT_TIMEOUT_SECS};
 use crate::driver::is_progress_informational_public;
 use crate::enums::PlaytestStatus;
 use crate::rules::Rule;
-use crate::state::{PlaytestReport, ViolationEntry};
+use crate::state::{canonical_target, PlaytestReport, ViolationEntry};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -128,56 +128,13 @@ impl FindingFingerprint {
     }
 }
 
-/// Canonicalize a violation target for fingerprinting: collapse
-/// volatile substrings that vary across runs/seeds without changing
-/// the finding's identity. The volatile shape TODAY:
-///
-/// - Bevy entity debug targets — `{index}v{generation}`, e.g. `3v1`
-///   (index and generation vary with spawn/despawn order across
-///   seeds) — reported by the global `nodes_in_bounds` /
-///   `finite_transforms` oracles. They collapse to `entity`. Which
-///   entity is preserved in the finding's `detail` (the repro
-///   anchor); the finding's IDENTITY is "the rule fired on some
-///   entity" — the same escaped entity on two seeds is ONE finding,
-///   not two. Note the merge grain: these global oracles query ALL
-///   entities, so their per-entity targets carry no identity
-///   anyway; two distinct out-of-bounds bugs surface as one
-///   `nodes_in_bounds:entity` finding and share an adjudication.
-///
-/// Extend conservatively: a wrong collapse merges two different
-/// findings, which breaks the gate's core promise.
-pub fn canonical_target(rule: &str, target: &str) -> String {
-    let trimmed = target.trim();
-    // Restrict the collapse to the two GLOBAL oracles that report
-    // per-ENTITY targets (`oracles.rs`: `format!("{entity:?}")` for
-    // nodes_in_bounds / finite_transforms). Authored invariants
-    // NAME a rule but choose free-form targets (the invariant name
-    // is the target in `invariant_eval`) — scenario validation
-    // REJECTS entity-shaped or `entity`-named nodes_in_bounds
-    // invariants precisely so this collapse can never swallow them
-    // (see `validate_scenario`): a game-defined target that merely
-    // LOOKS entity-like cannot reach this code for those rules.
-    if rule != Rule::NodesInBounds.name() && rule != Rule::FiniteTransforms.name() {
-        return trimmed.to_string();
-    }
-    // Bevy's Entity debug format (bevy_ecs 0.20):
-    // "{index}v{generation}", e.g. `3v1` (index: u32,
-    // generation: u32 — no `#bits` suffix; PLACEHOLDER only in
-    // sparse-set debug builds). Both halves must be non-empty
-    // ASCII digits. Exact shape match, so near-miss targets never
-    // collapse.
-    let is_entity_debug = trimmed.split_once('v').is_some_and(|(idx, gen)| {
-        !idx.is_empty()
-            && !gen.is_empty()
-            && idx.bytes().all(|b| b.is_ascii_digit())
-            && gen.bytes().all(|b| b.is_ascii_digit())
-    });
-    if is_entity_debug {
-        "entity".to_string()
-    } else {
-        trimmed.to_string()
-    }
-}
+// Canonicalize a violation target for fingerprinting: collapse
+// volatile substrings that vary across runs/seeds without changing
+// the finding's identity. Lives in the always-compiled `state`
+// module as [`crate::state::canonical_target`] (one definition,
+// shared verbatim with the issue DB's fingerprint — relocations
+// preserve bytes); the full behavioral contract is documented
+// THERE.
 
 // ---------------------------------------------------------------------------
 // Regression DB
