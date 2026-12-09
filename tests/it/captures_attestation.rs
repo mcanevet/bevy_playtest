@@ -62,6 +62,40 @@
 //!   schema_version at 1. Expectations are hand-derived
 //!   constants, not implementation-printed (the issue-db
 //!   twin-integrity lesson).
+//! - T-ATT-8 (state-weld pin): with `record_digest: true`, a
+//!   captured row's `state_digest_at_frame` equals the run's
+//!   state-digest series entry AT the requested frame (cross-
+//!   field consistency: the row's visual evidence and the
+//!   series' state evidence name the SAME frame and hash);
+//!   without `record_digest` the field is honestly absent.
+//! - T-ATT-9 (contended state-weld pin): the round-1 review
+//!   fold. T-ATT-8's frame happens to have requested ==
+//!   landed == dispatched, so it cannot discriminate the WELD
+//!   FRAME CHOICE — a lookup-by-dispatched_at (or landed_frame)
+//!   mutant passes it. T-ATT-9 authors CONTENDED scheduling — a
+//!   blocker occupies the one-in-flight wire, so the witness
+//!   capture is requested at 50, DISPATCHES (and lands) at 51,
+//!   while a per-frame-moving sprite makes every frame's
+//!   state digest DIFFER — then asserts the weld names frame
+//!   50: requested_frame, never landed_frame/dispatched_at.
+//!
+//! MUTANT SWEEP (run 2026-12-10 on the GREEN tree, the
+//! marker-union/issue-db evidence precedent — every mutant below
+//! was applied to src/discovery/captures.rs, run, and REVERTED):
+//! - digest-ELISION mutant (`let digest = None;` in finish()):
+//!   T-ATT-1 and T-ATT-2 both fail (Some(0) expected, None
+//!   observed) — the elision cannot ship silently.
+//! - digest-ZEROING mutant (`let digest = Some(0);`): T-ATT-2
+//!   fails (non-uniform PNG re-hash != 0) while T-ATT-1 still
+//!   passes (0 IS its uniform-frame truth) — the pair jointly
+//!   kills both mutants; neither twin alone suffices.
+//! - weld-frame mutant (`*frame == dispatched_at` in the
+//!   state_digest_at_frame lookup, reviews/discovery): T-ATT-8
+//!   alone cannot kill it (its requested == dispatched); T-ATT-9
+//!   kills it — contended scheduling separates the frames so
+//!   lookup-by-dispatched_at welds the WRONG hash (verified
+//!   2026-12-10 on the folded tree: mutant applied, T-ATT-8
+//!   passed, T-ATT-9 failed, mutant reverted, both green).
 
 use bevy::app::PluginsState;
 use bevy::prelude::*;
@@ -157,9 +191,7 @@ fn uniform_capture_row_carries_hand_derived_zero_digest() {
     // expect_clear: a uniform frame IS the clear color frame — the
     // phase-1 tripwire would otherwise gate this run for content
     // this twin does not judge.
-    let sc = scenario(
-        r#""captures":[{ "frame": 10, "tag": "blank", "expect_clear": true }]"#,
-    );
+    let sc = scenario(r#""captures":[{ "frame": 10, "tag": "blank", "expect_clear": true }]"#);
     let report = run_scenario(&mut app, &sc).expect("run completes");
 
     let row = report
@@ -413,9 +445,11 @@ fn same_seed_reruns_produce_byte_identical_manifests() {
 /// The captures_root is occupied by a FILE: the run-indexed outdir
 /// cannot be created, so no capture can persist. The landed
 /// capture's row must STILL attest honestly: status capture_failed
-/// (never silently omitted), digest None WITH the failure named
-/// by the status — and the run gates on capture_unfulfilled (the
-/// phase-1 contract, unchanged).
+/// (never a silently omitted row), and — because the capture DID
+/// land and its pixels WERE read back — the digest is KEPT (here,
+/// hand-derived Some(0) for the uniform camera-only frame); a
+/// persistence failure must not swallow the hash. The run ALSO
+/// gates on capture_unfulfilled (the phase-1 contract, unchanged).
 #[test]
 fn unwritable_root_row_attests_failure_not_silence() {
     if gpu_tests_skipped() {
@@ -459,8 +493,7 @@ fn unwritable_root_row_attests_failure_not_silence() {
         report
             .violations
             .iter()
-            .any(|v| v.rule == "capture_unfulfilled"
-                && v.detail.contains("doomed")),
+            .any(|v| v.rule == "capture_unfulfilled" && v.detail.contains("doomed")),
         "an unpersistable capture gates on capture_unfulfilled"
     );
     // The ROW side of the honesty: the landed capture is attested
@@ -476,15 +509,24 @@ fn unwritable_root_row_attests_failure_not_silence() {
         "the row names its failure outcome"
     );
     assert_eq!(
-        row.digest, None,
-        "no PNG persisted means no hashable evidence: digest None"
+        row.digest,
+        Some(0),
+        "the capture LANDED (uniform frame, hand-derived phash 0): \
+         a persistence failure must not swallow the hash"
+    );
+    assert_eq!(
+        row.png_file_name, None,
+        "no PNG persisted: no file name to name"
+    );
+    assert_eq!(
+        row.digest_absent_reason, None,
+        "the digest IS present: no absence reason rides the row"
     );
     // Round-trip: the honest-absence row survives serde intact.
-    let back =
-        serde_json::from_value::<Vec<bevy_playtest::state::ReportCapture>>(
-            serde_json::to_value(&report.captures).unwrap(),
-        )
-        .unwrap();
+    let back = serde_json::from_value::<Vec<bevy_playtest::state::ReportCapture>>(
+        serde_json::to_value(&report.captures).unwrap(),
+    )
+    .unwrap();
     assert_eq!(back, report.captures, "capture rows round-trip");
 
     let _ = std::fs::remove_file(&root);
@@ -531,14 +573,209 @@ fn pre_rider_report_row_json_still_deserializes() {
     assert_eq!(row.height, None);
     assert_eq!(row.png_file_name, None);
     assert_eq!(row.status, None);
+    assert_eq!(row.digest_absent_reason, None);
     assert_eq!(row.state_digest_at_frame, None);
 
     // And a full PRE-RIDER REPORT round-trips through the
     // current constructor: schema_version stays 1.
     let old = bevy_playtest::state::PlaytestReport::crashed_empty();
     let json = serde_json::to_string(&old).unwrap();
-    let back: bevy_playtest::state::PlaytestReport =
-        serde_json::from_str(&json).unwrap();
+    let back: bevy_playtest::state::PlaytestReport = serde_json::from_str(&json).unwrap();
     assert_eq!(back.schema_version, 1);
     assert!(back.captures.is_empty());
+}
+
+// ---------------------------------------------------------------------------
+// T-ATT-8: state-digest weld - visual and state evidence at one frame
+// ---------------------------------------------------------------------------
+
+/// With `record_digest: true`, the captured row welds its visual
+/// evidence to the STATE evidence at the same frame: the row's
+/// `state_digest_at_frame` must equal the report's own
+/// state-digest series entry AT the row's requested frame (a
+/// cross-field consistency pin - two independently produced
+/// report surfaces naming the same frame must agree, the
+/// evidence-vs-audit desync lesson). Without `record_digest` the
+/// field is honestly absent (no series recorded, no weld
+/// claimed).
+#[test]
+fn captured_row_welds_the_state_digest_at_its_frame() {
+    if gpu_tests_skipped() {
+        eprintln!("skipping: BEVY_PLAYTEST_TEST_SKIP_GPU set");
+        return;
+    }
+    let _slot = common::run_slot();
+
+    let mut app = gpu_app(|app| {
+        app.add_systems(Startup, |mut commands: Commands| {
+            commands.spawn(Camera2d);
+        });
+    });
+    warm_up_plugins(&mut app);
+    if software_adapter(&app) {
+        eprintln!("skipping: software adapter");
+        return;
+    }
+
+    let sc = scenario(
+        r#""captures":[{ "frame": 10, "tag": "weld", "expect_clear": true }],
+           "record_digest": true"#,
+    );
+    let report = run_scenario(&mut app, &sc).expect("run completes");
+
+    let row = report
+        .captures
+        .iter()
+        .find(|c| c.tag == "weld")
+        .expect("capture row exists");
+    let welded = row
+        .state_digest_at_frame
+        .expect("record_digest run welds the row's frame digest");
+    let series_at_frame = report
+        .state_digest
+        .iter()
+        .find(|d| d.frame == row.requested_frame)
+        .expect("the digest series covers the capture's frame");
+    assert_eq!(
+        welded, series_at_frame.hash,
+        "the row's welded hash equals the series entry at its requested \
+         frame - visual and state evidence cannot disagree"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// T-ATT-9: contended state-weld - the weld names the REQUESTED frame
+// ---------------------------------------------------------------------------
+
+/// Contended scheduling discriminates the WELD FRAME CHOICE, which
+/// the coincided frames of T-ATT-8 (requested == landed ==
+/// dispatched, the uncontended fast-GPU case) cannot. A blocker
+/// capture at frame 49 owns the one-in-flight readback wire, so the
+/// witness capture due at 50 cannot dispatch until the wire frees —
+/// it dispatches (and lands) at 51.
+///
+/// Hand-derived frame table (the twin-discipline reasoning, pinned
+/// BEFORE running so expectations are not implementation-printed):
+///
+/// | quantity            | frame | why                                                            |
+/// |--------------------|-------|----------------------------------------------------------------|
+/// | requested_frame     | 50    | authored: frame=50 (+0 settle) = the author's timeline point    |
+/// | dispatched_at/landed| 51    | the wire is BUSY at 50 (blocker 49 still in flight); the        |
+/// |                     |       | sticky retry dispatches on the first FREE tick = 51             |
+/// | state digest at 50  | h50   | MovingSquare translates by +1.0 px/frame - every frame's        |
+/// | state digest at 51  | h51   | broadened digest DIFFERS (transform drift feeds the digest)     |
+/// | welded digest MUST  | h50   | the row welds to the AUTHOR's timeline (requested_frame); a      |
+/// |                     |       | lookup by landed_frame/dispatched_at would weld h51 - wrong    |
+///
+/// The moving sprite is the discriminator: without per-frame state
+/// change, h50 == h51 and the mutant would pass vacuously (the
+/// vacuous-pass doctrine). The digest series must contain BOTH
+/// frames with DIFFERENT hashes, or the twin self-fails loud (never
+/// silently loosens).
+#[test]
+fn contended_capture_welds_the_state_digest_at_requested_not_landed() {
+    if gpu_tests_skipped() {
+        eprintln!("skipping: BEVY_PLAYTEST_TEST_SKIP_GPU set");
+        return;
+    }
+    let _slot = common::run_slot();
+
+    let mut app = gpu_app(|app| {
+        app.add_systems(Startup, |mut commands: Commands| {
+            commands.spawn(Camera2d);
+            // The discriminator: a sprite whose transform MOVES
+            // every frame (+1 px off the RUN frame counter), so
+            // consecutive frames' broadened state digests differ
+            // and the weld-frame choice is observable.
+            commands.spawn(bevy::sprite::Sprite::from_color(
+                Color::srgb(0.9, 0.3, 0.4),
+                Vec2::new(64.0, 64.0),
+            ));
+        });
+        app.add_systems(
+            Update,
+            |state: Res<bevy_playtest::driver::RunState>,
+             mut q: Query<&mut Transform, With<bevy::sprite::Sprite>>| {
+                for mut t in q.iter_mut() {
+                    t.translation.x = state.frame as f32;
+                }
+            },
+        );
+    });
+    warm_up_plugins(&mut app);
+    if software_adapter(&app) {
+        eprintln!("skipping: software adapter");
+        return;
+    }
+
+    // Blocker at 49 occupies the wire when the witness comes due
+    // at 50; the witness dispatches one tick later (contended),
+    // landing at 51 - the sticky-retry discipline guarantees the
+    // one-tick delay, not a dropped request.
+    let sc = scenario(
+        r#""captures":[
+            { "frame": 49, "tag": "blocker" },
+            { "frame": 50, "tag": "witness" }
+        ],
+           "record_digest": true"#,
+    );
+    let report = run_scenario(&mut app, &sc).expect("run completes");
+
+    let row = report
+        .captures
+        .iter()
+        .find(|c| c.tag == "witness")
+        .expect("witness row exists");
+
+    // The contention premise must hold or the twin self-fails:
+    // the fast-GPU coincidence (requested == landed) is exactly
+    // what makes T-ATT-8 weak, so this twin REFUSES to run on it.
+    assert_ne!(
+        row.requested_frame, row.landed_frame,
+        "the twin requires contended scheduling (requested != landed); \
+         got requested={}, landed={} - the premise broke, the twin \
+         lost its discriminating power (fix the scenario, never the \
+         assertion)",
+        row.requested_frame, row.landed_frame
+    );
+    assert_eq!(row.requested_frame, 50, "hand-derived: authored 50");
+    assert!(
+        row.landed_frame > row.requested_frame,
+        "hand-derived: the wire is busy at 50, so the witness lands \
+         strictly later (got {})",
+        row.landed_frame
+    );
+
+    let h50 = report
+        .state_digest
+        .iter()
+        .find(|d| d.frame == row.requested_frame)
+        .expect("digest series covers requested frame 50");
+    let h_landed = report
+        .state_digest
+        .iter()
+        .find(|d| d.frame == row.landed_frame)
+        .expect("digest series covers the landed frame");
+    assert_ne!(
+        h50.hash, h_landed.hash,
+        "the state must MOVE between the requested and landed frames or \
+         the weld-frame choice is unobservable (vacuous pass - the moving \
+         sprite broke or the digest ignores transforms)"
+    );
+
+    let welded = row
+        .state_digest_at_frame
+        .expect("record_digest run welds the row's frame digest");
+    assert_eq!(
+        welded, h50.hash,
+        "the weld names the REQUESTED frame 50 (the author's \
+         timeline), not the landed/dispatched frame {} (hash {}): visual \
+         and state evidence weld at the frame the author ASKED for",
+        row.landed_frame, h_landed.hash
+    );
+    assert_ne!(
+        welded, h_landed.hash,
+        "the welded hash is specifically NOT the landed frame's - \
+         a lookup-by-dispatched_at mutant would produce exactly this"
+    );
 }
