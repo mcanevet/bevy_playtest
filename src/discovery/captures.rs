@@ -423,12 +423,14 @@ impl CaptureEngine {
     /// a fire at `tick + settle` exactly like a transition. The
     /// tick-delta is the ONLY observable consulted (P2): buffer
     /// state (messages_a/messages_b) is never read. Saturation is
-    /// a non-issue (review round-1): change ticks wrap at ~2^20
-    /// and the world check_tick re-basepoints component ticks,
-    /// but the POLL compares consecutive frames — consecutive
-    /// snapshots cannot be "older" than the check window unless
-    /// the driver stalls > MAX_CHANGE_AGE frames between polls,
-    /// which the per-frame poll cadence makes impossible.
+    /// a non-issue (review rounds 1 and 3): ticks are plain u32s
+    /// (no compressed range), a false-equality collision needs a
+    /// full ~2^32 wrap between consecutive polls, and
+    /// `Tick::check_tick` only re-basepoints PAST ticks once they
+    /// exceed MAX_CHANGE_AGE (~3.26B; its sampling threshold is
+    /// CHECK_TICK_THRESHOLD = 518.4M) — both orders of magnitude
+    /// beyond the validator's frame cap, which the per-frame poll
+    /// cadence makes unreachable anyway.
     fn watch_events(&mut self, world: &World, tick: u64) {
         for index in 0..self.specs.len() {
             let Some(watch) = self.event_watches[index].as_ref() else {
@@ -1382,6 +1384,24 @@ pub(crate) enum EventResolutionFailure {
     /// count (context: "0 channels registered" reads very
     /// differently from "3 channels, none named that").
     Unresolvable { short_name: String, channels: usize },
+    /// The short name matches MORE THAN ONE registered channel
+    /// (distinct types sharing a final path segment). Never a
+    /// silent pick: carries the authored name and EVERY
+    /// candidate's full wrapper path so the author can qualify
+    /// (rename one type or consolidate).
+    Ambiguous {
+        short_name: String,
+        candidates: Vec<String>,
+    },
+    /// The short name RESOLVED but arming the watch failed — a
+    /// nearly unreachable edge (add_message registered the
+    /// ComponentInfo yet the wrapper resource entity is gone,
+    /// or exposes no change ticks). Carries the resolved path,
+    /// never a (misleading) channel count.
+    ArmFailed {
+        full_path: String,
+        why: &'static str,
+    },
     /// Component names are MASKED in this host build — a
     /// GRAPH-WIDE property (the `debug` feature lives in the
     /// shared bevy_ecs the whole dependency graph uses; when
@@ -1408,6 +1428,27 @@ impl std::fmt::Display for EventResolutionFailure {
                  registered) — the event type must be registered with \
                  app.add_message::<T>() in the game and named by its final \
                  path segment (check the spelling)"
+            ),
+            Self::Ambiguous {
+                short_name,
+                candidates,
+            } => write!(
+                f,
+                "the on_event short name '{short_name}' is AMBIGUOUS — it \
+                 matches {} registered channels ({}); qualify by \
+                 renaming one of the event types (or consolidating \
+                 them)",
+                candidates.len(),
+                candidates
+                    .iter()
+                    .map(|c| c.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+            Self::ArmFailed { full_path, why } => write!(
+                f,
+                "the message channel {full_path} resolved but its \
+                 wrapper resource could not be watched: {why}"
             ),
             Self::NamesMasked {
                 uninspectable_resources,
@@ -1500,11 +1541,9 @@ pub(crate) fn arm_event_watch(
     channel: EventChannel,
 ) -> Result<EventWatch, EventResolutionFailure> {
     let Some(entity) = world.resource_entities().get(channel.component_id) else {
-        // add_message registered the ComponentInfo but the
-        // resource entity is gone (deregistered?). Honest, loud.
-        return Err(EventResolutionFailure::Unresolvable {
-            short_name: channel.inner_type.clone(),
-            channels: 0,
+        return Err(EventResolutionFailure::ArmFailed {
+            full_path: channel.full_path.clone(),
+            why: "the resource entity is not in the World (deregistered?)",
         });
     };
     let ticks = world
@@ -1512,9 +1551,9 @@ pub(crate) fn arm_event_watch(
         .ok()
         .and_then(|e| e.get_change_ticks_by_id(channel.component_id));
     let Some(ticks) = ticks else {
-        return Err(EventResolutionFailure::Unresolvable {
-            short_name: channel.inner_type.clone(),
-            channels: 0,
+        return Err(EventResolutionFailure::ArmFailed {
+            full_path: channel.full_path.clone(),
+            why: "the entity exposes no change ticks for the wrapper component",
         });
     };
     Ok(EventWatch {
@@ -1553,19 +1592,14 @@ pub(crate) fn resolve_event_short_name(
             full_path: matches[0].full_path.clone(),
             inner_type: matches[0].inner_type.clone(),
         }),
-        _ => Err(EventResolutionFailure::Unresolvable {
-            short_name: format!(
-                "'{short_name}' is ambiguous — matches {} channels \
-                 ({}); qualify by renaming the event type or consolidating",
-                matches.len(),
-                matches
-                    .iter()
-                    .map(|c| c.full_path.as_str())
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            ),
-            channels: channels.len(),
-        }),
+        _ => {
+            let mut candidates: Vec<String> = matches.iter().map(|c| c.full_path.clone()).collect();
+            candidates.sort();
+            Err(EventResolutionFailure::Ambiguous {
+                short_name: short_name.to_string(),
+                candidates,
+            })
+        }
     }
 }
 
@@ -1686,16 +1720,30 @@ mod event_resolution_tests {
         let hit = resolve_event_short_name(&channels, "MenuOpened").expect("unique name arms");
         assert_eq!(hit.component_id, cid(3));
         assert_eq!(hit.inner_type, "trinc::events::MenuOpened");
-        // Ambiguous final segment: loud, naming BOTH candidates.
+        // Ambiguous final segment: loud, naming BOTH candidates,
+        // in its OWN diagnostic arm — must NOT carry the typo
+        // wording (no "matches"-negation lead, no add_message /
+        // check-the-spelling remediation) nor the channel-count
+        // parenthetical (round-3 F3: a reused arm garbles two
+        // contradictory clauses into one message).
         let err = resolve_event_short_name(&channels, "Whack").unwrap_err();
         let msg = err.to_string();
         assert!(
-            msg.contains("ambiguous"),
+            msg.contains("ambiguous") || msg.contains("AMBIGUOUS"),
             "an ambiguous short name never picks silently, got: {msg}"
         );
         assert!(
             msg.contains("menu::Whack") && msg.contains("trinc::events::Whack"),
             "the ambiguity names every candidate, got: {msg}"
+        );
+        assert!(
+            !msg.contains("no registered message channel"),
+            "the ambiguity diagnostic must not open with the typo lead \
+             (two channels DO match), got: {msg}"
+        );
+        assert!(
+            !msg.contains("check the spelling"),
+            "spelling remediation is wrong for ambiguity, got: {msg}"
         );
         // Typo class: counts the resolvable channels as context.
         let err = resolve_event_short_name(&channels, "MonkWhak").unwrap_err();
