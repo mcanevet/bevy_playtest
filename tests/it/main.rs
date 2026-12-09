@@ -59,6 +59,7 @@ mod held_invariants;
 mod input_delivery;
 mod input_trace;
 mod isolation;
+mod issue_db;
 mod lint;
 mod marker_union;
 mod motion_compile;
