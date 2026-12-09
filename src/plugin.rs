@@ -1609,12 +1609,13 @@ fn probe_component_check(
 /// Case-sensitive magic literal for the built-in smoke scenario.
 pub const SMOKE_LITERAL: &str = "smoke";
 
-/// `harness_mode` marker for lint-mode reports. Distinct from
-/// `"takeover"` (a real driven run) and `"in_process"` (library API):
-/// a lint report is a config-coherence artifact about a scenario —
-/// a crash-marked lint report means the GAME crashed at boot, not
-/// that the scenario was executed.
-pub const HARNESS_MODE_LINT: &str = "lint";
+/// `harness_mode` marker for lint-mode reports. Relocated to the
+/// always-compiled `state` module as
+/// [`crate::state::HARNESS_MODE_LINT`] (one definition — the core
+/// `issues` module compares against it in every feature
+/// combination); re-exported here so existing importers are
+/// unchanged.
+pub use crate::state::HARNESS_MODE_LINT;
 
 /// Case-sensitive magic literal for the built-in default battery:
 /// the zero-config battery run. Accepted as a `BEVY_PLAYTEST_SCENARIO`

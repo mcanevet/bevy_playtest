@@ -1,12 +1,75 @@
 //! Runtime state resources: violations and metrics.
 
 use crate::choice::Choice;
+use crate::rules::Rule;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 // ---------------------------------------------------------------------------
 // Violations — dedup by (rule, target), ordered by first_frame
 // ---------------------------------------------------------------------------
+
+/// Canonicalize a violation target for FINGERPRINTING purposes
+/// (the sweep's known-bugs DB and the issue DB share this).
+/// Relocated from `sweep.rs` (always-compiled home): both the
+/// take over-gated sweep and the core `issues` module call it,
+/// so it must exist in every feature combination (B1 fold:
+/// `cargo check --no-default-features --features in-process`
+/// had the issues module reaching into a takeover-gated module).
+/// Behavior is byte-for-byte the pre-relocation sweep function.
+///
+/// Collapses Bevy's per-ENTITY debug targets (`"3v1"` —
+/// `{index}v{generation}`) of the two GLOBAL entity oracles
+/// (`nodes_in_bounds` / `finite_transforms`) to the literal
+/// `"entity"` (indices/generations vary across seeds — the RAW
+/// target would fragment one bug into N fingerprints); every
+/// other rule keeps its trimmed target verbatim (authored
+/// invariants NAME a rule but choose free-form targets).
+/// Extend conservatively: a wrong collapse merges two different
+/// findings, which breaks every fingerprint gate's core promise.
+pub fn canonical_target(rule: &str, target: &str) -> String {
+    let trimmed = target.trim();
+    // Restrict the collapse to the two GLOBAL oracles that report
+    // per-ENTITY targets (`oracles.rs`: `format!("{entity:?}")` for
+    // nodes_in_bounds / finite_transforms). Authored invariants
+    // NAME a rule but choose free-form targets (the invariant name
+    // is the target in `invariant_eval`) — scenario validation
+    // REJECTS entity-shaped or `entity`-named nodes_in_bounds
+    // invariants precisely so this collapse can never swallow them
+    // (see `validate_scenario`): a game-defined target that merely
+    // LOOKS entity-like cannot reach this code for those rules.
+    if rule != Rule::NodesInBounds.name() && rule != Rule::FiniteTransforms.name() {
+        return trimmed.to_string();
+    }
+    // Bevy's Entity debug format (bevy_ecs 0.20):
+    // "{index}v{generation}", e.g. `3v1` (index: u32,
+    // generation: u32 — no `#bits` suffix; PLACEHOLDER only in
+    // sparse-set debug builds). Both halves must be non-empty
+    // ASCII digits. Exact shape match, so near-miss targets never
+    // collapse.
+    let is_entity_debug = trimmed.split_once('v').is_some_and(|(idx, gen)| {
+        !idx.is_empty()
+            && !gen.is_empty()
+            && idx.bytes().all(|b| b.is_ascii_digit())
+            && gen.bytes().all(|b| b.is_ascii_digit())
+    });
+    if is_entity_debug {
+        "entity".to_string()
+    } else {
+        trimmed.to_string()
+    }
+}
+
+/// `harness_mode` marker for lint-mode reports. Relocated from
+/// `plugin.rs` (always-compiled home): the issues module's mint
+/// refuses lint mode by comparing against this constant, and the
+/// issues module is core in every feature combination (B1 fold —
+/// same seam as [`canonical_target`]). Distinct from
+/// `"takeover"` (a real driven run) and `"in_process"` (library
+/// API): a lint report is a config-coherence artifact about a
+/// scenario — a crash-marked lint report means the GAME crashed
+/// at boot, not that the scenario was executed.
+pub const HARNESS_MODE_LINT: &str = "lint";
 
 /// A single violation occurrence.
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]

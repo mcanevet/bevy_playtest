@@ -17,7 +17,7 @@
 //!
 //! `fingerprint = sha256(rule, canonical_target, scenario_key, fourth)`
 //! where `canonical_target` is the sweep's canonicalization verbatim
-//! ([`crate::sweep`]) and `fourth` is per-family (Row A log rules: the
+//! ([`crate::state::canonical_target`] — one shared definition) and `fourth` is per-family (Row A log rules: the
 //! sinks' digit-normalized message template; all other matchable
 //! families: empty — the `(rule, target)` grain, state.rs). Every entry
 //! ECHOES its identity inputs ([`IssueEntry`]), so the digest is
@@ -260,7 +260,7 @@ pub fn fingerprint_of(v: &ViolationEntry, key: &str) -> Option<String> {
     // Unknown rule names are unadjudicable (a harness-evolution
     // guard: a rule the registry no longer knows can never match).
     crate::rules::Rule::from_name(&v.rule)?;
-    let target = crate::sweep::canonical_target(&v.rule, &v.target);
+    let target = crate::state::canonical_target(&v.rule, &v.target);
     let fourth = if log_family(&v.rule) {
         normalize_template(&v.last_detail)
     } else {
@@ -714,7 +714,7 @@ pub fn mint(
     require_surface: bool,
     mode: &str,
 ) -> Result<MintedIssues, String> {
-    if mode == crate::plugin::HARNESS_MODE_LINT {
+    if mode == crate::state::HARNESS_MODE_LINT {
         return Err(format!(
             "mint refused: {ENV_UPDATE_ISSUES} is incompatible with lint \
              mode — lint findings are authoring errors, never game bugs"
@@ -778,7 +778,7 @@ pub fn mint(
                     fingerprint: fp,
                     scenario_key: key.to_string(),
                     rule: v.rule.clone(),
-                    target: crate::sweep::canonical_target(&v.rule, &v.target),
+                    target: crate::state::canonical_target(&v.rule, &v.target),
                     status: IssueStatus::Open,
                     muted_reason: None,
                     summary: v.last_detail.clone(),
