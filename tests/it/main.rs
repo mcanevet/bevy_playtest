@@ -30,6 +30,8 @@ mod bounds_oracle_twins;
 // grammar fields only exist under `scenario-captures`; gated so
 // plain `cargo test` stays green (screen_liveness precedent).
 #[cfg(feature = "scenario-captures")]
+mod captures_attestation;
+#[cfg(feature = "scenario-captures")]
 mod captures_events;
 #[cfg(feature = "scenario-captures")]
 mod captures_runtime;
