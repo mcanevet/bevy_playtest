@@ -2,6 +2,32 @@
 
 ## [Unreleased]
 
+## [0.32.0](https://github.com/mcanevet/bevy_playtest/compare/v0.31.0...v0.32.0) - 2026-12-09
+
+### Added
+
+- *(multi-bot)* GREEN grammar, driver, and consumers for bots fleets
+- *(captures)* on_event capture trigger (M1-GENERIC poll)
+- *(held)* populate component_check numeric extrema (observed_min/max, worst_frame)
+
+### Fixed
+
+- *(captures)* round-3 implementation-review folds for on_event
+- *(held)* finite-only fold for component_check extrema - NaN never poisons the arc
+- regenerate fixtures/Cargo.lock for the dependency bumps
+
+### Other
+
+- *(multi-bot)* fold round-2 pins (P6-P8) from the SHIP review
+- *(multi-bot)* fold round-1 review findings (B1, P1-P3) into the twins
+- *(multi-bot)* RED twins for the multi-bot scenario surface
+- *(captures)* RED twins T-EVENT-1..5 for the on_event fast-follow
+- *(held)* RED twin - NaN leaf must not poison component_check extrema
+- Merge pull request #177 from mcanevet/renovate/rust-dependencies
+- *(held)* RED twin - component_check extrema arms (observed_min/max, worst_frame)
+- ci Update taiki-e/install-action action to v2.90.17
+- ci Update rust dependencies
+
 ## [0.31.0](https://github.com/mcanevet/bevy_playtest/compare/v0.30.0...v0.31.0) - 2026-12-08
 
 ### Added
