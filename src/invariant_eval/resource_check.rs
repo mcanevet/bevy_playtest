@@ -1393,6 +1393,7 @@ pub fn audit_component_checks(
                     ),
                     last_detail: format!("{held_note} within the {deadline_s}s deadline"),
                     meta: None,
+                    issue: None,
                 });
             }
         }
@@ -1413,5 +1414,6 @@ fn vacuous_entry(name: &str, last_frame: u64) -> crate::state::ViolationEntry {
         ),
         last_detail: format!("invariant '{name}' matched zero entities"),
         meta: None,
+        issue: None,
     }
 }

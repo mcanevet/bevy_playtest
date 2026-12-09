@@ -146,7 +146,7 @@ impl FindingFingerprint {
 ///
 /// Extend conservatively: a wrong collapse merges two different
 /// findings, which breaks the gate's core promise.
-fn canonical_target(rule: &str, target: &str) -> String {
+pub fn canonical_target(rule: &str, target: &str) -> String {
     let trimmed = target.trim();
     // Restrict the collapse to the two GLOBAL oracles that report
     // per-ENTITY targets (`oracles.rs`: `format!("{entity:?}")` for

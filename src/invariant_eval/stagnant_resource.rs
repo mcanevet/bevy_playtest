@@ -474,6 +474,7 @@ pub fn audit_resource_checks(
                         inv.name
                     ),
                     meta: None,
+                    issue: None,
                 });
             } else {
                 entries.push(vacuous_resource_entry(&inv.name, last_frame));
@@ -509,6 +510,7 @@ pub fn audit_resource_checks(
                         ),
                         last_detail: format!("{held_note} within the {deadline_s}s deadline"),
                         meta: None,
+                        issue: None,
                     });
                 }
             }
@@ -573,6 +575,7 @@ pub fn audit_resource_checks(
                         inv.name
                     ),
                     meta: None,
+                    issue: None,
                 });
             }
         }

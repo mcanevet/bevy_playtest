@@ -1150,6 +1150,7 @@ pub fn audit_temporal_operators(
                         inv.name
                     ),
                     meta: None,
+                    issue: None,
                 });
             }
             InvariantRule::DeclaredReset if !facts.reset_signal_incremented => {
@@ -1170,6 +1171,7 @@ pub fn audit_temporal_operators(
                         inv.name
                     ),
                     meta: None,
+                    issue: None,
                 });
             }
             _ => {}

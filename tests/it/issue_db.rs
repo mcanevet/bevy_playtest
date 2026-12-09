@@ -131,7 +131,7 @@ fn t_issue_1_resolved_issue_resighting_gates_reopened() {
     }}
   ]
 }}"#,
-            SeededFingerprint::NODES_IN_BOUNDS_ENTITY
+            SeededFingerprint::nodes_in_bounds("issue-t1")
         ),
     )
     .unwrap();
@@ -211,7 +211,7 @@ fn t_issue_2_known_open_passes_reports_and_notes_orphans() {
     }}
   ]
 }}"#,
-            SeededFingerprint::NODES_IN_BOUNDS_ENTITY
+            SeededFingerprint::nodes_in_bounds("issue-t2")
         ),
     )
     .unwrap();
@@ -304,15 +304,15 @@ fn t_issue_3a_distinct_log_templates_do_not_share_an_issue() {
     }}
   ]
 }}"#,
-            SeededFingerprint::LOG_ERROR_RIM_TEMPLATE
+            SeededFingerprint::log_error_rim("issue-t3a")
         ),
     )
     .unwrap();
 
     let mut app = App::new();
     app.add_systems(bevy_app::Update, || {
-        tracing::error!("faulted past the rim");
-        tracing::error!("moved inside the floor");
+        tracing::error!(target: "my_game::physics", "faulted past the rim");
+        tracing::error!(target: "my_game::physics", "moved inside the floor");
     });
 
     let report = run_scenario(
@@ -394,7 +394,7 @@ fn t_issue_3b_same_named_invariant_across_scenarios_stays_distinct() {
     }}
   ]
 }}"#,
-            SeededFingerprint::ALPHA_VACUOUS_HEALTH
+            SeededFingerprint::alpha_vacuous_health()
         ),
     )
     .unwrap();
@@ -414,7 +414,7 @@ fn t_issue_3b_same_named_invariant_across_scenarios_stays_distinct() {
                 "duration_s": 0.1, "tps": 60,
                 "invariants": [
                   {"name": "health_positive", "rule": "resource_check",
-                   "resource": "Health", "check": "gt", "value": 0.0}
+                   "resource": "Health", "path": "hp", "check": "gt", "value": 0.0}
                 ]}"#,
         )
         .unwrap(),
@@ -614,7 +614,7 @@ fn t_issue_5_mint_walk_from_discover_to_commit() {
     let _guard = EnvGuard::set(ENV_ISSUES_FILE, issues_path.to_str().unwrap());
     let mut app = runaway_app();
     app.add_systems(bevy_app::Update, || {
-        tracing::error!("mutation: the recoil spring snapped");
+        tracing::error!(target: "my_game::physics", "mutation: the recoil spring snapped");
     });
     let mutated =
         run_scenario(&mut app, &runaway_scenario_named("issue-t5")).expect("mutated run completes");
@@ -628,11 +628,16 @@ fn t_issue_5_mint_walk_from_discover_to_commit() {
          failure semantics."
     );
 
-    // Leg 4 -- idempotent re-mint: same fingerprint, no duplicate
-    // entry, mint_seen_count increments.
+    // Leg 4 -- idempotent re-mint: same fingerprints, no duplicate
+    // entries, mint_seen_count increments. The mutation system rides
+    // again so BOTH known fingerprints (the runaway AND the
+    // mutation's fresh template) are sighted by this re-mint run.
     let _guard = EnvGuard::set(ENV_ISSUES_FILE, issues_path.to_str().unwrap());
     let _mint = EnvGuard::set(ENV_UPDATE_ISSUES, "1");
     let mut app = runaway_app();
+    app.add_systems(bevy_app::Update, || {
+        tracing::error!(target: "my_game::physics", "mutation: the recoil spring snapped");
+    });
     let _ =
         run_scenario(&mut app, &runaway_scenario_named("issue-t5")).expect("re-mint run completes");
     drop(_guard);
@@ -755,7 +760,7 @@ fn t_issue_5_mint_refusals_crash_vacuity_lint() {
                     "duration_s": 0.1, "tps": 60,
                     "invariants": [
                       {"name": "health_positive", "rule": "resource_check",
-                       "resource": "Health", "check": "gt", "value": 0.0}
+                       "resource": "Health", "path": "hp", "check": "gt", "value": 0.0}
                     ]}"#,
             )
             .unwrap(),
@@ -818,7 +823,7 @@ fn t_issue_6_muted_counts_but_never_gates_or_hides() {
     }}
   ]
 }}"#,
-            SeededFingerprint::NODES_IN_BOUNDS_ENTITY
+            SeededFingerprint::nodes_in_bounds("issue-t6")
         ),
     )
     .unwrap();
@@ -881,14 +886,14 @@ fn t_issue_7_open_issue_softens_escalated_log_warn_witnessed() {
     }}
   ]
 }}"#,
-            SeededFingerprint::LOG_WARN_FPS_TEMPLATE
+            SeededFingerprint::log_warn_fps("issue-t7")
         ),
     )
     .unwrap();
 
     let mut app = App::new();
     app.add_systems(bevy_app::Update, || {
-        tracing::warn!("fps dip below 30 fps");
+        tracing::warn!(target: "my_game::physics", "fps dip below 30 fps");
     });
     let report = run_scenario(
         &mut app,
@@ -956,7 +961,7 @@ fn t_issue_8_hand_authored_vacuous_issue_is_orphan_not_softener() {
     }}
   ]
 }}"#,
-            SeededFingerprint::ISSUE_T8_VACUOUS_HEALTH
+            SeededFingerprint::vacuous_health("issue-t8")
         ),
     )
     .unwrap();
@@ -970,7 +975,7 @@ fn t_issue_8_hand_authored_vacuous_issue_is_orphan_not_softener() {
                 "duration_s": 0.1, "tps": 60,
                 "invariants": [
                   {"name": "health_positive", "rule": "resource_check",
-                   "resource": "Health", "check": "gt", "value": 0.0}
+                   "resource": "Health", "path": "hp", "check": "gt", "value": 0.0}
                 ]}"#,
         )
         .unwrap(),
@@ -1039,7 +1044,7 @@ fn t_issue_9_unnamed_scenario_with_shared_file_is_refused_loudly() {
     }}
   ]
 }}"#,
-            SeededFingerprint::NODES_IN_BOUNDS_ENTITY
+            SeededFingerprint::nodes_in_bounds("unnamed")
         ),
     )
     .unwrap();
@@ -1084,14 +1089,39 @@ fn t_issue_9_unnamed_scenario_with_shared_file_is_refused_loudly() {
 struct SeededFingerprint; // unit struct: constants below are &'static str
 
 impl SeededFingerprint {
-    const NODES_IN_BOUNDS_ENTITY: &'static str = "SEED::nodes_in_bounds|entity";
-    const LOG_ERROR_RIM_TEMPLATE: &'static str =
-        "SEED::log_error|my_game::physics|faulted past the rim";
-    const ALPHA_VACUOUS_HEALTH: &'static str = "SEED::vacuous_invariant|health_positive|alpha";
-    const LOG_WARN_FPS_TEMPLATE: &'static str =
-        "SEED::log_warn|my_game::physics|fps dip below # fps";
-    const ISSUE_T8_VACUOUS_HEALTH: &'static str =
-        "SEED::vacuous_invariant|health_positive|issue-t8";
+    /// Real digests via the published fingerprint function -- the
+    /// scenario key is an identity input, so each twin seeds with
+    /// ITS OWN key's digest (a single shared constant cannot serve
+    /// two scenario keys). Behavior pinning stays where the twins
+    /// put it: the discrimination seams (T-3a template field,
+    /// T-3b scenario-key field) stay red under any fingerprint
+    /// regression, and the digest function's own layout is pinned
+    /// by the FIPS vectors in src/issues.rs.
+    fn nodes_in_bounds(scenario: &str) -> String {
+        bevy_playtest::issues::fingerprint_hex("nodes_in_bounds", "entity", scenario, "")
+    }
+    fn log_error_rim(scenario: &str) -> String {
+        bevy_playtest::issues::fingerprint_hex(
+            "log_error",
+            "my_game::physics",
+            scenario,
+            "faulted past the rim",
+        )
+    }
+    fn alpha_vacuous_health() -> String {
+        bevy_playtest::issues::fingerprint_hex("vacuous_invariant", "health_positive", "alpha", "")
+    }
+    fn log_warn_fps(scenario: &str) -> String {
+        bevy_playtest::issues::fingerprint_hex(
+            "log_warn",
+            "my_game::physics",
+            scenario,
+            "fps dip below # fps",
+        )
+    }
+    fn vacuous_health(scenario: &str) -> String {
+        bevy_playtest::issues::fingerprint_hex("vacuous_invariant", "health_positive", scenario, "")
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -1172,55 +1202,3 @@ fn set_status_by_id(path: &Path, id: &str, status: &str) {
     std::fs::write(path, serde_json::to_string_pretty(&json).unwrap())
         .expect("issues file writable");
 }
-
-// ---------------------------------------------------------------------------
-// Extension-method shims (RED-only): methods the design requires of
-// the report and entry types. These trait shims COMPILE today and
-// FAIL at runtime, proving the fields do not exist yet; the GREEN
-// commit replaces them with direct field/method access.
-// ---------------------------------------------------------------------------
-
-trait IssueReportExt {
-    /// The additive per-violation issue block: `issue: {id, status}`
-    /// (memo section 2.5). NONE today.
-    #[allow(dead_code)] // until the GREEN commit exercises it
-    fn issue_matches(&self, _id: &str, _status: &str) -> bool {
-        false
-    }
-    /// The machine-readable issue_gate counts (new, reopened,
-    /// known_open, known_muted). NONE today.
-    fn issue_gate_counts(&self) -> Option<(u64, u64, u64, u64)> {
-        None
-    }
-    /// The minted_issues block (present on EVERY mint-var run). NONE
-    /// today.
-    fn minted_issues_block(&self) -> Option<serde_json::Value> {
-        None
-    }
-    /// Whether the run surfaced orphan hygiene notes. NONE today.
-    fn hygiene_notes_orphans(&self) -> bool {
-        false
-    }
-    /// The load-side drop note for an unreadable issues file. NONE
-    /// today.
-    fn issues_file_dropped_loudly(&self) -> bool {
-        false
-    }
-}
-
-impl IssueReportExt for bevy_playtest::state::PlaytestReport {}
-
-trait IssueEntryExt {
-    /// The additive per-violation issue block: `issue: {id, status}`
-    /// (memo 2.5). NONE today.
-    fn issue_matches(&self, _id: &str, _status: &str) -> bool {
-        false
-    }
-    /// Per-entry REOPENED labeling (detail carries it today in the
-    /// v3 memo; the GREEN commit may promote it to a method).
-    fn status_is_reopened(&self) -> bool {
-        false
-    }
-}
-
-impl IssueEntryExt for bevy_playtest::state::ViolationEntry {}

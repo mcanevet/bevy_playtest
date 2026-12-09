@@ -783,6 +783,7 @@ pub fn audit_tracks(
                     inv.name
                 ),
                 meta: None,
+                issue: None,
             });
             continue;
         }
@@ -800,6 +801,7 @@ pub fn audit_tracks(
                 ),
                 last_detail: format!("invariant '{}' never observed a leader entity", inv.name),
                 meta: None,
+                issue: None,
             });
             continue;
         }
@@ -823,6 +825,7 @@ pub fn audit_tracks(
                     inv.name
                 ),
                 meta: None,
+                issue: None,
             });
         }
     }

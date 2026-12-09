@@ -624,6 +624,7 @@ pub fn audit_progress(recorder: ProgressRecorder) -> ProgressAudit {
             detail: format!("progress surface entry failed to resolve — {problem}"),
             last_detail: format!("surface entry unresolved: {problem}"),
             meta: None,
+            issue: None,
         });
     }
 
@@ -660,6 +661,7 @@ pub fn audit_progress(recorder: ProgressRecorder) -> ProgressAudit {
             ),
             last_detail: "progress surface empty — progress not verifiable".to_string(),
             meta: None,
+            issue: None,
         });
         let samples = samples
             .iter()
@@ -779,6 +781,7 @@ pub fn audit_progress(recorder: ProgressRecorder) -> ProgressAudit {
                 last_crossing.frame
             ),
             meta: None,
+            issue: None,
         });
     }
 

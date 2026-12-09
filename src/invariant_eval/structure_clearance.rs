@@ -577,6 +577,7 @@ pub fn audit_structure_clearance(
                 ),
                 last_detail: format!("invariant '{}' never had a pair to check", inv.name),
                 meta: None,
+                issue: None,
             });
         }
     }
