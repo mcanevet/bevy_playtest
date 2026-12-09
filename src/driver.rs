@@ -2892,6 +2892,13 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
         crate::discovery::ui_surface::UiSurfaceTracker::recapture_interval(tps);
     #[cfg(feature = "ui-surface")]
     let mut recapture_next = false;
+    // Measured a11y-tree dump (`ui-surface`): rides the SAME
+    // recapture cadence as `ui_surface_tracker` above — captured
+    // on every boundary the enumeration observes, so mid-run
+    // nodes join the latest snapshot (informational only; see
+    // src/discovery/a11y_tree.rs).
+    #[cfg(feature = "ui-surface")]
+    let mut a11y_tree_latest: Option<crate::discovery::a11y_tree::A11yTreeDump> = None;
 
     // Render-liveness sampler (`render-liveness`): identical
     // construction to the two trackers above — borrowed into the
@@ -3102,6 +3109,16 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
                     ui_surface_tracker.request_recapture();
                 }
                 recapture_next = !ran_states.is_empty();
+                // Ride the shared boundary predicate the tracker
+                // itself uses (recapture_pending): capture the a11y
+                // dump exactly when the enumeration observes (first
+                // snapshot, interval boundaries, forced recaptures
+                // after state transitions). Riding the same boundaries
+                // keeps the two report fields' snapshots in lockstep —
+                // same tick, same world.
+                let a11y_capture_now = ui_surface_tracker
+                    .recapture_pending(i, ui_recapture_interval)
+                    || a11y_tree_latest.is_none();
                 let filled = {
                     let world = app.world();
                     let no_learned = Default::default();
@@ -3116,6 +3133,9 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
                         &mut targets_taken,
                         learned,
                     );
+                    if a11y_capture_now {
+                        a11y_tree_latest = Some(crate::discovery::a11y_tree::dump_a11y_tree(world));
+                    }
                     targets_taken
                 };
                 let ids = ui_surface_tracker.target_ids();
@@ -4409,6 +4429,8 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
         capability_census: Some(capability_census),
         #[cfg(feature = "ui-surface")]
         ui_surface: ui_surface_tracker.into_result(),
+        #[cfg(feature = "ui-surface")]
+        a11y_tree: a11y_tree_latest,
         #[cfg(feature = "render-liveness")]
         render_liveness: render_liveness_tracker_result,
         #[cfg(feature = "screen-liveness")]

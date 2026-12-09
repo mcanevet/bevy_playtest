@@ -698,6 +698,28 @@ impl UiSurfaceTracker {
         self.forced = true;
     }
 
+    /// Whether the NEXT [`Self::observe`] call would actually
+    /// capture: the one shared boundary test (first snapshot,
+    /// interval multiple, or a forced request). `observe` applies
+    /// this same predicate (evaluate-BEFORE-observe ordering —
+    /// observe clears `forced`, so callers must decide first), and
+    /// sibling measurements (the a11y-tree dump) ride the exact
+    /// same cadence through it; extracting it keeps the copies
+    /// from drifting (review MINOR-4).
+    pub(crate) fn recapture_pending(&self, tick: u64, interval: u64) -> bool {
+        let boundary = tick.is_multiple_of(interval);
+        // `is_first` is deliberately explicit even though tick 0 is
+        // a multiple of every interval (so production runs always
+        // enter the capture block there anyway): it states the
+        // first-capture contract independently of the interval
+        // math, and unit tests observe from arbitrary ticks —
+        // without the guard, a test observing from tick 1 with
+        // interval 2 would silently skip its first capture. Not
+        // a bug-fix for a live path; intent.
+        let is_first = self.snapshot.is_none();
+        self.forced || boundary || is_first
+    }
+
     /// Tick interval between recaptures: half a second of
     /// simulated time, minimum 1 tick. Twice a second catches
     /// menu/dialog opens without re-walking the UI tree every
@@ -720,16 +742,7 @@ impl UiSurfaceTracker {
         learned: &LearnedArchetypes,
     ) {
         debug_assert!(interval > 0, "interval must be >= 1");
-        let boundary = tick.is_multiple_of(interval);
-        // `is_first` is deliberately explicit even though tick 0 is a
-        // multiple of every interval (so production runs always enter
-        // the capture block there anyway): it states the first-capture
-        // contract independently of the interval math, and unit tests
-        // observe from arbitrary ticks — without the guard, a test
-        // observing from tick 1 with interval 2 would silently skip
-        // its first capture. Not a bug-fix for a live path; intent.
-        let is_first = self.snapshot.is_none();
-        if !boundary && !is_first && !self.forced {
+        if !self.recapture_pending(tick, interval) {
             return;
         }
         self.forced = false;
