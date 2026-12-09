@@ -187,9 +187,15 @@
     `spawn_safety` renders
     `ge <min_distance>`, pairwise-shaped; `tracks` renders
     `le <tolerance>` (the agreement band — required, no default)
-  - `observed_min` / `observed_max` (`resource_check` only) —
-    extrema of the sampled leaf across matched frames
-  - `worst_frame` (`resource_check`, ordered predicates only) — the
+  - `observed_min` / `observed_max` (`resource_check`, and
+    `component_check` — the component tier's extrema span every
+    (frame × entity) sample: min/max across the selector population
+    over all matched frames, the walk's numeric arc; folded on
+    every judged frame regardless of hold-state, so a passing
+    `eventually_s` run can disclose a pre-crossing dip below the
+    threshold) — extrema of the sampled leaf across matched frames
+  - `worst_frame` (`resource_check` and `component_check`, ordered
+    predicates only) — the
     frame of the extremum closest to violating (`lt`/`le` → the max,
     `gt`/`ge` → the min; earliest frame wins ties); omitted for
     `equals`/`ne`, where "closest to violating" is not well-ordered

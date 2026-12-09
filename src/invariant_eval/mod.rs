@@ -261,6 +261,22 @@ struct CcOutcome {
     /// for passing runs, so violating frames contribute no
     /// nearest-margin evidence) or when no entity held.
     nearest_margin: Option<f64>,
+    /// Per-frame cross-entity leaf extrema: the smallest and
+    /// largest numeric value any matched entity presented this
+    /// frame (None when nothing matched). Feeds the held record's
+    /// observed_min/observed_max — the component tier's numeric
+    /// arc, folded across (frames x entities) by
+    /// [`HeldBookkeeping`](crate::held::HeldBookkeeping) with the
+    /// earliest-frame-tie doctrine. Unlike `nearest_margin`, this
+    /// folds EVERY judged frame regardless of hold-state: the
+    /// extrema describe the OBSERVED series (the module's
+    /// resolved-never-conflated-with-held doctrine), so a passing
+    /// eventually_s run can disclose a pre-crossing dip below the
+    /// threshold — the same honesty the pairwise
+    /// closest_approach field practices.
+    sample_min: Option<f64>,
+    /// The high half of `sample_min`'s pair.
+    sample_max: Option<f64>,
     /// Configuration/resolution failure (unknown component, bad
     /// path, non-numeric leaf...): reported instead of the check.
     config_error: Option<String>,

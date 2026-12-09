@@ -594,24 +594,199 @@ fn component_check_reports_workload_and_nearest_margin() {
     assert_eq!(held.entity_judgments, Some(report.frame_count));
     assert_eq!(held.peak_entities, Some(1));
     assert_eq!(held.peak_entities_frame, Some(0));
-    // Resource-tier fields stay absent: no single leaf exists to
-    // take extrema over (each entity has its own).
-    assert!(held.observed_min.is_none());
-    assert!(held.observed_max.is_none());
-    assert!(held.worst_frame.is_none());
+    // Numeric arc (the TRINC dogfood gap, RED twin): a
+    // component_check whose resolved leaf is numeric reports the
+    // run's extrema — min/max across every (frame, entity)
+    // sample, frame-stamped, plus the margin frame by the
+    // resource tier's direction rule. RED against the current
+    // resource_check-only extrema gate, which ships None here.
+    // Epsilon sized for f32 accumulation, comfortably above the
+    // representational error so drift-constant tweaks don't
+    // silently exhaust the headroom.
+    let eps = 1e-4;
+    assert!(
+        (held.observed_min.unwrap() - 1.01).abs() < eps,
+        "observed_min should be the first observed frame's post-drift z, got {:?}",
+        held.observed_min
+    );
+    let expected_max = 1.0 + 0.01 * report.frame_count as f32;
+    let expected_max = expected_max as f64;
+    assert!(
+        (held.observed_max.unwrap() - expected_max).abs() < 1e-2,
+        "observed_max should be the last frame's post-drift z ≈ {expected_max}, got {:?}",
+        held.observed_max
+    );
+    // ge 0: worst = the MIN sample's frame (the resource tier's
+    // direction rule) = the first observed frame.
+    assert_eq!(held.worst_frame, Some(0));
     // z starts at 1.0 and grows: the closest any judged entity came
     // to breaching `ge 0` is the FIRST observed frame's sample
     // (post-drift 1.0 + 0.01; later frames only get further).
-    // Epsilon sized for f32 accumulation, comfortably above the
-    // representational error (~1e-7 here) so drift-constant tweaks
-    // don't silently exhaust the headroom.
-    let eps = 1e-4;
     assert!((held.nearest_margin.unwrap() - 1.01).abs() < eps);
     assert_eq!(held.nearest_margin_frame, Some(0));
     // Stagnant-tier fields stay absent too.
     assert!(held.episodes_fired.is_none());
     assert!(held.driver_advanced.is_none());
     assert!(held.driver.is_none());
+}
+
+/// The TRINC-shaped walk proof (RED twin): a gating
+/// `eventually_s component_check` on a drifting translation leaf.
+/// The PASS proves the crossing; the held record must ALSO state
+/// the numeric arc — how far the walk went and when it peaked —
+/// the regression evidence TRINC's milestone reviews lean on
+/// ("the avatar reached x = +N, at frame F"), not just
+/// "some obligation held". RED against the current
+/// resource_check-only extrema gate, which discards the arc.
+#[test]
+fn eventually_s_component_check_reports_the_walk_arc() {
+    let _slot = common::run_slot();
+    let mut app = marker_app(drift_forward);
+    let report = run_scenario(
+        &mut app,
+        &scenario_with_invariants(
+            r#""name": "walk_crosses_floor", "rule": "component_check",
+               "target_selector": {"with_component": {"name": "HeldMarker"}},
+               "path": "translation.z", "check": "gt", "value": -250.0,
+               "eventually_s": 3.0"#,
+        ),
+    )
+    .unwrap();
+    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
+    let held = report
+        .held_invariants
+        .iter()
+        .find(|h| h.name == "walk_crosses_floor")
+        .expect("held entry for passing eventually_s component_check");
+    // The obligation story: crossed (held from the first frame — the
+    // drift starts above the floor) within the deadline.
+    assert_eq!(held.met_at_frame, Some(0));
+    assert_eq!(held.deadline_frame, Some(180));
+    assert!(held.frames_matched > 0);
+    // The arc: the extrema of the observed series, frame-stamped.
+    // RED twin — currently None on every component_check row.
+    assert!(
+        held.observed_min.is_some(),
+        "eventually_s component_check must ship the walk's min"
+    );
+    assert!(
+        held.observed_max.is_some(),
+        "eventually_s component_check must ship the walk's max"
+    );
+    // gt -250: worst = the MIN sample's frame (the direction rule).
+    assert!(
+        held.worst_frame.is_some(),
+        "eventually_s component_check must ship the margin frame"
+    );
+}
+
+/// Multi-entity semantics (RED twin): with two matched markers at
+/// DIFFERENT leaf values, the extrema are the cross-entity min/max
+//    — min/max across (frames × entities), the v1 semantics — so
+/// the held record names the population's true envelope, not one
+/// entity's private arc.
+#[test]
+fn component_check_extrema_span_the_selector_population() {
+    let _slot = common::run_slot();
+    let mut app = marker_app(drift_forward);
+    // A second marker at a LOWER z: the union's min must come from
+    // THIS entity, the max from the drifting one.
+    app.world_mut()
+        .spawn((HeldMarker, Transform::from_xyz(0.0, 1.0, 0.5)));
+    let report = run_scenario(&mut app, &scenario_with_invariants(MARKER_Z_NONNEGATIVE)).unwrap();
+    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
+    let held = report
+        .held_invariants
+        .iter()
+        .find(|h| h.name == "marker_z_nonnegative")
+        .expect("held entry for passing component_check");
+    assert_eq!(held.peak_entities, Some(2));
+    let eps = 1e-4;
+    // RED twin — observed_min/observed_max are currently None on
+    // every component_check row.
+    assert!(
+        (held.observed_min.unwrap() - 0.51).abs() < eps,
+        "cross-entity min: the lower-z marker's first sample, got {:?}",
+        held.observed_min
+    );
+    let expected_max = 1.0 + 0.01 * report.frame_count as f32;
+    let expected_max = expected_max as f64;
+    assert!(
+        (held.observed_max.unwrap() - expected_max).abs() < 1e-2,
+        "cross-entity max: the drifting marker's last sample, got {:?}",
+        held.observed_max
+    );
+    // ge 0: worst = the MIN sample's frame = the lower-z marker's
+    // first observed frame.
+    assert_eq!(held.worst_frame, Some(0));
+}
+
+// ---------------------------------------------------------------------------
+// component_check extrema: finite-only fold (adversarial round-1 NIT 1)
+// ---------------------------------------------------------------------------
+
+/// RED twin (adversarial review round 1, NIT 1): a NON-FINITE leaf
+/// sample must not poison the component_check extrema. Under `ne`
+/// (the only predicate a NaN value holds — ordered comparisons
+/// fail NaN, but `ne` uses !approx_eq, and (NaN − thr).abs() is
+/// NaN, so NaN > eps is false and ne HOLDS) a NaN leaf used to
+/// seed the extrema map and then FREEZE it for the whole run: NaN
+/// comparisons are false so neither extremum could ever be
+/// replaced again, and the arc silently died — observed_min/
+/// observed_max = NaN on a PASSING run. The Transform cannot carry
+/// the NaN (the finite_transforms oracle fires loudly, failing the
+/// run), so the twin plants it on a custom reflected component's
+/// leaf — the shape the reviewer proved the hole with. The sibling
+/// `EpisodeHeldStats::observe_closest_approach` already filters
+/// ("NaN is the finite_transforms oracle's finding, never folded
+/// here"); this twin pins the same doctrine for
+/// `observe_cc_extrema` — non-finite samples are never folded.
+#[test]
+fn component_check_extrema_ignore_non_finite_samples() {
+    let _slot = common::run_slot();
+    #[derive(Component, Reflect, Default)]
+    #[reflect(Component)]
+    struct HeldFp {
+        hp: f32,
+    }
+    let mut app = marker_app(drift_forward);
+    app.register_type::<HeldFp>();
+    // The drifting marker carries a finite hp arc; a second marker
+    // carries NaN on the same leaf — `ne -250` holds for BOTH (NaN
+    // ne -250 holds via !approx_eq), so the run PASSES and folds
+    // every sample, including the NaN that must be discarded.
+    app.world_mut().spawn((
+        HeldMarker,
+        HeldFp { hp: 10.0 },
+        Transform::from_xyz(0.0, 1.0, 1.0),
+    ));
+    app.world_mut().spawn((
+        HeldMarker,
+        HeldFp { hp: f32::NAN },
+        Transform::from_xyz(0.0, 1.0, 0.0),
+    ));
+    let report = run_scenario(
+        &mut app,
+        &scenario_with_invariants(
+            r#""name": "nan_does_not_poison_arc", "rule": "component_check",
+               "target_selector": {"with_component": {"name": "HeldFp"}},
+               "path": "hp", "check": "ne", "value": -250.0"#,
+        ),
+    )
+    .unwrap();
+    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
+    let held = report
+        .held_invariants
+        .iter()
+        .find(|h| h.name == "nan_does_not_poison_arc")
+        .expect("held entry for passing component_check");
+    // The finite marker's arc must survive the NaN neighbor
+    // untouched: hp stays 10.0 every frame, so min == max == 10.0,
+    // neither poisoned to NaN.
+    assert_eq!(held.observed_min, Some(10.0));
+    assert_eq!(held.observed_max, Some(10.0));
+    // ne ⇒ no direction rule ⇒ no worst frame.
+    assert_eq!(held.worst_frame, None);
 }
 
 /// A FAILING component_check lands in violations, never in the
