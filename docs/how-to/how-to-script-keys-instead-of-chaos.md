@@ -46,3 +46,23 @@ An omitted field keeps its default (full WASD+arrows key set, three
 primary mouse buttons); only an explicitly empty list opts that half
 out. Disabling both halves is rejected at load (a chaos bot that can do
 nothing is a vacuous run).
+
+For co-op — TWO or more scripted players on one keyboard (each with
+its own frame-indexed schedule, merged onto one input stream) — use a
+`bots` list instead of the singular `bot`; entries are
+`synthetic_keyboard`-only in v1:
+
+```json
+"bots": [
+  { "type": "synthetic_keyboard",
+    "key_presses": [ { "frame": 0, "key": "d", "hold_frames": 60 } ] },
+  { "type": "synthetic_keyboard",
+    "key_presses": [ { "frame": 0, "key": "right", "hold_frames": 60 } ] }
+]
+```
+
+The two forms are mutually exclusive (declaring both rejects at load).
+See
+[Multi-bot scenarios](../reference/scenario-schema.md#multi-bot-scenarios-bots)
+in the schema reference for the full grammar, the entry restrictions,
+and the load-time rejections.

@@ -116,6 +116,14 @@ replay scenario:
   inputs?".)
 - `BudgetExhaustedBeforeHonorCheck` — `max_replays = 0`: even the
   honor check cannot run. Loud refusal, never a fabricated outcome.
+- `MultiBotNotSupported` — the scenario is a multi-bot `bots`
+  fleet. v1 minimization operates on ONE labeled input stream; a
+  co-op script (per-bot streams, possible same-key overlaps that
+  make labels ambiguous) cannot be honestly collapsed into a
+  single-bot replay. Refused loudly, by name, at entry — never a
+  silent fleet-into-`bot` forgery; restate the minimized failure
+  as a single-bot scenario instead (see
+  [Multi-bot scenarios](scenario-schema.md#multi-bot-scenarios-bots)).
 
 ## Budget honesty
 

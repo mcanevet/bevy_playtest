@@ -388,6 +388,13 @@ fn t_multi_4_two_players_through_the_doorway_are_deterministic() {
         .iter(app.world())
         .map(|(a, t)| (a.player, t.translation.x))
         .collect();
+    // P6 (round-2 pin): this is FIXTURE-INTEGRITY armor, not B1
+    // coverage — the fixture avatars cannot despawn, so as an
+    // aliveness law it is vacuous; what it catches is a rig
+    // regression (startup systems failing to spawn both avatars)
+    // that would otherwise surface as a corrupted finals read
+    // below. B1 lives in the exact-finals assertions (25.0/24.0),
+    // which flip under the M2 silent-drop mutant.
     assert_eq!(xs.len(), 2, "both avatars alive through the doorway run");
     let x_of = |player: usize| {
         xs.iter()
