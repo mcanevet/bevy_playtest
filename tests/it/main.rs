@@ -67,6 +67,11 @@ mod motion_compile;
 // scripted players, one merged input stream. T-multi-1's BEI arm
 // gates itself on bei-reader inside the suite module.
 mod multi_bots;
+// Measured accessibility-tree twins (RED-first; the dump is a
+// `ui-surface` rider): real AccessibilityNode worlds walked with
+// the hierarchy bevy_a11y documents.
+#[cfg(feature = "ui-surface")]
+mod a11y_tree;
 mod negative_validation;
 mod occupancy_cap;
 mod pairwise_global_frame;
