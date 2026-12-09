@@ -1074,6 +1074,214 @@ fn t_issue_9_unnamed_scenario_with_shared_file_is_refused_loudly() {
 }
 
 // ---------------------------------------------------------------------------
+// T-ISSUE-10 (B2+B3 fold, review round-1): crash runs mint
+// nothing AND Crash is terminal. Two sides, asserted separately
+// IN ONE RUN each.
+// ---------------------------------------------------------------------------
+
+/// Shared construction for the crash-tail contract twins: an app
+/// that emits a gating log finding EVERY frame BEFORE the frame-5
+/// panic, so a crashing run carries pre-crash findings. The system
+/// ORDER pins the warning-before-panic interleaving: the log fires
+/// on every earlier frame including the final one.
+fn crashing_app_with_prefinding(template: &'static str) -> App {
+    let mut app = App::new();
+    // Startup-era finding: survives any frame-scheduling surprise.
+    app.add_systems(bevy_app::Startup, move || {
+        tracing::error!(target: "my_game::audio", "{template}");
+    });
+    app.add_systems(
+        bevy_app::Update,
+        (
+            move || {
+                tracing::error!(target: "my_game::audio", "{template}");
+            },
+            || panic!("crash-tail contract twin: mid-run crash"),
+        )
+            .chain(),
+    );
+    app
+}
+
+fn crash_scenario(name: &str) -> Scenario {
+    serde_json::from_str(&format!(
+        r#"{{"name": "{name}",
+             "bot": {{"type": "chaos", "seed": 42}},
+             "duration_s": 1.0, "tps": 60}}"#
+    ))
+    .expect("scenario parses")
+}
+
+/// TWIN A (B2+B3): a crash run with a pre-crash NEW finding and
+/// BEVY_PLAYTEST_UPDATE_ISSUES set. The contract, both sides in
+/// one run: the report status is Crash (B3: Crash is TERMINAL —
+/// the issue-gate tail must never downgrade it to Fail), and the
+/// issues file holds NO newly minted row (B2: crash runs mint
+/// nothing — `issues.rs`'s "crashing runs never reach here" must
+/// be empirically true). The seed file carries one UNRELATED
+/// admissible entry so the gate actually classifies the pre-crash
+/// finding (NEW counts only when the gate runs).
+#[test]
+fn t_issue_10a_crash_run_status_crash_and_no_mint_for_new_finding() {
+    let _slot = common::run_slot();
+    let dir = unique_dir("t10a");
+    let issues_path = dir.join("bevy_playtest.issues.json");
+
+    // One admissible UNRELATED entry (orphan for this run): the
+    // fingerprint is hand-derived from the documented digest
+    // recipe (length-prefixed fields, sha256), NOT a call into the
+    // implementation — see the SeededFingerprint table below.
+    std::fs::write(
+        &issues_path,
+        r#"{
+  "schema_version": 1,
+  "issues": [
+    {
+      "id": "BP-001",
+      "fingerprint": "620ff87d32bbd649f35e782af969fd726202ab77b551aa1e8621751de2f4a7ca",
+      "scenario_key": "issue-crash-a",
+      "rule": "log_error",
+      "target": "my_game::physics",
+      "status": "open",
+      "shape_note": "unrelated orphan fault",
+      "summary": "unrelated entry so the gate runs and counts NEW"
+    }
+  ]
+}"#,
+    )
+    .unwrap();
+
+    let _guard = EnvGuard::set(ENV_ISSUES_FILE, issues_path.to_str().unwrap());
+    let _mint = EnvGuard::set(ENV_UPDATE_ISSUES, "1");
+
+    let mut app = crashing_app_with_prefinding("beep 3 times");
+    let report = run_scenario(&mut app, &crash_scenario("issue-crash-a"))
+        .expect("crash run completes (the driver catches panics)");
+
+    // Precondition: the crash really happened and the pre-crash
+    // finding is on the report.
+    assert_eq!(
+        report.status,
+        bevy_playtest::enums::PlaytestStatus::Crash,
+        "T-ISSUE-10a precondition: the panicking system forces Crash."
+    );
+    assert!(
+        report
+            .violations
+            .iter()
+            .any(|v| v.rule == "log_error" && v.target == "my_game::audio"),
+        "T-ISSUE-10a precondition: the pre-crash finding survived. \nviolations: {:?}",
+        report.violation_pairs()
+    );
+    // Side 1 of the contract (B2): NO mint. The file must hold
+    // exactly the seed entry — no BP-002, no stub for the
+    // pre-crash finding, mint_seen_count untouched.
+    let stubs = read_issue_stubs(&issues_path);
+    assert_eq!(
+        stubs.len(),
+        1,
+        "T-ISSUE-10a (B2): a crash run mints NOTHING — the issues \n\nfile must still hold exactly the seed entry (found {stubs:?}). \nThe `crashing runs never reach here` doc in issues.rs must be \nempirically true even with BEVY_PLAYTEST_UPDATE_ISSUES set."
+    );
+    assert_eq!(
+        stubs[0].id, "BP-001",
+        "T-ISSUE-10a (B2): no fresh id may be allocated by a crash run."
+    );
+    // Side 2 of the contract (B3), asserted separately in the SAME
+    // run: Crash is terminal — the status fold at the issue-gate
+    // tail must not downgrade Crash to Fail even though the gate
+    // classified the pre-crash finding NEW (>0) or reopened.
+    // (If the run minted or downgraded, this assert reads the
+    // mutated status; order-independent two-sided pin.)
+    assert_eq!(
+        report.status,
+        bevy_playtest::enums::PlaytestStatus::Crash,
+        "T-ISSUE-10a (B3): Crash is TERMINAL — a NEW-counting gate \nmust not downgrade the status to Fail on a crash run."
+    );
+}
+
+/// TWIN B (B2+B3): a crash run with a pre-crash finding whose
+/// RESOLVED issue is in the file (the REOPENED shape). Both sides
+/// in one run: status Crash (terminal — a REOPENED count must not
+/// downgrade it) and NO mint (the resolved entry must survive the
+/// crash run untouched: status still resolved, mint_seen_count 0,
+// no reopened_by_mint flip).
+#[test]
+fn t_issue_10b_crash_run_status_crash_and_no_mint_for_reopened_finding() {
+    let _slot = common::run_slot();
+    let dir = unique_dir("t10b");
+    let issues_path = dir.join("bevy_playtest.issues.json");
+
+    // The pre-crash finding's own fingerprint, status resolved —
+    // hand-derived from the documented recipe (see the
+    // SeededFingerprint table below).
+    std::fs::write(
+        &issues_path,
+        r#"{
+  "schema_version": 1,
+  "issues": [
+    {
+      "id": "BP-001",
+      "fingerprint": "2a322d1e5ee098162ffae1e4a2f9eb671b45aaaaa7b3723fc05e494e8d9b6723",
+      "scenario_key": "issue-crash-b",
+      "rule": "log_error",
+      "target": "my_game::audio",
+      "status": "resolved",
+      "shape_note": "faulted past the rim",
+      "summary": "author's resolved claim, re-sighted pre-crash"
+    }
+  ]
+}"#,
+    )
+    .unwrap();
+
+    let _guard = EnvGuard::set(ENV_ISSUES_FILE, issues_path.to_str().unwrap());
+    let _mint = EnvGuard::set(ENV_UPDATE_ISSUES, "1");
+
+    let mut app = crashing_app_with_prefinding("faulted past the rim");
+    let report = run_scenario(&mut app, &crash_scenario("issue-crash-b"))
+        .expect("crash run completes (the driver catches panics)");
+
+    assert_eq!(
+        report.status,
+        bevy_playtest::enums::PlaytestStatus::Crash,
+        "T-ISSUE-10b precondition: the panicking system forces Crash."
+    );
+    assert!(
+        report
+            .violations
+            .iter()
+            .any(|v| v.rule == "log_error" && v.target == "my_game::audio"),
+        "T-ISSUE-10b precondition: the pre-crash re-sighting survived. \nviolations: {:?}",
+        report.violation_pairs()
+    );
+    // Side 1 (B2): no mint — the resolved entry is UNTOUCHED.
+    let stubs = read_issue_stubs(&issues_path);
+    assert_eq!(
+        stubs.len(),
+        1,
+        "T-ISSUE-10b (B2): a crash run mints nothing and updates \nnothing — the file must still hold exactly the seed entry."
+    );
+    assert_eq!(
+        stubs[0].status, "resolved",
+        "T-ISSUE-10b (B2): a crash run must NOT flip a resolved issue \nto open (reopened_on_mint is a mint-side effect; crash runs mint \nnothing)."
+    );
+    assert_eq!(
+        stubs[0].mint_seen_count, 0,
+        "T-ISSUE-10b (B2): a crash run must not bump mint_seen_count."
+    );
+    assert!(
+        !stubs[0].reopened_by_mint,
+        "T-ISSUE-10b (B2): no reopened_by_mint note on a crash run."
+    );
+    // Side 2 (B3), separate assert in the SAME run: Crash terminal.
+    assert_eq!(
+        report.status,
+        bevy_playtest::enums::PlaytestStatus::Crash,
+        "T-ISSUE-10b (B3): Crash is TERMINAL — a REOPENED-counting \ngate must not downgrade the status to Fail on a crash run."
+    );
+}
+
+// ---------------------------------------------------------------------------
 // Seeded fingerprints
 // ---------------------------------------------------------------------------
 //
