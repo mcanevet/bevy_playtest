@@ -25,6 +25,7 @@ mod common;
 
 mod action_effect;
 mod battery;
+mod bounds_oracle_twins;
 // Capture-engine twins (runtime + schema): the engine and its
 // grammar fields only exist under `scenario-captures`; gated so
 // plain `cargo test` stays green (screen_liveness precedent).
