@@ -92,6 +92,7 @@ mod minimize;
 mod screen_liveness;
 mod state_digest;
 mod state_trace;
+mod suggestion_distance;
 mod sweep;
 mod takeover_e2e;
 mod temporal_operators;
