@@ -60,6 +60,7 @@ mod frozen_world_detail;
 mod golden_verdict_informational;
 mod held_invariants;
 mod input_delivery;
+mod input_gamepad;
 mod input_scroll;
 mod input_trace;
 mod isolation;
