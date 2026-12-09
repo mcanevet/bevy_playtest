@@ -722,6 +722,26 @@ fn run_lint(
     // false/false is the accurate context here; a lint run has no
     // held trace, so no near-miss rows).
     report.compute_finding_summary(false, false);
+    // Mint + lint is an incompatible pairing (issues.rs refuses
+    // the same combination from the other side): lint findings are
+    // authoring errors, never game bugs — minting them would write
+    // candidate issues from a report that never ran a frame. Refuse
+    // LOUDLY (stderr + the report's minted_issues witness block,
+    // never a silent ignore; the twin is lint::
+    // lint_e2e_mint_opt_in_is_refused_loudly_in_lint_mode).
+    if std::env::var_os(crate::issues::ENV_UPDATE_ISSUES).is_some_and(|v| !v.is_empty()) {
+        let refusal = format!(
+            "mint refused: {} is incompatible with lint mode — \
+             lint findings are authoring errors, never game bugs",
+            crate::issues::ENV_UPDATE_ISSUES
+        );
+        eprintln!("bevy_playtest: {refusal}");
+        report.minted_issues = Some(crate::issues::MintedIssues {
+            minted: vec![],
+            updated: vec![],
+            refused: vec![refusal],
+        });
+    }
     if let Err(err) = write_report(report_path, &report) {
         eprintln!("bevy_playtest: {err}");
         std::process::exit(exit_code::CONFIG_ERROR);

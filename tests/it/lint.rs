@@ -941,3 +941,60 @@ fn lint_e2e_probe_crash_reports_crash_and_exits_2() {
         "`error` must narrate the crash: {report}"
     );
 }
+
+/// Nit-2 (review round-1): lint mode + mint opt-in => NO write, LOUD
+/// refusal. The env-var pairing looks admissible (both are known
+/// vars, so the takeover's unknown-var guard stays silent) but a
+/// mint writes game-bug candidates while lint findings are
+/// authoring errors — the contract must refuse audibly on stderr
+/// AND in the lint report's `minted_issues` block (never a silent
+/// ignore, never a silent write).
+#[test]
+fn lint_e2e_mint_opt_in_is_refused_loudly_in_lint_mode() {
+    let _slot = common::run_slot();
+    let dir = unique_dir("e2e_mint_refusal");
+    let issues_path = dir.join("bevy_playtest.issues.json");
+    let (out, report_path) = spawn_lint_child(
+        r#"{"bot":{"type":"chaos","seed":42},"duration_s":1.0,"tps":60}"#,
+        &dir,
+        "mint_refusal",
+        // The tempting pairing: a valid issues-file override plus
+        // the mint opt-in, under lint mode.
+        &[
+            ("BEVY_PLAYTEST_ISSUES_FILE", issues_path.to_str().unwrap()),
+            ("BEVY_PLAYTEST_UPDATE_ISSUES", "1"),
+        ],
+    );
+    let stderr = String::from_utf8_lossy(&out.stderr);
+
+    // The clean scenario exits 0 — linting passed; the refusal is
+    // not a finding and never becomes one.
+    assert_eq!(
+        out.status.code(),
+        Some(exit_code::PASS),
+        "the mint refusal must not turn lint findings into a failure: {stderr}"
+    );
+    assert!(
+        stderr.contains("mint refused") && stderr.contains("lint"),
+        "the refusal must reach stderr loudly (mint + lint is an incompatible pairing): {stderr}"
+    );
+
+    // No issues file was created next to anything — lint never
+    // writes issue candidates.
+    assert!(
+        !issues_path.exists(),
+        "lint mode must never mint: no issues file may appear. stderr: {stderr}"
+    );
+
+    // The lint report carries the refusal in its witness block.
+    let report: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&report_path).unwrap()).unwrap();
+    assert_eq!(report["harness_mode"], "lint", "{report}");
+    let refused = report["minted_issues"]["refused"].as_array();
+    assert!(
+        refused.is_some_and(|r| r
+            .iter()
+            .any(|s| s.as_str().unwrap_or("").contains("mint refused"))),
+        "the refusal must be witnessed in the report's minted_issues block (never silent): {report}"
+    );
+}
