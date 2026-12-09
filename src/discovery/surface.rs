@@ -958,6 +958,7 @@ mod tests {
                 action_effect_miss: None,
                 unpromoted_rule: None,
             }),
+            issue: None,
         };
         let json = serde_json::to_string(&entry).unwrap();
         assert!(json.contains("\"_meta\""), "wire key must be _meta: {json}");

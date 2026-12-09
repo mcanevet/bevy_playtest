@@ -103,7 +103,7 @@ pub const ENV_DETRNG_SEED: &str = "BEVY_PLAYTEST_DETRNG_SEED";
 /// parent. Listed as known so an inherited value is never rejected.
 pub const ENV_DETRNG_DISABLE: &str = "BEVY_PLAYTEST_DETRNG_DISABLE";
 
-const KNOWN_ENV_VARS: [&str; 13] = [
+const KNOWN_ENV_VARS: [&str; 15] = [
     ENV_SCENARIO,
     ENV_REPORT,
     ENV_HEADLESS,
@@ -120,6 +120,9 @@ const KNOWN_ENV_VARS: [&str; 13] = [
     ENV_SEED,
     // Lint mode; inert without ENV_SCENARIO.
     ENV_LINT,
+    // Issue-DB file override + mint opt-in (issues module).
+    crate::issues::ENV_ISSUES_FILE,
+    crate::issues::ENV_UPDATE_ISSUES,
     // External parameter layer for parameterized scenarios
     // (params/preset/bot_overrides; see the params module).
     crate::params::ENV_PARAMS,
@@ -256,6 +259,7 @@ fn write_rejection_report_to(path: &str, reason: &str) -> Result<(), String> {
         detail: reason.to_string(),
         last_detail: reason.to_string(),
         meta: None,
+        issue: None,
     }];
     // Same summary contract as any run: a pure function of the
     // report's own rows. config_error findings gate (a rejected
@@ -709,6 +713,7 @@ fn run_lint(
             detail: err.to_string(),
             last_detail: err.to_string(),
             meta: None,
+            issue: None,
         })
         .collect();
     // Same summary contract as a real run: pure function of the
@@ -1796,6 +1801,7 @@ fn verify_replay_subprocess(
             detail: diverged_details.join("; "),
             last_detail: diverged_details.last().cloned().unwrap_or_default(),
             meta: None,
+            issue: None,
         });
         report.status = crate::enums::PlaytestStatus::Fail;
     }

@@ -502,6 +502,7 @@ pub fn to_violation_entries(
                 detail: format!("{message} (x{count})"),
                 last_detail: message,
                 meta: None,
+                issue: None,
             },
         )
         .collect()

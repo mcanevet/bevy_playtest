@@ -14,6 +14,7 @@ pub mod explorer;
 pub mod held;
 pub mod injected;
 pub mod invariant_eval;
+pub mod issues;
 pub mod junit;
 pub mod minimize;
 pub mod motion_compile;

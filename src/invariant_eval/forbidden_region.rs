@@ -568,6 +568,7 @@ pub fn audit_forbidden_region(
                 ),
                 last_detail: format!("invariant '{}' never resolved a checkable entity", inv.name),
                 meta: None,
+                issue: None,
             });
         }
     }

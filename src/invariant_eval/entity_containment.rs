@@ -720,6 +720,7 @@ pub fn audit_entity_containment(
                     inv.name
                 ),
                 meta: None,
+                issue: None,
             });
             continue;
         }
@@ -737,6 +738,7 @@ pub fn audit_entity_containment(
                 ),
                 last_detail: format!("invariant '{}' never observed an anchor entity", inv.name),
                 meta: None,
+                issue: None,
             });
             continue;
         }
@@ -758,6 +760,7 @@ pub fn audit_entity_containment(
                     inv.name
                 ),
                 meta: None,
+                issue: None,
             });
         }
     }

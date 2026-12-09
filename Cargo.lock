@@ -1468,6 +1468,7 @@ dependencies = [
  "bevy_winit",
  "image",
  "leafwing-input-manager",
+ "libc",
  "log",
  "serde",
  "serde_json",

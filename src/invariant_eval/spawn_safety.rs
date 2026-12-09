@@ -509,6 +509,7 @@ pub fn audit_spawn_safety(
                     inv.name
                 ),
                 meta: None,
+                issue: None,
             });
         }
     }

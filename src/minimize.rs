@@ -322,6 +322,16 @@ pub enum MinimizeError {
     /// never silently collapse a fleet into `bot` — the author
     /// must restate the minimized failure as a single-bot scenario.
     MultiBotNotSupported,
+    /// An issue-DB env var (`BEVY_PLAYTEST_ISSUES_FILE` /
+    /// `BEVY_PLAYTEST_UPDATE_ISSUES`) is active in this process.
+    /// Minimize probes reproduce candidate scenarios and read their
+    /// verdicts; under the gate a KNOWN finding's probe run would
+    /// report Pass and the shrink predicate could be softened by
+    /// author data instead of the failure itself. Today's signature
+    /// arms are presence-based (safe by construction); this refusal
+    /// exists so a FUTURE arm reading `status` cannot inherit the
+    /// blind spot. Loud: the author unsets the vars and retries.
+    IssuesGateActive,
 }
 
 impl std::fmt::Display for MinimizeError {
@@ -342,6 +352,13 @@ impl std::fmt::Display for MinimizeError {
                 f,
                 "multi-bot scenarios ('bots' fleets) are not minimizable in v1 — \
                  restate the minimized failure as a single-bot scenario"
+            ),
+            Self::IssuesGateActive => write!(
+                f,
+                "the issue-DB gate is active in this process \
+                 (BEVY_PLAYTEST_ISSUES_FILE / BEVY_PLAYTEST_UPDATE_ISSUES); unset it — \
+                 minimize probes must judge candidates on the failure alone, not on \
+                 author-adjudicated issue data"
             ),
             Self::BudgetExhaustedBeforeHonorCheck => {
                 write!(f, "max_replays is zero: even the honor check cannot run")
@@ -432,6 +449,22 @@ pub fn minimize_failure_with_budget(
     // replay. This is the gate; everything below assumes `bot`.
     if scenario.is_multi_bot() {
         return Err(MinimizeError::MultiBotNotSupported);
+    }
+    // Issue DB (issue-db memo): minimize probes are VERDICT-SENSITIVE
+    // only through the failure signature, which matches on violation
+    // PRESENCE (never suppressed by the gate) or Crash (never
+    // softened) — so probes are safe by construction. Belt and
+    // braces: a caller that exported the issues env vars into this
+    // process would give KNOWN findings a softer probe verdict at
+    // `sig.matches`... except no signature arm consults `status`.
+    // Still refuse to run under the vars: a FUTURE signature arm
+    // that reads `status` must not inherit this blind spot, and a
+    // crash-probe that mints nothing keeps this cheap. The refusal
+    // is loud, not silent (MinimizeError::IssuesGateActive).
+    if std::env::var_os(crate::issues::ENV_ISSUES_FILE).is_some()
+        || std::env::var_os(crate::issues::ENV_UPDATE_ISSUES).is_some()
+    {
+        return Err(MinimizeError::IssuesGateActive);
     }
     let sig = signature.or_else(|| FailureSignature::of(report)).ok_or(
         MinimizeError::NotReproducible {
