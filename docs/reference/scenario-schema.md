@@ -886,9 +886,17 @@ member.
   unambiguous short path — same resolution rules as
   `component_check`, ambiguity and unknown names reported as
   `oracle_error`); an invariant that never matched a checkable entity
-  is `vacuous_invariant`. Additionally, a hard-coded global bounds check
-  (±1000 on x/y/z) runs on all entities regardless of invariants or
-  tagging — stray geometry will trip it even with zero invariants declared.
+  is `vacuous_invariant`. Additionally, a global runaway-bounds check
+  runs on all entities regardless of invariants or tagging. Its box is
+  ±1000 on x/y/z unless the scenario declares bounds: EVERY declared
+  `nodes_in_bounds` box widens the runaway gate per axis — the
+  effective extent of an axis is the maximum of 1000 and the absolute
+  values of all declared `min_i`/`max_i` across all bounds invariants
+  (a per-axis union of the declared boxes with the default; an axis no
+  invariant declares stays at ±1000). So a declared world is never
+  flagged for playing inside itself, while an entity leaking past even
+  the declared box, still moving outward, still trips it. With nothing
+  declared the gate is the historical ±1000, byte-identical.
 - `component_check`: an authored-intent oracle. Selects every entity
   carrying a named registered component
   (`target_selector: {"with_component": {"name": "..."}}` — full

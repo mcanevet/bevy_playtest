@@ -84,13 +84,6 @@ enum Axis {
 }
 
 impl Axis {
-    fn get(self, t: &Transform) -> f32 {
-        match self {
-            Axis::X => t.translation.x,
-            Axis::Y => t.translation.y,
-            Axis::Z => t.translation.z,
-        }
-    }
     fn set(self, t: &mut Transform, v: f32) {
         match self {
             Axis::X => t.translation.x = v,
@@ -109,9 +102,16 @@ impl Axis {
 const CLIMB_FRAMES: u32 = 60;
 const CLIMB_START: f32 = 600.0;
 const PATROL_LO: f32 = 2030.0;
-const PATROL_HI: f32 = 2270.0;
 
 fn patrol_app(axis: Axis) -> App {
+    patrol_app_signed(axis, 1.0)
+}
+
+/// Signed patrol: `sign = -1.0` mirrors the walker onto the NEGATIVE
+/// half-axis (start -CLIMB_START, climbing outward to -CLIMB_FRAMES*30,
+/// patrolling inside [-PATROL_LO-480, -PATROL_LO]) — the identical
+/// shape walking the other direction, for min-bound probes.
+fn patrol_app_signed(axis: Axis, sign: f32) -> App {
     let mut app = App::new();
     app.add_systems(
         bevy_app::Update,
@@ -119,14 +119,14 @@ fn patrol_app(axis: Axis) -> App {
             *step += 1;
             for mut t in q.iter_mut() {
                 if *step <= CLIMB_FRAMES {
-                    axis.set(&mut t, CLIMB_START + 30.0 * *step as f32);
+                    axis.set(&mut t, sign * (CLIMB_START + 30.0 * *step as f32));
                 } else {
                     // Triangle patrol: distance alternates, so the
                     // outward streak never reaches the 30-frame
                     // threshold again (12 < 30 at ±20/frame).
                     let phase = (*step - CLIMB_FRAMES) % 26;
                     let tri = phase.min(25 - phase);
-                    axis.set(&mut t, PATROL_LO + 20.0 * tri as f32);
+                    axis.set(&mut t, sign * (PATROL_LO + 20.0 * tri as f32));
                 }
             }
         },
@@ -134,9 +134,9 @@ fn patrol_app(axis: Axis) -> App {
     // All walkers sit at the patrol axis' position with the other two
     // coordinates at 0, well inside every gate.
     let t = match axis {
-        Axis::X => Transform::from_xyz(CLIMB_START, 0.0, 0.0),
-        Axis::Y => Transform::from_xyz(0.0, CLIMB_START, 0.0),
-        Axis::Z => Transform::from_xyz(0.0, 0.0, CLIMB_START),
+        Axis::X => Transform::from_xyz(sign * CLIMB_START, 0.0, 0.0),
+        Axis::Y => Transform::from_xyz(0.0, sign * CLIMB_START, 0.0),
+        Axis::Z => Transform::from_xyz(0.0, 0.0, sign * CLIMB_START),
     };
     app.world_mut().spawn(t);
     app
@@ -345,6 +345,118 @@ fn partial_declaration_keeps_undeclared_axes_default() {
         !runaway_findings(&report).is_empty(),
         "y-walker on the UNDECLARED y axis must still fire at the \
          default gate; got {:?}",
+        report.violations
+    );
+}
+
+#[test]
+fn t_union_fold_is_not_last_wins_3_boxes() {
+    // Mutant killer: last-wins-clone folding. Three invariants
+    // declare x boxes in DESCENDING width, widest FIRST:
+    //   box-wide: max_x = 3800 (covers the whole climb),
+    //   box-mid:  max_x = 2600,
+    //   box-last: max_x = 1200 (narrowest, LAST in the list).
+    // A union fold yields x-extent 3800; a last-wins fold yields 1200.
+    // The probe: an x-walker patrolling up to ~2400 sits INSIDE the
+    // union gate (2400 < 3800) but OUTSIDE the last-declared box
+    // (2400 > 1200), outward-moving well past RUNAWAY_SECONDS.
+    // Union: no runaway. Last-wins: the runaway fires (the streak
+    // tracker sees |2400| > 1200 for 30 straight frames). The
+    // 2-box union twin cannot distinguish these (its widest box is
+    // also its last); this one can.
+    // Hand-derived: CLIMB_START 600 + 30*60 = 2400 at the climb crest;
+    // patrol triangle spans [2030, 2250] on |x| — all > 1200, all
+    // < 3800. Strict invariants box-mid/box-last fire (allowed),
+    // box-wide stays silent (2400 < 3800).
+    let scenario: Scenario = serde_json::from_str(
+        r#"{
+            "name": "union-3-boxes",
+            "bot": { "type": "chaos", "seed": 42 },
+            "duration_s": 3.0,
+            "tps": 60,
+            "invariants": [
+                { "name": "box-wide", "rule": "nodes_in_bounds",
+                  "min_x": -3800.0, "max_x": 3800.0 },
+                { "name": "box-mid", "rule": "nodes_in_bounds",
+                  "min_x": -2600.0, "max_x": 2600.0 },
+                { "name": "box-last", "rule": "nodes_in_bounds",
+                  "min_x": -1200.0, "max_x": 1200.0 }
+            ]
+        }"#,
+    )
+    .expect("scenario parses");
+
+    let mut app = patrol_app(Axis::X);
+    let report = run(&mut app, &scenario);
+    let runaways = runaway_findings(&report);
+    assert!(
+        runaways.is_empty(),
+        "union fold must take the WIDEST box per axis even when it is \
+         declared FIRST and a narrower box is declared LAST; a last-wins \
+         fold would fire here (probe |x| > 1200 = last box's edge). \
+         Got {runaways:?} (full: {:?})",
+        report.violations
+    );
+    // Pin that the probe genuinely escaped the LAST-declared box: the
+    // strict oracle fired for box-last (loads the mutant scenario, no
+    // lucky ordering).
+    assert!(
+        report
+            .violations
+            .iter()
+            .any(|v| v.rule == "nodes_in_bounds" && v.target == "box-last"),
+        "the probe must sit outside the last-declared (narrowest) box \
+         so a last-wins mutant would fire; got {:?}",
+        report.violations
+    );
+}
+
+#[test]
+fn t_negative_direction_walker_in_declared_bounds() {
+    // Mutant killer: ignored-min-star. A one-sided fold that reads
+    // only declared maxima (starred-out `min_i.abs()` lines) drops
+    // min_x = -3800 and keeps the x extent at the 1000 default.
+    // The probe: min_x = -3800 is the ONLY x declaration (max_x
+    // unset — the partial-declaration shape on the NEGATIVE side);
+    // a mirrored walker heads to -2400, inside the declared box but
+    // far past the -1000 default edge, outward-moving (away from the
+    // origin) for the full 60-frame climb. Correct fold (min
+    // honored): no runaway. Ignored-min: the streak tracker sees
+    // |-2400| > 1000 and fires.
+    // Hand-derived: crest -2400 (|.|=2400 > 1000, inside -3800),
+    // patrol triangle spans [-2250, -2030] — same distances as the
+    // positive walker, mirrored.
+    let scenario: Scenario = serde_json::from_str(
+        r#"{
+            "name": "negative-bounds",
+            "bot": { "type": "chaos", "seed": 42 },
+            "duration_s": 3.0,
+            "tps": 60,
+            "invariants": [
+                { "name": "west-edge", "rule": "nodes_in_bounds",
+                  "min_x": -3800.0 }
+            ]
+        }"#,
+    )
+    .expect("scenario parses");
+
+    let mut app = patrol_app_signed(Axis::X, -1.0);
+    let report = run(&mut app, &scenario);
+    let runaways = runaway_findings(&report);
+    assert!(
+        runaways.is_empty(),
+        "a walker inside a DECLARED min bound (min_x=-3800, heading to \
+         -2400) must not be a runaway; an ignored-min fold would fire \
+         here. Got {runaways:?} (full: {:?})",
+        report.violations
+    );
+    // The whole run passes: the declared box covers the entire walk
+    // (min only, max defaults to +1000, never approached).
+    assert_eq!(
+        report.status,
+        PlaytestStatus::Pass,
+        "negative-direction walker inside the declared min bound must \
+         produce a passing run; violations: {:?}",
         report.violations
     );
 }

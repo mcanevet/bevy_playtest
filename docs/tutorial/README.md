@@ -113,8 +113,10 @@ crash, or ERROR log, each with the tick and entities involved.
 
 The battery catches out of the box:
 - **Non-finite translations** — any non-finite `Transform.translation` → Fail (rotations/scales are not checked)
-- **Runaway geometry** — entities leaving bounds (a hard-coded global
-  ±1000 on x/y/z runs even with nothing declared)
+- **Runaway geometry** — entities leaving bounds (a global ±1000 on
+  x/y/z runs even with nothing declared; declaring `nodes_in_bounds`
+  bounds widens that gate per axis to cover the declared box, so a
+  declared world is never flagged for playing inside itself)
 - **Frozen world** — no entity movement across the liveness grace
   window → Fail (catches soft-locks)
 - **Panic capture** — crash → Crash

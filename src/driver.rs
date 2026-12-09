@@ -2273,6 +2273,17 @@ pub struct RunState {
     /// frame; consumed (and cleared) by `frozen_world_oracle_system`,
     /// which runs after it in the frame.
     ui_activity_this_frame: bool,
+    /// Effective per-axis half-extents for the runaway bounds oracle
+    /// ([`crate::oracles::bounds_oracle_system`]): the per-axis union
+    /// of the ±[`crate::oracles::DEFAULT_BOUNDS_EXTENT`] default box
+    /// and every DECLARED `nodes_in_bounds` box, computed ONCE at run
+    /// start (see [`Self::runaway_bounds_extents`]) so the oracle's
+    /// hot path never rescans invariants. Undeclared axes (and a run
+    /// with no bounds invariants at all) keep the default, making the
+    /// widening strictly authoring-gated.
+    runaway_extent_x: f32,
+    runaway_extent_y: f32,
+    runaway_extent_z: f32,
 }
 
 impl RunState {
@@ -2280,6 +2291,46 @@ impl RunState {
     /// hash is taken every K frames. Changing it trades detection
     /// latency for per-sample cost, nothing else.
     pub(crate) const PHANTOM_INTERVAL_FRAMES: u64 = 30;
+
+    /// Per-axis effective half-extents for the runaway bounds oracle:
+    /// the UNION of the ±[`crate::oracles::DEFAULT_BOUNDS_EXTENT`]
+    /// default box with every scenario-declared `nodes_in_bounds`
+    /// box, per axis: `extent_i = max(1000, |declared min_i|,
+    /// |declared max_i|)` over ALL declared bounds invariants.
+    /// Axes no invariant declares (and a run declaring none) stay at
+    /// the default — the widening is strictly authoring-gated, never
+    /// free. Computed once here so [`crate::oracles::bounds_oracle_system`]
+    /// stays O(entities) per frame, never O(invariants).
+    pub fn runaway_bounds_extents(scenario: &crate::scenario::Scenario) -> [f32; 3] {
+        let mut extents = [crate::oracles::DEFAULT_BOUNDS_EXTENT; 3];
+        for inv in &scenario.invariants {
+            if inv.rule != crate::enums::InvariantRule::NodesInBounds {
+                continue;
+            }
+            let declared = [
+                [inv.min_x, inv.max_x],
+                [inv.min_y, inv.max_y],
+                [inv.min_z, inv.max_z],
+            ];
+            for (extent, axis) in extents.iter_mut().zip(declared) {
+                for bound in axis.into_iter().flatten() {
+                    *extent = extent.max(bound.abs());
+                }
+            }
+        }
+        extents
+    }
+
+    /// The run's effective runaway-box half-extents (x, y, z), set
+    /// once at run start from [`Self::runaway_bounds_extents`];
+    /// [`crate::oracles::bounds_oracle_system`] reads this, never the invariants.
+    pub fn runaway_extents(&self) -> [f32; 3] {
+        [
+            self.runaway_extent_x,
+            self.runaway_extent_y,
+            self.runaway_extent_z,
+        ]
+    }
 }
 
 impl Default for RunState {
@@ -2303,6 +2354,9 @@ impl Default for RunState {
             saw_transform_entity: false,
             saw_ui_entity: false,
             ui_activity_this_frame: false,
+            runaway_extent_x: crate::oracles::DEFAULT_BOUNDS_EXTENT,
+            runaway_extent_y: crate::oracles::DEFAULT_BOUNDS_EXTENT,
+            runaway_extent_z: crate::oracles::DEFAULT_BOUNDS_EXTENT,
         }
     }
 }
@@ -2413,11 +2467,18 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     // expressed in interval units — a phantom regime must persist as
     // long as a true freeze would before it is called out.
     let phantom_grace_intervals = frozen_grace_frames.div_ceil(RunState::PHANTOM_INTERVAL_FRAMES);
+    // Runaway bounds gate: fold the DECLARED nodes_in_bounds boxes
+    // into the oracle's effective extents once, up front (the oracle
+    // reads RunState, never the invariants).
+    let [runaway_x, runaway_y, runaway_z] = RunState::runaway_bounds_extents(&scenario);
     app.insert_resource(ScenarioResource(Arc::new(scenario.clone())));
     app.insert_resource(RunState {
         tps,
         frozen_grace_frames,
         phantom_grace_intervals,
+        runaway_extent_x: runaway_x,
+        runaway_extent_y: runaway_y,
+        runaway_extent_z: runaway_z,
         ..Default::default()
     });
     app.insert_resource(RunViolations::default());
