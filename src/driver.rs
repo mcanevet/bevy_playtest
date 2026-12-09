@@ -862,6 +862,7 @@ const HEADLESS_CLICK_EXTENT: f32 = 1280.0;
 struct BotMouseWriters<'w, 's> {
     raw: MessageWriter<'w, bevy_input::mouse::MouseButtonInput>,
     motion: MessageWriter<'w, bevy_input::mouse::MouseMotion>,
+    wheel: MessageWriter<'w, bevy_input::mouse::MouseWheel>,
     window: MessageWriter<'w, bevy_window::WindowEvent>,
     /// The primary window itself: its cursor position is what bevy_ui's
     /// `ui_focus_system` reads to compute `Interaction` (winit sets it
@@ -958,6 +959,43 @@ impl BotMouseWriters<'_, '_> {
         // the position through `&mut Window` on each real cursor move).
         if let Ok(mut window) = self.primary.single_mut() {
             window.set_cursor_position(Some(pos));
+        }
+    }
+
+    /// Writes a scroll-wheel event through BOTH message forms, mirroring
+    /// winit's pipeline: the raw `bevy_input::mouse::MouseWheel` (what
+    /// `accumulate_mouse_scroll_system` sums into `AccumulatedMouseScroll`
+    /// — Bevy's canonical zoom-reader API) and the wrapped
+    /// `bevy_window::WindowEvent::MouseWheel` (the only form
+    /// bevy_picking's mouse backend reads; without it, scrollable-UI
+    /// games never see the wheel). Scroll moves no cursor and holds no
+    /// button — it is a pure per-frame message pair, so unlike clicks
+    /// and motion there is no ledger entry (no `ButtonInput` channel
+    /// underlies it) and no hold bookkeeping.
+    ///
+    /// The raw form is written even WINDOWLESS, mirroring `MouseMotion`:
+    /// the raw message's window field carries a placeholder entity and
+    /// only the wrapped form targets the primary window — a
+    /// MinimalPlugins app still gets scroll.
+    fn scroll(
+        &mut self,
+        primary_window: Option<Entity>,
+        unit: bevy_input::mouse::MouseScrollUnit,
+        dx: f32,
+        dy: f32,
+    ) {
+        let raw = bevy_input::mouse::MouseWheel {
+            unit,
+            x: dx,
+            y: dy,
+            window: primary_window.unwrap_or(Entity::PLACEHOLDER),
+            // Real mouse wheels always report TouchPhase::Moved (the
+            // field exists for trackpad momentum carries).
+            phase: bevy_input::touch::TouchPhase::Moved,
+        };
+        self.wheel.write(raw);
+        if primary_window.is_some() {
+            self.window.write(bevy_window::WindowEvent::MouseWheel(raw));
         }
     }
 }
@@ -1563,6 +1601,61 @@ fn scripted_motion_system(
         let pos = last_pos + delta;
         cursor.set(pos);
         writers.cursor_moved(window, pos, Some(last_pos));
+        state.metrics.input_count += 1;
+    }
+}
+
+/// Scripted scroll wheel (`mouse_scrolls`): frame-indexed
+/// `(dx, dy)` deltas in `MouseScrollUnit` units, delivered through
+/// BOTH message forms (see `BotMouseWriters::scroll`). Orthogonal
+/// to the bot type and to clicks/motion in the same scenario.
+///
+/// Scroll moves no cursor and holds nothing, so — unlike clicks —
+/// there is no per-frame state machine: one authored entry is one
+/// emission on its exact frame. Multiple entries may share a frame
+/// (real winit can batch multiple wheel notches into one frame the
+/// same way); each writes its own message pair in author order.
+///
+/// Timing nuance shared with motion: the bot writes `MouseWheel`
+/// during `Update`, and `accumulate_mouse_scroll_system` (engine or
+/// fallback) drains it in `PreUpdate`, so a game reading
+/// `AccumulatedMouseScroll` sees a bot delta one frame LATER than
+/// under real winit. Probe and control share the timing, so the
+/// differential is unaffected.
+fn scripted_scroll_system(
+    mut state: ResMut<RunState>,
+    scenario: Res<ScenarioResource>,
+    primary_window: Query<Entity, With<bevy_window::PrimaryWindow>>,
+    mut writers: BotMouseWriters,
+) {
+    let window = primary_window.single().ok();
+    // Fleets carry no singular bot (v1 rule 7: bots entries are
+    // keyboard-only, mouse inputs rejected) — nothing for this
+    // system to do.
+    let Some(single_bot) = scenario.0.bot.as_ref() else {
+        return;
+    };
+    // Passive defense-in-depth: validation (hoisted in the scenario
+    // loader) already rejects any scripted scroll declared alongside
+    // "passive". Guard anyway: the promise is "emit no inputs", and a
+    // future validation gap must not turn into a silent input leak.
+    if single_bot.passive {
+        return;
+    }
+    for scroll in &single_bot.mouse_scrolls {
+        if scroll.frame != state.frame {
+            continue;
+        }
+        // Validation rejects unknown units; a residual one here would
+        // be a loader bug — fail loud rather than silently guess lines.
+        let Some(unit) = crate::scenario::scroll_unit_from_authored(&scroll.unit) else {
+            panic!(
+                "scripted_scroll_system: unknown unit '{}' at frame {} — \
+                 validation was skipped (pipeline bug)",
+                scroll.unit, scroll.frame
+            );
+        };
+        writers.scroll(window, unit, scroll.dx, scroll.dy);
         state.metrics.input_count += 1;
     }
 }
@@ -2377,6 +2470,15 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     // motion-magnitude thresholds, desyncing replay comparisons.
     app.add_message::<bevy_input::mouse::MouseMotion>();
     app.init_resource::<bevy_input::mouse::AccumulatedMouseMotion>();
+    // Raw scroll wheel: same seeding rationale as motion — winit writes
+    // `MouseWheel` and InputPlugin's `accumulate_mouse_scroll_system`
+    // sums it into `AccumulatedMouseScroll`, which zoom-reader games
+    // poll each frame. MinimalPlugins apps lack both, so the harness
+    // registers the message, seeds the resource and runs the
+    // accumulator. Under InputPlugin graphs the accumulator must NOT
+    // be duplicated (same double-sum argument as motion above).
+    app.add_message::<bevy_input::mouse::MouseWheel>();
+    app.init_resource::<bevy_input::mouse::AccumulatedMouseScroll>();
     // Wrapped window-event forms: bevy_picking's mouse backend reads
     // `WindowEvent::CursorMoved`/`WindowEvent::MouseButtonInput` (what
     // winit writes). The mouse bots write these alongside the raw
@@ -2405,6 +2507,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
                 bevy_input::keyboard::keyboard_input_system,
                 bevy_input::mouse::mouse_button_input_system,
                 bevy_input::mouse::accumulate_mouse_motion_system,
+                bevy_input::mouse::accumulate_mouse_scroll_system,
             ),
         );
     }
@@ -2704,6 +2807,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
             synthetic_keyboard_bot_system.run_if(is_synthetic_keyboard_bot),
             scripted_mouse_system,
             scripted_motion_system,
+            scripted_scroll_system,
             frame_timing_oracle_system,
             frozen_world_oracle_system,
             crate::invariant_eval::evaluate_invariants_system,
@@ -4499,6 +4603,7 @@ mod passive_backstop_tests {
         app.add_message::<KeyboardFocusLost>();
         app.add_message::<bevy_input::mouse::MouseButtonInput>();
         app.add_message::<bevy_input::mouse::MouseMotion>();
+        app.add_message::<bevy_input::mouse::MouseWheel>();
         app.add_message::<bevy_window::WindowEvent>();
         app.init_resource::<KeyboardModifierState>();
         app.insert_resource(RunState::default());

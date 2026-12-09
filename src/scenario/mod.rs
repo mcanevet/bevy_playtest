@@ -287,6 +287,16 @@ pub struct BotConfig {
     /// `repeat_frames` frames.
     #[serde(default)]
     pub mouse_motion: Vec<MotionInput>,
+    /// Frame-indexed scripted scroll-wheel input (any bot),
+    /// orthogonal to clicks/motion: emit wheel deltas `(dx, dy)` in
+    /// `MouseScrollUnit` units at `frame`. Wrote BOTH the raw
+    /// `bevy_input::mouse::MouseWheel` form (feeds
+    /// `AccumulatedMouseScroll`, the canonical zoom-reader API) and the
+    /// wrapped `bevy_window::WindowEvent::MouseWheel` (the only form
+    /// bevy_picking's mouse backend reads). Scroll never moves the
+    /// cursor: motion stays a separate channel, winit parity.
+    #[serde(default)]
+    pub mouse_scrolls: Vec<ScrollInput>,
     /// Input surface for the chaos bot: which keys it may press.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub raw_surface: Option<RawSurface>,
@@ -431,6 +441,39 @@ pub struct AimAtPointProgram {
 
 fn default_repeat_frames() -> u64 {
     1
+}
+
+/// A scripted scroll-wheel delta: emit `(dx, dy)` at `frame`, in
+/// `MouseScrollUnit` units. Units: "line" (the OS wheel-notch unit —
+/// one notch ≈ one line; the default, matching a real mouse wheel
+/// under winit on desktop platforms) or "pixel" (trackpad/smooth-
+/// scroll events deliver pixel-unit deltas). A third unit would be
+/// rejected by bevy_input itself, so validation mirrors the two-unit
+/// enum exactly.
+///
+/// Scroll, unlike `mouse_motion`, moves no cursor and holds nothing —
+/// it is a pure per-frame message pair, so there is no
+/// `repeat_frames` (one entry = one emission; repeat by authoring more
+/// entries) and no held state to refcount. Zero deltas are rejected
+/// at load (a zero-delta scroll writes a message nothing reacts to —
+/// the same silent-no-op doctrine as `repeat_frames: 0`).
+#[derive(Deserialize, Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ScrollInput {
+    /// Frame index the scroll fires at.
+    pub frame: u64,
+    /// Horizontal scroll amount (positive = right).
+    pub dx: f32,
+    /// Vertical scroll amount (positive = up, winit's convention).
+    pub dy: f32,
+    /// Scroll unit: "line" (default, mouse-wheel notches) or
+    /// "pixel" (trackpad/smooth scroll).
+    #[serde(default = "default_scroll_unit")]
+    pub unit: String,
+}
+
+fn default_scroll_unit() -> String {
+    "line".into()
 }
 
 /// Liveness configuration.

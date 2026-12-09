@@ -277,6 +277,7 @@ pub fn replay_scenario(scenario: &Scenario, inputs: &[KeyPressInput], duration_s
     bot.key_presses = inputs.to_vec();
     bot.mouse_clicks = Vec::new();
     bot.mouse_motion = Vec::new();
+    bot.mouse_scrolls = Vec::new();
     bot.raw_surface = None;
     bot.explore = false;
     // Empty candidate: the zero-press minimum. Validation forbids an
