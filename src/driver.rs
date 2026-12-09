@@ -4384,7 +4384,15 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
         for (v, m) in report.violations.iter_mut().zip(gate.matches.iter()) {
             v.issue = m.clone();
         }
-        if gate
+        if report.status == PlaytestStatus::Crash {
+            // Crash is TERMINAL (review round-1 B3): the gate still
+            // classifies and reports (issue_gate block, per-violation
+            // matches — the crash's story must not strand), but the
+            // status fold never runs on a Crash report: neither the
+            // NEW/REOPENED escalation (a downgrade Crash->Fail) nor
+            // the KNOWN soften (a wash Crash->Pass). Non-crash runs
+            // are untouched by this arm.
+        } else if gate
             .counts
             .as_ref()
             .is_some_and(|c| c.new > 0 || c.reopened > 0)
@@ -4419,8 +4427,14 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     // Mint (memo §2.4): only when the opt-in env var is set — the
     // discover->mint->commit flow. Always leaves the loud witness
     // block, even when it minted/refused nothing. Lint mode refuses
-    // (plugin-side); a crash never reaches this tail by construction.
-    if std::env::var_os(crate::issues::ENV_UPDATE_ISSUES).is_some_and(|v| !v.is_empty()) {
+    // (plugin-side); a crash never reaches this tail by construction
+    // (review round-1 B2 fold: the mint block below is now GATED on
+    // the run not having crashed, making the `crashing runs never
+    // reach here` doc in issues.rs empirically true — a crash run
+    // mints nothing, updates nothing, refuses nothing).
+    if report.status != PlaytestStatus::Crash
+        && std::env::var_os(crate::issues::ENV_UPDATE_ISSUES).is_some_and(|v| !v.is_empty())
+    {
         if let Some(path) = issues_load.path.as_deref() {
             let key = crate::issues::scenario_key(scenario.name.as_deref());
             match crate::issues::mint(
