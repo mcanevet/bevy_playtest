@@ -112,7 +112,7 @@ bevy_a11y = { version = "0.20.1", optional = true }
 # `accesskit::Node`/`Role` directly. Already in the lock graph via
 # bevy_ui -> bevy_a11y -> accesskit, so enabling ui-surface adds NO
 # new crate to any consumer graph (verified with cargo tree).
-accesskit = { version = "0.24.1", optional = true, default-features = false }
+accesskit = { version = "0.25.2", optional = true, default-features = false }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.157"
 tracing-subscriber = { version = "0.3.23", default-features = false, features = ["std", "registry", "fmt", "env-filter"] }
