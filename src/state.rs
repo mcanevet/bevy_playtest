@@ -370,6 +370,17 @@ pub struct PlaytestReport {
     #[cfg(feature = "ui-surface")]
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub ui_surface: Option<crate::discovery::ui_surface::UiSurfaceResult>,
+    /// Measured accessibility tree: every accessibility node's
+    /// role, labels, hierarchy (immediate a11y parent, bevy's
+    /// platform-tree rule) and window-space rect — the tree a
+    /// platform screen reader would see (`ui-surface` feature;
+    /// `None` when the feature is off or the run ended before
+    /// capture). Informational only: no verdict derives from it.
+    /// Absence never means "the game is accessible".
+    /// See [`crate::discovery::a11y_tree`].
+    #[cfg(feature = "ui-surface")]
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub a11y_tree: Option<crate::discovery::a11y_tree::A11yTreeDump>,
     /// Structural render-liveness verdict: whether the game had a
     /// camera, whether it was active, whether its output was
     /// written anywhere (`render-liveness` feature; `None` when the
@@ -614,6 +625,10 @@ impl PlaytestReport {
             // first-frame point, so no UI surface exists.
             #[cfg(feature = "ui-surface")]
             ui_surface: None,
+            // Crash stub: same boundary — no a11y tree was captured,
+            // and absence never means "accessible".
+            #[cfg(feature = "ui-surface")]
+            a11y_tree: None,
             // Crash stub: same reasoning — no render-liveness
             // verdict exists, and absence never means "healthy".
             #[cfg(feature = "render-liveness")]

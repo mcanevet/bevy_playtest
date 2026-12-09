@@ -20,6 +20,8 @@
 //!   runner); the probe-vs-control discovery flow built on them was
 //!   removed.
 
+#[cfg(feature = "ui-surface")]
+pub mod a11y_tree;
 #[cfg(all(feature = "bei-reader", feature = "in-process"))]
 pub mod bei;
 #[cfg(feature = "scenario-captures")]
