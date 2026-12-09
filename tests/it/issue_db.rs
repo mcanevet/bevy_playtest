@@ -131,7 +131,7 @@ fn t_issue_1_resolved_issue_resighting_gates_reopened() {
     }}
   ]
 }}"#,
-            SeededFingerprint::nodes_in_bounds("issue-t1")
+            NIB_ISSUE_T1
         ),
     )
     .unwrap();
@@ -211,7 +211,7 @@ fn t_issue_2_known_open_passes_reports_and_notes_orphans() {
     }}
   ]
 }}"#,
-            SeededFingerprint::nodes_in_bounds("issue-t2")
+            NIB_ISSUE_T2
         ),
     )
     .unwrap();
@@ -304,7 +304,7 @@ fn t_issue_3a_distinct_log_templates_do_not_share_an_issue() {
     }}
   ]
 }}"#,
-            SeededFingerprint::log_error_rim("issue-t3a")
+            LOG_ERROR_RIM_3A
         ),
     )
     .unwrap();
@@ -394,7 +394,7 @@ fn t_issue_3b_same_named_invariant_across_scenarios_stays_distinct() {
     }}
   ]
 }}"#,
-            SeededFingerprint::alpha_vacuous_health()
+            VACUOUS_ALPHA
         ),
     )
     .unwrap();
@@ -553,7 +553,7 @@ fn t_issue_11a_wrong_schema_version_drops_whole_file_loudly() {
     // WOULD soften the runaway finding if the v2 file were trusted
     // (fingerprint hand-derived from the documented digest recipe:
     // sha256 over length-prefixed rule, target, scenario_key,
-    // fourth — see the SeededFingerprint table below).
+    // fourth — see the Seeded fingerprints table below).
     std::fs::write(
         &issues_path,
         r#"{
@@ -626,7 +626,7 @@ fn t_issue_11b_unknown_entry_key_rejects_naming_the_key() {
     let issues_path = dir.join("bevy_playtest.issues.json");
 
     // Valid fingerprint for the runaway finding under this key
-    // (hand-derived; see the SeededFingerprint table below); the
+    // (hand-derived; see the Seeded fingerprints table below); the
     // typo key `staus` rides along.
     std::fs::write(
         &issues_path,
@@ -646,7 +646,7 @@ fn t_issue_11b_unknown_entry_key_rejects_naming_the_key() {
     }}
   ]
 }}"#,
-            fp = SeededFingerprint::nodes_in_bounds("issue-t11b")
+            fp = NIB_ISSUE_T11B
         ),
     )
     .unwrap();
@@ -973,7 +973,7 @@ fn t_issue_6_muted_counts_but_never_gates_or_hides() {
     }}
   ]
 }}"#,
-            SeededFingerprint::nodes_in_bounds("issue-t6")
+            NIB_ISSUE_T6
         ),
     )
     .unwrap();
@@ -1036,7 +1036,7 @@ fn t_issue_7_open_issue_softens_escalated_log_warn_witnessed() {
     }}
   ]
 }}"#,
-            SeededFingerprint::log_warn_fps("issue-t7")
+            LOG_WARN_FPS_T7
         ),
     )
     .unwrap();
@@ -1111,7 +1111,7 @@ fn t_issue_8_hand_authored_vacuous_issue_is_orphan_not_softener() {
     }}
   ]
 }}"#,
-            SeededFingerprint::vacuous_health("issue-t8")
+            VACUOUS_HEALTH_T8
         ),
     )
     .unwrap();
@@ -1194,7 +1194,7 @@ fn t_issue_9_unnamed_scenario_with_shared_file_is_refused_loudly() {
     }}
   ]
 }}"#,
-            SeededFingerprint::nodes_in_bounds("unnamed")
+            NIB_UNNAMED
         ),
     )
     .unwrap();
@@ -1280,7 +1280,7 @@ fn t_issue_10a_crash_run_status_crash_and_no_mint_for_new_finding() {
     // One admissible UNRELATED entry (orphan for this run): the
     // fingerprint is hand-derived from the documented digest
     // recipe (length-prefixed fields, sha256), NOT a call into the
-    // implementation — see the SeededFingerprint table below.
+    // implementation — see the Seeded fingerprints table below.
     std::fs::write(
         &issues_path,
         r#"{
@@ -1363,7 +1363,7 @@ fn t_issue_10b_crash_run_status_crash_and_no_mint_for_reopened_finding() {
 
     // The pre-crash finding's own fingerprint, status resolved —
     // hand-derived from the documented recipe (see the
-    // SeededFingerprint table below).
+    // Seeded fingerprints table below).
     std::fs::write(
         &issues_path,
         r#"{
@@ -1432,55 +1432,192 @@ fn t_issue_10b_crash_run_status_crash_and_no_mint_for_reopened_finding() {
 }
 
 // ---------------------------------------------------------------------------
-// Seeded fingerprints
+// T-ISSUE-12 (twin-integrity fold, review round-1): the seeded
+// fingerprints the twins plant in issues files must be INDEPENDENT
+// of the implementation, or any digest regression regenerates
+// both sides of every twin and they keep passing for the wrong
+// reason (a scenario_key-elision mutant sails through undetected).
 // ---------------------------------------------------------------------------
-//
-// DIGEST SPEC (memo section 2.2): stable hash over the four identity
-// fields (rule, canonical_target, scenario_key, family fourth
-// field). The exact function is implementation detail; the twins
-// pin BEHAVIOR (matching/discrimination), so the stubs below
-// encode PLANNED digests of the tuples the twins construct. When
-// the implementation lands and turns these GREEN, the helper
-// values are replaced with real computed digests in the same
-// commit -- the assertions themselves do not change.
 
-struct SeededFingerprint; // unit struct: constants below are &'static str
-
-impl SeededFingerprint {
-    /// Real digests via the published fingerprint function -- the
-    /// scenario key is an identity input, so each twin seeds with
-    /// ITS OWN key's digest (a single shared constant cannot serve
-    /// two scenario keys). Behavior pinning stays where the twins
-    /// put it: the discrimination seams (T-3a template field,
-    /// T-3b scenario-key field) stay red under any fingerprint
-    /// regression, and the digest function's own layout is pinned
-    /// by the FIPS vectors in src/issues.rs.
-    fn nodes_in_bounds(scenario: &str) -> String {
-        bevy_playtest::issues::fingerprint_hex("nodes_in_bounds", "entity", scenario, "")
-    }
-    fn log_error_rim(scenario: &str) -> String {
-        bevy_playtest::issues::fingerprint_hex(
+/// The comment table twin: every seeded-fingerprint constant used by
+/// this suite was HAND-DERIVED (sha256 over the documented recipe,
+/// computed outside the crate) and is asserted here against the
+/// implementation's live output. Any drift in EITHER direction —
+/// the recipe changes, a constant is fat-fingered, or a reviewer
+/// swaps a literal for a call into the code under test — fails
+/// visibly right here.
+#[test]
+fn t_issue_12a_seeded_fingerprint_table_matches_implementation() {
+    // (constant, rule, target, scenario_key, fourth) — every row
+    // matches the table in the Seeded Fingerprints section below.
+    let table: &[(&str, &str, &str, &str, &str)] = &[
+        (
+            "615d0c95b8d1800a841ef969f654989b7744f511421fc4e130ae87db2e65c453",
+            "nodes_in_bounds",
+            "entity",
+            "issue-t1",
+            "",
+        ),
+        (
+            "a9968e49d4b61231d9b96da7c5d1197dad043d0687157099f87d09780027620a",
+            "nodes_in_bounds",
+            "entity",
+            "issue-t2",
+            "",
+        ),
+        (
+            "a1ca01c708633e5980b95f30aff5839d8e5a70a9b0c7483c6c8d54d2768f379f",
             "log_error",
             "my_game::physics",
-            scenario,
+            "issue-t3a",
             "faulted past the rim",
-        )
-    }
-    fn alpha_vacuous_health() -> String {
-        bevy_playtest::issues::fingerprint_hex("vacuous_invariant", "health_positive", "alpha", "")
-    }
-    fn log_warn_fps(scenario: &str) -> String {
-        bevy_playtest::issues::fingerprint_hex(
+        ),
+        (
+            "18b77f285e8eb765414f5c75cbcd2aeb381beec67bc470efdac287b428fa291b",
+            "vacuous_invariant",
+            "health_positive",
+            "alpha",
+            "",
+        ),
+        (
+            "3a72964a1d5e0a4d83d66b2553085a7f0419157051247dae9d2965410636ce72",
+            "nodes_in_bounds",
+            "entity",
+            "issue-t6",
+            "",
+        ),
+        (
+            "f276f539b65bf0017aab968aa024d7d8f85e6a68ea467e50d69c0a7b6ffb2c82",
             "log_warn",
             "my_game::physics",
-            scenario,
+            "issue-t7",
             "fps dip below # fps",
-        )
-    }
-    fn vacuous_health(scenario: &str) -> String {
-        bevy_playtest::issues::fingerprint_hex("vacuous_invariant", "health_positive", scenario, "")
+        ),
+        (
+            "d4dcace73b0d270125a5cfec38c93a63773401206b853df999749b82b6ec5bf8",
+            "vacuous_invariant",
+            "health_positive",
+            "issue-t8",
+            "",
+        ),
+        (
+            "a80aa41c2b19b1278aede4870a9cd7890f369c3b494db75a9b93ce1db902b84b",
+            "nodes_in_bounds",
+            "entity",
+            "unnamed",
+            "",
+        ),
+    ];
+    for (want, rule, target, key, fourth) in table {
+        let got = bevy_playtest::issues::fingerprint_hex(rule, target, key, fourth);
+        assert_eq!(
+            &got, want,
+            "T-ISSUE-12a: hand-derived constant for ({rule},{target},{key}) \ndrifted from the implementation — the digest recipe moved."
+        );
     }
 }
+
+/// The elision sentinel (review round-1 wrong-reason-pass finding):
+/// the scenario_key is a DIGEST INPUT, not decoration — two findings
+/// identical in every respect except the scenario must never
+/// collide in the issue space. This twin has NO dependence on
+/// seeded files or live-call constants: it pins the discrimination
+/// seam directly with hand-derived literals, so a mutant that
+/// drops scenario_key from the digest (identity input 3) cannot
+/// make these digests equal without failing here.
+#[test]
+fn t_issue_12b_scenario_key_is_a_digest_input_not_decoration() {
+    // Hand-derived (sha256 over big-endian-u32-length-prefixed
+    // rule, target, scenario_key, fourth — same recipe as 12a,
+    // computed outside the crate):
+    let alpha = "190b60b757d2a7a03fb771f36af773eef4881fd5a0f072980df97e488aae9d5c";
+    let beta = "453215552805a6fde65f22e8156a685102a90a29561d7f11ba8c5cd5318b7bfe";
+    // Inputs: log_error / my_game::physics / "faulted past the rim",
+    // differing ONLY in scenario_key (alpha vs beta).
+    let got_alpha = bevy_playtest::issues::fingerprint_hex(
+        "log_error",
+        "my_game::physics",
+        "alpha",
+        "faulted past the rim",
+    );
+    let got_beta = bevy_playtest::issues::fingerprint_hex(
+        "log_error",
+        "my_game::physics",
+        "beta",
+        "faulted past the rim",
+    );
+    assert_eq!(
+        got_alpha, alpha,
+        "T-ISSUE-12b: digest(alpha) must match the hand-derived \nliteral — scenario_key feeds the digest."
+    );
+    assert_eq!(
+        got_beta, beta,
+        "T-ISSUE-12b: digest(beta) must match the hand-derived \nliteral — scenario_key feeds the digest."
+    );
+    assert_ne!(
+        got_alpha, got_beta,
+        "T-ISSUE-12b: two runs of DIFFERENT scenarios are different \nruns — dropping scenario_key from the digest would collapse \ntheir findings onto one issue and cross-contaminate files."
+    );
+}
+
+// ---------------------------------------------------------------------------
+// Seeded fingerprints -- hand-derived constants (twin-integrity
+// fold, review round-1)
+// ---------------------------------------------------------------------------
+//
+// DIGEST RECIPE (documented contract, memo section 2.2; implemented
+// in src/issues.rs::fingerprint_hex):
+//
+//   fingerprint = sha256(
+//       be_u32(len(rule))         ++ rule.as_bytes()
+//    ++ be_u32(len(target))       ++ target.as_bytes()
+//    ++ be_u32(len(scenario_key)) ++ scenario_key.as_bytes()
+//    ++ be_u32(len(fourth))       ++ fourth.as_bytes())
+//
+// Every constant below was computed BY HAND from this recipe
+// (sha256 outside the crate, e.g. `printf`-style byte assembly +
+// any sha256 tool) -- NOT by calling bevy_playtest. A twin must
+// never source its expectations from the code under test: the
+// mutant experiment (.local/evidence-issue-db-fold/
+// twin-integrity-mutant-experiment.txt) shows a scenario_key-
+// elision digest mutant passing all eleven legacy twins when
+// their constants were live calls -- both sides of each twin
+// regenerated together and every assertion held for the wrong
+// reason. Literals cannot regenerate.
+//
+// Drift protection: t_issue_12a asserts this table against the
+// implementation's live output, so a recipe change, a fat-fingered
+// constant, or a future swap of a literal back for a call ALL
+// fail the suite visibly.
+//
+// BYTE-LEVEL COMMENT TABLE (input lengths in bytes, then digest):
+//
+//  constant          rule                 target             key          fourth                      lens (r/t/k/f)  digest (first/last 4 bytes)
+//  ----------------  -------------------  -----------------  -----------  --------------------------  -------------  --------------------------
+//  NIB_ISSUE_T1      "nodes_in_bounds"   "entity"           "issue-t1"   ""                          15/6/8/0        615d..c453
+//  NIB_ISSUE_T2      "nodes_in_bounds"   "entity"           "issue-t2"   ""                          15/6/8/0        a996..620a
+//  LOG_ERROR_RIM_3A "log_error"         "my_game::physics" "issue-t3a" "faulted past the rim"      9/16/9/20      a1ca..379f
+//  VACUOUS_ALPHA     "vacuous_invariant" "health_positive"  "alpha"      ""                          17/15/5/0      18b7..291b
+//  NIB_ISSUE_T6      "nodes_in_bounds"   "entity"           "issue-t6"   ""                          15/6/8/0        3a72..ce72
+//  LOG_WARN_FPS_T7   "log_warn"          "my_game::physics" "issue-t7" "fps dip below # fps"        8/16/8/19      f276..2c82
+//  VACUOUS_HEALTH_T8 "vacuous_invariant" "health_positive"  "issue-t8"  ""                          17/15/8/0      d4dc..bf8
+//  NIB_UNNAMED       "nodes_in_bounds"   "entity"           "unnamed"   ""                          15/6/7/0        a80a..b84b
+//  NIB_ISSUE_T11B    "nodes_in_bounds"   "entity"           "issue-t11b" ""                          15/6/10/0      0cb6..0d90
+//
+// The T-ISSUE-10a/10b/11a twins also plant hand-derived literals
+// inline (same recipe; scenario keys issue-crash-a / issue-crash-b
+// / issue-t11a — see the derivation comments at those sites).
+//
+// Hand-derived constants (NOT calls into the code under test):
+const NIB_ISSUE_T1: &str = "615d0c95b8d1800a841ef969f654989b7744f511421fc4e130ae87db2e65c453";
+const NIB_ISSUE_T2: &str = "a9968e49d4b61231d9b96da7c5d1197dad043d0687157099f87d09780027620a";
+const LOG_ERROR_RIM_3A: &str = "a1ca01c708633e5980b95f30aff5839d8e5a70a9b0c7483c6c8d54d2768f379f";
+const VACUOUS_ALPHA: &str = "18b77f285e8eb765414f5c75cbcd2aeb381beec67bc470efdac287b428fa291b";
+const NIB_ISSUE_T6: &str = "3a72964a1d5e0a4d83d66b2553085a7f0419157051247dae9d2965410636ce72";
+const LOG_WARN_FPS_T7: &str = "f276f539b65bf0017aab968aa024d7d8f85e6a68ea467e50d69c0a7b6ffb2c82";
+const VACUOUS_HEALTH_T8: &str = "d4dcace73b0d270125a5cfec38c93a63773401206b853df999749b82b6ec5bf8";
+const NIB_UNNAMED: &str = "a80aa41c2b19b1278aede4870a9cd7890f369c3b494db75a9b93ce1db902b84b";
+const NIB_ISSUE_T11B: &str = "0cb6baea96e0d6d61e11b5b179520900a77ac4878187b1c1196102a6c960d090";
 
 // ---------------------------------------------------------------------------
 // Test-local helpers
