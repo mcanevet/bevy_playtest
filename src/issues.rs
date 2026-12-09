@@ -280,6 +280,7 @@ pub fn fingerprint_of(v: &ViolationEntry, key: &str) -> Option<String> {
 /// (dropped loudly, its finding gates NEW) instead of silently
 /// re-keying it.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
 pub struct IssueEntry {
     /// Machine-minted sequential id (`BP-<n>`). The mint owns
     /// allocation; authors may rename freely (ids are labels, the
@@ -347,11 +348,20 @@ pub fn status_name(status: &IssueStatus) -> &'static str {
 }
 
 /// The file. `schema_version` stays 1 (the additive-field
-/// doctrine). v1 keeps the strict shape: unknown keys or a wrong
-/// `schema_version` drop the WHOLE file loudly (the safe direction
-/// no v1 consumer produces them; future additive fields arrive
-/// with a `schema_version` bump and their own reader arms).
+/// doctrine). v1 keeps the strict shape (review round-1 B4 fold,
+/// the harness-wide deny_unknown_fields doctrine): a file whose
+/// `schema_version` is anything but the supported version rejects
+/// the WHOLE file loudly at load (the error names the offending
+/// version); unknown keys — inside the file envelope or inside an
+/// entry — reject with the key named (serde's
+/// `deny_unknown_fields`, whose error quotes the offending key).
+/// No v1 consumer produces either shape; future additive fields
+/// arrive with a `schema_version` bump and their own reader arms.
+/// Current supported schema version.
+pub const ISSUES_SCHEMA_VERSION: u32 = 1;
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct IssueFile {
     pub schema_version: u32,
     #[serde(default)]
@@ -475,6 +485,18 @@ impl LoadOutcome {
                         Ok(out)
                     }
                     Ok(file) => {
+                        if file.schema_version != ISSUES_SCHEMA_VERSION {
+                            out.dropped_notes.push(format!(
+                                "issues file '{}' declares schema_version {}, but this \
+                                 harness supports {} — dropped loudly; every finding \
+                                 gates NEW this run (future versions arrive with \
+                                 their own reader arm)",
+                                path.display(),
+                                file.schema_version,
+                                ISSUES_SCHEMA_VERSION
+                            ));
+                            return Ok(out);
+                        }
                         for entry in file.issues {
                             match Self::validate_entry(entry) {
                                 Ok(entry) => {
@@ -806,6 +828,20 @@ impl LoadOutcome {
             Err(e) => Err(format!("issues file '{}' unreadable: {e}", path.display())),
             Ok(text) if text.trim().is_empty() => Ok(IssueFile::default()),
             Ok(text) => serde_json::from_str(&text)
+                .and_then(|file: IssueFile| {
+                    // Strict even on the mint path (B4): refreshing a
+                    // newer-schema file would silently reinterpret its
+                    // entries — refuse instead; the author upgrades
+                    // the harness or the file.
+                    if file.schema_version != ISSUES_SCHEMA_VERSION {
+                        use serde::de::Error as _;
+                        return Err(serde_json::Error::custom(format!(
+                            "schema_version {} is not the supported {}",
+                            file.schema_version, ISSUES_SCHEMA_VERSION
+                        )));
+                    }
+                    Ok(file)
+                })
                 .map_err(|err| format!("issues file '{}' invalid: {err}", path.display())),
         }
     }

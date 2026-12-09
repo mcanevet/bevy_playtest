@@ -533,6 +533,156 @@ fn t_issue_4_minimal_valid_file_is_parity_and_zero_byte_drops_loudly() {
 }
 
 // ---------------------------------------------------------------------------
+// T-ISSUE-11 (B4 fold, review round-1): STRICT schema — wrong
+// schema_version drops the whole file loudly; unknown entry keys
+// reject with the key named.
+// ---------------------------------------------------------------------------
+
+/// The version guard: a file declaring a schema_version the loader
+/// does not support is rejected WHOLE — loudly, naming the version —
+/// and the run proceeds with every finding gating NEW (the safe
+/// failure direction; the file might carry semantics this reader
+/// would silently misinterpret).
+#[test]
+fn t_issue_11a_wrong_schema_version_drops_whole_file_loudly() {
+    let _slot = common::run_slot();
+    let dir = unique_dir("t11a");
+    let issues_path = dir.join("bevy_playtest.issues.json");
+
+    // schema_version 2 with an otherwise-admissible entry that
+    // WOULD soften the runaway finding if the v2 file were trusted
+    // (fingerprint hand-derived from the documented digest recipe:
+    // sha256 over length-prefixed rule, target, scenario_key,
+    // fourth — see the SeededFingerprint table below).
+    std::fs::write(
+        &issues_path,
+        r#"{
+  "schema_version": 2,
+  "issues": [
+    {
+      "id": "BP-001",
+      "fingerprint": "95fb2d7cb8d80257c903400905c4b2090381f8d6d09cbb94fbed7ca3a4c1ed50",
+      "scenario_key": "issue-t11a",
+      "rule": "nodes_in_bounds",
+      "target": "entity",
+      "status": "open",
+      "summary": "would soften if the v2 file were trusted"
+    }
+  ]
+}"#,
+    )
+    .unwrap();
+
+    let _guard = EnvGuard::set(ENV_ISSUES_FILE, issues_path.to_str().unwrap());
+
+    let mut app = runaway_app();
+    let report =
+        run_scenario(&mut app, &runaway_scenario_named("issue-t11a")).expect("run completes");
+
+    // Whole-file rejection: the entry was NOT loaded (no softening —
+    // the runaway finding still gates), and the drop note NAMES the
+    // offending version.
+    assert_eq!(
+        report.status,
+        bevy_playtest::enums::PlaytestStatus::Fail,
+        "T-ISSUE-11a: an unsupported schema_version must drop the \nwhole file — nothing softens."
+    );
+    assert!(
+        report
+            .violations
+            .iter()
+            .all(|v| !v.issue_matches("BP-001", "open")),
+        "T-ISSUE-11a: the v2 entry must NOT be admitted."
+    );
+    let notes = report
+        .issue_gate
+        .as_ref()
+        .map(|g| g.notes.join(" | "))
+        .unwrap_or_default();
+    let hay = format!(
+        "{} {notes}",
+        report
+            .violations
+            .iter()
+            .map(|v| v.detail.clone())
+            .collect::<Vec<_>>()
+            .join(" | ")
+    );
+    assert!(
+        hay.contains("schema_version") && hay.contains("2"),
+        "T-ISSUE-11a: the loud drop note must NAME the offending \nversion (schema_version 2). Report notes: {notes}"
+    );
+}
+
+/// The unknown-key guard (deny_unknown_fields doctrine): an entry
+/// carrying a key the schema does not know rejects with the KEY
+/// NAMED — a typo’d `staus` must never silently vanish (the
+/// author believes they set status; the entry would load with the
+/// serde default instead of the authored intent).
+#[test]
+fn t_issue_11b_unknown_entry_key_rejects_naming_the_key() {
+    let _slot = common::run_slot();
+    let dir = unique_dir("t11b");
+    let issues_path = dir.join("bevy_playtest.issues.json");
+
+    // Valid fingerprint for the runaway finding under this key
+    // (hand-derived; see the SeededFingerprint table below); the
+    // typo key `staus` rides along.
+    std::fs::write(
+        &issues_path,
+        format!(
+            r#"{{
+  "schema_version": 1,
+  "issues": [
+    {{
+      "id": "BP-001",
+      "fingerprint": "{fp}",
+      "scenario_key": "issue-t11b",
+      "rule": "nodes_in_bounds",
+      "target": "entity",
+      "status": "open",
+      "staus": "typo arm of the unknown-key twin",
+      "summary": "known runaway"
+    }}
+  ]
+}}"#,
+            fp = SeededFingerprint::nodes_in_bounds("issue-t11b")
+        ),
+    )
+    .unwrap();
+
+    let _guard = EnvGuard::set(ENV_ISSUES_FILE, issues_path.to_str().unwrap());
+
+    let mut app = runaway_app();
+    let report =
+        run_scenario(&mut app, &runaway_scenario_named("issue-t11b")).expect("run completes");
+
+    // The entry is rejected (no softening) AND the rejection names
+    // the offending key.
+    assert_eq!(
+        report.status,
+        bevy_playtest::enums::PlaytestStatus::Fail,
+        "T-ISSUE-11b: an entry with an unknown key must be rejected \n— it cannot soften its finding."
+    );
+    assert!(
+        report
+            .violations
+            .iter()
+            .all(|v| !v.issue_matches("BP-001", "open")),
+        "T-ISSUE-11b: the typo-carrying entry must NOT be admitted \n(its authored status intent is unreadable)."
+    );
+    let notes = report
+        .issue_gate
+        .as_ref()
+        .map(|g| g.notes.join(" | "))
+        .unwrap_or_default();
+    assert!(
+        notes.contains("staus"),
+        "T-ISSUE-11b: the rejection must NAME the unknown key \n(`staus`). Report notes: {notes}"
+    );
+}
+
+// ---------------------------------------------------------------------------
 // T-ISSUE-5: the mint path (allocation, idempotence, reopen-on-mint,
 //            crash/vacuous/infrastructure refusal, lint refusal)
 // ---------------------------------------------------------------------------
