@@ -107,6 +107,12 @@ bevy_image = { version = "0.20.1", default-features = false, optional = true }
 image = { version = "0.25.10", default-features = false, optional = true }
 bevy_input_focus = { version = "0.20.1", optional = true }
 bevy_a11y = { version = "0.20.1", optional = true }
+# Naming-only dep for accesskit types (bevy_a11y stopped re-exporting
+# them in 0.20): the twins and the a11y-tree dump author/query
+# `accesskit::Node`/`Role` directly. Already in the lock graph via
+# bevy_ui -> bevy_a11y -> accesskit, so enabling ui-surface adds NO
+# new crate to any consumer graph (verified with cargo tree).
+accesskit = { version = "0.24.1", optional = true, default-features = false }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.157"
 tracing-subscriber = { version = "0.3.23", default-features = false, features = ["std", "registry", "fmt", "env-filter"] }
@@ -391,6 +397,7 @@ ui-surface = [
     "dep:bevy_camera",
     "dep:bevy_input_focus",
     "dep:bevy_a11y",
+    "dep:accesskit",
     "bevy_ui/bevy_picking",
     "bevy_ecs/serialize",
     "bevy_math/serialize",
