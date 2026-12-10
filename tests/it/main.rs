@@ -118,6 +118,7 @@ mod temporal_operators;
 mod tracks;
 mod ui_liveness;
 mod ui_surface;
+mod unconsumed_messages;
 mod vacuous_invariant_rule;
 mod verification_depth;
 mod wrapped_keyboard;
