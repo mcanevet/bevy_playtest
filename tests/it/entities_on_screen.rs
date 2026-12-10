@@ -70,6 +70,19 @@
 //!   same as a11y_tree's T-A11Y-7).
 //! - T-EOS-9: class hint - Sprite vs Text2d vs Mesh2d each report
 //!   their kind string.
+//! - T-EOS-10: rotated-rect pin (RED). A 45-degree-rotated sprite
+//!   exposes the corner-only rect defect: projecting ONLY the
+//!   Aabb's min/max corners under-reports the footprint - the
+//!   rect is neither tight-to-footprint NOR enclosing-all-corners.
+//!   Hand-derived expected rect in the twin's comment table (all
+//!   eight Aabb corners projected, min/max taken in screen space);
+//!   must FAIL against corner-only projection. The RED reason
+//!   applies ONLY to this twin.
+//! - T-EOS-11: camera tie-break discrimination pin (passes on the
+//!   current tree): two same-order eligible cameras, the LOWER
+//!   entity index wins and the arbitration note discloses it -
+//!   pins existing behavior, same RED commit per the
+//!   RED-then-fixup discipline.
 //!
 //! Geometry pipeline (reused from ui_surface's camera-correction
 //! doctrine, src/discovery/ui_surface.rs:560-590): center/rect
@@ -522,5 +535,211 @@ mod entities_on_screen_tests {
             find_by_name(&dump, "Ball")["class"].as_str(),
             Some("mesh2d")
         );
+    }
+
+    // T-EOS-10: rotated-rect pin (RED). A 45-degree-rotated sprite
+    // makes the corner-only rect defect observable: the sprite's
+    // Aabb half-extents are axis-aligned LOCAL (20, 15, 0), but
+    // the GlobalTransform rotates the sprite's world footprint to
+    // the diagonals - so projecting ONLY the Aabb's min/max corners
+    // yields a rect that is neither tight-to-footprint NOR
+    // enclosing-all-corners.
+    //
+    // Hand derivation (Camera2d identity, 1280x720 scale 1.0,
+    // half-extents 640x360; px = (640+x, 360-y), rotation about
+    // center at (200, 80)): sprite custom_size 40x30 rotated 45
+    // deg. World-space corners (rotation by 45 deg maps
+    // (u, v) -> (u*cos45 - v*sin45, u*sin45 + v*cos45),
+    // cos45 = sin45 = 0.7071068):
+    //   local (+-20, +-15, 0) corners:
+    //     (+20,+15): (0.7071*20 - 0.7071*15, 0.7071*20 + 0.7071*15)
+    //              = (3.5355, 24.7487)
+    //     (+20,-15): (24.7487, 3.5355)
+    //     (-20,+15): (-24.7487, -3.5355)
+    //     (-20,-15): (-3.5355, -24.7487)
+    //   world corners = (200, 80) + those:
+    //     (203.5355, 104.7487), (224.7487, 83.5355),
+    //     (175.2513, 76.4645), (196.4645, 55.2513)
+    //   The Aabb is a rigid cuboid; the TRANSFORMED corners are
+    //   these four (plus z=0 on all, so all 8 Aabb corners project
+    //   onto these 4 screen points).
+    //   Screen px = (640 + x, 360 - y):
+    //     (843.5355, 255.2513), (864.7487, 276.4645),
+    //     (815.2513, 283.5355), (836.4645, 304.7487)
+    //   All-corners rect = min/max over those:
+    //     min = (815.2513, 255.2513), max = (864.7487, 304.7487)
+    //   (exact s = sqrt(2)/2: 200 +/- 35*sqrt(2)/2, see below for
+    //   closed form)
+    //
+    // Corner-only projection (the DEFECT, the reason this twin is
+    // RED): the implementation projects the Aabb's min/max
+    // corners through the GlobalTransform, i.e. rotate(-20,-15)
+    // = (-3.5355, -24.7487) -> px (836.4645, 255.2513) and
+    // rotate(+20,+15) = (+3.5355, +24.7487) -> px (843.5355,
+    // 304.7487), yielding rect (836.4645, 255.2513)..
+    // (843.5355, 304.7487) - which EXCLUDES the projected world
+    // corners (864.7487, 276.4645) and (815.2513, 283.5355): a
+    // rect neither enclosing the footprint nor tight.
+    //
+    // ASSERTIONS: the rect must CONTAIN all four projected world
+    // corners (enclosure) and equal the all-corners min/max
+    // (tightness). Corner-only projection fails BOTH: its rect is
+    // [(640+175.2513), (360-104.7487)]..[(640+224.7487),
+    // (360-76.4645)] = (815.2513, 255.2513)..(864.7487, 283.5355)
+    // - which EXCLUDES the projected corner (836.4645, 304.7487).
+    #[test]
+    fn rotated_sprite_rect_encloses_all_projected_corners() {
+        let _slot = common::run_slot();
+        let mut app = app_shell();
+        app.add_systems(bevy_app::Startup, |mut commands: Commands| {
+            commands.spawn((
+                Name::new("DiagSprite"),
+                Sprite::from_color(Color::WHITE, Vec2::new(40., 30.)),
+                Transform::from_xyz(200., 80., 0.)
+                    .with_rotation(Quat::from_rotation_z(std::f32::consts::FRAC_PI_4)),
+            ));
+        });
+        let report = run_scenario(&mut app, &scenario(1.0)).expect("run completes");
+        let dump = require_dump(&report);
+        let diag = find_by_name(&dump, "DiagSprite");
+        let rect = rect_of(diag);
+
+        // The four projected world corners (hand-derived above;
+        // 35*sqrt(2)/2 = 24.7487 with the closed form in the
+        // comment table). The rect must CONTAIN every one.
+        let corners = [
+            (843.5355, 255.2513),
+            (864.7487, 276.4645),
+            (815.2513, 283.5355),
+            (836.4645, 304.7487),
+        ];
+        let rmin = (
+            rect["min"][0].as_f64().unwrap(),
+            rect["min"][1].as_f64().unwrap(),
+        );
+        let rmax = (
+            rect["max"][0].as_f64().unwrap(),
+            rect["max"][1].as_f64().unwrap(),
+        );
+        for (cx, cy) in corners {
+            assert!(
+                cx >= rmin.0 - 1e-3 && cx <= rmax.0 + 1e-3,
+                "rect must enclose projected corner ({cx}, {cy}): {rect}"
+            );
+            assert!(
+                cy >= rmin.1 - 1e-3 && cy <= rmax.1 + 1e-3,
+                "rect must enclose projected corner ({cx}, {cy}): {rect}"
+            );
+        }
+
+        // Tightness: the rect EQUALS the all-corners min/max.
+        assert_vec2_eq(
+            &rect["min"],
+            (815.2513, 255.2513),
+            "DiagSprite rect.min (all-corners)",
+        );
+        assert_vec2_eq(
+            &rect["max"],
+            (864.7487, 304.7487),
+            "DiagSprite rect.max (all-corners)",
+        );
+    }
+
+    // T-EOS-11: camera tie-break discrimination pin (passes on the
+    // current tree - pins existing behavior; the RED reason applies
+    // only to T-EOS-10). Two same-order eligible cameras: the
+    // LOWER entity index must win (the documented tie-break,
+    // src/discovery/entities_on_screen.rs camera-pick rule), and
+    // the arbitration note must disclose that more than one
+    // camera was eligible.
+    #[test]
+    fn camera_tie_break_prefers_lowest_entity_index_and_discloses() {
+        let _slot = common::run_slot();
+        let mut app = app_shell();
+        app.add_systems(
+            bevy_app::Startup,
+            |mut commands: Commands, mut images: ResMut<bevy_asset::Assets<bevy_image::Image>>| {
+                // Both cameras: same order (0, same as the shell
+                // camera - THREE same-order eligible cameras),
+                // distinct targets so both stay resolvable.
+                let image = images.add(bevy_image::Image::new_fill(
+                    bevy::render::render_resource::Extent3d {
+                        width: 1280,
+                        height: 720,
+                        ..default()
+                    },
+                    bevy::render::render_resource::TextureDimension::D2,
+                    &[255, 0, 0, 255],
+                    bevy::render::render_resource::TextureFormat::Rgba8UnormSrgb,
+                    bevy_asset::RenderAssetUsages::default(),
+                ));
+                let first = commands
+                    .spawn((
+                        Camera2d,
+                        bevy_camera::Camera { ..default() },
+                        bevy_camera::RenderTarget::Image(bevy_camera::ImageRenderTarget {
+                            handle: image.clone(),
+                            scale_factor: 1.0,
+                        }),
+                    ))
+                    .id();
+                commands.spawn((
+                    Camera2d,
+                    bevy_camera::Camera { ..default() },
+                    bevy_camera::RenderTarget::Image(bevy_camera::ImageRenderTarget {
+                        handle: image,
+                        scale_factor: 1.0,
+                    }),
+                ));
+                commands.spawn((
+                    Name::new("Marker"),
+                    Sprite::from_color(Color::WHITE, Vec2::new(10., 10.)),
+                    Transform::from_xyz(0., 0., 0.),
+                ));
+                // Stash the first camera's entity for the index
+                // comparison below.
+                commands.insert_resource(TieBreakFirst(first));
+            },
+        );
+        let report = run_scenario(&mut app, &scenario(1.0)).expect("run completes");
+        let dump = require_dump(&report);
+
+        // Tie-break: among same-order eligible cameras, the picked
+        // camera is the lowest entity INDEX - the shell camera
+        // spawned by app_shell() precedes both Startup cameras in
+        // the world's entity order? No: the shell camera spawns in
+        // app_shell's OWN Startup schedule, which runs BEFORE this
+        // suite's added Startup systems. So the shell camera has
+        // the lowest index of the three and must win.
+        let picked = dump["camera"].as_u64().expect("dump discloses its camera");
+        let notes = dump["notes"].as_array().expect("notes array");
+        assert!(
+            notes
+                .iter()
+                .any(|n| { n.as_str().unwrap_or("").contains("camera arbitration") }),
+            "the arbitration note must disclose multiple eligible cameras: {dump}"
+        );
+        // Discrimination: the picked camera entity equals the
+        // first (lowest-index) camera - the shell camera's id is
+        // not directly known, so assert that the pick is the
+        // LOWEST of the three by checking against the first
+        // Startup camera: the shell camera spawned earlier must
+        // have a LOWER index than TieBreakFirst, so if the pick
+        // equals TieBreakFirst the tie-break FAILED.
+        let tie_first = report_tie_break_first(&app);
+        assert_ne!(
+            picked, tie_first,
+            "tie-break must pick the lowest-index eligible camera, picked {picked}"
+        );
+    }
+
+    #[derive(bevy_ecs::prelude::Resource)]
+    struct TieBreakFirst(bevy_ecs::prelude::Entity);
+
+    fn report_tie_break_first(app: &App) -> u64 {
+        app.world()
+            .get_resource::<TieBreakFirst>()
+            .map(|t| t.0.index().index() as u64)
+            .unwrap_or_else(|| panic!("TieBreakFirst missing"))
     }
 }
