@@ -807,6 +807,7 @@ pub fn audit_eventually_enters(
                     inv.name
                 ),
                 meta: None,
+                issue: None,
             });
             continue;
         }
@@ -832,6 +833,7 @@ pub fn audit_eventually_enters(
                 ),
                 last_detail: format!("invariant '{}' never judged an in-window frame", inv.name),
                 meta: None,
+                issue: None,
             });
             continue;
         }
@@ -854,6 +856,7 @@ pub fn audit_eventually_enters(
                     inv.name
                 ),
                 meta: None,
+                issue: None,
             });
         }
     }

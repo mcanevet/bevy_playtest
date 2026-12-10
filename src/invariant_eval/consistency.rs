@@ -687,6 +687,7 @@ pub fn audit_derived_transform_consistency(
                         inv.name
                     ),
                     meta: None,
+                    issue: None,
                 });
             } else {
                 entries.push(crate::state::ViolationEntry {
@@ -707,6 +708,7 @@ pub fn audit_derived_transform_consistency(
                         inv.name
                     ),
                     meta: None,
+                    issue: None,
                 });
             }
         } else if book.unjudgeable_parent.contains(&inv.name) {
@@ -735,6 +737,7 @@ pub fn audit_derived_transform_consistency(
                     inv.name
                 ),
                 meta: None,
+                issue: None,
             });
         }
     }
@@ -1525,6 +1528,7 @@ pub fn audit_entity_stagnation(
                 ),
                 last_detail: format!("invariant '{}' matched zero entities", inv.name),
                 meta: None,
+                issue: None,
             });
         }
     }

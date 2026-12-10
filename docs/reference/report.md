@@ -636,6 +636,32 @@ recorded key substituted at least one token; unused keys reject at load), and
   — the pixel-observed evidence behind the informational
   `screen_liveness` violation; absence means "not evaluated", never
   "healthy")
+- `captures` (present only with the `scenario-captures` feature and
+  a scenario that authors captures; empty when nothing landed):
+  one ATTESTED row per capture that landed, ordered by the
+  requested (settled) frame. Each row carries `tag`,
+  `requested_frame`, `landed_frame`, and the attestation fields
+  (all additive, absent on pre-attestation reports, which parse
+  as their documented defaults — see the
+  [captures section](scenario-schema.md#attestation-and-the-deterministic-manifest)
+  for the full contract):
+  - `digest` — the `phash_4b` perceptual hash of the readback
+    pixels; INFORMATIONAL ONLY, never verdict input. A null
+    digest is always named: `status: "capture_failed"` or
+    `digest_absent_reason: "unreadable_pixel_data"`
+  - `status` — the honest persistence outcome (`captured` /
+    `capture_failed`); absence reads as `captured`
+  - `width` / `height` — the captured image's pixel dimensions
+  - `png_file_name` — the persisted PNG's file name (with
+    `outdir`, locates the evidence file unambiguously); absent
+    on `capture_failed` rows
+  - `state_digest_at_frame` — the run's state digest at the
+    capture's requested frame, when `record_digest: true` was
+    authored
+  - `caption` — the authored caption, verbatim
+  - `outdir` — the run-indexed persistence directory
+    (`<root>/<scenario>/<n>/`); run-allocated, never part of a
+    cross-run comparison
 
 The `log_capture_available`/`log_bridge_lost` and
 `log_capture_lost` violation entries are the human-facing layer:

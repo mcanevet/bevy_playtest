@@ -1,12 +1,75 @@
 //! Runtime state resources: violations and metrics.
 
 use crate::choice::Choice;
+use crate::rules::Rule;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 // ---------------------------------------------------------------------------
 // Violations — dedup by (rule, target), ordered by first_frame
 // ---------------------------------------------------------------------------
+
+/// Canonicalize a violation target for FINGERPRINTING purposes
+/// (the sweep's known-bugs DB and the issue DB share this).
+/// Relocated from `sweep.rs` (always-compiled home): both the
+/// take over-gated sweep and the core `issues` module call it,
+/// so it must exist in every feature combination (B1 fold:
+/// `cargo check --no-default-features --features in-process`
+/// had the issues module reaching into a takeover-gated module).
+/// Behavior is byte-for-byte the pre-relocation sweep function.
+///
+/// Collapses Bevy's per-ENTITY debug targets (`"3v1"` —
+/// `{index}v{generation}`) of the two GLOBAL entity oracles
+/// (`nodes_in_bounds` / `finite_transforms`) to the literal
+/// `"entity"` (indices/generations vary across seeds — the RAW
+/// target would fragment one bug into N fingerprints); every
+/// other rule keeps its trimmed target verbatim (authored
+/// invariants NAME a rule but choose free-form targets).
+/// Extend conservatively: a wrong collapse merges two different
+/// findings, which breaks every fingerprint gate's core promise.
+pub fn canonical_target(rule: &str, target: &str) -> String {
+    let trimmed = target.trim();
+    // Restrict the collapse to the two GLOBAL oracles that report
+    // per-ENTITY targets (`oracles.rs`: `format!("{entity:?}")` for
+    // nodes_in_bounds / finite_transforms). Authored invariants
+    // NAME a rule but choose free-form targets (the invariant name
+    // is the target in `invariant_eval`) — scenario validation
+    // REJECTS entity-shaped or `entity`-named nodes_in_bounds
+    // invariants precisely so this collapse can never swallow them
+    // (see `validate_scenario`): a game-defined target that merely
+    // LOOKS entity-like cannot reach this code for those rules.
+    if rule != Rule::NodesInBounds.name() && rule != Rule::FiniteTransforms.name() {
+        return trimmed.to_string();
+    }
+    // Bevy's Entity debug format (bevy_ecs 0.20):
+    // "{index}v{generation}", e.g. `3v1` (index: u32,
+    // generation: u32 — no `#bits` suffix; PLACEHOLDER only in
+    // sparse-set debug builds). Both halves must be non-empty
+    // ASCII digits. Exact shape match, so near-miss targets never
+    // collapse.
+    let is_entity_debug = trimmed.split_once('v').is_some_and(|(idx, gen)| {
+        !idx.is_empty()
+            && !gen.is_empty()
+            && idx.bytes().all(|b| b.is_ascii_digit())
+            && gen.bytes().all(|b| b.is_ascii_digit())
+    });
+    if is_entity_debug {
+        "entity".to_string()
+    } else {
+        trimmed.to_string()
+    }
+}
+
+/// `harness_mode` marker for lint-mode reports. Relocated from
+/// `plugin.rs` (always-compiled home): the issues module's mint
+/// refuses lint mode by comparing against this constant, and the
+/// issues module is core in every feature combination (B1 fold —
+/// same seam as [`canonical_target`]). Distinct from
+/// `"takeover"` (a real driven run) and `"in_process"` (library
+/// API): a lint report is a config-coherence artifact about a
+/// scenario — a crash-marked lint report means the GAME crashed
+/// at boot, not that the scenario was executed.
+pub const HARNESS_MODE_LINT: &str = "lint";
 
 /// A single violation occurrence.
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
@@ -27,12 +90,39 @@ pub struct ViolationEntry {
     /// raw text are unaffected.
     #[serde(rename = "_meta", skip_serializing_if = "Option::is_none", default)]
     pub meta: Option<crate::discovery::surface::ViolationMeta>,
+    /// The issue-DB adjudication block (`{id, status}`, additive:
+    /// present only when this finding matched a fingerprint in the
+    /// run's issues file — open/muted => reported-but-not-gating;
+    /// resolved => REOPENED, gating). NEVER suppresses the
+    /// finding — annotate-only (memo §2.5). Absent on pre-field
+    /// reports and never-matched findings.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub issue: Option<crate::issues::IssueMatch>,
 }
 
 /// Runtime violation tracker.
 #[derive(Clone, Debug, Default)]
 pub struct Violations {
     pub entries: BTreeMap<(String, String), ViolationEntry>,
+}
+
+impl ViolationEntry {
+    /// The issue-DB adjudication block the gate attached to this
+    /// violation, if any: `matches("<id>", "<status>")` mirrors
+    /// the twins' assertion seam. `None` = no issue matched.
+    pub fn issue_matches(&self, id: &str, status: &str) -> bool {
+        self.issue
+            .as_ref()
+            .is_some_and(|m| m.id == id && crate::issues::status_name(&m.status) == status)
+    }
+
+    /// Whether this violation's matched issue was a RESOLVED
+    /// issue re-sighting (REOPENED — the regression alarm; gates).
+    pub fn status_is_reopened(&self) -> bool {
+        self.issue
+            .as_ref()
+            .is_some_and(|m| m.status == crate::issues::IssueStatus::Resolved)
+    }
 }
 
 impl Violations {
@@ -74,6 +164,7 @@ impl Violations {
             detail: prefixed.clone(),
             last_detail: prefixed.clone(),
             meta: None,
+            issue: None,
         });
         entry.count += 1;
         entry.last_frame = frame;
@@ -264,6 +355,12 @@ pub struct PlaytestReport {
     /// INFORMATIONAL ONLY (never verdict input; see
     /// [`ReportCapture`]). Pre-0.30 reports deserialize with an
     /// empty list, so `schema_version` stays 1.
+    ///
+    /// Attested rows: each entry carries its honest persistence
+    /// outcome (`status`), image dimensions, PNG file name, and
+    /// — when the run recorded them — the state digest at the
+    /// capture's requested frame; see [`ReportCapture`] for the
+    /// full attestation contract.
     #[serde(skip_serializing_if = "Vec::is_empty", default)]
     pub captures: Vec<ReportCapture>,
     /// Build profile of the GAME binary that produced this report.
@@ -457,6 +554,21 @@ pub struct PlaytestReport {
     /// escalation. `schema_version` stays 1.
     #[serde(default)]
     pub escalation_context: EscalationContext,
+    /// Issue-DB adjudication block (memo `.local/design-issue-db.md`
+    /// v3.1): per-violation issue matches (`NewOrRegressed` gate),
+    /// the issue_gate counts, hygiene notes (orphans, load
+    /// drops), the mint witness, and the issues-file path the
+    /// gate resolved. Absent when the run had no issues file and
+    /// minted nothing — parity with today, byte-for-byte (the
+    /// additive-field doctrine; `schema_version` stays 1).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub issue_gate: Option<crate::issues::GateOutcome>,
+    /// Mint witness — present on EVERY run with the mint env var
+    /// set (even all-zero: an inherited `BEVY_PLAYTEST_UPDATE_ISSUES`
+    /// can never mint invisibly), carrying minted/updated/refused
+    /// counts. `None` on non-mint runs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub minted_issues: Option<crate::issues::MintedIssues>,
 }
 
 /// Near-miss rows cap: worst-first, bounded — a report is a skim
@@ -557,6 +669,21 @@ pub struct NearMissRow {
 /// pass/fail verdict (verdict-isolation doctrine): they exist so
 /// reruns can compare artifacts structurally, and their absence
 /// never means a capture did not happen.
+///
+/// ATTESTATION fields (additive, `schema_version` stays 1):
+/// `status`, `width`, `height`, `png_file_name`,
+/// `digest_absent_reason`, `state_digest_at_frame` — a capture
+/// row is now self-describing evidence: what happened
+/// (`status`), where the PNG is (`outdir` + `png_file_name`),
+/// what the pixels hashed to (`digest`, with `width`/`height` to
+/// interpret it), and — when the run recorded per-frame state
+/// digests — the state hash AT the capture's requested frame
+/// (`state_digest_at_frame`, welding visual and state evidence
+/// to the same frame). A `digest: null` is honest only WITH a
+/// named reason: `capture_failed` (no PNG persisted — the
+/// run-allocated `status` says so) or
+/// `digest_absent_reason: "unreadable_pixel_data"` on a
+/// captured row whose readback bytes could not hash.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct ReportCapture {
     /// Scenario-unique tag (also the PNG filename stem).
@@ -581,6 +708,53 @@ pub struct ReportCapture {
     /// when a report predates persistence entirely.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub outdir: Option<String>,
+    /// Honest outcome of this capture's persistence attempt:
+    /// `"captured"` (the PNG persisted) or `"capture_failed"`
+    /// (the capture LANDED but its evidence could not persist —
+    /// PNG write failure or outdir allocation failure; the
+    /// finding rides `violations` as `capture_unfulfilled`, the
+    /// row stays as the attested record). Absent on pre-
+    /// attestation reports: the only status those rows could
+    /// have had is `"captured"` (a failure emitted no row at
+    /// all), so absence reads as captured per the established
+    /// additive-field convention — never a guess about a
+    /// different outcome.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub status: Option<String>,
+    /// Captured image width in pixels (needed to interpret the
+    /// digest — phash_4b's 8x8 cells scale with the resolution —
+    /// and to sanity-check manifests). Present on every
+    /// post-attestation row of a LANDED capture, persisted or
+    /// not (the pixels existed even when the PNG could not be
+    /// written).
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub width: Option<u32>,
+    /// Captured image height in pixels (see `width`).
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub height: Option<u32>,
+    /// The persisted PNG's file name (`<tag>_<requested_frame>`
+    /// ".png") — with `outdir` this locates the evidence file
+    /// UNAMBIGUOUSLY (multi-fire occurrences disambiguate by
+    /// requested frame in the name; deriving the name from
+    /// `tag`+`requested_frame` would silently drift if the
+    /// naming rule ever changes). Absent when no PNG persisted.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub png_file_name: Option<String>,
+    /// Why a `"captured"` row still carries `digest: null`:
+    /// `"unreadable_pixel_data"` (the readback's pixel bytes
+    /// were empty or short — phash_4b refuses degenerate input
+    /// rather than guessing). A `digest: null` NEVER appears
+    /// without a named reason somewhere on the row.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub digest_absent_reason: Option<String>,
+    /// The run's broadened state digest
+    /// (`record_digest: true`) AT this capture's requested
+    /// frame — welding the VISUAL evidence (the PNG and its
+    /// phash) to the STATE evidence at the same frame. Absent
+    /// when the run did not record digests, or no digest was
+    /// recorded at exactly the requested frame.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub state_digest_at_frame: Option<u64>,
 }
 
 impl PlaytestReport {
@@ -655,7 +829,51 @@ impl PlaytestReport {
             // finding set; absence never means "clean".
             finding_summary: None,
             escalation_context: EscalationContext::default(),
+            // Crash stub: no issues file was consulted, nothing
+            // was minted (a crash run mints nothing, by design).
+            issue_gate: None,
+            minted_issues: None,
         }
+    }
+
+    /// The issue-DB adjudication block the gate attached to the
+    /// run's violations (machine-readable report face of the
+    /// NewOrRegressed gate). Counts: (new, reopened, known_open,
+    /// known_muted); `None` when the run never consulted an issue
+    /// file (parity with pre-gate reports).
+    pub fn issue_gate_counts(&self) -> Option<(u64, u64, u64, u64)> {
+        self.issue_gate.as_ref().and_then(|g| {
+            g.counts
+                .as_ref()
+                .map(|c| (c.new, c.reopened, c.known_open, c.known_muted))
+        })
+    }
+
+    /// Whether the run surfaced issue-DB hygiene notes (orphan
+    /// entries, load drops) — the twins' assertion seam.
+    pub fn hygiene_notes_orphans(&self) -> bool {
+        self.issue_gate
+            .as_ref()
+            .is_some_and(|g| !g.notes.is_empty())
+    }
+
+    /// Whether an issues file was present but DROPPED loudly
+    /// (unreadable/invalid) — the safe failure direction:
+    /// everything gates NEW, the report says why.
+    pub fn issues_file_dropped_loudly(&self) -> bool {
+        self.issue_gate
+            .as_ref()
+            .is_some_and(|g| g.notes.iter().any(|n| n.to_lowercase().contains("dropped")))
+    }
+
+    /// The mint witness block, serialized on the report of every
+    /// mint run (present even when nothing was minted — an
+    /// inherited env var can never mint invisibly). `None` on
+    /// non-mint runs.
+    pub fn minted_issues_block(&self) -> Option<serde_json::Value> {
+        self.minted_issues
+            .as_ref()
+            .and_then(|m| serde_json::to_value(m).ok())
     }
 
     /// Sorted, deduplicated list of violation rule names — for
@@ -784,6 +1002,10 @@ impl PlaytestReport {
             detail: msg.to_string(),
             last_detail: msg.to_string(),
             meta: None,
+            // The gate never consulted an issue file here (this is
+            // the pre-run rejection path — there is no finding to
+            // adjudicate yet).
+            issue: None,
         }];
         // A scenario_error IS the gating finding of its report; the
         // escalation flags never apply to it, so the honest summary
@@ -810,6 +1032,7 @@ mod tests {
                 detail: String::new(),
                 last_detail: String::new(),
                 meta: None,
+                issue: None,
             })
             .collect();
         rep

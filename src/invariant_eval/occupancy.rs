@@ -621,6 +621,7 @@ pub fn audit_occupancy_cap(
                     action_effect_miss: None,
                     unpromoted_rule: Some(true),
                 }),
+                issue: None,
             });
         }
     }

@@ -1439,7 +1439,7 @@ dependencies = [
 
 [[package]]
 name = "bevy_playtest"
-version = "0.33.0"
+version = "0.34.0"
 dependencies = [
  "accesskit",
  "bevy",
@@ -1470,6 +1470,7 @@ dependencies = [
  "bevy_winit",
  "image",
  "leafwing-input-manager",
+ "libc",
  "log",
  "serde",
  "serde_json",

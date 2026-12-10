@@ -933,6 +933,7 @@ pub fn audit_action_effect(
                 detail,
                 last_detail,
                 meta: None,
+                issue: None,
             });
         };
         let Some(opened_at) = book.opened_at.get(&inv.name).copied() else {

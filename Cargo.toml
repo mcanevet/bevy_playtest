@@ -1,6 +1,6 @@
 [package]
 name = "bevy_playtest"
-version = "0.33.0"
+version = "0.34.0"
 edition = "2021"
 rust-version = "1.97"
 description = "Playtesting harness for Bevy games: a deterministic bot explores your game while oracles watch for NaNs, soft-locks, stuck entities and spawn hazards — and fails a plain cargo test in CI the moment one fires. Replay-verified verdicts, three-file integration."
@@ -129,6 +129,10 @@ bevy_mesh = { version = "0.20.1", optional = true }
 accesskit = { version = "0.24.1", optional = true, default-features = false }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.157"
+# flock for the issue-DB mint lock (Unix). Already in every consumer graph
+# via bevy_app -> ctrlc -> dispatch2 (cargo-tree-verified); this names it
+# without adding a single crate (the tracing-log precedent).
+libc = "0.2.191"
 tracing-subscriber = { version = "0.3.23", default-features = false, features = ["std", "registry", "fmt", "env-filter"] }
 # PlaytestPlugin takeover: winit detection + headless plugin-group swap
 bevy_winit = { version = "0.20.1", optional = true, default-features = false }

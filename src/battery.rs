@@ -1331,6 +1331,7 @@ mod tests {
             detail: "no Transform or UI change for N frames — soft-lock?".to_string(),
             last_detail: "no Transform or UI change for N frames — soft-lock?".to_string(),
             meta: None,
+            issue: None,
         }
     }
 

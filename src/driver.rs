@@ -2273,6 +2273,17 @@ pub struct RunState {
     /// frame; consumed (and cleared) by `frozen_world_oracle_system`,
     /// which runs after it in the frame.
     ui_activity_this_frame: bool,
+    /// Effective per-axis half-extents for the runaway bounds oracle
+    /// ([`crate::oracles::bounds_oracle_system`]): the per-axis union
+    /// of the ±[`crate::oracles::DEFAULT_BOUNDS_EXTENT`] default box
+    /// and every DECLARED `nodes_in_bounds` box, computed ONCE at run
+    /// start (see [`Self::runaway_bounds_extents`]) so the oracle's
+    /// hot path never rescans invariants. Undeclared axes (and a run
+    /// with no bounds invariants at all) keep the default, making the
+    /// widening strictly authoring-gated.
+    runaway_extent_x: f32,
+    runaway_extent_y: f32,
+    runaway_extent_z: f32,
 }
 
 impl RunState {
@@ -2280,6 +2291,46 @@ impl RunState {
     /// hash is taken every K frames. Changing it trades detection
     /// latency for per-sample cost, nothing else.
     pub(crate) const PHANTOM_INTERVAL_FRAMES: u64 = 30;
+
+    /// Per-axis effective half-extents for the runaway bounds oracle:
+    /// the UNION of the ±[`crate::oracles::DEFAULT_BOUNDS_EXTENT`]
+    /// default box with every scenario-declared `nodes_in_bounds`
+    /// box, per axis: `extent_i = max(1000, |declared min_i|,
+    /// |declared max_i|)` over ALL declared bounds invariants.
+    /// Axes no invariant declares (and a run declaring none) stay at
+    /// the default — the widening is strictly authoring-gated, never
+    /// free. Computed once here so [`crate::oracles::bounds_oracle_system`]
+    /// stays O(entities) per frame, never O(invariants).
+    pub fn runaway_bounds_extents(scenario: &crate::scenario::Scenario) -> [f32; 3] {
+        let mut extents = [crate::oracles::DEFAULT_BOUNDS_EXTENT; 3];
+        for inv in &scenario.invariants {
+            if inv.rule != crate::enums::InvariantRule::NodesInBounds {
+                continue;
+            }
+            let declared = [
+                [inv.min_x, inv.max_x],
+                [inv.min_y, inv.max_y],
+                [inv.min_z, inv.max_z],
+            ];
+            for (extent, axis) in extents.iter_mut().zip(declared) {
+                for bound in axis.into_iter().flatten() {
+                    *extent = extent.max(bound.abs());
+                }
+            }
+        }
+        extents
+    }
+
+    /// The run's effective runaway-box half-extents (x, y, z), set
+    /// once at run start from [`Self::runaway_bounds_extents`];
+    /// [`crate::oracles::bounds_oracle_system`] reads this, never the invariants.
+    pub fn runaway_extents(&self) -> [f32; 3] {
+        [
+            self.runaway_extent_x,
+            self.runaway_extent_y,
+            self.runaway_extent_z,
+        ]
+    }
 }
 
 impl Default for RunState {
@@ -2303,6 +2354,9 @@ impl Default for RunState {
             saw_transform_entity: false,
             saw_ui_entity: false,
             ui_activity_this_frame: false,
+            runaway_extent_x: crate::oracles::DEFAULT_BOUNDS_EXTENT,
+            runaway_extent_y: crate::oracles::DEFAULT_BOUNDS_EXTENT,
+            runaway_extent_z: crate::oracles::DEFAULT_BOUNDS_EXTENT,
         }
     }
 }
@@ -2356,6 +2410,26 @@ impl FrameTimingStats {
 /// Returns a structured report with violations, metrics, and action log.
 pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport, ScenarioError> {
     validate_scenario(scenario)?;
+
+    // Issue-DB resolution (memo §2.1/2.5): the env-override +
+    // UNNAMED-scenario combination is refused LOUDLY, before any
+    // run cost is paid — identical digests from unnamed siblings
+    // are indistinguishable after the fact, so prevention is the
+    // only tool. A refusal is Rejected (config-error-shaped),
+    // pointing at naming the scenario. The file itself loads
+    // after the run (the gate needs the FINAL violation snapshot);
+    // this pre-pass only refuses impossible combinations early.
+    {
+        let explicit = std::env::var_os(crate::issues::ENV_ISSUES_FILE);
+        if explicit.is_some() && scenario.name.is_none() {
+            return Err(ScenarioError::Rejected(format!(
+                "scenario must have a name before {} can be used: an \
+                 unnamed scenario sharing one issues file collides at the \
+                 fingerprint level. Add \"name\": \"...\" to the scenario",
+                crate::issues::ENV_ISSUES_FILE
+            )));
+        }
+    }
 
     // Own a drivable copy and compile the steering forms
     // (turn_to/aim_at_point) to raw deltas here, once: every
@@ -2413,11 +2487,18 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     // expressed in interval units — a phantom regime must persist as
     // long as a true freeze would before it is called out.
     let phantom_grace_intervals = frozen_grace_frames.div_ceil(RunState::PHANTOM_INTERVAL_FRAMES);
+    // Runaway bounds gate: fold the DECLARED nodes_in_bounds boxes
+    // into the oracle's effective extents once, up front (the oracle
+    // reads RunState, never the invariants).
+    let [runaway_x, runaway_y, runaway_z] = RunState::runaway_bounds_extents(&scenario);
     app.insert_resource(ScenarioResource(Arc::new(scenario.clone())));
     app.insert_resource(RunState {
         tps,
         frozen_grace_frames,
         phantom_grace_intervals,
+        runaway_extent_x: runaway_x,
+        runaway_extent_y: runaway_y,
+        runaway_extent_z: runaway_z,
         ..Default::default()
     });
     app.insert_resource(RunViolations::default());
@@ -3620,6 +3701,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
             ),
             last_detail: format!("{} undelivered press(es) of '{}'", hits.len(), code),
             meta: None,
+            issue: None,
         });
     }
     snap.sort_by(|a, b| {
@@ -3668,6 +3750,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
             detail: format!("no entities to observe — the run is vacuous; {remedy}"),
             last_detail: "no entities to observe — the run is vacuous".to_string(),
             meta: None,
+            issue: None,
         });
         status = PlaytestStatus::Fail;
     }
@@ -3690,6 +3773,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
                 ),
                 last_detail: format!("invariant '{}' matched zero entities", inv.name),
                 meta: None,
+                issue: None,
             });
         }
         if !scenario.invariants.is_empty() && status == PlaytestStatus::Pass {
@@ -4146,6 +4230,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
                 .to_string(),
             last_detail: "log capture OFF".to_string(),
             meta: None,
+            issue: None,
         });
     }
 
@@ -4176,6 +4261,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
                 .to_string(),
             last_detail: "log bridge OFF".to_string(),
             meta: None,
+            issue: None,
         });
     }
 
@@ -4241,6 +4327,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
                 detail,
                 last_detail,
                 meta: None,
+                issue: None,
             });
         }
     }
@@ -4303,6 +4390,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
                 detail,
                 last_detail,
                 meta: None,
+                issue: None,
             });
         }
     }
@@ -4461,6 +4549,11 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
         // that computes finding_summary, so the stamp can never
         // disagree with the split it classifies.
         escalation_context: Default::default(),
+        // Issue-DB surfaces: stamped by the gate below (after every
+        // row is final); None until then — parity with pre-gate
+        // reports when no issues file was consulted.
+        issue_gate: None,
+        minted_issues: None,
     };
     // Top-level finding summary: computed LAST, after every row it
     // summarizes (violations, held_invariants) is final. Uses the
@@ -4470,6 +4563,116 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
         scenario.strict_warnings,
         scenario.liveness.progress.require_surface,
     );
+    // NewOrRegressed gate (memo §2): issue-file load + adjudication
+    // computed on the FINAL violation snapshot, at the same choke
+    // point as the summary so the gate's classification and the
+    // summary's can never disagree. Unmatched/known-open/muted
+    // matchables carry on as today; NEW and REOPENED-findings flip
+    // the status to Fail; vacuity/panic/infrastructure never look
+    // the file up. Every matchable gate-relevant finding stays in
+    // the report (presence pin) with its `issue` block attached.
+    // Runs WITHOUT an issues file never enter this branch at all —
+    // report bytes identical to today (parity doctrine).
+    let mut issues_load = crate::issues::LoadOutcome::resolve(None, scenario.name.as_deref())
+        .map_err(ScenarioError::Rejected)?;
+    if !issues_load.by_fingerprint.is_empty()
+        || !issues_load.dropped_notes.is_empty()
+        || !issues_load.entry_drop_notes.is_empty()
+    {
+        let key = crate::issues::scenario_key(scenario.name.as_deref());
+        let gate = crate::issues::adjudicate(
+            &report.violations,
+            &mut issues_load,
+            &key,
+            scenario.strict_warnings,
+            scenario.liveness.progress.require_surface,
+        );
+        for (v, m) in report.violations.iter_mut().zip(gate.matches.iter()) {
+            v.issue = m.clone();
+        }
+        if report.status == PlaytestStatus::Crash {
+            // Crash is TERMINAL (review round-1 B3): the gate still
+            // classifies and reports (issue_gate block, per-violation
+            // matches — the crash's story must not strand), but the
+            // status fold never runs on a Crash report: neither the
+            // NEW/REOPENED escalation (a downgrade Crash->Fail) nor
+            // the KNOWN soften (a wash Crash->Pass). Non-crash runs
+            // are untouched by this arm.
+        } else if gate
+            .counts
+            .as_ref()
+            .is_some_and(|c| c.new > 0 || c.reopened > 0)
+        {
+            report.status = PlaytestStatus::Fail;
+        } else if report.status == PlaytestStatus::Fail {
+            // Soften: every gating finding that survived the gate is
+            // KNOWN (open/muted) — the author has adjudicated this
+            // exact failure as a live, accepted bug, so the run is a
+            // PASS of the NewOrRegressed contract (nothing is new,
+            // nothing regressed). Applied only when the gate saw the
+            // runs FULL matchable set (no NEW-by-drop-backdoor: a
+            // file whose entries were ALL dropped loudly exits with
+            // `counts == None` and the gate above refused to soften
+            // — the load-drop flag still tells the author why).
+            let all_adjudicated_known = report.violations.iter().all(|v| {
+                crate::driver::is_progress_informational_public(
+                    &v.rule,
+                    scenario.strict_warnings,
+                    scenario.liveness.progress.require_surface,
+                ) || v.issue.as_ref().is_some_and(|m| {
+                    m.status == crate::issues::IssueStatus::Open
+                        || m.status == crate::issues::IssueStatus::Muted
+                })
+            });
+            if all_adjudicated_known {
+                report.status = PlaytestStatus::Pass;
+            }
+        }
+        report.issue_gate = Some(gate);
+    }
+    // Mint (memo §2.4): only when the opt-in env var is set — the
+    // discover->mint->commit flow. Always leaves the loud witness
+    // block, even when it minted/refused nothing. Lint mode refuses
+    // (plugin-side); a crash never reaches this tail by construction
+    // (review round-1 B2 fold: the mint block below is now GATED on
+    // the run not having crashed, making the `crashing runs never
+    // reach here` doc in issues.rs empirically true — a crash run
+    // mints nothing, updates nothing, refuses nothing).
+    if report.status != PlaytestStatus::Crash
+        && std::env::var_os(crate::issues::ENV_UPDATE_ISSUES).is_some_and(|v| !v.is_empty())
+    {
+        if let Some(path) = issues_load.path.as_deref() {
+            let key = crate::issues::scenario_key(scenario.name.as_deref());
+            match crate::issues::mint(
+                path,
+                &report.violations,
+                &key,
+                scenario.strict_warnings,
+                scenario.liveness.progress.require_surface,
+                "in_process",
+            ) {
+                Ok(m) => report.minted_issues = Some(m),
+                Err(note) => {
+                    // Loud, never silent: a failed mint surfaces on
+                    // the report it was meant to witness.
+                    report.minted_issues = Some(crate::issues::MintedIssues {
+                        minted: vec![],
+                        updated: vec![],
+                        refused: vec![note],
+                    });
+                }
+            }
+        } else {
+            report.minted_issues = Some(crate::issues::MintedIssues {
+                minted: vec![],
+                updated: vec![],
+                refused: vec![format!(
+                    "mint refused: no issues file resolvable ({} not set)",
+                    crate::issues::ENV_ISSUES_FILE
+                )],
+            });
+        }
+    }
     Ok(report)
 }
 
