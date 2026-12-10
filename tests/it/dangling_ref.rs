@@ -53,6 +53,26 @@
 //!   bookkeeping rides OUTSIDE the world, so no resource-entity
 //!   spawns, count_spawned identical, bevy_ecs-0.20.1
 //!   src/world/mod.rs:3080-3092 insert_resource_by_id spawning).
+//! - T-G-9 (primary-path pin, THE discriminator): a component whose
+//!   reference is visible ONLY to the map_entities/recorder path --
+//!   `#[entities]` on the interesting field PLUS `#[reflect(ignore)]`
+//!   clone-poisoning elsewhere, so `reflect_clone` fails and the
+//!   fallback's Err-arm walk over the original ALSO misses the field
+//!   (ignored fields are absent from the reflection API,
+//!   bevy_reflect_derive-0.20.1 src/derive_data.rs:719-735,
+//!   field_attributes.rs:46-55), while bevy_ecs_macro_logic-0.20.1
+//!   src/map_entities.rs:36-44 enumerates `#[entities]` fields
+//!   independent of reflect-ignore (kills: deleting the ENTIRE
+//!   primary path -- the reviewer's deletion mutant -- with all
+//!   fallback coverage intact, which the old 7 twins survived).
+//! - T-G-10 (vacuity FIRE): a DECLARED run where some entity IS
+//!   observable (a Transform spawn satisfies the generic
+//!   vacuous_run/entities_observable guard, driver.rs:3666) but
+//!   NOTHING is ever judged (no component with Entity fields)
+//!   must fire the ORACLE's own `vacuous_invariant` naming the
+//!   invariant -- never a silent pass (kills: inverting or
+//!   deleting the oracle's vacuity gate; distinguishes the
+//!   oracle-specific firing from the generic per-invariant guard).
 //!
 //! Fixture discipline: uniquely-named types (the Anchor-collision
 //! lesson; the spawn_safety battery's Projectile/Beacon doctrine),
@@ -92,6 +112,44 @@ struct CarryingRef {
 struct UnmarkedRef {
     maybe: Option<Entity>,
 }
+
+/// The primary-path DISCRIMINATOR fixture (round-1 verdict fix):
+/// the interesting reference lives in the `ghost` field, which
+/// carries BOTH `#[entities]` (the ECS map_entities enumeration
+/// keys on it, bevy_ecs_macro_logic-0.20.1
+/// src/map_entities.rs:36-44) and `#[reflect(ignore)]` (absent
+/// from the reflection API -- field_attributes.rs:46-55:
+/// active_fields filters is_ignored). The reflection walk NEVER
+/// sees it: the derived Struct impl iterates active fields only,
+/// so neither the Ok-branch clone walk nor the not-cloneable
+/// Err-arm source walk can collect it. `reflect_clone` still
+/// SUCCEEDS via the field's CloneBehavior::Trait
+/// (bevy_reflect_derive-0.20.1 src/derive_data.rs:750-755: the
+/// clone attr bypasses the FieldNotCloneable early-return at
+/// :719-735), so the oracle runs its PRIMARY path on the real
+/// clone -- and the ECS-generated map_entities visits the
+/// #[entities] ghost field, recording its Entity value where
+/// the fallback cannot. `#[reflect(default = ...)]` supplies
+/// the FromReflect fallback for the ignored field (a bare
+/// `default` would need `Entity: Default`, which does not
+/// exist; `phantom_ghost` below supplies the sentinel). Uniquely
+/// named (the short-name collision lesson).
+#[derive(Component, Reflect)]
+#[reflect(Component)]
+struct TwinWiredRef {
+    target: Entity,
+    #[entities]
+    #[reflect(ignore, clone, default = "phantom_ghost")]
+    ghost: Entity,
+}
+
+/// The FromReflect fallback for the ignored ghost field (see
+/// TwinWiredRef): the documented uninitialized-Entity sentinel,
+/// which the judge exempts anyway -- the value is only material
+/// when a DynamicStruct reconstructs the component.
+fn phantom_ghost() -> Entity {
+    Entity::PLACEHOLDER
+}
 /// The frozen_world silencer: a small per-frame change unrelated
 /// to any judged reference (the spawn_safety battery's beacon
 /// wiggle, made its own component here so the fixture shapes stay
@@ -106,7 +164,7 @@ fn scenario_with_invariant(invariants: &str) -> Scenario {
     let inv = if invariants.is_empty() {
         String::new()
     } else {
-        format!(r#","invariants":[{{{invariants}}}]]"#)
+        format!(r#","invariants":[{{{invariants}}}]"#)
     };
     let json = format!(
         r#"{{"bot":{{"type":"chaos","seed":42,"passive":true}},
@@ -126,6 +184,7 @@ fn base_app() -> App {
     ));
     app.register_type::<CarryingRef>();
     app.register_type::<UnmarkedRef>();
+    app.register_type::<TwinWiredRef>();
     app.register_type::<Wiggler>();
     app.register_type::<Transform>();
     // The frozen_world silencer: a ±0.01 y-wiggle every frame —
@@ -382,10 +441,12 @@ fn declared_vs_absent_invariant_keeps_digest_byte_identical() {
     ));
     app.add_systems(Update, despawn_target_at(target));
     let absent = run_scenario(&mut app, &scenario_with_invariant("")).unwrap();
-    // The digest series must be byte-identical: evaluating the
-    // rule (which fires in run A — the carrier's target is still
-    // live here, so it does NOT fire, isolating pure evaluation
-    // taint) touches nothing in the world.
+    // The digest series must be byte-identical: run A FIRES (its
+    // target dangles from frame 2 on — the precondition above
+    // asserts it), run B cannot, and the ONLY difference between
+    // the runs is the sweep itself. The sweep reads clones and
+    // touches nothing, so the digests must agree frame for frame
+    // even while A accumulates findings.
     let a: Vec<(u64, u64)> = declared
         .state_digest
         .iter()
@@ -446,4 +507,112 @@ fn grammar_guards_reject_foreign_fields() {
         ),
         other => panic!("expected Rejected for check on dangling_entity_ref, got {other:?}"),
     }
+}
+
+// ---------------------------------------------------------------------------
+// T-G-9 (primary-path pin, THE discriminator): the TwinWiredRef
+// fixture's only interesting reference is reachable by the
+// map_entities/RECORDER path ALONE. The clone attribute makes
+// reflect_clone SUCCEED (CloneBehavior::Trait,
+// bevy_reflect_derive-0.20.1 src/derive_data.rs:750-755 bypasses
+// the FieldNotCloneable early-return), so the oracle runs its
+// primary path on the real clone — but the ghost field is
+// invisible to the reflection API: ignored fields are EXCLUDED
+// entirely (field_attributes.rs:46-55: active_fields filters
+// is_ignored), so neither the Ok-branch clone walk nor the
+// Err-arm walk over the original can collect it. The ECS
+// enumeration in bevy_ecs_macro_logic-0.20.1
+// src/map_entities.rs:36-44 keys on the `#[entities]` attribute,
+// independent of reflect-ignore, so the recorded ENTITY VALUE
+// arrives only through the primary path.
+// (Round-1 verdict fix: the reviewer proved deleting the ENTIRE
+// primary path passed the old 7 twins; this twin is exactly the
+// discriminating case their deletion mutant lacked.)
+// ---------------------------------------------------------------------------
+
+#[test]
+fn reflect_ignored_marked_field_fires_only_via_the_recorder_path() {
+    let _slot = common::run_slot();
+    let mut app = base_app();
+    // A live target in the ordinary field; the despawned reference
+    // rides the IGNORED #[entities] ghost field, which only the
+    // map_entities/recorder path can observe.
+    let bystander = app
+        .world_mut()
+        .spawn((Transform::from_xyz(0.0, 0.0, 0.0), Wiggler))
+        .id();
+    let ghost = app
+        .world_mut()
+        .spawn((Transform::from_xyz(0.0, 0.0, 0.0), Wiggler))
+        .id();
+    app.world_mut().spawn((
+        Transform::from_xyz(1.0, 0.0, 0.0),
+        Wiggler,
+        TwinWiredRef {
+            target: bystander,
+            ghost,
+        },
+    ));
+    app.add_systems(Update, despawn_target_at(ghost));
+    let report = run_scenario(&mut app, &scenario_with_invariant(G_INV)).unwrap();
+    let v = report
+        .violations
+        .iter()
+        .find(|v| v.rule == "dangling_entity_ref")
+        .expect("the primary path must catch the reflection-invisible marked field");
+    assert!(
+        v.detail.contains("TwinWiredRef"),
+        "finding names the discriminator component type: {}",
+        v.detail
+    );
+    assert!(
+        v.detail.contains(&format!("{:?}", ghost)),
+        "finding names the ghost (the reflection-invisible target): {}",
+        v.detail
+    );
+    assert_eq!(report.status, PlaytestStatus::Fail);
+}
+
+// ---------------------------------------------------------------------------
+// T-G-10 (vacuity FIRE, oracle-specific): the invariant IS
+// declared, SOME entity is observable (a Transform+Wiggler spawn
+// satisfies the generic entities_observable guard at
+// driver.rs:3666 — no generic vacuous_run fires), but NOTHING is
+// ever judged: no registered game component with Entity fields
+// exists, so judged_instances stays 0 and the ORACLE's own
+// vacuous_invariant must fire naming the invariant. Without this
+// twin, inverting the oracle's vacuity gate (judged_instances
+// == 0 -> != 0, the scratch mutant) escapes every committed
+// pin: the generic guard masks it whenever the world has a
+// Transform.
+// ---------------------------------------------------------------------------
+
+#[test]
+fn declared_but_never_judging_run_fires_the_oracles_own_vacuous_invariant() {
+    let _slot = common::run_slot();
+    // Deliberately NOT base_app: every game-owned reflected
+    // component (Wiggler included) would count as a judged
+    // instance and vacate the vacuity. Here the world is
+    // observable (a Transform spawn satisfies the generic
+    // entities_observable guard at driver.rs:3666 — no generic
+    // vacuous_run) yet holds ZERO game-owned reflected
+    // components: the dangling_entity_ref sweep judges nothing.
+    let mut app = App::new();
+    app.add_plugins((
+        bevy_app::TaskPoolPlugin::default(),
+        bevy_transform::prelude::TransformPlugin,
+    ));
+    app.world_mut().spawn(Transform::from_xyz(0.0, 0.0, 0.0));
+    let report = run_scenario(&mut app, &scenario_with_invariant(G_INV)).unwrap();
+    let v = report
+        .violations
+        .iter()
+        .find(|v| v.rule == "vacuous_invariant" && v.target.contains("refs_stay_live"))
+        .expect("the oracle must fire its own vacuous_invariant when nothing was judged");
+    assert!(
+        v.detail.contains("refs_stay_live"),
+        "the vacuity finding names the invariant: {}",
+        v.detail
+    );
+    assert_eq!(report.status, PlaytestStatus::Fail);
 }

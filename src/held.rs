@@ -147,6 +147,8 @@ pub struct HeldInvariant {
     /// `spawn_safety` reuses the field for its own workload figure:
     /// run-total ENTRIES judged (once per entry, not per frame —
     /// the transition-frame-only doctrine).
+    /// `dangling_entity_ref` reuses it as its sweep-scope witness:
+    /// peak reflected component instances judged in a frame.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub entity_judgments: Option<u64>,
     /// Component-tier only: peak per-frame entity count the judge
@@ -530,6 +532,10 @@ pub struct HeldSources<'a> {
     /// The four L4 temporal operators' bookkeeping (episode-fold:
     /// per-invariant machines, run-total soaks and workload).
     pub t4_book: &'a crate::invariant_eval::TemporalBookkeeping,
+    /// Dangling-entity-ref sweep ledger (driver-loop-local; None
+    /// when the run declared no such rule — the collector then
+    /// emits no entry for it).
+    pub dr_sweep: Option<&'a crate::invariant_eval::DanglingRefSweep>,
 }
 
 impl HeldBookkeeping {
@@ -773,6 +779,7 @@ impl HeldBookkeeping {
             ee_book,
             ae_book,
             t4_book,
+            dr_sweep,
         } = sources;
         let mut out = Vec::new();
         for inv in invariants.iter().filter(|i| {
@@ -797,6 +804,7 @@ impl HeldBookkeeping {
                     | InvariantRule::Response
                     | InvariantRule::Stays
                     | InvariantRule::DeclaredReset
+                    | InvariantRule::DanglingEntityRef
             )
         }) {
             if failed(&inv.name) {
@@ -820,6 +828,7 @@ impl HeldBookkeeping {
             let is_spawn_safety = inv.rule == InvariantRule::SpawnSafety;
             let is_eventually_enters = inv.rule == InvariantRule::EventuallyEnters;
             let is_action_effect = inv.rule == InvariantRule::ActionEffect;
+            let is_dangling_ref = inv.rule == InvariantRule::DanglingEntityRef;
             let is_temporal_l4 = matches!(
                 inv.rule,
                 InvariantRule::GrowingSince
@@ -864,6 +873,7 @@ impl HeldBookkeeping {
                 && !is_eventually_enters
                 && !is_action_effect
                 && !is_temporal_l4
+                && !is_dangling_ref
                 && (watched.config_errored.contains(&inv.name)
                     || !watched.matched.contains(&inv.name))
             {
@@ -1058,6 +1068,25 @@ impl HeldBookkeeping {
                     continue;
                 }
             }
+            // dangling_entity_ref exclusions, the same doctrine:
+            // config-errored already failed the run (oracle_error),
+            // and a sweep that never judged a reflected component
+            // instance carries a `vacuous_invariant` finding (the
+            // audit ran before the collector) — no held entry may
+            // claim evidence for a check that judged nothing.
+            // An undeclared sweep (None) also skips: the filter
+            // above admits the rule only when the run declared it.
+            if is_dangling_ref {
+                let Some(dr) = dr_sweep else {
+                    continue;
+                };
+                if dr.config_errored.contains(&inv.name) {
+                    continue;
+                }
+                if dr.frames_judged.get(&inv.name).is_none_or(|&f| f == 0) {
+                    continue;
+                }
+            }
             // `frames_matched`: frames the check resolved and judged
             // something — for the resource tier the resource/leaf
             // resolved; for the component tier the selector matched
@@ -1082,6 +1111,12 @@ impl HeldBookkeeping {
                 // resolved): the frames the machines judged on —
                 // the temporal workload figure.
                 t4_book.frames_matched.get(&inv.name).copied().unwrap_or(0)
+            } else if is_dangling_ref {
+                // Swept frames (at least one reflected component
+                // instance judged): the sweep's workload figure.
+                dr_sweep
+                    .and_then(|dr| dr.frames_judged.get(&inv.name).copied())
+                    .unwrap_or(0)
             } else if is_episode_tier {
                 episode_tier_stats(sources, inv)
                     .map(|s| s.frames_judged)
@@ -1179,7 +1214,7 @@ impl HeldBookkeeping {
                     }
                     _ => None,
                 }
-            } else if is_episode_tier || is_spawn_safety {
+            } else if is_episode_tier || is_spawn_safety || is_dangling_ref {
                 // Episode rules' predicates live in their rule-specific
                 // threshold fields, not `check`/`value`: pairwise
                 // holds distance ≥ min_distance (a lower bound);
@@ -1192,6 +1227,13 @@ impl HeldBookkeeping {
                 match inv.rule {
                     InvariantRule::PairwiseSeparation | InvariantRule::SpawnSafety => {
                         inv.min_distance.map(|d| format!("ge {d}"))
+                    }
+                    InvariantRule::DanglingEntityRef => {
+                        // The lifecycle predicate: every Entity leaf
+                        // in every swept component resolves in the
+                        // live entity table — name-only authoring,
+                        // no threshold to echo.
+                        Some("references resolve".to_string())
                     }
                     InvariantRule::StructureClearance => {
                         // The clearance predicate is per-entity and
@@ -1366,6 +1408,15 @@ impl HeldBookkeeping {
                     // doctrine — once per ENTRY, not per frame).
                     let entries = ss_book.entries_judged.get(&inv.name).copied();
                     (entries, None, None, None, None)
+                } else if is_dangling_ref {
+                    // Sweep-tier workload: run-total reflected
+                    // component instances judged (peak-per-frame
+                    // semantics — the sweep enumerates the same
+                    // settle population each frame; the max is
+                    // the sweep-scope witness).
+                    let instances =
+                        dr_sweep.and_then(|dr| dr.swept_instances.get(&inv.name).copied());
+                    (instances, None, None, None, None)
                 } else {
                     (None, None, None, None, None)
                 };
@@ -1652,6 +1703,7 @@ fn leaf_target(inv: &Invariant) -> String {
         || inv.rule == InvariantRule::OccupancyCap
         || inv.rule == InvariantRule::EventuallyEnters
         || inv.rule == InvariantRule::ActionEffect
+        || inv.rule == InvariantRule::DanglingEntityRef
     {
         if inv.rule == InvariantRule::ActionEffect {
             // The obligated WHO: the scoped_to match (never
@@ -1661,6 +1713,13 @@ fn leaf_target(inv: &Invariant) -> String {
                 .as_ref()
                 .map(|sel| sel.render())
                 .unwrap_or_else(|| "?".to_string());
+        }
+        if inv.rule == InvariantRule::DanglingEntityRef {
+            // The swept WHAT: the registry is the selection —
+            // every registered game component with reflect data
+            // is in scope; there is no authored selector to
+            // render.
+            return "all registered reflected components".to_string();
         }
         return inv
             .target_selector

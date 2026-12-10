@@ -3228,6 +3228,14 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     let mut bei_declared_captured = false;
     #[cfg(all(feature = "bei-reader", feature = "in-process"))]
     let mut bei_run_stats: Vec<crate::discovery::bei::BeiRunStat> = Vec::new();
+    // Dangling-entity-ref sweep ledger (rider G): DRIVER-LOOP-
+    // LOCAL by doctrine — a Resource would spawn a world entity
+    // in bevy 0.20 (insert_resource_by_id, world/mod.rs:3080-
+    // 3092) and shift count_spawned against the digest twin
+    // (src/digest.rs:109-115). Allocated only when the scenario
+    // declared the rule; an undeclared run pays nothing.
+    let mut dangling_sweep = crate::invariant_eval::DanglingRefSweep::wanted(&scenario)
+        .then(crate::invariant_eval::DanglingRefSweep::default);
 
     // Declared UI surface capture (`ui-surface`). Same recorder
     // doctrine as the lw capture above: invoked from the driver loop,
@@ -3697,6 +3705,18 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
             // generation-tracked archetype diff judges each entry
             // once, at its transition frame.
             crate::invariant_eval::record_spawn_safety(app.world_mut(), i);
+            // dangling_entity_ref: same driver-loop recorder
+            // doctrine — post-update observation of the settled
+            // frame; the periodic sweep walks reflect clones of
+            // every registered game component (primary:
+            // map_entities with a RECORDER mapper; fallback: the
+            // recursive reflect walk) and judges Entity leaves
+            // against the live entity table. All bookkeeping is
+            // loop-local (zero-taint digest twin); a declared run
+            // carries the sweep, an undeclared one skips it.
+            if let Some(sweep) = dangling_sweep.as_mut() {
+                crate::invariant_eval::record_dangling_entity_ref(app.world_mut(), i, sweep);
+            }
             // entity_stagnation: same driver-loop recorder doctrine
             // — but SAMPLED-CADENCE: the per-invariant stride skips
             // non-sampling frames entirely (digest reads are the
@@ -4293,6 +4313,27 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
             snap.push(entry);
         }
     }
+    // dangling_entity_ref vacuity audit: a sweep that never
+    // judged one reflected component instance (nothing
+    // registered, nothing instantiated) proves nothing — gating
+    // vacuity, the vacuous_invariant_rule precedent. The sweep
+    // ledger is loop-local (handed over here, still outside the
+    // world); an undeclared run has None and skips.
+    if let Some(sweep) = dangling_sweep.as_ref() {
+        for entry in crate::invariant_eval::audit_dangling_entity_ref(
+            &scenario.invariants,
+            sweep,
+            state.frame,
+        ) {
+            // Same dedupe doctrine as the audits above.
+            if !snap
+                .iter()
+                .any(|v| v.rule == entry.rule && v.target == entry.target)
+            {
+                snap.push(entry);
+            }
+        }
+    }
     // entity_stagnation vacuity audit: a selector that never
     // RESOLVED proves nothing. A selector that resolved but whose
     // entities never satisfied leaf_where (or never presented a
@@ -4736,6 +4777,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
             ee_book: &ee_book,
             ae_book: &ae_book,
             t4_book: &temporal_book,
+            dr_sweep: dangling_sweep.as_ref(),
         },
         tps,
         &|name| snap.iter().any(|v| v.target == name),

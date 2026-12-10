@@ -851,6 +851,11 @@ fn lint_probe_wanted(scenario: &crate::scenario::Scenario) -> bool {
             // otherwise masquerade as an empty obligation set
             // for the entire run).
             InvariantRule::ActionEffect => true,
+            // dangling_entity_ref resolves NOTHING by name — the
+            // registry is the selection (every registered game
+            // component is in scope), so there is no typo to
+            // front-load: a boot would buy nothing.
+            InvariantRule::DanglingEntityRef => false,
         }
     });
     invariant_probe || progress_surface_probe_wanted(scenario)
@@ -963,6 +968,7 @@ fn lint_registry_probe(
                 | InvariantRule::Stays
                 | InvariantRule::DeclaredReset => "L4 temporal leaf probes",
                 InvariantRule::ActionEffect => "action effect selector probes",
+                InvariantRule::DanglingEntityRef => "dangling entity ref sweeps",
             };
             findings.push(ScenarioError::Rejected(format!(
                 "invariant '{}': {}",
@@ -1559,6 +1565,13 @@ fn lint_registry_probe(
                         }
                     }
                 }
+            }
+            InvariantRule::DanglingEntityRef => {
+                // The sweep resolves NOTHING by name: the registry
+                // is the selection. Nothing to probe here — the
+                // arm exists because the match is exhaustive; the
+                // run's own no-ATR oracle_error covers the only
+                // infra failure this rule can hit.
             }
         }
     }

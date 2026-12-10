@@ -111,7 +111,7 @@
   `derived_transform_consistency` / `spawn_safety` / `forbidden_region` /
   `entity_containment` / `entity_stagnation` / `occupancy_cap` /
   `growing_since` / `response` / `stays` / `declared_reset` / `tracks` /
-  `action_effect`
+  `action_effect` / `dangling_entity_ref`
   invariant,
   the mirror of the
   violations list for invariants that held. A passing run previously
@@ -131,7 +131,9 @@
     `watched leaf`; for `tracks` the FOLLOWER selector component
     (the judged side), or `all` when the follower selector went
     wide; for `action_effect` the `scoped_to` component — the
-    obligated WHO). A `with_component_any` union selector
+    obligated WHO; for `dangling_entity_ref` `all registered
+    reflected components` — the registry is the selection,
+    there is no authored selector to render). A `with_component_any` union selector
     renders everywhere as `Name1|Name2` — pipe-joined in
     authored order — so a narrowed or widened union is
     visible in every selector surface it reaches
@@ -159,7 +161,10 @@
     the frames the recorder resolved BOTH leaves (watched +
     driver — the sample the machine folded), so the count is
     existence evidence for the machine's workload, never a
-    verdict claim)
+    verdict claim; for `dangling_entity_ref`, the frames the
+    sweep judged ≥1 reflected component instance — the
+    registry population is stable, so the figure doubles as
+    the scope witness)
   - `predicate` (`resource_check` and `component_check`: the
     authored predicate in wire syntax, e.g. `ge 0`; episode rules:
     the rule's threshold rendered the same way — `ge <min_distance>`
@@ -186,7 +191,10 @@
     `count le <cap>` (the neighborhood bound, self-inclusive);
     `spawn_safety` renders
     `ge <min_distance>`, pairwise-shaped; `tracks` renders
-    `le <tolerance>` (the agreement band — required, no default)
+    `le <tolerance>` (the agreement band — required, no default);
+    `dangling_entity_ref` renders `references resolve` (the
+    fixed lifecycle predicate — name-only authoring, no
+    threshold to echo)
   - `observed_min` / `observed_max` (`resource_check`, and
     `component_check` — the component tier's extrema span every
     (frame × entity) sample: min/max across the selector population
@@ -236,7 +244,10 @@
     `forbidden_region` sums the selected entities per judged frame;
     `occupancy_cap` sums the checkable entities per judged frame —
     a density rule judges entities, never pairs, so it rides this
-    slot, never `pair_judgments`)
+    slot, never `pair_judgments`; `dangling_entity_ref` reuses
+    the field as its sweep-scope witness: PEAK reflected
+    component instances judged in a frame — the registry
+    population is stable, so the max is the scope story)
     —
     run-total entity-judgments: the sum of
     per-frame matched-entity counts over observed frames. A
@@ -397,7 +408,15 @@
   for the FIRED rule (the violations[] warning and the held
   trace partition by verdict even on a passing report), while a
   never-a-crowd selector (informational note emitted, no
-  census workload) claims no held evidence either
+  census workload) claims no held evidence either.
+  `dangling_entity_ref` partitions the same way the
+  loud-failure doctrine demands: a run whose sweep judged
+  reflected component instances and found no dangling
+  reference keeps its held entry (a PASS WITH EVIDENCE — the
+  sweep's frames_matched and peak-instances workload attest
+  the scope), while a sweep that never judged one instance
+  (empty registry, nothing instantiated) gets the gating
+  `vacuous_invariant` finding instead and never a held entry
 - the violation-entry `_meta` block (wire key `_meta`): rule-owned
   structured evidence appended to findings. `pairwise_episode`
   (`sampled_pairs`, capped `roster` of per-pair worst-first
