@@ -647,7 +647,7 @@ mod entities_on_screen_tests {
 
     // T-EOS-11: camera tie-break discrimination pin (passes on the
     // current tree - pins existing behavior; the RED reason applies
-    // only to T-EOS-10). Two same-order eligible cameras: the
+    // only to T-EOS-10). Three same-order eligible cameras: the
     // LOWER entity index must win (the documented tie-break,
     // src/discovery/entities_on_screen.rs camera-pick rule), and
     // the arbitration note must disclose that more than one
@@ -673,16 +673,14 @@ mod entities_on_screen_tests {
                     bevy::render::render_resource::TextureFormat::Rgba8UnormSrgb,
                     bevy_asset::RenderAssetUsages::default(),
                 ));
-                let first = commands
-                    .spawn((
-                        Camera2d,
-                        bevy_camera::Camera { ..default() },
-                        bevy_camera::RenderTarget::Image(bevy_camera::ImageRenderTarget {
-                            handle: image.clone(),
-                            scale_factor: 1.0,
-                        }),
-                    ))
-                    .id();
+                commands.spawn((
+                    Camera2d,
+                    bevy_camera::Camera { ..default() },
+                    bevy_camera::RenderTarget::Image(bevy_camera::ImageRenderTarget {
+                        handle: image.clone(),
+                        scale_factor: 1.0,
+                    }),
+                ));
                 commands.spawn((
                     Camera2d,
                     bevy_camera::Camera { ..default() },
@@ -696,21 +694,15 @@ mod entities_on_screen_tests {
                     Sprite::from_color(Color::WHITE, Vec2::new(10., 10.)),
                     Transform::from_xyz(0., 0., 0.),
                 ));
-                // Stash the first camera's entity for the index
-                // comparison below.
-                commands.insert_resource(TieBreakFirst(first));
             },
         );
         let report = run_scenario(&mut app, &scenario(1.0)).expect("run completes");
         let dump = require_dump(&report);
 
-        // Tie-break: among same-order eligible cameras, the picked
-        // camera is the lowest entity INDEX - the shell camera
-        // spawned by app_shell() precedes both Startup cameras in
-        // the world's entity order? No: the shell camera spawns in
-        // app_shell's OWN Startup schedule, which runs BEFORE this
-        // suite's added Startup systems. So the shell camera has
-        // the lowest index of the three and must win.
+        // Tie-break: among the THREE same-order eligible cameras
+        // (the shell camera from app_shell's own Startup plus the
+        // two spawned here), the lowest entity INDEX must win -
+        // the documented camera-pick tie-break.
         let picked = dump["camera"].as_u64().expect("dump discloses its camera");
         let notes = dump["notes"].as_array().expect("notes array");
         assert!(
@@ -719,27 +711,40 @@ mod entities_on_screen_tests {
                 .any(|n| { n.as_str().unwrap_or("").contains("camera arbitration") }),
             "the arbitration note must disclose multiple eligible cameras: {dump}"
         );
-        // Discrimination: the picked camera entity equals the
-        // first (lowest-index) camera - the shell camera's id is
-        // not directly known, so assert that the pick is the
-        // LOWEST of the three by checking against the first
-        // Startup camera: the shell camera spawned earlier must
-        // have a LOWER index than TieBreakFirst, so if the pick
-        // equals TieBreakFirst the tie-break FAILED.
-        let tie_first = report_tie_break_first(&app);
-        assert_ne!(
-            picked, tie_first,
-            "tie-break must pick the lowest-index eligible camera, picked {picked}"
+        // Discrimination (round-2 review: assert_ne! against the
+        // first Startup camera only excluded the middle pick - a
+        // tie-break flipped to pick the OTHER higher-index camera
+        // survived). Compare in matched units and against the
+        // CONTRACT, not an assumed identity: all three cameras
+        // share order 0, so the documented tie-break
+        // (src/discovery/entities_on_screen.rs: ascending
+        // EntityIndex) must pick whichever eligible camera holds
+        // the LOWEST EntityIndex. Startup command queues apply in
+        // nondeterministic order under the multithreaded
+        // executor, so spawn order does NOT imply index order -
+        // derive the minimum from the world itself. The picked id
+        // is `Entity::to_bits` (bevy_ecs-0.20.1 mod.rs:633-637),
+        // so compare bits against bits. Only the true
+        // lowest-index pick passes; a flip to middle, highest, or
+        // any other permutation fails.
+        let lowest = lowest_index_camera_bits(&mut app);
+        assert_eq!(
+            picked, lowest,
+            "tie-break must pick the lowest-EntityIndex eligible camera, \
+             picked {picked}, lowest {lowest}"
         );
     }
 
-    #[derive(bevy_ecs::prelude::Resource)]
-    struct TieBreakFirst(bevy_ecs::prelude::Entity);
-
-    fn report_tie_break_first(app: &App) -> u64 {
-        app.world()
-            .get_resource::<TieBreakFirst>()
-            .map(|t| t.0.index().index() as u64)
-            .unwrap_or_else(|| panic!("TieBreakFirst missing"))
+    fn lowest_index_camera_bits(app: &mut App) -> u64 {
+        let mut cameras = bevy_ecs::prelude::QueryState::<
+            bevy_ecs::prelude::Entity,
+            bevy_ecs::prelude::With<bevy_camera::Camera2d>,
+        >::try_new(app.world_mut())
+        .expect("camera query state");
+        cameras
+            .iter(app.world())
+            .min_by_key(|e| e.index())
+            .unwrap_or_else(|| panic!("expected eligible cameras"))
+            .to_bits()
     }
 }
