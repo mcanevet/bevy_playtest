@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## [0.33.1](https://github.com/mcanevet/bevy_playtest/compare/v0.33.0...v0.33.1) - 2026-12-10
+
+### Fixed
+
+- *(oracles)* runaway bounds oracle honors declared nodes_in_bounds boxes
+
+### Other
+
+- *(bounds-oracle)* RED twins for the declared-bounds runaway false positive
+- ci Update taiki-e/install-action action to v2.90.18
+
 ## [0.33.0](https://github.com/mcanevet/bevy_playtest/compare/v0.32.0...v0.33.0) - 2026-12-09
 
 ### Added
