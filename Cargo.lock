@@ -1458,6 +1458,7 @@ dependencies = [
  "bevy_picking",
  "bevy_reflect",
  "bevy_render",
+ "bevy_sprite",
  "bevy_tasks",
  "bevy_text",
  "bevy_time",

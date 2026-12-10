@@ -28,6 +28,8 @@ pub mod bei;
 pub(crate) mod captures;
 pub mod census;
 pub mod diff;
+#[cfg(feature = "ui-surface")]
+pub mod entities_on_screen;
 #[cfg(feature = "lw-reader")]
 pub mod lw;
 #[cfg(feature = "takeover")]
