@@ -41,8 +41,10 @@
 //!   `linear_remapping`, gamepad.rs:1318) - so the twins assert
 //!   `get()` for raw and recompute the remap expression for the
 //!   event values.
-//! - `Axis::set` clamps [-1,1]; `ButtonSettings`: digital pressed
-//!   when raw > 0.75, released when raw < 0.65 - so a scripted
+//! - `Axis::get` clamps to [-1,1] on READ (axis.rs:52-59; `set`
+//!   stores verbatim, axis.rs:48-50); `ButtonSettings`: digital
+//!   pressed when raw >= 0.75, released when raw <= 0.65 (both
+//!   inclusive, gamepad.rs:889-898) - so a scripted
 //!   press writes 1.0 and a release writes 0.0.
 //! - FRAME DISCIPLINE: the pad entity must exist with its
 //!   `Gamepad` component BEFORE `gamepad_event_processing_system`
@@ -68,8 +70,8 @@ use bevy::ecs::message::MessageReader;
 use bevy::input::gamepad::{Gamepad, GamepadAxis, GamepadButton};
 use bevy::prelude::*;
 use bevy_playtest::replay::run_scenario_verified;
-use bevy_playtest::scenario::Scenario;
 use bevy_playtest::run_scenario;
+use bevy_playtest::scenario::Scenario;
 use bevy_transform::prelude::Transform;
 
 /// Observability for the two game-readable streams:
@@ -122,7 +124,9 @@ fn pad_probe(
     }
     for ev in state_events.read() {
         if ev.button == GamepadButton::South {
-            probe.south_state_events.push((frame, ev.state.is_pressed()));
+            probe
+                .south_state_events
+                .push((frame, ev.state.is_pressed()));
         }
     }
     for ev in axis_events.read() {
@@ -185,7 +189,8 @@ fn scripted_gamepad_connect_materializes_engine_pad() {
     // 120 ticks at 60 tps; the pad is observable from update 11
     // onward (connect authored at 10, processed in PreUpdate 11).
     assert_eq!(
-        probe.pad_present_updates, 120 - 11,
+        probe.pad_present_updates,
+        120 - 11,
         "scripted gamepad connect regression: pad was present in only {} \
          updates of 120 - expected exactly 109 (connect at frame 10, \
          processed by the engine in PreUpdate of frame 11; every \
@@ -359,8 +364,8 @@ fn gamepad_event_before_connect_rejects_at_load() {
 // T-gd-1: determinism pin
 // ---------------------------------------------------------------------------
 
-/// T-gd-1 (RED twin): the full gamepad script is REPLAY-DETERMINATE
-/// - `run_scenario_verified` builds the app twice and stamps
+/// T-gd-1 (RED twin): the full gamepad script is REPLAY-DETERMINATE -
+/// `run_scenario_verified` builds the app twice and stamps
 /// `replay_verified == Some(true)`. The bot draws NO randomness for
 /// gamepad input (all values authored), so both passes must digest
 /// identically through the entire scripted sequence. Pins the
@@ -383,7 +388,8 @@ fn scripted_gamepad_scenario_is_replay_determinate() {
         report.violations
     );
     assert_eq!(
-        report.replay_verified, Some(true),
+        report.replay_verified,
+        Some(true),
         "the gamepad script must be replay-determinate: no nondeterminism \
          may hide in the pad-entity spawn, the event batching, or the \
          engine's processing pass"

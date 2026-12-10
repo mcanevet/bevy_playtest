@@ -56,6 +56,26 @@ scripted-input families, and every class of load-time rejection.
         "dx": number, "dy": number,  // wheel deltas; "dy" positive = up (winit)
         "unit": "line" | "pixel" }   // default "line" (mouse notches)
     ],
+    "gamepad_connects": [           // optional; scripted gamepad connect, any bot type
+      { "frame": number,           // pad materializes in PreUpdate frame+1
+        "name": string,           // default "bevy-playtest pad"
+        "vendor_id": number, "product_id": number } // optional USB ids
+    ],
+    "gamepad_buttons": [           // optional; scripted pad buttons (drive pad 0)
+      { "frame": number,           // must be > the first connect frame
+        "button": "south" | "east" | "north" | "west" | "c" | "z" |
+          "left_trigger" | "left_trigger2" | "right_trigger" |
+          "right_trigger2" | "select" | "start" | "mode" |
+          "left_thumb" | "right_thumb" | "dpad_up" | "dpad_down" |
+          "dpad_left" | "dpad_right",
+        "hold_frames": number }    // default 1; digital 1.0/0.0 writes
+    ],
+    "gamepad_axes": [              // optional; scripted pad axes (drive pad 0)
+      { "frame": number,           // must be > the first connect frame
+        "axis": "left_stick_x" | "left_stick_y" | "left_z" |
+          "right_stick_x" | "right_stick_y" | "right_z",
+        "value": number }          // raw analog value, -1.0..=1.0
+    ],
     "raw_surface": {              // optional; read by chaos (ignored for
                                   // synthetic_keyboard — declaring it there
                                   // is a contradiction "passive" would catch)
@@ -1995,6 +2015,101 @@ classic first-run mistake:
   into the real window's logical size when one exists, else a
   theoretical 1280×1280 viewport — so chaos clicks stay
   plausible-on-screen headless or not.
+
+#### The gamepad: `gamepad_connects` / `gamepad_buttons` / `gamepad_axes`
+
+Scripted gamepad input follows the mouse lists' shape but with a
+CONNECT step, because bevy's gamepad pipeline starts at a
+CONNECTION EVENT, not at a device read. The bot plays the backend
+role exactly as `bevy_gilrs` does in a live run: a
+`gamepad_connects` entry spawns the pad entity and writes the
+engine's `GamepadConnectionEvent`; the engine's own
+`gamepad_connection_system` inserts `Name` + `Gamepad` on the
+referenced entity (and `GamepadSettings` via the `require` on
+`Gamepad`). Subsequent `gamepad_buttons`/`gamepad_axes` entries
+write raw backend-parity events (`RawGamepadEvent` + the dedicated
+`RawGamepadButtonChangedEvent`/`RawGamepadAxisChangedEvent`
+channels — both, like gilrs) against the FIRST declared pad; the
+engine's `gamepad_event_processing_system` folds them into the
+`Gamepad` component's digital/analog state and emits the derived
+`GamepadButtonStateChangedEvent`, `GamepadButtonChangedEvent`,
+`GamepadAxisChangedEvent` and umbrella `GamepadEvent` streams —
+exactly the two readable halves every game consumes:
+
+- **Component polls** (`pad.pressed(button)`, `pad.get(axis)`,
+  `pad.left_stick()`, ...) — the canonical game API.
+- **Derived message streams** — the transition/change events
+  menu systems and input replays read.
+
+Because there is no host gamepad backend under the headless
+takeover, the bot is the SOLE producer of every gamepad signal —
+every observation is bot-attributable. (Fixture apps usually
+disable `GilrsPlugin` alongside `WinitPlugin`; a live OS backend
+would compete with the script and break determinism.)
+
+**Frame discipline** (enforced at load): the bot writes during
+`Update`, and the engine consumes in `PreUpdate` of the NEXT frame
+— the same one-frame lag every bot input carries. So the pad
+materializes in `PreUpdate` of connect-frame+1, and button/axis
+entries must reference frames STRICTLY GREATER than the first
+connect frame; an entry at or before it would race the component
+insert and be silently dropped by the engine — the loader rejects
+it loudly instead (bevy itself tolerates the hole; the harness
+doctrine is loud refusal over silent no-op).
+
+**Buttons** are digital writes with `hold_frames` semantics like
+`mouse_clicks`: a press writes the raw analog value 1.0 at `frame`
+and a release 0.0 at `frame + hold_frames` (default 1). The
+engine's `ButtonSettings` thresholds (pressed >= 0.75, released
+<= 0.65 — both inclusive, `gamepad.rs:889-898`) turn the pair
+into digital state; the digital state
+PERSISTS across the hold window (no per-frame repeats — a real
+backend's ButtonRepeated stream carries no transition and is
+invisible to games anyway).
+
+**Axes** write the authored `value` verbatim through the engine's
+`AxisSettings` filter (defaults: deadzone ±0.05 folds to 0, livezone
+±1.0 saturates, changes smaller than the 0.01 threshold versus the
+stored value are SWALLOWED — author steps ≥ 0.01 apart). Two
+numbers leave the engine, and they DIFFER, by design:
+
+- `Gamepad::get` (the component state) reports the RAW authored
+  value verbatim (bevy stores `filtered_value.raw`);
+- the derived `GamepadAxisChangedEvent` carries the SCALED
+dezone-remapped value (`linear_remapping(v, 0.05..=1.0, 0..=1.0)`).
+
+Both are pinned by the delivery twins (`tests/it/input_gamepad.rs`),
+including the exact frames. Out-of-range values are NOT rejected
+at load: the engine clamps at READ time (`Axis::get` clamps to
+[-1, 1], `axis.rs:52-59`; `Axis::set` stores verbatim, `axis.rs:
+48-50`) — author in range anyway. NaN/infinite values reject at
+load.
+
+The NaN rejection arm has no negative twin BY DESIGN, the same
+precedent as the motion/scroll finite guards: scenario JSON cannot
+represent NaN or infinity (serde_json rejects them at the number
+layer before validation runs), so the arm is defended by
+construction — the guard is defense-in-depth for programmatic
+(Rust API) scenario construction.
+
+**Delivery-trace finding**: unlike keys and mouse clicks, gamepad
+has NO `ButtonInput` channel under the harness's seeding — the
+digital state lives ON the `Gamepad` component, which the bot never
+touches directly — so the B1 input-trace ledger
+(`input_undelivered`) has no gamepad entry to resolve. Gamepad
+delivery assurance rides the delivery twins instead (the same
+finding as motion and scroll, which also lack a `ButtonInput`
+channel).
+
+Rejections at load (mirroring the sibling doctrines): button/axis
+entries without a `gamepad_connects` list (events for an
+unconnected pad are silently dropped by the engine — loud refusal
+instead), entries at or before the first connect frame (the frame-
+discipline rule above), unknown button/axis names (with did-you-mean
+suggestions — "suth" suggests "south"), NaN/infinite axis values,
+and entries at/past the run end. Passive bots may not declare any
+gamepad list (the observe-only contract), and multi-bot `bots`
+entries may not (v1 fleets drive keyboards only).
 
 #### The scroll wheel: `mouse_scrolls`
 

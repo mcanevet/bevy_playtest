@@ -550,6 +550,22 @@ fn t_multi_5_rejects_scripted_mouse_scrolls_entry() {
     );
 }
 
+/// The gamepad arm of the same fleet guard: the family pins each
+/// input KIND separately so a future refactor that narrows the
+/// guard cannot pass on the mouse twins' generic assertions alone.
+/// The fleet message names the gamepad kinds.
+#[test]
+fn t_multi_5_rejects_scripted_gamepad_entry() {
+    assert_load_rejects(
+        r#"{"bots": [{"type": "synthetic_keyboard",
+                "key_presses": [{"frame": 1, "key": "w"}],
+                "gamepad_connects": [{"frame": 2}],
+                "gamepad_buttons": [{"frame": 4, "button": "south"}]}
+            ], "duration_s": 0.5, "tps": 60}"#,
+        &["bots entry 0", "gamepad"],
+    );
+}
+
 /// A bad key in entry 1: the message names the entry, not just
 /// the frame.
 #[test]

@@ -69,6 +69,112 @@ pub fn scroll_unit_from_authored(name: &str) -> Option<bevy_input::mouse::MouseS
 /// Known mouse-button names, for did-you-mean suggestions.
 pub const KNOWN_MOUSE_BUTTONS: &[&str] = &["left", "right", "middle", "back", "forward"];
 
+/// Standard gamepad button names (snake_case aliases of bevy 0.20.1's
+/// `GamepadButton` variants, `gamepad.rs` enum list — 19 standard
+/// variants; `Other(u32)` has no stable name across backends and is
+/// deliberately unscriptable). Used for normalization and
+/// did-you-mean suggestions.
+pub const KNOWN_GAMEPAD_BUTTONS: &[&str] = &[
+    "south",
+    "east",
+    "north",
+    "west",
+    "c",
+    "z",
+    "left_trigger",
+    "left_trigger2",
+    "right_trigger",
+    "right_trigger2",
+    "select",
+    "start",
+    "mode",
+    "left_thumb",
+    "right_thumb",
+    "dpad_up",
+    "dpad_down",
+    "dpad_left",
+    "dpad_right",
+];
+
+/// Standard gamepad axis names (snake_case aliases of bevy 0.20.1's
+/// `GamepadAxis` variants, `gamepad.rs` enum list — 6 standard axes;
+/// `Other(u32)` is excluded like the button counterpart).
+pub const KNOWN_GAMEPAD_AXES: &[&str] = &[
+    "left_stick_x",
+    "left_stick_y",
+    "left_z",
+    "right_stick_x",
+    "right_stick_y",
+    "right_z",
+];
+
+/// Normalize a gamepad-button name to its canonical snake_case
+/// spelling. Case-insensitive on input ("South", "SOUTH" accepted)
+/// — the alias list is already lowercase.
+pub fn normalize_gamepad_button_name(name: &str) -> Option<&'static str> {
+    KNOWN_GAMEPAD_BUTTONS
+        .iter()
+        .find(|b| b.eq_ignore_ascii_case(name))
+        .copied()
+}
+
+/// See [`normalize_gamepad_button_name`].
+pub fn normalize_gamepad_axis_name(name: &str) -> Option<&'static str> {
+    KNOWN_GAMEPAD_AXES
+        .iter()
+        .find(|a| a.eq_ignore_ascii_case(name))
+        .copied()
+}
+
+/// Unknown-gamepad-button error with a did-you-mean suggestion.
+pub fn unknown_gamepad_button_error(button: &str, at: Option<u64>) -> String {
+    let mut msg = format!(
+        "unknown gamepad button '{}'{}",
+        button,
+        at.map(|f| format!(" at frame {f}")).unwrap_or_default()
+    );
+    let cands: Vec<String> = KNOWN_GAMEPAD_BUTTONS
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+    if let Some(sug) = suggest_similar(button, &cands) {
+        msg.push_str(&format!(
+            " — did you mean '{sug}'? Known buttons: south, east, north, west, c, z, \
+             left_trigger, left_trigger2, right_trigger, right_trigger2, select, start, \
+             mode, left_thumb, right_thumb, dpad_up, dpad_down, dpad_left, dpad_right"
+        ));
+    } else {
+        msg.push_str(
+            " — known buttons: south, east, north, west, c, z, left_trigger, left_trigger2, \
+             right_trigger, right_trigger2, select, start, mode, left_thumb, right_thumb, \
+             dpad_up, dpad_down, dpad_left, dpad_right",
+        );
+    }
+    msg
+}
+
+/// Unknown-gamepad-axis error with a did-you-mean suggestion.
+pub fn unknown_gamepad_axis_error(axis: &str, at: Option<u64>) -> String {
+    let mut msg = format!(
+        "unknown gamepad axis '{}'{}",
+        axis,
+        at.map(|f| format!(" at frame {f}")).unwrap_or_default()
+    );
+    let cands: Vec<String> = KNOWN_GAMEPAD_AXES.iter().map(|s| s.to_string()).collect();
+    if let Some(sug) = suggest_similar(axis, &cands) {
+        msg.push_str(&format!(
+            " — did you mean '{sug}'? Known axes: left_stick_x, left_stick_y, left_z, \
+             right_stick_x, right_stick_y, right_z"
+        ));
+    } else {
+        msg.push_str(
+            " — known axes: left_stick_x, left_stick_y, left_z, right_stick_x, \
+             right_stick_y, right_z",
+        );
+    }
+    msg
+}
+
 /// Unknown-mouse-button error with a did-you-mean suggestion.
 pub fn unknown_mouse_button_error(button: &str, at: Option<u64>) -> String {
     let mut msg = format!(
@@ -546,12 +652,15 @@ pub fn lint_scenario(scenario: &Scenario) -> Vec<ScenarioError> {
             if !bot.mouse_clicks.is_empty()
                 || !bot.mouse_motion.is_empty()
                 || !bot.mouse_scrolls.is_empty()
+                || !bot.gamepad_connects.is_empty()
+                || !bot.gamepad_buttons.is_empty()
+                || !bot.gamepad_axes.is_empty()
             {
                 errors.push(ScenarioError::Rejected(format!(
-                    "bots entry {i} declares mouse_clicks, mouse_motion \
-                     or mouse_scrolls — multi-bot scenarios drive \
-                     keyboards only in v1 (remove the mouse inputs \
-                     or move them to a single-bot scenario)",
+                    "bots entry {i} declares mouse_clicks, mouse_motion, \
+                     mouse_scrolls or gamepad inputs — multi-bot scenarios \
+                     drive keyboards only in v1 (remove the mouse/gamepad \
+                     inputs or move them to a single-bot scenario)",
                 )));
             }
         }
@@ -589,12 +698,16 @@ pub fn lint_scenario(scenario: &Scenario) -> Vec<ScenarioError> {
             && (!bot.key_presses.is_empty()
                 || !bot.mouse_clicks.is_empty()
                 || !bot.mouse_motion.is_empty()
-                || !bot.mouse_scrolls.is_empty())
+                || !bot.mouse_scrolls.is_empty()
+                || !bot.gamepad_connects.is_empty()
+                || !bot.gamepad_buttons.is_empty()
+                || !bot.gamepad_axes.is_empty())
         {
             errors.push(ScenarioError::Rejected(
                 "passive bot declares scripted inputs (key_presses, \
-                 mouse_clicks, mouse_motion or mouse_scrolls) — passive \
-                 runs emit no inputs; remove the inputs or drop \"passive\""
+                 mouse_clicks, mouse_motion, mouse_scrolls or gamepad \
+                 inputs) — passive runs emit no inputs; remove the inputs \
+                 or drop \"passive\""
                     .into(),
             ));
         }
@@ -621,11 +734,14 @@ pub fn lint_scenario(scenario: &Scenario) -> Vec<ScenarioError> {
                 && bot.mouse_clicks.is_empty()
                 && bot.mouse_motion.is_empty()
                 && bot.mouse_scrolls.is_empty()
+                && bot.gamepad_connects.is_empty()
+                && bot.gamepad_buttons.is_empty()
+                && bot.gamepad_axes.is_empty()
             {
                 errors.push(ScenarioError::Rejected(
                     "synthetic_keyboard bot requires a non-empty key_presses, \
-                     mouse_clicks, mouse_motion or mouse_scrolls list (or \
-                     \"passive\": true for an intentional observe-only run)"
+                     mouse_clicks, mouse_motion, mouse_scrolls or gamepad list \
+                     (or \"passive\": true for an intentional observe-only run)"
                         .into(),
                 ));
             }
@@ -889,6 +1005,123 @@ pub fn lint_scenario(scenario: &Scenario) -> Vec<ScenarioError> {
                      no-op)",
                     scroll.frame, total_ticks
                 )));
+            }
+        }
+        // Scripted gamepad: three lists with shared frame doctrine.
+        // The connect list is REQUIRED if either input list is
+        // non-empty (writing events for an unconnected pad is a
+        // silent hole bevy itself tolerates — the processing
+        // system skips entities missing the Gamepad component —
+        // so the LOADER must demand the connect and enforce the
+        // ordering: the pad is materialized by PreUpdate of
+        // connect_frame+1, so an input at connect_frame or earlier
+        // races the insert; reject unless input.frame >
+        // connect.frame (strictly). Monotonicity is NOT enforced
+        // within lists (multiple entries may share a frame, real
+        // backends batch), but the RUN-END bound mirrors the mouse
+        // lists. NaN/non-finite axis values poison the analog
+        // state silently (the same doctrine as motion/scroll
+        // deltas). Button and axis names resolve against bevy's
+        // standard enums via the normalization layer, with
+        // did-you-mean suggestions on unknowns.
+        // The NaN arm below has NO negative twin BY DESIGN, the
+        // scroll precedent: scenario JSON cannot carry NaN/inf
+        // (serde_json rejects them at the number layer before
+        // validation runs), so the arm is defended by construction
+        // — defense-in-depth for programmatic Rust API authors only.
+        // No connect list is only legal when no inputs exist — the
+        // emptiness guard below rejects the combination; None here
+        // simply disables the ordering check.
+        let first_connect_frame = single_bot.gamepad_connects.first().map(|c| c.frame);
+        for connect in &single_bot.gamepad_connects {
+            if connect.frame >= total_ticks {
+                errors.push(ScenarioError::Rejected(format!(
+                    "gamepad_connects at frame {}: entry starts at/past the run \
+                     end ({} ticks) — it would fire on no frame (a silent \
+                     no-op)",
+                    connect.frame, total_ticks
+                )));
+            }
+        }
+        if !single_bot.gamepad_buttons.is_empty() || !single_bot.gamepad_axes.is_empty() {
+            if first_connect_frame.is_none() {
+                errors.push(ScenarioError::Rejected(
+                    "gamepad_buttons/gamepad_axes declared without a \
+                     gamepad_connects entry — events for an unconnected pad \
+                     are silently dropped by the engine; connect a pad first"
+                        .into(),
+                ));
+                // Names/frames below still validated; without a connect
+                // frame the ordering check cannot run.
+            }
+            for button in &single_bot.gamepad_buttons {
+                if normalize_gamepad_button_name(&button.button).is_none() {
+                    errors.push(ScenarioError::Rejected(format!(
+                        "gamepad_buttons at frame {}: {}",
+                        button.frame,
+                        unknown_gamepad_button_error(&button.button, None)
+                    )));
+                }
+                if button.frame >= total_ticks {
+                    errors.push(ScenarioError::Rejected(format!(
+                        "gamepad_buttons at frame {}: entry starts at/past the \
+                         run end ({} ticks) — it would fire on no frame (a \
+                         silent no-op)",
+                        button.frame, total_ticks
+                    )));
+                }
+                if let Some(cf) = first_connect_frame {
+                    if button.frame <= cf {
+                        errors.push(ScenarioError::Rejected(format!(
+                            "gamepad_buttons at frame {}: references the pad \
+                             BEFORE it exists — connect at frame {} is \
+                             processed by the engine in PreUpdate of frame {}, \
+                             so button frames must be > {}",
+                            button.frame,
+                            cf,
+                            cf + 1,
+                            cf
+                        )));
+                    }
+                }
+            }
+            for axis in &single_bot.gamepad_axes {
+                if normalize_gamepad_axis_name(&axis.axis).is_none() {
+                    errors.push(ScenarioError::Rejected(format!(
+                        "gamepad_axes at frame {}: {}",
+                        axis.frame,
+                        unknown_gamepad_axis_error(&axis.axis, None)
+                    )));
+                }
+                if !axis.value.is_finite() {
+                    errors.push(ScenarioError::Rejected(format!(
+                        "gamepad_axes at frame {}: value must be finite (got {}) \
+                         — NaN/infinite values poison the analog state",
+                        axis.frame, axis.value
+                    )));
+                }
+                if axis.frame >= total_ticks {
+                    errors.push(ScenarioError::Rejected(format!(
+                        "gamepad_axes at frame {}: entry starts at/past the \
+                         run end ({} ticks) — it would fire on no frame (a \
+                         silent no-op)",
+                        axis.frame, total_ticks
+                    )));
+                }
+                if let Some(cf) = first_connect_frame {
+                    if axis.frame <= cf {
+                        errors.push(ScenarioError::Rejected(format!(
+                            "gamepad_axes at frame {}: references the pad \
+                             BEFORE it exists — connect at frame {} is \
+                             processed by the engine in PreUpdate of frame {}, \
+                             so axis frames must be > {}",
+                            axis.frame,
+                            cf,
+                            cf + 1,
+                            cf
+                        )));
+                    }
+                }
             }
         }
         // Chaos-bot input surface: every declared key must be a real,
