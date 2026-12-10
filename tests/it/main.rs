@@ -45,6 +45,10 @@ mod component_check;
 #[cfg(all(feature = "bei-reader", feature = "in-process"))]
 mod bei_reader;
 mod cursor_teleport;
+// Dangling-entity-reference twins (RED-first): the
+// dangling_entity_ref invariant rule — game-owned components
+// holding Entity values that point at despawned entities.
+mod dangling_ref;
 mod derived_transform_consistency;
 mod doc_examples;
 mod driver_smoke;
