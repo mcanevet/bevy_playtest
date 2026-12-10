@@ -913,6 +913,7 @@ mod tests {
             key_presses: vec![],
             mouse_clicks: vec![],
             mouse_motion: vec![],
+            mouse_scrolls: vec![],
             raw_surface: None,
             explore: false,
             passive: false,

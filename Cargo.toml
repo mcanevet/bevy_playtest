@@ -1,6 +1,6 @@
 [package]
 name = "bevy_playtest"
-version = "0.32.0"
+version = "0.33.0"
 edition = "2021"
 rust-version = "1.97"
 description = "Playtesting harness for Bevy games: a deterministic bot explores your game while oracles watch for NaNs, soft-locks, stuck entities and spawn hazards — and fails a plain cargo test in CI the moment one fires. Replay-verified verdicts, three-file integration."
@@ -107,6 +107,12 @@ bevy_image = { version = "0.20.1", default-features = false, optional = true }
 image = { version = "0.25.10", default-features = false, optional = true }
 bevy_input_focus = { version = "0.20.1", optional = true }
 bevy_a11y = { version = "0.20.1", optional = true }
+# Naming-only dep for accesskit types (bevy_a11y stopped re-exporting
+# them in 0.20): the twins and the a11y-tree dump author/query
+# `accesskit::Node`/`Role` directly. Already in the lock graph via
+# bevy_ui -> bevy_a11y -> accesskit, so enabling ui-surface adds NO
+# new crate to any consumer graph (verified with cargo tree).
+accesskit = { version = "0.24.1", optional = true, default-features = false }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.157"
 # flock for the issue-DB mint lock (Unix). Already in every consumer graph
@@ -395,6 +401,7 @@ ui-surface = [
     "dep:bevy_camera",
     "dep:bevy_input_focus",
     "dep:bevy_a11y",
+    "dep:accesskit",
     "bevy_ui/bevy_picking",
     "bevy_ecs/serialize",
     "bevy_math/serialize",

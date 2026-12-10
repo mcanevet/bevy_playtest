@@ -862,6 +862,7 @@ const HEADLESS_CLICK_EXTENT: f32 = 1280.0;
 struct BotMouseWriters<'w, 's> {
     raw: MessageWriter<'w, bevy_input::mouse::MouseButtonInput>,
     motion: MessageWriter<'w, bevy_input::mouse::MouseMotion>,
+    wheel: MessageWriter<'w, bevy_input::mouse::MouseWheel>,
     window: MessageWriter<'w, bevy_window::WindowEvent>,
     /// The primary window itself: its cursor position is what bevy_ui's
     /// `ui_focus_system` reads to compute `Interaction` (winit sets it
@@ -958,6 +959,43 @@ impl BotMouseWriters<'_, '_> {
         // the position through `&mut Window` on each real cursor move).
         if let Ok(mut window) = self.primary.single_mut() {
             window.set_cursor_position(Some(pos));
+        }
+    }
+
+    /// Writes a scroll-wheel event through BOTH message forms, mirroring
+    /// winit's pipeline: the raw `bevy_input::mouse::MouseWheel` (what
+    /// `accumulate_mouse_scroll_system` sums into `AccumulatedMouseScroll`
+    /// — Bevy's canonical zoom-reader API) and the wrapped
+    /// `bevy_window::WindowEvent::MouseWheel` (the only form
+    /// bevy_picking's mouse backend reads; without it, scrollable-UI
+    /// games never see the wheel). Scroll moves no cursor and holds no
+    /// button — it is a pure per-frame message pair, so unlike clicks
+    /// and motion there is no ledger entry (no `ButtonInput` channel
+    /// underlies it) and no hold bookkeeping.
+    ///
+    /// The raw form is written even WINDOWLESS, mirroring `MouseMotion`:
+    /// the raw message's window field carries a placeholder entity and
+    /// only the wrapped form targets the primary window — a
+    /// MinimalPlugins app still gets scroll.
+    fn scroll(
+        &mut self,
+        primary_window: Option<Entity>,
+        unit: bevy_input::mouse::MouseScrollUnit,
+        dx: f32,
+        dy: f32,
+    ) {
+        let raw = bevy_input::mouse::MouseWheel {
+            unit,
+            x: dx,
+            y: dy,
+            window: primary_window.unwrap_or(Entity::PLACEHOLDER),
+            // Real mouse wheels always report TouchPhase::Moved (the
+            // field exists for trackpad momentum carries).
+            phase: bevy_input::touch::TouchPhase::Moved,
+        };
+        self.wheel.write(raw);
+        if primary_window.is_some() {
+            self.window.write(bevy_window::WindowEvent::MouseWheel(raw));
         }
     }
 }
@@ -1563,6 +1601,61 @@ fn scripted_motion_system(
         let pos = last_pos + delta;
         cursor.set(pos);
         writers.cursor_moved(window, pos, Some(last_pos));
+        state.metrics.input_count += 1;
+    }
+}
+
+/// Scripted scroll wheel (`mouse_scrolls`): frame-indexed
+/// `(dx, dy)` deltas in `MouseScrollUnit` units, delivered through
+/// BOTH message forms (see `BotMouseWriters::scroll`). Orthogonal
+/// to the bot type and to clicks/motion in the same scenario.
+///
+/// Scroll moves no cursor and holds nothing, so — unlike clicks —
+/// there is no per-frame state machine: one authored entry is one
+/// emission on its exact frame. Multiple entries may share a frame
+/// (real winit can batch multiple wheel notches into one frame the
+/// same way); each writes its own message pair in author order.
+///
+/// Timing nuance shared with motion: the bot writes `MouseWheel`
+/// during `Update`, and `accumulate_mouse_scroll_system` (engine or
+/// fallback) drains it in `PreUpdate`, so a game reading
+/// `AccumulatedMouseScroll` sees a bot delta one frame LATER than
+/// under real winit. Probe and control share the timing, so the
+/// differential is unaffected.
+fn scripted_scroll_system(
+    mut state: ResMut<RunState>,
+    scenario: Res<ScenarioResource>,
+    primary_window: Query<Entity, With<bevy_window::PrimaryWindow>>,
+    mut writers: BotMouseWriters,
+) {
+    let window = primary_window.single().ok();
+    // Fleets carry no singular bot (v1 rule 7: bots entries are
+    // keyboard-only, mouse inputs rejected) — nothing for this
+    // system to do.
+    let Some(single_bot) = scenario.0.bot.as_ref() else {
+        return;
+    };
+    // Passive defense-in-depth: validation (hoisted in the scenario
+    // loader) already rejects any scripted scroll declared alongside
+    // "passive". Guard anyway: the promise is "emit no inputs", and a
+    // future validation gap must not turn into a silent input leak.
+    if single_bot.passive {
+        return;
+    }
+    for scroll in &single_bot.mouse_scrolls {
+        if scroll.frame != state.frame {
+            continue;
+        }
+        // Validation rejects unknown units; a residual one here would
+        // be a loader bug — fail loud rather than silently guess lines.
+        let Some(unit) = crate::scenario::scroll_unit_from_authored(&scroll.unit) else {
+            panic!(
+                "scripted_scroll_system: unknown unit '{}' at frame {} — \
+                 validation was skipped (pipeline bug)",
+                scroll.unit, scroll.frame
+            );
+        };
+        writers.scroll(window, unit, scroll.dx, scroll.dy);
         state.metrics.input_count += 1;
     }
 }
@@ -2180,6 +2273,17 @@ pub struct RunState {
     /// frame; consumed (and cleared) by `frozen_world_oracle_system`,
     /// which runs after it in the frame.
     ui_activity_this_frame: bool,
+    /// Effective per-axis half-extents for the runaway bounds oracle
+    /// ([`crate::oracles::bounds_oracle_system`]): the per-axis union
+    /// of the ±[`crate::oracles::DEFAULT_BOUNDS_EXTENT`] default box
+    /// and every DECLARED `nodes_in_bounds` box, computed ONCE at run
+    /// start (see [`Self::runaway_bounds_extents`]) so the oracle's
+    /// hot path never rescans invariants. Undeclared axes (and a run
+    /// with no bounds invariants at all) keep the default, making the
+    /// widening strictly authoring-gated.
+    runaway_extent_x: f32,
+    runaway_extent_y: f32,
+    runaway_extent_z: f32,
 }
 
 impl RunState {
@@ -2187,6 +2291,46 @@ impl RunState {
     /// hash is taken every K frames. Changing it trades detection
     /// latency for per-sample cost, nothing else.
     pub(crate) const PHANTOM_INTERVAL_FRAMES: u64 = 30;
+
+    /// Per-axis effective half-extents for the runaway bounds oracle:
+    /// the UNION of the ±[`crate::oracles::DEFAULT_BOUNDS_EXTENT`]
+    /// default box with every scenario-declared `nodes_in_bounds`
+    /// box, per axis: `extent_i = max(1000, |declared min_i|,
+    /// |declared max_i|)` over ALL declared bounds invariants.
+    /// Axes no invariant declares (and a run declaring none) stay at
+    /// the default — the widening is strictly authoring-gated, never
+    /// free. Computed once here so [`crate::oracles::bounds_oracle_system`]
+    /// stays O(entities) per frame, never O(invariants).
+    pub fn runaway_bounds_extents(scenario: &crate::scenario::Scenario) -> [f32; 3] {
+        let mut extents = [crate::oracles::DEFAULT_BOUNDS_EXTENT; 3];
+        for inv in &scenario.invariants {
+            if inv.rule != crate::enums::InvariantRule::NodesInBounds {
+                continue;
+            }
+            let declared = [
+                [inv.min_x, inv.max_x],
+                [inv.min_y, inv.max_y],
+                [inv.min_z, inv.max_z],
+            ];
+            for (extent, axis) in extents.iter_mut().zip(declared) {
+                for bound in axis.into_iter().flatten() {
+                    *extent = extent.max(bound.abs());
+                }
+            }
+        }
+        extents
+    }
+
+    /// The run's effective runaway-box half-extents (x, y, z), set
+    /// once at run start from [`Self::runaway_bounds_extents`];
+    /// [`crate::oracles::bounds_oracle_system`] reads this, never the invariants.
+    pub fn runaway_extents(&self) -> [f32; 3] {
+        [
+            self.runaway_extent_x,
+            self.runaway_extent_y,
+            self.runaway_extent_z,
+        ]
+    }
 }
 
 impl Default for RunState {
@@ -2210,6 +2354,9 @@ impl Default for RunState {
             saw_transform_entity: false,
             saw_ui_entity: false,
             ui_activity_this_frame: false,
+            runaway_extent_x: crate::oracles::DEFAULT_BOUNDS_EXTENT,
+            runaway_extent_y: crate::oracles::DEFAULT_BOUNDS_EXTENT,
+            runaway_extent_z: crate::oracles::DEFAULT_BOUNDS_EXTENT,
         }
     }
 }
@@ -2340,11 +2487,18 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     // expressed in interval units — a phantom regime must persist as
     // long as a true freeze would before it is called out.
     let phantom_grace_intervals = frozen_grace_frames.div_ceil(RunState::PHANTOM_INTERVAL_FRAMES);
+    // Runaway bounds gate: fold the DECLARED nodes_in_bounds boxes
+    // into the oracle's effective extents once, up front (the oracle
+    // reads RunState, never the invariants).
+    let [runaway_x, runaway_y, runaway_z] = RunState::runaway_bounds_extents(&scenario);
     app.insert_resource(ScenarioResource(Arc::new(scenario.clone())));
     app.insert_resource(RunState {
         tps,
         frozen_grace_frames,
         phantom_grace_intervals,
+        runaway_extent_x: runaway_x,
+        runaway_extent_y: runaway_y,
+        runaway_extent_z: runaway_z,
         ..Default::default()
     });
     app.insert_resource(RunViolations::default());
@@ -2397,6 +2551,15 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     // motion-magnitude thresholds, desyncing replay comparisons.
     app.add_message::<bevy_input::mouse::MouseMotion>();
     app.init_resource::<bevy_input::mouse::AccumulatedMouseMotion>();
+    // Raw scroll wheel: same seeding rationale as motion — winit writes
+    // `MouseWheel` and InputPlugin's `accumulate_mouse_scroll_system`
+    // sums it into `AccumulatedMouseScroll`, which zoom-reader games
+    // poll each frame. MinimalPlugins apps lack both, so the harness
+    // registers the message, seeds the resource and runs the
+    // accumulator. Under InputPlugin graphs the accumulator must NOT
+    // be duplicated (same double-sum argument as motion above).
+    app.add_message::<bevy_input::mouse::MouseWheel>();
+    app.init_resource::<bevy_input::mouse::AccumulatedMouseScroll>();
     // Wrapped window-event forms: bevy_picking's mouse backend reads
     // `WindowEvent::CursorMoved`/`WindowEvent::MouseButtonInput` (what
     // winit writes). The mouse bots write these alongside the raw
@@ -2425,6 +2588,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
                 bevy_input::keyboard::keyboard_input_system,
                 bevy_input::mouse::mouse_button_input_system,
                 bevy_input::mouse::accumulate_mouse_motion_system,
+                bevy_input::mouse::accumulate_mouse_scroll_system,
             ),
         );
     }
@@ -2724,6 +2888,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
             synthetic_keyboard_bot_system.run_if(is_synthetic_keyboard_bot),
             scripted_mouse_system,
             scripted_motion_system,
+            scripted_scroll_system,
             frame_timing_oracle_system,
             frozen_world_oracle_system,
             crate::invariant_eval::evaluate_invariants_system,
@@ -2808,6 +2973,13 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
         crate::discovery::ui_surface::UiSurfaceTracker::recapture_interval(tps);
     #[cfg(feature = "ui-surface")]
     let mut recapture_next = false;
+    // Measured a11y-tree dump (`ui-surface`): rides the SAME
+    // recapture cadence as `ui_surface_tracker` above — captured
+    // on every boundary the enumeration observes, so mid-run
+    // nodes join the latest snapshot (informational only; see
+    // src/discovery/a11y_tree.rs).
+    #[cfg(feature = "ui-surface")]
+    let mut a11y_tree_latest: Option<crate::discovery::a11y_tree::A11yTreeDump> = None;
 
     // Render-liveness sampler (`render-liveness`): identical
     // construction to the two trackers above — borrowed into the
@@ -3018,6 +3190,16 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
                     ui_surface_tracker.request_recapture();
                 }
                 recapture_next = !ran_states.is_empty();
+                // Ride the shared boundary predicate the tracker
+                // itself uses (recapture_pending): capture the a11y
+                // dump exactly when the enumeration observes (first
+                // snapshot, interval boundaries, forced recaptures
+                // after state transitions). Riding the same boundaries
+                // keeps the two report fields' snapshots in lockstep —
+                // same tick, same world.
+                let a11y_capture_now = ui_surface_tracker
+                    .recapture_pending(i, ui_recapture_interval)
+                    || a11y_tree_latest.is_none();
                 let filled = {
                     let world = app.world();
                     let no_learned = Default::default();
@@ -3032,6 +3214,9 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
                         &mut targets_taken,
                         learned,
                     );
+                    if a11y_capture_now {
+                        a11y_tree_latest = Some(crate::discovery::a11y_tree::dump_a11y_tree(world));
+                    }
                     targets_taken
                 };
                 let ids = ui_surface_tracker.target_ids();
@@ -4332,6 +4517,8 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
         capability_census: Some(capability_census),
         #[cfg(feature = "ui-surface")]
         ui_surface: ui_surface_tracker.into_result(),
+        #[cfg(feature = "ui-surface")]
+        a11y_tree: a11y_tree_latest,
         #[cfg(feature = "render-liveness")]
         render_liveness: render_liveness_tracker_result,
         #[cfg(feature = "screen-liveness")]
@@ -4641,6 +4828,7 @@ mod passive_backstop_tests {
         app.add_message::<KeyboardFocusLost>();
         app.add_message::<bevy_input::mouse::MouseButtonInput>();
         app.add_message::<bevy_input::mouse::MouseMotion>();
+        app.add_message::<bevy_input::mouse::MouseWheel>();
         app.add_message::<bevy_window::WindowEvent>();
         app.init_resource::<KeyboardModifierState>();
         app.insert_resource(RunState::default());

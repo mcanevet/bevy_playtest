@@ -25,6 +25,7 @@ mod common;
 
 mod action_effect;
 mod battery;
+mod bounds_oracle_twins;
 // Capture-engine twins (runtime + schema): the engine and its
 // grammar fields only exist under `scenario-captures`; gated so
 // plain `cargo test` stays green (screen_liveness precedent).
@@ -57,6 +58,7 @@ mod frozen_world_detail;
 mod golden_verdict_informational;
 mod held_invariants;
 mod input_delivery;
+mod input_scroll;
 mod input_trace;
 mod isolation;
 mod issue_db;
@@ -67,6 +69,11 @@ mod motion_compile;
 // scripted players, one merged input stream. T-multi-1's BEI arm
 // gates itself on bei-reader inside the suite module.
 mod multi_bots;
+// Measured accessibility-tree twins (RED-first; the dump is a
+// `ui-surface` rider): real AccessibilityNode worlds walked with
+// the hierarchy bevy_a11y documents.
+#[cfg(feature = "ui-surface")]
+mod a11y_tree;
 mod negative_validation;
 mod occupancy_cap;
 mod pairwise_global_frame;
@@ -92,6 +99,7 @@ mod minimize;
 mod screen_liveness;
 mod state_digest;
 mod state_trace;
+mod suggestion_distance;
 mod sweep;
 mod takeover_e2e;
 mod temporal_operators;

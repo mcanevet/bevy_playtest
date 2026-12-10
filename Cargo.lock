@@ -1439,8 +1439,9 @@ dependencies = [
 
 [[package]]
 name = "bevy_playtest"
-version = "0.32.0"
+version = "0.33.0"
 dependencies = [
+ "accesskit",
  "bevy",
  "bevy_a11y",
  "bevy_app",

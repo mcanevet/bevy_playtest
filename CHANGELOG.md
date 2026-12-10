@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+## [0.33.0](https://github.com/mcanevet/bevy_playtest/compare/v0.32.0...v0.33.0) - 2026-12-09
+
+### Added
+
+- *(report)* informational a11y tree dump (measured accessibility surface)
+- *(input)* scripted scroll-wheel support for the scenario bot
+
+### Other
+
+- *(renovate)* never bump accesskit independently; it must track bevy_a11y's bundled copy
+- *(a11y-tree)* RED twins T-A11Y-1..9 for the a11y tree dump
+- *(validate)* pin suggest_similar dual-distance cap - BN-m
+- *(input)* RED twins for the scripted scroll-wheel surface
+
 ## [0.32.0](https://github.com/mcanevet/bevy_playtest/compare/v0.31.0...v0.32.0) - 2026-12-09
 
 ### Added

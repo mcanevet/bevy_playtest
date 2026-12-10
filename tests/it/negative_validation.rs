@@ -242,6 +242,90 @@ fn passive_chaos_with_mouse_motion_rejects() {
     }
 }
 
+/// Passive + mouse_scrolls: the same honesty guard as clicks/motion —
+/// passive runs emit no inputs, and a scripted scroll contradicts the
+/// promise whoever declares it.
+#[test]
+fn passive_chaos_with_mouse_scrolls_rejects() {
+    let mut json = minimal_scenario("chaos");
+    json["bot"]["passive"] = serde_json::json!(true);
+    json["bot"]["mouse_scrolls"] = serde_json::json!([{ "frame": 0, "dx": 0.0, "dy": 1.0 }]);
+    let s = parse(json);
+    match validate_scenario(&s) {
+        Err(ScenarioError::Rejected(msg)) => {
+            assert!(msg.contains("passive"), "{msg}");
+            assert!(msg.contains("mouse_scrolls"), "{msg}");
+        }
+        other => panic!("passive chaos + mouse_scrolls must reject, got {other:?}"),
+    }
+}
+
+/// Scroll-specific shape guards: zero-delta (silent no-op), NaN
+/// (zoom arithmetic poisoning), unknown unit (must not silently
+/// default), and past-the-run-end (fires on no frame).
+#[test]
+fn zero_delta_scroll_rejects() {
+    let mut json = minimal_scenario("synthetic_keyboard");
+    json["bot"]["mouse_scrolls"] = serde_json::json!([{ "frame": 0, "dx": 0.0, "dy": 0.0 }]);
+    let s = parse(json);
+    match validate_scenario(&s) {
+        Err(ScenarioError::Rejected(msg)) => {
+            assert!(msg.contains("zero"), "{msg}");
+            assert!(msg.contains("frame 0"), "{msg}");
+        }
+        other => panic!("zero-delta scroll must reject, got {other:?}"),
+    }
+}
+
+// NOTE: no NaN-scroll twin here — JSON cannot express NaN/Inf
+// (serde_json rejects them at the number layer before validation
+// ever runs), the same reason `mouse_motion`'s finite guard has no
+// negative twin: the guard is defense-in-depth for programmatic
+// (Rust API) scenario construction.
+
+#[test]
+fn unknown_scroll_unit_rejects() {
+    let mut json = minimal_scenario("synthetic_keyboard");
+    json["bot"]["mouse_scrolls"] =
+        serde_json::json!([{ "frame": 0, "dx": 1.0, "dy": 1.0, "unit": "lines" }]);
+    let s = parse(json);
+    match validate_scenario(&s) {
+        Err(ScenarioError::Rejected(msg)) => {
+            assert!(msg.contains("unit"), "{msg}");
+            assert!(msg.contains("lines"), "{msg}");
+        }
+        other => panic!("unknown scroll unit must reject, got {other:?}"),
+    }
+}
+
+#[test]
+fn scroll_past_run_end_rejects() {
+    let mut json = minimal_scenario("synthetic_keyboard");
+    json["bot"]["mouse_scrolls"] = serde_json::json!([{ "frame": 9999, "dx": 0.0, "dy": 1.0 }]);
+    let s = parse(json);
+    match validate_scenario(&s) {
+        Err(ScenarioError::Rejected(msg)) => {
+            assert!(msg.contains("run end"), "{msg}");
+        }
+        other => panic!("past-run-end scroll must reject, got {other:?}"),
+    }
+}
+
+/// Hoist inversion guard for scroll: a NON-passive chaos bot may
+/// script scrolls (any bot type may) — only the passive combination
+/// rejects.
+#[test]
+fn non_passive_chaos_with_mouse_scrolls_loads() {
+    let mut json = minimal_scenario("chaos");
+    json["bot"]["mouse_scrolls"] = serde_json::json!([{ "frame": 0, "dx": 0.0, "dy": 1.0 }]);
+    let s = parse(json);
+    assert!(
+        validate_scenario(&s).is_ok(),
+        "non-passive chaos + mouse_scrolls must load: {:?}",
+        validate_scenario(&s)
+    );
+}
+
 #[test]
 fn passive_synthetic_keyboard_with_raw_surface_rejects() {
     let mut json = minimal_scenario("synthetic_keyboard");
