@@ -710,6 +710,51 @@ fn mouse_button_from_canonical(canonical: &str) -> Option<bevy_input::mouse::Mou
     })
 }
 
+/// Authored gamepad-button name -> bevy's `GamepadButton`. Input is
+/// the already-normalized canonical spelling (validation resolves
+/// and rejects unknowns); the lowercase compare is defensive.
+fn gamepad_button_from_canonical(canonical: &str) -> Option<bevy_input::gamepad::GamepadButton> {
+    use bevy_input::gamepad::GamepadButton;
+    Some(match canonical.to_ascii_lowercase().as_str() {
+        "south" => GamepadButton::South,
+        "east" => GamepadButton::East,
+        "north" => GamepadButton::North,
+        "west" => GamepadButton::West,
+        "c" => GamepadButton::C,
+        "z" => GamepadButton::Z,
+        "left_trigger" => GamepadButton::LeftTrigger,
+        "left_trigger2" => GamepadButton::LeftTrigger2,
+        "right_trigger" => GamepadButton::RightTrigger,
+        "right_trigger2" => GamepadButton::RightTrigger2,
+        "select" => GamepadButton::Select,
+        "start" => GamepadButton::Start,
+        "mode" => GamepadButton::Mode,
+        "left_thumb" => GamepadButton::LeftThumb,
+        "right_thumb" => GamepadButton::RightThumb,
+        "dpad_up" => GamepadButton::DPadUp,
+        "dpad_down" => GamepadButton::DPadDown,
+        "dpad_left" => GamepadButton::DPadLeft,
+        "dpad_right" => GamepadButton::DPadRight,
+        _ => return None,
+    })
+}
+
+/// Authored gamepad-axis name -> bevy's `GamepadAxis` (canonical
+/// input, defensive lowercase — see
+/// [`gamepad_button_from_canonical`]).
+fn gamepad_axis_from_canonical(canonical: &str) -> Option<bevy_input::gamepad::GamepadAxis> {
+    use bevy_input::gamepad::GamepadAxis;
+    Some(match canonical.to_ascii_lowercase().as_str() {
+        "left_stick_x" => GamepadAxis::LeftStickX,
+        "left_stick_y" => GamepadAxis::LeftStickY,
+        "left_z" => GamepadAxis::LeftZ,
+        "right_stick_x" => GamepadAxis::RightStickX,
+        "right_stick_y" => GamepadAxis::RightStickY,
+        "right_z" => GamepadAxis::RightZ,
+        _ => return None,
+    })
+}
+
 /// Per-injected-press pending ledger (B1 cheap tier): writers append
 /// on every Pressed write; the driver loop drains it frame-after.
 /// The entry's frame is stamped at DRAIN time (once per tick, before
@@ -1672,6 +1717,213 @@ fn scripted_scroll_system(
 /// parity); a click WITH position teleports as before but every
 /// synthesized frame delta is disclosed as an informational
 /// `cursor_teleport` finding.
+/// Bundled message writers for the gamepad bot: the RAW backend
+/// form (`RawGamepadEvent` — the channel bevy's own tests inject
+/// through and the one `gamepad_event_processing_system` consumes)
+/// and the dedicated per-kind raw channels
+/// (`RawGamepadButtonChangedEvent`/`RawGamepadAxisChangedEvent`),
+/// mirroring exactly what bevy_gilrs writes for each device change
+/// (gilrs_system.rs writes BOTH the umbrella and the per-kind
+/// channel for every button/axis event). The engine derives the
+/// processed streams (`Gamepad*ChangedEvent`, `GamepadEvent`) and
+/// the `Gamepad` component state from these — the derived forms are
+/// the game-facing half of the gamepad dual delivery, produced by
+/// the engine rather than duplicated by the bot (documented in the
+/// schema page: unlike keys/mouse there is no wrapped WindowEvent
+/// form and no `ButtonInput` resource — digital state lives on the
+/// `Gamepad` component, so the B1 input-trace ledger has NO
+/// gamepad entry to resolve; delivery assurance rides the twin
+/// tests instead).
+#[derive(SystemParam)]
+struct BotGamepadWriters<'w> {
+    raw: MessageWriter<'w, bevy_input::gamepad::RawGamepadEvent>,
+    button: MessageWriter<'w, bevy_input::gamepad::RawGamepadButtonChangedEvent>,
+    axis: MessageWriter<'w, bevy_input::gamepad::RawGamepadAxisChangedEvent>,
+    connection: MessageWriter<'w, bevy_input::gamepad::GamepadConnectionEvent>,
+}
+
+impl BotGamepadWriters<'_> {
+    /// Writes one button change through both raw channels, gilrs
+    /// parity. `value` is the raw analog level (1.0 press / 0.0
+    /// release for a digital script; the engine's ButtonSettings
+    /// thresholds turn it into digital state).
+    fn button_event(
+        &mut self,
+        pad: bevy_ecs::entity::Entity,
+        button: bevy_input::gamepad::GamepadButton,
+        value: f32,
+    ) {
+        let ev = bevy_input::gamepad::RawGamepadButtonChangedEvent::new(pad, button, value);
+        self.raw.write(ev.into());
+        self.button.write(ev);
+    }
+
+    /// Writes one axis change through both raw channels, gilrs
+    /// parity. `value` is the raw authored analog value; the engine
+    /// clamps on READ (`Axis::get`, axis.rs:52-59; `set` stores
+    /// verbatim, axis.rs:48-50) and applies the pad's AxisSettings filter.
+    fn axis_event(
+        &mut self,
+        pad: bevy_ecs::entity::Entity,
+        axis: bevy_input::gamepad::GamepadAxis,
+        value: f32,
+    ) {
+        let ev = bevy_input::gamepad::RawGamepadAxisChangedEvent::new(pad, axis, value);
+        self.raw.write(ev.into());
+        self.axis.write(ev);
+    }
+}
+
+/// Scripted gamepad (`gamepad_connects` + `gamepad_buttons` +
+/// `gamepad_axes`): frame-indexed backend-role emulation, exactly
+/// as keys/clicks/scrolls are scripted. The bot PLAYS the backend:
+/// a `gamepad_connects` entry spawns the pad entity and writes the
+/// engine `GamepadConnectionEvent` (what bevy_gilrs does in a live
+/// run — the entity is spawned by the backend and the connection
+/// event carries it); button/axis entries write raw
+/// backend-parity events against the FIRST declared pad.
+///
+/// Frame discipline (validated at load, documented in the schema):
+/// the bot writes during `Update`, the engine's
+/// `gamepad_connection_system` inserts `Name`+`Gamepad` in
+/// `PreUpdate` of frame connect+1, and `gamepad_event_processing_
+/// system` (ordered `.after` it) folds button/axis events — so input
+/// frames must be STRICTLY AFTER the connect frame; an input at
+/// connect+1 is safe (the pad exists by that frame's PreUpdate).
+/// Holds mirror `mouse_clicks`/`key_presses`: a press writes the
+/// raw value at `frame`, the release at `frame + hold_frames` —
+/// the digital state PERSISTS between the two (ButtonInput
+/// semantics on the Gamepad component; no per-frame repeats),
+/// unlike a real backend's ButtonRepeated stream, which games
+/// cannot observe anyway (repeat frames carry no transition).
+/// Multiple entries may share a frame; each writes its own event
+/// in author order.
+#[derive(Resource, Default)]
+struct GamepadHoldState {
+    /// Pending scripted button holds: (button, release_frame), one
+    /// entry per outstanding press; every press gets its matching
+    /// release event. Overlapping holds on the same button are
+    /// legal (a second press writes 1.0 again — a no-op analog
+    /// write — and the two releases both write 0.0; the engine's
+    /// digital state idempotence absorbs it, same as gilrs
+    /// delivering overlapping press/release pairs).
+    pending: Vec<(bevy_input::gamepad::GamepadButton, u64)>,
+    /// The pad entity driven by button/axis entries (first
+    /// declared connect). Spawned in `run_scenario`'s
+    /// driver-loop-prologue seam below so connection events stay
+    /// frame-authored; `None` until the connect frame fires.
+    driven_pad: Option<bevy_ecs::entity::Entity>,
+}
+
+fn scripted_gamepad_system(
+    mut commands: Commands,
+    mut state: ResMut<RunState>,
+    scenario: Res<ScenarioResource>,
+    mut holds: ResMut<GamepadHoldState>,
+    mut writers: BotGamepadWriters,
+) {
+    // Fleets carry no singular bot (v1 rule 7: bots entries are
+    // keyboard-only, gamepad inputs rejected) — nothing for this
+    // system to do.
+    let Some(single_bot) = scenario.0.bot.as_ref() else {
+        return;
+    };
+    // Passive defense-in-depth: validation (hoisted in the scenario
+    // loader) already rejects any scripted gamepad list declared
+    // alongside "passive". Guard anyway: the promise is "emit no
+    // inputs", and a future validation gap must not turn into a
+    // silent input leak — including release tails.
+    if single_bot.passive {
+        return;
+    }
+    // Release scripted holds whose duration expired: one raw 0.0
+    // write per entry, at its exact release frame.
+    let mut i = 0;
+    while i < holds.pending.len() {
+        let (button, release_at) = holds.pending[i];
+        if state.frame >= release_at {
+            if let Some(pad) = holds.driven_pad {
+                writers.button_event(pad, button, 0.0);
+                state.metrics.input_count += 1;
+            }
+            holds.pending.remove(i);
+        } else {
+            i += 1;
+        }
+    }
+    for connect in &single_bot.gamepad_connects {
+        if connect.frame != state.frame {
+            continue;
+        }
+        // Backend role, gilrs parity: the backend spawns the entity
+        // and the connection event carries it. The engine's
+        // `gamepad_connection_system` consumes the event in the NEXT
+        // frame's PreUpdate and inserts Name + Gamepad (Gamepad's
+        // `require` pulls in GamepadSettings).
+        let entity = commands.spawn_empty().id();
+        if holds.driven_pad.is_none() {
+            holds.driven_pad = Some(entity);
+        }
+        let name = connect
+            .name
+            .clone()
+            .unwrap_or_else(crate::scenario::default_pad_name);
+        let ev = bevy_input::gamepad::GamepadConnectionEvent::new(
+            entity,
+            bevy_input::gamepad::GamepadConnection::Connected {
+                name,
+                vendor_id: connect.vendor_id,
+                product_id: connect.product_id,
+            },
+        );
+        // The connection rides BOTH the dedicated channel (what the
+        // engine's connection system consumes) and the umbrella raw
+        // channel (what a GamepadEvent reader would see in a gilrs
+        // run — `From` conversion, gilrs parity).
+        writers.raw.write(ev.clone().into());
+        writers.connection.write(ev);
+        state.metrics.input_count += 1;
+    }
+    let Some(pad) = holds.driven_pad else {
+        return;
+    };
+    for button in &single_bot.gamepad_buttons {
+        if button.frame != state.frame {
+            continue;
+        }
+        // Validation rejects unknown names; a residual one here
+        // would be a loader bug — fail loud rather than silently
+        // dropping the scripted press.
+        let Some(btn) = gamepad_button_from_canonical(&button.button) else {
+            panic!(
+                "scripted_gamepad_system: unknown button '{}' at \
+                 frame {} — validation was skipped (pipeline bug)",
+                button.button, button.frame
+            );
+        };
+        let hold_frames = button.hold_frames.max(1);
+        writers.button_event(pad, btn, 1.0);
+        state.metrics.input_count += 1;
+        holds
+            .pending
+            .push((btn, button.frame.saturating_add(hold_frames)));
+    }
+    for axis in &single_bot.gamepad_axes {
+        if axis.frame != state.frame {
+            continue;
+        }
+        let Some(ax) = gamepad_axis_from_canonical(&axis.axis) else {
+            panic!(
+                "scripted_gamepad_system: unknown axis '{}' at \
+                 frame {} — validation was skipped (pipeline bug)",
+                axis.axis, axis.frame
+            );
+        };
+        writers.axis_event(pad, ax, axis.value);
+        state.metrics.input_count += 1;
+    }
+}
+
 fn scripted_mouse_system(
     mut state: ResMut<RunState>,
     scenario: Res<ScenarioResource>,
@@ -2560,6 +2812,24 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     // be duplicated (same double-sum argument as motion above).
     app.add_message::<bevy_input::mouse::MouseWheel>();
     app.init_resource::<bevy_input::mouse::AccumulatedMouseScroll>();
+    // Gamepad channels: the bot plays the backend role (spawn pad
+    // entity + GamepadConnectionEvent + RawGamepadEvent feed —
+    // exactly what bevy_gilrs writes in a live run), so the raw
+    // channels must exist even on apps that never set up input.
+    // MinimalPlugins lacks InputPlugin's gamepad arm, so the harness
+    // registers the raw channels AND the engine's own processing
+    // pair (see the !InputPlugin fallback below). Derived channels
+    // (GamepadEvent, Gamepad*ChangedEvent) are registered by the
+    // same fallback or by InputPlugin; the bot never writes them
+    // (the engine derives them — the gamepad dual-form doctrine).
+    app.add_message::<bevy_input::gamepad::RawGamepadEvent>();
+    app.add_message::<bevy_input::gamepad::RawGamepadButtonChangedEvent>();
+    app.add_message::<bevy_input::gamepad::RawGamepadAxisChangedEvent>();
+    app.add_message::<bevy_input::gamepad::GamepadConnectionEvent>();
+    app.add_message::<bevy_input::gamepad::GamepadEvent>();
+    app.add_message::<bevy_input::gamepad::GamepadButtonChangedEvent>();
+    app.add_message::<bevy_input::gamepad::GamepadButtonStateChangedEvent>();
+    app.add_message::<bevy_input::gamepad::GamepadAxisChangedEvent>();
     // Wrapped window-event forms: bevy_picking's mouse backend reads
     // `WindowEvent::CursorMoved`/`WindowEvent::MouseButtonInput` (what
     // winit writes). The mouse bots write these alongside the raw
@@ -2589,6 +2859,9 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
                 bevy_input::mouse::mouse_button_input_system,
                 bevy_input::mouse::accumulate_mouse_motion_system,
                 bevy_input::mouse::accumulate_mouse_scroll_system,
+                bevy_input::gamepad::gamepad_connection_system,
+                bevy_input::gamepad::gamepad_event_processing_system
+                    .after(bevy_input::gamepad::gamepad_connection_system),
             ),
         );
     }
@@ -2656,6 +2929,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     app.init_resource::<ChaosHoldState>();
     app.init_resource::<ScheduledHoldState>();
     app.init_resource::<MouseHoldState>();
+    app.init_resource::<GamepadHoldState>();
     app.insert_resource(KeyboardModifierState::default());
     app.insert_resource(CursorInputResource::default());
     // Enumerated widget targets for the chaos mouse bot (`ui-surface`
@@ -2889,6 +3163,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
             scripted_mouse_system,
             scripted_motion_system,
             scripted_scroll_system,
+            scripted_gamepad_system,
             frame_timing_oracle_system,
             frozen_world_oracle_system,
             crate::invariant_eval::evaluate_invariants_system,

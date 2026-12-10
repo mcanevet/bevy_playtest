@@ -326,6 +326,132 @@ fn non_passive_chaos_with_mouse_scrolls_loads() {
     );
 }
 
+/// Passive + gamepad inputs: the same honesty guard as the mouse
+/// kinds — passive runs emit no inputs, and a scripted pad
+/// (connect, button or axis) contradicts the promise.
+#[test]
+fn passive_chaos_with_gamepad_connects_rejects() {
+    let mut json = minimal_scenario("chaos");
+    json["bot"]["passive"] = serde_json::json!(true);
+    json["bot"]["gamepad_connects"] = serde_json::json!([{ "frame": 0 }]);
+    let s = parse(json);
+    match validate_scenario(&s) {
+        Err(ScenarioError::Rejected(msg)) => {
+            assert!(msg.contains("passive"), "{msg}");
+            assert!(msg.contains("gamepad"), "{msg}");
+        }
+        other => panic!("passive chaos + gamepad_connects must reject, got {other:?}"),
+    }
+}
+
+/// Unknown gamepad button name: loud rejection with the spelled
+/// name and the known-buttons roster (did-you-mean when close —
+/// "suth" is Levenshtein-1 from "south").
+#[test]
+fn unknown_gamepad_button_rejects_with_suggestion() {
+    let mut json = minimal_scenario("synthetic_keyboard");
+    json["bot"]["gamepad_connects"] = serde_json::json!([{ "frame": 0 }]);
+    json["bot"]["gamepad_buttons"] =
+        serde_json::json!([{ "frame": 2, "button": "suth", "hold_frames": 1 }]);
+    json["bot"]["key_presses"] = serde_json::json!([{ "frame": 3, "key": "w" }]);
+    let s = parse(json);
+    match validate_scenario(&s) {
+        Err(ScenarioError::Rejected(msg)) => {
+            assert!(msg.contains("'suth'"), "{msg}");
+            assert!(msg.contains("did you mean 'south'"), "{msg}");
+        }
+        other => panic!("unknown gamepad button must reject, got {other:?}"),
+    }
+}
+
+/// Unknown gamepad axis name: same doctrine ("left_stick" is
+/// Levenshtein-1 from "left_stick_x").
+#[test]
+fn unknown_gamepad_axis_rejects_with_suggestion() {
+    let mut json = minimal_scenario("synthetic_keyboard");
+    json["bot"]["gamepad_connects"] = serde_json::json!([{ "frame": 0 }]);
+    json["bot"]["gamepad_axes"] =
+        serde_json::json!([{ "frame": 2, "axis": "left_stick", "value": 0.5 }]);
+    json["bot"]["key_presses"] = serde_json::json!([{ "frame": 3, "key": "w" }]);
+    let s = parse(json);
+    match validate_scenario(&s) {
+        Err(ScenarioError::Rejected(msg)) => {
+            assert!(msg.contains("'left_stick'"), "{msg}");
+            assert!(msg.contains("did you mean"), "{msg}");
+        }
+        other => panic!("unknown gamepad axis must reject, got {other:?}"),
+    }
+}
+
+/// Frame discipline: a button entry at or before the connect frame
+/// races the engine's component insert (connect processed in
+/// PreUpdate connect+1) and must reject naming the frames.
+#[test]
+fn gamepad_button_at_or_before_connect_rejects() {
+    let mut json = minimal_scenario("synthetic_keyboard");
+    json["bot"]["gamepad_connects"] = serde_json::json!([{ "frame": 5 }]);
+    json["bot"]["gamepad_buttons"] = serde_json::json!([{ "frame": 5, "button": "south" }]);
+    json["bot"]["key_presses"] = serde_json::json!([{ "frame": 6, "key": "w" }]);
+    let s = parse(json);
+    match validate_scenario(&s) {
+        Err(ScenarioError::Rejected(msg)) => {
+            assert!(msg.contains("gamepad_buttons at frame 5"), "{msg}");
+            assert!(msg.contains("BEFORE"), "{msg}");
+        }
+        other => panic!("button at connect frame must reject, got {other:?}"),
+    }
+}
+
+/// Inputs without a connect entry: events for an unconnected pad
+/// are silently dropped by the engine — the loader must demand the
+/// connect.
+#[test]
+fn gamepad_inputs_without_connect_reject() {
+    let mut json = minimal_scenario("synthetic_keyboard");
+    json["bot"]["gamepad_buttons"] = serde_json::json!([{ "frame": 2, "button": "south" }]);
+    let s = parse(json);
+    match validate_scenario(&s) {
+        Err(ScenarioError::Rejected(msg)) => {
+            assert!(msg.contains("gamepad_connects"), "{msg}");
+        }
+        other => panic!("gamepad inputs without connect must reject, got {other:?}"),
+    }
+}
+
+/// Past-the-run-end connect: fires on no frame (the same silent
+/// no-op doctrine as the mouse lists).
+#[test]
+fn gamepad_connect_past_run_end_rejects() {
+    let mut json = minimal_scenario("synthetic_keyboard");
+    json["bot"]["gamepad_connects"] = serde_json::json!([{ "frame": 9999 }]);
+    json["bot"]["key_presses"] = serde_json::json!([{ "frame": 1, "key": "w" }]);
+    let s = parse(json);
+    match validate_scenario(&s) {
+        Err(ScenarioError::Rejected(msg)) => {
+            assert!(msg.contains("run end"), "{msg}");
+        }
+        other => panic!("past-run-end connect must reject, got {other:?}"),
+    }
+}
+
+/// Hoist inversion guard: a NON-passive chaos bot may script a full
+/// pad script (connect + button + axis) — only the passive
+/// combination rejects.
+#[test]
+fn non_passive_chaos_with_full_pad_script_loads() {
+    let mut json = minimal_scenario("chaos");
+    json["bot"]["gamepad_connects"] = serde_json::json!([{ "frame": 0 }]);
+    json["bot"]["gamepad_buttons"] = serde_json::json!([{ "frame": 2, "button": "south" }]);
+    json["bot"]["gamepad_axes"] =
+        serde_json::json!([{ "frame": 4, "axis": "left_stick_x", "value": 0.5 }]);
+    let s = parse(json);
+    assert!(
+        validate_scenario(&s).is_ok(),
+        "non-passive chaos + gamepad script must load: {:?}",
+        validate_scenario(&s)
+    );
+}
+
 #[test]
 fn passive_synthetic_keyboard_with_raw_surface_rejects() {
     let mut json = minimal_scenario("synthetic_keyboard");

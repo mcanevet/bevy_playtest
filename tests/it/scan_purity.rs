@@ -180,10 +180,20 @@ mod in_process {
             scan.reader_count(DeviceClass::MouseWheel),
             scan.readers
         );
+        // Same deliberate parity as the motion/wheel fallbacks: on a
+        // bare (!InputPlugin) app the harness registers the engine's
+        // gamepad pair (gamepad_connection_system + gamepad_event_
+        // processing_system) in PreUpdate so scripted pads materialize
+        // identically (the gamepad-arc pin: expected count exactly 2
+        // on a bare app). 0 means the fallback disappeared; >2 means
+        // something new is reading gamepad signals.
         assert_eq!(
             scan.reader_count(DeviceClass::Gamepad),
-            0,
-            "harness writers leaked into the captured scan: {:?}",
+            2,
+            "Gamepad count drifted from the deliberate-parity pin: expected \
+             exactly 2 (the !InputPlugin fallback connection + event \
+             processing pair), got {} (readers: {:?}).",
+            scan.reader_count(DeviceClass::Gamepad),
             scan.readers
         );
         // The run loop ran: verify the capture was taken BEFORE the

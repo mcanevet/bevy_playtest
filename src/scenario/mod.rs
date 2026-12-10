@@ -297,6 +297,22 @@ pub struct BotConfig {
     /// cursor: motion stays a separate channel, winit parity.
     #[serde(default)]
     pub mouse_scrolls: Vec<ScrollInput>,
+    /// Frame-indexed scripted gamepad connects (the backend-role
+    /// bot): spawn a pad entity + engine `GamepadConnectionEvent`.
+    /// Any bot type, orthogonal to every other list. See
+    /// [`GamepadConnectInput`].
+    #[serde(default)]
+    pub gamepad_connects: Vec<GamepadConnectInput>,
+    /// Frame-indexed scripted gamepad button presses (any bot,
+    /// orthogonal): drive the first declared pad. See
+    /// [`GamepadButtonInput`].
+    #[serde(default)]
+    pub gamepad_buttons: Vec<GamepadButtonInput>,
+    /// Frame-indexed scripted gamepad axis writes (any bot,
+    /// orthogonal): drive the first declared pad. See
+    /// [`GamepadAxisInput`].
+    #[serde(default)]
+    pub gamepad_axes: Vec<GamepadAxisInput>,
     /// Input surface for the chaos bot: which keys it may press.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub raw_surface: Option<RawSurface>,
@@ -474,6 +490,108 @@ pub struct ScrollInput {
 
 fn default_scroll_unit() -> String {
     "line".into()
+}
+
+/// Frame-indexed scripted gamepad CONNECT (the backend-role bot).
+/// At `frame` the bot does exactly what `bevy_gilrs` does in a live
+/// run (`gilrs_system.rs`): spawn the pad entity and write the
+/// `GamepadConnectionEvent` the engine's `gamepad_connection_system`
+/// consumes (`gamepad.rs:1511` — it inserts `Name` + `Gamepad` on the
+/// referenced entity; `GamepadSettings` arrives via `Gamepad`'s
+/// `require`). The pad becomes observable to game systems the NEXT
+/// frame (the bot writes during `Update`, the engine consumes in
+/// `PreUpdate` F+1 — the same one-frame lag every bot input carries;
+/// see the schema page's gamepad section).
+#[derive(Deserialize, Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct GamepadConnectInput {
+    /// Frame index the connect fires at.
+    pub frame: u64,
+    /// Pad name, inserted as the entity's `Name` exactly as an OS
+    /// backend would report it. Default "bevy-playtest pad".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// USB vendor id (bevy's `Gamepad::vendor_id`). Informational —
+    /// nothing in the engine branches on it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vendor_id: Option<u16>,
+    /// USB product id (bevy's `Gamepad::product_id`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub product_id: Option<u16>,
+}
+
+pub fn default_pad_name() -> String {
+    "bevy-playtest pad".into()
+}
+
+/// Frame-indexed scripted gamepad BUTTON press. Mirrors
+/// `mouse_clicks`/`key_presses`: a press writes the raw analog
+/// value 1.0 at `frame` and a release 0.0 at `frame + hold_frames`
+/// through BOTH raw channels a backend fills (`RawGamepadEvent` +
+/// `RawGamepadButtonChangedEvent`, bevy_gilrs parity); the engine's
+/// `gamepad_event_processing_system` folds them into the `Gamepad`
+/// component's digital state (pressed when raw >= 0.75, released
+/// when raw <= 0.65 — `ButtonSettings` defaults, `gamepad.rs:889-898`;
+/// the boundaries are INCLUSIVE: 0.75 exactly IS a press, 0.65
+/// exactly IS a release) and emits the
+/// derived `GamepadButtonStateChangedEvent`/`GamepadButtonChangedEvent`
+/// streams. Digital state persists across the hold window (no
+/// per-frame repeats). v1: buttons drive the FIRST declared pad
+/// (see `GamepadConnectInput`; a scenario may connect more than
+/// one pad — extra pads exist for the game to see, but the script
+/// drives pad 0 only).
+#[derive(Deserialize, Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct GamepadButtonInput {
+    /// Frame index the press fires at. Must be at least one frame
+    /// AFTER the first `gamepad_connects` frame (the engine's
+    /// processing pass for an `Update`-written event runs in
+    /// `PreUpdate` frame+1; an event on the connect frame itself
+    /// would race the component insert — validation rejects at
+    /// load, loud over silent).
+    pub frame: u64,
+    /// Button name: "south", "east", "north", "west", "c", "z",
+    /// "left_trigger", "left_trigger2", "right_trigger",
+    /// "right_trigger2", "select", "start", "mode", "left_thumb",
+    /// "right_thumb", "dpad_up", "dpad_down", "dpad_left",
+    /// "dpad_right" (bevy's `GamepadButton` variants, snake_case).
+    pub button: String,
+    /// Hold the button for N frames (default 1, mirroring
+    /// key_presses/mouse_clicks).
+    #[serde(default = "default_hold_frames")]
+    pub hold_frames: u64,
+}
+
+/// Frame-indexed scripted gamepad AXIS write: set `axis` to the
+/// authored `value` on `frame`, once (analog buttons — triggers —
+/// are written as digital presses; see `GamepadButtonInput`).
+/// Delivered through BOTH raw channels (`RawGamepadEvent` +
+/// `RawGamepadAxisChangedEvent`, bevy_gilrs parity); the engine
+/// filters through the pad's `AxisSettings` (defaults: deadzone
+/// +/-0.05 folds to 0, livezone +/-1.0 saturates, changes smaller
+/// than the 0.01 threshold vs the stored value are SWALLOWED) and
+/// stores the RAW authored value verbatim in the `Gamepad`
+/// component (`filtered_value.raw`, `gamepad.rs:1627`) while the
+/// derived `GamepadAxisChangedEvent` carries the SCALED
+/// deadzone-remapped value. Authored values outside [-1.0, 1.0]
+/// are clamped by the engine itself — NOT at write time
+/// (`Axis::set` stores the value verbatim, `axis.rs:48-50`), but at
+/// READ time (`Axis::get` clamps to `[Axis::MIN, Axis::MAX]`,
+/// `axis.rs:52-59`) — so authored numbers in range arrive verbatim
+/// while out-of-range ones read back clamped; author in range.
+#[derive(Deserialize, Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct GamepadAxisInput {
+    /// Frame index the write fires at. Same connect-relative rule
+    /// as `GamepadButtonInput::frame`.
+    pub frame: u64,
+    /// Axis name: "left_stick_x", "left_stick_y", "left_z",
+    /// "right_stick_x", "right_stick_y", "right_z" (bevy's
+    /// `GamepadAxis` variants, snake_case).
+    pub axis: String,
+    /// Analog value in [-1.0, 1.0]. Finite (NaN/inf reject at load);
+    /// out-of-range values are engine-clamped, not rejected.
+    pub value: f32,
 }
 
 /// Liveness configuration.
