@@ -2,6 +2,25 @@
 
 ## [Unreleased]
 
+## [0.34.0](https://github.com/mcanevet/bevy_playtest/compare/v0.33.1...v0.34.0) - 2026-12-10
+
+### Added
+
+- *(issue-db)* NewOrRegressed gate + mint - GREEN implementation
+
+### Fixed
+
+- *(issues)* nits fold - drive the next-to-scenario resolution arm, refuse lint+mint loudly
+- *(issues)* B4 review round-1 fold - strict schema per the deny_unknown_fields doctrine
+- *(issues)* B2+B3 review round-1 fold - crash runs mint nothing, Crash is terminal
+- *(issues)* B1 review round-1 fold - relocate canonical_target and HARNESS_MODE_LINT to core
+
+### Other
+
+- sync fixtures/Cargo.lock after merge from main
+- *(issues)* twin-integrity fold - hand-derived fingerprint constants, elision sentinels
+- *(issue-db)* RED twins T-ISSUE-1..9 for the NewOrRegressed gate
+
 ## [0.33.1](https://github.com/mcanevet/bevy_playtest/compare/v0.33.0...v0.33.1) - 2026-12-10
 
 ### Fixed
