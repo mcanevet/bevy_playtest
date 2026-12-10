@@ -2,6 +2,26 @@
 
 ## [Unreleased]
 
+## [0.35.0](https://github.com/mcanevet/bevy_playtest/compare/v0.34.0...v0.35.0) - 2026-12-10
+
+### Added
+
+- *(input)* scripted gamepad connect, buttons and axes
+- *(discovery)* entities_on_screen - entity-to-pixel projection dump (GREEN)
+- *(captures)* attest every report row; byte-comparable run manifest
+
+### Other
+
+- *(input)* fix stale threshold in T-gb-1 comment per review round-2
+- *(input)* RED twins for the scripted gamepad surface
+- sync fixtures/Cargo.lock after merge from main (bevy_mesh+bevy_sprite edges from the eos feature set; full-resolution --locked validated)
+- *(eos)* tighten T-EOS-11 tie-break pin per review round-2
+- *(entities_on_screen)* RED twins T-EOS-10, T-EOS-11 (rotated rect + tie-break)
+- *(entities_on_screen)* RED twins T-EOS-1..9
+- regenerate fixtures/Cargo.lock (main's lock stale: 0.33->0.34 version line; PR 193 lesson: version bumps regenerate all committed locks)
+- *(captures)* RED twins T-ATT-1..7 for capture attestation and deterministic manifest
+- ci Update Rust crate libc to 0.2.191
+
 ## [0.34.0](https://github.com/mcanevet/bevy_playtest/compare/v0.33.1...v0.34.0) - 2026-12-10
 
 ### Added
