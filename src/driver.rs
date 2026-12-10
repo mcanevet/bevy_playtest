@@ -4334,6 +4334,64 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
             }
         }
     }
+    // unconsumed_messages audit (rider H, always-on):
+    // whole-run structural read — every registered game-owned
+    // Messages<T> channel with writer systems and zero reader
+    // systems is dead wiring; INFORMATIONAL (never gates —
+    // observer/exclusive-held consumption is invisible in bevy
+    // 0.20, so every blindness withholds the per-channel findings
+    // behind one unconsumed_messages_blind disclosure memo).
+    // Zero-taint: the walk reads schedules and component
+    // metadata, registers and spawns nothing.
+    {
+        let (verdicts, blindness) = crate::discovery::unconsumed_messages::audit(app);
+        let frame = state.frame;
+        if blindness.any() {
+            // ONE memo listing the candidate channels (written,
+            // reader unseen-or-absent), never per-channel
+            // accusations while blind.
+            let candidates: Vec<&str> = verdicts
+                .iter()
+                .filter(|v| v.written && !v.consumed)
+                .map(|v| v.inner_type.as_str())
+                .collect();
+            if !candidates.is_empty() {
+                let reasons = crate::discovery::unconsumed_messages::blindness_reasons(&blindness);
+                snap.push(crate::state::ViolationEntry {
+                    rule: Rule::UnconsumedMessagesBlind.name().to_string(),
+                    target: "message_channels".to_string(),
+                    first_frame: frame,
+                    last_frame: frame,
+                    count: 1,
+                    detail: format!(
+                        "the unconsumed_messages audit withheld its findings: \n                         {} — candidate channels that may be \n                         dead wiring: [{}]",
+                        reasons.join("; "),
+                        candidates.join(", ")
+                    ),
+                    last_detail: "audit blind; candidates listed".to_string(),
+                    meta: None,
+                    issue: None,
+                });
+            }
+        } else {
+            for v in verdicts.iter().filter(|v| v.written && !v.consumed) {
+                snap.push(crate::state::ViolationEntry {
+                    rule: Rule::UnconsumedMessages.name().to_string(),
+                    target: v.inner_type.clone(),
+                    first_frame: frame,
+                    last_frame: frame,
+                    count: 1,
+                    detail: format!(
+                        "the message channel {} is written but \n                         nothing reads it (no system holds \n                         read-without-write access on the channel): \n                         dead wiring between systems",
+                        v.inner_type
+                    ),
+                    last_detail: format!("channel {} dead wiring", v.inner_type),
+                    meta: None,
+                    issue: None,
+                });
+            }
+        }
+    }
     // entity_stagnation vacuity audit: a selector that never
     // RESOLVED proves nothing. A selector that resolved but whose
     // entities never satisfied leaf_where (or never presented a

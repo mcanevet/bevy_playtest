@@ -146,6 +146,18 @@ Public API surface for integrators.
   legitimately ignores it, and a reader disabled by the game's own
   logic still shows `delivered` on the channel. Last-frame presses
   resolve `unresolved` — delivery unknown, honestly.
+- **Unconsumed messages** — informational, never gating,
+  always-on: a game-owned `Message` channel the game WRITES but
+  nothing READS — dead wiring between systems (the structural
+  read walks every initialized schedule's access sets; the
+  writer's own implied read bit never acquits). When a blindness
+  hides possible consumers (a non-engine observer — engine
+  observers like `TransformPlugin`'s parent-validator are exempt
+  by system name; a non-driver exclusive system; a read-all
+  system; an uninitialized non-driver schedule; masked names in
+  the build) the per-channel findings are withheld behind one
+  `unconsumed_messages_blind` disclosure memo naming the
+  candidates — a disclosed gap, never a silent one.
 - **Render liveness** (`render-liveness` feature) — informational,
   never gating: a sim-active run whose game has a render sub-app
   (the `render_liveness` report field stays absent otherwise — "not

@@ -46,3 +46,4 @@ pub mod static_scan;
 pub mod surface;
 #[cfg(feature = "ui-surface")]
 pub mod ui_surface;
+pub mod unconsumed_messages;
