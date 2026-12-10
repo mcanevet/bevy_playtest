@@ -40,7 +40,9 @@
 //!   Centers/rects come from the entity's engine-maintained `Aabb`
 //!   (`VisibilitySystems::CalculateBounds` populates it for all
 //!   four marker classes), transformed by `GlobalTransform` and
-//!   projected corner-wise.
+//!   projected corner-wise: EVERY Aabb corner is projected
+//!   through the camera and min/max is taken in screen space,
+//!   so rotated footprints stay enclosed and tight.
 //!
 //! Honesty bounds: census-neutral (`QueryState::try_new`
 //! tolerance - bare worlds dump empty, never panic), no camera
@@ -274,6 +276,8 @@ pub fn dump_entities_on_screen(world: &World) -> EntitiesOnScreenDump {
     }
 
     let mut hidden_present = false;
+    let mut frustum_out = 0usize;
+    let mut missing_aabb = 0usize;
     for entity in candidates {
         if injected.contains(&entity) {
             continue;
@@ -304,20 +308,49 @@ pub fn dump_entities_on_screen(world: &World) -> EntitiesOnScreenDump {
                     .unwrap_or_default();
                 let world_center = global.transform_point(aabb_center);
                 let center = project_world_point(camera, camera_transform, world_center);
+                // ALL-corners projection: every Aabb corner goes
+                // through the camera and min/max is taken in
+                // screen space (T-EOS-10). Under a rotated
+                // GlobalTransform the min/max corner pair alone
+                // yields a rect neither tight nor enclosing.
                 let rect = world.get::<Aabb>(entity).and_then(|aabb| {
-                    let min = global.transform_point(aabb.min().into());
-                    let max = global.transform_point(aabb.max().into());
-                    let min_px = project_world_point(camera, camera_transform, min)?;
-                    let max_px = project_world_point(camera, camera_transform, max)?;
-                    Some(Rect {
-                        min: bevy_math::Vec2::new(min_px.x.min(max_px.x), min_px.y.min(max_px.y)),
-                        max: bevy_math::Vec2::new(min_px.x.max(max_px.x), min_px.y.max(max_px.y)),
-                    })
+                    let min: bevy_math::Vec3 = aabb.min().into();
+                    let max: bevy_math::Vec3 = aabb.max().into();
+                    let mut screen_min: Option<bevy_math::Vec2> = None;
+                    let mut screen_max: Option<bevy_math::Vec2> = None;
+                    for dx in [min.x, max.x] {
+                        for dy in [min.y, max.y] {
+                            for dz in [min.z, max.z] {
+                                let corner =
+                                    global.transform_point(bevy_math::Vec3::new(dx, dy, dz));
+                                let px = project_world_point(camera, camera_transform, corner)?;
+                                screen_min = Some(match screen_min {
+                                    None => px,
+                                    Some(cur) => cur.min(px),
+                                });
+                                screen_max = Some(match screen_max {
+                                    None => px,
+                                    Some(cur) => cur.max(px),
+                                });
+                            }
+                        }
+                    }
+                    match (screen_min, screen_max) {
+                        (Some(min), Some(max)) => Some(Rect { min, max }),
+                        _ => None,
+                    }
                 });
                 (center, rect)
             }
             _ => (None, None),
         };
+
+        if camera.is_some() && world.get::<Aabb>(entity).is_none() {
+            missing_aabb += 1;
+        }
+        if camera.is_some() && rect.is_none() {
+            frustum_out += 1;
+        }
 
         dump.entities.push(EntityOnScreen {
             entity,
@@ -334,6 +367,23 @@ pub fn dump_entities_on_screen(world: &World) -> EntitiesOnScreenDump {
              not an actionability claim"
                 .to_string(),
         );
+    }
+    // Null-geometry reasons ride the notes (the no-camera /
+    // truncation disclosure doctrine): every case of an entry
+    // with null rect/center carries its reason here.
+    if missing_aabb > 0 {
+        dump.notes.push(format!(
+            "null geometry: {missing_aabb} entr{} had no computed Aabb \
+             (bounds systems not run or opted out); their rect is null",
+            if missing_aabb == 1 { "y" } else { "ies" }
+        ));
+    }
+    if frustum_out > 0 {
+        dump.notes.push(format!(
+            "null geometry: {frustum_out} entr{} fell outside the picked \
+             camera's frustum; their rect/center is null",
+            if frustum_out == 1 { "y" } else { "ies" }
+        ));
     }
 
     // Bounding: cap the list, disclose the suppressed count.
