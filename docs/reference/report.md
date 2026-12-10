@@ -610,6 +610,21 @@ recorded key substituted at least one token; unused keys reject at load), and
   node count of 0 is what a screen reader would also see, never
   an accessibility verdict. Informational only — no verdict
   derives from it; absence never means "accessible"
+- `entities_on_screen` (`ui-surface` feature): the measured
+  entity-to-pixel projection: every interactive-world entity
+  (a `Sprite`, `Text2d`, `Mesh2d` or `Mesh3d` carrier;
+  harness-injected probes excluded) with its screen-space
+  `center` and AABB `rect` in PHYSICAL pixels of the chosen
+  camera, plus a `class` hint (`sprite`/`text2d`/`mesh2d`/
+  `mesh3d`; `sprite` outranks the `Mesh2d` quad
+  `SpriteMeshPlugin` injects, mirroring bevy's own bounds-query
+  dominance), `entity` id, `name` when carried, and dump-level
+  `camera` (which camera won the documented lowest-`order`
+  arbitration), `cameras_eligible`, `truncated` (entities
+  suppressed past the 256 cap) and `notes`/`complete`. A world
+  with no camera dumps entries with null geometry and a
+  disclosure note - absence never means "empty world", and no
+  verdict derives from it (informational only)
 - `render_liveness` (present only with the `render-liveness` feature
   and a render sub-app in the game; carries `{ cameras_seen,
   sim_active_ever, tier, samples, notes }` — the evidence behind the

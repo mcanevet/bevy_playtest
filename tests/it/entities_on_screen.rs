@@ -28,28 +28,29 @@
 //!   scale_factor (RenderTargetInfo.scale_factor,
 //!   bevy_camera-0.20.1 camera.rs:198). With scale 1.0 and no
 //!   viewport offset, physical = logical.
-//!   Sprite Player custom_size 40x30 at (100, 50) (Sprite's Aabb
-//!   is centered: Anchor::default == Anchor::CENTER == Vec2::ZERO
-//!   halves the custom_size for half_extents,
-//!   bevy_sprite-0.20.1 lib.rs:172-176):
-//!     center  = (640+100, 360-50) = (740, 310)
-//!     rect    = center +- (20, 15) = [720,295]..[760,325]
-//!   Sprite Ghost custom_size 40x30 at (-640, 360):
-//!     center  = (640-640, 360-360) = (0, 0)
-//!     rect    = [-20,-15]..[20,15]
+//!   (Sprite's Aabb is centered: Anchor::default == Anchor::CENTER
+//!   == Vec2::ZERO halves the custom_size for half_extents,
+//!   bevy_sprite-0.20.1 lib.rs:172-176). Sprite Player
+//!   custom_size 40x30 at (100, 50) - center
+//!   = (640+100, 360-50) = (740, 310), rect = center +-
+//!   (20, 15) = [720,295]..[760,325]. Sprite Ghost custom_size
+//!   40x30 at (-640, 360) - center = (0, 0), rect =
+//!   [-20,-15]..[20,15].
 //! - T-EOS-2: camera-correction pin (viewport offset + logical->
 //!   physical scaling). Camera with Viewport{physical_position
 //!   (160,90), physical_size 960x540} plus an Image render target
-//!   with scale_factor 2.0 (ImageRenderTarget.scale_factor,
+//!   (1280x720 - the viewport must fit ENTIRELY inside the
+//!   target or `Viewport::clamp_to_size` (bevy_camera-0.20.1
+//!   camera.rs:92-107) cuts it, changing the geometry) with
+//!   scale_factor 2.0 (ImageRenderTarget.scale_factor,
 //!   bevy_camera-0.20.1 camera.rs:986; camera_system honors it
 //!   via get_render_target_info, bevy_render-0.20.1
 //!   camera.rs:292-302). Projection updates to the LOGICAL size
-//!   480x270 => half-extents 240x135. Entity at (100, 50):
-//!     ndc     = (100/240, 50/135) = (0.4166667, 0.3703704)
-//!     logical = ((ndc+1)/2)*(480,270) + (160,90)/2
-//!              = (340+80, 85+45) = (420, 130)
-//!     physical = logical * 2.0 = (840, 260)
-//!   Corners (120,65)/(80,35)/... map to the physical rect
+//!   480x270 => half-extents 240x135. Entity at (100, 50) - ndc
+//!   = (100/240, 50/135) = (0.4166667, 0.3703704), logical =
+//!   ((ndc+1)/2)*(480,270) + (160,90)/2 = (340+80, 85+45) =
+//!   (420, 130), physical = logical * 2.0 = (840, 260). Corners
+//!   (120,65)/(80,35)/... map to the physical rect
 //!   [800,230]..[880,290]. Dropping the scale multiply OR
 //!   mis-handling the viewport origin turns this twin RED.
 //! - T-EOS-3: determinism pin - two identical runs byte-equal.
@@ -71,10 +72,10 @@
 //!   their kind string.
 //!
 //! Geometry pipeline (reused from ui_surface's camera-correction
-//! doctrine, src/discovery/ui_surface.rs:560-590): center/rect are
-//! PHYSICAL window pixels; logical viewport coords ->
-//! * scale_factor. The twins pin this end to end, so dropping any
-//! correction turns them RED.
+//! doctrine, src/discovery/ui_surface.rs:560-590): center/rect
+//! are PHYSICAL window pixels; logical viewport coords are
+//! multiplied by scale_factor. The twins pin this end to end, so
+//! dropping any correction turns them RED.
 
 #[cfg(feature = "ui-surface")]
 mod entities_on_screen_tests {
@@ -221,8 +222,8 @@ mod entities_on_screen_tests {
             |mut commands: Commands, mut images: ResMut<bevy_asset::Assets<bevy_image::Image>>| {
                 let image = images.add(bevy_image::Image::new_fill(
                     bevy::render::render_resource::Extent3d {
-                        width: 960,
-                        height: 540,
+                        width: 1280,
+                        height: 720,
                         ..default()
                     },
                     bevy::render::render_resource::TextureDimension::D2,
@@ -477,7 +478,10 @@ mod entities_on_screen_tests {
 
     // T-EOS-9: class hint - each candidate kind reports its
     // class string; the priority order is fixed (mesh3d >
-    // mesh2d > text2d > sprite).
+    // sprite > text2d > mesh2d - `SpriteMeshPlugin` injects a
+    // `Mesh2d` quad into every Sprite, so a real Sprite must not
+    // be misclassified as its quad, bevy_sprite_render-0.20.1
+    // sprite_mesh/mod.rs:59-78).
     #[test]
     fn class_hint_distinguishes_sprite_text2d_mesh2d() {
         let _slot = common::run_slot();

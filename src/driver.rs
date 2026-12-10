@@ -2980,6 +2980,15 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     // src/discovery/a11y_tree.rs).
     #[cfg(feature = "ui-surface")]
     let mut a11y_tree_latest: Option<crate::discovery::a11y_tree::A11yTreeDump> = None;
+    // Measured entity-to-pixel projection (`ui-surface`): rides
+    // the SAME recapture cadence as `ui_surface_tracker` above —
+    // captured on every boundary the enumeration observes, so
+    // mid-run spawns join the latest snapshot (informational
+    // only; see src/discovery/entities_on_screen.rs).
+    #[cfg(feature = "ui-surface")]
+    let mut entities_on_screen_latest: Option<
+        crate::discovery::entities_on_screen::EntitiesOnScreenDump,
+    > = None;
 
     // Render-liveness sampler (`render-liveness`): identical
     // construction to the two trackers above — borrowed into the
@@ -3200,6 +3209,9 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
                 let a11y_capture_now = ui_surface_tracker
                     .recapture_pending(i, ui_recapture_interval)
                     || a11y_tree_latest.is_none();
+                let eos_capture_now = ui_surface_tracker
+                    .recapture_pending(i, ui_recapture_interval)
+                    || entities_on_screen_latest.is_none();
                 let filled = {
                     let world = app.world();
                     let no_learned = Default::default();
@@ -3216,6 +3228,11 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
                     );
                     if a11y_capture_now {
                         a11y_tree_latest = Some(crate::discovery::a11y_tree::dump_a11y_tree(world));
+                    }
+                    if eos_capture_now {
+                        entities_on_screen_latest = Some(
+                            crate::discovery::entities_on_screen::dump_entities_on_screen(world),
+                        );
                     }
                     targets_taken
                 };
@@ -4519,6 +4536,8 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
         ui_surface: ui_surface_tracker.into_result(),
         #[cfg(feature = "ui-surface")]
         a11y_tree: a11y_tree_latest,
+        #[cfg(feature = "ui-surface")]
+        entities_on_screen: entities_on_screen_latest,
         #[cfg(feature = "render-liveness")]
         render_liveness: render_liveness_tracker_result,
         #[cfg(feature = "screen-liveness")]

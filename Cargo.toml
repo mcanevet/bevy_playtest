@@ -107,6 +107,20 @@ bevy_image = { version = "0.20.1", default-features = false, optional = true }
 image = { version = "0.25.10", default-features = false, optional = true }
 bevy_input_focus = { version = "0.20.1", optional = true }
 bevy_a11y = { version = "0.20.1", optional = true }
+# Entity-to-pixel projection (the `entities_on_screen` report
+# field, src/discovery/entities_on_screen.rs): walks `Sprite`/
+# `Text2d`/`Mesh2d`/`Mesh3d` carriers. `bevy_ui` already depends
+# on `bevy_sprite` UNCONDITIONALLY (bevy_ui-0.20.1 Cargo.toml
+# [dependencies.bevy_sprite]) and `bevy_sprite` in turn carries
+# `bevy_mesh`, so enabling `ui-surface` adds ZERO new crates to
+# any consumer graph — this dep only NAMES the crates for direct
+# use (the same argument as `accesskit` above; verified with
+# cargo tree). `bevy_sprite/bevy_text` is bevy_ui's own feature
+# wiring (bevy_ui enables it transitively via its bevy_sprite
+# dependency), so Text2d candidates exist in every ui-surface
+# world.
+bevy_sprite = { version = "0.20.1", optional = true }
+bevy_mesh = { version = "0.20.1", optional = true }
 # Naming-only dep for accesskit types (bevy_a11y stopped re-exporting
 # them in 0.20): the twins and the a11y-tree dump author/query
 # `accesskit::Node`/`Role` directly. Already in the lock graph via
@@ -402,6 +416,8 @@ ui-surface = [
     "dep:bevy_input_focus",
     "dep:bevy_a11y",
     "dep:accesskit",
+    "dep:bevy_sprite",
+    "dep:bevy_mesh",
     "bevy_ui/bevy_picking",
     "bevy_ecs/serialize",
     "bevy_math/serialize",

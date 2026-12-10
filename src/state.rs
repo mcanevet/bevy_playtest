@@ -478,6 +478,18 @@ pub struct PlaytestReport {
     #[cfg(feature = "ui-surface")]
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub a11y_tree: Option<crate::discovery::a11y_tree::A11yTreeDump>,
+    /// Measured entity-to-pixel projection: every interactive-
+    /// world entity (Sprite/Text2d/Mesh2d/Mesh3d carrier) with
+    /// its screen-space center and AABB rect in PHYSICAL pixels
+    /// of the chosen camera (`ui-surface` feature; `None` when
+    /// the feature is off or the run ended before capture).
+    /// Informational only: no verdict derives from it; absence
+    /// never means "no entities". Entities without a resolvable
+    /// camera carry null geometry with a disclosed note.
+    /// See [`crate::discovery::entities_on_screen`].
+    #[cfg(feature = "ui-surface")]
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub entities_on_screen: Option<crate::discovery::entities_on_screen::EntitiesOnScreenDump>,
     /// Structural render-liveness verdict: whether the game had a
     /// camera, whether it was active, whether its output was
     /// written anywhere (`render-liveness` feature; `None` when the
@@ -803,6 +815,10 @@ impl PlaytestReport {
             // and absence never means "accessible".
             #[cfg(feature = "ui-surface")]
             a11y_tree: None,
+            // Crash stub: same boundary — no entity-pixel dump was
+            // captured, and absence never means "empty world".
+            #[cfg(feature = "ui-surface")]
+            entities_on_screen: None,
             // Crash stub: same reasoning — no render-liveness
             // verdict exists, and absence never means "healthy".
             #[cfg(feature = "render-liveness")]
