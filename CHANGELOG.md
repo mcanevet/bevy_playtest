@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+## [0.36.0](https://github.com/mcanevet/bevy_playtest/compare/v0.35.0...v0.36.0) - 2026-12-10
+
+### Added
+
+- *(oracles)* unconsumed_messages - report message channels nobody reads
+- *(oracles)* dangling_entity_ref - flag references to despawned entities
+
+### Other
+
+- ci Update taiki-e/install-action action to v2.90.19
+- *(unconsumed-messages)* RED twins for the unconsumed_messages oracle
+- *(dangling-ref)* RED twins for the dangling_entity_ref oracle
+
 ## [0.35.0](https://github.com/mcanevet/bevy_playtest/compare/v0.34.0...v0.35.0) - 2026-12-10
 
 ### Added
