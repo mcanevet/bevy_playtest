@@ -74,6 +74,7 @@ impl Rule {
             Self::ActionEffect => "An injected scripted input opens an obligation window (judgement layer, agreement/relative-frame family rung 3, the causal-attribution vocabulary): entities matching `scoped_to` AT the injection frame become obligated, and within `window_s` each obligated entity's observable — a numeric reflect-path leaf, a world-displacement vector, or a region approach — must move in the declared direction, optionally net of ambient drift (the mean delta of a non-acted reference population, subtracted before the direction check). Per-obligated N-of-N judgment: one never-satisfied obligated entity flips the run, with best-achieved evidence in the declared direction on the miss roster. All three vacuity clauses (action frame never reached, empty obligation scope at the action frame, empty ambient reference population) gate as vacuous_invariant — never silence.",
             Self::EventuallyEntersAdvisory => "An `eventually_enters` finding from an invariant that declared `warn_only: true` — the same evidence under the advisory name, deliberately non-gating. The author's recorded choice, not a harness judgment: information for dense/cautious scenarios. Not reachable without the explicit clause.",
             Self::SpawnSafety => "Archetype-entry spatial oracle: every entity entering the selected archetype — a newborn or a pre-existing entity first acquiring the target component — must be at least min_distance from every anchor selected by min_distance_from, judged once at the entry frame against same-frame anchors (snapshotted post-update); the respawn-ring shape — bodies appearing inside the danger zone — is a state bug at the transition frame, not a transient.",
+            Self::DanglingEntityRef => "Lifecycle oracle (judgement layer): every registered reflected game component's Entity fields must point at live entities — a game-owned reference to a despawned entity (the vanished-projectile arrow class) is a state bug the moment it exists, so the sweep is periodic post-update, not transition-driven: the referrer stands still while the world changes around it. Two detection paths, each pinned by its own twin: the engine's own field enumeration (`#[entities]` via map_entities with a RECORDER mapper) and a recursive reflect walk (opaque Entity leaves — Option<Entity>, Vec<Entity>, HashMap values) that sees UNMARKED fields too. Exempt by definition: Entity::PLACEHOLDER (the documented sentinel), engine-owned `bevy::`/`bevy_` types (ChildOf hierarchy state is the engine's bookkeeping), harness `bevy_playtest::` types. Name-only authoring surface: no knobs, no selector, no soak — a dangling ref is not an episode. Zero-taint: the sweep reads reflect clones under &World and keeps ALL bookkeeping outside the world (a Resource would spawn a world entity in bevy 0.20 and shift count_spawned against the digest). Gating; a run that never swept one reflected component instance is vacuous — never a silent pass.",
             Self::StructureClearance => "Variable-margin spatial oracle: every pair of selected entities must stay at least the SUM of their per-entity margins apart — the margins read live from a reflected numeric leaf on each entity (the stored-hull doctrine: one source of truth), optionally restricted to entities whose live enum variant is in the declared variant_any set. The structure-pair interpenetration a flat min_distance cannot scale (per-kind hull radii: a bastion is not a storehouse), with pairwise_separation's episode/soak doctrine verbatim; sub-soak overlaps are transient fly-bys, and a run that never had two checkable entities is vacuous — never a silent pass.",
             Self::FiniteTransforms => "Every entity's Transform holds finite values (no NaN/inf).",
             #[cfg(feature = "render-liveness")]
@@ -287,6 +288,15 @@ declare_rules! {
     // tracked (id, generation) diff so id reuse cannot forge or
     // hide an entry.
     SpawnSafety => "spawn_safety",
+
+    // Lifecycle oracle (judgement layer, rider G): the
+    // dangling-entity-reference sweep. Post-update, every frame,
+    // two detection paths over reflect clones (#[entities]
+    // map_entities with a RECORDER mapper + the recursive reflect
+    // walk), PLACEHOLDER/engine/harness exemptions, ALL
+    // bookkeeping driver-loop-local (zero-taint digest twin),
+    // gating; never-swept-a-component is gating vacuity.
+    DanglingEntityRef => "dangling_entity_ref",
 
     // Variable-margin spatial oracle (judgement layer, spatial
     // family — the v0.27 structure_clearance build, overmind's

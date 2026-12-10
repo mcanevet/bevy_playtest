@@ -548,6 +548,7 @@ pub(crate) fn vacuous_resource_entry(name: &str, last_frame: u64) -> crate::stat
 
 mod action_effect;
 mod consistency;
+mod dangling_ref;
 mod entity_containment;
 mod eventually_enters;
 mod forbidden_region;
@@ -562,6 +563,7 @@ mod tracks;
 
 pub use action_effect::*;
 pub use consistency::*;
+pub use dangling_ref::*;
 pub use entity_containment::*;
 pub use eventually_enters::*;
 pub use forbidden_region::*;

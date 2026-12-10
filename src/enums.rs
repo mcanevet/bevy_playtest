@@ -46,6 +46,7 @@ pub enum InvariantRule {
     Stays,
     DeclaredReset,
     ActionEffect,
+    DanglingEntityRef,
 }
 
 impl std::fmt::Display for InvariantRule {
@@ -70,6 +71,7 @@ impl std::fmt::Display for InvariantRule {
             Self::Stays => f.write_str("stays"),
             Self::DeclaredReset => f.write_str("declared_reset"),
             Self::ActionEffect => f.write_str("action_effect"),
+            Self::DanglingEntityRef => f.write_str("dangling_entity_ref"),
         }
     }
 }

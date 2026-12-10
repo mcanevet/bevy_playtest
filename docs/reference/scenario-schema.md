@@ -215,6 +215,27 @@ scripted-input families, and every class of load-time rejection.
                                       // optional driver triple (both halves or
                                       //  neither; frame clock in seconds default)
       "driver_units_per_second": 20.0 // optional rate for load-time window-fit
+    },
+    {
+      "name": "string",
+      "rule": "dangling_entity_ref", // lifecycle claim: game components'
+                                      //  Entity references must point at LIVE
+                                      //  entities. Name-only — NO knobs: the
+                                      //  registry is the selection (every
+                                      //  registered game component with reflect
+                                      //  data is swept every frame, post-update).
+                                      //  A reference to a despawned entity
+                                      //  (the vanished-projectile class) is a
+                                      //  state bug the MOMENT it exists — not an
+                                      //  episode, so there is no window to size.
+                                      //  Engine components (bevy::/bevy_ prefixed
+                                      //  types — ChildOf hierarchy state) and
+                                      //  harness types are exempt by doctrine;
+                                      //  Entity::PLACEHOLDER never counts
+                                      //  (bevy_ecs-0.20.1 src/entity/mod.rs:529).
+                                      //  GATING findings; a run whose sweep never
+                                      //  judged one reflected component instance
+                                      //  gets a gating vacuous_invariant finding
     }
   ],
   "oracles": ["string"],          // rejected: oracle selection not implemented
@@ -1910,6 +1931,47 @@ member.
   belong to action_effect only, and `order_selector`/
   `after_s`/`before_s`/`warn_only`/`grace_frames` never on
   action_effect.
+- `dangling_entity_ref`: the lifecycle oracle (the judgement
+  layer's lifecycle family) — the rule for the vanished-
+  projectile class: a game component still points at an
+  entity the world no longer has (a homing missile chasing a
+  despawned target forever, a UI list holding a dead enemy's
+  Entity). The author declares the CLAIM by name alone — no
+  selectors, no thresholds, no windows: the sweep's scope is
+  the game's own type registry (every registered component
+  with reflect data that is not engine- or harness-prefixed),
+  and the predicate is fixed (every `Entity` leaf reachable
+  through reflection must resolve in the live entity table).
+  Detection runs POST-UPDATE every frame (the referrer
+  stands still while the WORLD changes around it) through TWO
+  paths, each pinned by its own twin: the engine's own
+  `#[entities]` field enumeration (`ReflectComponent::
+  map_entities` fed a recording mapper — the PRIMARY path for
+  attribute-marked fields) and a recursive reflect walk over a
+  `reflect_clone` (the FALLBACK that alone sees unmarked
+  fields — `Option<Entity>`, `Vec<Entity>`, `HashMap<_,
+  Entity>` shapes). Findings are GATING, attributed (component
+  type + owner entity + target entity), reported once per
+  (owner, component, target) triple at first sight and once
+  per re-entry after a healed frame. `Entity::PLACEHOLDER`
+  (bevy_ecs-0.20.1 src/entity/mod.rs:529) never counts — the
+  documented uninitialized-Entity sentinel — and engine-owned
+  components (`bevy::`/`bevy_` type prefixes: `ChildOf`
+  hierarchy state is the engine's own bookkeeping, never a
+  game leak) are exempt by doctrine, as are harness types
+  (`bevy_playtest::` prefixes — the digest's own exclusion
+  set). Vacuity is the loud-failure doctrine: a run whose
+  sweep never judged one reflected component instance (empty
+  registry or nothing instantiated) gets a gating
+  `vacuous_invariant` finding — never a silent pass. Zero-
+  taint by construction: the sweep reads the world through
+  `&World` reflection and walks clones, and ALL its
+  bookkeeping is driver-loop-local (never a Resource — a
+  Resource spawns a world entity in bevy 0.20, which would
+  taint the digest twin). Every OTHER rule's reserved field
+  rejects on this arm — name-only, both directions
+  (`action`/`scoped_to`/`observable`/`ambient`/
+  `ambient_reference` never on it either).
 
 ### What a `with_component` selector requires of the target type
 
@@ -1941,6 +2003,7 @@ second prerequisite:
 | `component_check` | archetype | **Yes — required**: the rule READS component values through reflected-data access; a registered type without ReflectComponent data is an `oracle_error` naming `#[reflect(Component)]` |
 | `entity_stagnation` | archetype | **Yes — required**: the digest reads reflected field values the same way |
 | `resource_check` / `stagnant_resource` | n/a (`resource` field) | n/a — resources need `#[derive(Reflect)]` + `#[reflect(Resource)]`, which auto-registers the ReflectComponent data the read goes through (Bevy 0.20 reads reflected resources via the component registration); the `#[reflect(Component)]` attribute itself is not the resource-side requirement |
+| `dangling_entity_ref` | n/a (the registry is the scope) | **Yes — required to be SWEPT**: the sweep enumerates instantiated components through each registration's ReflectComponent data and walks their values; a registered type without `#[reflect(Component)]` is never visited by the sweep (its `Entity` fields go unchecked — a gap, not a finding; carrying the attribute is what puts a component in scope) |
 
 Consequences worth knowing before the first run:
 
