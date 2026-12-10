@@ -217,7 +217,7 @@ fn scripted_gamepad_connect_materializes_engine_pad() {
 /// press+hold+release must reach the REAL pipeline both ways a game
 /// reads it:
 /// (a) the `Gamepad` component's digital state - `pressed` for
-/// exactly the authored hold window (digital pressed when raw >
+/// exactly the authored hold window (digital pressed when raw >=
 /// 0.75; the bot writes 1.0 on press, 0.0 on release), one
 /// `just_pressed` update; and
 /// (b) the derived `GamepadButtonStateChangedEvent` channel -
