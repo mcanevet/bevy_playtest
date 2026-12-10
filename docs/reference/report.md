@@ -14,7 +14,22 @@
   on a status `"Pass"` report; there is no separate
   informational section, and `_meta.unpromoted_rule` plus the
   detail's warn-only sentence mark the posture. The
-  `cursor_teleport` disclosure (a scripted click in the legacy
+  `unconsumed_messages` audit (always-on, informational) rides the
+  same list: one entry per game-owned `Message` channel the game
+  WRITES (a system holds the access write bit on the
+  `Messages<T>` wrapper) but nothing READS (no system holds
+  read-without-write on it — `MessageWriter<T>`'s own implied
+  read never acquits), `target` the message type path; when a
+  blindness is present (a non-engine observer — engine observers
+  like `TransformPlugin`'s parent-validator are exempt by system
+  name; a non-driver exclusive system; a read-all system; an
+  uninitialized non-driver schedule; masked names in the build)
+  the per-channel entries are WITHHELD behind exactly one
+  `unconsumed_messages_blind` memo entry (`target`
+  `message_channels`) whose `detail` names the blindness and the
+  candidate channels — a disclosed gap, never a silent one, and
+  never a verdict: both rules are informational, they never
+  gate. The `cursor_teleport` disclosure (a scripted click in the legacy
   x/y teleport form synthesized a frame delta; see the scenario
   schema's scripted-input notes) rides it too — informational,
   never gating, one entry per jump. Notes ride it

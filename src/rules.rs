@@ -97,6 +97,8 @@ impl Rule {
             Self::LintFinding => "Lint-mode finding: the scenario config failed static validation, or a definite type-resolution error was caught by the lint registry probe (BEVY_PLAYTEST_LINT). Never a statement about a real run's outcome.",
             Self::CursorTeleport => "A scripted click in the legacy teleport form (x/y present) jumped the harness cursor to its authored position, synthesizing a frame delta (raw MouseMotion + CursorMoved) that motion-reader games consume as a player drag. Preserved for compatibility, disclosed loudly: each entry reports the exact jump so a report reader sees what the scenario did. Informational — never gates. The click-in-place form (x/y absent) moves nothing.",
             Self::InputUndelivered => "An injected input press never registered on the engine channel the harness seeds (ButtonInput<KeyCode>/<MouseButton>): the frame after injection, the key/button was neither just_pressed nor pressed. The input went blind between the harness and ButtonInput-reading game code — the classic causes are a missing InputPlugin (or a double registration wiping just_pressed), or game logic consuming and clearing the channel. Informational — never gates: a game reading only raw messages (a chat console) legitimately ignores ButtonInput, so the trace names the channel fact, not a verdict.",
+            Self::UnconsumedMessages => "A game-owned Message channel with writer systems but zero reader systems (structural read of every initialized schedule's access sets): dead wiring between systems — the message is written, nothing ever consumes it. Informational: observer-held and exclusive-held consumption is invisible in bevy 0.20, so every blindness withholds the per-channel findings behind an unconsumed_messages_blind memo instead of risking a false accusation.",
+            Self::UnconsumedMessagesBlind => "The unconsumed_messages audit found a blindness (observers, exclusive systems, read-all access, uninitialized schedules, or masked names in the build) and withheld its per-channel findings: an observer or &mut World system may read any channel at runtime and bevy 0.20 does not expose their access. The memo names the candidate channels — informational disclosure, never a verdict.",
         }
     }
 
@@ -116,6 +118,8 @@ impl Rule {
             | Self::OccupancyCap
             | Self::CursorTeleport
             | Self::InputUndelivered
+            | Self::UnconsumedMessages
+            | Self::UnconsumedMessagesBlind
             | Self::EventuallyEntersAdvisory => true,
             #[cfg(feature = "render-liveness")]
             Self::RenderLiveness => true,
@@ -357,6 +361,29 @@ declare_rules! {
     // opted out per-capture with expect_clear.
     #[cfg(feature = "scenario-captures")]
     CaptureClearTrap => "capture_clear_trap",
+
+    // Structural dead-wiring audit (rider H, always-on):
+    // a game-owned `Message` channel the game WRITES (a system
+    // holding the access WRITE bit on the `Messages<T>` wrapper)
+    // but nothing READS (no system holds read-WITHOUT-write on
+    // it) — dead wiring between systems, the internal analogue
+    // of declared-but-dead input bindings. INFORMATIONAL: the
+    // structural read is sound, but observer-held and exclusive-
+    // held consumption is invisible in bevy 0.20, so every
+    // blindness withholds per-channel findings behind one
+    // fail-open disclosure memo (unconsumed_messages_blind).
+    // Promotion to gating is a later owner ruling on real-game
+    // evidence.
+    UnconsumedMessages => "unconsumed_messages",
+
+    // The fail-open half of the unconsumed_messages audit: the
+    // per-channel findings were WITHHELD because a blindness is
+    // present (observers, exclusive systems, read-all access,
+    // uninitialized schedules, masked names — see
+    // src/discovery/unconsumed_messages.rs), and the memo names
+    // the candidate channels so the report reader knows what
+    // COULD be dead wiring, never a silent gap. Informational.
+    UnconsumedMessagesBlind => "unconsumed_messages_blind",
 
     // Vacuity guard: a run where nothing was ever observable.
     VacuousRun => "vacuous_run",

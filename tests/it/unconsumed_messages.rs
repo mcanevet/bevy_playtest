@@ -26,6 +26,13 @@
 //! - The judgment is END OF RUN and whole-run (total writers > 0,
 //!   total readers == 0): a message written frame 0 and first read
 //!   frames later must NOT flag (the LATE-READ twin).
+//! - A REGISTERED-but-never-WRITTEN channel must NOT fire (T-H-9):
+//!   `app.add_message::<T>()` eagerly registers the `Messages<T>`
+//!   resource (bevy_app-0.20.1 sub_app.rs:391) — registration alone
+//!   is not a writer; the finding needs a system holding the access
+//!   WRITE bit (`Commands::write_message` command writes carry NO
+//!   system access bit, bevy_ecs-0.20.1 system/commands/command.rs:
+//!   313-318 — a documented residual hole, not a writer witness).
 //! - Observed blindness is fail-open: observers' access sets are
 //!   `pub(crate)` in bevy 0.20 (invisible to the schedule walk —
 //!   the static_scan precedent), so with ANY observer present the
@@ -65,6 +72,12 @@ struct HsPlainWritten;
 /// judgment must not flag it.
 #[derive(Message)]
 struct HsLateSignal;
+
+/// The registered-never-written fixture (T-H-9): the channel is
+/// registered (add_message) but NO system holds a write bit on it —
+/// a mere registration must never read as a writer.
+#[derive(Message)]
+struct HsSilentChannel;
 
 /// A marker component for the observer twin (any observer blinds
 /// the walk — `On<Add<...>>` here only for the trigger's sake).
@@ -327,19 +340,16 @@ fn exclusive_system_withholds_findings_and_discloses_the_blindness() {
 fn engine_owned_channel_never_fires() {
     let _slot = common::run_slot();
     let mut app = base_app();
-    app.add_message::<bevy_input::gamepad::GamepadConnectionEvent>();
+    // An engine-owned channel nothing in a bare app reads (only the
+    // winit runner consumes RequestRedraw). NOT a gamepad/input
+    // channel: the harness's own fallback pair reads those on bare
+    // apps, which would make the fixture a live channel and hide
+    // what this twin pins (the ownership exemption).
+    app.add_message::<bevy_window::RequestRedraw>();
     app.add_systems(
         Update,
-        |mut writer: MessageWriter<bevy_input::gamepad::GamepadConnectionEvent>| {
-            writer.write(bevy_input::gamepad::GamepadConnectionEvent::new(
-                // Content irrelevant: never read.
-                Entity::PLACEHOLDER,
-                bevy_input::gamepad::GamepadConnection::Connected {
-                    name: "probe".to_string(),
-                    vendor_id: None,
-                    product_id: None,
-                },
-            ));
+        |mut writer: MessageWriter<bevy_window::RequestRedraw>| {
+            writer.write(bevy_window::RequestRedraw);
         },
     );
     let report = run_scenario(&mut app, &scenario()).unwrap();
@@ -402,4 +412,47 @@ fn audit_is_deterministic_and_digest_neutral() {
     let bd: Vec<(u64, u64)> = b.state_digest.iter().map(|d| (d.frame, d.hash)).collect();
     assert_eq!(ad, bd, "digest series identical (audit is world-neutral)");
     assert_eq!(a.status, PlaytestStatus::Pass);
+}
+
+// ---------------------------------------------------------------------------
+// T-H-9 (unwritten-channel negative): a game channel that is
+// REGISTERED (app.add_message eagerly inserts the Messages<T>
+// resource, bevy_app-0.20.1 sub_app.rs:391) but never WRITTEN — no
+// system holds the access write bit — must produce NO finding.
+// The dead-wiring verdict is "written but not read"; a channel
+// nothing writes is merely dormant, not dead wiring. Kills the
+// mutation that drops/negates the `written` guard at the write-bit
+// check (unconsumed_messages.rs ~:308): such a mutant flips this
+// twin to FAIL by treating any registered channel (or any read
+// access on it) as a writer, while every committed positive twin
+// stays green under it.
+// ---------------------------------------------------------------------------
+
+#[test]
+fn registered_never_written_channel_never_fires() {
+    let _slot = common::run_slot();
+    let mut app = base_app();
+    // Registered, never written, never read.
+    app.add_message::<HsSilentChannel>();
+    let report = run_scenario(&mut app, &scenario()).unwrap();
+    assert_eq!(report.status, PlaytestStatus::Pass);
+    assert!(
+        !report
+            .violations
+            .iter()
+            .any(|v| v.rule.starts_with("unconsumed_messages")),
+        "a registered-but-never-written channel is dormant, not dead wiring: {:?}",
+        report.violations
+    );
+    // And no blind memo either: nothing about this channel can be
+    // claimed, withheld or otherwise — the audit has no verdict at
+    // all on a channel with no writer.
+    assert!(
+        !report
+            .violations
+            .iter()
+            .any(|v| v.rule == "unconsumed_messages_blind"),
+        "no blindness applies to a writerless world: {:?}",
+        report.violations
+    );
 }
