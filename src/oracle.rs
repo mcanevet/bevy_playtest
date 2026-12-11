@@ -62,6 +62,9 @@ pub(crate) trait Oracle {
         true
     }
 
+    /// Add the oracle's own sections to the finished report.
+    fn contribute(&mut self, _report: &mut crate::state::PlaytestReport) {}
+
     /// The dangling-reference sweep, for the held-invariant evidence.
     fn dangling_sweep(&self) -> Option<&crate::invariant_eval::DanglingRefSweep> {
         None
@@ -216,6 +219,46 @@ fn unconsumed_messages(app: &App, frame: u64) -> Vec<ViolationEntry> {
 /// Whether `scenario` declares an invariant with one of `rules`.
 fn declares(scenario: &Scenario, rules: &[InvariantRule]) -> bool {
     scenario.invariants.iter().any(|i| rules.contains(&i.rule))
+}
+
+/// Progress liveness: samples the declared progress surface after each
+/// frame; at the end, every complete window is judged (`stalled_progress`,
+/// `progress_surface_empty`, unresolved entries as `oracle_error`) and the
+/// samples go to the report. Off when the scenario's progress mode is off.
+#[derive(Default)]
+struct Progress {
+    samples: Vec<crate::progress::ProgressSample>,
+}
+
+impl Oracle for Progress {
+    fn install(&mut self, app: &mut App, scenario: &Scenario) {
+        if scenario.liveness.progress.mode != crate::scenario::ProgressMode::Off {
+            app.insert_resource(crate::progress::ProgressRecorder::new(
+                scenario.liveness.progress.clone(),
+                scenario.tps as u64,
+            ));
+        }
+    }
+
+    fn record(&mut self, app: &mut App, ctx: &FrameCtx) {
+        crate::progress::record_progress_sample(app.world_mut(), ctx.frame);
+    }
+
+    fn audit(&mut self, app: &mut App, _run: &RunEnd) -> Vec<ViolationEntry> {
+        let Some(recorder) = app
+            .world_mut()
+            .remove_resource::<crate::progress::ProgressRecorder>()
+        else {
+            return Vec::new();
+        };
+        let audit = crate::progress::audit_progress(recorder);
+        self.samples = audit.samples;
+        audit.entries
+    }
+
+    fn contribute(&mut self, report: &mut crate::state::PlaytestReport) {
+        report.progress_samples = std::mem::take(&mut self.samples);
+    }
 }
 
 /// The oracles for `scenario`, in the order their hooks run.
@@ -398,5 +441,6 @@ pub(crate) fn oracles(scenario: &Scenario) -> Vec<Box<dyn Oracle>> {
             audit: Some(|r, b| ie::audit_action_effect(r.invariants, b, r.last_frame)),
         }),
     ]);
+    list.push(Box::new(Progress::default()));
     list
 }
