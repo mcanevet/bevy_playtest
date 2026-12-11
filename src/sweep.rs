@@ -590,8 +590,8 @@ fn draw_stream_digest(choices: &[crate::choice::Choice]) -> u64 {
 /// The escalation knobs of the scenario a sweep member's CHILD will
 /// load, re-derived parent-side so the gate replicates the child's
 /// contextual gating (`is_progress_informational`) without drift:
-/// the built-in battery literal implies `require_surface: true`
-/// (see `plugin::battery_scenario`); a scenario FILE is parsed and
+/// the built-in battery literal's knobs come from
+/// `plugin::battery_scenario`; a scenario FILE is parsed and
 /// its authored knobs honored. Scan layering writes VARIANT files
 /// derived from the built-in battery, preserving its knobs — so the
 /// flags hold there too.

@@ -23,13 +23,17 @@ flowchart LR
 
 ## Quick start
 
-**1. `Cargo.toml`** — optional dependency plus the self-dev-dependency
-that activates it only for test builds:
+**1. `Cargo.toml`** — add the harness as an optional dependency. This
+picks the latest release, built for Bevy 0.20; on an older Bevy, pick the
+matching release with `cargo add bevy_playtest@<version> --optional`:
+
+```
+cargo add bevy_playtest --optional
+```
+
+then the self-dev-dependency that activates it only for test builds:
 
 ```toml
-[dependencies]
-bevy_playtest = { version = "0.27", optional = true }
-
 [dev-dependencies]
 # Self-dependency: activates our own `playtest` feature only for
 # test builds. Normal & release builds stay clean.
@@ -93,6 +97,18 @@ That `ok` is a verdict, not a formality: for the battery's duration
 oracle watched — and nothing fired. When something does, the test
 prints the findings (rule, tick, entities involved) instead.
 
+Progress is checked too: the battery reports `stalled_progress` when
+the world keeps moving but none of the game's own state evolves for 8 s.
+It sees game state only through reflection, so a stock game often has
+nothing in scope: the report then carries an informational
+`progress_surface_empty` note and the test stays green. Once game
+components are registered for reflection, a game whose state changes
+only in value (a score going up while the same ball keeps moving) can
+fail `stalled_progress` until a scenario file, passed instead of
+`BUILTIN_BATTERY`, names the resources holding that state. The
+[reference](docs/reference/README.md) explains what is watched and how
+to configure it.
+
 Under [Bazel](docs/how-to/under-bazel.md) instead of cargo, the
 binary is located through runfiles, not `CARGO_BIN_EXE`.
 
@@ -119,9 +135,12 @@ The oracles watching every run:
 - **Frozen world** — no entity movement across the liveness grace
   window (default 2 s) fails; catches soft-locks.
 - **Progress heartbeat** — a world that churns without any
-  game-verifiable state evolving for 8 s reports `stalled_progress`
-  (the battery requires a verifiable surface, so a run that could
-  not check progress is not a green run).
+  game-verifiable state evolving for 8 s reports `stalled_progress`.
+  It sees game state only through reflection; a game with nothing in
+  scope gets an informational `progress_surface_empty` note instead of
+  a failure. A scenario file with
+  `"liveness": {"progress": {"require_surface": true}}` makes that
+  fail.
 - **Panics** — captured into the report, status Crash.
 - **Logs** — ERROR fails; WARN is informational (escalatable via
   `strict_warnings`).

@@ -14,14 +14,19 @@ builds.
 ## 1. Add the dependency (self-dev-dependency pattern)
 
 We keep `cargo build --release` free of any bevy_playtest code while
-letting plain `cargo test` run our playtests. Open `Cargo.toml` and add
-an optional dependency plus the self-dev-dependency that activates it
-only for test builds:
+letting plain `cargo test` run our playtests. First add the harness as
+an optional dependency. This picks the latest release, built for Bevy
+0.20; on an older Bevy, pick the matching release with
+`cargo add bevy_playtest@<version> --optional`:
+
+```
+cargo add bevy_playtest --optional
+```
+
+Then open `Cargo.toml` and add the self-dev-dependency that activates
+it only for test builds:
 
 ```toml
-[dependencies]
-bevy_playtest = { version = "0.27", optional = true }
-
 [dev-dependencies]
 # Self-dependency: activates our own `playtest` feature only for
 # test builds. Normal & release builds stay clean.
@@ -125,6 +130,17 @@ The battery catches out of the box:
   point during the run, a Pass proves nothing; it fails loudly instead
   (the criterion is any-frame, so a game whose entities despawn before
   the end is not flagged)
+- **Progress heartbeat** — a world that keeps churning while none of
+  the game's own state evolves → `stalled_progress`
+
+The progress heartbeat sees game state only through reflection, so a
+stock game often has nothing in scope yet: its report carries an
+informational `progress_surface_empty` note and the test stays green.
+Once game components are registered for reflection, state that changes
+only in value (a score going up while the same ball keeps moving) can
+fail `stalled_progress` until a scenario file names the resources
+holding it; the [reference](../reference/README.md) explains what is
+watched and how to configure it.
 
 ## 5. Make it repeat
 

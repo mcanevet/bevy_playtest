@@ -101,7 +101,8 @@ Public API surface for integrators.
   game-verifiable is in scope, the report gains an informational
   `progress_surface_empty` note, escalating to Fail under
   `strict_warnings: true` or `progress.require_surface: true` (the
-  built-in battery scenario sets `require_surface`). Verdicts require
+  built-in battery does not set it, so a stock game with no reflected
+  game component types passes with the note). Verdicts require
   at least one complete window, so runs shorter than `window_s` get
   samples but no progress verdict. Per-run samples are exported in the
   report's `progress_samples` series.
