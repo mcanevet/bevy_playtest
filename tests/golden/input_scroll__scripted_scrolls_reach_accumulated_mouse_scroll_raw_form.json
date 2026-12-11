@@ -166,7 +166,13 @@
   "ui_surface": {
     "complete": false,
     "interactables": [],
-    "notes": "<masked>"
+    "notes": [
+      "global and component-scoped pointer observers are omitted: their firing targets cannot be attributed honestly at scan time",
+      "deprecated bevy_ui Interaction/Button widgets are excluded; games still on the legacy marker under-report here",
+      "third-party action-map crates need their own readers (see lw-reader)",
+      "periodic capture: the driver recaptures this surface on a fixed tick interval; a surface alive for less than one interval may be missed",
+      "aim freshness: the chaos mouse targets centers from the latest recapture, so between recaptures it can briefly aim at a moved or despawned widget's old position"
+    ]
   },
   "violations": [
     {

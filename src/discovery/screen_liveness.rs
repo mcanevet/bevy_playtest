@@ -12,14 +12,19 @@
 //! Mechanism (spike-validated on Metal, `bevy` 0.20 screenshot wire):
 //! a harness-owned [`Camera2d`] renders the 2D scene into an
 //! offscreen `Image` render target (320×240 — hashing downscales
-//! anyway); each cadence tick the rig spawns a `Screenshot` request
-//! for that target; the GPU readback lands asynchronously as an
-//! in-memory `Image` (usually within 1–2 ticks — the game's own
-//! `ScreenshotPlugin` drains the wire mid-run via its scheduled
-//! `trigger_screenshots`, which dispatches the
-//! [`bevy_render::view::screenshot::ScreenshotCaptured`] observers);
-//! the rig hashes each capture into a 64-bit perceptual hash
-//! ([`phash_4b`]) and compares consecutive hashes (Hamming distance).
+//! anyway); the probe camera carries a persistent
+//! [`bevy_render::gpu_readback::Readback`] of that target, so the GPU
+//! reads the image back every frame and a
+//! [`bevy_render::gpu_readback::ReadbackComplete`] observer keeps the
+//! latest pixels. Each cadence tick samples the latest readback (or the
+//! next one to land, usually within 1–2 ticks); the rig hashes each
+//! sample into a 64-bit perceptual hash ([`phash_4b`]) and compares
+//! consecutive hashes (Hamming distance).
+//!
+//! Determinism: the rig spawns its entities once, at the first cadence
+//! tick with a game 2D camera, and never spawns or despawns anything
+//! at GPU-dependent ticks — per-sample `Screenshot` requests would
+//! shift the game's later entity ids with readback timing.
 //!
 //! Verdict semantics — INFORMATIONAL, worse observed wins:
 //! - hash CHANGED between captures while sim-active: pixels flow
@@ -46,10 +51,9 @@
 //! Census-neutrality: same doctrine as the structural rule, plus
 //! entity-level hygiene the structural rule never needed (it spawns
 //! nothing). Every rig entity carries
-//! [`crate::injected::HarnessInjected`]: the probe camera, the ONE
-//! global capture observer, and each transient `Screenshot` request
-//! entity (which despawns at GPU-dependent ticks — digesting them
-//! would break the probe-pool determinism gate). The digest, replay
+//! [`crate::injected::HarnessInjected`]: the probe camera (with its
+//! readback), its readback observer, and the ONE global screenshot
+//! observer that routes other screenshots back to the driver. The digest, replay
 //! fingerprint, progress breadth channels, frozen-world oracle, and
 //! the structural rule's camera query all exclude the marker, so
 //! the rig is invisible to those game-state enumerations. It is
@@ -63,12 +67,11 @@
 //! system; it runs in the GAME's own `trigger_screenshots` schedule
 //! slot, not one we register).
 
-use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use bevy_camera::{Camera2d, RenderTarget};
 use bevy_ecs::prelude::*;
-use bevy_image::{Image, TextureFormatPixelInfo};
+use bevy_image::Image;
 use bevy_render::render_resource::TextureFormat;
 use serde::{Deserialize, Serialize};
 
@@ -234,22 +237,22 @@ struct LandedCapture {
 /// world-side prerequisites only; world mutation happens lazily at
 /// the first eligible capture tick.
 pub(crate) struct ScreenLivenessRig {
-    /// Target image handle (created at [`Self::attach`]; the camera
-    /// spawns lazily).
-    handle: Option<bevy_asset::Handle<Image>>,
     /// Probe camera entity (once spawned).
     camera: Option<Entity>,
     /// Global `ScreenshotCaptured` observer entity (spawned at
     /// [`Self::attach`]).
     observer: Option<Entity>,
-    /// Observer sink: (request entity, landed image). Drained by
-    /// the driver between ticks (FIFO pairing with `pending`).
+    /// Screenshot observer sink: (request entity, landed image). None
+    /// of these are the rig's own (it samples through the readback);
+    /// they are drained and routed back to the driver (the capture
+    /// engine's authored captures, the game's own screenshots).
     sink: Arc<Mutex<Vec<(Entity, Image)>>>,
-    /// Outstanding requests: request entity -> request tick. A
-    /// capture lands paired with its request entity; entries are
-    /// removed on landing. Non-harness requests (the game taking
-    /// its own screenshot) are not in this map and are ignored.
-    pending: HashMap<Entity, u64>,
+    /// Latest probe-target readback (raw RGBA rows), overwritten every
+    /// frame by the readback observer and taken when sampled.
+    latest: Arc<Mutex<Option<Vec<u8>>>>,
+    /// The cadence tick of a sample still waiting for its first
+    /// readback (the camera was just spawned, or the GPU is slow).
+    waiting: Option<u64>,
     /// Hashed captures in landing order.
     landed: Vec<LandedCapture>,
     /// Total driver ticks observed (cadence bookkeeping — the
@@ -276,7 +279,7 @@ pub(crate) struct ScreenLivenessRig {
     /// Note-dedup: last landed-pair classification string.
     last_pair_note: Option<String>,
     /// Note-dedup: whether the LAST note emitted was the
-    /// "capture still in flight" evidence line (sticky until a
+    /// "sample still waiting" evidence line (sticky until a
     /// different note breaks the run of slow-boundary hits —
     /// `notes.last()` matching is defeated by any interleaved
     /// note).
@@ -308,11 +311,11 @@ impl ScreenLivenessRig {
     pub(crate) fn new() -> Self {
         let sink: Arc<Mutex<Vec<(Entity, Image)>>> = Arc::new(Mutex::new(Vec::new()));
         Self {
-            handle: None,
             camera: None,
             observer: None,
             sink: Arc::clone(&sink),
-            pending: HashMap::new(),
+            latest: Arc::new(Mutex::new(None)),
+            waiting: None,
             landed: Vec::new(),
             ticks_seen: 0,
             ever_2d: false,
@@ -359,29 +362,22 @@ impl ScreenLivenessRig {
     ) -> Vec<(Entity, Image)> {
         debug_assert!(interval > 0, "interval must be >= 1");
 
-        // --- 1. Drain landed captures --------------------------------
-        // Purpose discrimination (D2-i): entries that pair with a
-        // LIVENESS request are consumed here; the REST are landed
-        // captures that are NOT ours (the game's own screenshot
-        // requests AND the capture engine's authored requests —
-        // the shared sink is funnel-first, ownership is decided by
-        // pairing) and are RETURNED for the driver to route: the
-        // authored engine pairs them against its own pending map.
-        let mut unowned: Vec<(Entity, Image)> = Vec::new();
-        let landed_now: Vec<(Entity, Image)> = std::mem::take(&mut *self.sink.lock().unwrap());
-        for (request_entity, image) in landed_now {
-            let Some(request_tick) = self.pending.remove(&request_entity) else {
-                // Not ours (the game's own screenshot request, or
-                // the capture engine's authored request): the rule
-                // observes the game, never judges the game's own
-                // tooling — route it back to the caller untouched.
-                unowned.push((request_entity, image));
-                continue;
-            };
-            self.record_capture(request_tick, &image);
+        // --- 1. Route other screenshots ----------------------------
+        // Every landed screenshot belongs to someone else (the game's
+        // own requests, the capture engine's authored ones): the rig
+        // samples through its readback. Return them for the driver to
+        // route.
+        let unowned: Vec<(Entity, Image)> = std::mem::take(&mut *self.sink.lock().unwrap());
+
+        // --- 2. A waiting sample takes the first readback to land ----
+        if let Some(sample_tick) = self.waiting {
+            if let Some(pixels) = self.take_latest() {
+                self.waiting = None;
+                self.record_capture(sample_tick, &pixels);
+            }
         }
 
-        // --- 2. Cadence-gated request -------------------------------
+        // --- 3. Cadence-gated sample ----------------------------------
         let due = Self::cadence_due(self.ticks_seen, tick_index, interval);
         self.ticks_seen += 1;
         if !due {
@@ -393,21 +389,12 @@ impl ScreenLivenessRig {
             return unowned;
         }
         self.ensure_spawns(world);
-        // One request in flight per target: upstream
-        // `extract_screenshots` DESPAWNS duplicate-target requests
-        // with a warning — never stack, just skip the sample.
-        // Deduplicated: a slow GPU can stall MANY consecutive
-        // cadence boundaries; one note is evidence, thirty is spam
-        // starving the bounded note budget.
-        //
-        // Authored-capture PRECEDENCE (NG-4): the capture engine
-        // uses a DISTINCT target, so its occupancy never blocks the
-        // cadence; conversely, when an authored request is in
-        // flight the liveness cadence still samples (its own
-        // target is free). No interaction, by construction.
-        if !self.pending.is_empty() {
-            let line = "previous capture still in flight at the next cadence \
-                        boundary; skipped a sample (slow GPU readback?)"
+        // One sample waiting at a time: a slow GPU can stall many
+        // consecutive cadence boundaries; skip them with one note per
+        // run of stalls (thirty would starve the bounded note budget).
+        if self.waiting.is_some() {
+            let line = "previous sample still waiting for a readback at the next \
+                        cadence boundary; skipped a sample (slow GPU readback?)"
                 .to_string();
             // Sticky-flag dedup (not notes.last()-matching, which an
             // interleaved note defeats): emit once per RUN of
@@ -420,18 +407,10 @@ impl ScreenLivenessRig {
         }
         self.requests += 1;
         self.request_flags.push((tick_index, sim_active));
-        let request_entity = world
-            .spawn((
-                bevy_render::view::screenshot::Screenshot::image(
-                    self.handle
-                        .clone()
-                        .expect("ensure_spawns guarantees a handle"),
-                ),
-                HarnessInjected,
-            ))
-            .id();
-        world.flush();
-        self.pending.insert(request_entity, tick_index);
+        match self.take_latest() {
+            Some(pixels) => self.record_capture(tick_index, &pixels),
+            None => self.waiting = Some(tick_index),
+        }
         unowned
     }
 
@@ -450,10 +429,11 @@ impl ScreenLivenessRig {
         let mut target =
             Image::new_target_texture(TARGET_W, TARGET_H, TextureFormat::Rgba8UnormSrgb, None);
         target.asset_usage = bevy_asset::RenderAssetUsages::RENDER_WORLD;
+        // The readback copies the texture into a buffer.
+        target.texture_descriptor.usage |= bevy_render::render_resource::TextureUsages::COPY_SRC;
         let handle = world
             .resource_mut::<bevy_asset::Assets<Image>>()
             .add(target);
-        self.handle = Some(handle.clone());
 
         // Probe camera: renders the 2D scene into the offscreen
         // target. `order: 0` and `is_active: true` — the probe never
@@ -463,16 +443,29 @@ impl ScreenLivenessRig {
         let camera = world
             .spawn((
                 Camera2d,
-                RenderTarget::Image(handle.into()),
+                RenderTarget::Image(handle.clone().into()),
                 bevy_camera::Camera {
                     order: 0,
                     is_active: true,
                     ..Default::default()
                 },
+                // Read the target back every frame: sampling never
+                // spawns anything (see the module docs on determinism).
+                bevy_render::gpu_readback::Readback::texture(handle),
                 HarnessInjected,
             ))
             .id();
         self.camera = Some(camera);
+        let latest = Arc::clone(&self.latest);
+        world
+            .add_observer(
+                move |trigger: On<bevy_render::gpu_readback::ReadbackComplete>| {
+                    if trigger.entity == camera {
+                        *latest.lock().unwrap() = Some(trigger.data.clone());
+                    }
+                },
+            )
+            .insert(HarnessInjected);
 
         self.ensure_observer(world);
     }
@@ -534,38 +527,35 @@ impl ScreenLivenessRig {
                     timeout: None,
                 });
         }
-        // Sink drain FIRST: on a crash mid-`app.update()` the last
-        // capture can have LANDED (observer fired into the sink)
-        // without a `tick()` ever seeing it. Dropping it would
-        // discard evidence that existed — and could flip a live
-        // crash run to a false `frozen_while_sim_active` finding.
-        // Same pairing path as `tick()`: owned requests only; the
-        // REST route back to the caller (authored captures — D2-i
-        // purpose discrimination; the game's own tooling is
-        // dropped by the driver's router, not re-ingested).
-        let mut unowned: Vec<(Entity, Image)> = Vec::new();
-        let stranded: Vec<(Entity, Image)> = std::mem::take(&mut *self.sink.lock().unwrap());
-        for (request_entity, image) in stranded {
-            if let Some(request_tick) = self.pending.remove(&request_entity) {
-                self.record_capture(request_tick, &image);
+        // A sample still waiting takes a readback that landed after
+        // the last tick (or during a crash mid-`app.update()`):
+        // dropping it would discard evidence that existed.
+        // Bevy delivers readbacks only while the app updates, so a
+        // sample whose readback has not landed by now never will: it is
+        // not counted as a request, and a note says so.
+        if let Some(sample_tick) = self.waiting.take() {
+            if let Some(pixels) = self.take_latest() {
+                self.record_capture(sample_tick, &pixels);
             } else {
-                unowned.push((request_entity, image));
+                self.requests -= 1;
+                self.request_flags.retain(|(tick, _)| *tick != sample_tick);
+                self.note(format!(
+                    "the sample at tick {sample_tick} got no readback before the run \
+                     ended; not counted"
+                ));
             }
         }
-        // Direct channel drain (no schedule tick — harness systems
-        // do not survive into the post-run phase, and ticking would
-        // panic on removed RunState). The channel carries
-        // (request_entity, image); pairing is the same.
+        // Screenshots that landed after the last tick belong to someone
+        // else (authored captures, the game's own): route them back.
+        // Direct channel drain too (no schedule tick — harness systems
+        // do not survive into the post-run phase).
+        let mut unowned: Vec<(Entity, Image)> = std::mem::take(&mut *self.sink.lock().unwrap());
         if let Some(chan) =
             world.get_resource::<bevy_render::view::screenshot::CapturedScreenshots>()
         {
             let chan = chan.lock().unwrap();
-            while let Ok((entity, image)) = chan.try_recv() {
-                if let Some(request_tick) = self.pending.remove(&entity) {
-                    self.record_capture(request_tick, &image);
-                } else {
-                    unowned.push((entity, image));
-                }
+            while let Ok(landed) = chan.try_recv() {
+                unowned.push(landed);
             }
         }
 
@@ -621,6 +611,11 @@ impl ScreenLivenessRig {
         )
     }
 
+    /// Take the latest readback (each frame's pixels are sampled once).
+    fn take_latest(&self) -> Option<Vec<u8>> {
+        self.latest.lock().unwrap().take()
+    }
+
     /// Bounded push (same doctrine as every other tracker). Any
     /// note closes an open "still in flight" run — the dedup
     /// promise is "one note per RUN of consecutive slow
@@ -637,8 +632,8 @@ impl ScreenLivenessRig {
     /// the one-time "changed" note. Shared by BOTH drain paths — the
     /// mid-run observer sink and the post-run direct channel sweep —
     /// so they cannot drift apart.
-    fn record_capture(&mut self, request_tick: u64, image: &Image) {
-        match hash_capture(image) {
+    fn record_capture(&mut self, request_tick: u64, pixels: &[u8]) {
+        match phash_4b(pixels, TARGET_W, TARGET_H) {
             Some(h) => {
                 self.captures += 1;
                 if let Some(last) = self.landed.last() {
@@ -659,8 +654,11 @@ impl ScreenLivenessRig {
                 });
             }
             None => self.note(format!(
-                "capture for request at tick {request_tick} unreadable \
-                 (no CPU-side pixel data); skipped"
+                "readback for the sample at tick {request_tick} unreadable \
+                 ({} bytes, expected {}x{} RGBA); skipped",
+                pixels.len(),
+                TARGET_W,
+                TARGET_H
             )),
         }
     }
@@ -693,20 +691,6 @@ fn game_camera2d_exists(world: &World) -> bool {
         // Camera2d unregistered: no 2D camera can exist.
         None => false,
     }
-}
-
-/// Hash one landed capture. `None` when the readback carries no
-/// CPU-side data (degenerate) or a non-4-byte pixel format arrives
-/// (upstream converts window-format reads; the offscreen target is
-/// Rgba8UnormSrgb so this is belt-and-braces).
-fn hash_capture(image: &Image) -> Option<u64> {
-    let data = image.data.as_ref()?;
-    let size = &image.texture_descriptor.size;
-    let bpp = TextureFormatPixelInfo::pixel_size(&image.texture_descriptor.format).ok()?;
-    if bpp != 4 {
-        return None;
-    }
-    phash_4b(data, size.width, size.height)
 }
 
 #[cfg(test)]

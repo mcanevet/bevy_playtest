@@ -2231,7 +2231,7 @@
       },
       {
         "frame": 255,
-        "label": "OnEnter(Settings)"
+        "label": "OnEnter(Game)"
       },
       {
         "frame": 267,
@@ -2239,7 +2239,7 @@
       },
       {
         "frame": 273,
-        "label": "OnEnter(Game)"
+        "label": "OnEnter(Settings)"
       },
       {
         "frame": 285,
@@ -2247,7 +2247,7 @@
       },
       {
         "frame": 291,
-        "label": "OnEnter(Game)"
+        "label": "OnEnter(Settings)"
       },
       {
         "frame": 309,
@@ -2255,7 +2255,7 @@
       },
       {
         "frame": 315,
-        "label": "OnEnter(Settings)"
+        "label": "OnEnter(Game)"
       },
       {
         "frame": 321,
@@ -2271,7 +2271,7 @@
       },
       {
         "frame": 345,
-        "label": "OnEnter(Settings)"
+        "label": "OnEnter(Game)"
       },
       {
         "frame": 351,
@@ -2279,7 +2279,7 @@
       },
       {
         "frame": 363,
-        "label": "OnEnter(Game)"
+        "label": "OnEnter(Settings)"
       },
       {
         "frame": 369,
@@ -2287,7 +2287,7 @@
       },
       {
         "frame": 375,
-        "label": "OnEnter(Game)"
+        "label": "OnEnter(Settings)"
       },
       {
         "frame": 381,
@@ -2295,7 +2295,7 @@
       },
       {
         "frame": 387,
-        "label": "OnEnter(Settings)"
+        "label": "OnEnter(Game)"
       },
       {
         "frame": 393,
@@ -2394,7 +2394,7 @@
           320.0
         ],
         "disabled": false,
-        "entity": "<masked>",
+        "entity": 12884901363,
         "focused": false,
         "kinds": [
           "observed"
@@ -2418,7 +2418,7 @@
           400.0
         ],
         "disabled": false,
-        "entity": "<masked>",
+        "entity": 12884901357,
         "focused": false,
         "kinds": [
           "observed"
@@ -2437,7 +2437,46 @@
         "role": "unknown"
       }
     ],
-    "notes": "<masked>"
+    "notes": [
+      "ui surface delta at recapture (tick 9): added interactables 458v0",
+      "ui surface delta at recapture (tick 9): removed interactables 444v0, 445v0",
+      "ui surface delta at recapture (tick 15): added interactables 462v0, 463v0",
+      "ui surface delta at recapture (tick 15): removed interactables 458v0",
+      "ui surface delta at recapture (tick 21): added interactables 469v0",
+      "ui surface delta at recapture (tick 21): removed interactables 462v0, 463v0",
+      "ui surface delta at recapture (tick 33): added interactables 473v0, 474v0",
+      "ui surface delta at recapture (tick 33): removed interactables 469v0",
+      "ui surface delta at recapture (tick 39): added interactables 480v0",
+      "ui surface delta at recapture (tick 39): removed interactables 473v0, 474v0",
+      "ui surface delta at recapture (tick 45): added interactables 484v0, 485v0",
+      "ui surface delta at recapture (tick 45): removed interactables 480v0",
+      "ui surface delta at recapture (tick 51): added interactables 491v0",
+      "ui surface delta at recapture (tick 51): removed interactables 484v0, 485v0",
+      "ui surface delta at recapture (tick 57): added interactables 495v0, 496v0",
+      "ui surface delta at recapture (tick 57): removed interactables 491v0",
+      "ui surface delta at recapture (tick 63): added interactables 502v0",
+      "ui surface delta at recapture (tick 63): removed interactables 495v0, 496v0",
+      "ui surface delta at recapture (tick 69): added interactables 506v0, 507v0",
+      "ui surface delta at recapture (tick 69): removed interactables 502v0",
+      "ui surface delta at recapture (tick 75): added interactables 513v0",
+      "ui surface delta at recapture (tick 75): removed interactables 506v0, 507v0",
+      "ui surface delta at recapture (tick 81): added interactables 517v0, 518v0",
+      "ui surface delta at recapture (tick 81): removed interactables 513v0",
+      "ui surface delta at recapture (tick 87): added interactables 524v0",
+      "ui surface delta at recapture (tick 87): removed interactables 517v0, 518v0",
+      "ui surface delta at recapture (tick 105): added interactables 528v0, 529v0",
+      "ui surface delta at recapture (tick 105): removed interactables 524v0",
+      "ui surface delta at recapture (tick 111): added interactables 535v0",
+      "ui surface delta at recapture (tick 111): removed interactables 528v0, 529v0",
+      "ui surface delta at recapture (tick 117): added interactables 539v0, 540v0",
+      "ui surface delta at recapture (tick 117): removed interactables 535v0",
+      "global and component-scoped pointer observers are omitted: their firing targets cannot be attributed honestly at scan time",
+      "deprecated bevy_ui Interaction/Button widgets are excluded; games still on the legacy marker under-report here",
+      "third-party action-map crates need their own readers (see lw-reader)",
+      "periodic capture: the driver recaptures this surface on a fixed tick interval; a surface alive for less than one interval may be missed",
+      "aim freshness: the chaos mouse targets centers from the latest recapture, so between recaptures it can briefly aim at a moved or despawned widget's old position",
+      "ui surface deltas: 108 more delta notes suppressed past the cap (32)"
+    ]
   },
   "violations": [
     {

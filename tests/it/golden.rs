@@ -54,10 +54,8 @@ fn snapshot_path(name: &str) -> PathBuf {
 ///
 /// Pixel screen liveness depends on when asynchronous GPU readbacks
 /// finish. In reports where it ran: its section and its findings are
-/// dropped, the finding summary is masked (its counts include those
-/// findings), and UI entity ids are masked (each capture spawns a
-/// `Screenshot` entity in the game world, so the number of captures
-/// shifts later entity ids). The decision depends only on the section
+/// dropped and the finding summary is masked (its counts include those
+/// findings). The decision depends only on the section
 /// being present, never on what the GPU timing produced, so both sides
 /// of a comparison are masked the same way.
 ///
@@ -76,11 +74,7 @@ pub fn normalized(report: &PlaytestReport) -> Value {
     }
     let mut patterns: Vec<&str> = VOLATILE.to_vec();
     if gpu_timed {
-        patterns.extend([
-            "/finding_summary",
-            "/ui_surface/interactables/*/entity",
-            "/ui_surface/notes",
-        ]);
+        patterns.push("/finding_summary");
     }
     for pattern in patterns {
         let segments: Vec<&str> = pattern.split('/').skip(1).collect();
