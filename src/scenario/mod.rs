@@ -1477,6 +1477,7 @@ impl RegionBox {
 // (and downstream `bevy_playtest::scenario::X`) resolves unchanged.
 // ---------------------------------------------------------------------------
 
+mod fields;
 mod keys;
 mod validate;
 
