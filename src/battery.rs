@@ -1069,7 +1069,7 @@ pub fn run_and_expect_findings(
     for v in &report.violations {
         if !expected_pairs.contains(&(v.rule.as_str(), v.target.as_str()))
             && !crate::driver::is_progress_informational_public(
-                &v.rule,
+                v.rule.as_str(),
                 ctx.strict_warnings,
                 ctx.require_surface,
             )
@@ -1179,7 +1179,7 @@ impl ExpectFinding {
     }
 
     fn matches(&self, v: &crate::state::ViolationEntry) -> bool {
-        self.rule.name() == v.rule
+        v.rule == self.rule
             && self.target.as_deref().is_none_or(|t| t == v.target)
             && v.first_frame >= self.first_frame_in.0
             && v.first_frame <= self.first_frame_in.1
@@ -1274,7 +1274,7 @@ pub fn run_and_expect_scoped_findings(binary: &str, scenario: &str, expects: &[E
     for (v, used) in report.violations.iter().zip(covered.iter()) {
         if !used
             && !crate::driver::is_progress_informational_public(
-                &v.rule,
+                v.rule.as_str(),
                 report.escalation_context.strict_warnings,
                 report.escalation_context.require_surface,
             )
@@ -1323,7 +1323,7 @@ mod tests {
 
     fn frozen_entry(first_frame: u64) -> crate::state::ViolationEntry {
         crate::state::ViolationEntry {
-            rule: "frozen_world".to_string(),
+            rule: crate::rules::Rule::FrozenWorld.into(),
             target: "world".to_string(),
             first_frame,
             last_frame: first_frame,
@@ -1366,7 +1366,7 @@ mod tests {
         assert!(
             !loose.matches(&{
                 let mut v = frozen_entry(901);
-                v.rule = "input_sink".to_string();
+                v.rule = crate::rules::Rule::LogError.into();
                 v
             }),
             "a different rule never matches"

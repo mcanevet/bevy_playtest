@@ -616,7 +616,7 @@ pub fn audit_progress(recorder: ProgressRecorder) -> ProgressAudit {
     // failure visible from the first sample on.
     for problem in &recorder.unresolved {
         entries.push(ViolationEntry {
-            rule: Rule::OracleError.name().to_string(),
+            rule: Rule::OracleError.into(),
             target: "progress".to_string(),
             first_frame: 0,
             last_frame: 0,
@@ -642,7 +642,7 @@ pub fn audit_progress(recorder: ProgressRecorder) -> ProgressAudit {
         .any(|c| !matches!(c, Channel::EntityCount | Channel::ArchetypeCount));
     if has_complete_window && !has_game_channels {
         entries.push(ViolationEntry {
-            rule: Rule::ProgressSurfaceEmpty.name().to_string(),
+            rule: Rule::ProgressSurfaceEmpty.into(),
             target: "run".to_string(),
             first_frame: samples.first().map(|s| s.frame).unwrap_or(0),
             last_frame: samples.last().map(|s| s.frame).unwrap_or(0),
@@ -762,7 +762,7 @@ pub fn audit_progress(recorder: ProgressRecorder) -> ProgressAudit {
             )
         };
         entries.push(ViolationEntry {
-            rule: Rule::StalledProgress.name().to_string(),
+            rule: Rule::StalledProgress.into(),
             target: "world".to_string(),
             first_frame: first_crossing.frame,
             last_frame: last_crossing.frame,

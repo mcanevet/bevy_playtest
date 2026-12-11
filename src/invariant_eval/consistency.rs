@@ -525,7 +525,7 @@ fn judge_dtc_episode(
         None => (ep.driver_span, "s of frame clock"),
     };
     violations.report(
-        crate::rules::Rule::DerivedTransformConsistency.name(),
+        crate::rules::Rule::DerivedTransformConsistency,
         &inv.name,
         format!(
             "entity #{}'s GlobalTransform diverged from its parent-composed \
@@ -668,7 +668,7 @@ pub fn audit_derived_transform_consistency(
             // flat world.
             if book.unjudgeable_parent.contains(&inv.name) {
                 entries.push(crate::state::ViolationEntry {
-                    rule: crate::rules::Rule::UnjudgeableParent.name().to_string(),
+                    rule: crate::rules::Rule::UnjudgeableParent.into(),
                     target: inv.name.clone(),
                     first_frame: 0,
                     last_frame,
@@ -691,7 +691,7 @@ pub fn audit_derived_transform_consistency(
                 });
             } else {
                 entries.push(crate::state::ViolationEntry {
-                    rule: crate::rules::Rule::HierarchyAbsent.name().to_string(),
+                    rule: crate::rules::Rule::HierarchyAbsent.into(),
                     target: inv.name.clone(),
                     first_frame: 0,
                     last_frame,
@@ -717,7 +717,7 @@ pub fn audit_derived_transform_consistency(
             // disclosed once, never allowed to silently vanish into
             // a green run.
             entries.push(crate::state::ViolationEntry {
-                rule: crate::rules::Rule::UnjudgeableParent.name().to_string(),
+                rule: crate::rules::Rule::UnjudgeableParent.into(),
                 target: inv.name.clone(),
                 first_frame: 0,
                 last_frame,
@@ -1381,7 +1381,7 @@ fn judge_stag_episode(
         _ => (ep.driver_span, "s of frame clock"),
     };
     violations.report(
-        crate::rules::Rule::EntityStagnation.name(),
+        crate::rules::Rule::EntityStagnation,
         &inv.name,
         format!(
             "entity #{} (gen {}) stayed digest-constant on its watched leaf for {:.3}{} \
@@ -1516,7 +1516,7 @@ pub fn audit_entity_stagnation(
         }
         if !book.selector_resolved.contains(&inv.name) {
             entries.push(crate::state::ViolationEntry {
-                rule: crate::rules::Rule::VacuousInvariant.name().to_string(),
+                rule: crate::rules::Rule::VacuousInvariant.into(),
                 target: inv.name.clone(),
                 first_frame: 0,
                 last_frame,

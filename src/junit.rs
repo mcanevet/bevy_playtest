@@ -95,7 +95,7 @@ impl PlaytestReport {
                 let ftype = self
                     .violations
                     .first()
-                    .map(|v| v.rule.clone())
+                    .map(|v| v.rule.name().to_string())
                     .unwrap_or_else(|| "failure".to_string());
                 out.push_str(&format!(
                     "        <failure message=\"{}\" type=\"{}\">\n{}        </failure>\n",
@@ -169,7 +169,7 @@ mod tests {
         let mut r = PlaytestReport::crashed_empty();
         r.status = PlaytestStatus::Fail;
         r.violations.push(ViolationEntry {
-            rule: "bounds_check".into(),
+            rule: crate::rules::Rule::NodesInBounds.into(),
             target: "Ball <&\"quoted\">".into(),
             first_frame: 412,
             last_frame: 412,
@@ -253,7 +253,7 @@ mod tests {
         let tc = fail_report().to_junit_testcase("fail-case", "suite");
         assert_well_formed(&format!("<root>{tc}</root>"));
         assert!(tc.contains("<failure"));
-        assert!(tc.contains("type=\"bounds_check\""));
+        assert!(tc.contains("type=\"nodes_in_bounds\""));
         // angle brackets + quotes in the target are escaped
         assert!(tc.contains("&lt;&amp;&quot;"), "{tc}");
         assert!(!tc.contains("<&\""), "{tc}");

@@ -643,10 +643,10 @@ fn report_ee_miss(
     roster: Vec<EeMissRow>,
     violations: &mut crate::state::Violations,
 ) {
-    let rule_name = if inv.warn_only.unwrap_or(false) {
-        crate::rules::Rule::EventuallyEntersAdvisory.name()
+    let rule = if inv.warn_only.unwrap_or(false) {
+        crate::rules::Rule::EventuallyEntersAdvisory
     } else {
-        crate::rules::Rule::EventuallyEnters.name()
+        crate::rules::Rule::EventuallyEnters
     };
     let obligation = match obligated_entities {
         Some(n) => format!(
@@ -687,7 +687,7 @@ fn report_ee_miss(
         (Some(d), None) => format!("worst nearest-approach was {d:.3} ({seen_at})"),
     };
     violations.report(
-        rule_name,
+        rule,
         &inv.name,
         format!(
             "invariant '{}' MISSED over the window {after_s:.3}s–{before_s:.3}s: {obligation} \
@@ -701,7 +701,7 @@ fn report_ee_miss(
     // entry — first-write-wins, the pairwise doctrine.
     if let Some(entry) = violations
         .entries
-        .get_mut(&(rule_name.to_string(), inv.name.clone()))
+        .get_mut(&(rule.name().to_string(), inv.name.clone()))
     {
         if entry.meta.is_none() {
             entry.meta = Some(crate::discovery::surface::ViolationMeta {
@@ -792,7 +792,7 @@ pub fn audit_eventually_enters(
         }
         if !book.matched.contains(&inv.name) {
             entries.push(crate::state::ViolationEntry {
-                rule: crate::rules::Rule::VacuousInvariant.name().to_string(),
+                rule: crate::rules::Rule::VacuousInvariant.into(),
                 target: inv.name.clone(),
                 first_frame: 0,
                 last_frame,
@@ -820,7 +820,7 @@ pub fn audit_eventually_enters(
         // vacuity).
         if book.frames_judged.get(&inv.name).is_none_or(|&f| f == 0) {
             entries.push(crate::state::ViolationEntry {
-                rule: crate::rules::Rule::VacuousInvariant.name().to_string(),
+                rule: crate::rules::Rule::VacuousInvariant.into(),
                 target: inv.name.clone(),
                 first_frame: 0,
                 last_frame,
@@ -839,7 +839,7 @@ pub fn audit_eventually_enters(
         }
         if inv.order_selector.is_some() && !book.order_matched.contains(&inv.name) {
             entries.push(crate::state::ViolationEntry {
-                rule: crate::rules::Rule::VacuousInvariant.name().to_string(),
+                rule: crate::rules::Rule::VacuousInvariant.into(),
                 target: inv.name.clone(),
                 first_frame: 0,
                 last_frame,

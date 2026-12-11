@@ -25,7 +25,6 @@
 use crate::battery::{self, BatteryConfig, BatteryError, DEFAULT_TIMEOUT_SECS};
 use crate::driver::is_progress_informational_public;
 use crate::enums::PlaytestStatus;
-use crate::rules::Rule;
 use crate::state::{canonical_target, PlaytestReport, ViolationEntry};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -68,13 +67,13 @@ impl FindingFingerprint {
     /// every later, different panic. A member that panics is therefore
     /// an unrecordable failure and always gates.
     pub fn of_blocking(v: &ViolationEntry) -> Option<Self> {
-        let rule = Rule::from_name(&v.rule)?;
+        let rule = v.rule.known()?;
         if rule.is_informational() || v.rule == "panic" {
             return None;
         }
         Some(Self {
-            rule: v.rule.clone(),
-            target: canonical_target(&v.rule, &v.target),
+            rule: v.rule.name().to_string(),
+            target: canonical_target(v.rule.as_str(), &v.target),
         })
     }
 
@@ -747,7 +746,7 @@ pub fn run_sweep(config: &SweepConfig) -> Result<SweepReport, BatteryError> {
             let gating_uncovered = o.report.as_ref().is_some_and(|r| {
                 r.violations.iter().any(|v| {
                     !is_progress_informational_public(
-                        &v.rule,
+                        v.rule.as_str(),
                         scenario_flags.strict_warnings,
                         scenario_flags.require_surface,
                     ) && FindingFingerprint::of_blocking(v).is_none()
@@ -935,13 +934,13 @@ mod tests {
     #[test]
     fn informational_rules_never_fingerprint() {
         let entry = ViolationEntry {
-            rule: "log_warn".into(),
+            rule: crate::rules::Rule::LogWarn.into(),
             target: "world".into(),
             ..Default::default()
         };
         assert!(FindingFingerprint::of_blocking(&entry).is_none());
         let entry = ViolationEntry {
-            rule: "frozen_world".into(),
+            rule: crate::rules::Rule::FrozenWorld.into(),
             target: "world".into(),
             ..Default::default()
         };
@@ -954,7 +953,7 @@ mod tests {
         );
         // Unknown rule names (future/garbled) never fingerprint either.
         let entry = ViolationEntry {
-            rule: "not_a_rule".into(),
+            rule: crate::rules::FindingRule::Unknown("not_a_rule".into()),
             target: "world".into(),
             ..Default::default()
         };
@@ -962,7 +961,7 @@ mod tests {
         // Panics all share the target `world`: never recordable, so one
         // known panic can never mute a different one.
         let entry = ViolationEntry {
-            rule: "panic".into(),
+            rule: crate::rules::Rule::Panic.into(),
             target: "world".into(),
             ..Default::default()
         };
@@ -981,7 +980,7 @@ mod tests {
         // itself lives on in `detail`.
         let mk = |target: &str| {
             FindingFingerprint::of_blocking(&ViolationEntry {
-                rule: "nodes_in_bounds".into(),
+                rule: crate::rules::Rule::NodesInBounds.into(),
                 target: target.into(),
                 ..Default::default()
             })
@@ -1042,7 +1041,9 @@ mod tests {
         // debug string must never lose its identity.
         let entry = |rule: &str, target: &str| {
             FindingFingerprint::of_blocking(&ViolationEntry {
-                rule: rule.into(),
+                rule: crate::rules::Rule::from_name(rule)
+                    .expect("tests use real rule names")
+                    .into(),
                 target: target.into(),
                 ..Default::default()
             })

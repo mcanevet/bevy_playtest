@@ -74,7 +74,7 @@ pub const HARNESS_MODE_LINT: &str = "lint";
 /// A single violation occurrence.
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 pub struct ViolationEntry {
-    pub rule: String,
+    pub rule: crate::rules::FindingRule,
     pub target: String,
     pub first_frame: u64,
     pub last_frame: u64,
@@ -150,13 +150,13 @@ impl Violations {
         }
     }
 
-    pub fn report(&mut self, rule: &str, target: &str, detail: String, frame: u64) {
-        let key = (rule.to_string(), target.to_string());
+    pub fn report(&mut self, rule: crate::rules::Rule, target: &str, detail: String, frame: u64) {
+        let key = (rule.name().to_string(), target.to_string());
         // Details are reported verbatim: consumers (JUnit renderers,
         // dashboards) parse them as raw text.
         let prefixed = detail;
         let entry = self.entries.entry(key).or_insert_with(|| ViolationEntry {
-            rule: rule.to_string(),
+            rule: rule.into(),
             target: target.to_string(),
             first_frame: frame,
             last_frame: frame,
@@ -905,7 +905,7 @@ impl PlaytestReport {
         let mut warn_only = 0u64;
         for v in &self.violations {
             if crate::driver::is_progress_informational_public(
-                &v.rule,
+                v.rule.as_str(),
                 strict_warnings,
                 require_surface,
             ) {
@@ -994,7 +994,7 @@ impl PlaytestReport {
         let mut rep = Self::crashed_empty();
         rep.error = Some(msg.to_string());
         rep.violations = vec![ViolationEntry {
-            rule: "scenario_error".to_string(),
+            rule: crate::rules::Rule::ScenarioError.into(),
             target: "scenario".to_string(),
             first_frame: 0,
             last_frame: 0,
@@ -1019,12 +1019,40 @@ impl PlaytestReport {
 mod tests {
     use super::*;
 
+    #[test]
+    fn same_frame_findings_sort_by_rule_name() {
+        let mut v = Violations::default();
+        v.report(crate::rules::Rule::Panic, "world", "boom".into(), 5);
+        v.report(crate::rules::Rule::LogError, "world", "err".into(), 5);
+        let snapshot = v.snapshot();
+        let names: Vec<&str> = snapshot.iter().map(|e| e.rule.name()).collect();
+        // Alphabetical, as when rules were strings.
+        assert_eq!(names, ["log_error", "panic"]);
+    }
+
+    #[test]
+    fn unknown_rule_names_round_trip_instead_of_failing() {
+        // A report from a newer build, or one with other cargo features.
+        let json = r#"{"rule":"rule_from_the_future","target":"world","first_frame":1,
+            "last_frame":2,"count":1,"detail":"d","last_detail":"d"}"#;
+        let entry: ViolationEntry = serde_json::from_str(json).expect("still parses");
+        assert_eq!(
+            entry.rule,
+            crate::rules::FindingRule::Unknown("rule_from_the_future".into())
+        );
+        assert_eq!(entry.rule.known(), None);
+        let back = serde_json::to_value(&entry).expect("serializes");
+        assert_eq!(back["rule"], "rule_from_the_future");
+    }
+
     fn report_with(entries: &[(&str, &str)]) -> PlaytestReport {
         let mut rep = PlaytestReport::crashed_empty();
         rep.violations = entries
             .iter()
             .map(|&(rule, target)| ViolationEntry {
-                rule: rule.to_string(),
+                rule: crate::rules::Rule::from_name(rule)
+                    .expect("tests use real rule names")
+                    .into(),
                 target: target.to_string(),
                 first_frame: 0,
                 last_frame: 0,

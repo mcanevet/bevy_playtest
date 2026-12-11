@@ -325,7 +325,7 @@ fn apply_rc_outcome(
         let threshold = cc_threshold(inv).unwrap_or(f64::NAN);
         let value = outcome.value.unwrap_or(f64::NAN);
         violations.0.report(
-            crate::rules::Rule::ResourceCheck.name(),
+            crate::rules::Rule::ResourceCheck,
             &inv.name,
             format!(
                 "{}.{path} = {value:.3} violates {check} {threshold:.3}",
@@ -484,7 +484,7 @@ fn apply_outcome(
             let (path, check, threshold) =
                 cc_fields(inv).unwrap_or(("", crate::enums::CheckOp::Le, 0.0));
             violations.0.report(
-                crate::rules::Rule::ComponentCheck.name(),
+                crate::rules::Rule::ComponentCheck,
                 &inv.name,
                 format!(
                     "{}.{} = {value:.3} on entity {entity:?} violates {} {threshold:.3} \
@@ -1380,7 +1380,7 @@ pub fn audit_component_checks(
                     None => "the predicate never held".to_string(),
                 };
                 entries.push(crate::state::ViolationEntry {
-                    rule: crate::rules::Rule::ComponentCheck.name().to_string(),
+                    rule: crate::rules::Rule::ComponentCheck.into(),
                     target: inv.name.clone(),
                     first_frame: 0,
                     last_frame: deadline_frames.min(last_frame),
@@ -1403,7 +1403,7 @@ pub fn audit_component_checks(
 
 fn vacuous_entry(name: &str, last_frame: u64) -> crate::state::ViolationEntry {
     crate::state::ViolationEntry {
-        rule: crate::rules::Rule::VacuousInvariant.name().to_string(),
+        rule: crate::rules::Rule::VacuousInvariant.into(),
         target: name.to_string(),
         first_frame: 0,
         last_frame,

@@ -175,7 +175,7 @@ fn consumed_channel_never_fires() {
         !report
             .violations
             .iter()
-            .any(|v| v.rule.starts_with("unconsumed_messages")),
+            .any(|v| v.rule.as_str().starts_with("unconsumed_messages")),
         "a written-and-read channel is live wiring: {:?}",
         report.violations
     );
@@ -361,7 +361,7 @@ fn engine_owned_channel_never_fires() {
         !report
             .violations
             .iter()
-            .any(|v| v.rule.starts_with("unconsumed_messages")),
+            .any(|v| v.rule.as_str().starts_with("unconsumed_messages")),
         "engine-owned channels are exempt (ownership filters the inner type): {:?}",
         report.violations
     );
@@ -444,7 +444,7 @@ fn registered_never_written_channel_never_fires() {
         !report
             .violations
             .iter()
-            .any(|v| v.rule.starts_with("unconsumed_messages")),
+            .any(|v| v.rule.as_str().starts_with("unconsumed_messages")),
         "a registered-but-never-written channel is dormant, not dead wiring: {:?}",
         report.violations
     );

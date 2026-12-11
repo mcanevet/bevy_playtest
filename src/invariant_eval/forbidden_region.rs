@@ -423,7 +423,7 @@ fn judge_fr_episode(
     };
     let worst_depth_frame = ep.worst.frame;
     violations.report(
-        crate::rules::Rule::ForbiddenRegion.name(),
+        crate::rules::Rule::ForbiddenRegion,
         &inv.name,
         format!(
             "entity #{} entered the forbidden region (center {:?}, \
@@ -555,7 +555,7 @@ pub fn audit_forbidden_region(
         }
         if !book.matched.contains(&inv.name) {
             entries.push(crate::state::ViolationEntry {
-                rule: crate::rules::Rule::VacuousInvariant.name().to_string(),
+                rule: crate::rules::Rule::VacuousInvariant.into(),
                 target: inv.name.clone(),
                 first_frame: 0,
                 last_frame,

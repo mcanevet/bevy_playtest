@@ -91,7 +91,10 @@ fn aborted_run_does_not_leak_into_next_run() {
         second.error
     );
     assert!(
-        second.violations.iter().all(|v| !v.rule.contains("panic")),
+        second
+            .violations
+            .iter()
+            .all(|v| !v.rule.as_str().contains("panic")),
         "second run inherited panic violations from run #1: {:?}",
         second.violations
     );

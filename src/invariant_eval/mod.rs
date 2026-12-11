@@ -78,7 +78,7 @@ fn report_config_error_once(
         return;
     }
     violations.report(
-        crate::rules::Rule::OracleError.name(),
+        crate::rules::Rule::OracleError,
         inv_name,
         detail.to_string(),
         frame,
@@ -180,7 +180,7 @@ fn evaluate_bounds(
             t.x < min_x || t.x > max_x || t.y < min_y || t.y > max_y || t.z < min_z || t.z > max_z;
         if out {
             violations.0.report(
-                inv.rule.to_string().as_str(),
+                inv.rule.as_rule(),
                 &inv.name,
                 format!(
                     "entity {:?} out of bounds [{:.2},{:.2}]×[{:.2},{:.2}]×[{:.2},{:.2}]: ({:.2},{:.2},{:.2})",
@@ -453,7 +453,7 @@ pub fn record_bounds_with_component(world: &mut World, frame: u64) {
                 for (entity, [x, y, z]) in witnesses {
                     let [mn, mx] = bounds_of(inv);
                     violations.0.report(
-                        crate::rules::Rule::NodesInBounds.name(),
+                        crate::rules::Rule::NodesInBounds,
                         &inv.name,
                         format!(
                         "entity {entity:?} out of bounds [{:.2},{:.2}]x[{:.2},{:.2}]x[{:.2},{:.2}] \
@@ -524,7 +524,7 @@ pub(crate) fn sample_declared_driver(
 /// Vacuity entry for a resource invariant whose leaf never resolved.
 pub(crate) fn vacuous_resource_entry(name: &str, last_frame: u64) -> crate::state::ViolationEntry {
     crate::state::ViolationEntry {
-        rule: crate::rules::Rule::VacuousInvariant.name().to_string(),
+        rule: crate::rules::Rule::VacuousInvariant.into(),
         target: name.to_string(),
         first_frame: 0,
         last_frame,

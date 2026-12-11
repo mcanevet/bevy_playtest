@@ -35,11 +35,17 @@ mod ui_tests {
     }
 
     fn frozen_fired(report: &PlaytestReport) -> bool {
-        report.violations.iter().any(|v| v.rule.contains("frozen"))
+        report
+            .violations
+            .iter()
+            .any(|v| v.rule.as_str().contains("frozen"))
     }
 
     fn vacuous_fired(report: &PlaytestReport) -> bool {
-        report.violations.iter().any(|v| v.rule.contains("vacuous"))
+        report
+            .violations
+            .iter()
+            .any(|v| v.rule.as_str().contains("vacuous"))
     }
 
     /// Nudge every UiTransform's translation one pixel per frame —

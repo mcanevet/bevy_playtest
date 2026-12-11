@@ -439,7 +439,7 @@ fn judge_sc_episode(
         None => (ep.driver_span, "s of frame clock"),
     };
     violations.report(
-        crate::rules::Rule::StructureClearance.name(),
+        crate::rules::Rule::StructureClearance,
         &inv.name,
         format!(
             "entities #{} and #{} interpenetrated by {:.3} (distance < \
@@ -564,7 +564,7 @@ pub fn audit_structure_clearance(
         }
         if !book.matched.contains(&inv.name) {
             entries.push(crate::state::ViolationEntry {
-                rule: crate::rules::Rule::VacuousInvariant.name().to_string(),
+                rule: crate::rules::Rule::VacuousInvariant.into(),
                 target: inv.name.clone(),
                 first_frame: 0,
                 last_frame,

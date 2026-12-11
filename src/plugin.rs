@@ -251,7 +251,7 @@ fn write_rejection_report_to(path: &str, reason: &str) -> Result<(), String> {
     }
     report.error = Some(reason.to_string());
     report.violations = vec![crate::state::ViolationEntry {
-        rule: crate::rules::Rule::ConfigError.name().to_string(),
+        rule: crate::rules::Rule::ConfigError.into(),
         target: "takeover_config".to_string(),
         first_frame: 0,
         last_frame: 0,
@@ -705,7 +705,7 @@ fn run_lint(
     report.violations = findings
         .iter()
         .map(|err| crate::state::ViolationEntry {
-            rule: crate::rules::Rule::LintFinding.name().to_string(),
+            rule: crate::rules::Rule::LintFinding.into(),
             target: "scenario".to_string(),
             first_frame: 0,
             last_frame: 0,
@@ -1827,7 +1827,7 @@ fn verify_replay_subprocess(
     if !diverged_details.is_empty() {
         let first = first_divergent_frame.unwrap_or(0);
         report.violations.push(crate::state::ViolationEntry {
-            rule: crate::rules::Rule::ReplayDivergence.name().to_string(),
+            rule: crate::rules::Rule::ReplayDivergence.into(),
             target: "run".to_string(),
             first_frame: first,
             last_frame: first,

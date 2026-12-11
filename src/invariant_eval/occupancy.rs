@@ -440,7 +440,7 @@ fn judge_occ_episode(
         None => (ep.driver_span, "s of frame clock"),
     };
     violations.report(
-        crate::rules::Rule::OccupancyCap.name(),
+        crate::rules::Rule::OccupancyCap,
         &inv.name,
         format!(
             "entity #{} (gen {}) saw {} entities (including itself) within \
@@ -587,7 +587,7 @@ pub fn audit_occupancy_cap(
                 .unwrap_or_else(|| "component".to_string());
             let cap = inv.cap.unwrap_or(0);
             entries.push(crate::state::ViolationEntry {
-                rule: crate::rules::Rule::OccupancyCap.name().to_string(),
+                rule: crate::rules::Rule::OccupancyCap.into(),
                 target: inv.name.clone(),
                 first_frame: 0,
                 last_frame,

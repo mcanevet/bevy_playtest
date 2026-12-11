@@ -843,7 +843,7 @@ impl CaptureEngine {
             }
             if let Some(reason) = &failure {
                 violations.report(
-                    Rule::CaptureUnfulfilled.name(),
+                    Rule::CaptureUnfulfilled,
                     &spec.tag,
                     format!(
                         "capture '{tag}' landed but its evidence could not \
@@ -947,7 +947,7 @@ impl CaptureEngine {
                         // is disclosed as a violation — evidence
                         // never silently degrades.
                         violations.report(
-                            Rule::CaptureUnfulfilled.name(),
+                            Rule::CaptureUnfulfilled,
                             "captures.json",
                             "the capture manifest could not be written — \
                              PNGs may exist without an index (check \
@@ -959,7 +959,7 @@ impl CaptureEngine {
                 }
                 Err(why) => {
                     violations.report(
-                        Rule::CaptureUnfulfilled.name(),
+                        Rule::CaptureUnfulfilled,
                         "captures.json",
                         format!("the capture manifest could not be serialized: {why}"),
                         0,
@@ -1000,7 +1000,7 @@ impl CaptureEngine {
                 .is_err()
             {
                 violations.report(
-                    Rule::CaptureUnfulfilled.name(),
+                    Rule::CaptureUnfulfilled,
                     "walkthrough.md",
                     "the walkthrough document could not be written — PNGs \
                      and manifest may exist without the doc (check \
@@ -1028,7 +1028,7 @@ impl CaptureEngine {
         for &(index, fire_at) in &self.queued_fires {
             let tag = &self.specs[index].tag;
             violations.report(
-                Rule::CaptureUnfulfilled.name(),
+                Rule::CaptureUnfulfilled,
                 tag,
                 format!(
                     "capture '{tag}' occurrence triggered (settle due \
@@ -1073,7 +1073,7 @@ impl CaptureEngine {
         };
         if (1.0 - mismatch_frac) >= CLEAR_TRAP_FRACTION {
             violations.report(
-                Rule::CaptureClearTrap.name(),
+                Rule::CaptureClearTrap,
                 &spec.tag,
                 format!(
                     "capture '{tag}' is {pct:.1}% uniform and matches the \
@@ -1104,7 +1104,7 @@ impl CaptureEngine {
             match &self.slots[index] {
                 Slot::Unfulfilled(why) if why != "consumed at finish" => {
                     violations.report(
-                        Rule::CaptureUnfulfilled.name(),
+                        Rule::CaptureUnfulfilled,
                         tag,
                         format!("capture '{tag}' was never fulfilled: {why}"),
                         0,
@@ -1174,7 +1174,7 @@ impl CaptureEngine {
                         }
                     };
                     violations.report(
-                        Rule::CaptureUnfulfilled.name(),
+                        Rule::CaptureUnfulfilled,
                         tag,
                         format!("capture '{tag}' was never fulfilled: {why}"),
                         0,
@@ -1188,7 +1188,7 @@ impl CaptureEngine {
                     // here means this occurrence's readback
                     // genuinely never arrived.
                     violations.report(
-                        Rule::CaptureUnfulfilled.name(),
+                        Rule::CaptureUnfulfilled,
                         tag,
                         format!(
                             "capture '{tag}' occurrence dispatched at frame \
