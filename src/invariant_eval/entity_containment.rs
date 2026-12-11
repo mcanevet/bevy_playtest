@@ -569,7 +569,7 @@ fn judge_ec_episode(
     };
     let worst_frame = ep.worst.frame;
     violations.report(
-        crate::rules::Rule::EntityContainment.name(),
+        crate::rules::Rule::EntityContainment,
         &inv.name,
         format!(
             "entity #{} {relation} (anchor-centered, \
@@ -704,7 +704,7 @@ pub fn audit_entity_containment(
         }
         if !book.matched.contains(&inv.name) {
             entries.push(crate::state::ViolationEntry {
-                rule: crate::rules::Rule::VacuousInvariant.name().to_string(),
+                rule: crate::rules::Rule::VacuousInvariant.into(),
                 target: inv.name.clone(),
                 first_frame: 0,
                 last_frame,
@@ -726,7 +726,7 @@ pub fn audit_entity_containment(
         }
         if !book.anchor_matched.contains(&inv.name) {
             entries.push(crate::state::ViolationEntry {
-                rule: crate::rules::Rule::VacuousInvariant.name().to_string(),
+                rule: crate::rules::Rule::VacuousInvariant.into(),
                 target: inv.name.clone(),
                 first_frame: 0,
                 last_frame,
@@ -744,7 +744,7 @@ pub fn audit_entity_containment(
         }
         if !book.pair_judged.contains(&inv.name) {
             entries.push(crate::state::ViolationEntry {
-                rule: crate::rules::Rule::VacuousInvariant.name().to_string(),
+                rule: crate::rules::Rule::VacuousInvariant.into(),
                 target: inv.name.clone(),
                 first_frame: 0,
                 last_frame,

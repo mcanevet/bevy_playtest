@@ -2026,7 +2026,7 @@ fn cursor_teleport_disclosure(
     delta: Vec2,
 ) {
     violations.0.report(
-        crate::rules::Rule::CursorTeleport.name(),
+        crate::rules::Rule::CursorTeleport,
         "cursor",
         format!(
             "teleport to ({:.1},{:.1}) synthesized a ({:+.1},{:+.1}) \
@@ -2218,7 +2218,7 @@ fn frozen_world_oracle_system(
         };
         violations
             .0
-            .report(Rule::FrozenWorld.name(), "world", detail, state.frame);
+            .report(Rule::FrozenWorld, "world", detail, state.frame);
         // Attach `_meta.stepping` alongside the verbatim detail when
         // (and only when) digest evidence exists; anchored at the
         // FIRST crossing so the entry stays its own reproduction
@@ -2285,7 +2285,7 @@ fn frozen_world_oracle_system(
         // Report once per crossing: exactly at the threshold.
         if state.phantom_consecutive_intervals == state.phantom_grace_intervals + 1 {
             violations.0.report(
-                Rule::FrozenWorld.name(),
+                Rule::FrozenWorld,
                 "world",
                 format!(
                     "phantom writes: Changed<Transform> fired on every frame \
@@ -2305,7 +2305,7 @@ fn frozen_world_oracle_system(
             && state.phantom_consecutive_intervals <= state.phantom_grace_intervals
         {
             violations.0.report(
-                Rule::FrozenWorld.name(),
+                Rule::FrozenWorld,
                 "world",
                 format!(
                     "mostly phantom writes: Changed<Transform> fired on ≥90% \
@@ -3450,7 +3450,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
             if sinks::log_level_tampered() == Some(true) {
                 if let Some(mut v) = app.world_mut().get_resource_mut::<RunViolations>() {
                     v.0.report(
-                        Rule::LogLevelTampered.name(),
+                        Rule::LogLevelTampered,
                         "world",
                         "the `log` max level was lowered mid-run while the harness \
                          bridge owned the logger (foreign set_max_level): \
@@ -3980,7 +3980,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
             .map(|t| t.frame)
             .collect();
         snap.push(crate::state::ViolationEntry {
-            rule: Rule::InputUndelivered.name().to_string(),
+            rule: Rule::InputUndelivered.into(),
             target: code.clone(),
             first_frame: *hits.first().unwrap_or(&0),
             last_frame: *hits.last().unwrap_or(&0),
@@ -4009,7 +4009,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
 
     let gating = snap
         .iter()
-        .filter(|v| !is_informational(&v.rule, scenario.strict_warnings))
+        .filter(|v| !is_informational(v.rule.as_str(), scenario.strict_warnings))
         .count();
     let mut status = if crash_detected {
         PlaytestStatus::Crash
@@ -4037,7 +4037,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
             "spawn entities with a Transform so oracles have something to check"
         };
         snap.push(crate::state::ViolationEntry {
-            rule: Rule::VacuousRun.name().to_string(),
+            rule: Rule::VacuousRun.into(),
             target: "run".to_string(),
             first_frame: 0,
             last_frame: state.frame,
@@ -4056,7 +4056,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     if !entities_observable {
         for inv in &scenario.invariants {
             snap.push(crate::state::ViolationEntry {
-                rule: Rule::VacuousInvariant.name().to_string(),
+                rule: Rule::VacuousInvariant.into(),
                 target: inv.name.clone(),
                 first_frame: 0,
                 last_frame: state.frame,
@@ -4108,7 +4108,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     if status == PlaytestStatus::Pass
         && snap
             .iter()
-            .any(|v| !is_informational(&v.rule, scenario.strict_warnings))
+            .any(|v| !is_informational(v.rule.as_str(), scenario.strict_warnings))
     {
         status = PlaytestStatus::Fail;
     }
@@ -4358,7 +4358,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
             if !candidates.is_empty() {
                 let reasons = crate::discovery::unconsumed_messages::blindness_reasons(&blindness);
                 snap.push(crate::state::ViolationEntry {
-                    rule: Rule::UnconsumedMessagesBlind.name().to_string(),
+                    rule: Rule::UnconsumedMessagesBlind.into(),
                     target: "message_channels".to_string(),
                     first_frame: frame,
                     last_frame: frame,
@@ -4376,7 +4376,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
         } else {
             for v in verdicts.iter().filter(|v| v.written && !v.consumed) {
                 snap.push(crate::state::ViolationEntry {
-                    rule: Rule::UnconsumedMessages.name().to_string(),
+                    rule: Rule::UnconsumedMessages.into(),
                     target: v.inner_type.clone(),
                     first_frame: frame,
                     last_frame: frame,
@@ -4485,7 +4485,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     if status == PlaytestStatus::Pass
         && snap
             .iter()
-            .any(|v| !is_informational(&v.rule, scenario.strict_warnings))
+            .any(|v| !is_informational(v.rule.as_str(), scenario.strict_warnings))
     {
         status = PlaytestStatus::Fail;
     }
@@ -4549,7 +4549,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     if status == PlaytestStatus::Pass
         && snap.iter().any(|v| {
             !is_progress_informational(
-                &v.rule,
+                v.rule.as_str(),
                 scenario.strict_warnings,
                 scenario.liveness.progress.require_surface,
             )
@@ -4593,7 +4593,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     let log_capture_available = sinks::subscriber_won();
     if !log_capture_available && std::env::var_os(sinks::ENV_ALLOW_MISSING_LOG_CAPTURE).is_none() {
         snap.push(crate::state::ViolationEntry {
-            rule: Rule::LogCaptureLost.name().to_string(),
+            rule: Rule::LogCaptureLost.into(),
             target: "world".to_string(),
             first_frame: 0,
             last_frame: 0,
@@ -4622,7 +4622,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
         && std::env::var_os(sinks::ENV_ALLOW_MISSING_LOG_CAPTURE).is_none()
     {
         snap.push(crate::state::ViolationEntry {
-            rule: Rule::LogBridgeLost.name().to_string(),
+            rule: Rule::LogBridgeLost.into(),
             target: "world".to_string(),
             first_frame: 0,
             last_frame: 0,
@@ -4693,7 +4693,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
         };
         if !detail.is_empty() {
             snap.push(crate::state::ViolationEntry {
-                rule: Rule::RenderLiveness.name().to_string(),
+                rule: Rule::RenderLiveness.into(),
                 target: "world".to_string(),
                 first_frame: 0,
                 last_frame: state.frame,
@@ -4756,7 +4756,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
         };
         if !detail.is_empty() {
             snap.push(crate::state::ViolationEntry {
-                rule: Rule::ScreenLiveness.name().to_string(),
+                rule: Rule::ScreenLiveness.into(),
                 target: "world".to_string(),
                 first_frame: 0,
                 last_frame: state.frame,
@@ -4991,7 +4991,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
             // — the load-drop flag still tells the author why).
             let all_adjudicated_known = report.violations.iter().all(|v| {
                 crate::driver::is_progress_informational_public(
-                    &v.rule,
+                    v.rule.as_str(),
                     scenario.strict_warnings,
                     scenario.liveness.progress.require_surface,
                 ) || v.issue.as_ref().is_some_and(|m| {

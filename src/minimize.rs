@@ -88,7 +88,7 @@ impl FailureSignature {
             return Some(Self::Crash);
         }
         report.violations.first().map(|v| Self::Violation {
-            rule: v.rule.clone(),
+            rule: v.rule.name().to_string(),
             target: if v.target.is_empty() {
                 None
             } else {

@@ -494,7 +494,11 @@ pub fn to_violation_entries(
         .into_iter()
         .map(
             |((rule, target, _), (message, first, last, count))| crate::state::ViolationEntry {
-                rule,
+                // Grouped by name (string order keeps the report order);
+                // every name here comes from a `Rule` above.
+                rule: Rule::from_name(&rule)
+                    .expect("sink rules are Rule names")
+                    .into(),
                 target,
                 first_frame: first,
                 last_frame: last,

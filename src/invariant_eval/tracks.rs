@@ -603,7 +603,7 @@ fn judge_tk_episode(
     let worst_frame = ep.worst.frame;
     let tolerance = inv.tolerance.unwrap_or(0.0);
     violations.report(
-        crate::rules::Rule::Tracks.name(),
+        crate::rules::Rule::Tracks,
         &inv.name,
         format!(
             "follower #{} disagreed with its leader leaf \
@@ -767,7 +767,7 @@ pub fn audit_tracks(
         }
         if !book.follower_matched.contains(&inv.name) {
             entries.push(crate::state::ViolationEntry {
-                rule: crate::rules::Rule::VacuousInvariant.name().to_string(),
+                rule: crate::rules::Rule::VacuousInvariant.into(),
                 target: inv.name.clone(),
                 first_frame: 0,
                 last_frame,
@@ -789,7 +789,7 @@ pub fn audit_tracks(
         }
         if !book.leader_matched.contains(&inv.name) {
             entries.push(crate::state::ViolationEntry {
-                rule: crate::rules::Rule::VacuousInvariant.name().to_string(),
+                rule: crate::rules::Rule::VacuousInvariant.into(),
                 target: inv.name.clone(),
                 first_frame: 0,
                 last_frame,
@@ -807,7 +807,7 @@ pub fn audit_tracks(
         }
         if !book.pair_judged.contains(&inv.name) {
             entries.push(crate::state::ViolationEntry {
-                rule: crate::rules::Rule::VacuousInvariant.name().to_string(),
+                rule: crate::rules::Rule::VacuousInvariant.into(),
                 target: inv.name.clone(),
                 first_frame: 0,
                 last_frame,

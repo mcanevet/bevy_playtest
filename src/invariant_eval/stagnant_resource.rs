@@ -271,7 +271,7 @@ fn apply_sr_outcome(
                 )
             };
             violations.0.report(
-                crate::rules::Rule::OracleError.name(),
+                crate::rules::Rule::OracleError,
                 &inv.name,
                 format!(
                     "invariant '{}': {} leaf {}.{} went non-finite — the \
@@ -356,7 +356,7 @@ fn apply_sr_outcome(
                         if *budget > window_s && !watched.fired.contains(&inv.name) {
                             watched.fired.insert(inv.name.clone());
                             violations.0.report(
-                                crate::rules::Rule::StagnantResource.name(),
+                                crate::rules::Rule::StagnantResource,
                                 &inv.name,
                                 format!(
                                     "{}.{path} stayed {value:.3} for {elapsed:.3} of \
@@ -456,7 +456,7 @@ pub fn audit_resource_checks(
                     .unwrap_or_else(|| inv.resource.as_deref().unwrap_or("?"));
                 let driver_path = inv.driver_path.as_deref().unwrap_or("?");
                 entries.push(crate::state::ViolationEntry {
-                    rule: crate::rules::Rule::VacuousInvariant.name().to_string(),
+                    rule: crate::rules::Rule::VacuousInvariant.into(),
                     target: inv.name.clone(),
                     first_frame: 0,
                     last_frame,
@@ -497,7 +497,7 @@ pub fn audit_resource_checks(
                         None => "the predicate never held".to_string(),
                     };
                     entries.push(crate::state::ViolationEntry {
-                        rule: crate::rules::Rule::ResourceCheck.name().to_string(),
+                        rule: crate::rules::Rule::ResourceCheck.into(),
                         target: inv.name.clone(),
                         first_frame: 0,
                         last_frame: deadline_frames.min(last_frame),
@@ -545,7 +545,7 @@ pub fn audit_resource_checks(
                     .unwrap_or_else(|| inv.resource.as_deref().unwrap_or("?"));
                 let driver_path = inv.driver_path.as_deref().unwrap_or("?");
                 entries.push(crate::state::ViolationEntry {
-                    rule: crate::rules::Rule::WindowUnelapsed.name().to_string(),
+                    rule: crate::rules::Rule::WindowUnelapsed.into(),
                     target: inv.name.clone(),
                     first_frame: 0,
                     last_frame,

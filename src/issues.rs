@@ -254,19 +254,19 @@ pub fn scenario_key(scenario_name: Option<&str>) -> String {
 /// [`LoadOutcome`]/`GateOutcome` — the sweep fingerprinted only
 /// blocking violations for the same reason).
 pub fn fingerprint_of(v: &ViolationEntry, key: &str) -> Option<String> {
-    if v.rule == "panic" || is_universe_excluded(&v.rule) {
+    if v.rule == "panic" || is_universe_excluded(v.rule.as_str()) {
         return None;
     }
     // Unknown rule names are unadjudicable (a harness-evolution
-    // guard: a rule the registry no longer knows can never match).
-    crate::rules::Rule::from_name(&v.rule)?;
-    let target = crate::state::canonical_target(&v.rule, &v.target);
-    let fourth = if log_family(&v.rule) {
+    // guard: a rule this build does not know can never match).
+    v.rule.known()?;
+    let target = crate::state::canonical_target(v.rule.as_str(), &v.target);
+    let fourth = if log_family(v.rule.as_str()) {
         normalize_template(&v.last_detail)
     } else {
         String::new()
     };
-    Some(fingerprint_hex(&v.rule, &target, key, &fourth))
+    Some(fingerprint_hex(v.rule.as_str(), &target, key, &fourth))
 }
 
 // ---------------------------------------------------------------------------
@@ -664,7 +664,7 @@ pub fn adjudicate(
             out.matches.push(None);
             continue;
         };
-        if !is_matchable(&v.rule, strict_warnings, require_surface) {
+        if !is_matchable(v.rule.as_str(), strict_warnings, require_surface) {
             // Informational under this run's context (or a rule
             // the classification escalated AWAY): never
             // adjudicable, never softened, never counted — the
@@ -773,14 +773,14 @@ pub fn mint(
                 minted
                     .refused
                     .push("panic (unfingerprintable, Row B)".to_string());
-            } else if is_universe_excluded(&v.rule) {
+            } else if is_universe_excluded(v.rule.as_str()) {
                 minted
                     .refused
                     .push(format!("{} (excluded from the universe)", v.rule));
             }
             continue;
         };
-        if !is_matchable(&v.rule, strict_warnings, require_surface) {
+        if !is_matchable(v.rule.as_str(), strict_warnings, require_surface) {
             continue;
         }
         match file.issues.iter_mut().find(|i| i.fingerprint == fp) {
@@ -796,7 +796,7 @@ pub fn mint(
             }
             None => {
                 let id = next_id(&file.issues);
-                let shape_note = if log_family(&v.rule) {
+                let shape_note = if log_family(v.rule.as_str()) {
                     Some(normalize_template(&v.last_detail))
                 } else {
                     None
@@ -805,8 +805,8 @@ pub fn mint(
                     id: id.clone(),
                     fingerprint: fp,
                     scenario_key: key.to_string(),
-                    rule: v.rule.clone(),
-                    target: crate::state::canonical_target(&v.rule, &v.target),
+                    rule: v.rule.name().to_string(),
+                    target: crate::state::canonical_target(v.rule.as_str(), &v.target),
                     status: IssueStatus::Open,
                     muted_reason: None,
                     summary: v.last_detail.clone(),

@@ -171,7 +171,7 @@ fn landed_captures_never_flip_a_pass_by_themselves() {
     let capture_findings: Vec<&str> = report
         .violations
         .iter()
-        .filter(|v| v.rule.starts_with("capture"))
+        .filter(|v| v.rule.as_str().starts_with("capture"))
         .map(|v| v.rule.as_str())
         .collect();
     if landed {

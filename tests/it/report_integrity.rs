@@ -73,7 +73,7 @@ fn frozen_world_reports_exactly_one_violation() {
     let frozen: Vec<_> = report
         .violations
         .iter()
-        .filter(|v| v.rule.contains("frozen"))
+        .filter(|v| v.rule.as_str().contains("frozen"))
         .collect();
     assert!(
         !frozen.is_empty(),
@@ -115,12 +115,12 @@ fn liveness_timeout_config_must_be_honored() {
     let short_frozen = short_report
         .violations
         .iter()
-        .filter(|v| v.rule.contains("frozen"))
+        .filter(|v| v.rule.as_str().contains("frozen"))
         .count();
     let long_frozen = long_report
         .violations
         .iter()
-        .filter(|v| v.rule.contains("frozen"))
+        .filter(|v| v.rule.as_str().contains("frozen"))
         .count();
     assert!(
         short_frozen > long_frozen,

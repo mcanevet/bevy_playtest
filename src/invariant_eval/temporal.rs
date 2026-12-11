@@ -665,7 +665,7 @@ fn t4_step(
                                 .map(|(p, _)| *p)
                                 .unwrap_or(watched_value - baseline);
                             violations.report(
-                                crate::rules::Rule::GrowingSince.name(),
+                                crate::rules::Rule::GrowingSince,
                                 &inv.name,
                                 format!(
                                     "{resource_label} rose from baseline \
@@ -733,7 +733,7 @@ fn t4_step(
                         // the shortfall the signature.
                         let shortfall = drop - *best_fall;
                         violations.report(
-                            crate::rules::Rule::Response.name(),
+                            crate::rules::Rule::Response,
                             &inv.name,
                             format!(
                                 "{resource_label} rose above arm_above \
@@ -792,7 +792,7 @@ fn t4_step(
                         // the signature.
                         let excursion = t4_escape_excursion(check, watched_value, threshold);
                         violations.report(
-                            crate::rules::Rule::Stays.name(),
+                            crate::rules::Rule::Stays,
                             &inv.name,
                             format!(
                                 "{resource_label} established {sym} \
@@ -874,7 +874,7 @@ fn t4_step(
                         // entry lands at the elapse frame (the
                         // judgment moment).
                         violations.report(
-                            crate::rules::Rule::DeclaredReset.name(),
+                            crate::rules::Rule::DeclaredReset,
                             &inv.name,
                             format!(
                                 "{resource_label} did not reach restore_to \
@@ -1018,7 +1018,7 @@ pub fn close_temporal_episodes(world: &mut World) {
                             .map(|(p, _)| *p)
                             .unwrap_or(0.0);
                         violations.0.report(
-                            crate::rules::Rule::GrowingSince.name(),
+                            crate::rules::Rule::GrowingSince,
                             &inv.name,
                             format!(
                                 "{resource_label} rose from baseline {baseline:.3} \
@@ -1044,7 +1044,7 @@ pub fn close_temporal_episodes(world: &mut World) {
                     if best_fall < drop && elapsed >= window_s {
                         let shortfall = drop - best_fall;
                         violations.0.report(
-                            crate::rules::Rule::Response.name(),
+                            crate::rules::Rule::Response,
                             &inv.name,
                             format!(
                                 "{resource_label} rose above arm_above (armed \
@@ -1067,7 +1067,7 @@ pub fn close_temporal_episodes(world: &mut World) {
                     let elapsed = last_driver - origin_driver;
                     if worst_deviation > tolerance && elapsed >= window_s {
                         violations.0.report(
-                            crate::rules::Rule::DeclaredReset.name(),
+                            crate::rules::Rule::DeclaredReset,
                             &inv.name,
                             format!(
                                 "{resource_label} did not reach restore_to \
@@ -1133,7 +1133,7 @@ pub fn audit_temporal_operators(
         match inv.rule {
             InvariantRule::Stays if !facts.stays_established => {
                 entries.push(crate::state::ViolationEntry {
-                    rule: crate::rules::Rule::VacuousInvariant.name().to_string(),
+                    rule: crate::rules::Rule::VacuousInvariant.into(),
                     target: inv.name.clone(),
                     first_frame: 0,
                     last_frame,
@@ -1155,7 +1155,7 @@ pub fn audit_temporal_operators(
             }
             InvariantRule::DeclaredReset if !facts.reset_signal_incremented => {
                 entries.push(crate::state::ViolationEntry {
-                    rule: crate::rules::Rule::VacuousInvariant.name().to_string(),
+                    rule: crate::rules::Rule::VacuousInvariant.into(),
                     target: inv.name.clone(),
                     first_frame: 0,
                     last_frame,

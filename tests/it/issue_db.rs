@@ -926,7 +926,7 @@ fn t_issue_5_mint_refusals_crash_vacuity_lint() {
             report
                 .violations
                 .iter()
-                .any(|v| v.rule.starts_with("vacuous_")),
+                .any(|v| v.rule.as_str().starts_with("vacuous_")),
             "T-ISSUE-5 vacuity leg precondition: the vacuity pair \
              fired (gate RED as today). violations: {:?}",
             report.violation_pairs()

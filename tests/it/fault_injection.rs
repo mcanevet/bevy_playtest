@@ -227,7 +227,11 @@ fn detects_error_log() {
 
 /// Extract just the rule names from a report (helper).
 fn rule_names(report: &bevy_playtest::state::PlaytestReport) -> Vec<String> {
-    report.violations.iter().map(|v| v.rule.clone()).collect()
+    report
+        .violations
+        .iter()
+        .map(|v| v.rule.name().to_string())
+        .collect()
 }
 
 /// THE GAP-FIX PIN: an error logged from a NON-main thread (an

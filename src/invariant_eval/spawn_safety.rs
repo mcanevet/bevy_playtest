@@ -297,7 +297,7 @@ impl SpawnSafetyBookkeeping {
                 let (_, anchor_pos) = anchors[ai];
                 *self.entries_violating.entry(inv.name.clone()).or_default() += 1;
                 violations.report(
-                    crate::rules::Rule::SpawnSafety.name(),
+                    crate::rules::Rule::SpawnSafety,
                     &inv.name,
                     format!(
                         "entity #{}v{} entered the '{}' archetype at ({:.3}, {:.3}, {:.3}), \
@@ -494,7 +494,7 @@ pub fn audit_spawn_safety(
         }
         if !book.matched.contains(&inv.name) {
             entries.push(crate::state::ViolationEntry {
-                rule: crate::rules::Rule::VacuousInvariant.name().to_string(),
+                rule: crate::rules::Rule::VacuousInvariant.into(),
                 target: inv.name.clone(),
                 first_frame: 0,
                 last_frame,

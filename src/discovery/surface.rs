@@ -937,7 +937,7 @@ mod tests {
         // The design doc pins the JSON key as `_meta`; the field name
         // in Rust is `meta`. Verify the wire format.
         let entry = crate::state::ViolationEntry {
-            rule: "frozen_world".to_string(),
+            rule: crate::rules::Rule::FrozenWorld.into(),
             target: "world".to_string(),
             first_frame: 12,
             last_frame: 180,

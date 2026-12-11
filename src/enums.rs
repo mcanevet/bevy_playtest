@@ -49,6 +49,14 @@ pub enum InvariantRule {
     DanglingEntityRef,
 }
 
+impl InvariantRule {
+    /// The finding rule this invariant reports under (same name).
+    pub fn as_rule(self) -> crate::rules::Rule {
+        crate::rules::Rule::from_name(&self.to_string())
+            .expect("every invariant rule has a finding rule of the same name")
+    }
+}
+
 impl std::fmt::Display for InvariantRule {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {

@@ -343,7 +343,7 @@ fn clean_event_run_is_pass_with_zero_capture_findings() {
     let capture_findings: Vec<&str> = report
         .violations
         .iter()
-        .filter(|v| v.rule.starts_with("capture"))
+        .filter(|v| v.rule.as_str().starts_with("capture"))
         .map(|v| v.rule.as_str())
         .collect();
     assert!(

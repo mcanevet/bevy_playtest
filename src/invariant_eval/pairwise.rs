@@ -450,7 +450,7 @@ fn judge_closed_episode(
         None => (ep.driver_span, "s of frame clock"),
     };
     violations.report(
-        crate::rules::Rule::PairwiseSeparation.name(),
+        crate::rules::Rule::PairwiseSeparation,
         &inv.name,
         format!(
             "entities #{} and #{} came within {:.3} (< {}) of each other, sustained \
@@ -588,7 +588,7 @@ pub fn audit_pairwise_separation(
         }
         if !book.matched.contains(&inv.name) {
             entries.push(crate::state::ViolationEntry {
-                rule: crate::rules::Rule::VacuousInvariant.name().to_string(),
+                rule: crate::rules::Rule::VacuousInvariant.into(),
                 target: inv.name.clone(),
                 first_frame: 0,
                 last_frame,

@@ -831,7 +831,7 @@ pub fn judge_action_effect(world: &mut World, last_frame: u64) {
                     .unwrap_or_else(|| "never".to_string()),
             );
             violations.0.report(
-                crate::rules::Rule::ActionEffect.name(),
+                crate::rules::Rule::ActionEffect,
                 &inv.name,
                 detail,
                 worst.last_frame.unwrap_or(last_frame),
@@ -925,7 +925,7 @@ pub fn audit_action_effect(
         }
         let mut push_vacuous = |detail: String, last_detail: String| {
             entries.push(crate::state::ViolationEntry {
-                rule: crate::rules::Rule::VacuousInvariant.name().to_string(),
+                rule: crate::rules::Rule::VacuousInvariant.into(),
                 target: inv.name.clone(),
                 first_frame: 0,
                 last_frame,

@@ -191,7 +191,7 @@ pub fn run_scenario_verified(
             .flatten()
             .collect();
         report.violations.push(crate::state::ViolationEntry {
-            rule: crate::rules::Rule::ReplayDivergence.name().to_string(),
+            rule: crate::rules::Rule::ReplayDivergence.into(),
             target: "run".to_string(),
             first_frame: first_divergent_frame,
             last_frame: first_divergent_frame,
@@ -217,7 +217,7 @@ pub fn run_scenario_verified(
     // oracle differences).
     if report_a.status != status_b {
         report.violations.push(crate::state::ViolationEntry {
-            rule: crate::rules::Rule::ReplayDivergence.name().to_string(),
+            rule: crate::rules::Rule::ReplayDivergence.into(),
             target: "run".to_string(),
             first_frame: 0,
             last_frame: report.frame_count,

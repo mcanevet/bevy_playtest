@@ -8,7 +8,8 @@
 /// registry slice, and the snake_case `name()` mapping from one list.
 macro_rules! declare_rules {
     ($( $(#[$attr:meta])* $variant:ident => $name:literal ),* $(,)?) => {
-        /// All oracle rule names as an enum.
+        /// All oracle rule names as an enum. Ordered by report name (the
+        /// order findings sort in), serialized as that name.
         #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
         pub enum Rule {
             $($(#[$attr])* $variant),*
@@ -39,6 +40,140 @@ macro_rules! declare_rules {
             }
         }
     };
+}
+
+impl PartialOrd for Rule {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+/// By report name, as findings sorted when rules were strings.
+impl Ord for Rule {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        self.name().cmp(other.name())
+    }
+}
+
+impl Rule {
+    /// The report name, as `&str` (same as [`Rule::name`]).
+    pub fn as_str(self) -> &'static str {
+        self.name()
+    }
+}
+
+impl serde::Serialize for Rule {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.name())
+    }
+}
+
+/// The rule of a finding in a report: a [`Rule`] this build knows, or a
+/// name it does not. Findings are always reported under a [`Rule`]; the
+/// `Unknown` case only comes from reading a report written by another
+/// build (a newer bevy_playtest, or one with other cargo features, whose
+/// rules this build does not have), so reading never fails on a rule
+/// name and the finding is kept. Ordered by name, serialized as the name.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum FindingRule {
+    Known(Rule),
+    Unknown(String),
+}
+
+impl FindingRule {
+    /// The report name.
+    pub fn name(&self) -> &str {
+        match self {
+            FindingRule::Known(rule) => rule.name(),
+            FindingRule::Unknown(name) => name,
+        }
+    }
+
+    /// The report name (same as [`FindingRule::name`]).
+    pub fn as_str(&self) -> &str {
+        self.name()
+    }
+
+    /// The rule, when this build knows it.
+    pub fn known(&self) -> Option<Rule> {
+        match self {
+            FindingRule::Known(rule) => Some(*rule),
+            FindingRule::Unknown(_) => None,
+        }
+    }
+}
+
+impl From<Rule> for FindingRule {
+    fn from(rule: Rule) -> Self {
+        FindingRule::Known(rule)
+    }
+}
+
+/// `oracle_error`: a placeholder for building test entries with
+/// `..Default::default()`, never emitted that way.
+impl Default for FindingRule {
+    fn default() -> Self {
+        FindingRule::Known(Rule::OracleError)
+    }
+}
+
+impl PartialOrd for FindingRule {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for FindingRule {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        self.name().cmp(other.name())
+    }
+}
+
+impl std::fmt::Display for FindingRule {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.name())
+    }
+}
+
+impl PartialEq<Rule> for FindingRule {
+    fn eq(&self, other: &Rule) -> bool {
+        self.known() == Some(*other)
+    }
+}
+
+/// Lets string comparisons (`entry.rule == "frozen_world"`) keep working.
+impl PartialEq<str> for FindingRule {
+    fn eq(&self, other: &str) -> bool {
+        self.name() == other
+    }
+}
+
+impl PartialEq<&str> for FindingRule {
+    fn eq(&self, other: &&str) -> bool {
+        self.name() == *other
+    }
+}
+
+impl PartialEq<String> for FindingRule {
+    fn eq(&self, other: &String) -> bool {
+        self.name() == other.as_str()
+    }
+}
+
+impl serde::Serialize for FindingRule {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.name())
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for FindingRule {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let name = String::deserialize(deserializer)?;
+        Ok(match Rule::from_name(&name) {
+            Some(rule) => FindingRule::Known(rule),
+            None => FindingRule::Unknown(name),
+        })
+    }
 }
 
 impl Rule {

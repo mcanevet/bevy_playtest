@@ -81,7 +81,7 @@ pub fn bounds_oracle_system(
         next.insert(entity, (distance, streak));
         if streak >= needed {
             violations.0.report(
-                Rule::NodesInBounds.name(),
+                Rule::NodesInBounds,
                 &format!("{entity:?}"),
                 format!(
                     "entity {entity:?} out of bounds and still moving away after \
@@ -106,7 +106,7 @@ pub fn nan_oracle_system(
     for (entity, transform) in q.iter() {
         if !transform.translation.is_finite() {
             violations.0.report(
-                Rule::FiniteTransforms.name(),
+                Rule::FiniteTransforms,
                 &format!("{entity:?}"),
                 format!(
                     "entity {entity:?} has non-finite translation: {:?}",

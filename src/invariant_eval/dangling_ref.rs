@@ -301,7 +301,7 @@ pub fn record_dangling_entity_ref(world: &mut World, frame: u64, sweep: &mut Dan
         for inv in &invariants {
             sweep.config_errored.insert(inv.name.clone());
             violations.0.report(
-                crate::rules::Rule::OracleError.name(),
+                crate::rules::Rule::OracleError,
                 &inv.name,
                 format!("invariant '{}': {why}", inv.name),
                 frame,
@@ -408,7 +408,7 @@ pub fn record_dangling_entity_ref(world: &mut World, frame: u64, sweep: &mut Dan
         let mut violations = world.resource_mut::<RunViolations>();
         for finding in findings {
             violations.0.report(
-                crate::rules::Rule::DanglingEntityRef.name(),
+                crate::rules::Rule::DanglingEntityRef,
                 &finding.inv_name,
                 finding.detail,
                 frame,
@@ -501,7 +501,7 @@ pub fn audit_dangling_entity_ref(
         let judged_instances = sweep.swept_instances.get(&inv.name).copied().unwrap_or(0);
         if judged_instances == 0 {
             entries.push(crate::state::ViolationEntry {
-                rule: crate::rules::Rule::VacuousInvariant.name().to_string(),
+                rule: crate::rules::Rule::VacuousInvariant.into(),
                 target: inv.name.clone(),
                 first_frame: 0,
                 last_frame,
