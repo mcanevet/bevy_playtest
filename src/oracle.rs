@@ -186,7 +186,8 @@ fn unconsumed_messages(app: &App, frame: u64) -> Vec<ViolationEntry> {
                 last_frame: frame,
                 count: 1,
                 detail: format!(
-                    "the unconsumed_messages audit withheld its findings: \n                         {} — candidate channels that may be \n                         dead wiring: [{}]",
+                    "the unconsumed_messages audit withheld its findings: \
+                     {} — candidate channels that may be dead wiring: [{}]",
                     reasons.join("; "),
                     candidates.join(", ")
                 ),
@@ -204,7 +205,9 @@ fn unconsumed_messages(app: &App, frame: u64) -> Vec<ViolationEntry> {
                 last_frame: frame,
                 count: 1,
                 detail: format!(
-                    "the message channel {} is written but \n                         nothing reads it (no system holds \n                         read-without-write access on the channel): \n                         dead wiring between systems",
+                    "the message channel {} is written but nothing reads it (no system \
+                     holds read-without-write access on the channel): dead wiring \
+                     between systems",
                     v.inner_type
                 ),
                 last_detail: format!("channel {} dead wiring", v.inner_type),

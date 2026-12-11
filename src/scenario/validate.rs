@@ -387,7 +387,11 @@ fn validate_captures(scenario: &Scenario, errors: &mut Vec<ScenarioError>) {
     #[cfg(not(feature = "scenario-captures"))]
     {
         errors.push(ScenarioError::Rejected(format!(
-            "scenario authors {} capture(s), but this bevy_playtest \n                 build lacks the `scenario-captures` feature: the \n                 capture engine is compiled out and the captures \n                 could never fire (they would silently vanish; add \n                 the feature or remove the captures)",
+            "scenario authors {} capture(s), but this bevy_playtest \
+                 build lacks the `scenario-captures` feature: the \
+                 capture engine is compiled out and the captures \
+                 could never fire (they would silently vanish; add \
+                 the feature or remove the captures)",
             scenario.captures.len()
         )));
         return;
