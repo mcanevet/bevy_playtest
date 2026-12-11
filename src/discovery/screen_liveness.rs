@@ -406,7 +406,8 @@ impl ScreenLivenessRig {
         // flight the liveness cadence still samples (its own
         // target is free). No interaction, by construction.
         if !self.pending.is_empty() {
-            let line = "previous capture still in flight at the next cadence \n                        boundary; skipped a sample (slow GPU readback?)"
+            let line = "previous capture still in flight at the next cadence \
+                        boundary; skipped a sample (slow GPU readback?)"
                 .to_string();
             // Sticky-flag dedup (not notes.last()-matching, which an
             // interleaved note defeats): emit once per RUN of

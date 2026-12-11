@@ -124,7 +124,7 @@
   "violations": [
     {
       "count": 1,
-      "detail": "the message channel it::unconsumed_messages::HsDeadSignal is written but \n                         nothing reads it (no system holds \n                         read-without-write access on the channel): \n                         dead wiring between systems",
+      "detail": "the message channel it::unconsumed_messages::HsDeadSignal is written but nothing reads it (no system holds read-without-write access on the channel): dead wiring between systems",
       "first_frame": 30,
       "last_detail": "channel it::unconsumed_messages::HsDeadSignal dead wiring",
       "last_frame": 30,
