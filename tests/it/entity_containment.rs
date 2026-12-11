@@ -630,7 +630,7 @@ fn containment_anchor_fields_are_foreign_on_other_rules() {
     let errs = lint_errors(&containment_json(inv));
     assert!(
         errs.iter()
-            .any(|e| e.contains("belong to entity_containment only")),
+            .any(|e| e.contains("'anchor_selector' is not supported by component_check — this field belongs to entity_containment only")),
         "{errs:?}"
     );
 }
