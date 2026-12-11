@@ -3228,14 +3228,9 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     let mut bei_declared_captured = false;
     #[cfg(all(feature = "bei-reader", feature = "in-process"))]
     let mut bei_run_stats: Vec<crate::discovery::bei::BeiRunStat> = Vec::new();
-    // Dangling-entity-ref sweep ledger (rider G): DRIVER-LOOP-
-    // LOCAL by doctrine — a Resource would spawn a world entity
-    // in bevy 0.20 (insert_resource_by_id, world/mod.rs:3080-
-    // 3092) and shift count_spawned against the digest twin
-    // (src/digest.rs:109-115). Allocated only when the scenario
-    // declared the rule; an undeclared run pays nothing.
-    let mut dangling_sweep = crate::invariant_eval::DanglingRefSweep::wanted(&scenario)
-        .then(crate::invariant_eval::DanglingRefSweep::default);
+    // The oracles judged around each frame, in the order their hooks
+    // run (see `crate::oracle`).
+    let mut oracles = crate::oracle::oracles(&scenario);
 
     // Declared UI surface capture (`ui-surface`). Same recorder
     // doctrine as the lw capture above: invoked from the driver loop,
@@ -3650,106 +3645,21 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
                 }
                 engine.tick(app.world_mut(), i);
             }
-            // component_check evaluation: a driver-loop recorder (NOT
-            // a scheduled system — `&World` reflection access cannot
-            // coexist with ResMut<RunViolations> in one system, and
-            // only post-update observation is guaranteed to see the
-            // fully-settled frame). See invariant_eval module docs.
-            crate::invariant_eval::record_component_checks(app.world_mut(), i);
-            // nodes_in_bounds + with_component: same recorder doctrine
-            // (dynamic type resolution needs &World).
-            crate::invariant_eval::record_bounds_with_component(app.world_mut(), i);
-            // resource_check + stagnant_resource: same recorder
-            // doctrine (reflected resource access needs &World).
-            crate::invariant_eval::record_resource_checks(app.world_mut(), i);
-            crate::invariant_eval::record_stagnant_resources(app.world_mut(), i);
-            // pairwise_separation: same driver-loop recorder doctrine
-            // (&World reflection access, post-update observation of
-            // the settled frame) — selects, enumerates pairs, folds
-            // into episodes via the shared fold engine.
-            crate::invariant_eval::record_pairwise_separation(app.world_mut(), i, tps);
-            // structure_clearance: same driver-loop recorder doctrine —
-            // post-update observation of the settled frame; pair
-            // enumeration against per-entity margin sums, folded
-            // into episodes via the shared fold engine.
-            crate::invariant_eval::record_structure_clearance(app.world_mut(), i, tps);
-            // derived_transform_consistency: same driver-loop
-            // recorder doctrine — post-propagation observation of
-            // the settled frame; per-entity episodes, judged
-            // against a persistence soak.
-            crate::invariant_eval::record_derived_transform_consistency(app.world_mut(), i, tps);
-            // forbidden_region: same driver-loop recorder doctrine —
-            // post-update observation of the settled frame; per-
-            // entity incursion episodes inside the declared region,
-            // judged against the window_s soak.
-            crate::invariant_eval::record_forbidden_region(app.world_mut(), i, tps);
-            // entity_containment: same driver-loop recorder doctrine —
-            // post-update observation of the settled frame; per-target
-            // excursion episodes against the ANCHOR entity's live
-            // translation, judged against the window_s soak.
-            crate::invariant_eval::record_entity_containment(app.world_mut(), i, tps);
-            // tracks: same driver-loop recorder doctrine —
-            // post-update observation of the settled frame;
-            // per-follower disagreement episodes (closest-leader
-            // pooling), judged against the window_s soak.
-            crate::invariant_eval::record_tracks(app.world_mut(), i, tps);
-            // The four L4 temporal leaf operators: same
-            // driver-loop recorder doctrine — post-update
-            // observation of the settled frame; one state
-            // machine per invariant folds episodes whose soaks
-            // are measured in DRIVER units against the declared
-            // driver resource.
-            crate::invariant_eval::record_temporal_operators(app.world_mut(), i, tps);
-            // spawn_safety: same driver-loop recorder doctrine —
-            // post-update observation of the settled frame; the
-            // generation-tracked archetype diff judges each entry
-            // once, at its transition frame.
-            crate::invariant_eval::record_spawn_safety(app.world_mut(), i);
-            // dangling_entity_ref: same driver-loop recorder
-            // doctrine — post-update observation of the settled
-            // frame; the periodic sweep walks reflect clones of
-            // every registered game component (primary:
-            // map_entities with a RECORDER mapper; fallback: the
-            // recursive reflect walk) and judges Entity leaves
-            // against the live entity table. All bookkeeping is
-            // loop-local (zero-taint digest twin); a declared run
-            // carries the sweep, an undeclared one skips it.
-            if let Some(sweep) = dangling_sweep.as_mut() {
-                crate::invariant_eval::record_dangling_entity_ref(app.world_mut(), i, sweep);
+            // Oracle recorders: observe the settled frame after
+            // `app.update()`, from the driver loop rather than as
+            // scheduled systems (reflection needs `&World`, and only
+            // post-update observation sees the whole frame). See
+            // `crate::oracle` and the invariant_eval module docs.
+            {
+                let ctx = crate::oracle::FrameCtx {
+                    frame: i,
+                    tps,
+                    duration_s: scenario.duration_s,
+                };
+                for oracle in &mut oracles {
+                    oracle.record(app, &ctx);
+                }
             }
-            // entity_stagnation: same driver-loop recorder doctrine
-            // — but SAMPLED-CADENCE: the per-invariant stride skips
-            // non-sampling frames entirely (digest reads are the
-            // cost being sampled away), and the fold lands in the
-            // `with_step` folder whose stride generalizes
-            // consecutiveness.
-            crate::invariant_eval::record_entity_stagnation(app.world_mut(), i, tps);
-            // occupancy_cap: same driver-loop recorder doctrine —
-            // post-update observation of the settled frame;
-            // entity-witnessed density counting folds crowd
-            // frames into union-timeline episodes judged against
-            // the window_s soak. WARN-ONLY: findings never gate.
-            crate::invariant_eval::record_occupancy_cap(app.world_mut(), i, tps);
-            // eventually_enters: same driver-loop recorder
-            // doctrine — post-update observation of the settled
-            // frame; per-entity records fold nearest-approach,
-            // last-position and entry evidence inside the
-            // after_s/before_s window. The miss judgment is
-            // run-end (only the run's end can prove a negative).
-            crate::invariant_eval::record_eventually_enters(
-                app.world_mut(),
-                i,
-                tps,
-                scenario.duration_s,
-            );
-            // action_effect: same driver-loop recorder doctrine —
-            // post-update observation of the settled frame. The
-            // scope binds ONCE at the action frame (window-open),
-            // then per-frame samples fold into the bookkeeping;
-            // the miss judgment is run-end (only the run's end
-            // can prove the obligation went unserviced), and the
-            // three-clause vacuity audit follows it.
-            crate::invariant_eval::record_action_effect(app.world_mut(), i, tps);
             // Progress-surface sampling: same driver-loop recorder
             // doctrine as the digest above.
             crate::progress::record_progress_sample(app.world_mut(), i);
@@ -3875,60 +3785,21 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
         .remove_resource::<RunChoices>()
         .map(|c| c.0.recorded)
         .unwrap_or_default();
-    // pairwise_separation run-end drain: an episode still open at
-    // the last frame is a complete stretch on its own — fold it out
-    // and judge its soak. Must run BEFORE RunViolations is removed
-    // (it reports into it) and before the pairwise bookkeeping is
-    // removed for the vacuity audit below.
-    crate::invariant_eval::close_pairwise_episodes(app.world_mut());
-    // Same drain for the structure_clearance recorder: an open
-    // episode at the last frame is judged on its own accumulated
-    // span, before the bookkeeping is removed for the audit below.
-    crate::invariant_eval::close_structure_clearance_episodes(app.world_mut());
-    // Same drain for the consistency recorder: an episode still open
-    // at the last frame is judged on its own accumulated span,
-    // before the bookkeeping is removed for the audit below.
-    crate::invariant_eval::close_consistency_episodes(app.world_mut());
-    // Same drain for the forbidden_region recorder: an incursion
-    // still open at the last frame is a complete stretch on its
-    // own — judged on its accumulated span before the bookkeeping
-    // is removed for the audit below.
-    crate::invariant_eval::close_forbidden_region_episodes(app.world_mut());
-    // Same drain for the entity_containment recorder: an excursion
-    // still open at the last frame is judged on the span it
-    // already accrued before the bookkeeping is removed below.
-    crate::invariant_eval::close_entity_containment_episodes(app.world_mut());
-    // Same drain for the tracks recorder (the family doctrine:
-    // a disagreement open at the last frame is judged on the
-    // span it already accrued).
-    crate::invariant_eval::close_tracks_episodes(app.world_mut());
-    // The four L4 temporal operators: run-end drain — episodes
-    // still open at the end of the run are judged against their
-    // windows NOW (only the run's end can prove a sustained
-    // obligation went unserviced).
-    crate::invariant_eval::close_temporal_episodes(app.world_mut());
-    // Same drain for the stagnation recorder: an episode still open
-    // at the last frame is judged on the span it already accrued
-    // (despawn-acquittal doctrine: turnover never refunds the
-    // span, so the drain must judge before the bookkeeping dies).
-    crate::invariant_eval::close_stagnation_episodes(app.world_mut());
-    // Same drain for the occupancy recorder (the family doctrine:
-    // an open episode is a complete stretch on its own span).
-    crate::invariant_eval::close_occupancy_episodes(app.world_mut());
-    // eventually_enters run-end miss judgment: the window is
-    // over, the at-least-once question has its final answer —
-    // fire the miss for every unsatisfied obligation. Runs with
-    // the other run-end drains, BEFORE RunViolations is removed
-    // (it reports into it) and before the bookkeeping is removed
-    // for the vacuity audit below.
-    crate::invariant_eval::judge_eventually_enters(app.world_mut(), scenario.duration_s);
-    // Same run-end doctrine for action_effect: the window is
-    // over, the per-obligated N-of-N question has its final
-    // answer — fire the miss for every never-satisfied
-    // obligation. Reports into RunViolations BEFORE it is
-    // removed; the bookkeeping stays for the vacuity audit
-    // below.
-    crate::invariant_eval::judge_action_effect(app.world_mut(), state.frame);
+    // Run-end drains, oracle by oracle: episodes still open at the
+    // last frame are judged on the span they accrued, and run-end
+    // misses fire. They report into RunViolations, so they run before
+    // it is removed below.
+    {
+        let run_end = crate::oracle::RunEnd {
+            invariants: &scenario.invariants,
+            last_frame: state.frame,
+            tps,
+            duration_s: scenario.duration_s,
+        };
+        for oracle in &mut oracles {
+            oracle.close(app, &run_end);
+        }
+    }
     let mut violations = app
         .world_mut()
         .remove_resource::<RunViolations>()
@@ -4069,405 +3940,49 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
         }
     }
 
-    // component_check post-run audit. Two judgments need the FULL run
-    // history, not any single frame:
-    // - a selector that matched zero entities across the whole run is
-    //   vacuous (with_component can select nothing even while other
-    //   entities exist, so the guard above does not cover it);
-    // - an `eventually_s` deadline that never fired is a miss known
-    //   only at run end (any single frame can still satisfy it).
-    // Like the vacuity guards, these may demote a Pass — the missing
-    // predicate was provable only after the deadline passed.
-    let watched = app
-        .world_mut()
-        .remove_resource::<crate::invariant_eval::WatchedInvariants>()
-        .unwrap_or_default();
-    for entry in crate::invariant_eval::audit_component_checks(
-        &scenario.invariants,
-        &watched,
-        tps,
-        state.frame,
-    ) {
-        // Dedupe against post-run guards already pushed (the run-level
-        // vacuity guard names every invariant when the whole run was
-        // unobservable; do not report the same (rule, target) twice).
-        if !snap
-            .iter()
-            .any(|v| v.rule == entry.rule && v.target == entry.target)
-        {
-            snap.push(entry);
-        }
-    }
-
-    // resource_check / stagnant_resource post-run audit: same full-run-
-    // history judgments as the component_check audit (vacuity with
-    // any-frame observability; eventually_s deadlines judgeable only
-    // at run end; stagnant_resource verdicts complete per episode).
-    let watched_resources = app
-        .world_mut()
-        .remove_resource::<crate::invariant_eval::WatchedResources>()
-        .unwrap_or_default();
-    for entry in crate::invariant_eval::audit_resource_checks(
-        &scenario.invariants,
-        &watched_resources,
-        tps,
-        state.frame,
-    ) {
-        // Dedupe against post-run guards already pushed (the run-level
-        // vacuity guard names every invariant when the whole run was
-        // unobservable; do not report the same (rule, target) twice).
-        if !snap
-            .iter()
-            .any(|v| v.rule == entry.rule && v.target == entry.target)
-        {
-            snap.push(entry);
-        }
-    }
-
-    // pairwise_separation vacuity audit: a selector that never had
-    // a pair to check proves nothing. Needs the bookkeeping, so it
-    // runs before it is removed (the episode drain already ran,
-    // before RunViolations was extracted above).
-    let pairwise_book = app
-        .world_mut()
-        .remove_resource::<crate::invariant_eval::PairwiseBookkeeping>()
-        .unwrap_or_default();
-    for entry in crate::invariant_eval::audit_pairwise_separation(
-        &scenario.invariants,
-        &pairwise_book,
-        state.frame,
-    ) {
-        // Same dedupe doctrine as the audits above.
-        if !snap
-            .iter()
-            .any(|v| v.rule == entry.rule && v.target == entry.target)
-        {
-            snap.push(entry);
-        }
-    }
-    // structure_clearance vacuity audit: a rule that never had a
-    // pair to check proves nothing (the zero-or-one-structure run
-    // reports vacuous_invariant, never a silent pass).
-    let structure_book = app
-        .world_mut()
-        .remove_resource::<crate::invariant_eval::StructureClearanceBookkeeping>()
-        .unwrap_or_default();
-    for entry in crate::invariant_eval::audit_structure_clearance(
-        &scenario.invariants,
-        &structure_book,
-        state.frame,
-    ) {
-        // Same dedupe doctrine as the audits above.
-        if !snap
-            .iter()
-            .any(|v| v.rule == entry.rule && v.target == entry.target)
-        {
-            snap.push(entry);
-        }
-    }
-    // derived_transform_consistency vacuity audit: a rule that
-    // never found a parented entity reports the INFORMATIONAL
-    // `hierarchy_absent` (truly flat) or `unjudgeable_parent`
-    // (hierarchy in scope, parent never observable) — neither
-    // gates as vacuous_invariant.
-    let consistency_book = app
-        .world_mut()
-        .remove_resource::<crate::invariant_eval::ConsistencyBookkeeping>()
-        .unwrap_or_default();
-    for entry in crate::invariant_eval::audit_derived_transform_consistency(
-        &scenario.invariants,
-        &consistency_book,
-        state.frame,
-    ) {
-        // Same dedupe doctrine as the audits above.
-        if !snap
-            .iter()
-            .any(|v| v.rule == entry.rule && v.target == entry.target)
-        {
-            snap.push(entry);
-        }
-    }
-    // forbidden_region vacuity audit: a selector that never had a
-    // checkable entity over the whole run proves nothing. Needs the
-    // bookkeeping, so it runs before it is removed (the episode
-    // drain already ran, before RunViolations was extracted
-    // above). Runs BEFORE the non-informational status flip below
-    // so its vacuous_invariant entries gate the run like
-    // pairwise's.
-    let forbidden_book = app
-        .world_mut()
-        .remove_resource::<crate::invariant_eval::ForbiddenRegionBookkeeping>()
-        .unwrap_or_default();
-    for entry in crate::invariant_eval::audit_forbidden_region(
-        &scenario.invariants,
-        &forbidden_book,
-        state.frame,
-    ) {
-        // Same dedupe doctrine as the audits above.
-        if !snap
-            .iter()
-            .any(|v| v.rule == entry.rule && v.target == entry.target)
-        {
-            snap.push(entry);
-        }
-    }
-    // entity_containment vacuity audit: TWO clauses — a target
-    // selector that never resolved proves nothing (the FR story),
-    // and a never-observed ANCHOR is its own vacuity: a box
-    // centered on nothing verifies nothing (the anti-gaming
-    // clause — targets galore must not read green while the
-    // box has no center).
-    let containment_book = app
-        .world_mut()
-        .remove_resource::<crate::invariant_eval::EntityContainmentBookkeeping>()
-        .unwrap_or_default();
-    for entry in crate::invariant_eval::audit_entity_containment(
-        &scenario.invariants,
-        &containment_book,
-        state.frame,
-    ) {
-        // Same dedupe doctrine as the audits above.
-        if !snap
-            .iter()
-            .any(|v| v.rule == entry.rule && v.target == entry.target)
-        {
-            snap.push(entry);
-        }
-    }
-    // tracks vacuity audit: THREE clauses, the containment
-    // doctrine transposed — a follower selector that never
-    // resolved proves nothing; a leader that never appeared
-    // verifies nothing (the anti-gaming clause — followers
-    // galore must not read green with no reference to track);
-    // and both sides alive but never a judged pair (existence
-    // evidence — wrong-variant leaves can starve every pair).
-    let tracks_book = app
-        .world_mut()
-        .remove_resource::<crate::invariant_eval::TracksBookkeeping>()
-        .unwrap_or_default();
-    for entry in
-        crate::invariant_eval::audit_tracks(&scenario.invariants, &tracks_book, state.frame)
+    // Run-end audits, oracle by oracle: judgments that need the whole
+    // run (vacuity, deadlines known only at the end). Like the guards
+    // above they may demote a Pass. An audit finding is dropped when a
+    // guard above already named the same (rule, target).
     {
-        // Same dedupe doctrine as the audits above.
-        if !snap
-            .iter()
-            .any(|v| v.rule == entry.rule && v.target == entry.target)
-        {
-            snap.push(entry);
-        }
-    }
-    // The four L4 temporal operators' vacuity audit: the O1
-    // three-clause doctrine — a never-resolved resource is
-    // vacuous, a stays predicate that never became true
-    // verifies nothing, a declared_reset signal that never
-    // incremented obligates nothing (the game is never blamed
-    // for a trigger the fixture never pulled).
-    let temporal_book = app
-        .world_mut()
-        .remove_resource::<crate::invariant_eval::TemporalBookkeeping>()
-        .unwrap_or_default();
-    for entry in crate::invariant_eval::audit_temporal_operators(
-        &scenario.invariants,
-        &temporal_book,
-        state.frame,
-    ) {
-        // Same dedupe doctrine as the audits above.
-        if !snap
-            .iter()
-            .any(|v| v.rule == entry.rule && v.target == entry.target)
-        {
-            snap.push(entry);
-        }
-    }
-    // spawn_safety vacuity audit: a rule whose anchors never
-    // resolved could never judge an entry — the same
-    // vacuous-proof shape as pairwise's never-a-pair audit.
-    let spawn_safety_book = app
-        .world_mut()
-        .remove_resource::<crate::invariant_eval::SpawnSafetyBookkeeping>()
-        .unwrap_or_default();
-    for entry in crate::invariant_eval::audit_spawn_safety(
-        &scenario.invariants,
-        &spawn_safety_book,
-        state.frame,
-    ) {
-        // Same dedupe doctrine as the audits above.
-        if !snap
-            .iter()
-            .any(|v| v.rule == entry.rule && v.target == entry.target)
-        {
-            snap.push(entry);
-        }
-    }
-    // dangling_entity_ref vacuity audit: a sweep that never
-    // judged one reflected component instance (nothing
-    // registered, nothing instantiated) proves nothing — gating
-    // vacuity, the vacuous_invariant_rule precedent. The sweep
-    // ledger is loop-local (handed over here, still outside the
-    // world); an undeclared run has None and skips.
-    if let Some(sweep) = dangling_sweep.as_ref() {
-        for entry in crate::invariant_eval::audit_dangling_entity_ref(
-            &scenario.invariants,
-            sweep,
-            state.frame,
-        ) {
-            // Same dedupe doctrine as the audits above.
-            if !snap
-                .iter()
-                .any(|v| v.rule == entry.rule && v.target == entry.target)
-            {
-                snap.push(entry);
+        let run_end = crate::oracle::RunEnd {
+            invariants: &scenario.invariants,
+            last_frame: state.frame,
+            tps,
+            duration_s: scenario.duration_s,
+        };
+        for oracle in &mut oracles {
+            for entry in oracle.audit(app, &run_end) {
+                if !oracle.dedupe()
+                    || !snap
+                        .iter()
+                        .any(|v| v.rule == entry.rule && v.target == entry.target)
+                {
+                    snap.push(entry);
+                }
             }
         }
     }
-    // unconsumed_messages audit (rider H, always-on):
-    // whole-run structural read — every registered game-owned
-    // Messages<T> channel with writer systems and zero reader
-    // systems is dead wiring; INFORMATIONAL (never gates —
-    // observer/exclusive-held consumption is invisible in bevy
-    // 0.20, so every blindness withholds the per-channel findings
-    // behind one unconsumed_messages_blind disclosure memo).
-    // Zero-taint: the walk reads schedules and component
-    // metadata, registers and spawns nothing.
-    {
-        let (verdicts, blindness) = crate::discovery::unconsumed_messages::audit(app);
-        let frame = state.frame;
-        if blindness.any() {
-            // ONE memo listing the candidate channels (written,
-            // reader unseen-or-absent), never per-channel
-            // accusations while blind.
-            let candidates: Vec<&str> = verdicts
-                .iter()
-                .filter(|v| v.written && !v.consumed)
-                .map(|v| v.inner_type.as_str())
-                .collect();
-            if !candidates.is_empty() {
-                let reasons = crate::discovery::unconsumed_messages::blindness_reasons(&blindness);
-                snap.push(crate::state::ViolationEntry {
-                    rule: Rule::UnconsumedMessagesBlind.into(),
-                    target: "message_channels".to_string(),
-                    first_frame: frame,
-                    last_frame: frame,
-                    count: 1,
-                    detail: format!(
-                        "the unconsumed_messages audit withheld its findings: \n                         {} — candidate channels that may be \n                         dead wiring: [{}]",
-                        reasons.join("; "),
-                        candidates.join(", ")
-                    ),
-                    last_detail: "audit blind; candidates listed".to_string(),
-                    meta: None,
-                    issue: None,
-                });
-            }
-        } else {
-            for v in verdicts.iter().filter(|v| v.written && !v.consumed) {
-                snap.push(crate::state::ViolationEntry {
-                    rule: Rule::UnconsumedMessages.into(),
-                    target: v.inner_type.clone(),
-                    first_frame: frame,
-                    last_frame: frame,
-                    count: 1,
-                    detail: format!(
-                        "the message channel {} is written but \n                         nothing reads it (no system holds \n                         read-without-write access on the channel): \n                         dead wiring between systems",
-                        v.inner_type
-                    ),
-                    last_detail: format!("channel {} dead wiring", v.inner_type),
-                    meta: None,
-                    issue: None,
-                });
-            }
-        }
+    // The audits left each family's bookkeeping in the world; the
+    // annotation and the held-invariant evidence below read it.
+    fn take<B: bevy_ecs::prelude::Resource + Default>(app: &mut App) -> B {
+        app.world_mut().remove_resource::<B>().unwrap_or_default()
     }
-    // entity_stagnation vacuity audit: a selector that never
-    // RESOLVED proves nothing. A selector that resolved but whose
-    // entities never satisfied leaf_where (or never presented a
-    // resolvable watch path) is a PASS with evidence — the held
-    // trace carries that story (a clean world is the success
-    // case for a stagnation rule).
-    let stagnation_book = app
-        .world_mut()
-        .remove_resource::<crate::invariant_eval::StagnationBookkeeping>()
-        .unwrap_or_default();
-    for entry in crate::invariant_eval::audit_entity_stagnation(
-        &scenario.invariants,
-        &stagnation_book,
-        state.frame,
-    ) {
-        // Same dedupe doctrine as the audits above.
-        if !snap
-            .iter()
-            .any(|v| v.rule == entry.rule && v.target == entry.target)
-        {
-            snap.push(entry);
-        }
-    }
-    // occupancy_cap never-a-crowd audit: a selector that never
-    // had a checkable entity never had a crowd to bound. The
-    // note emits under the rule's OWN (informational) name —
-    // NEVER vacuous_invariant, which gates and would smuggle
-    // fail-power through the audit path. Being informational,
-    // occupancy findings cannot flip run status at either audit
-    // site above either.
-    let occupancy_book = app
-        .world_mut()
-        .remove_resource::<crate::invariant_eval::OccupancyBookkeeping>()
-        .unwrap_or_default();
-    for entry in crate::invariant_eval::audit_occupancy_cap(
-        &scenario.invariants,
-        &occupancy_book,
-        state.frame,
-    ) {
-        // Same dedupe doctrine as the audits above.
-        if !snap
-            .iter()
-            .any(|v| v.rule == entry.rule && v.target == entry.target)
-        {
-            snap.push(entry);
-        }
-    }
-    // eventually_enters vacuity audit: the loud-failure doctrine
-    // — a zero-match target selector, or a declared
-    // order_selector that never matched, proves nothing and
-    // fails LOUD as vacuous_invariant. Runs BEFORE the
-    // non-informational status flip below so vacuous entries
-    // gate the run; the advisory downgrade applies to the MISS
-    // finding only, never to vacuity.
-    let ee_book = app
-        .world_mut()
-        .remove_resource::<crate::invariant_eval::EventuallyEntersBookkeeping>()
-        .unwrap_or_default();
-    for entry in
-        crate::invariant_eval::audit_eventually_enters(&scenario.invariants, &ee_book, state.frame)
-    {
-        // Same dedupe doctrine as the audits above.
-        if !snap
-            .iter()
-            .any(|v| v.rule == entry.rule && v.target == entry.target)
-        {
-            snap.push(entry);
-        }
-    }
-    // action_effect vacuity audit: the loud-failure doctrine,
-    // five clauses (window never opened / zero-match scoped_to
-    // / zero-match ambient_reference / wholly-unmeasurable
-    // obligated population / reference population that never
-    // yielded a measurable sample) — all `vacuous_invariant`,
-    // GATING, never silence. Runs before the status flip below.
-    let ae_book = app
-        .world_mut()
-        .remove_resource::<crate::invariant_eval::ActionEffectBookkeeping>()
-        .unwrap_or_default();
-    for entry in
-        crate::invariant_eval::audit_action_effect(&scenario.invariants, &ae_book, state.frame)
-    {
-        // Same dedupe doctrine as the audits above.
-        if !snap
-            .iter()
-            .any(|v| v.rule == entry.rule && v.target == entry.target)
-        {
-            snap.push(entry);
-        }
-    }
+    use crate::invariant_eval as ie;
+    let watched = take::<ie::WatchedInvariants>(app);
+    let watched_resources = take::<ie::WatchedResources>(app);
+    let pairwise_book = take::<ie::PairwiseBookkeeping>(app);
+    let structure_book = take::<ie::StructureClearanceBookkeeping>(app);
+    let consistency_book = take::<ie::ConsistencyBookkeeping>(app);
+    let forbidden_book = take::<ie::ForbiddenRegionBookkeeping>(app);
+    let containment_book = take::<ie::EntityContainmentBookkeeping>(app);
+    let tracks_book = take::<ie::TracksBookkeeping>(app);
+    let temporal_book = take::<ie::TemporalBookkeeping>(app);
+    let spawn_safety_book = take::<ie::SpawnSafetyBookkeeping>(app);
+    let stagnation_book = take::<ie::StagnationBookkeeping>(app);
+    let occupancy_book = take::<ie::OccupancyBookkeeping>(app);
+    let ee_book = take::<ie::EventuallyEntersBookkeeping>(app);
+    let ae_book = take::<ie::ActionEffectBookkeeping>(app);
 
     // oracle_error recurrence annotation: config-class errors are
     // reported once per distinct error class (invariant_eval), but
@@ -4803,7 +4318,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
             ee_book: &ee_book,
             ae_book: &ae_book,
             t4_book: &temporal_book,
-            dr_sweep: dangling_sweep.as_ref(),
+            dr_sweep: oracles.iter().find_map(|o| o.dangling_sweep()),
         },
         tps,
         &|name| snap.iter().any(|v| v.target == name),

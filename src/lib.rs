@@ -18,6 +18,7 @@ pub mod issues;
 pub mod junit;
 pub mod minimize;
 pub mod motion_compile;
+mod oracle;
 pub mod oracles;
 pub mod params;
 #[cfg(feature = "takeover")]
