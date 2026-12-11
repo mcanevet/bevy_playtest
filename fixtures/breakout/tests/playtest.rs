@@ -3,25 +3,17 @@
 //! game binary (compiled with the playtest feature via the
 //! self-dev-dependency). Per-game assertions belong here.
 //!
-//! Golden verdict: this stock demo exposes no verifiable progress
-//! surface (its state types derive no `Reflect`, and engine types
-//! are excluded from the surface by doctrine), so the battery's
-//! HONEST verdict is a `progress_surface_empty` finding. Pin the
-//! verdict exactly: the finding must stay present (a regression of
-//! the oracle would silently re-green this game) and must stay
-//! ALONE (any new finding is a real regression or an oracle
-//! misfire).
+//! Golden verdict: this is the README quick start, verbatim, on a stock
+//! Bevy example — it must stay green. The demo registers no game
+//! component type for reflection, so the report carries an informational
+//! `progress_surface_empty` note (the progress blind spot, stated), which
+//! does not fail the run. The other stock fixtures pin that note.
 #[cfg(feature = "playtest")]
 #[test]
 fn playtest_battery() {
-    bevy_playtest::battery::run_and_expect_findings(
+    bevy_playtest::battery::run_and_expect_clean(
         env!("CARGO_BIN_EXE_fixture_breakout"),
         bevy_playtest::battery::BUILTIN_BATTERY,
-        &[(
-            "progress_surface_empty",
-            "run",
-            "no verifiable progress surface",
-        )],
     );
 }
 
