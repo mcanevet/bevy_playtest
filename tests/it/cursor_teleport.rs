@@ -172,6 +172,10 @@ fn teleport_form_discloses_synthesized_delta() {
 
     let mut app = observed_mouse_app();
     let report = run_scenario(&mut app, &scenario).unwrap();
+    crate::golden::check(
+        "cursor_teleport__teleport_form_discloses_synthesized_delta",
+        &report,
+    );
 
     let observed = app.world().get_resource::<ObservedMouse>().unwrap();
     // Behavior preserved: the teleport's compensating delta WAS

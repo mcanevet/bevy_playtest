@@ -425,6 +425,11 @@ mod bot_seam {
 
         let report = run_scenario(&mut app, &scenario).expect("run completes");
 
+        crate::golden::check(
+            "ui_surface__enumerated_centers_are_clickable_targets",
+            &report,
+        );
+
         // The enumeration must have run, seen the button, and
         // attached itself to the report.
         let ui_surface = report

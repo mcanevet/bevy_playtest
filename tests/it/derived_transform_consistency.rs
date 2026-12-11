@@ -169,6 +169,10 @@ fn stale_child_global_soak_fails_the_run() {
     let mut app = healthy_hierarchy_fixture();
     add_defect(&mut app);
     let report = run_scenario(&mut app, &scenario_with_invariant(CONSISTENCY_INV)).unwrap();
+    crate::golden::check(
+        "derived_transform_consistency__stale_child_global_soak_fails_the_run",
+        &report,
+    );
     // Promoted: a soaked divergence failure fails the run.
     assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Fail);
     let v = report

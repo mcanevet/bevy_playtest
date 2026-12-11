@@ -1,0 +1,362 @@
+{
+  "a11y_tree": {
+    "complete": true,
+    "depth_max": 0,
+    "nodes": [],
+    "notes": [
+      "no accessibility nodes exist: bevy populates the tree only for widgets (bevy_ui_widgets) and authored nodes — a count of 0 is what a screen reader would also see"
+    ],
+    "roots": 0,
+    "truncated": 0
+  },
+  "action_log": [
+    {
+      "action": "key_press:2",
+      "details": "KeyS",
+      "frame": 0,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:0",
+      "details": "KeyW",
+      "frame": 6,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:1",
+      "details": "KeyS",
+      "frame": 24,
+      "source": "bot"
+    }
+  ],
+  "capability_census": {
+    "notes": [
+      "3 exclusive system(s) present: an exclusive system may touch anything, so per-capability attribution is a blind spot there (counted, never guessed)"
+    ],
+    "rows": [
+      {
+        "count": 105,
+        "kind": "reflected_gameplay_types",
+        "remediation": null,
+        "status": "active"
+      },
+      {
+        "count": 0,
+        "kind": "named_entities",
+        "remediation": "no named entities found — spawn entities with bevy_ecs::name::Name to make findings easier to attribute",
+        "status": "inactive"
+      },
+      {
+        "count": 0,
+        "kind": "declared_input_maps",
+        "remediation": "no declared input maps found — this game drives via raw input reads, or uses an unmapped input abstraction",
+        "status": "inactive"
+      },
+      {
+        "count": 0,
+        "kind": "declared_bei_contexts",
+        "remediation": "no bevy_enhanced_input contexts found — the game drives via raw input reads or another input abstraction",
+        "status": "inactive"
+      },
+      {
+        "count": 0,
+        "kind": "game_message_channels",
+        "remediation": "no game-owned message channels found — open one with app.add_message::<T>() so writers/readers can meet",
+        "status": "inactive"
+      },
+      {
+        "count": 7,
+        "kind": "game_systems",
+        "remediation": null,
+        "status": "active"
+      }
+    ]
+  },
+  "choices": [
+    {
+      "bound": 8,
+      "frame": 0,
+      "kind": "key",
+      "label": "KeyS",
+      "value": 2
+    },
+    {
+      "bound": 29,
+      "frame": 0,
+      "kind": "key_hold_frames",
+      "value": 19
+    },
+    {
+      "bound": 4294967296,
+      "frame": 0,
+      "kind": "mouse_position",
+      "value": 3117485455
+    },
+    {
+      "bound": 3,
+      "frame": 0,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 7,
+      "frame": 6,
+      "kind": "key",
+      "label": "KeyW",
+      "value": 0
+    },
+    {
+      "bound": 29,
+      "frame": 6,
+      "kind": "key_hold_frames",
+      "value": 22
+    },
+    {
+      "bound": 4294967296,
+      "frame": 6,
+      "kind": "mouse_position",
+      "value": 3495080664
+    },
+    {
+      "bound": 3,
+      "frame": 6,
+      "kind": "mouse_button",
+      "value": 2
+    },
+    {
+      "bound": 4294967296,
+      "frame": 12,
+      "kind": "mouse_position",
+      "value": 1454551330
+    },
+    {
+      "bound": 3,
+      "frame": 12,
+      "kind": "mouse_button",
+      "value": 2
+    },
+    {
+      "bound": 4294967296,
+      "frame": 18,
+      "kind": "mouse_position",
+      "value": 2142451825
+    },
+    {
+      "bound": 3,
+      "frame": 18,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 7,
+      "frame": 24,
+      "kind": "key",
+      "label": "KeyS",
+      "value": 1
+    },
+    {
+      "bound": 29,
+      "frame": 24,
+      "kind": "key_hold_frames",
+      "value": 21
+    },
+    {
+      "bound": 4294967296,
+      "frame": 24,
+      "kind": "mouse_position",
+      "value": 3757164872
+    },
+    {
+      "bound": 3,
+      "frame": 24,
+      "kind": "mouse_button",
+      "value": 1
+    }
+  ],
+  "entities_on_screen": {
+    "camera": null,
+    "cameras_eligible": 0,
+    "complete": true,
+    "entities": [],
+    "notes": [
+      "no camera: no active camera with a resolvable viewport existed at capture, so every entity's geometry is null (positions were not measured, not zero)"
+    ],
+    "truncated": 0
+  },
+  "error": null,
+  "escalation_context": {
+    "require_surface": false,
+    "strict_warnings": false
+  },
+  "finding_summary": {
+    "gating": 1,
+    "near_misses": [],
+    "warn_only": 0
+  },
+  "frame_count": 30,
+  "game_build_profile": "debug",
+  "harness_mode": "in_process",
+  "input_trace": [
+    {
+      "code": "KeyS",
+      "frame": 0,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 0,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "KeyW",
+      "frame": 6,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "middle",
+      "frame": 6,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "middle",
+      "frame": 12,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 18,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "KeyS",
+      "frame": 24,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "right",
+      "frame": 24,
+      "kind": "mouse_button",
+      "status": "delivered"
+    }
+  ],
+  "log_bridge_available": true,
+  "log_capture_available": true,
+  "metrics": {
+    "crash_detected": false,
+    "frame_count": 30,
+    "input_count": 8,
+    "worst_frame_ms": "<masked>"
+  },
+  "progress_samples": [
+    {
+      "channels": 2,
+      "churn": false,
+      "frame": 0,
+      "surface_hash": 8429077378392932596
+    },
+    {
+      "channels": 2,
+      "churn": false,
+      "frame": 15,
+      "surface_hash": 7572443569411492260
+    }
+  ],
+  "schema_version": 1,
+  "simulated_duration_s": 0.5,
+  "state_trace": {
+    "notes": [],
+    "resource_changes": [
+      {
+        "change_frames": [
+          9
+        ],
+        "first_frame": 9,
+        "frames_changed": 1,
+        "last_frame": 9,
+        "name": "it::state_trace::Score"
+      },
+      {
+        "change_frames": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29
+        ],
+        "first_frame": 1,
+        "frames_changed": 29,
+        "last_frame": 29,
+        "name": "it::state_trace::Ticks"
+      }
+    ],
+    "schedules_never_run": [
+      "OnEnter(Secret)"
+    ],
+    "schedules_run": [
+      {
+        "frame": 0,
+        "label": "OnEnter(Menu)"
+      },
+      {
+        "frame": 10,
+        "label": "OnEnter(Playing)"
+      }
+    ]
+  },
+  "status": "fail",
+  "tps": 60,
+  "ui_surface": {
+    "complete": false,
+    "interactables": [],
+    "notes": [
+      "global and component-scoped pointer observers are omitted: their firing targets cannot be attributed honestly at scan time",
+      "deprecated bevy_ui Interaction/Button widgets are excluded; games still on the legacy marker under-report here",
+      "third-party action-map crates need their own readers (see lw-reader)",
+      "periodic capture: the driver recaptures this surface on a fixed tick interval; a surface alive for less than one interval may be missed",
+      "aim freshness: the chaos mouse targets centers from the latest recapture, so between recaptures it can briefly aim at a moved or despawned widget's old position"
+    ]
+  },
+  "violations": [
+    {
+      "count": 1,
+      "detail": "no entities to observe — the run is vacuous; spawn entities with a Transform or UiTransform so oracles have something to check",
+      "first_frame": 0,
+      "last_detail": "no entities to observe — the run is vacuous",
+      "last_frame": 30,
+      "rule": "vacuous_run",
+      "target": "run"
+    }
+  ],
+  "wall_time_s": "<masked>"
+}

@@ -131,6 +131,10 @@ fn interpenetrating_structures_fail_the_soak() {
     let _slot = common::run_slot();
     let mut app = app_fixture(clearances_break);
     let report = run_scenario(&mut app, &scenario_with_invariant(CLEARANCE_INV)).unwrap();
+    crate::golden::check(
+        "structure_clearance__interpenetrating_structures_fail_the_soak",
+        &report,
+    );
     assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Fail);
     let v = report
         .violations

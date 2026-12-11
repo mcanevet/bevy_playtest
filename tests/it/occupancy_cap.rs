@@ -102,6 +102,10 @@ fn soaked_crowd_warns_but_the_run_still_passes() {
     let mut app = base_app();
     spawn_standing_crowd(app.world_mut());
     let report = run_scenario(&mut app, &scenario_with_invariant(CROWD_INV)).unwrap();
+    crate::golden::check(
+        "occupancy_cap__soaked_crowd_warns_but_the_run_still_passes",
+        &report,
+    );
     assert_eq!(
         report.status,
         bevy_playtest::enums::PlaytestStatus::Pass,

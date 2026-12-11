@@ -155,6 +155,10 @@ fn aim_at_point_enters_region_it_aims_at() {
     })))
     .unwrap();
     let report = run_scenario(&mut app, &scenario).unwrap();
+    crate::golden::check(
+        "motion_compile__aim_at_point_enters_region_it_aims_at",
+        &report,
+    );
     assert_eq!(
         report.status,
         bevy_playtest::enums::PlaytestStatus::Fail,

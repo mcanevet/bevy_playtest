@@ -326,6 +326,11 @@ fn t_issue_3a_distinct_log_templates_do_not_share_an_issue() {
     )
     .expect("run completes");
 
+    crate::golden::check(
+        "issue_db__t_issue_3a_distinct_log_templates_do_not_share_an_issue",
+        &report,
+    );
+
     let floor = report
         .violations
         .iter()

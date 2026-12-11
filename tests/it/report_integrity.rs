@@ -35,6 +35,10 @@ fn zero_entity_game_must_not_pass_vacuously() {
     let scenario: Scenario = serde_json::from_str(&scenario_json("chaos")).unwrap();
     let mut app = minimal_app();
     let report = run_scenario(&mut app, &scenario).unwrap();
+    crate::golden::check(
+        "report_integrity__zero_entity_game_must_not_pass_vacuously",
+        &report,
+    );
     assert_ne!(
         report.status,
         bevy_playtest::enums::PlaytestStatus::Pass,

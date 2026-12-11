@@ -1,0 +1,298 @@
+{
+  "a11y_tree": {
+    "complete": true,
+    "depth_max": 0,
+    "nodes": [],
+    "notes": [
+      "no accessibility nodes exist: bevy populates the tree only for widgets (bevy_ui_widgets) and authored nodes — a count of 0 is what a screen reader would also see"
+    ],
+    "roots": 0,
+    "truncated": 0
+  },
+  "action_log": [],
+  "capability_census": {
+    "notes": [],
+    "rows": [
+      {
+        "count": 105,
+        "kind": "reflected_gameplay_types",
+        "remediation": null,
+        "status": "active"
+      },
+      {
+        "count": 0,
+        "kind": "named_entities",
+        "remediation": "no named entities found — spawn entities with bevy_ecs::name::Name to make findings easier to attribute",
+        "status": "inactive"
+      },
+      {
+        "count": 0,
+        "kind": "declared_input_maps",
+        "remediation": "no declared input maps found — this game drives via raw input reads, or uses an unmapped input abstraction",
+        "status": "inactive"
+      },
+      {
+        "count": 0,
+        "kind": "declared_bei_contexts",
+        "remediation": "no bevy_enhanced_input contexts found — the game drives via raw input reads or another input abstraction",
+        "status": "inactive"
+      },
+      {
+        "count": 0,
+        "kind": "game_message_channels",
+        "remediation": "no game-owned message channels found — open one with app.add_message::<T>() so writers/readers can meet",
+        "status": "inactive"
+      },
+      {
+        "count": 1,
+        "kind": "game_systems",
+        "remediation": null,
+        "status": "active"
+      }
+    ]
+  },
+  "choices": [],
+  "entities_on_screen": {
+    "camera": null,
+    "cameras_eligible": 0,
+    "complete": true,
+    "entities": [],
+    "notes": [
+      "no camera: no active camera with a resolvable viewport existed at capture, so every entity's geometry is null (positions were not measured, not zero)"
+    ],
+    "truncated": 0
+  },
+  "error": null,
+  "escalation_context": {
+    "require_surface": false,
+    "strict_warnings": false
+  },
+  "finding_summary": {
+    "gating": 1,
+    "near_misses": [],
+    "warn_only": 0
+  },
+  "frame_count": 300,
+  "game_build_profile": "debug",
+  "harness_mode": "in_process",
+  "input_trace": [
+    {
+      "code": "Space",
+      "frame": 0,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 60,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "Space",
+      "frame": 120,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 180,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "KeyW",
+      "frame": 240,
+      "kind": "key",
+      "status": "delivered"
+    }
+  ],
+  "log_bridge_available": true,
+  "log_capture_available": true,
+  "metrics": {
+    "crash_detected": false,
+    "frame_count": 300,
+    "input_count": 5,
+    "worst_frame_ms": "<masked>"
+  },
+  "progress_samples": [
+    {
+      "channels": 4,
+      "churn": true,
+      "frame": 0,
+      "surface_hash": 9843556416684051207
+    },
+    {
+      "channels": 4,
+      "churn": true,
+      "frame": 15,
+      "surface_hash": 9843556416684051207
+    },
+    {
+      "channels": 4,
+      "churn": true,
+      "frame": 30,
+      "surface_hash": 9843556416684051207
+    },
+    {
+      "channels": 4,
+      "churn": true,
+      "frame": 45,
+      "surface_hash": 9843556416684051207
+    },
+    {
+      "channels": 4,
+      "churn": true,
+      "frame": 60,
+      "surface_hash": 9843556416684051207
+    },
+    {
+      "channels": 4,
+      "churn": true,
+      "frame": 75,
+      "surface_hash": 9843556416684051207
+    },
+    {
+      "channels": 4,
+      "churn": true,
+      "frame": 90,
+      "surface_hash": 9843556416684051207
+    },
+    {
+      "channels": 4,
+      "churn": true,
+      "frame": 105,
+      "surface_hash": 9843556416684051207
+    },
+    {
+      "channels": 4,
+      "churn": true,
+      "frame": 120,
+      "surface_hash": 9843556416684051207
+    },
+    {
+      "channels": 4,
+      "churn": true,
+      "frame": 135,
+      "surface_hash": 9843556416684051207
+    },
+    {
+      "channels": 4,
+      "churn": true,
+      "frame": 150,
+      "surface_hash": 9843556416684051207
+    },
+    {
+      "channels": 4,
+      "churn": true,
+      "frame": 165,
+      "surface_hash": 9843556416684051207
+    },
+    {
+      "channels": 4,
+      "churn": true,
+      "frame": 180,
+      "surface_hash": 9843556416684051207
+    },
+    {
+      "channels": 4,
+      "churn": true,
+      "frame": 195,
+      "surface_hash": 9843556416684051207
+    },
+    {
+      "channels": 4,
+      "churn": true,
+      "frame": 210,
+      "surface_hash": 9843556416684051207
+    },
+    {
+      "channels": 4,
+      "churn": true,
+      "frame": 225,
+      "surface_hash": 9843556416684051207
+    },
+    {
+      "channels": 4,
+      "churn": true,
+      "frame": 240,
+      "surface_hash": 9843556416684051207
+    },
+    {
+      "channels": 4,
+      "churn": true,
+      "frame": 255,
+      "surface_hash": 9843556416684051207
+    },
+    {
+      "channels": 4,
+      "churn": true,
+      "frame": 270,
+      "surface_hash": 9843556416684051207
+    },
+    {
+      "channels": 4,
+      "churn": true,
+      "frame": 285,
+      "surface_hash": 9843556416684051207
+    }
+  ],
+  "schema_version": 1,
+  "simulated_duration_s": 5.0,
+  "state_trace": {
+    "notes": [
+      "no OnEnter/OnExit/OnTransition schedules found: the game has no bevy_state states with enter/exit systems, so state progress is only visible through resource changes"
+    ],
+    "resource_changes": [],
+    "schedules_never_run": [],
+    "schedules_run": []
+  },
+  "status": "fail",
+  "tps": 60,
+  "ui_surface": {
+    "complete": false,
+    "interactables": [],
+    "notes": [
+      "global and component-scoped pointer observers are omitted: their firing targets cannot be attributed honestly at scan time",
+      "deprecated bevy_ui Interaction/Button widgets are excluded; games still on the legacy marker under-report here",
+      "third-party action-map crates need their own readers (see lw-reader)",
+      "periodic capture: the driver recaptures this surface on a fixed tick interval; a surface alive for less than one interval may be missed",
+      "aim freshness: the chaos mouse targets centers from the latest recapture, so between recaptures it can briefly aim at a moved or despawned widget's old position"
+    ]
+  },
+  "violations": [
+    {
+      "_meta": {
+        "action_effect_miss": {
+          "action_frame": 120,
+          "ambient_subtracted": false,
+          "obligated_entities": 1,
+          "observable": "world displacement along [1.0, 0.0, 0.0]",
+          "roster": [
+            {
+              "best_frame": 120,
+              "best_value": 0.0,
+              "entity": 10,
+              "generation": 0,
+              "last_frame": 180
+            }
+          ],
+          "roster_truncated": false,
+          "window_s": 1.0
+        },
+        "consistency_episode": null,
+        "forbidden_episode": null,
+        "pairwise_episode": null,
+        "stepping": null
+      },
+      "count": 1,
+      "detail": "invariant 'press_moves_racers' MISSED: 1 of 1 obligated entity (scoped_to at frame 120) never advanced world displacement along [1.0, 0.0, 0.0] within 1 driver-unit window_s after the action; worst 10 (gen 0) achieved 0.000 at frame 120 — best in the declared direction, first never-satisfied leads the roster; last seen frame 180. The action's effect is the causal claim the run had to prove and did not",
+      "first_frame": 180,
+      "last_detail": "invariant 'press_moves_racers' MISSED: 1 of 1 obligated entity (scoped_to at frame 120) never advanced world displacement along [1.0, 0.0, 0.0] within 1 driver-unit window_s after the action; worst 10 (gen 0) achieved 0.000 at frame 120 — best in the declared direction, first never-satisfied leads the roster; last seen frame 180. The action's effect is the causal claim the run had to prove and did not",
+      "last_frame": 180,
+      "rule": "action_effect",
+      "target": "press_moves_racers"
+    }
+  ],
+  "wall_time_s": "<masked>"
+}

@@ -1,0 +1,184 @@
+{
+  "a11y_tree": {
+    "complete": true,
+    "depth_max": 0,
+    "nodes": [],
+    "notes": [
+      "no accessibility nodes exist: bevy populates the tree only for widgets (bevy_ui_widgets) and authored nodes — a count of 0 is what a screen reader would also see"
+    ],
+    "roots": 0,
+    "truncated": 0
+  },
+  "action_log": [],
+  "capability_census": {
+    "notes": [],
+    "rows": [
+      {
+        "count": 105,
+        "kind": "reflected_gameplay_types",
+        "remediation": null,
+        "status": "active"
+      },
+      {
+        "count": 3,
+        "kind": "named_entities",
+        "remediation": null,
+        "status": "active"
+      },
+      {
+        "count": 0,
+        "kind": "declared_input_maps",
+        "remediation": "no declared input maps found — this game drives via raw input reads, or uses an unmapped input abstraction",
+        "status": "inactive"
+      },
+      {
+        "count": 0,
+        "kind": "declared_bei_contexts",
+        "remediation": "no bevy_enhanced_input contexts found — the game drives via raw input reads or another input abstraction",
+        "status": "inactive"
+      },
+      {
+        "count": 0,
+        "kind": "game_message_channels",
+        "remediation": "no game-owned message channels found — open one with app.add_message::<T>() so writers/readers can meet",
+        "status": "inactive"
+      },
+      {
+        "count": 2,
+        "kind": "game_systems",
+        "remediation": null,
+        "status": "active"
+      }
+    ]
+  },
+  "choices": [],
+  "entities_on_screen": {
+    "camera": 4294966852,
+    "cameras_eligible": 1,
+    "complete": true,
+    "entities": [
+      {
+        "center": [
+          740.0,
+          310.0
+        ],
+        "class": "sprite",
+        "entity": 4294966855,
+        "name": "Player",
+        "rect": {
+          "max": [
+            760.0,
+            325.0
+          ],
+          "min": [
+            720.0,
+            295.0
+          ]
+        }
+      },
+      {
+        "center": [
+          0.0,
+          0.0
+        ],
+        "class": "sprite",
+        "entity": 4294966854,
+        "name": "Ghost",
+        "rect": {
+          "max": [
+            20.0,
+            14.999985694885254
+          ],
+          "min": [
+            -20.0,
+            -15.000028610229492
+          ]
+        }
+      }
+    ],
+    "notes": [],
+    "truncated": 0
+  },
+  "error": null,
+  "escalation_context": {
+    "require_surface": false,
+    "strict_warnings": false
+  },
+  "finding_summary": "<masked>",
+  "frame_count": 60,
+  "game_build_profile": "debug",
+  "harness_mode": "in_process",
+  "input_trace": [],
+  "log_bridge_available": false,
+  "log_capture_available": false,
+  "metrics": {
+    "crash_detected": false,
+    "frame_count": 60,
+    "input_count": 0,
+    "worst_frame_ms": "<masked>"
+  },
+  "progress_samples": [
+    {
+      "channels": 2,
+      "churn": true,
+      "frame": 0,
+      "surface_hash": 5533762947958436698
+    },
+    {
+      "channels": 2,
+      "churn": false,
+      "frame": 15,
+      "surface_hash": 5533762947958436698
+    },
+    {
+      "channels": 2,
+      "churn": false,
+      "frame": 30,
+      "surface_hash": 5533762947958436698
+    },
+    {
+      "channels": 2,
+      "churn": false,
+      "frame": 45,
+      "surface_hash": 5533762947958436698
+    }
+  ],
+  "render_liveness": {
+    "cameras_seen": 1,
+    "notes": [
+      "sample at tick 0: 1 camera(s), 1 active, 1 writing"
+    ],
+    "samples": 2,
+    "sim_active_ever": true,
+    "tier": "live"
+  },
+  "schema_version": 1,
+  "simulated_duration_s": 1.0,
+  "state_trace": {
+    "notes": [
+      "no OnEnter/OnExit/OnTransition schedules found: the game has no bevy_state states with enter/exit systems, so state progress is only visible through resource changes"
+    ],
+    "resource_changes": [],
+    "schedules_never_run": [],
+    "schedules_run": []
+  },
+  "status": "pass",
+  "tps": 60,
+  "ui_surface": {
+    "complete": false,
+    "interactables": [],
+    "notes": "<masked>"
+  },
+  "violations": [
+    {
+      "count": 1,
+      "detail": "log capture was OFF for this process (another tracing subscriber won the global default): log_error/log_warn findings are under-reported",
+      "first_frame": 0,
+      "last_detail": "log capture OFF",
+      "last_frame": 0,
+      "rule": "log_capture_lost",
+      "target": "world"
+    }
+  ],
+  "wall_time_s": "<masked>"
+}

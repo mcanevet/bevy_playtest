@@ -105,6 +105,10 @@ fn explorer_reaches_every_screen_and_reports_it() {
     let _slot = common::run_slot();
     let mut app = menu_game();
     let report = run_scenario(&mut app, &scenario(true)).expect("run completes");
+    crate::golden::check(
+        "explorer__explorer_reaches_every_screen_and_reports_it",
+        &report,
+    );
     let summary = report
         .exploration
         .expect("explore runs carry an exploration summary");

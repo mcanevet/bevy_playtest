@@ -106,6 +106,10 @@ fn always_check_reports_extrema_and_margin_frame() {
     let _slot = common::run_slot();
     let mut app = economy_app(grow_economy);
     let report = run_scenario(&mut app, &scenario_with_invariants(COINS_NONNEGATIVE)).unwrap();
+    crate::golden::check(
+        "held_invariants__always_check_reports_extrema_and_margin_frame",
+        &report,
+    );
     assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
     let held = report
         .held_invariants

@@ -1,0 +1,2463 @@
+{
+  "a11y_tree": {
+    "complete": true,
+    "depth_max": 0,
+    "nodes": [],
+    "notes": [
+      "no accessibility nodes exist: bevy populates the tree only for widgets (bevy_ui_widgets) and authored nodes — a count of 0 is what a screen reader would also see"
+    ],
+    "roots": 0,
+    "truncated": 0
+  },
+  "action_log": [],
+  "capability_census": {
+    "notes": [
+      "3 exclusive system(s) present: an exclusive system may touch anything, so per-capability attribution is a blind spot there (counted, never guessed)"
+    ],
+    "rows": [
+      {
+        "count": 105,
+        "kind": "reflected_gameplay_types",
+        "remediation": null,
+        "status": "active"
+      },
+      {
+        "count": 3,
+        "kind": "named_entities",
+        "remediation": null,
+        "status": "active"
+      },
+      {
+        "count": 0,
+        "kind": "declared_input_maps",
+        "remediation": "no declared input maps found — this game drives via raw input reads, or uses an unmapped input abstraction",
+        "status": "inactive"
+      },
+      {
+        "count": 0,
+        "kind": "declared_bei_contexts",
+        "remediation": "no bevy_enhanced_input contexts found — the game drives via raw input reads or another input abstraction",
+        "status": "inactive"
+      },
+      {
+        "count": 0,
+        "kind": "game_message_channels",
+        "remediation": "no game-owned message channels found — open one with app.add_message::<T>() so writers/readers can meet",
+        "status": "inactive"
+      },
+      {
+        "count": 7,
+        "kind": "game_systems",
+        "remediation": null,
+        "status": "active"
+      }
+    ]
+  },
+  "choices": [
+    {
+      "bound": 4294967296,
+      "frame": 0,
+      "kind": "mouse_position",
+      "value": 3618532066
+    },
+    {
+      "bound": 1,
+      "frame": 0,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 6,
+      "kind": "mouse_position",
+      "value": 57603066
+    },
+    {
+      "bound": 1,
+      "frame": 6,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 12,
+      "kind": "mouse_position",
+      "value": 2124843038
+    },
+    {
+      "bound": 1,
+      "frame": 12,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 18,
+      "kind": "mouse_position",
+      "value": 4089025246
+    },
+    {
+      "bound": 1,
+      "frame": 18,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 24,
+      "kind": "mouse_position",
+      "value": 2066137608
+    },
+    {
+      "bound": 1,
+      "frame": 24,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 30,
+      "kind": "mouse_position",
+      "value": 3574924933
+    },
+    {
+      "bound": 1,
+      "frame": 30,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 36,
+      "kind": "mouse_position",
+      "value": 1213948227
+    },
+    {
+      "bound": 1,
+      "frame": 36,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 42,
+      "kind": "mouse_position",
+      "value": 1018192061
+    },
+    {
+      "bound": 1,
+      "frame": 42,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 48,
+      "kind": "mouse_position",
+      "value": 3177074374
+    },
+    {
+      "bound": 1,
+      "frame": 48,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 54,
+      "kind": "mouse_position",
+      "value": 1527398645
+    },
+    {
+      "bound": 1,
+      "frame": 54,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 60,
+      "kind": "mouse_position",
+      "value": 2451821739
+    },
+    {
+      "bound": 1,
+      "frame": 60,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 66,
+      "kind": "mouse_position",
+      "value": 4031179542
+    },
+    {
+      "bound": 1,
+      "frame": 66,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 72,
+      "kind": "mouse_position",
+      "value": 1056260317
+    },
+    {
+      "bound": 1,
+      "frame": 72,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 78,
+      "kind": "mouse_position",
+      "value": 2620127217
+    },
+    {
+      "bound": 1,
+      "frame": 78,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 84,
+      "kind": "mouse_position",
+      "value": 323034182
+    },
+    {
+      "bound": 1,
+      "frame": 84,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 90,
+      "kind": "mouse_position",
+      "value": 2664963255
+    },
+    {
+      "bound": 1,
+      "frame": 90,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 90,
+      "kind": "mouse_position",
+      "value": 1944367119
+    },
+    {
+      "bound": 4294967296,
+      "frame": 102,
+      "kind": "mouse_position",
+      "value": 2330090254
+    },
+    {
+      "bound": 1,
+      "frame": 102,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 108,
+      "kind": "mouse_position",
+      "value": 793321314
+    },
+    {
+      "bound": 1,
+      "frame": 108,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 114,
+      "kind": "mouse_position",
+      "value": 282814451
+    },
+    {
+      "bound": 1,
+      "frame": 114,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 120,
+      "kind": "mouse_position",
+      "value": 1672695932
+    },
+    {
+      "bound": 1,
+      "frame": 120,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 126,
+      "kind": "mouse_position",
+      "value": 3034040429
+    },
+    {
+      "bound": 1,
+      "frame": 126,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 132,
+      "kind": "mouse_position",
+      "value": 467556450
+    },
+    {
+      "bound": 1,
+      "frame": 132,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 138,
+      "kind": "mouse_position",
+      "value": 4260846899
+    },
+    {
+      "bound": 1,
+      "frame": 138,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 144,
+      "kind": "mouse_position",
+      "value": 642376420
+    },
+    {
+      "bound": 1,
+      "frame": 144,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 150,
+      "kind": "mouse_position",
+      "value": 163433699
+    },
+    {
+      "bound": 1,
+      "frame": 150,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 156,
+      "kind": "mouse_position",
+      "value": 3911228985
+    },
+    {
+      "bound": 1,
+      "frame": 156,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 162,
+      "kind": "mouse_position",
+      "value": 3368188389
+    },
+    {
+      "bound": 1,
+      "frame": 162,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 168,
+      "kind": "mouse_position",
+      "value": 4031123410
+    },
+    {
+      "bound": 1,
+      "frame": 168,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 174,
+      "kind": "mouse_position",
+      "value": 1373227999
+    },
+    {
+      "bound": 1,
+      "frame": 174,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 180,
+      "kind": "mouse_position",
+      "value": 2492287415
+    },
+    {
+      "bound": 1,
+      "frame": 180,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 186,
+      "kind": "mouse_position",
+      "value": 4209395878
+    },
+    {
+      "bound": 1,
+      "frame": 186,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 192,
+      "kind": "mouse_position",
+      "value": 4190912386
+    },
+    {
+      "bound": 1,
+      "frame": 192,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 192,
+      "kind": "mouse_position",
+      "value": 1934838565
+    },
+    {
+      "bound": 4294967296,
+      "frame": 204,
+      "kind": "mouse_position",
+      "value": 4010654008
+    },
+    {
+      "bound": 1,
+      "frame": 204,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 210,
+      "kind": "mouse_position",
+      "value": 3312503657
+    },
+    {
+      "bound": 1,
+      "frame": 210,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 216,
+      "kind": "mouse_position",
+      "value": 3688912491
+    },
+    {
+      "bound": 1,
+      "frame": 216,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 222,
+      "kind": "mouse_position",
+      "value": 2190978035
+    },
+    {
+      "bound": 1,
+      "frame": 222,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 228,
+      "kind": "mouse_position",
+      "value": 3308439326
+    },
+    {
+      "bound": 1,
+      "frame": 228,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 234,
+      "kind": "mouse_position",
+      "value": 1243303173
+    },
+    {
+      "bound": 1,
+      "frame": 234,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 240,
+      "kind": "mouse_position",
+      "value": 3432596980
+    },
+    {
+      "bound": 1,
+      "frame": 240,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 246,
+      "kind": "mouse_position",
+      "value": 1483664951
+    },
+    {
+      "bound": 1,
+      "frame": 246,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 252,
+      "kind": "mouse_position",
+      "value": 4286696525
+    },
+    {
+      "bound": 1,
+      "frame": 252,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 258,
+      "kind": "mouse_position",
+      "value": 2031539852
+    },
+    {
+      "bound": 1,
+      "frame": 258,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 264,
+      "kind": "mouse_position",
+      "value": 2304458982
+    },
+    {
+      "bound": 1,
+      "frame": 264,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 270,
+      "kind": "mouse_position",
+      "value": 1156878838
+    },
+    {
+      "bound": 1,
+      "frame": 270,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 276,
+      "kind": "mouse_position",
+      "value": 1852897248
+    },
+    {
+      "bound": 1,
+      "frame": 276,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 282,
+      "kind": "mouse_position",
+      "value": 2344247814
+    },
+    {
+      "bound": 1,
+      "frame": 282,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 288,
+      "kind": "mouse_position",
+      "value": 3947618247
+    },
+    {
+      "bound": 1,
+      "frame": 288,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 294,
+      "kind": "mouse_position",
+      "value": 406885842
+    },
+    {
+      "bound": 1,
+      "frame": 294,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 294,
+      "kind": "mouse_position",
+      "value": 2769431901
+    },
+    {
+      "bound": 4294967296,
+      "frame": 306,
+      "kind": "mouse_position",
+      "value": 1087254534
+    },
+    {
+      "bound": 1,
+      "frame": 306,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 312,
+      "kind": "mouse_position",
+      "value": 2613001214
+    },
+    {
+      "bound": 1,
+      "frame": 312,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 318,
+      "kind": "mouse_position",
+      "value": 2960479639
+    },
+    {
+      "bound": 1,
+      "frame": 318,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 324,
+      "kind": "mouse_position",
+      "value": 1917094896
+    },
+    {
+      "bound": 1,
+      "frame": 324,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 330,
+      "kind": "mouse_position",
+      "value": 4230213106
+    },
+    {
+      "bound": 1,
+      "frame": 330,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 336,
+      "kind": "mouse_position",
+      "value": 790787664
+    },
+    {
+      "bound": 1,
+      "frame": 336,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 342,
+      "kind": "mouse_position",
+      "value": 104459137
+    },
+    {
+      "bound": 1,
+      "frame": 342,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 348,
+      "kind": "mouse_position",
+      "value": 878976409
+    },
+    {
+      "bound": 1,
+      "frame": 348,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 354,
+      "kind": "mouse_position",
+      "value": 868509408
+    },
+    {
+      "bound": 1,
+      "frame": 354,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 360,
+      "kind": "mouse_position",
+      "value": 3626011437
+    },
+    {
+      "bound": 1,
+      "frame": 360,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 366,
+      "kind": "mouse_position",
+      "value": 2227645294
+    },
+    {
+      "bound": 1,
+      "frame": 366,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 372,
+      "kind": "mouse_position",
+      "value": 2880766369
+    },
+    {
+      "bound": 1,
+      "frame": 372,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 378,
+      "kind": "mouse_position",
+      "value": 2619555939
+    },
+    {
+      "bound": 1,
+      "frame": 378,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 384,
+      "kind": "mouse_position",
+      "value": 1132483826
+    },
+    {
+      "bound": 1,
+      "frame": 384,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 390,
+      "kind": "mouse_position",
+      "value": 3936158783
+    },
+    {
+      "bound": 1,
+      "frame": 390,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 396,
+      "kind": "mouse_position",
+      "value": 2379106406
+    },
+    {
+      "bound": 1,
+      "frame": 396,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 396,
+      "kind": "mouse_position",
+      "value": 640149629
+    },
+    {
+      "bound": 4294967296,
+      "frame": 408,
+      "kind": "mouse_position",
+      "value": 68148197
+    },
+    {
+      "bound": 1,
+      "frame": 408,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 414,
+      "kind": "mouse_position",
+      "value": 1374333077
+    },
+    {
+      "bound": 1,
+      "frame": 414,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 420,
+      "kind": "mouse_position",
+      "value": 4293380170
+    },
+    {
+      "bound": 1,
+      "frame": 420,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 426,
+      "kind": "mouse_position",
+      "value": 3779176411
+    },
+    {
+      "bound": 1,
+      "frame": 426,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 432,
+      "kind": "mouse_position",
+      "value": 3649941363
+    },
+    {
+      "bound": 1,
+      "frame": 432,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 438,
+      "kind": "mouse_position",
+      "value": 1624892918
+    },
+    {
+      "bound": 1,
+      "frame": 438,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 444,
+      "kind": "mouse_position",
+      "value": 1145652279
+    },
+    {
+      "bound": 1,
+      "frame": 444,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 450,
+      "kind": "mouse_position",
+      "value": 1553393984
+    },
+    {
+      "bound": 1,
+      "frame": 450,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 456,
+      "kind": "mouse_position",
+      "value": 3915266972
+    },
+    {
+      "bound": 1,
+      "frame": 456,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 462,
+      "kind": "mouse_position",
+      "value": 892811673
+    },
+    {
+      "bound": 1,
+      "frame": 462,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 468,
+      "kind": "mouse_position",
+      "value": 307860836
+    },
+    {
+      "bound": 1,
+      "frame": 468,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 474,
+      "kind": "mouse_position",
+      "value": 869082703
+    },
+    {
+      "bound": 1,
+      "frame": 474,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 480,
+      "kind": "mouse_position",
+      "value": 1734094017
+    },
+    {
+      "bound": 1,
+      "frame": 480,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 486,
+      "kind": "mouse_position",
+      "value": 706004552
+    },
+    {
+      "bound": 1,
+      "frame": 486,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 492,
+      "kind": "mouse_position",
+      "value": 1064171158
+    },
+    {
+      "bound": 1,
+      "frame": 492,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 498,
+      "kind": "mouse_position",
+      "value": 1363204245
+    },
+    {
+      "bound": 1,
+      "frame": 498,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 498,
+      "kind": "mouse_position",
+      "value": 1387768779
+    },
+    {
+      "bound": 4294967296,
+      "frame": 510,
+      "kind": "mouse_position",
+      "value": 206115640
+    },
+    {
+      "bound": 1,
+      "frame": 510,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 516,
+      "kind": "mouse_position",
+      "value": 57471544
+    },
+    {
+      "bound": 1,
+      "frame": 516,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 522,
+      "kind": "mouse_position",
+      "value": 1739656776
+    },
+    {
+      "bound": 1,
+      "frame": 522,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 528,
+      "kind": "mouse_position",
+      "value": 3394084223
+    },
+    {
+      "bound": 1,
+      "frame": 528,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 534,
+      "kind": "mouse_position",
+      "value": 2345196310
+    },
+    {
+      "bound": 1,
+      "frame": 534,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 540,
+      "kind": "mouse_position",
+      "value": 2487476981
+    },
+    {
+      "bound": 1,
+      "frame": 540,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 546,
+      "kind": "mouse_position",
+      "value": 2174581534
+    },
+    {
+      "bound": 1,
+      "frame": 546,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 552,
+      "kind": "mouse_position",
+      "value": 2376465880
+    },
+    {
+      "bound": 1,
+      "frame": 552,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 558,
+      "kind": "mouse_position",
+      "value": 1860305300
+    },
+    {
+      "bound": 1,
+      "frame": 558,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 564,
+      "kind": "mouse_position",
+      "value": 2418083703
+    },
+    {
+      "bound": 1,
+      "frame": 564,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 570,
+      "kind": "mouse_position",
+      "value": 56245470
+    },
+    {
+      "bound": 1,
+      "frame": 570,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 576,
+      "kind": "mouse_position",
+      "value": 2636436458
+    },
+    {
+      "bound": 1,
+      "frame": 576,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 582,
+      "kind": "mouse_position",
+      "value": 14567411
+    },
+    {
+      "bound": 1,
+      "frame": 582,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 588,
+      "kind": "mouse_position",
+      "value": 1022458492
+    },
+    {
+      "bound": 1,
+      "frame": 588,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 594,
+      "kind": "mouse_position",
+      "value": 760533938
+    },
+    {
+      "bound": 1,
+      "frame": 594,
+      "kind": "mouse_button",
+      "value": 0
+    }
+  ],
+  "entities_on_screen": {
+    "camera": 4294966844,
+    "cameras_eligible": 1,
+    "complete": true,
+    "entities": [],
+    "notes": [],
+    "truncated": 0
+  },
+  "error": null,
+  "escalation_context": {
+    "require_surface": false,
+    "strict_warnings": false
+  },
+  "exploration": {
+    "back_outs": 0,
+    "combos_tried": 0,
+    "drags": 5,
+    "frames": 600,
+    "keys_never_pressed": [],
+    "last_discovery_frame": 21,
+    "learned_targets": 0,
+    "screens_seen": 3,
+    "states_entered": [
+      "OnEnter(Game)",
+      "OnEnter(Menu)",
+      "OnEnter(Settings)"
+    ],
+    "verdict": "plateaued: nothing new in the last 578 of 600 frames",
+    "widgets_never_clicked": []
+  },
+  "finding_summary": "<masked>",
+  "frame_count": 600,
+  "game_build_profile": "debug",
+  "harness_mode": "in_process",
+  "input_trace": [
+    {
+      "code": "left",
+      "frame": 0,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 6,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 12,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 18,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 24,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 30,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 36,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 42,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 48,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 54,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 60,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 66,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 72,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 78,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 84,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 90,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 102,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 108,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 114,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 120,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 126,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 132,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 138,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 144,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 150,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 156,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 162,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 168,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 174,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 180,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 186,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 192,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 204,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 210,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 216,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 222,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 228,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 234,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 240,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 246,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 252,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 258,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 264,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 270,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 276,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 282,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 288,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 294,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 306,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 312,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 318,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 324,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 330,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 336,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 342,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 348,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 354,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 360,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 366,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 372,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 378,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 384,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 390,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 396,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 408,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 414,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 420,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 426,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 432,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 438,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 444,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 450,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 456,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 462,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 468,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 474,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 480,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 486,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 492,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 498,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 510,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 516,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 522,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 528,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 534,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 540,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 546,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 552,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 558,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 564,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 570,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 576,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 582,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 588,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 594,
+      "kind": "mouse_button",
+      "status": "delivered"
+    }
+  ],
+  "log_bridge_available": false,
+  "log_capture_available": false,
+  "metrics": {
+    "crash_detected": false,
+    "frame_count": 600,
+    "input_count": 95,
+    "worst_frame_ms": "<masked>"
+  },
+  "progress_samples": [
+    {
+      "channels": 2,
+      "churn": true,
+      "frame": 0,
+      "surface_hash": 17394140946870565766
+    },
+    {
+      "channels": 2,
+      "churn": true,
+      "frame": 15,
+      "surface_hash": 10648130984379358653
+    },
+    {
+      "channels": 2,
+      "churn": false,
+      "frame": 30,
+      "surface_hash": 3831048547909259600
+    },
+    {
+      "channels": 2,
+      "churn": true,
+      "frame": 45,
+      "surface_hash": 10648130984379358653
+    },
+    {
+      "channels": 2,
+      "churn": false,
+      "frame": 60,
+      "surface_hash": 10648130984379358653
+    },
+    {
+      "channels": 2,
+      "churn": true,
+      "frame": 75,
+      "surface_hash": 3831048547909259600
+    },
+    {
+      "channels": 2,
+      "churn": false,
+      "frame": 90,
+      "surface_hash": 3831048547909259600
+    },
+    {
+      "channels": 2,
+      "churn": true,
+      "frame": 105,
+      "surface_hash": 10648130984379358653
+    },
+    {
+      "channels": 2,
+      "churn": false,
+      "frame": 120,
+      "surface_hash": 10648130984379358653
+    },
+    {
+      "channels": 2,
+      "churn": true,
+      "frame": 135,
+      "surface_hash": 10648130984379358653
+    },
+    {
+      "channels": 2,
+      "churn": false,
+      "frame": 150,
+      "surface_hash": 3831048547909259600
+    },
+    {
+      "channels": 2,
+      "churn": true,
+      "frame": 165,
+      "surface_hash": 10648130984379358653
+    },
+    {
+      "channels": 2,
+      "churn": false,
+      "frame": 180,
+      "surface_hash": 10648130984379358653
+    },
+    {
+      "channels": 2,
+      "churn": false,
+      "frame": 195,
+      "surface_hash": 10648130984379358653
+    },
+    {
+      "channels": 2,
+      "churn": false,
+      "frame": 210,
+      "surface_hash": 10648130984379358653
+    },
+    {
+      "channels": 2,
+      "churn": true,
+      "frame": 225,
+      "surface_hash": 3831048547909259600
+    },
+    {
+      "channels": 2,
+      "churn": false,
+      "frame": 240,
+      "surface_hash": 3831048547909259600
+    },
+    {
+      "channels": 2,
+      "churn": true,
+      "frame": 255,
+      "surface_hash": 3831048547909259600
+    },
+    {
+      "channels": 2,
+      "churn": false,
+      "frame": 270,
+      "surface_hash": 10648130984379358653
+    },
+    {
+      "channels": 2,
+      "churn": true,
+      "frame": 285,
+      "surface_hash": 10648130984379358653
+    },
+    {
+      "channels": 2,
+      "churn": false,
+      "frame": 300,
+      "surface_hash": 3831048547909259600
+    },
+    {
+      "channels": 2,
+      "churn": true,
+      "frame": 315,
+      "surface_hash": 3831048547909259600
+    },
+    {
+      "channels": 2,
+      "churn": false,
+      "frame": 330,
+      "surface_hash": 3831048547909259600
+    },
+    {
+      "channels": 2,
+      "churn": true,
+      "frame": 345,
+      "surface_hash": 3831048547909259600
+    },
+    {
+      "channels": 2,
+      "churn": false,
+      "frame": 360,
+      "surface_hash": 10648130984379358653
+    },
+    {
+      "channels": 2,
+      "churn": true,
+      "frame": 375,
+      "surface_hash": 3831048547909259600
+    },
+    {
+      "channels": 2,
+      "churn": false,
+      "frame": 390,
+      "surface_hash": 3831048547909259600
+    },
+    {
+      "channels": 2,
+      "churn": false,
+      "frame": 405,
+      "surface_hash": 10648130984379358653
+    },
+    {
+      "channels": 2,
+      "churn": false,
+      "frame": 420,
+      "surface_hash": 10648130984379358653
+    },
+    {
+      "channels": 2,
+      "churn": true,
+      "frame": 435,
+      "surface_hash": 3831048547909259600
+    },
+    {
+      "channels": 2,
+      "churn": false,
+      "frame": 450,
+      "surface_hash": 3831048547909259600
+    },
+    {
+      "channels": 2,
+      "churn": true,
+      "frame": 465,
+      "surface_hash": 10648130984379358653
+    },
+    {
+      "channels": 2,
+      "churn": false,
+      "frame": 480,
+      "surface_hash": 3831048547909259600
+    },
+    {
+      "channels": 2,
+      "churn": true,
+      "frame": 495,
+      "surface_hash": 3831048547909259600
+    },
+    {
+      "channels": 2,
+      "churn": false,
+      "frame": 510,
+      "surface_hash": 3831048547909259600
+    },
+    {
+      "channels": 2,
+      "churn": false,
+      "frame": 525,
+      "surface_hash": 3831048547909259600
+    },
+    {
+      "channels": 2,
+      "churn": false,
+      "frame": 540,
+      "surface_hash": 3831048547909259600
+    },
+    {
+      "channels": 2,
+      "churn": false,
+      "frame": 555,
+      "surface_hash": 3831048547909259600
+    },
+    {
+      "channels": 2,
+      "churn": false,
+      "frame": 570,
+      "surface_hash": 10648130984379358653
+    },
+    {
+      "channels": 2,
+      "churn": true,
+      "frame": 585,
+      "surface_hash": 3831048547909259600
+    }
+  ],
+  "render_liveness": {
+    "cameras_seen": 1,
+    "notes": [
+      "sample at tick 0: 1 camera(s), 1 active, 1 writing"
+    ],
+    "samples": 20,
+    "sim_active_ever": true,
+    "tier": "live"
+  },
+  "schema_version": 1,
+  "simulated_duration_s": 10.0,
+  "state_trace": {
+    "notes": [],
+    "resource_changes": [],
+    "schedules_never_run": [],
+    "schedules_run": [
+      {
+        "frame": 0,
+        "label": "OnEnter(Menu)"
+      },
+      {
+        "frame": 9,
+        "label": "OnEnter(Game)"
+      },
+      {
+        "frame": 15,
+        "label": "OnEnter(Menu)"
+      },
+      {
+        "frame": 21,
+        "label": "OnEnter(Settings)"
+      },
+      {
+        "frame": 33,
+        "label": "OnEnter(Menu)"
+      },
+      {
+        "frame": 39,
+        "label": "OnEnter(Game)"
+      },
+      {
+        "frame": 45,
+        "label": "OnEnter(Menu)"
+      },
+      {
+        "frame": 51,
+        "label": "OnEnter(Settings)"
+      },
+      {
+        "frame": 57,
+        "label": "OnEnter(Menu)"
+      },
+      {
+        "frame": 63,
+        "label": "OnEnter(Game)"
+      },
+      {
+        "frame": 69,
+        "label": "OnEnter(Menu)"
+      },
+      {
+        "frame": 75,
+        "label": "OnEnter(Settings)"
+      },
+      {
+        "frame": 81,
+        "label": "OnEnter(Menu)"
+      },
+      {
+        "frame": 87,
+        "label": "OnEnter(Settings)"
+      },
+      {
+        "frame": 105,
+        "label": "OnEnter(Menu)"
+      },
+      {
+        "frame": 111,
+        "label": "OnEnter(Game)"
+      },
+      {
+        "frame": 117,
+        "label": "OnEnter(Menu)"
+      },
+      {
+        "frame": 129,
+        "label": "OnEnter(Settings)"
+      },
+      {
+        "frame": 135,
+        "label": "OnEnter(Menu)"
+      },
+      {
+        "frame": 141,
+        "label": "OnEnter(Game)"
+      },
+      {
+        "frame": 153,
+        "label": "OnEnter(Menu)"
+      },
+      {
+        "frame": 159,
+        "label": "OnEnter(Game)"
+      },
+      {
+        "frame": 165,
+        "label": "OnEnter(Menu)"
+      },
+      {
+        "frame": 171,
+        "label": "OnEnter(Settings)"
+      },
+      {
+        "frame": 177,
+        "label": "OnEnter(Menu)"
+      },
+      {
+        "frame": 183,
+        "label": "OnEnter(Settings)"
+      },
+      {
+        "frame": 189,
+        "label": "OnEnter(Menu)"
+      },
+      {
+        "frame": 213,
+        "label": "OnEnter(Game)"
+      },
+      {
+        "frame": 219,
+        "label": "OnEnter(Menu)"
+      },
+      {
+        "frame": 225,
+        "label": "OnEnter(Game)"
+      },
+      {
+        "frame": 231,
+        "label": "OnEnter(Menu)"
+      },
+      {
+        "frame": 237,
+        "label": "OnEnter(Settings)"
+      },
+      {
+        "frame": 249,
+        "label": "OnEnter(Menu)"
+      },
+      {
+        "frame": 255,
+        "label": "OnEnter(Settings)"
+      },
+      {
+        "frame": 267,
+        "label": "OnEnter(Menu)"
+      },
+      {
+        "frame": 273,
+        "label": "OnEnter(Game)"
+      },
+      {
+        "frame": 285,
+        "label": "OnEnter(Menu)"
+      },
+      {
+        "frame": 291,
+        "label": "OnEnter(Game)"
+      },
+      {
+        "frame": 309,
+        "label": "OnEnter(Menu)"
+      },
+      {
+        "frame": 315,
+        "label": "OnEnter(Settings)"
+      },
+      {
+        "frame": 321,
+        "label": "OnEnter(Menu)"
+      },
+      {
+        "frame": 327,
+        "label": "OnEnter(Settings)"
+      },
+      {
+        "frame": 333,
+        "label": "OnEnter(Menu)"
+      },
+      {
+        "frame": 345,
+        "label": "OnEnter(Settings)"
+      },
+      {
+        "frame": 351,
+        "label": "OnEnter(Menu)"
+      },
+      {
+        "frame": 363,
+        "label": "OnEnter(Game)"
+      },
+      {
+        "frame": 369,
+        "label": "OnEnter(Menu)"
+      },
+      {
+        "frame": 375,
+        "label": "OnEnter(Game)"
+      },
+      {
+        "frame": 381,
+        "label": "OnEnter(Menu)"
+      },
+      {
+        "frame": 387,
+        "label": "OnEnter(Settings)"
+      },
+      {
+        "frame": 393,
+        "label": "OnEnter(Menu)"
+      },
+      {
+        "frame": 411,
+        "label": "OnEnter(Game)"
+      },
+      {
+        "frame": 417,
+        "label": "OnEnter(Menu)"
+      },
+      {
+        "frame": 423,
+        "label": "OnEnter(Settings)"
+      },
+      {
+        "frame": 429,
+        "label": "OnEnter(Menu)"
+      },
+      {
+        "frame": 435,
+        "label": "OnEnter(Game)"
+      },
+      {
+        "frame": 441,
+        "label": "OnEnter(Menu)"
+      },
+      {
+        "frame": 447,
+        "label": "OnEnter(Settings)"
+      },
+      {
+        "frame": 465,
+        "label": "OnEnter(Menu)"
+      },
+      {
+        "frame": 477,
+        "label": "OnEnter(Game)"
+      },
+      {
+        "frame": 483,
+        "label": "OnEnter(Menu)"
+      },
+      {
+        "frame": 495,
+        "label": "OnEnter(Settings)"
+      },
+      {
+        "frame": 531,
+        "label": "OnEnter(Menu)"
+      },
+      {
+        "frame": 537,
+        "label": "OnEnter(Settings)"
+      },
+      {
+        "frame": 543,
+        "label": "OnEnter(Menu)"
+      },
+      {
+        "frame": 549,
+        "label": "OnEnter(Game)"
+      },
+      {
+        "frame": 567,
+        "label": "OnEnter(Menu)"
+      },
+      {
+        "frame": 573,
+        "label": "OnEnter(Settings)"
+      },
+      {
+        "frame": 579,
+        "label": "OnEnter(Menu)"
+      },
+      {
+        "frame": 585,
+        "label": "OnEnter(Game)"
+      },
+      {
+        "frame": 597,
+        "label": "OnEnter(Menu)"
+      }
+    ]
+  },
+  "status": "pass",
+  "tps": 60,
+  "ui_surface": {
+    "complete": false,
+    "interactables": [
+      {
+        "center": [
+          640.0,
+          320.0
+        ],
+        "disabled": false,
+        "entity": "<masked>",
+        "focused": false,
+        "kinds": [
+          "observed"
+        ],
+        "label": "Play",
+        "rect": {
+          "max": [
+            760.0,
+            350.0
+          ],
+          "min": [
+            520.0,
+            290.0
+          ]
+        },
+        "role": "unknown"
+      },
+      {
+        "center": [
+          640.0,
+          400.0
+        ],
+        "disabled": false,
+        "entity": "<masked>",
+        "focused": false,
+        "kinds": [
+          "observed"
+        ],
+        "label": "Settings",
+        "rect": {
+          "max": [
+            760.0,
+            430.0
+          ],
+          "min": [
+            520.0,
+            370.0
+          ]
+        },
+        "role": "unknown"
+      }
+    ],
+    "notes": "<masked>"
+  },
+  "violations": [
+    {
+      "count": 1,
+      "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+      "first_frame": 0,
+      "last_detail": "progress surface empty — progress not verifiable",
+      "last_frame": 585,
+      "rule": "progress_surface_empty",
+      "target": "run"
+    },
+    {
+      "count": 1,
+      "detail": "log capture was OFF for this process (another tracing subscriber won the global default): log_error/log_warn findings are under-reported",
+      "first_frame": 0,
+      "last_detail": "log capture OFF",
+      "last_frame": 0,
+      "rule": "log_capture_lost",
+      "target": "world"
+    }
+  ],
+  "wall_time_s": "<masked>"
+}

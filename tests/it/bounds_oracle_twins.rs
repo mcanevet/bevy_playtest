@@ -153,6 +153,10 @@ fn red_declared_box_traveler_never_fires() {
     let mut app = patrol_app(Axis::X);
 
     let report = run(&mut app, &scenario);
+    crate::golden::check(
+        "bounds_oracle_twins__red_declared_box_traveler_never_fires",
+        &report,
+    );
     let runaways = runaway_findings(&report);
     assert!(
         runaways.is_empty(),

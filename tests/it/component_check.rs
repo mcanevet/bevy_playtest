@@ -83,6 +83,10 @@ fn oscillating_entity_fails_eventually_check() {
     let _slot = common::run_slot();
     let mut app = app_with_marker(oscillate_z);
     let report = run_scenario(&mut app, &scenario_with_invariant(OSCILLATE_INV)).unwrap();
+    crate::golden::check(
+        "component_check__oscillating_entity_fails_eventually_check",
+        &report,
+    );
     assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Fail);
     assert!(
         report

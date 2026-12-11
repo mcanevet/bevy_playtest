@@ -76,6 +76,10 @@ fn never_arriving_courier_fails_gating() {
         )),
     )
     .unwrap();
+    crate::golden::check(
+        "eventually_enters__never_arriving_courier_fails_gating",
+        &report,
+    );
     assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Fail);
     let v = report
         .violations

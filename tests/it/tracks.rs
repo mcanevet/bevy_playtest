@@ -362,6 +362,7 @@ fn tracking_camera_passes_with_held_evidence() {
     let _slot = common::run_slot();
     let mut app = camera_app(tracking_pair);
     let report = run_scenario(&mut app, &scenario_with_invariant(CAMERA_TRACKS_INV)).unwrap();
+    crate::golden::check("tracks__tracking_camera_passes_with_held_evidence", &report);
     assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
     assert!(report.violations.is_empty());
     let held = report

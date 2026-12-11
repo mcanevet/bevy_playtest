@@ -104,6 +104,23 @@ game-`LogPlugin`-wins race. The run must admit `log_capture_available=false`
 plus an informational `log_capture_lost` finding — a green report must never
 imply "no errors were logged" when it was deaf.
 
+## Golden report snapshots
+
+Each rule family, bot and input form has one test that also compares
+its whole report with a committed snapshot in `tests/golden/`
+(`tests/it/golden.rs`). The other tests assert what a report must say;
+the snapshots catch everything else that changed, which is what a
+refactoring of the harness must not do. Wall-clock time, temp paths and
+everything that depends on GPU readback timing are masked. When a
+change is intended, update the snapshots and commit the diff with it:
+
+```sh
+UPDATE_GOLDEN=1 cargo nextest run --all-features
+```
+
+Every test that calls `golden::check` rewrites its snapshot instead of
+comparing when `UPDATE_GOLDEN` is set.
+
 ## End-to-end and parity
 
 - `takeover_e2e` spawns real demo game **subprocesses** (the `takeover_demo*`

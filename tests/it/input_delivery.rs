@@ -117,6 +117,11 @@ fn just_pressed_delivery_under_default_plugins_graph() {
 
     let report = run_scenario(&mut app, &scenario).expect("run completes");
 
+    crate::golden::check(
+        "input_delivery__just_pressed_delivery_under_default_plugins_graph",
+        &report,
+    );
+
     let probe = app.world().resource::<DeliveryProbe>();
     assert!(
         probe.pressed_frames > 0,

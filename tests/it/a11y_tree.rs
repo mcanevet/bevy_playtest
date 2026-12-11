@@ -132,6 +132,10 @@ mod a11y_tests {
             commands.spawn(AccessibilityNode::from(node));
         });
         let report = run_scenario(&mut app, &scenario(1.0)).expect("run completes");
+        crate::golden::check(
+            "a11y_tree__authored_node_dumps_role_label_description_toggled",
+            &report,
+        );
         let dump = require_dump(&report);
 
         let hit = find_by_role(&dump, "Button");

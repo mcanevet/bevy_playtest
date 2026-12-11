@@ -1,0 +1,4598 @@
+{
+  "a11y_tree": {
+    "complete": true,
+    "depth_max": 0,
+    "nodes": [],
+    "notes": [
+      "no accessibility nodes exist: bevy populates the tree only for widgets (bevy_ui_widgets) and authored nodes — a count of 0 is what a screen reader would also see"
+    ],
+    "roots": 0,
+    "truncated": 0
+  },
+  "action_log": [
+    {
+      "action": "key_press:2",
+      "details": "KeyS",
+      "frame": 0,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:5",
+      "details": "ArrowLeft",
+      "frame": 6,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:6",
+      "details": "ArrowRight",
+      "frame": 24,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:7",
+      "details": "ArrowRight",
+      "frame": 36,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:2",
+      "details": "KeyS",
+      "frame": 42,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:4",
+      "details": "ArrowDown",
+      "frame": 48,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:1",
+      "details": "KeyA",
+      "frame": 54,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:6",
+      "details": "ArrowRight",
+      "frame": 66,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:3",
+      "details": "KeyD",
+      "frame": 72,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:1",
+      "details": "KeyA",
+      "frame": 84,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:3",
+      "details": "ArrowUp",
+      "frame": 96,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:2",
+      "details": "KeyS",
+      "frame": 114,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:7",
+      "details": "ArrowRight",
+      "frame": 120,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:3",
+      "details": "KeyD",
+      "frame": 126,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:3",
+      "details": "KeyD",
+      "frame": 132,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:5",
+      "details": "ArrowDown",
+      "frame": 138,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:0",
+      "details": "KeyW",
+      "frame": 144,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:4",
+      "details": "ArrowUp",
+      "frame": 150,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:0",
+      "details": "KeyW",
+      "frame": 162,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:2",
+      "details": "KeyD",
+      "frame": 168,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:4",
+      "details": "ArrowUp",
+      "frame": 186,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:0",
+      "details": "KeyW",
+      "frame": 192,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:2",
+      "details": "KeyD",
+      "frame": 204,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:5",
+      "details": "ArrowLeft",
+      "frame": 216,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:4",
+      "details": "ArrowUp",
+      "frame": 222,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:0",
+      "details": "KeyW",
+      "frame": 234,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:4",
+      "details": "ArrowDown",
+      "frame": 240,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:6",
+      "details": "ArrowRight",
+      "frame": 252,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:2",
+      "details": "KeyS",
+      "frame": 258,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:6",
+      "details": "ArrowLeft",
+      "frame": 282,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:6",
+      "details": "ArrowRight",
+      "frame": 288,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:2",
+      "details": "KeyS",
+      "frame": 300,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:3",
+      "details": "KeyD",
+      "frame": 306,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:0",
+      "details": "KeyW",
+      "frame": 312,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:2",
+      "details": "KeyD",
+      "frame": 330,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:2",
+      "details": "KeyS",
+      "frame": 336,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:2",
+      "details": "KeyD",
+      "frame": 342,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:6",
+      "details": "ArrowLeft",
+      "frame": 348,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:3",
+      "details": "KeyD",
+      "frame": 354,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:1",
+      "details": "KeyA",
+      "frame": 360,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:5",
+      "details": "ArrowLeft",
+      "frame": 366,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:2",
+      "details": "KeyS",
+      "frame": 378,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:6",
+      "details": "ArrowRight",
+      "frame": 384,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:3",
+      "details": "ArrowUp",
+      "frame": 396,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:5",
+      "details": "ArrowLeft",
+      "frame": 402,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:0",
+      "details": "KeyW",
+      "frame": 414,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:1",
+      "details": "KeyA",
+      "frame": 426,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:1",
+      "details": "KeyS",
+      "frame": 432,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:0",
+      "details": "KeyW",
+      "frame": 438,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:5",
+      "details": "ArrowDown",
+      "frame": 450,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:1",
+      "details": "KeyA",
+      "frame": 456,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:3",
+      "details": "KeyD",
+      "frame": 474,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:3",
+      "details": "KeyD",
+      "frame": 480,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:2",
+      "details": "KeyS",
+      "frame": 486,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:1",
+      "details": "KeyA",
+      "frame": 510,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:4",
+      "details": "ArrowDown",
+      "frame": 516,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:1",
+      "details": "KeyA",
+      "frame": 534,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:4",
+      "details": "ArrowUp",
+      "frame": 540,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:4",
+      "details": "ArrowDown",
+      "frame": 546,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:3",
+      "details": "KeyD",
+      "frame": 564,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:4",
+      "details": "ArrowUp",
+      "frame": 570,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:5",
+      "details": "ArrowDown",
+      "frame": 576,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:3",
+      "details": "KeyD",
+      "frame": 582,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:2",
+      "details": "KeyS",
+      "frame": 588,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:6",
+      "details": "ArrowRight",
+      "frame": 606,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:0",
+      "details": "KeyW",
+      "frame": 612,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:6",
+      "details": "ArrowLeft",
+      "frame": 618,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:5",
+      "details": "ArrowDown",
+      "frame": 624,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:5",
+      "details": "ArrowLeft",
+      "frame": 630,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:2",
+      "details": "KeyS",
+      "frame": 636,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:0",
+      "details": "KeyW",
+      "frame": 654,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:1",
+      "details": "KeyS",
+      "frame": 666,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:6",
+      "details": "ArrowRight",
+      "frame": 672,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:0",
+      "details": "KeyW",
+      "frame": 684,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:1",
+      "details": "KeyA",
+      "frame": 690,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:2",
+      "details": "KeyS",
+      "frame": 696,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:1",
+      "details": "KeyA",
+      "frame": 702,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:6",
+      "details": "ArrowRight",
+      "frame": 714,
+      "source": "bot"
+    }
+  ],
+  "capability_census": {
+    "notes": [],
+    "rows": [
+      {
+        "count": 105,
+        "kind": "reflected_gameplay_types",
+        "remediation": null,
+        "status": "active"
+      },
+      {
+        "count": 0,
+        "kind": "named_entities",
+        "remediation": "no named entities found — spawn entities with bevy_ecs::name::Name to make findings easier to attribute",
+        "status": "inactive"
+      },
+      {
+        "count": 0,
+        "kind": "declared_input_maps",
+        "remediation": "no declared input maps found — this game drives via raw input reads, or uses an unmapped input abstraction",
+        "status": "inactive"
+      },
+      {
+        "count": 0,
+        "kind": "declared_bei_contexts",
+        "remediation": "no bevy_enhanced_input contexts found — the game drives via raw input reads or another input abstraction",
+        "status": "inactive"
+      },
+      {
+        "count": 0,
+        "kind": "game_message_channels",
+        "remediation": "no game-owned message channels found — open one with app.add_message::<T>() so writers/readers can meet",
+        "status": "inactive"
+      },
+      {
+        "count": 1,
+        "kind": "game_systems",
+        "remediation": null,
+        "status": "active"
+      }
+    ]
+  },
+  "choices": [
+    {
+      "bound": 8,
+      "frame": 0,
+      "kind": "key",
+      "label": "KeyS",
+      "value": 2
+    },
+    {
+      "bound": 29,
+      "frame": 0,
+      "kind": "key_hold_frames",
+      "value": 22
+    },
+    {
+      "bound": 4294967296,
+      "frame": 0,
+      "kind": "mouse_position",
+      "value": 3393612768
+    },
+    {
+      "bound": 3,
+      "frame": 0,
+      "kind": "mouse_button",
+      "value": 2
+    },
+    {
+      "bound": 7,
+      "frame": 6,
+      "kind": "key",
+      "label": "ArrowLeft",
+      "value": 5
+    },
+    {
+      "bound": 29,
+      "frame": 6,
+      "kind": "key_hold_frames",
+      "value": 24
+    },
+    {
+      "bound": 4294967296,
+      "frame": 6,
+      "kind": "mouse_position",
+      "value": 877116966
+    },
+    {
+      "bound": 3,
+      "frame": 6,
+      "kind": "mouse_button",
+      "value": 1
+    },
+    {
+      "bound": 4294967296,
+      "frame": 12,
+      "kind": "mouse_position",
+      "value": 1301281637
+    },
+    {
+      "bound": 3,
+      "frame": 12,
+      "kind": "mouse_button",
+      "value": 2
+    },
+    {
+      "bound": 4294967296,
+      "frame": 18,
+      "kind": "mouse_position",
+      "value": 1823857479
+    },
+    {
+      "bound": 3,
+      "frame": 18,
+      "kind": "mouse_button",
+      "value": 1
+    },
+    {
+      "bound": 7,
+      "frame": 24,
+      "kind": "key",
+      "label": "ArrowRight",
+      "value": 6
+    },
+    {
+      "bound": 29,
+      "frame": 24,
+      "kind": "key_hold_frames",
+      "value": 5
+    },
+    {
+      "bound": 4294967296,
+      "frame": 24,
+      "kind": "mouse_position",
+      "value": 316690910
+    },
+    {
+      "bound": 3,
+      "frame": 24,
+      "kind": "mouse_button",
+      "value": 1
+    },
+    {
+      "bound": 4294967296,
+      "frame": 30,
+      "kind": "mouse_position",
+      "value": 1399050736
+    },
+    {
+      "bound": 3,
+      "frame": 30,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 8,
+      "frame": 36,
+      "kind": "key",
+      "label": "ArrowRight",
+      "value": 7
+    },
+    {
+      "bound": 29,
+      "frame": 36,
+      "kind": "key_hold_frames",
+      "value": 9
+    },
+    {
+      "bound": 4294967296,
+      "frame": 36,
+      "kind": "mouse_position",
+      "value": 1868128948
+    },
+    {
+      "bound": 3,
+      "frame": 36,
+      "kind": "mouse_button",
+      "value": 2
+    },
+    {
+      "bound": 7,
+      "frame": 42,
+      "kind": "key",
+      "label": "KeyS",
+      "value": 2
+    },
+    {
+      "bound": 29,
+      "frame": 42,
+      "kind": "key_hold_frames",
+      "value": 9
+    },
+    {
+      "bound": 4294967296,
+      "frame": 42,
+      "kind": "mouse_position",
+      "value": 1532258570
+    },
+    {
+      "bound": 3,
+      "frame": 42,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 7,
+      "frame": 48,
+      "kind": "key",
+      "label": "ArrowDown",
+      "value": 4
+    },
+    {
+      "bound": 29,
+      "frame": 48,
+      "kind": "key_hold_frames",
+      "value": 20
+    },
+    {
+      "bound": 4294967296,
+      "frame": 48,
+      "kind": "mouse_position",
+      "value": 2470778914
+    },
+    {
+      "bound": 3,
+      "frame": 48,
+      "kind": "mouse_button",
+      "value": 2
+    },
+    {
+      "bound": 7,
+      "frame": 54,
+      "kind": "key",
+      "label": "KeyA",
+      "value": 1
+    },
+    {
+      "bound": 29,
+      "frame": 54,
+      "kind": "key_hold_frames",
+      "value": 5
+    },
+    {
+      "bound": 4294967296,
+      "frame": 54,
+      "kind": "mouse_position",
+      "value": 1817901012
+    },
+    {
+      "bound": 3,
+      "frame": 54,
+      "kind": "mouse_button",
+      "value": 2
+    },
+    {
+      "bound": 4294967296,
+      "frame": 60,
+      "kind": "mouse_position",
+      "value": 2471153335
+    },
+    {
+      "bound": 3,
+      "frame": 60,
+      "kind": "mouse_button",
+      "value": 1
+    },
+    {
+      "bound": 7,
+      "frame": 66,
+      "kind": "key",
+      "label": "ArrowRight",
+      "value": 6
+    },
+    {
+      "bound": 29,
+      "frame": 66,
+      "kind": "key_hold_frames",
+      "value": 14
+    },
+    {
+      "bound": 4294967296,
+      "frame": 66,
+      "kind": "mouse_position",
+      "value": 3285436721
+    },
+    {
+      "bound": 3,
+      "frame": 66,
+      "kind": "mouse_button",
+      "value": 1
+    },
+    {
+      "bound": 7,
+      "frame": 72,
+      "kind": "key",
+      "label": "KeyD",
+      "value": 3
+    },
+    {
+      "bound": 29,
+      "frame": 72,
+      "kind": "key_hold_frames",
+      "value": 19
+    },
+    {
+      "bound": 4294967296,
+      "frame": 72,
+      "kind": "mouse_position",
+      "value": 2838902280
+    },
+    {
+      "bound": 3,
+      "frame": 72,
+      "kind": "mouse_button",
+      "value": 2
+    },
+    {
+      "bound": 4294967296,
+      "frame": 78,
+      "kind": "mouse_position",
+      "value": 3581665917
+    },
+    {
+      "bound": 3,
+      "frame": 78,
+      "kind": "mouse_button",
+      "value": 2
+    },
+    {
+      "bound": 7,
+      "frame": 84,
+      "kind": "key",
+      "label": "KeyA",
+      "value": 1
+    },
+    {
+      "bound": 29,
+      "frame": 84,
+      "kind": "key_hold_frames",
+      "value": 23
+    },
+    {
+      "bound": 4294967296,
+      "frame": 84,
+      "kind": "mouse_position",
+      "value": 340410795
+    },
+    {
+      "bound": 3,
+      "frame": 84,
+      "kind": "mouse_button",
+      "value": 2
+    },
+    {
+      "bound": 4294967296,
+      "frame": 90,
+      "kind": "mouse_position",
+      "value": 3851321392
+    },
+    {
+      "bound": 3,
+      "frame": 90,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 7,
+      "frame": 96,
+      "kind": "key",
+      "label": "ArrowUp",
+      "value": 3
+    },
+    {
+      "bound": 29,
+      "frame": 96,
+      "kind": "key_hold_frames",
+      "value": 14
+    },
+    {
+      "bound": 4294967296,
+      "frame": 96,
+      "kind": "mouse_position",
+      "value": 3925481891
+    },
+    {
+      "bound": 3,
+      "frame": 96,
+      "kind": "mouse_button",
+      "value": 2
+    },
+    {
+      "bound": 4294967296,
+      "frame": 102,
+      "kind": "mouse_position",
+      "value": 2423971568
+    },
+    {
+      "bound": 3,
+      "frame": 102,
+      "kind": "mouse_button",
+      "value": 2
+    },
+    {
+      "bound": 4294967296,
+      "frame": 108,
+      "kind": "mouse_position",
+      "value": 479219144
+    },
+    {
+      "bound": 3,
+      "frame": 108,
+      "kind": "mouse_button",
+      "value": 1
+    },
+    {
+      "bound": 8,
+      "frame": 114,
+      "kind": "key",
+      "label": "KeyS",
+      "value": 2
+    },
+    {
+      "bound": 29,
+      "frame": 114,
+      "kind": "key_hold_frames",
+      "value": 2
+    },
+    {
+      "bound": 4294967296,
+      "frame": 114,
+      "kind": "mouse_position",
+      "value": 1183049186
+    },
+    {
+      "bound": 3,
+      "frame": 114,
+      "kind": "mouse_button",
+      "value": 1
+    },
+    {
+      "bound": 8,
+      "frame": 120,
+      "kind": "key",
+      "label": "ArrowRight",
+      "value": 7
+    },
+    {
+      "bound": 29,
+      "frame": 120,
+      "kind": "key_hold_frames",
+      "value": 21
+    },
+    {
+      "bound": 4294967296,
+      "frame": 120,
+      "kind": "mouse_position",
+      "value": 106500996
+    },
+    {
+      "bound": 3,
+      "frame": 120,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 7,
+      "frame": 126,
+      "kind": "key",
+      "label": "KeyD",
+      "value": 3
+    },
+    {
+      "bound": 29,
+      "frame": 126,
+      "kind": "key_hold_frames",
+      "value": 3
+    },
+    {
+      "bound": 4294967296,
+      "frame": 126,
+      "kind": "mouse_position",
+      "value": 3063763232
+    },
+    {
+      "bound": 3,
+      "frame": 126,
+      "kind": "mouse_button",
+      "value": 2
+    },
+    {
+      "bound": 7,
+      "frame": 132,
+      "kind": "key",
+      "label": "KeyD",
+      "value": 3
+    },
+    {
+      "bound": 29,
+      "frame": 132,
+      "kind": "key_hold_frames",
+      "value": 4
+    },
+    {
+      "bound": 4294967296,
+      "frame": 132,
+      "kind": "mouse_position",
+      "value": 3168310202
+    },
+    {
+      "bound": 3,
+      "frame": 132,
+      "kind": "mouse_button",
+      "value": 1
+    },
+    {
+      "bound": 7,
+      "frame": 138,
+      "kind": "key",
+      "label": "ArrowDown",
+      "value": 5
+    },
+    {
+      "bound": 29,
+      "frame": 138,
+      "kind": "key_hold_frames",
+      "value": 18
+    },
+    {
+      "bound": 4294967296,
+      "frame": 138,
+      "kind": "mouse_position",
+      "value": 682278133
+    },
+    {
+      "bound": 3,
+      "frame": 138,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 7,
+      "frame": 144,
+      "kind": "key",
+      "label": "KeyW",
+      "value": 0
+    },
+    {
+      "bound": 29,
+      "frame": 144,
+      "kind": "key_hold_frames",
+      "value": 3
+    },
+    {
+      "bound": 4294967296,
+      "frame": 144,
+      "kind": "mouse_position",
+      "value": 606397714
+    },
+    {
+      "bound": 3,
+      "frame": 144,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 7,
+      "frame": 150,
+      "kind": "key",
+      "label": "ArrowUp",
+      "value": 4
+    },
+    {
+      "bound": 29,
+      "frame": 150,
+      "kind": "key_hold_frames",
+      "value": 5
+    },
+    {
+      "bound": 4294967296,
+      "frame": 150,
+      "kind": "mouse_position",
+      "value": 2905227784
+    },
+    {
+      "bound": 3,
+      "frame": 150,
+      "kind": "mouse_button",
+      "value": 2
+    },
+    {
+      "bound": 4294967296,
+      "frame": 156,
+      "kind": "mouse_position",
+      "value": 2426163477
+    },
+    {
+      "bound": 3,
+      "frame": 156,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 8,
+      "frame": 162,
+      "kind": "key",
+      "label": "KeyW",
+      "value": 0
+    },
+    {
+      "bound": 29,
+      "frame": 162,
+      "kind": "key_hold_frames",
+      "value": 20
+    },
+    {
+      "bound": 4294967296,
+      "frame": 162,
+      "kind": "mouse_position",
+      "value": 3352956194
+    },
+    {
+      "bound": 3,
+      "frame": 162,
+      "kind": "mouse_button",
+      "value": 1
+    },
+    {
+      "bound": 7,
+      "frame": 168,
+      "kind": "key",
+      "label": "KeyD",
+      "value": 2
+    },
+    {
+      "bound": 29,
+      "frame": 168,
+      "kind": "key_hold_frames",
+      "value": 15
+    },
+    {
+      "bound": 4294967296,
+      "frame": 168,
+      "kind": "mouse_position",
+      "value": 2883124105
+    },
+    {
+      "bound": 3,
+      "frame": 168,
+      "kind": "mouse_button",
+      "value": 2
+    },
+    {
+      "bound": 4294967296,
+      "frame": 174,
+      "kind": "mouse_position",
+      "value": 1366403927
+    },
+    {
+      "bound": 3,
+      "frame": 174,
+      "kind": "mouse_button",
+      "value": 2
+    },
+    {
+      "bound": 4294967296,
+      "frame": 180,
+      "kind": "mouse_position",
+      "value": 3309158168
+    },
+    {
+      "bound": 3,
+      "frame": 180,
+      "kind": "mouse_button",
+      "value": 2
+    },
+    {
+      "bound": 8,
+      "frame": 186,
+      "kind": "key",
+      "label": "ArrowUp",
+      "value": 4
+    },
+    {
+      "bound": 29,
+      "frame": 186,
+      "kind": "key_hold_frames",
+      "value": 11
+    },
+    {
+      "bound": 4294967296,
+      "frame": 186,
+      "kind": "mouse_position",
+      "value": 1561077606
+    },
+    {
+      "bound": 3,
+      "frame": 186,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 7,
+      "frame": 192,
+      "kind": "key",
+      "label": "KeyW",
+      "value": 0
+    },
+    {
+      "bound": 29,
+      "frame": 192,
+      "kind": "key_hold_frames",
+      "value": 26
+    },
+    {
+      "bound": 4294967296,
+      "frame": 192,
+      "kind": "mouse_position",
+      "value": 3885826846
+    },
+    {
+      "bound": 3,
+      "frame": 192,
+      "kind": "mouse_button",
+      "value": 2
+    },
+    {
+      "bound": 4294967296,
+      "frame": 198,
+      "kind": "mouse_position",
+      "value": 2789026635
+    },
+    {
+      "bound": 3,
+      "frame": 198,
+      "kind": "mouse_button",
+      "value": 1
+    },
+    {
+      "bound": 7,
+      "frame": 204,
+      "kind": "key",
+      "label": "KeyD",
+      "value": 2
+    },
+    {
+      "bound": 29,
+      "frame": 204,
+      "kind": "key_hold_frames",
+      "value": 10
+    },
+    {
+      "bound": 4294967296,
+      "frame": 204,
+      "kind": "mouse_position",
+      "value": 227589387
+    },
+    {
+      "bound": 3,
+      "frame": 204,
+      "kind": "mouse_button",
+      "value": 2
+    },
+    {
+      "bound": 4294967296,
+      "frame": 210,
+      "kind": "mouse_position",
+      "value": 3719925730
+    },
+    {
+      "bound": 3,
+      "frame": 210,
+      "kind": "mouse_button",
+      "value": 1
+    },
+    {
+      "bound": 7,
+      "frame": 216,
+      "kind": "key",
+      "label": "ArrowLeft",
+      "value": 5
+    },
+    {
+      "bound": 29,
+      "frame": 216,
+      "kind": "key_hold_frames",
+      "value": 14
+    },
+    {
+      "bound": 4294967296,
+      "frame": 216,
+      "kind": "mouse_position",
+      "value": 3220072416
+    },
+    {
+      "bound": 3,
+      "frame": 216,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 7,
+      "frame": 222,
+      "kind": "key",
+      "label": "ArrowUp",
+      "value": 4
+    },
+    {
+      "bound": 29,
+      "frame": 222,
+      "kind": "key_hold_frames",
+      "value": 6
+    },
+    {
+      "bound": 4294967296,
+      "frame": 222,
+      "kind": "mouse_position",
+      "value": 3136814121
+    },
+    {
+      "bound": 3,
+      "frame": 222,
+      "kind": "mouse_button",
+      "value": 2
+    },
+    {
+      "bound": 4294967296,
+      "frame": 228,
+      "kind": "mouse_position",
+      "value": 1583374847
+    },
+    {
+      "bound": 3,
+      "frame": 228,
+      "kind": "mouse_button",
+      "value": 1
+    },
+    {
+      "bound": 8,
+      "frame": 234,
+      "kind": "key",
+      "label": "KeyW",
+      "value": 0
+    },
+    {
+      "bound": 29,
+      "frame": 234,
+      "kind": "key_hold_frames",
+      "value": 17
+    },
+    {
+      "bound": 4294967296,
+      "frame": 234,
+      "kind": "mouse_position",
+      "value": 2960009696
+    },
+    {
+      "bound": 3,
+      "frame": 234,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 7,
+      "frame": 240,
+      "kind": "key",
+      "label": "ArrowDown",
+      "value": 4
+    },
+    {
+      "bound": 29,
+      "frame": 240,
+      "kind": "key_hold_frames",
+      "value": 6
+    },
+    {
+      "bound": 4294967296,
+      "frame": 240,
+      "kind": "mouse_position",
+      "value": 2931538751
+    },
+    {
+      "bound": 3,
+      "frame": 240,
+      "kind": "mouse_button",
+      "value": 2
+    },
+    {
+      "bound": 4294967296,
+      "frame": 246,
+      "kind": "mouse_position",
+      "value": 1066132376
+    },
+    {
+      "bound": 3,
+      "frame": 246,
+      "kind": "mouse_button",
+      "value": 1
+    },
+    {
+      "bound": 7,
+      "frame": 252,
+      "kind": "key",
+      "label": "ArrowRight",
+      "value": 6
+    },
+    {
+      "bound": 29,
+      "frame": 252,
+      "kind": "key_hold_frames",
+      "value": 25
+    },
+    {
+      "bound": 4294967296,
+      "frame": 252,
+      "kind": "mouse_position",
+      "value": 1287620175
+    },
+    {
+      "bound": 3,
+      "frame": 252,
+      "kind": "mouse_button",
+      "value": 1
+    },
+    {
+      "bound": 7,
+      "frame": 258,
+      "kind": "key",
+      "label": "KeyS",
+      "value": 2
+    },
+    {
+      "bound": 29,
+      "frame": 258,
+      "kind": "key_hold_frames",
+      "value": 19
+    },
+    {
+      "bound": 4294967296,
+      "frame": 258,
+      "kind": "mouse_position",
+      "value": 1376225806
+    },
+    {
+      "bound": 3,
+      "frame": 258,
+      "kind": "mouse_button",
+      "value": 1
+    },
+    {
+      "bound": 4294967296,
+      "frame": 264,
+      "kind": "mouse_position",
+      "value": 552401606
+    },
+    {
+      "bound": 3,
+      "frame": 264,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 270,
+      "kind": "mouse_position",
+      "value": 3192341224
+    },
+    {
+      "bound": 3,
+      "frame": 270,
+      "kind": "mouse_button",
+      "value": 1
+    },
+    {
+      "bound": 4294967296,
+      "frame": 276,
+      "kind": "mouse_position",
+      "value": 3438678806
+    },
+    {
+      "bound": 3,
+      "frame": 276,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 8,
+      "frame": 282,
+      "kind": "key",
+      "label": "ArrowLeft",
+      "value": 6
+    },
+    {
+      "bound": 29,
+      "frame": 282,
+      "kind": "key_hold_frames",
+      "value": 13
+    },
+    {
+      "bound": 4294967296,
+      "frame": 282,
+      "kind": "mouse_position",
+      "value": 2236575129
+    },
+    {
+      "bound": 3,
+      "frame": 282,
+      "kind": "mouse_button",
+      "value": 1
+    },
+    {
+      "bound": 7,
+      "frame": 288,
+      "kind": "key",
+      "label": "ArrowRight",
+      "value": 6
+    },
+    {
+      "bound": 29,
+      "frame": 288,
+      "kind": "key_hold_frames",
+      "value": 17
+    },
+    {
+      "bound": 4294967296,
+      "frame": 288,
+      "kind": "mouse_position",
+      "value": 2811003356
+    },
+    {
+      "bound": 3,
+      "frame": 288,
+      "kind": "mouse_button",
+      "value": 1
+    },
+    {
+      "bound": 4294967296,
+      "frame": 294,
+      "kind": "mouse_position",
+      "value": 1431622615
+    },
+    {
+      "bound": 3,
+      "frame": 294,
+      "kind": "mouse_button",
+      "value": 2
+    },
+    {
+      "bound": 7,
+      "frame": 300,
+      "kind": "key",
+      "label": "KeyS",
+      "value": 2
+    },
+    {
+      "bound": 29,
+      "frame": 300,
+      "kind": "key_hold_frames",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 300,
+      "kind": "mouse_position",
+      "value": 1792712237
+    },
+    {
+      "bound": 3,
+      "frame": 300,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 7,
+      "frame": 306,
+      "kind": "key",
+      "label": "KeyD",
+      "value": 3
+    },
+    {
+      "bound": 29,
+      "frame": 306,
+      "kind": "key_hold_frames",
+      "value": 18
+    },
+    {
+      "bound": 4294967296,
+      "frame": 306,
+      "kind": "mouse_position",
+      "value": 3033924162
+    },
+    {
+      "bound": 3,
+      "frame": 306,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 7,
+      "frame": 312,
+      "kind": "key",
+      "label": "KeyW",
+      "value": 0
+    },
+    {
+      "bound": 29,
+      "frame": 312,
+      "kind": "key_hold_frames",
+      "value": 20
+    },
+    {
+      "bound": 4294967296,
+      "frame": 312,
+      "kind": "mouse_position",
+      "value": 1300989116
+    },
+    {
+      "bound": 3,
+      "frame": 312,
+      "kind": "mouse_button",
+      "value": 2
+    },
+    {
+      "bound": 4294967296,
+      "frame": 318,
+      "kind": "mouse_position",
+      "value": 928850392
+    },
+    {
+      "bound": 3,
+      "frame": 318,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 324,
+      "kind": "mouse_position",
+      "value": 449658548
+    },
+    {
+      "bound": 3,
+      "frame": 324,
+      "kind": "mouse_button",
+      "value": 2
+    },
+    {
+      "bound": 7,
+      "frame": 330,
+      "kind": "key",
+      "label": "KeyD",
+      "value": 2
+    },
+    {
+      "bound": 29,
+      "frame": 330,
+      "kind": "key_hold_frames",
+      "value": 10
+    },
+    {
+      "bound": 4294967296,
+      "frame": 330,
+      "kind": "mouse_position",
+      "value": 138051732
+    },
+    {
+      "bound": 3,
+      "frame": 330,
+      "kind": "mouse_button",
+      "value": 2
+    },
+    {
+      "bound": 7,
+      "frame": 336,
+      "kind": "key",
+      "label": "KeyS",
+      "value": 2
+    },
+    {
+      "bound": 29,
+      "frame": 336,
+      "kind": "key_hold_frames",
+      "value": 10
+    },
+    {
+      "bound": 4294967296,
+      "frame": 336,
+      "kind": "mouse_position",
+      "value": 1592069693
+    },
+    {
+      "bound": 3,
+      "frame": 336,
+      "kind": "mouse_button",
+      "value": 2
+    },
+    {
+      "bound": 7,
+      "frame": 342,
+      "kind": "key",
+      "label": "KeyD",
+      "value": 2
+    },
+    {
+      "bound": 29,
+      "frame": 342,
+      "kind": "key_hold_frames",
+      "value": 3
+    },
+    {
+      "bound": 4294967296,
+      "frame": 342,
+      "kind": "mouse_position",
+      "value": 2038164079
+    },
+    {
+      "bound": 3,
+      "frame": 342,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 8,
+      "frame": 348,
+      "kind": "key",
+      "label": "ArrowLeft",
+      "value": 6
+    },
+    {
+      "bound": 29,
+      "frame": 348,
+      "kind": "key_hold_frames",
+      "value": 10
+    },
+    {
+      "bound": 4294967296,
+      "frame": 348,
+      "kind": "mouse_position",
+      "value": 3281855474
+    },
+    {
+      "bound": 3,
+      "frame": 348,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 7,
+      "frame": 354,
+      "kind": "key",
+      "label": "KeyD",
+      "value": 3
+    },
+    {
+      "bound": 29,
+      "frame": 354,
+      "kind": "key_hold_frames",
+      "value": 10
+    },
+    {
+      "bound": 4294967296,
+      "frame": 354,
+      "kind": "mouse_position",
+      "value": 3633104172
+    },
+    {
+      "bound": 3,
+      "frame": 354,
+      "kind": "mouse_button",
+      "value": 1
+    },
+    {
+      "bound": 7,
+      "frame": 360,
+      "kind": "key",
+      "label": "KeyA",
+      "value": 1
+    },
+    {
+      "bound": 29,
+      "frame": 360,
+      "kind": "key_hold_frames",
+      "value": 13
+    },
+    {
+      "bound": 4294967296,
+      "frame": 360,
+      "kind": "mouse_position",
+      "value": 1301346013
+    },
+    {
+      "bound": 3,
+      "frame": 360,
+      "kind": "mouse_button",
+      "value": 2
+    },
+    {
+      "bound": 7,
+      "frame": 366,
+      "kind": "key",
+      "label": "ArrowLeft",
+      "value": 5
+    },
+    {
+      "bound": 29,
+      "frame": 366,
+      "kind": "key_hold_frames",
+      "value": 9
+    },
+    {
+      "bound": 4294967296,
+      "frame": 366,
+      "kind": "mouse_position",
+      "value": 1045541861
+    },
+    {
+      "bound": 3,
+      "frame": 366,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 372,
+      "kind": "mouse_position",
+      "value": 3247203582
+    },
+    {
+      "bound": 3,
+      "frame": 372,
+      "kind": "mouse_button",
+      "value": 1
+    },
+    {
+      "bound": 8,
+      "frame": 378,
+      "kind": "key",
+      "label": "KeyS",
+      "value": 2
+    },
+    {
+      "bound": 29,
+      "frame": 378,
+      "kind": "key_hold_frames",
+      "value": 19
+    },
+    {
+      "bound": 4294967296,
+      "frame": 378,
+      "kind": "mouse_position",
+      "value": 673490564
+    },
+    {
+      "bound": 3,
+      "frame": 378,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 7,
+      "frame": 384,
+      "kind": "key",
+      "label": "ArrowRight",
+      "value": 6
+    },
+    {
+      "bound": 29,
+      "frame": 384,
+      "kind": "key_hold_frames",
+      "value": 10
+    },
+    {
+      "bound": 4294967296,
+      "frame": 384,
+      "kind": "mouse_position",
+      "value": 3778466506
+    },
+    {
+      "bound": 3,
+      "frame": 384,
+      "kind": "mouse_button",
+      "value": 2
+    },
+    {
+      "bound": 4294967296,
+      "frame": 390,
+      "kind": "mouse_position",
+      "value": 1352876388
+    },
+    {
+      "bound": 3,
+      "frame": 390,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 7,
+      "frame": 396,
+      "kind": "key",
+      "label": "ArrowUp",
+      "value": 3
+    },
+    {
+      "bound": 29,
+      "frame": 396,
+      "kind": "key_hold_frames",
+      "value": 28
+    },
+    {
+      "bound": 4294967296,
+      "frame": 396,
+      "kind": "mouse_position",
+      "value": 2651149865
+    },
+    {
+      "bound": 3,
+      "frame": 396,
+      "kind": "mouse_button",
+      "value": 2
+    },
+    {
+      "bound": 7,
+      "frame": 402,
+      "kind": "key",
+      "label": "ArrowLeft",
+      "value": 5
+    },
+    {
+      "bound": 29,
+      "frame": 402,
+      "kind": "key_hold_frames",
+      "value": 5
+    },
+    {
+      "bound": 4294967296,
+      "frame": 402,
+      "kind": "mouse_position",
+      "value": 2126650965
+    },
+    {
+      "bound": 3,
+      "frame": 402,
+      "kind": "mouse_button",
+      "value": 1
+    },
+    {
+      "bound": 4294967296,
+      "frame": 408,
+      "kind": "mouse_position",
+      "value": 222228197
+    },
+    {
+      "bound": 3,
+      "frame": 408,
+      "kind": "mouse_button",
+      "value": 1
+    },
+    {
+      "bound": 7,
+      "frame": 414,
+      "kind": "key",
+      "label": "KeyW",
+      "value": 0
+    },
+    {
+      "bound": 29,
+      "frame": 414,
+      "kind": "key_hold_frames",
+      "value": 8
+    },
+    {
+      "bound": 4294967296,
+      "frame": 414,
+      "kind": "mouse_position",
+      "value": 684571890
+    },
+    {
+      "bound": 3,
+      "frame": 414,
+      "kind": "mouse_button",
+      "value": 2
+    },
+    {
+      "bound": 4294967296,
+      "frame": 420,
+      "kind": "mouse_position",
+      "value": 3325209900
+    },
+    {
+      "bound": 3,
+      "frame": 420,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 8,
+      "frame": 426,
+      "kind": "key",
+      "label": "KeyA",
+      "value": 1
+    },
+    {
+      "bound": 29,
+      "frame": 426,
+      "kind": "key_hold_frames",
+      "value": 17
+    },
+    {
+      "bound": 4294967296,
+      "frame": 426,
+      "kind": "mouse_position",
+      "value": 1984695956
+    },
+    {
+      "bound": 3,
+      "frame": 426,
+      "kind": "mouse_button",
+      "value": 2
+    },
+    {
+      "bound": 7,
+      "frame": 432,
+      "kind": "key",
+      "label": "KeyS",
+      "value": 1
+    },
+    {
+      "bound": 29,
+      "frame": 432,
+      "kind": "key_hold_frames",
+      "value": 1
+    },
+    {
+      "bound": 4294967296,
+      "frame": 432,
+      "kind": "mouse_position",
+      "value": 3057350410
+    },
+    {
+      "bound": 3,
+      "frame": 432,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 7,
+      "frame": 438,
+      "kind": "key",
+      "label": "KeyW",
+      "value": 0
+    },
+    {
+      "bound": 29,
+      "frame": 438,
+      "kind": "key_hold_frames",
+      "value": 5
+    },
+    {
+      "bound": 4294967296,
+      "frame": 438,
+      "kind": "mouse_position",
+      "value": 256663085
+    },
+    {
+      "bound": 3,
+      "frame": 438,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 444,
+      "kind": "mouse_position",
+      "value": 1500568134
+    },
+    {
+      "bound": 3,
+      "frame": 444,
+      "kind": "mouse_button",
+      "value": 1
+    },
+    {
+      "bound": 8,
+      "frame": 450,
+      "kind": "key",
+      "label": "ArrowDown",
+      "value": 5
+    },
+    {
+      "bound": 29,
+      "frame": 450,
+      "kind": "key_hold_frames",
+      "value": 22
+    },
+    {
+      "bound": 4294967296,
+      "frame": 450,
+      "kind": "mouse_position",
+      "value": 2416104875
+    },
+    {
+      "bound": 3,
+      "frame": 450,
+      "kind": "mouse_button",
+      "value": 2
+    },
+    {
+      "bound": 7,
+      "frame": 456,
+      "kind": "key",
+      "label": "KeyA",
+      "value": 1
+    },
+    {
+      "bound": 29,
+      "frame": 456,
+      "kind": "key_hold_frames",
+      "value": 16
+    },
+    {
+      "bound": 4294967296,
+      "frame": 456,
+      "kind": "mouse_position",
+      "value": 317568341
+    },
+    {
+      "bound": 3,
+      "frame": 456,
+      "kind": "mouse_button",
+      "value": 1
+    },
+    {
+      "bound": 4294967296,
+      "frame": 462,
+      "kind": "mouse_position",
+      "value": 670303516
+    },
+    {
+      "bound": 3,
+      "frame": 462,
+      "kind": "mouse_button",
+      "value": 2
+    },
+    {
+      "bound": 4294967296,
+      "frame": 468,
+      "kind": "mouse_position",
+      "value": 854130886
+    },
+    {
+      "bound": 3,
+      "frame": 468,
+      "kind": "mouse_button",
+      "value": 1
+    },
+    {
+      "bound": 8,
+      "frame": 474,
+      "kind": "key",
+      "label": "KeyD",
+      "value": 3
+    },
+    {
+      "bound": 29,
+      "frame": 474,
+      "kind": "key_hold_frames",
+      "value": 1
+    },
+    {
+      "bound": 4294967296,
+      "frame": 474,
+      "kind": "mouse_position",
+      "value": 868341773
+    },
+    {
+      "bound": 3,
+      "frame": 474,
+      "kind": "mouse_button",
+      "value": 2
+    },
+    {
+      "bound": 8,
+      "frame": 480,
+      "kind": "key",
+      "label": "KeyD",
+      "value": 3
+    },
+    {
+      "bound": 29,
+      "frame": 480,
+      "kind": "key_hold_frames",
+      "value": 27
+    },
+    {
+      "bound": 4294967296,
+      "frame": 480,
+      "kind": "mouse_position",
+      "value": 3006227818
+    },
+    {
+      "bound": 3,
+      "frame": 480,
+      "kind": "mouse_button",
+      "value": 2
+    },
+    {
+      "bound": 7,
+      "frame": 486,
+      "kind": "key",
+      "label": "KeyS",
+      "value": 2
+    },
+    {
+      "bound": 29,
+      "frame": 486,
+      "kind": "key_hold_frames",
+      "value": 19
+    },
+    {
+      "bound": 4294967296,
+      "frame": 486,
+      "kind": "mouse_position",
+      "value": 750388926
+    },
+    {
+      "bound": 3,
+      "frame": 486,
+      "kind": "mouse_button",
+      "value": 1
+    },
+    {
+      "bound": 4294967296,
+      "frame": 492,
+      "kind": "mouse_position",
+      "value": 2620254923
+    },
+    {
+      "bound": 3,
+      "frame": 492,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 498,
+      "kind": "mouse_position",
+      "value": 3426312090
+    },
+    {
+      "bound": 3,
+      "frame": 498,
+      "kind": "mouse_button",
+      "value": 2
+    },
+    {
+      "bound": 4294967296,
+      "frame": 504,
+      "kind": "mouse_position",
+      "value": 2656453182
+    },
+    {
+      "bound": 3,
+      "frame": 504,
+      "kind": "mouse_button",
+      "value": 2
+    },
+    {
+      "bound": 8,
+      "frame": 510,
+      "kind": "key",
+      "label": "KeyA",
+      "value": 1
+    },
+    {
+      "bound": 29,
+      "frame": 510,
+      "kind": "key_hold_frames",
+      "value": 17
+    },
+    {
+      "bound": 4294967296,
+      "frame": 510,
+      "kind": "mouse_position",
+      "value": 940659832
+    },
+    {
+      "bound": 3,
+      "frame": 510,
+      "kind": "mouse_button",
+      "value": 1
+    },
+    {
+      "bound": 7,
+      "frame": 516,
+      "kind": "key",
+      "label": "ArrowDown",
+      "value": 4
+    },
+    {
+      "bound": 29,
+      "frame": 516,
+      "kind": "key_hold_frames",
+      "value": 21
+    },
+    {
+      "bound": 4294967296,
+      "frame": 516,
+      "kind": "mouse_position",
+      "value": 1226796769
+    },
+    {
+      "bound": 3,
+      "frame": 516,
+      "kind": "mouse_button",
+      "value": 1
+    },
+    {
+      "bound": 4294967296,
+      "frame": 522,
+      "kind": "mouse_position",
+      "value": 925945985
+    },
+    {
+      "bound": 3,
+      "frame": 522,
+      "kind": "mouse_button",
+      "value": 1
+    },
+    {
+      "bound": 4294967296,
+      "frame": 528,
+      "kind": "mouse_position",
+      "value": 1132524034
+    },
+    {
+      "bound": 3,
+      "frame": 528,
+      "kind": "mouse_button",
+      "value": 2
+    },
+    {
+      "bound": 7,
+      "frame": 534,
+      "kind": "key",
+      "label": "KeyA",
+      "value": 1
+    },
+    {
+      "bound": 29,
+      "frame": 534,
+      "kind": "key_hold_frames",
+      "value": 4
+    },
+    {
+      "bound": 4294967296,
+      "frame": 534,
+      "kind": "mouse_position",
+      "value": 936700151
+    },
+    {
+      "bound": 3,
+      "frame": 534,
+      "kind": "mouse_button",
+      "value": 1
+    },
+    {
+      "bound": 8,
+      "frame": 540,
+      "kind": "key",
+      "label": "ArrowUp",
+      "value": 4
+    },
+    {
+      "bound": 29,
+      "frame": 540,
+      "kind": "key_hold_frames",
+      "value": 24
+    },
+    {
+      "bound": 4294967296,
+      "frame": 540,
+      "kind": "mouse_position",
+      "value": 2493322416
+    },
+    {
+      "bound": 3,
+      "frame": 540,
+      "kind": "mouse_button",
+      "value": 1
+    },
+    {
+      "bound": 7,
+      "frame": 546,
+      "kind": "key",
+      "label": "ArrowDown",
+      "value": 4
+    },
+    {
+      "bound": 29,
+      "frame": 546,
+      "kind": "key_hold_frames",
+      "value": 13
+    },
+    {
+      "bound": 4294967296,
+      "frame": 546,
+      "kind": "mouse_position",
+      "value": 2495617979
+    },
+    {
+      "bound": 3,
+      "frame": 546,
+      "kind": "mouse_button",
+      "value": 2
+    },
+    {
+      "bound": 4294967296,
+      "frame": 552,
+      "kind": "mouse_position",
+      "value": 889384228
+    },
+    {
+      "bound": 3,
+      "frame": 552,
+      "kind": "mouse_button",
+      "value": 1
+    },
+    {
+      "bound": 4294967296,
+      "frame": 558,
+      "kind": "mouse_position",
+      "value": 4285461209
+    },
+    {
+      "bound": 3,
+      "frame": 558,
+      "kind": "mouse_button",
+      "value": 1
+    },
+    {
+      "bound": 7,
+      "frame": 564,
+      "kind": "key",
+      "label": "KeyD",
+      "value": 3
+    },
+    {
+      "bound": 29,
+      "frame": 564,
+      "kind": "key_hold_frames",
+      "value": 4
+    },
+    {
+      "bound": 4294967296,
+      "frame": 564,
+      "kind": "mouse_position",
+      "value": 1653902066
+    },
+    {
+      "bound": 3,
+      "frame": 564,
+      "kind": "mouse_button",
+      "value": 1
+    },
+    {
+      "bound": 8,
+      "frame": 570,
+      "kind": "key",
+      "label": "ArrowUp",
+      "value": 4
+    },
+    {
+      "bound": 29,
+      "frame": 570,
+      "kind": "key_hold_frames",
+      "value": 3
+    },
+    {
+      "bound": 4294967296,
+      "frame": 570,
+      "kind": "mouse_position",
+      "value": 2608573223
+    },
+    {
+      "bound": 3,
+      "frame": 570,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 8,
+      "frame": 576,
+      "kind": "key",
+      "label": "ArrowDown",
+      "value": 5
+    },
+    {
+      "bound": 29,
+      "frame": 576,
+      "kind": "key_hold_frames",
+      "value": 10
+    },
+    {
+      "bound": 4294967296,
+      "frame": 576,
+      "kind": "mouse_position",
+      "value": 1832945015
+    },
+    {
+      "bound": 3,
+      "frame": 576,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 7,
+      "frame": 582,
+      "kind": "key",
+      "label": "KeyD",
+      "value": 3
+    },
+    {
+      "bound": 29,
+      "frame": 582,
+      "kind": "key_hold_frames",
+      "value": 20
+    },
+    {
+      "bound": 4294967296,
+      "frame": 582,
+      "kind": "mouse_position",
+      "value": 2951734012
+    },
+    {
+      "bound": 3,
+      "frame": 582,
+      "kind": "mouse_button",
+      "value": 1
+    },
+    {
+      "bound": 7,
+      "frame": 588,
+      "kind": "key",
+      "label": "KeyS",
+      "value": 2
+    },
+    {
+      "bound": 29,
+      "frame": 588,
+      "kind": "key_hold_frames",
+      "value": 25
+    },
+    {
+      "bound": 4294967296,
+      "frame": 588,
+      "kind": "mouse_position",
+      "value": 4148091887
+    },
+    {
+      "bound": 3,
+      "frame": 588,
+      "kind": "mouse_button",
+      "value": 2
+    },
+    {
+      "bound": 4294967296,
+      "frame": 594,
+      "kind": "mouse_position",
+      "value": 2199243471
+    },
+    {
+      "bound": 3,
+      "frame": 594,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 600,
+      "kind": "mouse_position",
+      "value": 1782038856
+    },
+    {
+      "bound": 3,
+      "frame": 600,
+      "kind": "mouse_button",
+      "value": 2
+    },
+    {
+      "bound": 7,
+      "frame": 606,
+      "kind": "key",
+      "label": "ArrowRight",
+      "value": 6
+    },
+    {
+      "bound": 29,
+      "frame": 606,
+      "kind": "key_hold_frames",
+      "value": 1
+    },
+    {
+      "bound": 4294967296,
+      "frame": 606,
+      "kind": "mouse_position",
+      "value": 4064684790
+    },
+    {
+      "bound": 3,
+      "frame": 606,
+      "kind": "mouse_button",
+      "value": 1
+    },
+    {
+      "bound": 7,
+      "frame": 612,
+      "kind": "key",
+      "label": "KeyW",
+      "value": 0
+    },
+    {
+      "bound": 29,
+      "frame": 612,
+      "kind": "key_hold_frames",
+      "value": 1
+    },
+    {
+      "bound": 4294967296,
+      "frame": 612,
+      "kind": "mouse_position",
+      "value": 1272239503
+    },
+    {
+      "bound": 3,
+      "frame": 612,
+      "kind": "mouse_button",
+      "value": 1
+    },
+    {
+      "bound": 8,
+      "frame": 618,
+      "kind": "key",
+      "label": "ArrowLeft",
+      "value": 6
+    },
+    {
+      "bound": 29,
+      "frame": 618,
+      "kind": "key_hold_frames",
+      "value": 5
+    },
+    {
+      "bound": 4294967296,
+      "frame": 618,
+      "kind": "mouse_position",
+      "value": 884213064
+    },
+    {
+      "bound": 3,
+      "frame": 618,
+      "kind": "mouse_button",
+      "value": 1
+    },
+    {
+      "bound": 7,
+      "frame": 624,
+      "kind": "key",
+      "label": "ArrowDown",
+      "value": 5
+    },
+    {
+      "bound": 29,
+      "frame": 624,
+      "kind": "key_hold_frames",
+      "value": 9
+    },
+    {
+      "bound": 4294967296,
+      "frame": 624,
+      "kind": "mouse_position",
+      "value": 361057764
+    },
+    {
+      "bound": 3,
+      "frame": 624,
+      "kind": "mouse_button",
+      "value": 1
+    },
+    {
+      "bound": 7,
+      "frame": 630,
+      "kind": "key",
+      "label": "ArrowLeft",
+      "value": 5
+    },
+    {
+      "bound": 29,
+      "frame": 630,
+      "kind": "key_hold_frames",
+      "value": 19
+    },
+    {
+      "bound": 4294967296,
+      "frame": 630,
+      "kind": "mouse_position",
+      "value": 1534079197
+    },
+    {
+      "bound": 3,
+      "frame": 630,
+      "kind": "mouse_button",
+      "value": 1
+    },
+    {
+      "bound": 7,
+      "frame": 636,
+      "kind": "key",
+      "label": "KeyS",
+      "value": 2
+    },
+    {
+      "bound": 29,
+      "frame": 636,
+      "kind": "key_hold_frames",
+      "value": 26
+    },
+    {
+      "bound": 4294967296,
+      "frame": 636,
+      "kind": "mouse_position",
+      "value": 1457195971
+    },
+    {
+      "bound": 3,
+      "frame": 636,
+      "kind": "mouse_button",
+      "value": 2
+    },
+    {
+      "bound": 4294967296,
+      "frame": 642,
+      "kind": "mouse_position",
+      "value": 1841001347
+    },
+    {
+      "bound": 3,
+      "frame": 642,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 648,
+      "kind": "mouse_position",
+      "value": 367007394
+    },
+    {
+      "bound": 3,
+      "frame": 648,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 7,
+      "frame": 654,
+      "kind": "key",
+      "label": "KeyW",
+      "value": 0
+    },
+    {
+      "bound": 29,
+      "frame": 654,
+      "kind": "key_hold_frames",
+      "value": 14
+    },
+    {
+      "bound": 4294967296,
+      "frame": 654,
+      "kind": "mouse_position",
+      "value": 554696679
+    },
+    {
+      "bound": 3,
+      "frame": 654,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 660,
+      "kind": "mouse_position",
+      "value": 115276946
+    },
+    {
+      "bound": 3,
+      "frame": 660,
+      "kind": "mouse_button",
+      "value": 1
+    },
+    {
+      "bound": 7,
+      "frame": 666,
+      "kind": "key",
+      "label": "KeyS",
+      "value": 1
+    },
+    {
+      "bound": 29,
+      "frame": 666,
+      "kind": "key_hold_frames",
+      "value": 16
+    },
+    {
+      "bound": 4294967296,
+      "frame": 666,
+      "kind": "mouse_position",
+      "value": 269129162
+    },
+    {
+      "bound": 3,
+      "frame": 666,
+      "kind": "mouse_button",
+      "value": 2
+    },
+    {
+      "bound": 7,
+      "frame": 672,
+      "kind": "key",
+      "label": "ArrowRight",
+      "value": 6
+    },
+    {
+      "bound": 29,
+      "frame": 672,
+      "kind": "key_hold_frames",
+      "value": 11
+    },
+    {
+      "bound": 4294967296,
+      "frame": 672,
+      "kind": "mouse_position",
+      "value": 849260550
+    },
+    {
+      "bound": 3,
+      "frame": 672,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 678,
+      "kind": "mouse_position",
+      "value": 2371787621
+    },
+    {
+      "bound": 3,
+      "frame": 678,
+      "kind": "mouse_button",
+      "value": 1
+    },
+    {
+      "bound": 7,
+      "frame": 684,
+      "kind": "key",
+      "label": "KeyW",
+      "value": 0
+    },
+    {
+      "bound": 29,
+      "frame": 684,
+      "kind": "key_hold_frames",
+      "value": 3
+    },
+    {
+      "bound": 4294967296,
+      "frame": 684,
+      "kind": "mouse_position",
+      "value": 630459690
+    },
+    {
+      "bound": 3,
+      "frame": 684,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 8,
+      "frame": 690,
+      "kind": "key",
+      "label": "KeyA",
+      "value": 1
+    },
+    {
+      "bound": 29,
+      "frame": 690,
+      "kind": "key_hold_frames",
+      "value": 2
+    },
+    {
+      "bound": 4294967296,
+      "frame": 690,
+      "kind": "mouse_position",
+      "value": 3278902201
+    },
+    {
+      "bound": 3,
+      "frame": 690,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 8,
+      "frame": 696,
+      "kind": "key",
+      "label": "KeyS",
+      "value": 2
+    },
+    {
+      "bound": 29,
+      "frame": 696,
+      "kind": "key_hold_frames",
+      "value": 12
+    },
+    {
+      "bound": 4294967296,
+      "frame": 696,
+      "kind": "mouse_position",
+      "value": 2777686741
+    },
+    {
+      "bound": 3,
+      "frame": 696,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 7,
+      "frame": 702,
+      "kind": "key",
+      "label": "KeyA",
+      "value": 1
+    },
+    {
+      "bound": 29,
+      "frame": 702,
+      "kind": "key_hold_frames",
+      "value": 26
+    },
+    {
+      "bound": 4294967296,
+      "frame": 702,
+      "kind": "mouse_position",
+      "value": 2623609959
+    },
+    {
+      "bound": 3,
+      "frame": 702,
+      "kind": "mouse_button",
+      "value": 2
+    },
+    {
+      "bound": 4294967296,
+      "frame": 708,
+      "kind": "mouse_position",
+      "value": 1087042721
+    },
+    {
+      "bound": 3,
+      "frame": 708,
+      "kind": "mouse_button",
+      "value": 2
+    },
+    {
+      "bound": 7,
+      "frame": 714,
+      "kind": "key",
+      "label": "ArrowRight",
+      "value": 6
+    },
+    {
+      "bound": 29,
+      "frame": 714,
+      "kind": "key_hold_frames",
+      "value": 4
+    },
+    {
+      "bound": 4294967296,
+      "frame": 714,
+      "kind": "mouse_position",
+      "value": 1868795289
+    },
+    {
+      "bound": 3,
+      "frame": 714,
+      "kind": "mouse_button",
+      "value": 1
+    }
+  ],
+  "entities_on_screen": {
+    "camera": null,
+    "cameras_eligible": 0,
+    "complete": true,
+    "entities": [],
+    "notes": [
+      "no camera: no active camera with a resolvable viewport existed at capture, so every entity's geometry is null (positions were not measured, not zero)"
+    ],
+    "truncated": 0
+  },
+  "error": null,
+  "escalation_context": {
+    "require_surface": false,
+    "strict_warnings": false
+  },
+  "finding_summary": {
+    "gating": 1,
+    "near_misses": [],
+    "warn_only": 0
+  },
+  "frame_count": 720,
+  "game_build_profile": "debug",
+  "harness_mode": "in_process",
+  "input_trace": [
+    {
+      "code": "KeyS",
+      "frame": 0,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "middle",
+      "frame": 0,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "ArrowLeft",
+      "frame": 6,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "right",
+      "frame": 6,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "middle",
+      "frame": 12,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "right",
+      "frame": 18,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "ArrowRight",
+      "frame": 24,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "right",
+      "frame": 24,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 30,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "ArrowRight",
+      "frame": 36,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "middle",
+      "frame": 36,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "KeyS",
+      "frame": 42,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 42,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "ArrowDown",
+      "frame": 48,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "middle",
+      "frame": 48,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "KeyA",
+      "frame": 54,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "middle",
+      "frame": 54,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "right",
+      "frame": 60,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "ArrowRight",
+      "frame": 66,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "right",
+      "frame": 66,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "KeyD",
+      "frame": 72,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "middle",
+      "frame": 72,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "middle",
+      "frame": 78,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "KeyA",
+      "frame": 84,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "middle",
+      "frame": 84,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 90,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "ArrowUp",
+      "frame": 96,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "middle",
+      "frame": 96,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "middle",
+      "frame": 102,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "right",
+      "frame": 108,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "KeyS",
+      "frame": 114,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "right",
+      "frame": 114,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "ArrowRight",
+      "frame": 120,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 120,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "KeyD",
+      "frame": 126,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "middle",
+      "frame": 126,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "KeyD",
+      "frame": 132,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "right",
+      "frame": 132,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "ArrowDown",
+      "frame": 138,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 138,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "KeyW",
+      "frame": 144,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 144,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "ArrowUp",
+      "frame": 150,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "middle",
+      "frame": 150,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 156,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "KeyW",
+      "frame": 162,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "right",
+      "frame": 162,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "KeyD",
+      "frame": 168,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "middle",
+      "frame": 168,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "middle",
+      "frame": 174,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "middle",
+      "frame": 180,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "ArrowUp",
+      "frame": 186,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 186,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "KeyW",
+      "frame": 192,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "middle",
+      "frame": 192,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "right",
+      "frame": 198,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "KeyD",
+      "frame": 204,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "middle",
+      "frame": 204,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "right",
+      "frame": 210,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "ArrowLeft",
+      "frame": 216,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 216,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "ArrowUp",
+      "frame": 222,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "middle",
+      "frame": 222,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "right",
+      "frame": 228,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "KeyW",
+      "frame": 234,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 234,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "ArrowDown",
+      "frame": 240,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "middle",
+      "frame": 240,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "right",
+      "frame": 246,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "ArrowRight",
+      "frame": 252,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "right",
+      "frame": 252,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "KeyS",
+      "frame": 258,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "right",
+      "frame": 258,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 264,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "right",
+      "frame": 270,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 276,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "ArrowLeft",
+      "frame": 282,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "right",
+      "frame": 282,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "ArrowRight",
+      "frame": 288,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "right",
+      "frame": 288,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "middle",
+      "frame": 294,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "KeyS",
+      "frame": 300,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 300,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "KeyD",
+      "frame": 306,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 306,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "KeyW",
+      "frame": 312,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "middle",
+      "frame": 312,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 318,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "middle",
+      "frame": 324,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "KeyD",
+      "frame": 330,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "middle",
+      "frame": 330,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "KeyS",
+      "frame": 336,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "middle",
+      "frame": 336,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "KeyD",
+      "frame": 342,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 342,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "ArrowLeft",
+      "frame": 348,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 348,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "KeyD",
+      "frame": 354,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "right",
+      "frame": 354,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "KeyA",
+      "frame": 360,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "middle",
+      "frame": 360,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "ArrowLeft",
+      "frame": 366,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 366,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "right",
+      "frame": 372,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "KeyS",
+      "frame": 378,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 378,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "ArrowRight",
+      "frame": 384,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "middle",
+      "frame": 384,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 390,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "ArrowUp",
+      "frame": 396,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "middle",
+      "frame": 396,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "ArrowLeft",
+      "frame": 402,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "right",
+      "frame": 402,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "right",
+      "frame": 408,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "KeyW",
+      "frame": 414,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "middle",
+      "frame": 414,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 420,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "KeyA",
+      "frame": 426,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "middle",
+      "frame": 426,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "KeyS",
+      "frame": 432,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 432,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "KeyW",
+      "frame": 438,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 438,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "right",
+      "frame": 444,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "ArrowDown",
+      "frame": 450,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "middle",
+      "frame": 450,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "KeyA",
+      "frame": 456,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "right",
+      "frame": 456,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "middle",
+      "frame": 462,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "right",
+      "frame": 468,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "KeyD",
+      "frame": 474,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "middle",
+      "frame": 474,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "KeyD",
+      "frame": 480,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "middle",
+      "frame": 480,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "KeyS",
+      "frame": 486,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "right",
+      "frame": 486,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 492,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "middle",
+      "frame": 498,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "middle",
+      "frame": 504,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "KeyA",
+      "frame": 510,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "right",
+      "frame": 510,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "ArrowDown",
+      "frame": 516,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "right",
+      "frame": 516,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "right",
+      "frame": 522,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "middle",
+      "frame": 528,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "KeyA",
+      "frame": 534,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "right",
+      "frame": 534,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "ArrowUp",
+      "frame": 540,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "right",
+      "frame": 540,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "ArrowDown",
+      "frame": 546,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "middle",
+      "frame": 546,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "right",
+      "frame": 552,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "right",
+      "frame": 558,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "KeyD",
+      "frame": 564,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "right",
+      "frame": 564,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "ArrowUp",
+      "frame": 570,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 570,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "ArrowDown",
+      "frame": 576,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 576,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "KeyD",
+      "frame": 582,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "right",
+      "frame": 582,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "KeyS",
+      "frame": 588,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "middle",
+      "frame": 588,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 594,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "middle",
+      "frame": 600,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "ArrowRight",
+      "frame": 606,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "right",
+      "frame": 606,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "KeyW",
+      "frame": 612,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "right",
+      "frame": 612,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "ArrowLeft",
+      "frame": 618,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "right",
+      "frame": 618,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "ArrowDown",
+      "frame": 624,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "right",
+      "frame": 624,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "ArrowLeft",
+      "frame": 630,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "right",
+      "frame": 630,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "KeyS",
+      "frame": 636,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "middle",
+      "frame": 636,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 642,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 648,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "KeyW",
+      "frame": 654,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 654,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "right",
+      "frame": 660,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "KeyS",
+      "frame": 666,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "middle",
+      "frame": 666,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "ArrowRight",
+      "frame": 672,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 672,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "right",
+      "frame": 678,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "KeyW",
+      "frame": 684,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 684,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "KeyA",
+      "frame": 690,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 690,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "KeyS",
+      "frame": 696,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 696,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "KeyA",
+      "frame": 702,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "middle",
+      "frame": 702,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "middle",
+      "frame": 708,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "ArrowRight",
+      "frame": 714,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "right",
+      "frame": 714,
+      "kind": "mouse_button",
+      "status": "delivered"
+    }
+  ],
+  "log_bridge_available": true,
+  "log_capture_available": true,
+  "metrics": {
+    "crash_detected": false,
+    "frame_count": 720,
+    "input_count": 198,
+    "worst_frame_ms": "<masked>"
+  },
+  "progress_samples": [
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 0,
+      "surface_hash": 18205350569873343808
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 15,
+      "surface_hash": 18205350569873343808
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 30,
+      "surface_hash": 18205350569873343808
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 45,
+      "surface_hash": 18205350569873343808
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 60,
+      "surface_hash": 18205350569873343808
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 75,
+      "surface_hash": 18205350569873343808
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 90,
+      "surface_hash": 18205350569873343808
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 105,
+      "surface_hash": 18205350569873343808
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 120,
+      "surface_hash": 18205350569873343808
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 135,
+      "surface_hash": 18205350569873343808
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 150,
+      "surface_hash": 18205350569873343808
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 165,
+      "surface_hash": 18205350569873343808
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 180,
+      "surface_hash": 18205350569873343808
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 195,
+      "surface_hash": 18205350569873343808
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 210,
+      "surface_hash": 18205350569873343808
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 225,
+      "surface_hash": 18205350569873343808
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 240,
+      "surface_hash": 18205350569873343808
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 255,
+      "surface_hash": 18205350569873343808
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 270,
+      "surface_hash": 18205350569873343808
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 285,
+      "surface_hash": 18205350569873343808
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 300,
+      "surface_hash": 18205350569873343808
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 315,
+      "surface_hash": 18205350569873343808
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 330,
+      "surface_hash": 18205350569873343808
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 345,
+      "surface_hash": 18205350569873343808
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 360,
+      "surface_hash": 18205350569873343808
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 375,
+      "surface_hash": 18205350569873343808
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 390,
+      "surface_hash": 18205350569873343808
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 405,
+      "surface_hash": 18205350569873343808
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 420,
+      "surface_hash": 18205350569873343808
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 435,
+      "surface_hash": 18205350569873343808
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 450,
+      "surface_hash": 18205350569873343808
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 465,
+      "surface_hash": 18205350569873343808
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 480,
+      "surface_hash": 18205350569873343808
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 495,
+      "surface_hash": 18205350569873343808
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 510,
+      "surface_hash": 18205350569873343808
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 525,
+      "surface_hash": 18205350569873343808
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 540,
+      "surface_hash": 18205350569873343808
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 555,
+      "surface_hash": 18205350569873343808
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 570,
+      "surface_hash": 18205350569873343808
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 585,
+      "surface_hash": 18205350569873343808
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 600,
+      "surface_hash": 18205350569873343808
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 615,
+      "surface_hash": 18205350569873343808
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 630,
+      "surface_hash": 18205350569873343808
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 645,
+      "surface_hash": 18205350569873343808
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 660,
+      "surface_hash": 18205350569873343808
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 675,
+      "surface_hash": 18205350569873343808
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 690,
+      "surface_hash": 18205350569873343808
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 705,
+      "surface_hash": 18205350569873343808
+    }
+  ],
+  "schema_version": 1,
+  "simulated_duration_s": 12.0,
+  "state_trace": {
+    "notes": [
+      "no OnEnter/OnExit/OnTransition schedules found: the game has no bevy_state states with enter/exit systems, so state progress is only visible through resource changes"
+    ],
+    "resource_changes": [
+      {
+        "change_frames": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31,
+          32,
+          33,
+          34,
+          35,
+          36,
+          37,
+          38,
+          39,
+          40,
+          41,
+          42,
+          43,
+          44,
+          45,
+          46,
+          47,
+          48,
+          49,
+          50,
+          51,
+          52,
+          53,
+          54,
+          55,
+          56,
+          57,
+          58,
+          59,
+          60,
+          61,
+          62,
+          63,
+          64
+        ],
+        "first_frame": 1,
+        "frames_changed": 719,
+        "last_frame": 719,
+        "name": "it::progress_liveness::FrameCount"
+      }
+    ],
+    "schedules_never_run": [],
+    "schedules_run": []
+  },
+  "status": "fail",
+  "tps": 60,
+  "ui_surface": {
+    "complete": false,
+    "interactables": [],
+    "notes": [
+      "global and component-scoped pointer observers are omitted: their firing targets cannot be attributed honestly at scan time",
+      "deprecated bevy_ui Interaction/Button widgets are excluded; games still on the legacy marker under-report here",
+      "third-party action-map crates need their own readers (see lw-reader)",
+      "periodic capture: the driver recaptures this surface on a fixed tick interval; a surface alive for less than one interval may be missed",
+      "aim freshness: the chaos mouse targets centers from the latest recapture, so between recaptures it can briefly aim at a moved or despawned widget's old position"
+    ]
+  },
+  "violations": [
+    {
+      "count": 1,
+      "detail": "churning-but-dead: the frame loop stayed alive (frozen_world never triggered) across the whole 8.0s window from frame 0, while no verifiable game state changed; ticker-suppressed (heartbeat) channels: none",
+      "first_frame": 0,
+      "last_detail": "stalled progress in 1 window; last window starts at frame 0; tickers suppressed: none",
+      "last_frame": 0,
+      "rule": "stalled_progress",
+      "target": "world"
+    }
+  ],
+  "wall_time_s": "<masked>"
+}

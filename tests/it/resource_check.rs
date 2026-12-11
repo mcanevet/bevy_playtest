@@ -144,6 +144,10 @@ fn frozen_scoreboard_on_running_clock_is_a_livelock() {
     let _slot = common::run_slot();
     let mut app = match_app();
     let report = run_scenario(&mut app, &scenario_with_invariants(STAGNANT_SCORE)).unwrap();
+    crate::golden::check(
+        "resource_check__frozen_scoreboard_on_running_clock_is_a_livelock",
+        &report,
+    );
     assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Fail);
     let entry = report
         .violations

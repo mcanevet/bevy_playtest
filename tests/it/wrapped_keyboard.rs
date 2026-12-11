@@ -94,7 +94,11 @@ fn wrapped_keyboard_events_reach_consumers() {
     .expect("scenario parses");
 
     let mut app = probe_app();
-    run_scenario(&mut app, &scenario).expect("run completes");
+    let report = run_scenario(&mut app, &scenario).expect("run completes");
+    crate::golden::check(
+        "wrapped_keyboard__wrapped_keyboard_events_reach_consumers",
+        &report,
+    );
     let probe = app.world().resource::<WrappedKeyboardProbe>();
 
     assert!(

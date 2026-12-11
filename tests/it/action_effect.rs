@@ -654,6 +654,10 @@ fn red_litmus_deaf_game_misses_with_roster() {
     // obligation, never to world liveness).
     wiggle_prop(&mut app);
     let report = run_behavior(&mut app, good_action_effect());
+    crate::golden::check(
+        "action_effect__red_litmus_deaf_game_misses_with_roster",
+        &report,
+    );
     assert_eq!(report.status, PlaytestStatus::Fail);
     let v = ae_violation(&report);
     assert!(

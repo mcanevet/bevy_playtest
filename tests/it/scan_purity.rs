@@ -333,6 +333,10 @@ mod in_process {
         let mut app = keyboard_only_app();
         let scenario = short_chaos_scenario();
         let report = run_scenario(&mut app, &scenario).expect("run completes");
+        crate::golden::check(
+            "scan_purity__report_carries_a_census_that_counts_only_game_systems",
+            &report,
+        );
 
         let census = report
             .capability_census

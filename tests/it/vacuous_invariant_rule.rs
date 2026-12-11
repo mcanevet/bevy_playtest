@@ -23,6 +23,10 @@ fn invariant_with_zero_entities_is_vacuous() {
     // flagged as vacuous rather than silently passing.
     let mut app = App::new();
     let report = run_scenario(&mut app, &scenario()).unwrap();
+    crate::golden::check(
+        "vacuous_invariant_rule__invariant_with_zero_entities_is_vacuous",
+        &report,
+    );
     let rules: Vec<&str> = report.violations.iter().map(|v| v.rule.as_str()).collect();
     assert!(
         rules.contains(&"vacuous_invariant"),

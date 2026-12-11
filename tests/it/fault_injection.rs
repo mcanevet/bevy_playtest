@@ -72,6 +72,8 @@ fn detects_nan_transform() {
     app.world_mut().spawn(Transform::from_xyz(0.0, 0.0, 0.0));
 
     let report = run_scenario(&mut app, &short_scenario()).expect("run completes");
+
+    crate::golden::check("fault_injection__detects_nan_transform", &report);
     assert!(
         violated_with(report.status, &rule_names(&report), "finite_transforms"),
         "expected finite_transforms violation, got {:?}: {:?}",

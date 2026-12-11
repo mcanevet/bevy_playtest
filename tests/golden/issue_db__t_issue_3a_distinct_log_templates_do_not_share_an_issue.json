@@ -1,0 +1,334 @@
+{
+  "a11y_tree": {
+    "complete": true,
+    "depth_max": 0,
+    "nodes": [],
+    "notes": [
+      "no accessibility nodes exist: bevy populates the tree only for widgets (bevy_ui_widgets) and authored nodes — a count of 0 is what a screen reader would also see"
+    ],
+    "roots": 0,
+    "truncated": 0
+  },
+  "action_log": [
+    {
+      "action": "key_press:2",
+      "details": "KeyS",
+      "frame": 0,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:5",
+      "details": "ArrowLeft",
+      "frame": 6,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:6",
+      "details": "ArrowRight",
+      "frame": 24,
+      "source": "bot"
+    }
+  ],
+  "capability_census": {
+    "notes": [],
+    "rows": [
+      {
+        "count": 105,
+        "kind": "reflected_gameplay_types",
+        "remediation": null,
+        "status": "active"
+      },
+      {
+        "count": 0,
+        "kind": "named_entities",
+        "remediation": "no named entities found — spawn entities with bevy_ecs::name::Name to make findings easier to attribute",
+        "status": "inactive"
+      },
+      {
+        "count": 0,
+        "kind": "declared_input_maps",
+        "remediation": "no declared input maps found — this game drives via raw input reads, or uses an unmapped input abstraction",
+        "status": "inactive"
+      },
+      {
+        "count": 0,
+        "kind": "declared_bei_contexts",
+        "remediation": "no bevy_enhanced_input contexts found — the game drives via raw input reads or another input abstraction",
+        "status": "inactive"
+      },
+      {
+        "count": 0,
+        "kind": "game_message_channels",
+        "remediation": "no game-owned message channels found — open one with app.add_message::<T>() so writers/readers can meet",
+        "status": "inactive"
+      },
+      {
+        "count": 1,
+        "kind": "game_systems",
+        "remediation": null,
+        "status": "active"
+      }
+    ]
+  },
+  "choices": [
+    {
+      "bound": 8,
+      "frame": 0,
+      "kind": "key",
+      "label": "KeyS",
+      "value": 2
+    },
+    {
+      "bound": 29,
+      "frame": 0,
+      "kind": "key_hold_frames",
+      "value": 22
+    },
+    {
+      "bound": 4294967296,
+      "frame": 0,
+      "kind": "mouse_position",
+      "value": 3393612768
+    },
+    {
+      "bound": 3,
+      "frame": 0,
+      "kind": "mouse_button",
+      "value": 2
+    },
+    {
+      "bound": 7,
+      "frame": 6,
+      "kind": "key",
+      "label": "ArrowLeft",
+      "value": 5
+    },
+    {
+      "bound": 29,
+      "frame": 6,
+      "kind": "key_hold_frames",
+      "value": 24
+    },
+    {
+      "bound": 4294967296,
+      "frame": 6,
+      "kind": "mouse_position",
+      "value": 877116966
+    },
+    {
+      "bound": 3,
+      "frame": 6,
+      "kind": "mouse_button",
+      "value": 1
+    },
+    {
+      "bound": 4294967296,
+      "frame": 12,
+      "kind": "mouse_position",
+      "value": 1301281637
+    },
+    {
+      "bound": 3,
+      "frame": 12,
+      "kind": "mouse_button",
+      "value": 2
+    },
+    {
+      "bound": 4294967296,
+      "frame": 18,
+      "kind": "mouse_position",
+      "value": 1823857479
+    },
+    {
+      "bound": 3,
+      "frame": 18,
+      "kind": "mouse_button",
+      "value": 1
+    },
+    {
+      "bound": 7,
+      "frame": 24,
+      "kind": "key",
+      "label": "ArrowRight",
+      "value": 6
+    },
+    {
+      "bound": 29,
+      "frame": 24,
+      "kind": "key_hold_frames",
+      "value": 5
+    },
+    {
+      "bound": 4294967296,
+      "frame": 24,
+      "kind": "mouse_position",
+      "value": 316690910
+    },
+    {
+      "bound": 3,
+      "frame": 24,
+      "kind": "mouse_button",
+      "value": 1
+    }
+  ],
+  "entities_on_screen": {
+    "camera": null,
+    "cameras_eligible": 0,
+    "complete": true,
+    "entities": [],
+    "notes": [
+      "no camera: no active camera with a resolvable viewport existed at capture, so every entity's geometry is null (positions were not measured, not zero)"
+    ],
+    "truncated": 0
+  },
+  "error": null,
+  "escalation_context": {
+    "require_surface": false,
+    "strict_warnings": false
+  },
+  "finding_summary": {
+    "gating": 2,
+    "near_misses": [],
+    "warn_only": 0
+  },
+  "frame_count": 30,
+  "game_build_profile": "debug",
+  "harness_mode": "in_process",
+  "input_trace": [
+    {
+      "code": "KeyS",
+      "frame": 0,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "middle",
+      "frame": 0,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "ArrowLeft",
+      "frame": 6,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "right",
+      "frame": 6,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "middle",
+      "frame": 12,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "right",
+      "frame": 18,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "ArrowRight",
+      "frame": 24,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "right",
+      "frame": 24,
+      "kind": "mouse_button",
+      "status": "delivered"
+    }
+  ],
+  "issue_gate": {
+    "counts": {
+      "known_muted": 0,
+      "known_open": 1,
+      "new": 1,
+      "reopened": 0
+    },
+    "matches": [
+      {
+        "id": "BP-001",
+        "status": "open"
+      },
+      null
+    ],
+    "notes": [],
+    "path": "<masked>"
+  },
+  "log_bridge_available": true,
+  "log_capture_available": true,
+  "metrics": {
+    "crash_detected": false,
+    "frame_count": 30,
+    "input_count": 8,
+    "worst_frame_ms": "<masked>"
+  },
+  "progress_samples": [
+    {
+      "channels": 2,
+      "churn": false,
+      "frame": 0,
+      "surface_hash": 13323697584041326340
+    },
+    {
+      "channels": 2,
+      "churn": false,
+      "frame": 15,
+      "surface_hash": 13323697584041326340
+    }
+  ],
+  "schema_version": 1,
+  "simulated_duration_s": 0.5,
+  "state_trace": {
+    "notes": [
+      "no OnEnter/OnExit/OnTransition schedules found: the game has no bevy_state states with enter/exit systems, so state progress is only visible through resource changes"
+    ],
+    "resource_changes": [],
+    "schedules_never_run": [],
+    "schedules_run": []
+  },
+  "status": "fail",
+  "tps": 60,
+  "ui_surface": {
+    "complete": false,
+    "interactables": [],
+    "notes": [
+      "global and component-scoped pointer observers are omitted: their firing targets cannot be attributed honestly at scan time",
+      "deprecated bevy_ui Interaction/Button widgets are excluded; games still on the legacy marker under-report here",
+      "third-party action-map crates need their own readers (see lw-reader)",
+      "periodic capture: the driver recaptures this surface on a fixed tick interval; a surface alive for less than one interval may be missed",
+      "aim freshness: the chaos mouse targets centers from the latest recapture, so between recaptures it can briefly aim at a moved or despawned widget's old position"
+    ]
+  },
+  "violations": [
+    {
+      "count": 30,
+      "detail": "faulted past the rim (x30)",
+      "first_frame": 0,
+      "issue": {
+        "id": "BP-001",
+        "status": "open"
+      },
+      "last_detail": "faulted past the rim",
+      "last_frame": 29,
+      "rule": "log_error",
+      "target": "my_game::physics"
+    },
+    {
+      "count": 30,
+      "detail": "moved inside the floor (x30)",
+      "first_frame": 0,
+      "last_detail": "moved inside the floor",
+      "last_frame": 29,
+      "rule": "log_error",
+      "target": "my_game::physics"
+    }
+  ],
+  "wall_time_s": "<masked>"
+}

@@ -149,6 +149,10 @@ fn t_multi_2_interleaved_presses_share_one_stream_in_author_order() {
     app.insert_resource(MbKeyOrderProbe::default());
     app.add_systems(Update, mb_key_order_probe);
     let report = run_scenario(&mut app, &scenario).expect("run completes");
+    crate::golden::check(
+        "multi_bots__t_multi_2_interleaved_presses_share_one_stream_in_author_order",
+        &report,
+    );
 
     // Both rigs' keys reach the engine channel — the trace is the
     // delivery witness (undelivered would disclose).

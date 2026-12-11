@@ -60,6 +60,10 @@ fn trace_records_state_schedules_and_resource_changes() {
     let _slot = common::run_slot();
     let mut app = game();
     let report = run_scenario(&mut app, &scenario()).expect("run completes");
+    crate::golden::check(
+        "state_trace__trace_records_state_schedules_and_resource_changes",
+        &report,
+    );
     let trace = report
         .state_trace
         .expect("every completed run carries a state trace");

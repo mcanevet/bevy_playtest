@@ -212,6 +212,10 @@ fn oscillating_dead_world_is_stalled() {
     let mut app = base_app();
     app.add_systems(Update, oscillate);
     let report = run_scenario(&mut app, &auto_scenario("")).unwrap();
+    crate::golden::check(
+        "progress_liveness__oscillating_dead_world_is_stalled",
+        &report,
+    );
     // Component-type counts (Player) make the surface non-empty, so
     // the verdict must be stalled_progress, not progress_surface_empty.
     assert_red(&report, "stalled_progress");

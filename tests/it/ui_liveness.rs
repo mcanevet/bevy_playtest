@@ -68,6 +68,8 @@ mod ui_tests {
         app.add_systems(Update, nudge_ui_transforms);
 
         let report = run_scenario(&mut app, &scenario).expect("run completes");
+
+        crate::golden::check("ui_liveness__ui_changes_prevent_frozen_world", &report);
         assert_ne!(report.status, PlaytestStatus::Crash, "run crashed");
 
         assert!(

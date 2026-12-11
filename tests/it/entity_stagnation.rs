@@ -122,6 +122,10 @@ fn queued_forever_guest_fails_the_soak() {
         Transform::default(),
     ));
     let report = run_scenario(&mut app, &scenario_with_invariant(QUEUE_INV)).unwrap();
+    crate::golden::check(
+        "entity_stagnation__queued_forever_guest_fails_the_soak",
+        &report,
+    );
     assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Fail);
     let v = report
         .violations
