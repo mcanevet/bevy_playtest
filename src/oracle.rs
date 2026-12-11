@@ -386,7 +386,13 @@ pub(crate) fn oracles(scenario: &Scenario) -> Vec<Box<dyn Oracle>> {
         }),
         Box::new(Family::<ie::ActionEffectBookkeeping> {
             rules: &[InvariantRule::ActionEffect],
-            install: None,
+            install: Some(|s, w| {
+                // Always a fresh bookkeeping (insert, not init): a copy
+                // left in a reused App must not leak scopes into this run.
+                if declares(s, &[InvariantRule::ActionEffect]) {
+                    w.insert_resource(ie::ActionEffectBookkeeping::default());
+                }
+            }),
             record: |w, c| ie::record_action_effect(w, c.frame, c.tps),
             close: Some(|w, r| ie::judge_action_effect(w, r.last_frame)),
             audit: Some(|r, b| ie::audit_action_effect(r.invariants, b, r.last_frame)),
