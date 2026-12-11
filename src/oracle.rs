@@ -1,7 +1,8 @@
 //! Oracles: every check the driver runs around the game's frames, behind
 //! one interface.
 //!
-//! An [`Oracle`] observes the settled world after each frame
+//! An [`Oracle`] sets up its bookkeeping before the run
+//! ([`Oracle::install`]), observes the settled world after each frame
 //! ([`Oracle::record`]), finishes what is still open once the frames are
 //! over ([`Oracle::close`]), and adds its run-end findings
 //! ([`Oracle::audit`]). The driver builds the list once ([`oracles`]) and
@@ -16,6 +17,7 @@
 use bevy_app::App;
 use bevy_ecs::prelude::{Resource, World};
 
+use crate::enums::InvariantRule;
 use crate::rules::Rule;
 use crate::scenario::{Invariant, Scenario};
 use crate::state::ViolationEntry;
@@ -37,6 +39,10 @@ pub(crate) struct RunEnd<'a> {
 
 /// One check run around the game's frames.
 pub(crate) trait Oracle {
+    /// Set up what the oracle needs before the first frame, when the
+    /// scenario declares one of its rules.
+    fn install(&mut self, _app: &mut App, _scenario: &Scenario) {}
+
     /// Observe the world after a frame (`app.update()`).
     fn record(&mut self, app: &mut App, ctx: &FrameCtx);
 
@@ -65,12 +71,26 @@ pub(crate) trait Oracle {
 /// A rule family whose bookkeeping is the resource `B`: plain functions
 /// for each hook, so every family is one entry in [`oracles`].
 struct Family<B> {
+    /// The invariant rules the family judges; its bookkeeping is
+    /// installed when the scenario declares one of them.
+    rules: &'static [InvariantRule],
+    /// Replaces the default install (insert `B` when declared) for
+    /// families with a wider condition or a prefilled bookkeeping.
+    install: Option<fn(&Scenario, &mut World)>,
     record: fn(&mut World, &FrameCtx),
     close: Option<fn(&mut World, &RunEnd)>,
     audit: Option<fn(&RunEnd, &B) -> Vec<ViolationEntry>>,
 }
 
 impl<B: Resource + Default> Oracle for Family<B> {
+    fn install(&mut self, app: &mut App, scenario: &Scenario) {
+        if let Some(install) = self.install {
+            install(scenario, app.world_mut());
+        } else if declares(scenario, self.rules) {
+            app.init_resource::<B>();
+        }
+    }
+
     fn record(&mut self, app: &mut App, ctx: &FrameCtx) {
         (self.record)(app.world_mut(), ctx);
     }
@@ -193,21 +213,61 @@ fn unconsumed_messages(app: &App, frame: u64) -> Vec<ViolationEntry> {
     out
 }
 
+/// Whether `scenario` declares an invariant with one of `rules`.
+fn declares(scenario: &Scenario, rules: &[InvariantRule]) -> bool {
+    scenario.invariants.iter().any(|i| rules.contains(&i.rule))
+}
+
 /// The oracles for `scenario`, in the order their hooks run.
 pub(crate) fn oracles(scenario: &Scenario) -> Vec<Box<dyn Oracle>> {
     use crate::invariant_eval as ie;
     let mut list: Vec<Box<dyn Oracle>> = vec![
         Box::new(Family::<ie::WatchedInvariants> {
+            rules: &[],
+            install: Some(|s, w| {
+                // Also a nodes_in_bounds with a component selector: its
+                // recorder shares this bookkeeping.
+                if declares(s, &[InvariantRule::ComponentCheck])
+                    || s.invariants.iter().any(|i| {
+                        i.rule == InvariantRule::NodesInBounds
+                            && i.target_selector
+                                .as_ref()
+                                .is_some_and(|sel| sel.component_names().is_some())
+                    })
+                {
+                    w.init_resource::<ie::WatchedInvariants>();
+                }
+            }),
             record: |w, c| ie::record_component_checks(w, c.frame),
             close: None,
             audit: Some(|r, b| ie::audit_component_checks(r.invariants, b, r.tps, r.last_frame)),
         }),
         Box::new(Family::<ie::WatchedInvariants> {
+            rules: &[],
+            install: Some(|_, _| {}),
             record: |w, c| ie::record_bounds_with_component(w, c.frame),
             close: None,
             audit: None,
         }),
         Box::new(Family::<ie::WatchedResources> {
+            rules: &[],
+            install: Some(|s, w| {
+                if declares(
+                    s,
+                    &[
+                        InvariantRule::ResourceCheck,
+                        InvariantRule::StagnantResource,
+                        InvariantRule::ComponentCheck,
+                        InvariantRule::NodesInBounds,
+                    ],
+                ) {
+                    w.init_resource::<ie::WatchedResources>();
+                    // The held-invariant evidence accumulators: the
+                    // resource and component-tier recorders fold into
+                    // them on every observed frame.
+                    w.init_resource::<crate::held::HeldBookkeeping>();
+                }
+            }),
             record: |w, c| {
                 ie::record_resource_checks(w, c.frame);
                 ie::record_stagnant_resources(w, c.frame);
@@ -216,16 +276,22 @@ pub(crate) fn oracles(scenario: &Scenario) -> Vec<Box<dyn Oracle>> {
             audit: Some(|r, b| ie::audit_resource_checks(r.invariants, b, r.tps, r.last_frame)),
         }),
         Box::new(Family::<ie::PairwiseBookkeeping> {
+            rules: &[InvariantRule::PairwiseSeparation],
+            install: None,
             record: |w, c| ie::record_pairwise_separation(w, c.frame, c.tps),
             close: Some(|w, _| ie::close_pairwise_episodes(w)),
             audit: Some(|r, b| ie::audit_pairwise_separation(r.invariants, b, r.last_frame)),
         }),
         Box::new(Family::<ie::StructureClearanceBookkeeping> {
+            rules: &[InvariantRule::StructureClearance],
+            install: None,
             record: |w, c| ie::record_structure_clearance(w, c.frame, c.tps),
             close: Some(|w, _| ie::close_structure_clearance_episodes(w)),
             audit: Some(|r, b| ie::audit_structure_clearance(r.invariants, b, r.last_frame)),
         }),
         Box::new(Family::<ie::ConsistencyBookkeeping> {
+            rules: &[InvariantRule::DerivedTransformConsistency],
+            install: None,
             record: |w, c| ie::record_derived_transform_consistency(w, c.frame, c.tps),
             close: Some(|w, _| ie::close_consistency_episodes(w)),
             audit: Some(|r, b| {
@@ -233,26 +299,41 @@ pub(crate) fn oracles(scenario: &Scenario) -> Vec<Box<dyn Oracle>> {
             }),
         }),
         Box::new(Family::<ie::ForbiddenRegionBookkeeping> {
+            rules: &[InvariantRule::ForbiddenRegion],
+            install: None,
             record: |w, c| ie::record_forbidden_region(w, c.frame, c.tps),
             close: Some(|w, _| ie::close_forbidden_region_episodes(w)),
             audit: Some(|r, b| ie::audit_forbidden_region(r.invariants, b, r.last_frame)),
         }),
         Box::new(Family::<ie::EntityContainmentBookkeeping> {
+            rules: &[InvariantRule::EntityContainment],
+            install: None,
             record: |w, c| ie::record_entity_containment(w, c.frame, c.tps),
             close: Some(|w, _| ie::close_entity_containment_episodes(w)),
             audit: Some(|r, b| ie::audit_entity_containment(r.invariants, b, r.last_frame)),
         }),
         Box::new(Family::<ie::TracksBookkeeping> {
+            rules: &[InvariantRule::Tracks],
+            install: None,
             record: |w, c| ie::record_tracks(w, c.frame, c.tps),
             close: Some(|w, _| ie::close_tracks_episodes(w)),
             audit: Some(|r, b| ie::audit_tracks(r.invariants, b, r.last_frame)),
         }),
         Box::new(Family::<ie::TemporalBookkeeping> {
+            rules: &[
+                InvariantRule::GrowingSince,
+                InvariantRule::Response,
+                InvariantRule::Stays,
+                InvariantRule::DeclaredReset,
+            ],
+            install: None,
             record: |w, c| ie::record_temporal_operators(w, c.frame, c.tps),
             close: Some(|w, _| ie::close_temporal_episodes(w)),
             audit: Some(|r, b| ie::audit_temporal_operators(r.invariants, b, r.last_frame)),
         }),
         Box::new(Family::<ie::SpawnSafetyBookkeeping> {
+            rules: &[InvariantRule::SpawnSafety],
+            install: None,
             record: |w, c| ie::record_spawn_safety(w, c.frame),
             close: None,
             audit: Some(|r, b| ie::audit_spawn_safety(r.invariants, b, r.last_frame)),
@@ -264,21 +345,48 @@ pub(crate) fn oracles(scenario: &Scenario) -> Vec<Box<dyn Oracle>> {
     list.push(Box::new(UnconsumedMessages));
     list.extend([
         Box::new(Family::<ie::StagnationBookkeeping> {
+            rules: &[InvariantRule::EntityStagnation],
+            install: None,
             record: |w, c| ie::record_entity_stagnation(w, c.frame, c.tps),
             close: Some(|w, _| ie::close_stagnation_episodes(w)),
             audit: Some(|r, b| ie::audit_entity_stagnation(r.invariants, b, r.last_frame)),
         }) as Box<dyn Oracle>,
         Box::new(Family::<ie::OccupancyBookkeeping> {
+            rules: &[InvariantRule::OccupancyCap],
+            install: None,
             record: |w, c| ie::record_occupancy_cap(w, c.frame, c.tps),
             close: Some(|w, _| ie::close_occupancy_episodes(w)),
             audit: Some(|r, b| ie::audit_occupancy_cap(r.invariants, b, r.last_frame)),
         }),
         Box::new(Family::<ie::EventuallyEntersBookkeeping> {
+            rules: &[],
+            install: Some(|s, w| {
+                // Windows are precomputed here, with the defaults
+                // applied (0 .. duration_s): a defaulted window is a
+                // printed fact in every finding.
+                if !declares(s, &[InvariantRule::EventuallyEnters]) {
+                    return;
+                }
+                let mut book = ie::EventuallyEntersBookkeeping::default();
+                for i in s
+                    .invariants
+                    .iter()
+                    .filter(|i| i.rule == InvariantRule::EventuallyEnters)
+                {
+                    book.windows.insert(
+                        i.name.clone(),
+                        (i.after_s.unwrap_or(0.0), i.before_s.unwrap_or(s.duration_s)),
+                    );
+                }
+                w.insert_resource(book);
+            }),
             record: |w, c| ie::record_eventually_enters(w, c.frame, c.tps, c.duration_s),
             close: Some(|w, r| ie::judge_eventually_enters(w, r.duration_s)),
             audit: Some(|r, b| ie::audit_eventually_enters(r.invariants, b, r.last_frame)),
         }),
         Box::new(Family::<ie::ActionEffectBookkeeping> {
+            rules: &[InvariantRule::ActionEffect],
+            install: None,
             record: |w, c| ie::record_action_effect(w, c.frame, c.tps),
             close: Some(|w, r| ie::judge_action_effect(w, r.last_frame)),
             audit: Some(|r, b| ie::audit_action_effect(r.invariants, b, r.last_frame)),

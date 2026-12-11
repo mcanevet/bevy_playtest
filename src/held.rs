@@ -495,6 +495,80 @@ pub struct HeldBookkeeping {
     pub nearest_margin: std::collections::HashMap<String, (f64, u64)>,
 }
 
+/// The rule families' bookkeeping, taken out of the world once the
+/// run-end audits are done; [`HeldBooks::sources`] lends it to
+/// [`HeldBookkeeping::collect`].
+#[derive(Default)]
+pub(crate) struct HeldBooks {
+    pub watched: crate::invariant_eval::WatchedResources,
+    pub watched_inv: crate::invariant_eval::WatchedInvariants,
+    pw_book: crate::invariant_eval::PairwiseBookkeeping,
+    sc_book: crate::invariant_eval::StructureClearanceBookkeeping,
+    dtc_book: crate::invariant_eval::ConsistencyBookkeeping,
+    fr_book: crate::invariant_eval::ForbiddenRegionBookkeeping,
+    ec_book: crate::invariant_eval::EntityContainmentBookkeeping,
+    tk_book: crate::invariant_eval::TracksBookkeeping,
+    t4_book: crate::invariant_eval::TemporalBookkeeping,
+    ss_book: crate::invariant_eval::SpawnSafetyBookkeeping,
+    stag_book: crate::invariant_eval::StagnationBookkeeping,
+    occ_book: crate::invariant_eval::OccupancyBookkeeping,
+    ee_book: crate::invariant_eval::EventuallyEntersBookkeeping,
+    ae_book: crate::invariant_eval::ActionEffectBookkeeping,
+}
+
+impl HeldBooks {
+    /// Remove every family's bookkeeping from `world` (a missing one
+    /// is empty).
+    pub(crate) fn take(world: &mut bevy_ecs::world::World) -> Self {
+        fn take<B: bevy_ecs::resource::Resource + Default>(
+            world: &mut bevy_ecs::world::World,
+        ) -> B {
+            world.remove_resource::<B>().unwrap_or_default()
+        }
+        Self {
+            watched_inv: take(world),
+            watched: take(world),
+            pw_book: take(world),
+            sc_book: take(world),
+            dtc_book: take(world),
+            fr_book: take(world),
+            ec_book: take(world),
+            tk_book: take(world),
+            t4_book: take(world),
+            ss_book: take(world),
+            stag_book: take(world),
+            occ_book: take(world),
+            ee_book: take(world),
+            ae_book: take(world),
+        }
+    }
+
+    /// Lend the bookkeeping, plus the dangling-reference sweep (which
+    /// lives outside the world), to the collector.
+    pub(crate) fn sources<'a>(
+        &'a self,
+        dr_sweep: Option<&'a crate::invariant_eval::DanglingRefSweep>,
+    ) -> HeldSources<'a> {
+        HeldSources {
+            watched: &self.watched,
+            watched_inv: &self.watched_inv,
+            pw_book: &self.pw_book,
+            sc_book: &self.sc_book,
+            dtc_book: &self.dtc_book,
+            fr_book: &self.fr_book,
+            ec_book: &self.ec_book,
+            tk_book: &self.tk_book,
+            ss_book: &self.ss_book,
+            stag_book: &self.stag_book,
+            occ_book: &self.occ_book,
+            ee_book: &self.ee_book,
+            ae_book: &self.ae_book,
+            t4_book: &self.t4_book,
+            dr_sweep,
+        }
+    }
+}
+
 /// The tier bookkeepings `collect` cross-references, bundled so the
 /// collector's signature stays inside clippy's argument budget.
 pub struct HeldSources<'a> {

@@ -2953,182 +2953,11 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     app.insert_resource(crate::invariant_eval::ScenarioInvariants(
         scenario.invariants.clone(),
     ));
-    if scenario
-        .invariants
-        .iter()
-        .any(|i| i.rule == crate::enums::InvariantRule::ComponentCheck)
-        || scenario.invariants.iter().any(|i| {
-            i.rule == crate::enums::InvariantRule::NodesInBounds
-                && i.target_selector
-                    .as_ref()
-                    .is_some_and(|sel| sel.component_names().is_some())
-        })
-    {
-        app.init_resource::<crate::invariant_eval::WatchedInvariants>();
-    }
-    if scenario.invariants.iter().any(|i| {
-        matches!(
-            i.rule,
-            crate::enums::InvariantRule::ResourceCheck
-                | crate::enums::InvariantRule::StagnantResource
-                | crate::enums::InvariantRule::ComponentCheck
-                | crate::enums::InvariantRule::NodesInBounds
-        )
-    }) {
-        app.init_resource::<crate::invariant_eval::WatchedResources>();
-        // Held-invariant evidence accumulators (passing-invariant
-        // trace): the resource_check/stagnant_resource and the
-        // component-tier (component_check/nodes_in_bounds) recorders
-        // fold into this on every observed frame.
-        app.init_resource::<crate::held::HeldBookkeeping>();
-    }
-    if scenario
-        .invariants
-        .iter()
-        .any(|i| i.rule == crate::enums::InvariantRule::PairwiseSeparation)
-    {
-        // Episode-fold bookkeeping for pairwise_separation: the
-        // per-frame recorder folds into this, the run-end drain and
-        // vacuity audit read it.
-        app.init_resource::<crate::invariant_eval::PairwiseBookkeeping>();
-    }
-    if scenario
-        .invariants
-        .iter()
-        .any(|i| i.rule == crate::enums::InvariantRule::StructureClearance)
-    {
-        // Episode-fold bookkeeping for structure_clearance: same
-        // recorder-drain-audit lifecycle as pairwise.
-        app.init_resource::<crate::invariant_eval::StructureClearanceBookkeeping>();
-    }
-    if scenario
-        .invariants
-        .iter()
-        .any(|i| i.rule == crate::enums::InvariantRule::DerivedTransformConsistency)
-    {
-        // Episode-fold bookkeeping for derived_transform_consistency
-        // (the same doctrine): per-frame recorder folds into this,
-        // the run-end drain and hierarchy-absent audit read it.
-        app.init_resource::<crate::invariant_eval::ConsistencyBookkeeping>();
-    }
-    if scenario
-        .invariants
-        .iter()
-        .any(|i| i.rule == crate::enums::InvariantRule::ForbiddenRegion)
-    {
-        // Episode-fold bookkeeping for forbidden_region (the same
-        // doctrine): the per-frame recorder folds into this, the
-        // run-end drain and the vacuity audit read it.
-        app.init_resource::<crate::invariant_eval::ForbiddenRegionBookkeeping>();
-    }
-    if scenario
-        .invariants
-        .iter()
-        .any(|i| i.rule == crate::enums::InvariantRule::EntityContainment)
-    {
-        // Episode-fold bookkeeping for entity_containment (the
-        // forbidden_region doctrine, plus the anchor tally the
-        // vacuity audit's never-anchored clause reads).
-        app.init_resource::<crate::invariant_eval::EntityContainmentBookkeeping>();
-    }
-    if scenario
-        .invariants
-        .iter()
-        .any(|i| i.rule == crate::enums::InvariantRule::Tracks)
-    {
-        // Episode-fold bookkeeping for tracks (the containment
-        // doctrine transposed: closest-leader pooling keyed by
-        // follower, plus the leader tally the vacuity audit's
-        // never-led clause reads).
-        app.init_resource::<crate::invariant_eval::TracksBookkeeping>();
-    }
-    if scenario
-        .invariants
-        .iter()
-        .any(|i| i.rule == crate::enums::InvariantRule::SpawnSafety)
-    {
-        // Diff/judge bookkeeping for spawn_safety (the same
-        // doctrine): the per-frame recorder folds workload and
-        // clean/violating counts into this; the run-end vacuity
-        // audit reads `matched`.
-        app.init_resource::<crate::invariant_eval::SpawnSafetyBookkeeping>();
-    }
-    if scenario
-        .invariants
-        .iter()
-        .any(|i| i.rule == crate::enums::InvariantRule::EntityStagnation)
-    {
-        // Episode-fold bookkeeping for entity_stagnation: the
-        // sampled-cadence per-entity recorder folds into this,
-        // and the run-end drain + selector-vacuity audit read it.
-        app.init_resource::<crate::invariant_eval::StagnationBookkeeping>();
-    }
-    if scenario
-        .invariants
-        .iter()
-        .any(|i| i.rule == crate::enums::InvariantRule::OccupancyCap)
-    {
-        // Episode-fold bookkeeping for occupancy_cap: the
-        // every-frame density recorder folds into this, and the
-        // run-end drain + never-a-crowd audit read it. The rule
-        // is WARN-ONLY (Rule::is_informational), so nothing the
-        // recorder emits can gate status.
-        app.init_resource::<crate::invariant_eval::OccupancyBookkeeping>();
-    }
-    if scenario
-        .invariants
-        .iter()
-        .any(|i| i.rule == crate::enums::InvariantRule::EventuallyEnters)
-    {
-        // Bookkeeping for eventually_enters: the every-frame
-        // recorder folds per-entity records into this, the
-        // run-end miss judgment and the vacuity audit read it.
-        // Windows are precomputed HERE (the scenario's duration
-        // is a driver-local): authoring after_s/before_s with
-        // the defaults applied (0.0 .. duration_s) — a defaulted
-        // window is a printed fact in every finding.
-        let mut book = crate::invariant_eval::EventuallyEntersBookkeeping::default();
-        for i in scenario
-            .invariants
-            .iter()
-            .filter(|i| i.rule == crate::enums::InvariantRule::EventuallyEnters)
-        {
-            book.windows.insert(
-                i.name.clone(),
-                (
-                    i.after_s.unwrap_or(0.0),
-                    i.before_s.unwrap_or(scenario.duration_s),
-                ),
-            );
-        }
-        app.insert_resource(book);
-    }
-    if scenario
-        .invariants
-        .iter()
-        .any(|i| i.rule == crate::enums::InvariantRule::ActionEffect)
-    {
-        // Bookkeeping for action_effect: the every-frame
-        // recorder folds scope bindings, bases and samples
-        // into this; the run-end miss judgment and the
-        // three-clause vacuity audit read it. No window
-        // precompute — the window opens at the action frame
-        // on the DRIVER clock (declared pair or frame clock),
-        // a runtime fact.
-        app.insert_resource(crate::invariant_eval::ActionEffectBookkeeping::default());
-    }
-    if scenario.invariants.iter().any(|i| {
-        i.rule == crate::enums::InvariantRule::GrowingSince
-            || i.rule == crate::enums::InvariantRule::Response
-            || i.rule == crate::enums::InvariantRule::Stays
-            || i.rule == crate::enums::InvariantRule::DeclaredReset
-    }) {
-        // Episode-fold bookkeeping for the four L4 temporal
-        // operators (the stagnant_resource doctrine): the
-        // per-frame recorder folds one state machine per
-        // invariant into this; the run-end drain and the
-        // vacuity audit read it.
-        app.init_resource::<crate::invariant_eval::TemporalBookkeeping>();
+    // The oracles judged around each frame, in the order their hooks
+    // run (see `crate::oracle`); each sets up its own bookkeeping.
+    let mut oracles = crate::oracle::oracles(&scenario);
+    for oracle in &mut oracles {
+        oracle.install(app, &scenario);
     }
     if scenario.verify_replay {
         app.insert_resource(crate::replay::ReplaySeries::default());
@@ -3228,9 +3057,6 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     let mut bei_declared_captured = false;
     #[cfg(all(feature = "bei-reader", feature = "in-process"))]
     let mut bei_run_stats: Vec<crate::discovery::bei::BeiRunStat> = Vec::new();
-    // The oracles judged around each frame, in the order their hooks
-    // run (see `crate::oracle`).
-    let mut oracles = crate::oracle::oracles(&scenario);
 
     // Declared UI surface capture (`ui-surface`). Same recorder
     // doctrine as the lw capture above: invoked from the driver loop,
@@ -3963,26 +3789,9 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
             }
         }
     }
-    // The audits left each family's bookkeeping in the world; the
-    // annotation and the held-invariant evidence below read it.
-    fn take<B: bevy_ecs::prelude::Resource + Default>(app: &mut App) -> B {
-        app.world_mut().remove_resource::<B>().unwrap_or_default()
-    }
-    use crate::invariant_eval as ie;
-    let watched = take::<ie::WatchedInvariants>(app);
-    let watched_resources = take::<ie::WatchedResources>(app);
-    let pairwise_book = take::<ie::PairwiseBookkeeping>(app);
-    let structure_book = take::<ie::StructureClearanceBookkeeping>(app);
-    let consistency_book = take::<ie::ConsistencyBookkeeping>(app);
-    let forbidden_book = take::<ie::ForbiddenRegionBookkeeping>(app);
-    let containment_book = take::<ie::EntityContainmentBookkeeping>(app);
-    let tracks_book = take::<ie::TracksBookkeeping>(app);
-    let temporal_book = take::<ie::TemporalBookkeeping>(app);
-    let spawn_safety_book = take::<ie::SpawnSafetyBookkeeping>(app);
-    let stagnation_book = take::<ie::StagnationBookkeeping>(app);
-    let occupancy_book = take::<ie::OccupancyBookkeeping>(app);
-    let ee_book = take::<ie::EventuallyEntersBookkeeping>(app);
-    let ae_book = take::<ie::ActionEffectBookkeeping>(app);
+    // The audits are done: take each family's bookkeeping out of the
+    // world for the annotation and the held-invariant evidence below.
+    let books = crate::held::HeldBooks::take(app.world_mut());
 
     // oracle_error recurrence annotation: config-class errors are
     // reported once per distinct error class (invariant_eval), but
@@ -3997,10 +3806,11 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     // carry TWO distinct error classes on one invariant (each
     // counted once); leave their details as-is.
     let was_deduped = |target: &str| {
-        watched
+        books
+            .watched_inv
             .oracle_error_seen
             .iter()
-            .chain(watched_resources.oracle_error_seen.iter())
+            .chain(books.watched.oracle_error_seen.iter())
             .any(|k| k.starts_with(target) && k.as_bytes().get(target.len()) == Some(&1))
     };
     for v in snap.iter_mut() {
@@ -4303,23 +4113,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
         .unwrap_or_default();
     let held_invariants = held_bookkeeping.collect(
         &scenario.invariants,
-        &crate::held::HeldSources {
-            watched: &watched_resources,
-            watched_inv: &watched,
-            pw_book: &pairwise_book,
-            sc_book: &structure_book,
-            dtc_book: &consistency_book,
-            fr_book: &forbidden_book,
-            ec_book: &containment_book,
-            tk_book: &tracks_book,
-            ss_book: &spawn_safety_book,
-            stag_book: &stagnation_book,
-            occ_book: &occupancy_book,
-            ee_book: &ee_book,
-            ae_book: &ae_book,
-            t4_book: &temporal_book,
-            dr_sweep: oracles.iter().find_map(|o| o.dangling_sweep()),
-        },
+        &books.sources(oracles.iter().find_map(|o| o.dangling_sweep())),
         tps,
         &|name| snap.iter().any(|v| v.target == name),
     );
