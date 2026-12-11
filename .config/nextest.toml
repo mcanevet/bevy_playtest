@@ -26,3 +26,14 @@ subprocess-pool = { max-threads = 1 }
 [[profile.default.overrides]]
 filter = 'test(/^probe_pool::/)'
 test-group = 'subprocess-pool'
+
+# Tests that start Bevy's full plugin set run a real renderer, which on
+# CI is the software Vulkan driver (lavapipe). It occasionally segfaults
+# inside the driver (seen in wrapped_keyboard, screen_liveness and
+# captures_attestation, different tests each time). Retry those tests
+# only, and only in CI: nextest then reports a crash followed by a pass
+# as FLAKY instead of failing the run, so the problem stays visible.
+# Keep this list in sync with the test modules that use DefaultPlugins.
+[[profile.ci.overrides]]
+filter = 'test(/^a11y_tree::/) | test(/^captures_attestation::/) | test(/^captures_events::/) | test(/^captures_runtime::/) | test(/^entities_on_screen::/) | test(/^explorer::/) | test(/^input_delivery::/) | test(/^input_gamepad::/) | test(/^input_scroll::/) | test(/^probe_pool::/) | test(/^render_liveness::/) | test(/^scan_purity::/) | test(/^screen_liveness::/) | test(/^takeover_e2e::/) | test(/^ui_surface::/) | test(/^wrapped_keyboard::/)'
+retries = 2
