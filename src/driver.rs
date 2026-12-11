@@ -3559,43 +3559,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
         scenario.strict_warnings,
     ));
 
-    // Delivery-trace findings (B1 cheap tier): undelivered presses →
-    // one informational `input_undelivered` finding per CODE
-    // (deduped across frames — the disclosure names the blind
-    // channel; the trace series carries the per-frame facts).
-    for code in input_trace
-        .iter()
-        .filter(|t| t.status == crate::state::InputDeliveryStatus::Undelivered)
-        .map(|t| t.code.clone())
-        .collect::<std::collections::BTreeSet<_>>()
-    {
-        let hits: Vec<u64> = input_trace
-            .iter()
-            .filter(|t| {
-                t.status == crate::state::InputDeliveryStatus::Undelivered && t.code == code
-            })
-            .map(|t| t.frame)
-            .collect();
-        snap.push(crate::state::ViolationEntry {
-            rule: Rule::InputUndelivered.into(),
-            target: code.clone(),
-            first_frame: *hits.first().unwrap_or(&0),
-            last_frame: *hits.last().unwrap_or(&0),
-            count: hits.len() as u64,
-            detail: format!(
-                "{} press(es) of '{}' injected but never registered on \
-                 ButtonInput (no just_pressed/pressed the frame after; \
-                 kind/key per-frame in input_trace). Classic causes: a \
-                 missing or doubled InputPlugin, or game code clearing \
-                 the channel",
-                hits.len(),
-                code
-            ),
-            last_detail: format!("{} undelivered press(es) of '{}'", hits.len(), code),
-            meta: None,
-            issue: None,
-        });
-    }
+    snap.extend(undelivered_input_findings(&input_trace));
     snap.sort_by(|a, b| {
         (a.first_frame, &a.rule, &a.target).cmp(&(
             b.first_frame,
@@ -3613,58 +3577,14 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     metrics.crash_detected = crash_detected;
     metrics.worst_frame_ms = state.frame_timing.worst_ms;
 
-    // Vacuity guard: if the whole run never had a Transform or UI entity the
-    // oracles could check, a Pass proves nothing about the game (bot
-    // inputs hitting a void are unobservable activity). Flag loudly.
-    // Tracked DURING the run (any-frame observability), not post-hoc:
-    // a game whose entities despawn before the end is NOT vacuous.
     let entities_observable = state.saw_transform_entity || state.saw_ui_entity;
-    // Only on a run with nothing else gating so far: a vacuous run is
-    // the reason for a Fail, not one more finding on top of others.
-    let gating_so_far = snap
-        .iter()
-        .any(|v| !is_informational(v.rule.as_str(), scenario.strict_warnings));
-    if !crash_detected && !gating_so_far && !entities_observable {
-        let remedy = if cfg!(feature = "ui-liveness") {
-            "spawn entities with a Transform or UiTransform so oracles have something to check"
-        } else {
-            "spawn entities with a Transform so oracles have something to check"
-        };
-        snap.push(crate::state::ViolationEntry {
-            rule: Rule::VacuousRun.into(),
-            target: "run".to_string(),
-            first_frame: 0,
-            last_frame: state.frame,
-            count: 1,
-            detail: format!("no entities to observe — the run is vacuous; {remedy}"),
-            last_detail: "no entities to observe — the run is vacuous".to_string(),
-            meta: None,
-            issue: None,
-        });
-    }
-
-    // Per-invariant vacuity guard: an invariant that never had a single
-    // entity to check proves nothing. Same any-frame criterion as
-    // vacuous_run; reported per invariant name so the offender is named.
-    if !entities_observable {
-        for inv in &scenario.invariants {
-            snap.push(crate::state::ViolationEntry {
-                rule: Rule::VacuousInvariant.into(),
-                target: inv.name.clone(),
-                first_frame: 0,
-                last_frame: state.frame,
-                count: 1,
-                detail: format!(
-                    "invariant '{}' matched zero entities over the whole run; \
-                     the check proves nothing until there is something to check",
-                    inv.name
-                ),
-                last_detail: format!("invariant '{}' matched zero entities", inv.name),
-                meta: None,
-                issue: None,
-            });
-        }
-    }
+    vacuity_findings(
+        &mut snap,
+        entities_observable,
+        crash_detected,
+        &scenario,
+        state.frame,
+    );
 
     // Run-end audits, oracle by oracle: judgments that need the whole
     // run (vacuity, deadlines known only at the end). Like the guards
@@ -4233,6 +4153,115 @@ fn is_progress_informational(rule: &str, strict_warnings: bool, require_surface:
         return false;
     }
     is_informational(rule, strict_warnings)
+}
+
+/// One informational `input_undelivered` finding per key code whose
+/// injected presses never reached `ButtonInput`.
+fn undelivered_input_findings(
+    input_trace: &[crate::state::InputTraceEntry],
+) -> Vec<crate::state::ViolationEntry> {
+    let mut out = Vec::new();
+    // Delivery-trace findings (B1 cheap tier): undelivered presses →
+    // one informational `input_undelivered` finding per CODE
+    // (deduped across frames — the disclosure names the blind
+    // channel; the trace series carries the per-frame facts).
+    for code in input_trace
+        .iter()
+        .filter(|t| t.status == crate::state::InputDeliveryStatus::Undelivered)
+        .map(|t| t.code.clone())
+        .collect::<std::collections::BTreeSet<_>>()
+    {
+        let hits: Vec<u64> = input_trace
+            .iter()
+            .filter(|t| {
+                t.status == crate::state::InputDeliveryStatus::Undelivered && t.code == code
+            })
+            .map(|t| t.frame)
+            .collect();
+        out.push(crate::state::ViolationEntry {
+            rule: Rule::InputUndelivered.into(),
+            target: code.clone(),
+            first_frame: *hits.first().unwrap_or(&0),
+            last_frame: *hits.last().unwrap_or(&0),
+            count: hits.len() as u64,
+            detail: format!(
+                "{} press(es) of '{}' injected but never registered on \
+                 ButtonInput (no just_pressed/pressed the frame after; \
+                 kind/key per-frame in input_trace). Classic causes: a \
+                 missing or doubled InputPlugin, or game code clearing \
+                 the channel",
+                hits.len(),
+                code
+            ),
+            last_detail: format!("{} undelivered press(es) of '{}'", hits.len(), code),
+            meta: None,
+            issue: None,
+        });
+    }
+    out
+}
+
+/// The run-level vacuity guards: a run that never had a `Transform` or
+/// UI entity to check gets `vacuous_run` (unless something else already
+/// gates or it crashed), and every declared invariant `vacuous_invariant`.
+fn vacuity_findings(
+    snap: &mut Vec<crate::state::ViolationEntry>,
+    entities_observable: bool,
+    crash_detected: bool,
+    scenario: &Scenario,
+    last_frame: u64,
+) {
+    // Vacuity guard: if the whole run never had a Transform or UI entity the
+    // oracles could check, a Pass proves nothing about the game (bot
+    // inputs hitting a void are unobservable activity). Flag loudly.
+    // Tracked DURING the run (any-frame observability), not post-hoc:
+    // a game whose entities despawn before the end is NOT vacuous.
+    // Only on a run with nothing else gating so far: a vacuous run is
+    // the reason for a Fail, not one more finding on top of others.
+    let gating_so_far = snap
+        .iter()
+        .any(|v| !is_informational(v.rule.as_str(), scenario.strict_warnings));
+    if !crash_detected && !gating_so_far && !entities_observable {
+        let remedy = if cfg!(feature = "ui-liveness") {
+            "spawn entities with a Transform or UiTransform so oracles have something to check"
+        } else {
+            "spawn entities with a Transform so oracles have something to check"
+        };
+        snap.push(crate::state::ViolationEntry {
+            rule: Rule::VacuousRun.into(),
+            target: "run".to_string(),
+            first_frame: 0,
+            last_frame,
+            count: 1,
+            detail: format!("no entities to observe — the run is vacuous; {remedy}"),
+            last_detail: "no entities to observe — the run is vacuous".to_string(),
+            meta: None,
+            issue: None,
+        });
+    }
+
+    // Per-invariant vacuity guard: an invariant that never had a single
+    // entity to check proves nothing. Same any-frame criterion as
+    // vacuous_run; reported per invariant name so the offender is named.
+    if !entities_observable {
+        for inv in &scenario.invariants {
+            snap.push(crate::state::ViolationEntry {
+                rule: Rule::VacuousInvariant.into(),
+                target: inv.name.clone(),
+                first_frame: 0,
+                last_frame,
+                count: 1,
+                detail: format!(
+                    "invariant '{}' matched zero entities over the whole run; \
+                     the check proves nothing until there is something to check",
+                    inv.name
+                ),
+                last_detail: format!("invariant '{}' matched zero entities", inv.name),
+                meta: None,
+                issue: None,
+            });
+        }
+    }
 }
 
 #[cfg(test)]
