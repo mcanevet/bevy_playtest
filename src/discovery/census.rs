@@ -70,14 +70,32 @@ use std::collections::BTreeSet;
 pub(crate) const MASKED_NAME_SENTINEL: &str = "<Enable the debug feature to see the name>";
 
 /// Engine driver systems present in every Bevy 0.20 app. Identified
-/// by exact name (never a loose prefix), same doctrine and same list
-/// as [`super::static_scan`]; masked names degrade to over-counting
-/// (fail-open), which the census row reflects as `Unknown` verdicts
-/// rather than a false INACTIVE.
+/// by exact name (never a loose prefix) — THE SINGLE AUTHORITATIVE LIST,
+/// shared by the static scan's Exclusive arm, the unconsumed_messages
+/// audit and this census (see the mirror consts in
+/// [`super::static_scan`] and [`super::unconsumed_messages`]). Adding an
+/// entry requires evidence the name is engine-fixed: `ExclusiveFunctionSystem`
+/// exposes no `with_name`, so a game can only forge it by hand-writing a
+/// custom `System` impl (the same exotic residual as the existing three
+/// names). Masked names (debug feature off) degrade to over-counting /
+/// blinding (fail-open), never fail-closed.
+///
+/// `bevy_ecs::apply_deferred`: the executor's auto-inserted sync point
+/// (executor/mod.rs:166 — `DebugName::borrowed(
+/// "bevy_ecs::apply_deferred")`, SystemAccess::Exclusive BY CONSTRUCTION
+/// — the executor applies deferred commands for it, it reads nothing
+/// itself). Registering the !InputPlugin gamepad fallback pair
+/// (connection system takes Commands, processing system is `.after` it —
+/// mirroring InputPlugin's own edge, gamepad/lib wiring in bevy_input
+/// 0.20.1) auto-inserts this on bare apps; without the skip every bare
+/// app's audit goes blind. (Verified by the round-3 structural review:
+/// a bare App+TransformPlugin harness graph carries exactly four
+/// exclusive systems — the three drivers plus this one.)
 pub(crate) const ENGINE_DRIVER_NAMES: &[&str] = &[
     "bevy_app::main_schedule::Main::run_main",
     "bevy_app::main_schedule::FixedMain::run_fixed_main",
     "bevy_ecs::message::update::message_update_system",
+    "bevy_ecs::apply_deferred",
 ];
 
 /// Type-path prefixes of engine machinery. Types under these never

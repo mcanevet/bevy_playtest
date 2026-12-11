@@ -91,24 +91,14 @@ use bevy_ecs::query::Access;
 use bevy_ecs::system::SystemAccess;
 use bevy_ecs::world::World;
 
-use crate::discovery::census::{is_engine_type, MASKED_NAME_SENTINEL, MESSAGES_RESOURCE_PREFIX};
+use crate::discovery::census::{
+    is_engine_type, ENGINE_DRIVER_NAMES, MASKED_NAME_SENTINEL, MESSAGES_RESOURCE_PREFIX,
+};
 
-/// Exact names of the engine's Exclusive driver systems (the
-/// static_scan `ENGINE_DRIVER_NAMES` list — verified in bevy
-/// 0.20.1; masked builds degrade to treating them as ordinary
-/// exclusive systems, i.e. BLINDING the audit: fail-open, never
-/// fail-closed).
-const ENGINE_DRIVER_NAMES: &[&str] = &[
-    "bevy_app::main_schedule::Main::run_main",
-    "bevy_app::main_schedule::FixedMain::run_fixed_main",
-    "bevy_ecs::message::update::message_update_system",
-    // Auto-inserted sync point (Exclusive BY CONSTRUCTION; reads
-    // nothing itself). Present on every bare app since the gamepad
-    // fallback pair registers a Commands-taking system with an
-    // ordering edge; mirrors static_scan's identical entry. Without
-    // it the audit goes blind on every minimal app.
-    "bevy_ecs::apply_deferred",
-];
+// `ENGINE_DRIVER_NAMES` is imported from `census` (the single
+// authoritative list; see its doc comment there). Masked builds
+// degrade to treating the drivers as ordinary exclusive systems,
+// i.e. BLINDING the audit: fail-open, never fail-closed.
 
 /// System-name PREFIXES of engine-owned OBSERVERS the harness's
 /// own app graphs provably carry (NOT an exhaustive census of
