@@ -2,6 +2,30 @@
 
 ## [Unreleased]
 
+## [0.37.0](https://github.com/mcanevet/bevy_playtest/compare/v0.36.0...v0.37.0) - 2026-12-11
+
+### Fixed
+
+- *(battery)* green quick start on stock games
+- *(screen-liveness)* sample through a persistent readback, not Screenshot entities
+- *(messages)* no stray line breaks in three finding and error texts
+- *(oracles)* action_effect installs a fresh bookkeeping, as before
+
+### Other
+
+- *(scenario)* one table of rule-owned invariant fields
+- *(driver)* the run-end input and vacuity guards become functions
+- *(input)* the input channel setup moves to src/input.rs
+- *(oracles)* progress liveness is an oracle
+- *(oracles)* oracles install their bookkeeping; held.rs takes it back
+- ci Update taiki-e/install-action action to v2.91.0
+- retry renderer-using tests on CI's software GPU
+- *(oracles)* one Oracle trait and list for the driver-loop checks
+- *(verdict)* decide the run's status in one place
+- *(findings)* [**breaking**] typed rule on findings
+- golden report snapshots as a refactoring safety net
+- *(discovery)* deduplicate ENGINE_DRIVER_NAMES into census
+
 ## [0.36.0](https://github.com/mcanevet/bevy_playtest/compare/v0.35.0...v0.36.0) - 2026-12-10
 
 ### Added
