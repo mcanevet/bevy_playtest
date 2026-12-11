@@ -30,6 +30,7 @@ pub mod sinks;
 pub mod state;
 #[cfg(feature = "takeover")]
 pub mod sweep;
+pub mod verdict;
 
 /// Convenience re-export: run a scenario, get a report.
 pub use driver::run_scenario;

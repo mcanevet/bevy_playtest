@@ -4007,17 +4007,9 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
         ))
     });
 
-    let gating = snap
-        .iter()
-        .filter(|v| !is_informational(v.rule.as_str(), scenario.strict_warnings))
-        .count();
-    let mut status = if crash_detected {
-        PlaytestStatus::Crash
-    } else if gating == 0 {
-        PlaytestStatus::Pass
-    } else {
-        PlaytestStatus::Fail
-    };
+    // The status is decided once, from the final findings, when the
+    // report is built (crate::verdict). Until then, findings only add up.
+    let escalation = crate::verdict::Escalation::of(&scenario);
 
     let mut metrics = state.metrics;
     metrics.frame_count = state.frame;
@@ -4030,7 +4022,12 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     // Tracked DURING the run (any-frame observability), not post-hoc:
     // a game whose entities despawn before the end is NOT vacuous.
     let entities_observable = state.saw_transform_entity || state.saw_ui_entity;
-    if status == PlaytestStatus::Pass && !entities_observable {
+    // Only on a run with nothing else gating so far: a vacuous run is
+    // the reason for a Fail, not one more finding on top of others.
+    let gating_so_far = snap
+        .iter()
+        .any(|v| !is_informational(v.rule.as_str(), scenario.strict_warnings));
+    if !crash_detected && !gating_so_far && !entities_observable {
         let remedy = if cfg!(feature = "ui-liveness") {
             "spawn entities with a Transform or UiTransform so oracles have something to check"
         } else {
@@ -4047,7 +4044,6 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
             meta: None,
             issue: None,
         });
-        status = PlaytestStatus::Fail;
     }
 
     // Per-invariant vacuity guard: an invariant that never had a single
@@ -4070,9 +4066,6 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
                 meta: None,
                 issue: None,
             });
-        }
-        if !scenario.invariants.is_empty() && status == PlaytestStatus::Pass {
-            status = PlaytestStatus::Fail;
         }
     }
 
@@ -4104,13 +4097,6 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
         {
             snap.push(entry);
         }
-    }
-    if status == PlaytestStatus::Pass
-        && snap
-            .iter()
-            .any(|v| !is_informational(v.rule.as_str(), scenario.strict_warnings))
-    {
-        status = PlaytestStatus::Fail;
     }
 
     // resource_check / stagnant_resource post-run audit: same full-run-
@@ -4482,13 +4468,6 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
             snap.push(entry);
         }
     }
-    if status == PlaytestStatus::Pass
-        && snap
-            .iter()
-            .any(|v| !is_informational(v.rule.as_str(), scenario.strict_warnings))
-    {
-        status = PlaytestStatus::Fail;
-    }
 
     // oracle_error recurrence annotation: config-class errors are
     // reported once per distinct error class (invariant_eval), but
@@ -4546,17 +4525,6 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
             }
             audit
         });
-    if status == PlaytestStatus::Pass
-        && snap.iter().any(|v| {
-            !is_progress_informational(
-                v.rule.as_str(),
-                scenario.strict_warnings,
-                scenario.liveness.progress.require_surface,
-            )
-        })
-    {
-        status = PlaytestStatus::Fail;
-    }
 
     // Action log: one entry per emitted input press, so a report's claim
     // of bot activity is auditable. Only key draws appear here — mouse
@@ -4840,6 +4808,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
         tps,
         &|name| snap.iter().any(|v| v.target == name),
     );
+    let status = crate::verdict::verdict(crash_detected, &snap, escalation, None);
     let mut report = PlaytestReport {
         schema_version: 1,
         status,
@@ -4965,44 +4934,12 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
         for (v, m) in report.violations.iter_mut().zip(gate.matches.iter()) {
             v.issue = m.clone();
         }
-        if report.status == PlaytestStatus::Crash {
-            // Crash is TERMINAL (review round-1 B3): the gate still
-            // classifies and reports (issue_gate block, per-violation
-            // matches — the crash's story must not strand), but the
-            // status fold never runs on a Crash report: neither the
-            // NEW/REOPENED escalation (a downgrade Crash->Fail) nor
-            // the KNOWN soften (a wash Crash->Pass). Non-crash runs
-            // are untouched by this arm.
-        } else if gate
-            .counts
-            .as_ref()
-            .is_some_and(|c| c.new > 0 || c.reopened > 0)
-        {
-            report.status = PlaytestStatus::Fail;
-        } else if report.status == PlaytestStatus::Fail {
-            // Soften: every gating finding that survived the gate is
-            // KNOWN (open/muted) — the author has adjudicated this
-            // exact failure as a live, accepted bug, so the run is a
-            // PASS of the NewOrRegressed contract (nothing is new,
-            // nothing regressed). Applied only when the gate saw the
-            // runs FULL matchable set (no NEW-by-drop-backdoor: a
-            // file whose entries were ALL dropped loudly exits with
-            // `counts == None` and the gate above refused to soften
-            // — the load-drop flag still tells the author why).
-            let all_adjudicated_known = report.violations.iter().all(|v| {
-                crate::driver::is_progress_informational_public(
-                    v.rule.as_str(),
-                    scenario.strict_warnings,
-                    scenario.liveness.progress.require_surface,
-                ) || v.issue.as_ref().is_some_and(|m| {
-                    m.status == crate::issues::IssueStatus::Open
-                        || m.status == crate::issues::IssueStatus::Muted
-                })
-            });
-            if all_adjudicated_known {
-                report.status = PlaytestStatus::Pass;
-            }
-        }
+        // The gate's classification feeds the same verdict: a crash
+        // stays terminal (the gate still classifies and reports); NEW or
+        // REOPENED findings fail the run; a failing run whose gating
+        // findings are all known issues passes (see crate::verdict).
+        report.status =
+            crate::verdict::verdict(crash_detected, &report.violations, escalation, Some(&gate));
         report.issue_gate = Some(gate);
     }
     // Mint (memo §2.4): only when the opt-in env var is set — the
