@@ -145,6 +145,10 @@ fn union_unknown_name_rejects_the_whole_rule_naming_it() {
         "min_distance": 1.0,
         "window_s": 1.0"#;
     let report = run_scenario(&mut app, &scenario_with_invariant(inv)).unwrap();
+    crate::golden::check(
+        "marker_union__union_unknown_name_rejects_the_whole_rule_naming_it",
+        &report,
+    );
     assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Fail);
     let finding = report
         .violations

@@ -243,6 +243,10 @@ fn dangling_target_fires_with_owner_type_and_target_named() {
     // The carrier stands still; the target vanishes mid-run.
     app.add_systems(Update, despawn_target_at(target));
     let report = run_scenario(&mut app, &scenario_with_invariant(G_INV)).unwrap();
+    crate::golden::check(
+        "dangling_ref__dangling_target_fires_with_owner_type_and_target_named",
+        &report,
+    );
     let v = report
         .violations
         .iter()

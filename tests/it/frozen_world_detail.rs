@@ -92,6 +92,11 @@ fn stepping_evidence_refines_the_detail() {
     let mut app = match_clock_app();
 
     let report = run_scenario(&mut app, &scenario).expect("run completes");
+
+    crate::golden::check(
+        "frozen_world_detail__stepping_evidence_refines_the_detail",
+        &report,
+    );
     assert_ne!(report.status, PlaytestStatus::Crash, "run crashed");
 
     let entry = frozen_entry(&report);

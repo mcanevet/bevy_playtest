@@ -191,6 +191,10 @@ fn mouse_only_chaos_does_not_fabricate_key_activity() {
         },
     );
     let report = run_scenario(&mut app, &scenario).unwrap();
+    crate::golden::check(
+        "verification_depth__mouse_only_chaos_does_not_fabricate_key_activity",
+        &report,
+    );
     // No key draws occurred: no fake key_press action-log entries, even
     // though the mouse bot clicked (input_count > 0).
     assert!(

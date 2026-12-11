@@ -113,6 +113,10 @@ fn respawn_inside_the_zone_gates_immediately() {
         },
     );
     let report = run_scenario(&mut app, &scenario_with_invariant(SAFETY_INV)).unwrap();
+    crate::golden::check(
+        "spawn_safety__respawn_inside_the_zone_gates_immediately",
+        &report,
+    );
     let v = report
         .violations
         .iter()

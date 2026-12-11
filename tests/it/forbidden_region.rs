@@ -108,6 +108,10 @@ fn lounging_wanderer_fails_the_soak() {
     let _slot = common::run_slot();
     let mut app = lounging_fixture();
     let report = run_scenario(&mut app, &scenario_with_invariant(REGION_INV)).unwrap();
+    crate::golden::check(
+        "forbidden_region__lounging_wanderer_fails_the_soak",
+        &report,
+    );
     assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Fail);
     let v = report
         .violations

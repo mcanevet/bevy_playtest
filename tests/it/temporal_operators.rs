@@ -122,6 +122,10 @@ fn growing_since_stuck_queue_fails() {
     "path": "depth",
     "window_s": 1.0"#;
     let report = run_scenario(&mut app, &scenario_with_invariant(inv, DURATION_S)).unwrap();
+    crate::golden::check(
+        "temporal_operators__growing_since_stuck_queue_fails",
+        &report,
+    );
     assert_eq!(report.status, PlaytestStatus::Fail);
     let v = report
         .violations

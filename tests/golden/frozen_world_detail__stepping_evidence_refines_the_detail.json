@@ -1,0 +1,917 @@
+{
+  "a11y_tree": {
+    "complete": true,
+    "depth_max": 0,
+    "nodes": [],
+    "notes": [
+      "no accessibility nodes exist: bevy populates the tree only for widgets (bevy_ui_widgets) and authored nodes — a count of 0 is what a screen reader would also see"
+    ],
+    "roots": 0,
+    "truncated": 0
+  },
+  "action_log": [
+    {
+      "action": "key_press:6",
+      "details": "ArrowLeft",
+      "frame": 0,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:2",
+      "details": "KeyS",
+      "frame": 6,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:4",
+      "details": "ArrowUp",
+      "frame": 24,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:6",
+      "details": "ArrowRight",
+      "frame": 30,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:3",
+      "details": "KeyD",
+      "frame": 54,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:1",
+      "details": "KeyA",
+      "frame": 60,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:5",
+      "details": "ArrowLeft",
+      "frame": 66,
+      "source": "bot"
+    }
+  ],
+  "capability_census": {
+    "notes": [],
+    "rows": [
+      {
+        "count": 105,
+        "kind": "reflected_gameplay_types",
+        "remediation": null,
+        "status": "active"
+      },
+      {
+        "count": 0,
+        "kind": "named_entities",
+        "remediation": "no named entities found — spawn entities with bevy_ecs::name::Name to make findings easier to attribute",
+        "status": "inactive"
+      },
+      {
+        "count": 0,
+        "kind": "declared_input_maps",
+        "remediation": "no declared input maps found — this game drives via raw input reads, or uses an unmapped input abstraction",
+        "status": "inactive"
+      },
+      {
+        "count": 0,
+        "kind": "declared_bei_contexts",
+        "remediation": "no bevy_enhanced_input contexts found — the game drives via raw input reads or another input abstraction",
+        "status": "inactive"
+      },
+      {
+        "count": 0,
+        "kind": "game_message_channels",
+        "remediation": "no game-owned message channels found — open one with app.add_message::<T>() so writers/readers can meet",
+        "status": "inactive"
+      },
+      {
+        "count": 1,
+        "kind": "game_systems",
+        "remediation": null,
+        "status": "active"
+      }
+    ]
+  },
+  "choices": [
+    {
+      "bound": 8,
+      "frame": 0,
+      "kind": "key",
+      "label": "ArrowLeft",
+      "value": 6
+    },
+    {
+      "bound": 29,
+      "frame": 0,
+      "kind": "key_hold_frames",
+      "value": 26
+    },
+    {
+      "bound": 4294967296,
+      "frame": 0,
+      "kind": "mouse_position",
+      "value": 383753578
+    },
+    {
+      "bound": 3,
+      "frame": 0,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 7,
+      "frame": 6,
+      "kind": "key",
+      "label": "KeyS",
+      "value": 2
+    },
+    {
+      "bound": 29,
+      "frame": 6,
+      "kind": "key_hold_frames",
+      "value": 11
+    },
+    {
+      "bound": 4294967296,
+      "frame": 6,
+      "kind": "mouse_position",
+      "value": 3663106033
+    },
+    {
+      "bound": 3,
+      "frame": 6,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 12,
+      "kind": "mouse_position",
+      "value": 1570391687
+    },
+    {
+      "bound": 3,
+      "frame": 12,
+      "kind": "mouse_button",
+      "value": 2
+    },
+    {
+      "bound": 4294967296,
+      "frame": 18,
+      "kind": "mouse_position",
+      "value": 2917148942
+    },
+    {
+      "bound": 3,
+      "frame": 18,
+      "kind": "mouse_button",
+      "value": 2
+    },
+    {
+      "bound": 7,
+      "frame": 24,
+      "kind": "key",
+      "label": "ArrowUp",
+      "value": 4
+    },
+    {
+      "bound": 29,
+      "frame": 24,
+      "kind": "key_hold_frames",
+      "value": 26
+    },
+    {
+      "bound": 4294967296,
+      "frame": 24,
+      "kind": "mouse_position",
+      "value": 543718256
+    },
+    {
+      "bound": 3,
+      "frame": 24,
+      "kind": "mouse_button",
+      "value": 1
+    },
+    {
+      "bound": 7,
+      "frame": 30,
+      "kind": "key",
+      "label": "ArrowRight",
+      "value": 6
+    },
+    {
+      "bound": 29,
+      "frame": 30,
+      "kind": "key_hold_frames",
+      "value": 24
+    },
+    {
+      "bound": 4294967296,
+      "frame": 30,
+      "kind": "mouse_position",
+      "value": 2019407434
+    },
+    {
+      "bound": 3,
+      "frame": 30,
+      "kind": "mouse_button",
+      "value": 2
+    },
+    {
+      "bound": 4294967296,
+      "frame": 36,
+      "kind": "mouse_position",
+      "value": 1281298207
+    },
+    {
+      "bound": 3,
+      "frame": 36,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 42,
+      "kind": "mouse_position",
+      "value": 1891316724
+    },
+    {
+      "bound": 3,
+      "frame": 42,
+      "kind": "mouse_button",
+      "value": 1
+    },
+    {
+      "bound": 4294967296,
+      "frame": 48,
+      "kind": "mouse_position",
+      "value": 2898677606
+    },
+    {
+      "bound": 3,
+      "frame": 48,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 7,
+      "frame": 54,
+      "kind": "key",
+      "label": "KeyD",
+      "value": 3
+    },
+    {
+      "bound": 29,
+      "frame": 54,
+      "kind": "key_hold_frames",
+      "value": 27
+    },
+    {
+      "bound": 4294967296,
+      "frame": 54,
+      "kind": "mouse_position",
+      "value": 2726376577
+    },
+    {
+      "bound": 3,
+      "frame": 54,
+      "kind": "mouse_button",
+      "value": 1
+    },
+    {
+      "bound": 7,
+      "frame": 60,
+      "kind": "key",
+      "label": "KeyA",
+      "value": 1
+    },
+    {
+      "bound": 29,
+      "frame": 60,
+      "kind": "key_hold_frames",
+      "value": 4
+    },
+    {
+      "bound": 4294967296,
+      "frame": 60,
+      "kind": "mouse_position",
+      "value": 2632991583
+    },
+    {
+      "bound": 3,
+      "frame": 60,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 7,
+      "frame": 66,
+      "kind": "key",
+      "label": "ArrowLeft",
+      "value": 5
+    },
+    {
+      "bound": 29,
+      "frame": 66,
+      "kind": "key_hold_frames",
+      "value": 23
+    },
+    {
+      "bound": 4294967296,
+      "frame": 66,
+      "kind": "mouse_position",
+      "value": 2526637667
+    },
+    {
+      "bound": 3,
+      "frame": 66,
+      "kind": "mouse_button",
+      "value": 2
+    }
+  ],
+  "entities_on_screen": {
+    "camera": null,
+    "cameras_eligible": 0,
+    "complete": true,
+    "entities": [],
+    "notes": [
+      "no camera: no active camera with a resolvable viewport existed at capture, so every entity's geometry is null (positions were not measured, not zero)"
+    ],
+    "truncated": 0
+  },
+  "error": null,
+  "escalation_context": {
+    "require_surface": false,
+    "strict_warnings": false
+  },
+  "finding_summary": {
+    "gating": 1,
+    "near_misses": [],
+    "warn_only": 0
+  },
+  "frame_count": 72,
+  "game_build_profile": "debug",
+  "harness_mode": "in_process",
+  "input_trace": [
+    {
+      "code": "ArrowLeft",
+      "frame": 0,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 0,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "KeyS",
+      "frame": 6,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 6,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "middle",
+      "frame": 12,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "middle",
+      "frame": 18,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "ArrowUp",
+      "frame": 24,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "right",
+      "frame": 24,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "ArrowRight",
+      "frame": 30,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "middle",
+      "frame": 30,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 36,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "right",
+      "frame": 42,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 48,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "KeyD",
+      "frame": 54,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "right",
+      "frame": 54,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "KeyA",
+      "frame": 60,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 60,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "ArrowLeft",
+      "frame": 66,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "middle",
+      "frame": 66,
+      "kind": "mouse_button",
+      "status": "delivered"
+    }
+  ],
+  "log_bridge_available": true,
+  "log_capture_available": true,
+  "metrics": {
+    "crash_detected": false,
+    "frame_count": 72,
+    "input_count": 19,
+    "worst_frame_ms": "<masked>"
+  },
+  "progress_samples": [
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 0,
+      "surface_hash": 15062190849288912487
+    },
+    {
+      "channels": 3,
+      "churn": false,
+      "frame": 15,
+      "surface_hash": 15062190849288912487
+    },
+    {
+      "channels": 3,
+      "churn": false,
+      "frame": 30,
+      "surface_hash": 15062190849288912487
+    },
+    {
+      "channels": 3,
+      "churn": false,
+      "frame": 45,
+      "surface_hash": 15062190849288912487
+    },
+    {
+      "channels": 3,
+      "churn": false,
+      "frame": 60,
+      "surface_hash": 15062190849288912487
+    }
+  ],
+  "schema_version": 1,
+  "simulated_duration_s": 1.2,
+  "state_digest": [
+    {
+      "frame": 0,
+      "hash": 11585134903199208035
+    },
+    {
+      "frame": 1,
+      "hash": 17580562760433462788
+    },
+    {
+      "frame": 2,
+      "hash": 14243134768898019569
+    },
+    {
+      "frame": 3,
+      "hash": 5719350045684401032
+    },
+    {
+      "frame": 4,
+      "hash": 1920738254447341214
+    },
+    {
+      "frame": 5,
+      "hash": 9836162195659705747
+    },
+    {
+      "frame": 6,
+      "hash": 4897056250347791330
+    },
+    {
+      "frame": 7,
+      "hash": 3056422802591019057
+    },
+    {
+      "frame": 8,
+      "hash": 16647384766889161324
+    },
+    {
+      "frame": 9,
+      "hash": 11938503526409315106
+    },
+    {
+      "frame": 10,
+      "hash": 5804075086239769992
+    },
+    {
+      "frame": 11,
+      "hash": 16284948385495637038
+    },
+    {
+      "frame": 12,
+      "hash": 11494470085000446587
+    },
+    {
+      "frame": 13,
+      "hash": 2122365133678047876
+    },
+    {
+      "frame": 14,
+      "hash": 5543333623073817335
+    },
+    {
+      "frame": 15,
+      "hash": 16411297862053436391
+    },
+    {
+      "frame": 16,
+      "hash": 13669515740941671812
+    },
+    {
+      "frame": 17,
+      "hash": 6363718203667465753
+    },
+    {
+      "frame": 18,
+      "hash": 7242350388287858734
+    },
+    {
+      "frame": 19,
+      "hash": 16482118142556603409
+    },
+    {
+      "frame": 20,
+      "hash": 6733690034464996687
+    },
+    {
+      "frame": 21,
+      "hash": 3677808326280123961
+    },
+    {
+      "frame": 22,
+      "hash": 9822348164023865262
+    },
+    {
+      "frame": 23,
+      "hash": 1392475723613738863
+    },
+    {
+      "frame": 24,
+      "hash": 2363046316597424185
+    },
+    {
+      "frame": 25,
+      "hash": 7248178564697488226
+    },
+    {
+      "frame": 26,
+      "hash": 11524960673005748170
+    },
+    {
+      "frame": 27,
+      "hash": 161142766333767712
+    },
+    {
+      "frame": 28,
+      "hash": 13050182600638300220
+    },
+    {
+      "frame": 29,
+      "hash": 13039501303209742994
+    },
+    {
+      "frame": 30,
+      "hash": 8215462100854757849
+    },
+    {
+      "frame": 31,
+      "hash": 4047155671750992840
+    },
+    {
+      "frame": 32,
+      "hash": 17570207163503704939
+    },
+    {
+      "frame": 33,
+      "hash": 2721904788152870840
+    },
+    {
+      "frame": 34,
+      "hash": 10318848567650798049
+    },
+    {
+      "frame": 35,
+      "hash": 7128715005517777135
+    },
+    {
+      "frame": 36,
+      "hash": 11530559332374387470
+    },
+    {
+      "frame": 37,
+      "hash": 15397127377357997949
+    },
+    {
+      "frame": 38,
+      "hash": 5109319153896030763
+    },
+    {
+      "frame": 39,
+      "hash": 4147539535247305349
+    },
+    {
+      "frame": 40,
+      "hash": 7421953194535555683
+    },
+    {
+      "frame": 41,
+      "hash": 16171064037289793577
+    },
+    {
+      "frame": 42,
+      "hash": 4353711608836390255
+    },
+    {
+      "frame": 43,
+      "hash": 12436815838754113186
+    },
+    {
+      "frame": 44,
+      "hash": 9366617962580736443
+    },
+    {
+      "frame": 45,
+      "hash": 13231227346696141776
+    },
+    {
+      "frame": 46,
+      "hash": 14281798067349521965
+    },
+    {
+      "frame": 47,
+      "hash": 10098988112565984315
+    },
+    {
+      "frame": 48,
+      "hash": 7464422697264946125
+    },
+    {
+      "frame": 49,
+      "hash": 677686053336318678
+    },
+    {
+      "frame": 50,
+      "hash": 7322992713598880298
+    },
+    {
+      "frame": 51,
+      "hash": 4455348157566403049
+    },
+    {
+      "frame": 52,
+      "hash": 13611436119054060896
+    },
+    {
+      "frame": 53,
+      "hash": 7307113149652259822
+    },
+    {
+      "frame": 54,
+      "hash": 15914511501493892577
+    },
+    {
+      "frame": 55,
+      "hash": 9575523706885668496
+    },
+    {
+      "frame": 56,
+      "hash": 7471699378003315611
+    },
+    {
+      "frame": 57,
+      "hash": 2713738690768115504
+    },
+    {
+      "frame": 58,
+      "hash": 12706127579765131863
+    },
+    {
+      "frame": 59,
+      "hash": 4141822389597066856
+    },
+    {
+      "frame": 60,
+      "hash": 5569077509237808634
+    },
+    {
+      "frame": 61,
+      "hash": 4026585634721038940
+    },
+    {
+      "frame": 62,
+      "hash": 576192544821323165
+    },
+    {
+      "frame": 63,
+      "hash": 1019800985483723874
+    },
+    {
+      "frame": 64,
+      "hash": 13864246678957053005
+    },
+    {
+      "frame": 65,
+      "hash": 10567747863114692013
+    },
+    {
+      "frame": 66,
+      "hash": 17726617828273426420
+    },
+    {
+      "frame": 67,
+      "hash": 5315587841543946950
+    },
+    {
+      "frame": 68,
+      "hash": 2687316061407992840
+    },
+    {
+      "frame": 69,
+      "hash": 1786033641302159067
+    },
+    {
+      "frame": 70,
+      "hash": 1143718090217980777
+    },
+    {
+      "frame": 71,
+      "hash": 10451865922272131205
+    }
+  ],
+  "state_trace": {
+    "notes": [
+      "no OnEnter/OnExit/OnTransition schedules found: the game has no bevy_state states with enter/exit systems, so state progress is only visible through resource changes"
+    ],
+    "resource_changes": [
+      {
+        "change_frames": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31,
+          32,
+          33,
+          34,
+          35,
+          36,
+          37,
+          38,
+          39,
+          40,
+          41,
+          42,
+          43,
+          44,
+          45,
+          46,
+          47,
+          48,
+          49,
+          50,
+          51,
+          52,
+          53,
+          54,
+          55,
+          56,
+          57,
+          58,
+          59,
+          60,
+          61,
+          62,
+          63,
+          64
+        ],
+        "first_frame": 1,
+        "frames_changed": 71,
+        "last_frame": 71,
+        "name": "it::frozen_world_detail::match_clock_app::MatchClock"
+      }
+    ],
+    "schedules_never_run": [],
+    "schedules_run": []
+  },
+  "status": "fail",
+  "tps": 60,
+  "ui_surface": {
+    "complete": false,
+    "interactables": [],
+    "notes": [
+      "global and component-scoped pointer observers are omitted: their firing targets cannot be attributed honestly at scan time",
+      "deprecated bevy_ui Interaction/Button widgets are excluded; games still on the legacy marker under-report here",
+      "third-party action-map crates need their own readers (see lw-reader)",
+      "periodic capture: the driver recaptures this surface on a fixed tick interval; a surface alive for less than one interval may be missed",
+      "aim freshness: the chaos mouse targets centers from the latest recapture, so between recaptures it can briefly aim at a moved or despawned widget's old position"
+    ]
+  },
+  "violations": [
+    {
+      "_meta": {
+        "consistency_episode": null,
+        "forbidden_episode": null,
+        "pairwise_episode": null,
+        "stepping": true
+      },
+      "count": 1,
+      "detail": "no Transform or UI change for 31 frames — stepping but visually silent: the state digest kept changing while nothing moved, so the sim is running; presenter layers must write Transform/UI every frame to be observable",
+      "first_frame": 31,
+      "last_detail": "no Transform or UI change for 31 frames — stepping but visually silent: the state digest kept changing while nothing moved, so the sim is running; presenter layers must write Transform/UI every frame to be observable",
+      "last_frame": 31,
+      "rule": "frozen_world",
+      "target": "world"
+    }
+  ],
+  "wall_time_s": "<masked>"
+}

@@ -37,6 +37,7 @@ fn chaos_run_passes_on_minimal_app() {
     let mut app = minimal_app();
     spawn_observable_entity(&mut app);
     let report = run_scenario(&mut app, &scenario).unwrap();
+    crate::golden::check("driver_smoke__chaos_run_passes_on_minimal_app", &report);
     assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
     assert_eq!(report.frame_count, 6);
     assert!(report.violations.is_empty());

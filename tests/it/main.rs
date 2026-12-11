@@ -61,6 +61,7 @@ mod fault_injection;
 mod finding_summary;
 mod forbidden_region;
 mod frozen_world_detail;
+mod golden;
 mod golden_verdict_informational;
 mod held_invariants;
 mod input_delivery;

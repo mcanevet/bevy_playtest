@@ -128,6 +128,10 @@ fn dead_channel_fires_informationally_naming_the_message_type() {
         writer.write(HsDeadSignal);
     });
     let report = run_scenario(&mut app, &scenario()).unwrap();
+    crate::golden::check(
+        "unconsumed_messages__dead_channel_fires_informationally_naming_the_message_type",
+        &report,
+    );
     let v = report
         .violations
         .iter()

@@ -92,6 +92,10 @@ fn wiped_channel_marks_every_press_undelivered() {
         },
     );
     let report = run_scenario(&mut app, &scenario).unwrap();
+    crate::golden::check(
+        "input_trace__wiped_channel_marks_every_press_undelivered",
+        &report,
+    );
 
     for code in ["KeyW", "KeyA"] {
         let entries = trace_of(&report, code);

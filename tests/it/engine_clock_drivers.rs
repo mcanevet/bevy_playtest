@@ -91,6 +91,10 @@ fn virtual_clock_drives_a_stagnant_finding() {
     "window_s": 1.0"#
     );
     let report = run_scenario(&mut app, &scenario_with_invariants(&inv, 4.0)).unwrap();
+    crate::golden::check(
+        "engine_clock_drivers__virtual_clock_drives_a_stagnant_finding",
+        &report,
+    );
     assert_eq!(report.status, PlaytestStatus::Fail);
     let entry = report
         .violations

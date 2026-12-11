@@ -117,6 +117,10 @@ fn drifting_follower_escapes_the_anchored_box() {
     let _slot = common::run_slot();
     let mut app = drifting_follow_fixture();
     let report = run_scenario(&mut app, &scenario_with_invariant(FOLLOW_INSIDE_INV)).unwrap();
+    crate::golden::check(
+        "entity_containment__drifting_follower_escapes_the_anchored_box",
+        &report,
+    );
     assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Fail);
     let v = report
         .violations

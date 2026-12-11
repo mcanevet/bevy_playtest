@@ -94,7 +94,11 @@ fn scripted_scrolls_reach_accumulated_mouse_scroll_raw_form() {
         }
     });
 
-    run_scenario(&mut app, &scenario).expect("run completes");
+    let report = run_scenario(&mut app, &scenario).expect("run completes");
+    crate::golden::check(
+        "input_scroll__scripted_scrolls_reach_accumulated_mouse_scroll_raw_form",
+        &report,
+    );
 
     let probe = app.world().resource::<ScrollProbe>();
     assert_eq!(

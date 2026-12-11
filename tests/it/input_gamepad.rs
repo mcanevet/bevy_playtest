@@ -183,7 +183,11 @@ fn scripted_gamepad_connect_materializes_engine_pad() {
     .expect("scenario parses");
 
     let mut app = gamepad_fixture_app();
-    run_scenario(&mut app, &scenario).expect("run completes");
+    let report = run_scenario(&mut app, &scenario).expect("run completes");
+    crate::golden::check(
+        "input_gamepad__scripted_gamepad_connect_materializes_engine_pad",
+        &report,
+    );
 
     let probe = app.world().resource::<PadProbe>();
     // 120 ticks at 60 tps; the pad is observable from update 11

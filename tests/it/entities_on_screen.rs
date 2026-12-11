@@ -195,6 +195,10 @@ mod entities_on_screen_tests {
             ));
         });
         let report = run_scenario(&mut app, &scenario(1.0)).expect("run completes");
+        crate::golden::check(
+            "entities_on_screen__named_sprites_project_to_hand_computed_pixels",
+            &report,
+        );
         let dump = require_dump(&report);
 
         // Hand-computed (see module docs): camera at identity,

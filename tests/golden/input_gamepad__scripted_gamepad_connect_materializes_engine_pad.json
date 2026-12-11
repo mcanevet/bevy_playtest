@@ -1,0 +1,251 @@
+{
+  "a11y_tree": {
+    "complete": true,
+    "depth_max": 0,
+    "nodes": [],
+    "notes": [
+      "no accessibility nodes exist: bevy populates the tree only for widgets (bevy_ui_widgets) and authored nodes — a count of 0 is what a screen reader would also see"
+    ],
+    "roots": 0,
+    "truncated": 0
+  },
+  "action_log": [],
+  "capability_census": {
+    "notes": [],
+    "rows": [
+      {
+        "count": 105,
+        "kind": "reflected_gameplay_types",
+        "remediation": null,
+        "status": "active"
+      },
+      {
+        "count": 3,
+        "kind": "named_entities",
+        "remediation": null,
+        "status": "active"
+      },
+      {
+        "count": 0,
+        "kind": "declared_input_maps",
+        "remediation": "no declared input maps found — this game drives via raw input reads, or uses an unmapped input abstraction",
+        "status": "inactive"
+      },
+      {
+        "count": 0,
+        "kind": "declared_bei_contexts",
+        "remediation": "no bevy_enhanced_input contexts found — the game drives via raw input reads or another input abstraction",
+        "status": "inactive"
+      },
+      {
+        "count": 0,
+        "kind": "game_message_channels",
+        "remediation": "no game-owned message channels found — open one with app.add_message::<T>() so writers/readers can meet",
+        "status": "inactive"
+      },
+      {
+        "count": 3,
+        "kind": "game_systems",
+        "remediation": null,
+        "status": "active"
+      }
+    ]
+  },
+  "choices": [],
+  "entities_on_screen": {
+    "camera": null,
+    "cameras_eligible": 0,
+    "complete": true,
+    "entities": [],
+    "notes": [
+      "no camera: no active camera with a resolvable viewport existed at capture, so every entity's geometry is null (positions were not measured, not zero)"
+    ],
+    "truncated": 0
+  },
+  "error": null,
+  "escalation_context": {
+    "require_surface": false,
+    "strict_warnings": false
+  },
+  "finding_summary": "<masked>",
+  "frame_count": 120,
+  "game_build_profile": "debug",
+  "harness_mode": "in_process",
+  "input_trace": [
+    {
+      "code": "KeyW",
+      "frame": 20,
+      "kind": "key",
+      "status": "delivered"
+    }
+  ],
+  "log_bridge_available": true,
+  "log_capture_available": true,
+  "metrics": {
+    "crash_detected": false,
+    "frame_count": 120,
+    "input_count": 2,
+    "worst_frame_ms": "<masked>"
+  },
+  "progress_samples": [
+    {
+      "channels": 2,
+      "churn": true,
+      "frame": 0,
+      "surface_hash": 6355698085060850798
+    },
+    {
+      "channels": 2,
+      "churn": true,
+      "frame": 15,
+      "surface_hash": 6815635465222172306
+    },
+    {
+      "channels": 2,
+      "churn": true,
+      "frame": 30,
+      "surface_hash": 6815635465222172306
+    },
+    {
+      "channels": 2,
+      "churn": true,
+      "frame": 45,
+      "surface_hash": 6815635465222172306
+    },
+    {
+      "channels": 2,
+      "churn": true,
+      "frame": 60,
+      "surface_hash": 6815635465222172306
+    },
+    {
+      "channels": 2,
+      "churn": true,
+      "frame": 75,
+      "surface_hash": 6815635465222172306
+    },
+    {
+      "channels": 2,
+      "churn": true,
+      "frame": 90,
+      "surface_hash": 6815635465222172306
+    },
+    {
+      "channels": 2,
+      "churn": true,
+      "frame": 105,
+      "surface_hash": 6815635465222172306
+    }
+  ],
+  "render_liveness": {
+    "cameras_seen": 0,
+    "notes": [
+      "sample at tick 0: 0 camera(s), 0 active, 0 writing"
+    ],
+    "samples": 4,
+    "sim_active_ever": true,
+    "tier": "no_cameras"
+  },
+  "schema_version": 1,
+  "simulated_duration_s": 2.0,
+  "state_trace": {
+    "notes": [
+      "no OnEnter/OnExit/OnTransition schedules found: the game has no bevy_state states with enter/exit systems, so state progress is only visible through resource changes"
+    ],
+    "resource_changes": [
+      {
+        "change_frames": [
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31,
+          32,
+          33,
+          34,
+          35,
+          36,
+          37,
+          38,
+          39,
+          40,
+          41,
+          42,
+          43,
+          44,
+          45,
+          46,
+          47,
+          48,
+          49,
+          50,
+          51,
+          52,
+          53,
+          54,
+          55,
+          56,
+          57,
+          58,
+          59,
+          60,
+          61,
+          62,
+          63,
+          64,
+          65,
+          66,
+          67,
+          68,
+          69,
+          70,
+          71,
+          72,
+          73,
+          74
+        ],
+        "first_frame": 11,
+        "frames_changed": 109,
+        "last_frame": 119,
+        "name": "it::input_gamepad::PadProbe"
+      }
+    ],
+    "schedules_never_run": [],
+    "schedules_run": []
+  },
+  "status": "pass",
+  "tps": 60,
+  "ui_surface": {
+    "complete": false,
+    "interactables": [],
+    "notes": "<masked>"
+  },
+  "violations": [
+    {
+      "count": 1,
+      "detail": "simulation was observed active during the run (4 samples) but no camera ever existed in any of them: the game has nothing wired up to display its state",
+      "first_frame": 0,
+      "last_detail": "no camera ever existed",
+      "last_frame": 120,
+      "rule": "render_liveness",
+      "target": "world"
+    }
+  ],
+  "wall_time_s": "<masked>"
+}

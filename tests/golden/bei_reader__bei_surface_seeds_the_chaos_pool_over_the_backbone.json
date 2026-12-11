@@ -1,0 +1,440 @@
+{
+  "a11y_tree": {
+    "complete": true,
+    "depth_max": 0,
+    "nodes": [],
+    "notes": [
+      "no accessibility nodes exist: bevy populates the tree only for widgets (bevy_ui_widgets) and authored nodes — a count of 0 is what a screen reader would also see"
+    ],
+    "roots": 0,
+    "truncated": 0
+  },
+  "action_log": [
+    {
+      "action": "key_press:2",
+      "details": "ArrowRight",
+      "frame": 0,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:21",
+      "details": "KeyJ",
+      "frame": 12,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:8",
+      "details": "Digit1",
+      "frame": 24,
+      "source": "bot"
+    },
+    {
+      "action": "key_combo:2",
+      "details": "AltLeft+KeyK",
+      "frame": 48,
+      "source": "bot"
+    }
+  ],
+  "bei_declared": [
+    {
+      "action_entity": 4294967172,
+      "action_type_name": "it::bei_reader::TestMove",
+      "bindings": [
+        {
+          "binding_entity": 4294967171,
+          "canonical_key_name": "KeyK",
+          "chord_class": false,
+          "eligible": true,
+          "kind": "Keyboard"
+        }
+      ],
+      "context_entity": 4294967175
+    },
+    {
+      "action_entity": 4294967174,
+      "action_type_name": "it::bei_reader::TestFire",
+      "bindings": [
+        {
+          "binding_entity": 4294967173,
+          "canonical_key_name": "KeyJ",
+          "chord_class": false,
+          "eligible": true,
+          "kind": "Keyboard"
+        }
+      ],
+      "context_entity": 4294967175
+    }
+  ],
+  "bei_findings": [],
+  "bei_run_stats": [
+    {
+      "action_entity": 4294967172,
+      "action_type_name": "it::bei_reader::TestMove",
+      "context_entity": 4294967175,
+      "context_inactive_observed": false,
+      "fired_frames": 2,
+      "mocked_observed": false,
+      "pressed_frames": 1,
+      "pressed_inputs": [
+        "KeyK"
+      ]
+    },
+    {
+      "action_entity": 4294967174,
+      "action_type_name": "it::bei_reader::TestFire",
+      "context_entity": 4294967175,
+      "context_inactive_observed": false,
+      "fired_frames": 26,
+      "mocked_observed": false,
+      "pressed_frames": 1,
+      "pressed_inputs": [
+        "KeyJ"
+      ]
+    }
+  ],
+  "capability_census": {
+    "notes": [],
+    "rows": [
+      {
+        "count": 105,
+        "kind": "reflected_gameplay_types",
+        "remediation": null,
+        "status": "active"
+      },
+      {
+        "count": 2,
+        "kind": "named_entities",
+        "remediation": null,
+        "status": "active"
+      },
+      {
+        "count": 0,
+        "kind": "declared_input_maps",
+        "remediation": "no declared input maps found — this game drives via raw input reads, or uses an unmapped input abstraction",
+        "status": "inactive"
+      },
+      {
+        "count": 1,
+        "kind": "declared_bei_contexts",
+        "remediation": null,
+        "status": "active"
+      },
+      {
+        "count": 0,
+        "kind": "game_message_channels",
+        "remediation": "no game-owned message channels found — open one with app.add_message::<T>() so writers/readers can meet",
+        "status": "inactive"
+      },
+      {
+        "count": 3,
+        "kind": "game_systems",
+        "remediation": null,
+        "status": "active"
+      }
+    ]
+  },
+  "choices": [
+    {
+      "bound": 8,
+      "frame": 0,
+      "kind": "key",
+      "label": "ArrowRight",
+      "value": 2
+    },
+    {
+      "bound": 29,
+      "frame": 0,
+      "kind": "key_hold_frames",
+      "value": 22
+    },
+    {
+      "bound": 4294967296,
+      "frame": 6,
+      "kind": "mouse_position",
+      "value": 3393612768
+    },
+    {
+      "bound": 3,
+      "frame": 6,
+      "kind": "mouse_button",
+      "value": 2
+    },
+    {
+      "bound": 28,
+      "frame": 12,
+      "kind": "key",
+      "label": "KeyJ",
+      "value": 21
+    },
+    {
+      "bound": 29,
+      "frame": 12,
+      "kind": "key_hold_frames",
+      "value": 24
+    },
+    {
+      "bound": 4294967296,
+      "frame": 18,
+      "kind": "mouse_position",
+      "value": 877116966
+    },
+    {
+      "bound": 3,
+      "frame": 18,
+      "kind": "mouse_button",
+      "value": 1
+    },
+    {
+      "bound": 28,
+      "frame": 24,
+      "kind": "key",
+      "label": "Digit1",
+      "value": 8
+    },
+    {
+      "bound": 29,
+      "frame": 24,
+      "kind": "key_hold_frames",
+      "value": 19
+    },
+    {
+      "bound": 4294967296,
+      "frame": 30,
+      "kind": "mouse_position",
+      "value": 1823857479
+    },
+    {
+      "bound": 3,
+      "frame": 30,
+      "kind": "mouse_button",
+      "value": 1
+    },
+    {
+      "bound": 4294967296,
+      "frame": 36,
+      "kind": "mouse_position",
+      "value": 3760380129
+    },
+    {
+      "bound": 3,
+      "frame": 36,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 4294967296,
+      "frame": 42,
+      "kind": "mouse_position",
+      "value": 316690910
+    },
+    {
+      "bound": 3,
+      "frame": 42,
+      "kind": "mouse_button",
+      "value": 1
+    },
+    {
+      "bound": 9,
+      "frame": 48,
+      "kind": "key_combo",
+      "label": "AltLeft+KeyK",
+      "value": 2
+    },
+    {
+      "bound": 29,
+      "frame": 48,
+      "kind": "key_hold_frames",
+      "value": 9
+    },
+    {
+      "bound": 4294967296,
+      "frame": 54,
+      "kind": "mouse_position",
+      "value": 4282674904
+    },
+    {
+      "bound": 3,
+      "frame": 54,
+      "kind": "mouse_button",
+      "value": 0
+    }
+  ],
+  "entities_on_screen": {
+    "camera": null,
+    "cameras_eligible": 0,
+    "complete": true,
+    "entities": [],
+    "notes": [
+      "no camera: no active camera with a resolvable viewport existed at capture, so every entity's geometry is null (positions were not measured, not zero)"
+    ],
+    "truncated": 0
+  },
+  "error": null,
+  "escalation_context": {
+    "require_surface": false,
+    "strict_warnings": false
+  },
+  "exploration": {
+    "back_outs": 0,
+    "combos_tried": 1,
+    "drags": 0,
+    "frames": 60,
+    "keys_found": [
+      "ArrowRight"
+    ],
+    "keys_never_pressed": [
+      "KeyK"
+    ],
+    "last_discovery_frame": 0,
+    "learned_targets": 0,
+    "screens_seen": 1,
+    "states_entered": [],
+    "verdict": "plateaued: nothing new in the last 59 of 60 frames",
+    "widgets_never_clicked": []
+  },
+  "finding_summary": {
+    "gating": 1,
+    "near_misses": [],
+    "warn_only": 0
+  },
+  "frame_count": 60,
+  "game_build_profile": "debug",
+  "harness_mode": "in_process",
+  "input_trace": [
+    {
+      "code": "ArrowRight",
+      "frame": 0,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "middle",
+      "frame": 6,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "KeyJ",
+      "frame": 12,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "right",
+      "frame": 18,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "Digit1",
+      "frame": 24,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "right",
+      "frame": 30,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 36,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "right",
+      "frame": 42,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "AltLeft",
+      "frame": 48,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "KeyK",
+      "frame": 48,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 54,
+      "kind": "mouse_button",
+      "status": "delivered"
+    }
+  ],
+  "log_bridge_available": true,
+  "log_capture_available": true,
+  "metrics": {
+    "crash_detected": false,
+    "frame_count": 60,
+    "input_count": 11,
+    "worst_frame_ms": "<masked>"
+  },
+  "progress_samples": [
+    {
+      "channels": 2,
+      "churn": false,
+      "frame": 0,
+      "surface_hash": 1847341573404817537
+    },
+    {
+      "channels": 2,
+      "churn": false,
+      "frame": 15,
+      "surface_hash": 1847341573404817537
+    },
+    {
+      "channels": 2,
+      "churn": false,
+      "frame": 30,
+      "surface_hash": 1847341573404817537
+    },
+    {
+      "channels": 2,
+      "churn": false,
+      "frame": 45,
+      "surface_hash": 1847341573404817537
+    }
+  ],
+  "schema_version": 1,
+  "simulated_duration_s": 1.0,
+  "state_trace": {
+    "notes": [
+      "no OnEnter/OnExit/OnTransition schedules found: the game has no bevy_state states with enter/exit systems, so state progress is only visible through resource changes"
+    ],
+    "resource_changes": [],
+    "schedules_never_run": [],
+    "schedules_run": []
+  },
+  "status": "fail",
+  "tps": 60,
+  "ui_surface": {
+    "complete": false,
+    "interactables": [],
+    "notes": [
+      "global and component-scoped pointer observers are omitted: their firing targets cannot be attributed honestly at scan time",
+      "deprecated bevy_ui Interaction/Button widgets are excluded; games still on the legacy marker under-report here",
+      "third-party action-map crates need their own readers (see lw-reader)",
+      "periodic capture: the driver recaptures this surface on a fixed tick interval; a surface alive for less than one interval may be missed",
+      "aim freshness: the chaos mouse targets centers from the latest recapture, so between recaptures it can briefly aim at a moved or despawned widget's old position"
+    ]
+  },
+  "violations": [
+    {
+      "count": 1,
+      "detail": "no entities to observe — the run is vacuous; spawn entities with a Transform or UiTransform so oracles have something to check",
+      "first_frame": 0,
+      "last_detail": "no entities to observe — the run is vacuous",
+      "last_frame": 60,
+      "rule": "vacuous_run",
+      "target": "run"
+    }
+  ],
+  "wall_time_s": "<masked>"
+}

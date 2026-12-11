@@ -1,0 +1,859 @@
+{
+  "a11y_tree": {
+    "complete": true,
+    "depth_max": 0,
+    "nodes": [],
+    "notes": [
+      "no accessibility nodes exist: bevy populates the tree only for widgets (bevy_ui_widgets) and authored nodes — a count of 0 is what a screen reader would also see"
+    ],
+    "roots": 0,
+    "truncated": 0
+  },
+  "action_log": [
+    {
+      "action": "key_press:2",
+      "details": "KeyS",
+      "frame": 0,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:5",
+      "details": "ArrowLeft",
+      "frame": 6,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:6",
+      "details": "ArrowRight",
+      "frame": 24,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:7",
+      "details": "ArrowRight",
+      "frame": 36,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:2",
+      "details": "KeyS",
+      "frame": 42,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:4",
+      "details": "ArrowDown",
+      "frame": 48,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:1",
+      "details": "KeyA",
+      "frame": 54,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:6",
+      "details": "ArrowRight",
+      "frame": 66,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:3",
+      "details": "KeyD",
+      "frame": 72,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:1",
+      "details": "KeyA",
+      "frame": 84,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:3",
+      "details": "ArrowUp",
+      "frame": 96,
+      "source": "bot"
+    },
+    {
+      "action": "key_press:2",
+      "details": "KeyS",
+      "frame": 114,
+      "source": "bot"
+    }
+  ],
+  "capability_census": {
+    "notes": [],
+    "rows": [
+      {
+        "count": 105,
+        "kind": "reflected_gameplay_types",
+        "remediation": null,
+        "status": "active"
+      },
+      {
+        "count": 0,
+        "kind": "named_entities",
+        "remediation": "no named entities found — spawn entities with bevy_ecs::name::Name to make findings easier to attribute",
+        "status": "inactive"
+      },
+      {
+        "count": 0,
+        "kind": "declared_input_maps",
+        "remediation": "no declared input maps found — this game drives via raw input reads, or uses an unmapped input abstraction",
+        "status": "inactive"
+      },
+      {
+        "count": 0,
+        "kind": "declared_bei_contexts",
+        "remediation": "no bevy_enhanced_input contexts found — the game drives via raw input reads or another input abstraction",
+        "status": "inactive"
+      },
+      {
+        "count": 0,
+        "kind": "game_message_channels",
+        "remediation": "no game-owned message channels found — open one with app.add_message::<T>() so writers/readers can meet",
+        "status": "inactive"
+      },
+      {
+        "count": 1,
+        "kind": "game_systems",
+        "remediation": null,
+        "status": "active"
+      }
+    ]
+  },
+  "choices": [
+    {
+      "bound": 8,
+      "frame": 0,
+      "kind": "key",
+      "label": "KeyS",
+      "value": 2
+    },
+    {
+      "bound": 29,
+      "frame": 0,
+      "kind": "key_hold_frames",
+      "value": 22
+    },
+    {
+      "bound": 4294967296,
+      "frame": 0,
+      "kind": "mouse_position",
+      "value": 3393612768
+    },
+    {
+      "bound": 3,
+      "frame": 0,
+      "kind": "mouse_button",
+      "value": 2
+    },
+    {
+      "bound": 7,
+      "frame": 6,
+      "kind": "key",
+      "label": "ArrowLeft",
+      "value": 5
+    },
+    {
+      "bound": 29,
+      "frame": 6,
+      "kind": "key_hold_frames",
+      "value": 24
+    },
+    {
+      "bound": 4294967296,
+      "frame": 6,
+      "kind": "mouse_position",
+      "value": 877116966
+    },
+    {
+      "bound": 3,
+      "frame": 6,
+      "kind": "mouse_button",
+      "value": 1
+    },
+    {
+      "bound": 4294967296,
+      "frame": 12,
+      "kind": "mouse_position",
+      "value": 1301281637
+    },
+    {
+      "bound": 3,
+      "frame": 12,
+      "kind": "mouse_button",
+      "value": 2
+    },
+    {
+      "bound": 4294967296,
+      "frame": 18,
+      "kind": "mouse_position",
+      "value": 1823857479
+    },
+    {
+      "bound": 3,
+      "frame": 18,
+      "kind": "mouse_button",
+      "value": 1
+    },
+    {
+      "bound": 7,
+      "frame": 24,
+      "kind": "key",
+      "label": "ArrowRight",
+      "value": 6
+    },
+    {
+      "bound": 29,
+      "frame": 24,
+      "kind": "key_hold_frames",
+      "value": 5
+    },
+    {
+      "bound": 4294967296,
+      "frame": 24,
+      "kind": "mouse_position",
+      "value": 316690910
+    },
+    {
+      "bound": 3,
+      "frame": 24,
+      "kind": "mouse_button",
+      "value": 1
+    },
+    {
+      "bound": 4294967296,
+      "frame": 30,
+      "kind": "mouse_position",
+      "value": 1399050736
+    },
+    {
+      "bound": 3,
+      "frame": 30,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 8,
+      "frame": 36,
+      "kind": "key",
+      "label": "ArrowRight",
+      "value": 7
+    },
+    {
+      "bound": 29,
+      "frame": 36,
+      "kind": "key_hold_frames",
+      "value": 9
+    },
+    {
+      "bound": 4294967296,
+      "frame": 36,
+      "kind": "mouse_position",
+      "value": 1868128948
+    },
+    {
+      "bound": 3,
+      "frame": 36,
+      "kind": "mouse_button",
+      "value": 2
+    },
+    {
+      "bound": 7,
+      "frame": 42,
+      "kind": "key",
+      "label": "KeyS",
+      "value": 2
+    },
+    {
+      "bound": 29,
+      "frame": 42,
+      "kind": "key_hold_frames",
+      "value": 9
+    },
+    {
+      "bound": 4294967296,
+      "frame": 42,
+      "kind": "mouse_position",
+      "value": 1532258570
+    },
+    {
+      "bound": 3,
+      "frame": 42,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 7,
+      "frame": 48,
+      "kind": "key",
+      "label": "ArrowDown",
+      "value": 4
+    },
+    {
+      "bound": 29,
+      "frame": 48,
+      "kind": "key_hold_frames",
+      "value": 20
+    },
+    {
+      "bound": 4294967296,
+      "frame": 48,
+      "kind": "mouse_position",
+      "value": 2470778914
+    },
+    {
+      "bound": 3,
+      "frame": 48,
+      "kind": "mouse_button",
+      "value": 2
+    },
+    {
+      "bound": 7,
+      "frame": 54,
+      "kind": "key",
+      "label": "KeyA",
+      "value": 1
+    },
+    {
+      "bound": 29,
+      "frame": 54,
+      "kind": "key_hold_frames",
+      "value": 5
+    },
+    {
+      "bound": 4294967296,
+      "frame": 54,
+      "kind": "mouse_position",
+      "value": 1817901012
+    },
+    {
+      "bound": 3,
+      "frame": 54,
+      "kind": "mouse_button",
+      "value": 2
+    },
+    {
+      "bound": 4294967296,
+      "frame": 60,
+      "kind": "mouse_position",
+      "value": 2471153335
+    },
+    {
+      "bound": 3,
+      "frame": 60,
+      "kind": "mouse_button",
+      "value": 1
+    },
+    {
+      "bound": 7,
+      "frame": 66,
+      "kind": "key",
+      "label": "ArrowRight",
+      "value": 6
+    },
+    {
+      "bound": 29,
+      "frame": 66,
+      "kind": "key_hold_frames",
+      "value": 14
+    },
+    {
+      "bound": 4294967296,
+      "frame": 66,
+      "kind": "mouse_position",
+      "value": 3285436721
+    },
+    {
+      "bound": 3,
+      "frame": 66,
+      "kind": "mouse_button",
+      "value": 1
+    },
+    {
+      "bound": 7,
+      "frame": 72,
+      "kind": "key",
+      "label": "KeyD",
+      "value": 3
+    },
+    {
+      "bound": 29,
+      "frame": 72,
+      "kind": "key_hold_frames",
+      "value": 19
+    },
+    {
+      "bound": 4294967296,
+      "frame": 72,
+      "kind": "mouse_position",
+      "value": 2838902280
+    },
+    {
+      "bound": 3,
+      "frame": 72,
+      "kind": "mouse_button",
+      "value": 2
+    },
+    {
+      "bound": 4294967296,
+      "frame": 78,
+      "kind": "mouse_position",
+      "value": 3581665917
+    },
+    {
+      "bound": 3,
+      "frame": 78,
+      "kind": "mouse_button",
+      "value": 2
+    },
+    {
+      "bound": 7,
+      "frame": 84,
+      "kind": "key",
+      "label": "KeyA",
+      "value": 1
+    },
+    {
+      "bound": 29,
+      "frame": 84,
+      "kind": "key_hold_frames",
+      "value": 23
+    },
+    {
+      "bound": 4294967296,
+      "frame": 84,
+      "kind": "mouse_position",
+      "value": 340410795
+    },
+    {
+      "bound": 3,
+      "frame": 84,
+      "kind": "mouse_button",
+      "value": 2
+    },
+    {
+      "bound": 4294967296,
+      "frame": 90,
+      "kind": "mouse_position",
+      "value": 3851321392
+    },
+    {
+      "bound": 3,
+      "frame": 90,
+      "kind": "mouse_button",
+      "value": 0
+    },
+    {
+      "bound": 7,
+      "frame": 96,
+      "kind": "key",
+      "label": "ArrowUp",
+      "value": 3
+    },
+    {
+      "bound": 29,
+      "frame": 96,
+      "kind": "key_hold_frames",
+      "value": 14
+    },
+    {
+      "bound": 4294967296,
+      "frame": 96,
+      "kind": "mouse_position",
+      "value": 3925481891
+    },
+    {
+      "bound": 3,
+      "frame": 96,
+      "kind": "mouse_button",
+      "value": 2
+    },
+    {
+      "bound": 4294967296,
+      "frame": 102,
+      "kind": "mouse_position",
+      "value": 2423971568
+    },
+    {
+      "bound": 3,
+      "frame": 102,
+      "kind": "mouse_button",
+      "value": 2
+    },
+    {
+      "bound": 4294967296,
+      "frame": 108,
+      "kind": "mouse_position",
+      "value": 479219144
+    },
+    {
+      "bound": 3,
+      "frame": 108,
+      "kind": "mouse_button",
+      "value": 1
+    },
+    {
+      "bound": 8,
+      "frame": 114,
+      "kind": "key",
+      "label": "KeyS",
+      "value": 2
+    },
+    {
+      "bound": 29,
+      "frame": 114,
+      "kind": "key_hold_frames",
+      "value": 2
+    },
+    {
+      "bound": 4294967296,
+      "frame": 114,
+      "kind": "mouse_position",
+      "value": 1183049186
+    },
+    {
+      "bound": 3,
+      "frame": 114,
+      "kind": "mouse_button",
+      "value": 1
+    }
+  ],
+  "entities_on_screen": {
+    "camera": null,
+    "cameras_eligible": 0,
+    "complete": true,
+    "entities": [],
+    "notes": [
+      "no camera: no active camera with a resolvable viewport existed at capture, so every entity's geometry is null (positions were not measured, not zero)"
+    ],
+    "truncated": 0
+  },
+  "error": null,
+  "escalation_context": {
+    "require_surface": false,
+    "strict_warnings": false
+  },
+  "finding_summary": {
+    "gating": 1,
+    "near_misses": [],
+    "warn_only": 0
+  },
+  "frame_count": 120,
+  "game_build_profile": "debug",
+  "harness_mode": "in_process",
+  "input_trace": [
+    {
+      "code": "KeyS",
+      "frame": 0,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "middle",
+      "frame": 0,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "ArrowLeft",
+      "frame": 6,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "right",
+      "frame": 6,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "middle",
+      "frame": 12,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "right",
+      "frame": 18,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "ArrowRight",
+      "frame": 24,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "right",
+      "frame": 24,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 30,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "ArrowRight",
+      "frame": 36,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "middle",
+      "frame": 36,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "KeyS",
+      "frame": 42,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 42,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "ArrowDown",
+      "frame": 48,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "middle",
+      "frame": 48,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "KeyA",
+      "frame": 54,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "middle",
+      "frame": 54,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "right",
+      "frame": 60,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "ArrowRight",
+      "frame": 66,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "right",
+      "frame": 66,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "KeyD",
+      "frame": 72,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "middle",
+      "frame": 72,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "middle",
+      "frame": 78,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "KeyA",
+      "frame": 84,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "middle",
+      "frame": 84,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "left",
+      "frame": 90,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "ArrowUp",
+      "frame": 96,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "middle",
+      "frame": 96,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "middle",
+      "frame": 102,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "right",
+      "frame": 108,
+      "kind": "mouse_button",
+      "status": "delivered"
+    },
+    {
+      "code": "KeyS",
+      "frame": 114,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "right",
+      "frame": 114,
+      "kind": "mouse_button",
+      "status": "delivered"
+    }
+  ],
+  "log_bridge_available": true,
+  "log_capture_available": true,
+  "metrics": {
+    "crash_detected": false,
+    "frame_count": 120,
+    "input_count": 32,
+    "worst_frame_ms": "<masked>"
+  },
+  "progress_samples": [
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 0,
+      "surface_hash": 5326548136573599247
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 15,
+      "surface_hash": 5326548136573599247
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 30,
+      "surface_hash": 5326548136573599247
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 45,
+      "surface_hash": 5326548136573599247
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 60,
+      "surface_hash": 5326548136573599247
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 75,
+      "surface_hash": 5326548136573599247
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 90,
+      "surface_hash": 5326548136573599247
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 105,
+      "surface_hash": 5326548136573599247
+    }
+  ],
+  "schema_version": 1,
+  "simulated_duration_s": 2.0,
+  "state_trace": {
+    "notes": [
+      "no OnEnter/OnExit/OnTransition schedules found: the game has no bevy_state states with enter/exit systems, so state progress is only visible through resource changes"
+    ],
+    "resource_changes": [],
+    "schedules_never_run": [],
+    "schedules_run": []
+  },
+  "status": "fail",
+  "tps": 60,
+  "ui_surface": {
+    "complete": false,
+    "interactables": [],
+    "notes": [
+      "global and component-scoped pointer observers are omitted: their firing targets cannot be attributed honestly at scan time",
+      "deprecated bevy_ui Interaction/Button widgets are excluded; games still on the legacy marker under-report here",
+      "third-party action-map crates need their own readers (see lw-reader)",
+      "periodic capture: the driver recaptures this surface on a fixed tick interval; a surface alive for less than one interval may be missed",
+      "aim freshness: the chaos mouse targets centers from the latest recapture, so between recaptures it can briefly aim at a moved or despawned widget's old position"
+    ]
+  },
+  "violations": [
+    {
+      "_meta": {
+        "consistency_episode": null,
+        "eventually_enters_miss": {
+          "after_s": 0.0,
+          "before_s": 2.0,
+          "roster": [
+            {
+              "entity": 7,
+              "last_frame": 119,
+              "last_position": [
+                -1.0,
+                0.5,
+                0.00405659805983305
+              ],
+              "nearest_distance": 1.5,
+              "nearest_frame": 0
+            }
+          ],
+          "roster_truncated": false
+        },
+        "forbidden_episode": null,
+        "pairwise_episode": null,
+        "stepping": null
+      },
+      "count": 1,
+      "detail": "invariant 'courier_arrives' MISSED over the window 0.000s–2.000s: no selected entity ever entered the declared region; worst nearest-approach was 1.500 at frame 0 (entity #7 last seen at frame 119 at Some([-1.0, 0.5, 0.004056598])). At-least-once entry is a positive proof an intended traversal happened; a miss here means the run ended without it",
+      "first_frame": 119,
+      "last_detail": "invariant 'courier_arrives' MISSED over the window 0.000s–2.000s: no selected entity ever entered the declared region; worst nearest-approach was 1.500 at frame 0 (entity #7 last seen at frame 119 at Some([-1.0, 0.5, 0.004056598])). At-least-once entry is a positive proof an intended traversal happened; a miss here means the run ended without it",
+      "last_frame": 119,
+      "rule": "eventually_enters",
+      "target": "courier_arrives"
+    }
+  ],
+  "wall_time_s": "<masked>"
+}

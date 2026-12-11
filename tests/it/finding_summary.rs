@@ -105,6 +105,10 @@ fn passing_run_with_nearmiss_carries_summary_row() {
     let _slot = common::run_slot();
     let mut app = crossing_app();
     let report = run_scenario(&mut app, &scenario_with_invariants(NEARMISS_INV)).unwrap();
+    crate::golden::check(
+        "finding_summary__passing_run_with_nearmiss_carries_summary_row",
+        &report,
+    );
     assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
     let summary = report
         .finding_summary

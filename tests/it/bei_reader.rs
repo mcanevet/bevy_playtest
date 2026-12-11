@@ -108,6 +108,10 @@ fn bei_surface_seeds_the_chaos_pool_over_the_backbone() {
     let _slot = common::run_slot();
     let mut app = bei_app();
     let report = run_scenario(&mut app, &chaos_scenario(42)).expect("run completes");
+    crate::golden::check(
+        "bei_reader__bei_surface_seeds_the_chaos_pool_over_the_backbone",
+        &report,
+    );
 
     let declared: Vec<bevy_playtest::discovery::bei::BeiDeclaration> = report.bei_declared.clone();
     assert!(

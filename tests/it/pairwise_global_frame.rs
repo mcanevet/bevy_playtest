@@ -172,6 +172,10 @@ fn parented_world_overlap_fails_under_global() {
     let _slot = common::run_slot();
     let mut app = parented_cabins_app(converge_parents);
     let report = run_scenario(&mut app, &scenario_with_invariant(GLOBAL_INV)).unwrap();
+    crate::golden::check(
+        "pairwise_global_frame__parented_world_overlap_fails_under_global",
+        &report,
+    );
     assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Fail);
     let v = report
         .violations

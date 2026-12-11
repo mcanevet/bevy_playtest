@@ -1,0 +1,262 @@
+{
+  "a11y_tree": {
+    "complete": true,
+    "depth_max": 0,
+    "nodes": [],
+    "notes": [
+      "no accessibility nodes exist: bevy populates the tree only for widgets (bevy_ui_widgets) and authored nodes — a count of 0 is what a screen reader would also see"
+    ],
+    "roots": 0,
+    "truncated": 0
+  },
+  "action_log": [],
+  "capability_census": {
+    "notes": [],
+    "rows": [
+      {
+        "count": 105,
+        "kind": "reflected_gameplay_types",
+        "remediation": null,
+        "status": "active"
+      },
+      {
+        "count": 0,
+        "kind": "named_entities",
+        "remediation": "no named entities found — spawn entities with bevy_ecs::name::Name to make findings easier to attribute",
+        "status": "inactive"
+      },
+      {
+        "count": 0,
+        "kind": "declared_input_maps",
+        "remediation": "no declared input maps found — this game drives via raw input reads, or uses an unmapped input abstraction",
+        "status": "inactive"
+      },
+      {
+        "count": 0,
+        "kind": "declared_bei_contexts",
+        "remediation": "no bevy_enhanced_input contexts found — the game drives via raw input reads or another input abstraction",
+        "status": "inactive"
+      },
+      {
+        "count": 0,
+        "kind": "game_message_channels",
+        "remediation": "no game-owned message channels found — open one with app.add_message::<T>() so writers/readers can meet",
+        "status": "inactive"
+      },
+      {
+        "count": 2,
+        "kind": "game_systems",
+        "remediation": null,
+        "status": "active"
+      }
+    ]
+  },
+  "choices": [],
+  "entities_on_screen": {
+    "camera": null,
+    "cameras_eligible": 0,
+    "complete": true,
+    "entities": [],
+    "notes": [
+      "no camera: no active camera with a resolvable viewport existed at capture, so every entity's geometry is null (positions were not measured, not zero)"
+    ],
+    "truncated": 0
+  },
+  "error": null,
+  "escalation_context": {
+    "require_surface": false,
+    "strict_warnings": false
+  },
+  "finding_summary": {
+    "gating": 1,
+    "near_misses": [],
+    "warn_only": 0
+  },
+  "frame_count": 300,
+  "game_build_profile": "debug",
+  "harness_mode": "in_process",
+  "input_trace": [],
+  "log_bridge_available": true,
+  "log_capture_available": true,
+  "metrics": {
+    "crash_detected": false,
+    "frame_count": 300,
+    "input_count": 30,
+    "worst_frame_ms": "<masked>"
+  },
+  "progress_samples": [
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 0,
+      "surface_hash": 2463560655928936421
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 15,
+      "surface_hash": 2463560655928936421
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 30,
+      "surface_hash": 2463560655928936421
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 45,
+      "surface_hash": 2463560655928936421
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 60,
+      "surface_hash": 2463560655928936421
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 75,
+      "surface_hash": 2463560655928936421
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 90,
+      "surface_hash": 2463560655928936421
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 105,
+      "surface_hash": 2463560655928936421
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 120,
+      "surface_hash": 2463560655928936421
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 135,
+      "surface_hash": 2463560655928936421
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 150,
+      "surface_hash": 2463560655928936421
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 165,
+      "surface_hash": 2463560655928936421
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 180,
+      "surface_hash": 2463560655928936421
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 195,
+      "surface_hash": 2463560655928936421
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 210,
+      "surface_hash": 2463560655928936421
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 225,
+      "surface_hash": 2463560655928936421
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 240,
+      "surface_hash": 2463560655928936421
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 255,
+      "surface_hash": 2463560655928936421
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 270,
+      "surface_hash": 2463560655928936421
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 285,
+      "surface_hash": 2463560655928936421
+    }
+  ],
+  "schema_version": 1,
+  "simulated_duration_s": 5.0,
+  "state_trace": {
+    "notes": [
+      "no OnEnter/OnExit/OnTransition schedules found: the game has no bevy_state states with enter/exit systems, so state progress is only visible through resource changes"
+    ],
+    "resource_changes": [],
+    "schedules_never_run": [],
+    "schedules_run": []
+  },
+  "status": "fail",
+  "tps": 60,
+  "ui_surface": {
+    "complete": false,
+    "interactables": [],
+    "notes": [
+      "global and component-scoped pointer observers are omitted: their firing targets cannot be attributed honestly at scan time",
+      "deprecated bevy_ui Interaction/Button widgets are excluded; games still on the legacy marker under-report here",
+      "third-party action-map crates need their own readers (see lw-reader)",
+      "periodic capture: the driver recaptures this surface on a fixed tick interval; a surface alive for less than one interval may be missed",
+      "aim freshness: the chaos mouse targets centers from the latest recapture, so between recaptures it can briefly aim at a moved or despawned widget's old position"
+    ]
+  },
+  "violations": [
+    {
+      "_meta": {
+        "consistency_episode": null,
+        "forbidden_episode": {
+          "roster": [
+            {
+              "entity": 38,
+              "first_frame": 260,
+              "violating_frames": 40,
+              "worst_depth": 0.7279236316680908,
+              "worst_frame": 270
+            }
+          ],
+          "roster_truncated": false,
+          "sampled_entities": 1
+        },
+        "pairwise_episode": null,
+        "stepping": null
+      },
+      "count": 1,
+      "detail": "entity #38 entered the forbidden region (center [0.0, 0.0, -16.0], half_extents [2.0, 2.0, 2.0]), reaching a penetration depth of 0.728 (worst at frame 270), across frames 260–299 (1 incursive entity); entering a no-go zone at all is a state bug — the instant form has no minimum dwell",
+      "first_frame": 260,
+      "last_detail": "entity #38 entered the forbidden region (center [0.0, 0.0, -16.0], half_extents [2.0, 2.0, 2.0]), reaching a penetration depth of 0.728 (worst at frame 270), across frames 260–299 (1 incursive entity); entering a no-go zone at all is a state bug — the instant form has no minimum dwell",
+      "last_frame": 299,
+      "rule": "forbidden_region",
+      "target": "avoid_pillar"
+    }
+  ],
+  "wall_time_s": "<masked>"
+}
