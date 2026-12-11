@@ -232,7 +232,6 @@ fn rejection_report_path() -> Option<String> {
 /// Returns the write error for the caller to surface on stderr.
 fn write_rejection_report_to(path: &str, reason: &str) -> Result<(), String> {
     let mut report = crate::state::PlaytestReport::crashed_empty();
-    report.status = crate::enums::PlaytestStatus::Fail;
     report.harness_mode = "takeover_config".to_string();
     if let Some(scenario) = std::env::var_os(ENV_SCENARIO) {
         let scenario = scenario.to_string_lossy().trim().to_string();
@@ -261,6 +260,14 @@ fn write_rejection_report_to(path: &str, reason: &str) -> Result<(), String> {
         meta: None,
         issue: None,
     }];
+    // Same status and summary contracts as any run: pure functions of
+    // the report's own rows (config_error gates, so the status is Fail).
+    report.status = crate::verdict::verdict(
+        false,
+        &report.violations,
+        crate::verdict::Escalation::default(),
+        None,
+    );
     // Same summary contract as any run: a pure function of the
     // report's own rows. config_error findings gate (a rejected
     // config is a failure, never informational) — and there is no
@@ -686,6 +693,8 @@ fn run_lint(
         );
     }
     let mut report = crate::state::PlaytestReport::crashed_empty();
+    // Lint mode is not a run: its status is the lint verdict (a boot
+    // crash, no lint finding, or lint findings), not crate::verdict.
     report.status = if probe_crashed {
         crate::enums::PlaytestStatus::Crash
     } else if findings.is_empty() {
@@ -1837,7 +1846,14 @@ fn verify_replay_subprocess(
             meta: None,
             issue: None,
         });
-        report.status = crate::enums::PlaytestStatus::Fail;
+        // The status follows from the findings, as for any run (the
+        // comparison above only runs when pass A did not crash).
+        report.status = crate::verdict::verdict(
+            report.status == crate::enums::PlaytestStatus::Crash,
+            &report.violations,
+            crate::verdict::Escalation::of(scenario),
+            report.issue_gate.as_ref(),
+        );
     }
     // Attestation: the two-pass mechanism executed (this parent ran
     // pass A in-process, re-ran the game as a subprocess for pass B,

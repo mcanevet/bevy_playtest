@@ -50,6 +50,36 @@ fn replay_verification_passes_on_deterministic_app() {
 }
 
 #[test]
+fn a_crash_in_the_second_pass_stays_a_crash() {
+    let _slot = common::run_slot();
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static BUILDS: AtomicU64 = AtomicU64::new(0);
+    let scenario = scenario_json(r#","verify_replay":true"#);
+    // Pass A runs clean; pass B's game panics.
+    let build = || {
+        let mut app = moving_cube_app();
+        if BUILDS.fetch_add(1, Ordering::SeqCst) == 1 {
+            app.add_systems(bevy_app::Update, || panic!("pass B only"));
+        }
+        app
+    };
+    let report = bevy_playtest::replay::run_scenario_verified(build, &scenario).unwrap();
+    assert_eq!(
+        report.status,
+        bevy_playtest::enums::PlaytestStatus::Crash,
+        "a crash is terminal, even when it only happens in the replay pass"
+    );
+    assert!(
+        report
+            .violations
+            .iter()
+            .any(|v| v.rule == "replay_divergence" && v.last_detail == "pass statuses differ"),
+        "the status split is still reported: {:?}",
+        report.violations
+    );
+}
+
+#[test]
 fn replay_divergence_fires_on_nondeterministic_app() {
     let _slot = common::run_slot();
     use std::sync::atomic::{AtomicU64, Ordering};

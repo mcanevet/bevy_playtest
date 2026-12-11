@@ -209,7 +209,6 @@ pub fn run_scenario_verified(
             meta: None,
             issue: None,
         });
-        report.status = crate::enums::PlaytestStatus::Fail;
     }
 
     // Both runs must agree on status; a Pass/Fail split is itself a
@@ -231,8 +230,17 @@ pub fn run_scenario_verified(
             meta: None,
             issue: None,
         });
-        report.status = crate::enums::PlaytestStatus::Fail;
     }
+
+    // The status follows from the findings, as for any run. The report
+    // is pass B's: a crash in pass B stays a Crash (it used to be
+    // overwritten with Fail by the status-split finding).
+    report.status = crate::verdict::verdict(
+        status_b == crate::enums::PlaytestStatus::Crash,
+        &report.violations,
+        crate::verdict::Escalation::of(scenario),
+        report.issue_gate.as_ref(),
+    );
 
     // Attestation: the two-pass mechanism executed and both series
     // were compared (crash-exempt skips included — those still
