@@ -51,6 +51,7 @@ use bevy_window::{CursorMoved, WindowEvent};
 use serde::{Deserialize, Serialize};
 use std::any::TypeId;
 
+use crate::discovery::census::ENGINE_DRIVER_NAMES;
 use bevy_input::gamepad::{
     Gamepad, GamepadAxis, GamepadAxisChangedEvent, GamepadButton, GamepadButtonChangedEvent,
     GamepadButtonStateChangedEvent, GamepadConnectionEvent, GamepadEvent, GamepadRumbleRequest,
@@ -58,36 +59,14 @@ use bevy_input::gamepad::{
 };
 use bevy_input::Axis;
 
-/// Exact names of the engine's Exclusive driver systems (verified in
-/// bevy 0.20.1): every App has `Main::run_main`,
-/// `FixedMain::run_fixed_main`, and `message_update_system` in its
-/// schedule graph. They are skipped by the Exclusive arm — see the
-/// comment at the scan loop — and exempted from the
-/// uninitialized-schedule completeness check (FixedMain never
-/// initializes in apps without fixed-timestep work). Masked names
-/// (debug feature off) or renamed drivers degrade to over-counting
-/// (fail-open), never under-counting.
-const ENGINE_DRIVER_NAMES: &[&str] = &[
-    "bevy_app::main_schedule::Main::run_main",
-    "bevy_app::main_schedule::FixedMain::run_fixed_main",
-    "bevy_ecs::message::update::message_update_system",
-    // Auto-inserted sync point between command-deferring systems
-    // and their dependents (executor/mod.rs:166 — `DebugName::
-    // borrowed("bevy_ecs::apply_deferred")`, SystemAccess::
-    // Exclusive BY CONSTRUCTION — the executor applies deferred
-    // commands for it, it reads nothing itself). Registering the
-    // !InputPlugin gamepad fallback pair (connection system takes
-    // Commands, processing system is `.after` it — mirroring
-    // InputPlugin's own edge, gamepad/lib wiring in bevy_input
-    // 0.20.1) auto-inserts this on bare apps; without the skip
-    // the exclusive fail-open arm would bump EVERY device class
-    // once per edge and mask real reader counts on minimal apps.
-    // Skipped on the same exact-name doctrine as run_main: it is
-    // engine machinery present in every graph that has an edge
-    // across a command buffer, never game code; masked-name
-    // builds degrade to over-counting (fail-open) as documented.
-    "bevy_ecs::apply_deferred",
-];
+// Exact names of the engine's Exclusive driver systems (verified in
+// bevy 0.20.1) — THE SINGLE AUTHORITATIVE LIST lives in `census`
+// (see its doc comment there for the evidence trail). Skipped by
+// the Exclusive arm — see the comment at the scan loop — and
+// exempted from the uninitialized-schedule completeness check
+// (FixedMain never initializes in apps without fixed-timestep
+// work). Masked names (debug feature off) or renamed drivers
+// degrade to over-counting (fail-open), never under-counting.
 
 /// A device class the static scan tracks.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash, Serialize, Deserialize)]
