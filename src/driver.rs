@@ -2968,16 +2968,6 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
         // the resource is absent.
         app.insert_resource(crate::digest::StateDigestRecorder::default());
     }
-    // Progress-liveness recorder: driver-loop sampled (NEVER a
-    // scheduled system — see the progress module docs). Absent
-    // resource = mode 'off' = zero cost and total silence.
-    let progress_enabled = scenario.liveness.progress.mode != crate::scenario::ProgressMode::Off;
-    if progress_enabled {
-        app.insert_resource(crate::progress::ProgressRecorder::new(
-            scenario.liveness.progress.clone(),
-            tps,
-        ));
-    }
 
     app.add_systems(
         Update,
@@ -3486,9 +3476,6 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
                     oracle.record(app, &ctx);
                 }
             }
-            // Progress-surface sampling: same driver-loop recorder
-            // doctrine as the digest above.
-            crate::progress::record_progress_sample(app.world_mut(), i);
             #[cfg(feature = "lw-reader")]
             {
                 if !lw_declared_captured {
@@ -3826,31 +3813,6 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
         }
     }
 
-    // Progress-liveness post-run audit: per-window verdicts need the
-    // FULL sample series, not any single frame (same doctrine as the
-    // component_check audit above). Escalation of
-    // progress_surface_empty under require_surface is honest: the
-    // rule is informational in the registry, and this is the one
-    // scenario field whose whole point is demanding verifiability.
-    let progress_audit = app
-        .world_mut()
-        .remove_resource::<crate::progress::ProgressRecorder>()
-        .map(crate::progress::audit_progress)
-        .map(|mut audit| {
-            for entry in audit.entries.drain(..) {
-                // Dedupe against guards already pushed (oracle_error
-                // entries can coincide with none today, but the
-                // pattern keeps the report single-voiced).
-                if !snap
-                    .iter()
-                    .any(|v| v.rule == entry.rule && v.target == entry.target)
-                {
-                    snap.push(entry);
-                }
-            }
-            audit
-        });
-
     // Action log: one entry per emitted input press, so a report's claim
     // of bot activity is auditable. Only key draws appear here — mouse
     // draws are not key presses. `details` carries the draw's label
@@ -4155,7 +4117,8 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
         // reporting process's profile IS the game's profile.
         game_build_profile: Some(crate::discovery::surface::BuildProfile::current()),
         state_digest,
-        progress_samples: progress_audit.map(|a| a.samples).unwrap_or_default(),
+        // Filled by the progress oracle below.
+        progress_samples: Vec::new(),
         held_invariants,
         // Fulfilled walkthrough captures, from the engine (one row
         // per landed occurrence; empty for capture-less scenarios —
@@ -4208,6 +4171,9 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
         issue_gate: None,
         minted_issues: None,
     };
+    for oracle in &mut oracles {
+        oracle.contribute(&mut report);
+    }
     // Top-level finding summary: computed LAST, after every row it
     // summarizes (violations, held_invariants) is final. Uses the
     // SAME escalation context the verdict used, so the counts can
