@@ -1,13 +1,15 @@
-//! Seed sweep + fingerprint regression gate.
+//! Seed sweep, gated by the issues file.
 //!
 //! A single-seed battery verdict is LUCK-DEPENDENT (the flagship
 //! `mines` fixture famously passes seed 42 and fails 3 of 5 sampled
 //! seeds: its menu escapes only via a phase-precise click). The
 //! sweep runs the same scenario across many seeds, deduplicates
-//! failures by finding FINGERPRINT, remembers known fingerprints in
-//! a plain-text regression file, and gates only on NEW or REGRESSED
-//! findings — giving CI memory across runs instead of a stateless
-//! per-seed coin flip.
+//! failures by the issue fingerprint ([`crate::issues`]), and, with
+//! an issues file configured, gates only on NEW or REOPENED findings
+//! — giving CI memory across runs instead of a stateless per-seed
+//! coin flip. The sweep reads the file itself (members never see it)
+//! and records new findings into it with `BEVY_PLAYTEST_UPDATE_ISSUES`
+//! set, as a single run does.
 //!
 //! # Reproducing a member
 //!
@@ -25,222 +27,23 @@
 use crate::battery::{self, BatteryConfig, BatteryError, DEFAULT_TIMEOUT_SECS};
 use crate::driver::is_progress_informational_public;
 use crate::enums::PlaytestStatus;
+use crate::issues::{self, IssueMatch, IssueStatus, LoadOutcome, MintedIssues};
 use crate::state::{canonical_target, PlaytestReport, ViolationEntry};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Mutex;
-
-// ---------------------------------------------------------------------------
-// Fingerprint
-// ---------------------------------------------------------------------------
 
 /// Default seed set: 42 (the default-seed canonical case) plus four
 /// spread samples. Deliberately small — the sweep is a CI-budget
-/// feature, and the regression gate (not seed count) is what gives
-/// CI memory.
+/// feature, and the issues gate (not seed count) is what gives CI
+/// memory.
 pub const DEFAULT_SWEEP_SEEDS: [u64; 5] = [42, 43, 99, 1234, 2718];
 
 /// Upper bound on parallel members. Each member is a full battery
 /// subprocess with its own render context; above this, CI hosts
 /// thrash.
 pub const MAX_PARALLEL: usize = 8;
-
-/// A finding's identity across seeds and runs: rule + target.
-/// Frames, counts, and details are stripped — they vary per seed and
-/// would fragment fingerprints (the `first_frame` pinning that
-/// `ExpectFinding::first_frame_in` exists to handle manually is
-/// exactly the variance being dropped here).
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-pub struct FindingFingerprint {
-    pub rule: String,
-    pub target: String,
-}
-
-impl FindingFingerprint {
-    /// Fingerprint a blocking violation. Informational rules never
-    /// gate and never fingerprint — a `log_warn` storm is noise, not
-    /// a known-bug ledger entry.
-    ///
-    /// Panics are never fingerprinted: every panic is reported with
-    /// the target `world`, so one recorded `panic:world` would mute
-    /// every later, different panic. A member that panics is therefore
-    /// an unrecordable failure and always gates.
-    pub fn of_blocking(v: &ViolationEntry) -> Option<Self> {
-        let rule = v.rule.known()?;
-        if rule.is_informational() || v.rule == "panic" {
-            return None;
-        }
-        Some(Self {
-            rule: v.rule.name().to_string(),
-            target: canonical_target(v.rule.as_str(), &v.target),
-        })
-    }
-
-    /// Stable textual form for the regression file: `rule:target`.
-    /// Human-readable beats compact — the file is edited by hand and
-    /// reviewed in diffs. Neither field may contain `#` (the file's
-    /// comment syntax — see [`RegressionDb`]), and
-    /// [`Self::from_key`] enforces it, so a key can never be silently
-    /// truncated into a comment.
-    ///
-    /// Targets containing `:` are safe (module-path targets like
-    /// `my_game::physics`): the RULE field is always a colon-free
-    /// snake_case rule name, so splitting on the FIRST colon is
-    /// unambiguous.
-    pub fn key(&self) -> String {
-        format!("{}:{}", self.rule, self.target)
-    }
-
-    /// Inverse of [`FindingFingerprint::key`]. Rejects keys that
-    /// could not round-trip through the file format: empty fields,
-    /// `#` (comment syntax), newlines, and whitespace at either
-    /// field's edge — a stray space after the colon (`rule: x`)
-    /// parses but never equals a canonical key, the worst failure
-    /// shape: a recorded finding that still reports NEW forever,
-    /// silently. Internal whitespace is fine (`canonical_target`
-    /// only trims edges).
-    ///
-    /// The target is CANONICALIZED for the entity-targeted rules: a
-    /// hand-written raw entity target (`nodes_in_bounds:3v1`) is
-    /// valid text but can never EQUAL the `entity` fingerprint the
-    /// gate compares — normalization here makes it match instead of
-    /// silently muting it.
-    pub fn from_key(key: &str) -> Option<Self> {
-        if key.contains('\n') || key.contains('\r') {
-            return None;
-        }
-        let (rule, target) = key.split_once(':')?;
-        if rule.is_empty() || target.is_empty() {
-            return None;
-        }
-        if rule.contains('#') || target.contains('#') {
-            return None;
-        }
-        if rule.trim() != rule || target.trim() != target {
-            return None;
-        }
-        Some(Self {
-            rule: rule.to_string(),
-            target: canonical_target(rule, target),
-        })
-    }
-}
-
-// Canonicalize a violation target for fingerprinting: collapse
-// volatile substrings that vary across runs/seeds without changing
-// the finding's identity. Lives in the always-compiled `state`
-// module as [`crate::state::canonical_target`] (one definition,
-// shared verbatim with the issue DB's fingerprint — relocations
-// preserve bytes); the full behavioral contract is documented
-// THERE.
-
-// ---------------------------------------------------------------------------
-// Regression DB
-// ---------------------------------------------------------------------------
-
-/// Plain-text, human-editable, git-mergeable known-fingerprints file
-/// (proptest-regressions style). One line per known finding:
-///
-/// ```text
-/// # bevy_playtest seed-sweep regression fingerprints
-/// # <fingerprint-key>  # <optional human note>
-/// frozen_world:world  # mines menu soft-lock (pre-existing, adjudicated)
-/// ```
-///
-/// Blank lines and `#`-prefixed lines are ignored. A malformed line
-/// (hand-edit typo) is tolerated on load — it must not brick CI —
-/// but is dropped from the known set, so the finding it garbled
-/// reports as NEW on the next run (loud, never silent).
-#[derive(Default)]
-pub struct RegressionDb {
-    entries: BTreeMap<String, String>, // key -> note
-}
-
-impl RegressionDb {
-    /// Load from a path; a missing file is an empty DB (fresh game,
-    /// nothing known yet).
-    pub fn load(path: &Path) -> std::io::Result<Self> {
-        let mut entries = BTreeMap::new();
-        if !path.exists() {
-            return Ok(Self { entries });
-        }
-        for line in std::fs::read_to_string(path)?.lines() {
-            let line = line.trim();
-            if line.is_empty() || line.starts_with('#') {
-                continue;
-            }
-            // Trailing comment: `key # note`.
-            let (body, note) = match line.split_once('#') {
-                Some((b, n)) => (b.trim(), n.trim().to_string()),
-                None => (line, String::new()),
-            };
-            let Some(fp) = FindingFingerprint::from_key(body) else {
-                continue; // malformed: tolerated, dropped (see type docs)
-            };
-            // Store the CANONICAL key: the gate compares against
-            // canonicalized fingerprints, so a hand-written raw
-            // entity target (`nodes_in_bounds:3v1`) must load as
-            // `nodes_in_bounds:entity` or it never matches anything.
-            entries.insert(fp.key(), note);
-        }
-        Ok(Self { entries })
-    }
-
-    /// All known fingerprint keys (sorted — BTreeMap).
-    pub fn keys(&self) -> impl Iterator<Item = &String> {
-        self.entries.keys()
-    }
-
-    pub fn contains(&self, key: &str) -> bool {
-        self.entries.contains_key(key)
-    }
-
-    /// Insert a known fingerprint with a note. Keys that could not
-    /// round-trip (rejected by [`FindingFingerprint::from_key`] —
-    /// `#`, newline, edge-whitespace anomalies) are REFUSED: an
-    /// entry that `load` would silently drop is an entry whose
-    /// finding re-gates as NEW forever. The key is stored in
-    /// CANONICAL form, so hand-written raw entity targets match the
-    /// same identity the gate compares. Returns whether the key was
-    /// accepted. Do not bypass with field access —
-    /// `FindingFingerprint`'s fields are `pub`, but an invalid key
-    /// reaching [`Self::store`] self-destructs on the next load.
-    pub fn insert(&mut self, key: String, note: String) -> bool {
-        let Some(fp) = FindingFingerprint::from_key(&key) else {
-            return false;
-        };
-        // A line break in the note would write a second line, which
-        // the next load would read as an entry of its own.
-        if note.contains(['\n', '\r']) {
-            return false;
-        }
-        self.entries.insert(fp.key(), note);
-        true
-    }
-
-    /// Write the file format back out.
-    pub fn store(&self, path: &Path) -> std::io::Result<()> {
-        let mut text = String::from(
-            "# bevy_playtest seed-sweep regression fingerprints\n\
-             # One line per known finding fingerprint. Blank lines and lines\n\
-             # starting with '#' are ignored. Delete a line when its finding is\n\
-             # fixed; the sweep then reports it as new on the next run.\n",
-        );
-        for (key, note) in &self.entries {
-            if note.is_empty() {
-                text.push_str(key);
-            } else {
-                text.push_str(&format!("{key}  # {note}"));
-            }
-            text.push('\n');
-        }
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent)?;
-        }
-        std::fs::write(path, text)
-    }
-}
 
 // ---------------------------------------------------------------------------
 // Sweep configuration and report
@@ -259,8 +62,12 @@ pub struct SweepConfig {
     pub seeds: Vec<u64>,
     /// Worker count for parallel members (clamped to 1..=[MAX_PARALLEL]).
     pub parallel: usize,
-    /// Regression DB path. `None` = ungated sweep (report-only).
-    pub regressions_path: Option<PathBuf>,
+    /// Issues file ([`crate::issues`]) the sweep gates against and
+    /// records into. `None` = ungated sweep (report-only).
+    pub issues_path: Option<PathBuf>,
+    /// Record the sweep's findings into the issues file (as
+    /// `BEVY_PLAYTEST_UPDATE_ISSUES` does; either one turns it on).
+    pub update_issues: bool,
     /// Per-member wall-clock timeout (seconds).
     pub timeout_secs: u64,
 }
@@ -273,7 +80,8 @@ impl SweepConfig {
             scenario: battery::BUILTIN_BATTERY.to_string(),
             seeds: DEFAULT_SWEEP_SEEDS.to_vec(),
             parallel: 4,
-            regressions_path: None,
+            issues_path: None,
+            update_issues: false,
             timeout_secs: DEFAULT_TIMEOUT_SECS,
         }
     }
@@ -293,8 +101,16 @@ impl SweepConfig {
         self
     }
 
-    pub fn regressions(mut self, path: impl Into<PathBuf>) -> Self {
-        self.regressions_path = Some(path.into());
+    /// Gate against (and record into) the issues file at `path`.
+    pub fn issues(mut self, path: impl Into<PathBuf>) -> Self {
+        self.issues_path = Some(path.into());
+        self
+    }
+
+    /// Record the sweep's findings into the issues file: new ones as
+    /// open issues, known ones refreshed.
+    pub fn update_issues(mut self, update: bool) -> Self {
+        self.update_issues = update;
         self
     }
 
@@ -339,24 +155,33 @@ pub struct SweepMember {
 /// A blocking finding aggregated across seeds.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct SweepFinding {
-    pub fingerprint_key: String,
+    /// Issue fingerprint ([`issues::fingerprint_of`]).
+    pub fingerprint: String,
+    pub rule: String,
+    /// Canonical target ([`canonical_target`]).
+    pub target: String,
     /// Seeds that produced this finding (ascending).
     pub seeds: Vec<u64>,
     /// Lowest-seed member's finding detail (canonical repro anchor).
     pub detail: String,
+    /// The issue this finding matched, when an issues file is
+    /// configured. `None` = NEW.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub issue: Option<IssueMatch>,
 }
 
-/// Gate classification against the regression DB.
+/// Gate classification against the issues file.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SweepVerdict {
     /// No blocking findings on any seed.
     Clean,
-    /// Every blocking finding's fingerprint is known (expected,
-    /// non-blocking). Known findings that did NOT recur are reported
+    /// Every blocking finding matches an open or muted issue
+    /// (non-blocking). Open issues that did NOT recur are reported
     /// as healed notes.
     Known,
-    /// At least one fingerprint is unknown — new or regressed.
+    /// At least one finding is NEW (no issue) or REOPENED (matches
+    /// a resolved issue), or a member is red on its own account.
     /// This is the blocking verdict.
     NewOrRegressed,
 }
@@ -368,31 +193,39 @@ pub struct SweepReport {
     pub members: Vec<SweepMember>,
     /// Blocking findings aggregated by fingerprint.
     pub findings: Vec<SweepFinding>,
-    /// Known fingerprints that did NOT recur on any seed — likely
-    /// fixed; each suggests deleting its line so it gates again.
+    /// Open issues that did NOT recur on any seed (`id (rule:target)`)
+    /// — likely fixed; mark them resolved so a recurrence gates again.
     pub healed: Vec<String>,
+    /// Issues-file load problems (unreadable or invalid file, dropped
+    /// entries): every affected finding gates NEW.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub issue_notes: Vec<String>,
+    /// What the sweep recorded into the issues file, present only
+    /// when recording was on ([`SweepConfig::update_issues`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub minted: Option<MintedIssues>,
     /// Seeds whose run FAILED yet produced no fingerprintable
     /// blocking finding — typically an escalated informational rule
     /// (e.g. `progress_surface_empty` under
     /// `progress.require_surface`, `log_warn` under
-    /// `strict_warnings`). The gate blocks on these — with or
-    /// without a regression file: an unrecordable gating failure is
-    /// never a clean verdict. Such findings cannot enter the
-    /// regression file (there is no key); fix the game or relax the
+    /// `strict_warnings`), a vacuity finding or an infrastructure
+    /// rule. The gate blocks on these — with or without an issues
+    /// file: an unrecordable gating failure is never a clean verdict.
+    /// Such findings cannot become issues; fix the game or the
     /// scenario instead.
     pub unfingerprinted_failures: Vec<u64>,
     /// Seeds whose run CRASHED. Crashes always gate — a crashed run
     /// certifies nothing, regardless of known fingerprints, and
-    /// REGARDLESS of whether a regression file is configured.
+    /// REGARDLESS of whether an issues file is configured.
     pub crashed_seeds: Vec<u64>,
-    /// Gate classification. `None` only when no regression file is
+    /// Gate classification. `None` only when no issues file is
     /// configured AND no member crashed or failed with an
     /// unrecordable gating finding (a fully clean report-only
     /// sweep); red members force `Some(NewOrRegressed)` even
     /// without a DB.
     pub verdict: Option<SweepVerdict>,
     /// Whether the `NewOrRegressed` verdict (if any) was driven by
-    /// actually-unknown fingerprints, as opposed to red members
+    /// new or reopened findings, as opposed to red members
     /// (crashes / unrecordable failures) gating on their own
     /// account. Private, derived: the summary phrases the gate line
     /// from it so the printed cause matches the machine's decision.
@@ -410,14 +243,27 @@ impl SweepReport {
             }
         }
         for f in &self.findings {
+            let issue = match &f.issue {
+                None => String::new(),
+                Some(m) => format!(" (issue {}, {})", m.id, issues::status_name(&m.status)),
+            };
             s.push_str(&format!(
-                "  finding [{}] on seeds {:?}\n    {}\n",
-                f.fingerprint_key, f.seeds, f.detail
+                "  finding [{}:{}]{issue} on seeds {:?}\n    {}\n",
+                f.rule, f.target, f.seeds, f.detail
             ));
         }
         for h in &self.healed {
             s.push_str(&format!(
-                "  healed: {h} no longer reproduces — delete its line from the regression file so it gates again\n"
+                "  healed: issue {h} no longer reproduces — mark it resolved so a recurrence gates again\n"
+            ));
+        }
+        for n in &self.issue_notes {
+            s.push_str(&format!("  issues file: {n}\n"));
+        }
+        if let Some(m) = &self.minted {
+            s.push_str(&format!(
+                "  recorded: minted {:?}, updated {:?}, refused {:?}\n",
+                m.minted, m.updated, m.refused
             ));
         }
         if !self.crashed_seeds.is_empty() {
@@ -428,9 +274,8 @@ impl SweepReport {
         }
         if !self.unfingerprinted_failures.is_empty() {
             s.push_str(&format!(
-                "  seeds {:?} failed with NO fingerprintable finding — typically an escalated informational rule \
-                 (progress_surface_empty under progress.require_surface, log_warn or a progress note under strict_warnings); \
-                 fix the game or relax the scenario\n",
+                "  seeds {:?} failed with NO recordable finding — a vacuity or infrastructure finding, or an \
+                 escalated informational rule the issues file cannot match; fix the game or the scenario\n",
                 self.unfingerprinted_failures
             ));
         }
@@ -438,10 +283,10 @@ impl SweepReport {
             Some(SweepVerdict::NewOrRegressed) => {
                 // Name the machine's ACTUAL decision: crashes and
                 // unrecordable failures gate the sweep on their own
-                // account — "unknown fingerprints" would misstate
-                // the cause when every recorded finding was known.
+                // account — "new findings" would misstate the cause
+                // when every finding matched an open issue.
                 if self.has_new_findings {
-                    s.push_str("  gate: NEW OR REGRESSED findings (unknown fingerprints)\n")
+                    s.push_str("  gate: NEW OR REOPENED findings\n")
                 } else if !self.crashed_seeds.is_empty()
                     && !self.unfingerprinted_failures.is_empty()
                 {
@@ -460,17 +305,16 @@ impl SweepReport {
             Some(SweepVerdict::Clean) => s.push_str("  gate: clean\n"),
             None => s.push_str("  gate: none (ungated sweep)\n"),
         }
-        // Paste-ready recording block: the developer workflow after
-        // adjudicating a finding is copying keys into the regression
-        // file, so print them bare (one per line, no prose) — a
-        // pasted sentence would be dropped by the loader as a
-        // malformed line and the finding would re-gate forever.
-        if !self.findings.is_empty() {
-            s.push_str(
-                "  to record adjudicated findings, add these lines to the regression file:\n",
-            );
-            for f in &self.findings {
-                s.push_str(&format!("  {}  # TODO note\n", f.fingerprint_key));
+        if self.findings.iter().any(|f| f.issue.is_none()) && self.minted.is_none() {
+            match &config.issues_path {
+                Some(path) => s.push_str(&format!(
+                    "  to record new findings as open issues, re-run with {}=1 (writes {})\n",
+                    issues::ENV_UPDATE_ISSUES,
+                    path.display()
+                )),
+                None => s.push_str(
+                    "  to gate on known findings, configure SweepConfig::issues(<path>)\n",
+                ),
             }
         }
         // Exact reproduction goes through the battery (same source-scan
@@ -602,6 +446,7 @@ fn sweep_scenario_flags(config: &SweepConfig) -> ScenarioFlags {
                 return ScenarioFlags {
                     strict_warnings: scenario.strict_warnings,
                     require_surface: scenario.liveness.progress.require_surface,
+                    name: scenario.name,
                 };
             }
         }
@@ -622,16 +467,19 @@ fn sweep_scenario_flags(config: &SweepConfig) -> ScenarioFlags {
         .map(|s| ScenarioFlags {
             strict_warnings: s.strict_warnings,
             require_surface: s.liveness.progress.require_surface,
+            name: s.name,
         })
         .unwrap_or_default()
 }
 
 /// Contextual escalation knobs the child applies when deciding
-/// which violations gate (see `driver::is_progress_informational`).
-#[derive(Clone, Copy, Default)]
+/// which violations gate (see `driver::is_progress_informational`),
+/// and the scenario name the issue fingerprints key on.
+#[derive(Clone, Default)]
 struct ScenarioFlags {
     strict_warnings: bool,
     require_surface: bool,
+    name: Option<String>,
 }
 
 /// Recover the typed [`PlaytestStatus`] from the member's stringified
@@ -675,60 +523,77 @@ pub fn run_sweep(config: &SweepConfig) -> Result<SweepReport, BatteryError> {
         )));
     }
 
-    // Aggregate blocking findings by fingerprint. Members iterate
+    // The child's gating is CONTEXTUAL — `is_progress_informational`
+    // escalates `log_warn` under `strict_warnings` and
+    // `progress_surface_empty` under `progress.require_surface`. The
+    // parent replicates it by re-deriving the knobs from the SAME
+    // scenario the child loads (battery literal / scenario file), so
+    // the two cannot drift; the scenario name keys the fingerprints.
+    let flags = sweep_scenario_flags(config);
+    let key = issues::scenario_key(flags.name.as_deref());
+    if config.issues_path.is_some() && flags.name.is_none() {
+        return Err(BatteryError::Sweep(
+            "the sweep's scenario must have a name to use an issues file: \
+             issue fingerprints key on it. Add \"name\": \"...\" to the scenario."
+                .to_string(),
+        ));
+    }
+    // A recordable finding: one the issues file can match (gating under
+    // the scenario's context, not panic, vacuity or infrastructure).
+    let recordable = |v: &ViolationEntry| {
+        issues::fingerprint_of(v, &key).filter(|_| {
+            issues::is_matchable(
+                v.rule.as_str(),
+                flags.strict_warnings,
+                flags.require_surface,
+            )
+        })
+    };
+
+    // Aggregate recordable findings by fingerprint. Members iterate
     // seed-ascending (`effective_seeds` sorts), so the FIRST report
     // contributing a fingerprint carries the lowest-seed detail.
-    // Informational rules are skipped by
-    // `FindingFingerprint::of_blocking`.
-    let mut by_fp: BTreeMap<String, SweepFinding> = BTreeMap::new();
+    let mut by_fp: BTreeMap<String, (SweepFinding, ViolationEntry)> = BTreeMap::new();
     for o in &outcomes {
         let report = o.report.as_ref().expect("infra handled above");
         for v in &report.violations {
-            let Some(fp) = FindingFingerprint::of_blocking(v) else {
+            let Some(fp) = recordable(v) else {
                 continue;
             };
-            let key = fp.key();
             by_fp
-                .entry(key)
-                .and_modify(|f| {
+                .entry(fp.clone())
+                .and_modify(|(f, _)| {
                     if !f.seeds.contains(&o.member.seed) {
                         f.seeds.push(o.member.seed);
                     }
                 })
-                .or_insert_with(|| SweepFinding {
-                    fingerprint_key: fp.key(),
-                    seeds: vec![o.member.seed],
-                    detail: v.detail.clone(),
+                .or_insert_with(|| {
+                    (
+                        SweepFinding {
+                            fingerprint: fp,
+                            rule: v.rule.name().to_string(),
+                            target: canonical_target(v.rule.as_str(), &v.target),
+                            seeds: vec![o.member.seed],
+                            detail: v.detail.clone(),
+                            issue: None,
+                        },
+                        v.clone(),
+                    )
                 });
         }
     }
-    let findings: Vec<SweepFinding> = {
-        let mut fs: Vec<SweepFinding> = by_fp.into_values().collect();
-        for f in &mut fs {
+    let (mut findings, firsts): (Vec<SweepFinding>, Vec<ViolationEntry>) = by_fp
+        .into_values()
+        .map(|(mut f, v)| {
             f.seeds.sort_unstable();
-        }
-        fs
-    };
+            (f, v)
+        })
+        .unzip();
 
-    // Gate against the regression DB when one is configured.
-    //
-    // B2 guard: the child's gating is CONTEXTUAL —
-    // `is_progress_informational` escalates `log_warn` under
-    // `strict_warnings` and `progress_surface_empty` under
-    // `progress.require_surface` — but the fingerprint filter
-    // (`Rule::is_informational`) is context-free. A failed member
-    // whose ONLY violations are escalated informationals
-    // fingerprints as nothing and must not slip through as clean.
-    //
-    // The parent replicates the child's classifier by re-deriving
-    // the escalation knobs from the SAME scenario the child loads
-    // (battery literal / scenario file), so the two cannot drift.
     // A member is "covered" only when EVERY violation the child
-    // treated as gating corresponds to a fingerprintable finding —
-    // a `any()`-style check would let a known `frozen_world`
-    // silently mask an un-adjudicable escalated `log_warn` on the
-    // same member (composite member).
-    let scenario_flags = sweep_scenario_flags(config);
+    // treated as gating is recordable — an `any()`-style check would
+    // let a known `frozen_world` silently mask an unrecordable
+    // escalated `log_warn` on the same member (composite member).
     let mut unfingerprinted_failures: Vec<u64> = Vec::new();
     let mut crashed: Vec<u64> = Vec::new();
     for o in &outcomes {
@@ -737,19 +602,18 @@ pub fn run_sweep(config: &SweepConfig) -> Result<SweepReport, BatteryError> {
             // A crashed run certifies nothing, however the violation
             // bookkeeping shook out (same doctrine as
             // `run_and_expect_scoped_findings`): always gates.
-            // Counted ONLY here — a crash with no fingerprintable
-            // finding would otherwise be double-listed under
-            // unrecordable failures too, and both lists describe
-            // the same red member either way.
+            // Counted ONLY here — a crash with no recordable finding
+            // would otherwise be double-listed under unrecordable
+            // failures too.
             crashed.push(o.member.seed);
         } else if status != PlaytestStatus::Pass {
             let gating_uncovered = o.report.as_ref().is_some_and(|r| {
                 r.violations.iter().any(|v| {
                     !is_progress_informational_public(
                         v.rule.as_str(),
-                        scenario_flags.strict_warnings,
-                        scenario_flags.require_surface,
-                    ) && FindingFingerprint::of_blocking(v).is_none()
+                        flags.strict_warnings,
+                        flags.require_surface,
+                    ) && recordable(v).is_none()
                 })
             });
             if gating_uncovered {
@@ -758,42 +622,71 @@ pub fn run_sweep(config: &SweepConfig) -> Result<SweepReport, BatteryError> {
         }
     }
     // Verdict. Crashed members and failed members with unrecordable
-    // gating findings (escalated informationals) force RED regardless
-    // of whether a regression file is configured: neither is a
-    // findings-memory question the DB could answer, and a report-only
-    // sweep passing silently while every member is red would
-    // contradict "a crashed run certifies nothing". With a DB, red
-    // members coexist with DB classification (NewOrRegressed wins).
+    // gating findings force RED regardless of whether an issues file
+    // is configured: neither is a question the file could answer, and
+    // a report-only sweep passing silently while every member is red
+    // would contradict "a crashed run certifies nothing". With a file,
+    // red members coexist with its classification (NewOrRegressed
+    // wins).
     let red_members = !crashed.is_empty() || !unfingerprinted_failures.is_empty();
-    let (verdict, healed, has_new_findings) = match &config.regressions_path {
-        None => (
-            if red_members {
-                Some(SweepVerdict::NewOrRegressed)
-            } else {
-                None
-            },
-            Vec::new(),
-            false,
-        ),
+    let mut healed = Vec::new();
+    let mut issue_notes = Vec::new();
+    let mut minted = None;
+    let (verdict, has_new_findings) = match &config.issues_path {
+        None => (red_members.then_some(SweepVerdict::NewOrRegressed), false),
         Some(path) => {
-            let db = RegressionDb::load(path)
-                .map_err(|e| BatteryError::Sweep(format!("regression db unreadable: {e}")))?;
-            let mut new = false;
-            for f in &findings {
-                if !db.contains(&f.fingerprint_key) {
-                    new = true;
-                }
+            let mut load = LoadOutcome::load_path(path);
+            issue_notes.append(&mut load.dropped_notes);
+            issue_notes.append(&mut load.entry_drop_notes);
+            let gate = issues::adjudicate(
+                &firsts,
+                &mut load,
+                &key,
+                flags.strict_warnings,
+                flags.require_surface,
+            );
+            for (f, m) in findings.iter_mut().zip(gate.matches) {
+                f.issue = m;
             }
+            let new = findings.iter().any(|f| {
+                f.issue
+                    .as_ref()
+                    .is_none_or(|m| m.status == IssueStatus::Resolved)
+            });
             // A crashed or unrecordable member proves nothing about the
-            // findings it never reached: no "delete this line" advice then.
-            let healed: Vec<String> = if red_members {
-                Vec::new()
-            } else {
-                db.keys()
-                    .filter(|k| !findings.iter().any(|f| &f.fingerprint_key == *k))
-                    .cloned()
-                    .collect()
-            };
+            // findings it never reached: no "mark it resolved" advice then.
+            if !red_members {
+                healed = load
+                    .by_fingerprint
+                    .values()
+                    .filter(|e| {
+                        e.status == IssueStatus::Open && !load.sighted.contains(&e.fingerprint)
+                    })
+                    .map(|e| format!("{} ({}:{})", e.id, e.rule, e.target))
+                    .collect();
+            }
+            let update = config.update_issues
+                || std::env::var_os(issues::ENV_UPDATE_ISSUES).is_some_and(|v| !v.is_empty());
+            if update {
+                minted = Some(if crashed.is_empty() {
+                    issues::mint(
+                        path,
+                        &firsts,
+                        &key,
+                        flags.strict_warnings,
+                        flags.require_surface,
+                        "battery",
+                    )
+                    .map_err(BatteryError::Sweep)?
+                } else {
+                    // Same rule as a single run: a crashed run mints nothing.
+                    MintedIssues {
+                        minted: Vec::new(),
+                        updated: Vec::new(),
+                        refused: vec![format!("seeds {crashed:?} crashed: nothing recorded")],
+                    }
+                });
+            }
             let verdict = if red_members || new {
                 SweepVerdict::NewOrRegressed
             } else if findings.is_empty() {
@@ -801,7 +694,7 @@ pub fn run_sweep(config: &SweepConfig) -> Result<SweepReport, BatteryError> {
             } else {
                 SweepVerdict::Known
             };
-            (Some(verdict), healed, new)
+            (Some(verdict), new)
         }
     };
 
@@ -809,6 +702,8 @@ pub fn run_sweep(config: &SweepConfig) -> Result<SweepReport, BatteryError> {
         members: outcomes.into_iter().map(|o| o.member).collect(),
         findings,
         healed,
+        issue_notes,
+        minted,
         unfingerprinted_failures,
         crashed_seeds: crashed,
         verdict,
@@ -817,20 +712,17 @@ pub fn run_sweep(config: &SweepConfig) -> Result<SweepReport, BatteryError> {
 }
 
 /// Gate entry point for `#[test]` bodies: run the sweep, consult the
-/// regression DB (when configured), and panic only on NEW or
-/// REGRESSED findings — including members that failed with no
-/// fingerprintable finding (escalated informational rules) or
-/// crashed outright (crashes gate even without a regression file).
-/// Known findings pass with a printed note; healed known
-/// fingerprints pass with a suggestion to delete their lines
-/// (so a future regression of the SAME bug gates again — the
-/// regression file is the bug ledger).
+/// issues file (when configured), and panic only on NEW or REOPENED
+/// findings — including members that failed with no recordable
+/// finding or crashed outright (crashes gate even without an issues
+/// file). Known findings pass with a printed note; open issues that
+/// did not recur pass with a suggestion to mark them resolved (so a
+/// future regression of the SAME bug gates again).
 ///
 /// Composes with — never replaces — the other battery entry points:
 /// a game with adjudicated per-scenario expectations keeps
 /// `run_and_expect_scoped_findings`; this is the fleet-level memory
-/// layer on top. Expected/scoped findings can be pre-seeded into the
-/// regression file via their rule+target pairs instead.
+/// layer on top.
 pub fn run_sweep_and_gate(config: &SweepConfig) -> SweepReport {
     let report = match run_sweep(config) {
         Ok(r) => r,
@@ -840,7 +732,7 @@ pub fn run_sweep_and_gate(config: &SweepConfig) -> SweepReport {
         Some(SweepVerdict::NewOrRegressed) => panic!("{}", report.summary(config)),
         _ => {
             // Silent only when there is nothing to say: known (or,
-            // without a regression file, ungated) findings and healed
+            // without an issues file, ungated) findings and healed
             // keys warrant a print even on a passing gate. Unrecordable
             // failures never get here: they force NewOrRegressed.
             if !report.findings.is_empty() || !report.healed.is_empty() {
@@ -858,281 +750,6 @@ pub fn run_sweep_and_gate(config: &SweepConfig) -> SweepReport {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn fingerprint_key_roundtrip() {
-        let fp = FindingFingerprint {
-            rule: "frozen_world".into(),
-            target: "world".into(),
-        };
-        assert_eq!(fp.key(), "frozen_world:world");
-        assert_eq!(FindingFingerprint::from_key(&fp.key()), Some(fp));
-        // Malformed keys are rejected, not guessed at.
-        assert_eq!(FindingFingerprint::from_key(""), None);
-        assert_eq!(FindingFingerprint::from_key(":target"), None);
-        assert_eq!(FindingFingerprint::from_key("rule:"), None);
-        assert_eq!(FindingFingerprint::from_key("no-colon"), None);
-    }
-
-    #[test]
-    fn regression_db_store_load_roundtrip() {
-        let dir = std::env::temp_dir().join(format!(
-            "bevy_playtest_sweep_db_{}_{}",
-            std::process::id(),
-            line!()
-        ));
-        let path = dir.join("regressions.txt");
-        let mut db = RegressionDb::default();
-        db.insert("frozen_world:world".into(), "menu soft-lock".into());
-        db.insert("panic_recovery:physics".into(), String::new());
-        db.store(&path).expect("store");
-        let loaded = RegressionDb::load(&path).expect("load");
-        assert!(loaded.contains("frozen_world:world"));
-        assert!(loaded.contains("panic_recovery:physics"));
-        let keys: Vec<&String> = loaded.keys().collect();
-        assert_eq!(keys.len(), 2);
-        std::fs::remove_dir_all(&dir).ok();
-    }
-
-    #[test]
-    fn regression_db_missing_file_is_empty() {
-        let dir = std::env::temp_dir().join(format!(
-            "bevy_playtest_sweep_absent_{}_{}",
-            std::process::id(),
-            line!()
-        ));
-        let db = RegressionDb::load(&dir.join("nope.txt")).expect("missing file = empty db");
-        assert_eq!(db.keys().count(), 0);
-    }
-
-    #[test]
-    fn regression_db_tolerates_hand_edit_typos() {
-        let dir = std::env::temp_dir().join(format!(
-            "bevy_playtest_sweep_typo_{}_{}",
-            std::process::id(),
-            line!()
-        ));
-        std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("regressions.txt");
-        std::fs::write(
-            &path,
-            "# header comment\n\
-             frozen_world:world  # good line with note\n\
-             \n\
-             a-typo-with-no-colon\n\
-             :empty-rule\n\
-             another_good:key\n",
-        )
-        .unwrap();
-        let db = RegressionDb::load(&path).expect("load");
-        assert_eq!(db.keys().count(), 2, "malformed lines dropped, good kept");
-        assert!(db.contains("frozen_world:world"));
-        assert!(db.contains("another_good:key"));
-        std::fs::remove_dir_all(&dir).ok();
-    }
-
-    #[test]
-    fn informational_rules_never_fingerprint() {
-        let entry = ViolationEntry {
-            rule: crate::rules::Rule::LogWarn.into(),
-            target: "world".into(),
-            ..Default::default()
-        };
-        assert!(FindingFingerprint::of_blocking(&entry).is_none());
-        let entry = ViolationEntry {
-            rule: crate::rules::Rule::FrozenWorld.into(),
-            target: "world".into(),
-            ..Default::default()
-        };
-        assert_eq!(
-            FindingFingerprint::of_blocking(&entry),
-            Some(FindingFingerprint {
-                rule: "frozen_world".into(),
-                target: "world".into()
-            })
-        );
-        // Unknown rule names (future/garbled) never fingerprint either.
-        let entry = ViolationEntry {
-            rule: crate::rules::FindingRule::Unknown("not_a_rule".into()),
-            target: "world".into(),
-            ..Default::default()
-        };
-        assert!(FindingFingerprint::of_blocking(&entry).is_none());
-        // Panics all share the target `world`: never recordable, so one
-        // known panic can never mute a different one.
-        let entry = ViolationEntry {
-            rule: crate::rules::Rule::Panic.into(),
-            target: "world".into(),
-            ..Default::default()
-        };
-        assert!(FindingFingerprint::of_blocking(&entry).is_none());
-    }
-
-    #[test]
-    fn entity_debug_targets_collapse_to_stable_fingerprints() {
-        // B1: the global nodes_in_bounds/finite_transforms oracles
-        // report targets in Bevy's Entity debug format
-        // "{index}v{generation}" (e.g. `3v1` — bevy_ecs 0.20 emits
-        // no `#bits` suffix). Indices and generations vary across
-        // seeds (spawn/despawn order differs with bot input), so the
-        // RAW target would fragment one bug into N fingerprints. The
-        // identity is "this rule fired on some entity"; the entity
-        // itself lives on in `detail`.
-        let mk = |target: &str| {
-            FindingFingerprint::of_blocking(&ViolationEntry {
-                rule: crate::rules::Rule::NodesInBounds.into(),
-                target: target.into(),
-                ..Default::default()
-            })
-        };
-        assert_eq!(
-            mk("3v1").unwrap().key(),
-            "nodes_in_bounds:entity",
-            "entity debug target must collapse"
-        );
-        assert_eq!(
-            mk("0v0").unwrap().key(),
-            mk("123v2").unwrap().key(),
-            "the same escaped-entity bug on two seeds is ONE finding"
-        );
-        // Large indices are legal (u32) and still collapse.
-        assert_eq!(
-            mk("4294967295v1").map(|f| f.target),
-            Some("entity".into()),
-            "u32-sized index collapses"
-        );
-        // Whitespace-trimmed targets still canonicalize (the trim
-        // precedes the shape check); a non-entity target keeps its
-        // trimmed text unchanged.
-        assert_eq!(
-            mk(" 3v1 ").unwrap().key(),
-            "nodes_in_bounds:entity",
-            "trim precedes the shape check"
-        );
-        assert_eq!(
-            mk(" physics_joint ").unwrap().target,
-            "physics_joint".to_string()
-        );
-        // Near-miss shapes never collapse: no index part, empty
-        // generation, or non-digit fields mean the target is NOT the
-        // entity debug format.
-        assert_eq!(
-            mk("v1").map(|f| f.target),
-            Some("v1".into()),
-            "no index part — not the entity debug shape, left intact"
-        );
-        assert_eq!(
-            mk("3v").map(|f| f.target),
-            Some("3v".into()),
-            "empty generation is not the entity debug shape — left intact"
-        );
-        assert_eq!(
-            mk("3vX").map(|f| f.target),
-            Some("3vX".into()),
-            "non-digit generation is not the entity debug shape"
-        );
-    }
-
-    #[test]
-    fn canonical_target_collapses_only_the_global_entity_oracles() {
-        // The collapse is restricted to nodes_in_bounds /
-        // finite_transforms: authored invariants may use free-form
-        // targets, and an invariant literally NAMED like an entity
-        // debug string must never lose its identity.
-        let entry = |rule: &str, target: &str| {
-            FindingFingerprint::of_blocking(&ViolationEntry {
-                rule: crate::rules::Rule::from_name(rule)
-                    .expect("tests use real rule names")
-                    .into(),
-                target: target.into(),
-                ..Default::default()
-            })
-        };
-        assert_eq!(
-            entry("component_check", "3v1").map(|f| f.target),
-            Some("3v1".into()),
-            "authored invariant targets are never canonicalized"
-        );
-        // Second collapsing rule.
-        assert_eq!(
-            entry("finite_transforms", "17v3").map(|f| f.target),
-            Some("entity".into())
-        );
-    }
-
-    #[test]
-    fn from_key_rejects_hash_and_comment_truncation() {
-        // B1: `#` is the DB file's comment syntax. A key carrying it
-        // (e.g. pasted from a report target before canonicalization)
-        // would be silently truncated into a comment by the parser —
-        // never matching anything. Reject loudly at from_key.
-        assert_eq!(FindingFingerprint::from_key("nodes_in_bounds:3v1#17"), None);
-        assert_eq!(
-            FindingFingerprint::from_key("finite_trans#forms:entity"),
-            None
-        );
-        // Newlines would split the entry across lines on store,
-        // mangling the file. Edge whitespace parses but never
-        // equals a canonical key (canonical_target trims), so a
-        // recorded-yet-still-NEW line is rejected instead of
-        // accepted-but-mute.
-        assert_eq!(FindingFingerprint::from_key("frozen_world:\nworld"), None);
-        assert_eq!(FindingFingerprint::from_key("frozen_world: x"), None);
-        assert_eq!(FindingFingerprint::from_key(" frozen_world:x"), None);
-        assert_eq!(FindingFingerprint::from_key("frozen_world:x "), None);
-        // Colon-containing targets (module paths) remain legal: the
-        // rule field is a colon-free snake_case name, so the first
-        // colon is unambiguous.
-        assert_eq!(
-            FindingFingerprint::from_key("panic_recovery:my_game::physics"),
-            Some(FindingFingerprint {
-                rule: "panic_recovery".into(),
-                target: "my_game::physics".into()
-            })
-        );
-        // A HAND-WRITTEN raw entity target is accepted and
-        // CANONICALIZED to the identity the gate compares — a valid
-        // key that could never match must not load as a mute entry.
-        assert_eq!(
-            FindingFingerprint::from_key("nodes_in_bounds:3v1"),
-            Some(FindingFingerprint {
-                rule: "nodes_in_bounds".into(),
-                target: "entity".into()
-            })
-        );
-    }
-
-    #[test]
-    fn regression_db_insert_rejects_malformed_and_canonicalizes_raw_keys() {
-        // H-4: `insert` is the WRITE path; refusing keys `load` would
-        // silently drop prevents an entry from self-destructing on
-        // the next load (recorded-yet-still-NEW). The round-trip is
-        // the exact same predicate `load` applies.
-        let mut db = RegressionDb::default();
-        assert!(db.insert("frozen_world:world".into(), "ok".into()));
-        // Raw-but-VALID entity keys are accepted and stored in
-        // canonical form — the identity the gate actually compares.
-        assert!(db.insert("nodes_in_bounds:3v1".into(), "raw".into()));
-        assert!(db.contains("nodes_in_bounds:entity"));
-        for bad in [
-            "frozen_world:3v1#17",  // '#' comment syntax
-            "bad key:no-newline\n", // embedded newline
-            "frozen_world: x",      // edge whitespace (never canonical)
-            ":empty-rule",
-            "no-colon",
-            "",
-        ] {
-            assert!(
-                !db.insert(bad.into(), String::new()),
-                "insert must refuse non-roundtripping key: {bad:?}"
-            );
-        }
-        assert_eq!(db.keys().count(), 2, "valid keys stored, malformed refused");
-        assert!(db.contains("frozen_world:world"));
-        // A line break in the note would write a second entry line.
-        assert!(!db.insert("finite_transforms:entity".into(), "x\npanic:world".into()));
-        assert!(!db.contains("finite_transforms:entity"));
-    }
 
     #[test]
     fn effective_seeds_defaults_when_empty() {

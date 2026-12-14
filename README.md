@@ -196,8 +196,8 @@ cannot rot silently.
   [replay verification](docs/how-to/how-to-prove-a-scenario-is-deterministic.md)
   (the scenario runs twice; per-frame fingerprints must match).
 - **Escape single-seed luck** with a
-  [seed sweep](docs/how-to/how-to-sweep-seeds.md) and a
-  known-findings regression file.
+  [seed sweep](docs/how-to/how-to-sweep-seeds.md) gated by an
+  issues file of known findings.
 
 ## How in-process takeover works
 

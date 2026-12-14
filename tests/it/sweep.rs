@@ -7,8 +7,7 @@
 //! - `takeover_demo_input` — the Digit1-only game. Its default
 //!   chaos surface (WASD+arrows) never presses Digit1, the world
 //!   never awakens, and `frozen_world` fires on EVERY seed: a
-//!   DETERMINISTIC failure, the shape a regression-file entry
-//!   exists to remember.
+//!   DETERMINISTIC failure, the shape an issue exists to remember.
 //! - `takeover_demo_motion` — the mouse-pan game; mouse motion
 //!   (sampled from the default surface) keeps it alive: a CLEAN
 //!   child for the healed/verdict paths.
@@ -22,12 +21,12 @@
 use crate::common;
 
 use bevy_app::App;
+use bevy_playtest::issues::{self, IssueEntry, IssueFile, IssueStatus};
 use bevy_playtest::plugin::{ENV_SCENARIO, ENV_SEED};
 use bevy_playtest::run_scenario;
 use bevy_playtest::scenario::Scenario;
-use bevy_playtest::sweep::{
-    run_sweep, run_sweep_and_gate, FindingFingerprint, RegressionDb, SweepConfig, SweepVerdict,
-};
+use bevy_playtest::state::canonical_target;
+use bevy_playtest::sweep::{run_sweep, run_sweep_and_gate, SweepConfig, SweepVerdict};
 use bevy_transform::prelude::Transform;
 use std::path::PathBuf;
 
@@ -119,73 +118,61 @@ fn sweep_gates_on_new_findings_then_accepts_them_once_known() {
     std::fs::create_dir_all(&dir).unwrap();
     let scenario_path = dir.join("short.json");
     std::fs::write(&scenario_path, SHORT_SCENARIO).unwrap();
-    let regressions = dir.join("regressions.txt");
+    let issues_file = dir.join("bevy_playtest.issues.json");
 
-    // Phase 1 — no regression file: the deterministic frozen_world
-    // finding is NEW. The gate must panic.
+    // Phase 1 — no issues yet: the deterministic frozen_world finding
+    // is NEW. The gate must panic.
     let config = || {
         SweepConfig::new(env!("CARGO_BIN_EXE_takeover_demo_input"))
             .scenario(scenario_path.to_string_lossy().into_owned())
             .seeds(vec![42, 43])
             .parallel(2)
-            .regressions(regressions.clone())
+            .issues(issues_file.clone())
     };
     let result = std::panic::catch_unwind(|| {
         run_sweep_and_gate(&config());
     });
     assert!(
         result.is_err(),
-        "unknown frozen_world fingerprint must gate (panic)"
+        "a NEW frozen_world finding must gate (panic)"
     );
 
-    // Phase 2 — record the fingerprint (the developer workflow:
-    // adjudicate the finding, then add it to the file). A helper
-    // does this from the sweep's own findings so the key format can
-    // never drift from what the gate compares.
-    let first = run_sweep(&config()).expect("sweep for recording");
+    // Phase 2 — record the findings as open issues (the developer
+    // workflow after adjudicating them). The recording run still
+    // reports them NEW: it gates before it writes.
+    let first = run_sweep(&config().update_issues(true)).expect("sweep for recording");
     assert!(!first.findings.is_empty(), "deterministic failure child");
-    let mut db = RegressionDb::load(&regressions).expect("empty db");
-    for f in &first.findings {
-        // Key must be well-formed: round-trips through the parser.
-        assert!(FindingFingerprint::from_key(&f.fingerprint_key).is_some());
-        assert!(
-            db.insert(
-                f.fingerprint_key.clone(),
-                "adjudicated: test fixture".into(),
-            ),
-            "recording a key the sweep itself reported must succeed: {}",
-            f.fingerprint_key
-        );
-    }
-    db.store(&regressions).expect("store db");
+    assert_eq!(first.verdict, Some(SweepVerdict::NewOrRegressed));
+    let minted = first
+        .minted
+        .as_ref()
+        .expect("recording run reports what it wrote");
+    assert_eq!(minted.minted.len(), first.findings.len(), "{minted:?}");
 
-    // Phase 3 — same finding, now known: the gate PASSES (returns
-    // the report; known findings are expected, not blocking).
+    // Phase 3 — same findings, now open issues: the gate PASSES
+    // (returns the report; known findings are expected, not blocking).
     let report = run_sweep_and_gate(&config());
     assert_eq!(report.verdict, Some(SweepVerdict::Known));
+    assert!(report.findings.iter().all(|f| f.issue.is_some()));
 
     // Phase 4 — healing: sweep the clean child against the same
-    // regression file. Every known key is now absent — the report
-    // must surface them as healed suggestions, and the verdict is
-    // Clean (no findings occurred).
-    let clean_config = || {
-        SweepConfig::new(env!("CARGO_BIN_EXE_takeover_demo_motion"))
-            .scenario(scenario_path.to_string_lossy().into_owned())
-            .seeds(vec![42, 43])
-            .parallel(2)
-            .regressions(regressions.clone())
-    };
-    let healed_report = run_sweep_and_gate(&clean_config());
+    // issues file. Every open issue is now absent — the report must
+    // surface them as healed, and the verdict is Clean.
+    let clean_config = SweepConfig::new(env!("CARGO_BIN_EXE_takeover_demo_motion"))
+        .scenario(scenario_path.to_string_lossy().into_owned())
+        .seeds(vec![42, 43])
+        .parallel(2)
+        .issues(issues_file.clone());
+    let healed_report = run_sweep_and_gate(&clean_config);
     assert_eq!(healed_report.verdict, Some(SweepVerdict::Clean));
-    assert!(
-        !healed_report.healed.is_empty(),
-        "known keys absent ⇒ healed"
-    );
-    for f in &first.findings {
+    for id in &minted.minted {
         assert!(
-            healed_report.healed.contains(&f.fingerprint_key),
-            "recorded key must appear as healed: {}",
-            f.fingerprint_key
+            healed_report
+                .healed
+                .iter()
+                .any(|h| h.starts_with(&format!("{id} "))),
+            "recorded issue {id} must appear as healed: {:?}",
+            healed_report.healed
         );
     }
 
@@ -193,8 +180,8 @@ fn sweep_gates_on_new_findings_then_accepts_them_once_known() {
 }
 
 // ---------------------------------------------------------------------------
-// Crash gating: a crashed member is always red, with or without a
-// regression file (tests/sweep's takeover_demo_crash child).
+// Crash gating: a crashed member is always red, with or without an
+// issues file (tests/sweep's takeover_demo_crash child).
 // ---------------------------------------------------------------------------
 
 /// The crash child under takeover: PlaytestPlugin catches the Update
@@ -204,14 +191,14 @@ fn sweep_gates_on_new_findings_then_accepts_them_once_known() {
 /// it as a crash, not as a fingerprintable finding: a crashed run
 /// certifies nothing.
 #[test]
-fn crashed_member_gates_the_sweep_even_without_a_regression_file() {
+fn crashed_member_gates_the_sweep_even_without_an_issues_file() {
     let _slot = common::run_slot();
     let dir = temp_dir("crash");
     std::fs::create_dir_all(&dir).unwrap();
     let scenario_path = dir.join("short.json");
     std::fs::write(&scenario_path, SHORT_SCENARIO).unwrap();
 
-    // A crash is not a findings question: no regression file is
+    // A crash is not a findings question: no issues file is
     // configured, yet the sweep must be RED, not the silent
     // report-only pass an ungated sweep otherwise yields.
     let config = SweepConfig::new(env!("CARGO_BIN_EXE_takeover_demo_crash"))
@@ -228,7 +215,7 @@ fn crashed_member_gates_the_sweep_even_without_a_regression_file() {
     assert_eq!(
         report.verdict,
         Some(SweepVerdict::NewOrRegressed),
-        "crashes gate even when no regression file is configured"
+        "crashes gate even when no issues file is configured"
     );
     // The crash may also surface its panic as a fingerprintable
     // finding, but the crash itself is carried on `crashed_seeds` —
@@ -247,33 +234,48 @@ fn crashed_member_gates_the_sweep_even_without_a_regression_file() {
 
 /// Negative control on the same child: the crash's OWN panic finding
 /// (`panic:world` — `Captured::Panic` reports target `world`) is
-/// pre-recorded in the regression file, simulating a developer who
+/// pre-recorded as an open issue, simulating a developer who
 /// adjudicated the crash as known. It must not buy the crash a pass:
 /// known-finding forgiveness never extends to crashes (they are
 /// exempt from the findings memory), so the verdict stays red and
 /// the crash stays on `crashed_seeds`.
 #[test]
-fn crashed_member_gates_even_when_a_regression_file_exists() {
+fn crashed_member_gates_even_when_an_issues_file_exists() {
     let _slot = common::run_slot();
     let dir = temp_dir("crash-db");
     std::fs::create_dir_all(&dir).unwrap();
     let scenario_path = dir.join("short.json");
     std::fs::write(&scenario_path, SHORT_SCENARIO).unwrap();
-    let regressions = dir.join("regressions.txt");
-
-    let mut db = RegressionDb::load(&regressions).expect("empty db");
-    assert!(db.insert("panic:world".into(), "pre-adjudicated".into()));
-    db.store(&regressions).expect("store db");
+    let issues_file = dir.join("bevy_playtest.issues.json");
+    let entry = IssueEntry {
+        id: "BP-001".into(),
+        fingerprint: issues::fingerprint_hex("panic", "world", "sweep-short", ""),
+        scenario_key: "sweep-short".into(),
+        rule: "panic".into(),
+        target: "world".into(),
+        status: IssueStatus::Open,
+        muted_reason: None,
+        summary: "pre-adjudicated".into(),
+        shape_note: None,
+        first_seen_frame: 0,
+        mint_seen_count: 1,
+        reopened_by_mint: None,
+    };
+    let file = IssueFile {
+        schema_version: issues::ISSUES_SCHEMA_VERSION,
+        issues: vec![entry],
+    };
+    std::fs::write(&issues_file, serde_json::to_string(&file).unwrap()).unwrap();
 
     let config = SweepConfig::new(env!("CARGO_BIN_EXE_takeover_demo_crash"))
         .scenario(scenario_path.to_string_lossy().into_owned())
         .seeds(vec![7])
-        .regressions(regressions.clone());
-    // The gate must panic (crash gates despite the DB entry)...
+        .issues(issues_file.clone());
+    // The gate must panic (crash gates despite the issue)...
     let result = std::panic::catch_unwind(|| run_sweep_and_gate(&config));
     assert!(
         result.is_err(),
-        "a crashed member must gate even with a regression file"
+        "a crashed member must gate even with an issues file"
     );
     // ...and the underlying sweep reports the crash shape.
     let report = run_sweep(&config).expect("re-run for report");
@@ -319,14 +321,13 @@ fn real_run_entity_targets_collapse_in_fingerprints() {
         .iter()
         .find(|v| v.rule == "finite_transforms")
         .expect("global oracle must fire on the NaN entity");
-    let fp =
-        FindingFingerprint::of_blocking(entry).expect("finite_transforms is a blocking finding");
     assert_eq!(
-        fp.key(),
-        "finite_transforms:entity",
+        canonical_target(entry.rule.as_str(), &entry.target),
+        "entity",
         "REAL child-side target '{}' must canonicalize to 'entity'",
         entry.target
     );
+    let fp = issues::fingerprint_of(entry, "k").expect("finite_transforms is recordable");
 
     // Negative control on the merge grain: a DIFFERENT entity
     // (distinct index) violating the same rule collapses to the SAME
@@ -365,13 +366,11 @@ fn real_run_entity_targets_collapse_in_fingerprints() {
         entry.target, entry_b.target,
         "negative control requires two DIFFERENT entity debug targets"
     );
-    let fp_b = FindingFingerprint::of_blocking(entry_b).expect("blocking");
+    let fp_b = issues::fingerprint_of(entry_b, "k").expect("recordable");
     assert_eq!(
-        fp.key(),
-        fp_b.key(),
+        fp, fp_b,
         "different entities, same bug, one key ({:?} vs {:?})",
-        entry.target,
-        entry_b.target
+        entry.target, entry_b.target
     );
 }
 
