@@ -2988,7 +2988,7 @@
   },
   "error": null,
   "escalation_context": {
-    "require_surface": false,
+    "require_surface": true,
     "strict_warnings": false
   },
   "finding_summary": {

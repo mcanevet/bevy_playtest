@@ -578,8 +578,8 @@ const NEAR_MISS_ROW_CAP: usize = 8;
 
 /// The escalation context a run's verdict was computed under: the
 /// scenario's `strict_warnings` (generic "everything you report, I
-/// mean it" — escalates `log_warn` and `progress_surface_empty`
-/// from informational to gating) and `liveness.progress.
+/// mean it" — escalates `log_warn`, `progress_surface_empty` and
+/// `stalled_progress_advisory` from informational to gating) and `liveness.progress.
 /// require_surface` (progress-specific — escalates
 /// `progress_surface_empty`). Stamped on the report at assembly
 /// (inside [`PlaytestReport::compute_finding_summary`], the single
@@ -621,8 +621,8 @@ pub struct FindingSummary {
     pub gating: u64,
     /// Entries the run did NOT gate on: informational notes and
     /// warn-only rules' findings (`occupancy_cap` today), plus
-    /// `log_warn`/`progress_surface_empty` when the scenario did
-    /// NOT escalate them. Reported, never gating THIS run.
+    /// `log_warn`/`progress_surface_empty`/`stalled_progress_advisory`
+    /// when the scenario did NOT escalate them. Reported, never gating THIS run.
     pub warn_only: u64,
     /// Per-episode-invariant near-miss rows for PASSING invariants
     /// that observed at least one discarded sub-soak episode — the

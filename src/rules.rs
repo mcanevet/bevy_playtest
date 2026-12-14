@@ -225,6 +225,7 @@ impl Rule {
             Self::WindowUnelapsed => "A stagnant_resource window (in driver-leaf units) never elapsed: the driver never advanced past the window over the whole run, so the stagnation verdict is unjudgeable for THIS run — lengthen the run, shrink the window, or accept the note. Informational: a driver that legitimately rests (frozen world aside) is correct behavior, not a failure.",
             Self::ReplayDivergence => "Same scenario + seed run twice must produce identical per-frame fingerprints; divergence means hidden nondeterminism (wall clock, unseeded RNG, unordered iteration).",
             Self::StalledProgress => "A churning world is not a progressing one: the frame loop keeps ticking with no inputs buffered and no observable game-state surface change over a whole window — the world is spinning without doing anything.",
+            Self::StalledProgressAdvisory => "A `stalled_progress` window from a scenario that never declared what progress means (no markers, no include_paths, mode auto, require_surface off): the same evidence under the advisory name, deliberately non-gating. Without a declaration the oracle watches only reflected component-type counts, and a window where none of them changes is as often a quiet stretch (walking, aiming, waiting in a menu) as a dead game. Declare markers/include_paths, or set progress.require_surface, to make it gate as `stalled_progress`; strict_warnings makes the advisory itself gate.",
             Self::ProgressSurfaceEmpty => "No game state was verifiable at all during progress monitoring (no reflected game types and no progress markers/resources in scope); progress cannot be assessed. Informational by default — escalate with strict_warnings or progress.require_surface.",
             Self::OracleError => "An oracle itself errored while evaluating (infrastructure failure, not a game bug).",
             Self::ScenarioError => "The scenario itself failed (rejected config) rather than the game misbehaving.",
@@ -247,6 +248,7 @@ impl Rule {
             | Self::LogBridgeLost
             | Self::LogLevelTampered
             | Self::ProgressSurfaceEmpty
+            | Self::StalledProgressAdvisory
             | Self::WindowUnelapsed
             | Self::HierarchyAbsent
             | Self::UnjudgeableParent
@@ -537,6 +539,9 @@ declare_rules! {
 
     // Progress-liveness oracle (progress.rs): a churning-but-dead world.
     StalledProgress => "stalled_progress",
+    // The same evidence when the scenario never said what progress
+    // means: the oracle cannot tell a stall from a quiet stretch.
+    StalledProgressAdvisory => "stalled_progress_advisory",
     ProgressSurfaceEmpty => "progress_surface_empty",
 
     // Lint mode (plugin.rs): a config-coherence finding surfaced by

@@ -254,7 +254,10 @@ scripted-input families, and every class of load-time rejection.
                                    //  and sample_s a whole number of frames
       "sample_s": number,         // default 0.25; sampling cadence (whole frames)
       "require_surface": false    // empty verifiable surface → Fail (see below)
-    }
+    }                             // a stall gates (stalled_progress) only when markers,
+                                   //  include_paths, mode "markers" or require_surface
+                                   //  declare progress; otherwise it is the informational
+                                   //  stalled_progress_advisory
   }
 }
 ```
