@@ -20,11 +20,11 @@ pub mod junit;
 pub mod minimize;
 pub mod motion_compile;
 mod oracle;
-pub mod oracles;
+pub(crate) mod oracles;
 pub mod params;
 #[cfg(feature = "takeover")]
 pub mod plugin;
-pub mod progress;
+pub(crate) mod progress;
 pub mod replay;
 pub mod rules;
 pub mod scenario;
@@ -32,7 +32,7 @@ pub mod sinks;
 pub mod state;
 #[cfg(feature = "takeover")]
 pub mod sweep;
-pub mod verdict;
+pub(crate) mod verdict;
 
 /// Convenience re-export: run a scenario, get a report.
 pub use driver::run_scenario;

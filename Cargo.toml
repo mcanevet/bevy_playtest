@@ -9,6 +9,18 @@ repository = "https://github.com/mcanevet/bevy_playtest"
 readme = "README.md"
 keywords = ["bevy", "gamedev", "testing", "playtest", "deterministic"]
 categories = ["game-development", "development-tools::testing"]
+# Ship the library only: the src/bin targets are test-child games and
+# the repo's evaluation tool; cargo drops targets whose files are left
+# out of the package.
+include = [
+    "/src/**",
+    "!/src/bin/**",
+    "/build.rs",
+    "/detrng/**",
+    "/README.md",
+    "/CHANGELOG.md",
+    "/LICENSE-*",
+]
 
 [dependencies]
 # Deliberately narrow: the residual-taint table promises the in-process tier

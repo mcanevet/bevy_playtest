@@ -3,7 +3,7 @@
 //! Panic/log hooks, single-threaded executor, chaos + synthetic
 //! keyboard/mouse bots, frame-timing oracle, frozen-world (soft-lock)
 //! oracle with an optional UI-liveness watcher (`takeover`). The
-//! bounds/NaN transform oracles live in [`crate::oracles`]; the full
+//! bounds/NaN transform oracles live in `oracles`; the full
 //! rule-name registry in [`crate::rules`].
 
 use bevy_app::{App, PluginsState, Update};
@@ -2543,13 +2543,13 @@ impl RunState {
     pub(crate) const PHANTOM_INTERVAL_FRAMES: u64 = 30;
 
     /// Per-axis effective half-extents for the runaway bounds oracle:
-    /// the UNION of the ±[`crate::oracles::DEFAULT_BOUNDS_EXTENT`]
+    /// the UNION of the ±`oracles::DEFAULT_BOUNDS_EXTENT`
     /// default box with every scenario-declared `nodes_in_bounds`
     /// box, per axis: `extent_i = max(1000, |declared min_i|,
     /// |declared max_i|)` over ALL declared bounds invariants.
     /// Axes no invariant declares (and a run declaring none) stay at
     /// the default — the widening is strictly authoring-gated, never
-    /// free. Computed once here so [`crate::oracles::bounds_oracle_system`]
+    /// free. Computed once here so `oracles::bounds_oracle_system`
     /// stays O(entities) per frame, never O(invariants).
     pub fn runaway_bounds_extents(scenario: &crate::scenario::Scenario) -> [f32; 3] {
         let mut extents = [crate::oracles::DEFAULT_BOUNDS_EXTENT; 3];
@@ -2573,7 +2573,7 @@ impl RunState {
 
     /// The run's effective runaway-box half-extents (x, y, z), set
     /// once at run start from [`Self::runaway_bounds_extents`];
-    /// [`crate::oracles::bounds_oracle_system`] reads this, never the invariants.
+    /// `oracles::bounds_oracle_system` reads this, never the invariants.
     pub fn runaway_extents(&self) -> [f32; 3] {
         [
             self.runaway_extent_x,
