@@ -11,20 +11,24 @@
 //! covering:
 //!
 //! - the `States` trace: which state schedules ran this frame
-//!   (supplied by the caller, from the state-trace recorder);
+//!   (supplied by the caller, from the state-trace recorder). A
+//!   transition is an event, so this part counts as changed on every
+//!   frame where any state schedule ran, not by diffing frames (the
+//!   frame after a transition would otherwise flip it again);
 //! - the screen identity: the caller-supplied screen key (normally
 //!   `ActionSurface::screen`);
 //! - the per-frame state digest ([`crate::digest::compute_digest`]);
 //! - spawns and despawns: the live entity count minus the harness's
 //!   own probes ([`crate::injected::injected_count`]);
-//! - the UI surface: the interactable-centre count and the target
-//!   names with digits stripped (the old explorer's `signature`
-//!   recipe, so a ticking counter in a label does not flip the bit),
-//!   keeping each target's disabled flag;
-//! - the cameras: `(order, is_active, translation)` per camera, so a
-//!   pan, zoom or camera switch counts (needs `takeover` or `render`;
-//!   without them there are no camera types to read and the part
-//!   stays empty).
+//! - the UI surface: the target names with digits stripped (the old
+//!   explorer's `signature` recipe, so a ticking counter in a label
+//!   does not flip the bit), keeping each target's disabled flag and
+//!   its multiplicity (a fifth "Item" button counts);
+//! - the cameras: order, active flag, world transform and projection
+//!   scale (orthographic scale or perspective field of view) per
+//!   camera, so a pan, rotation, zoom or camera switch counts (needs
+//!   `takeover` or `render`; without them there are no camera types
+//!   to read and the part stays empty).
 //!
 //! Comparing two fingerprints yields a [`ReactionBits`] mask naming
 //! exactly which parts changed.
@@ -34,10 +38,19 @@
 //! **Reacted = the fingerprint changed, and that part was not already
 //! changing on its own.** The second clause is the baseline: on every
 //! frame with no action in flight, the parts that changed are
-//! remembered (with their frame) for [`BASELINE_HORIZON`] frames.
-//! Idle animation, timers and a camera that drifts all show up there,
-//! so the same parts changing inside an action window are absorbed.
-//! The parts left over — the novel bits — are the reaction.
+//! remembered (with their frame) for [`BASELINE_HORIZON`] frames. A
+//! part counts as self-changing once it changed on at least
+//! [`BASELINE_MIN_FRAMES`] of those frames: idle animation, timers and
+//! a camera that drifts all repeat, so the same parts changing inside
+//! an action window are absorbed, while a one-off change (the boot
+//! frame's spawns, a splash screen leaving) does not mute its part
+//! for the whole horizon. The parts left over — the novel bits — are
+//! the reaction.
+//!
+//! The baseline only learns on frames outside every window, so a
+//! caller that plays actions back to back must leave idle frames
+//! between them, or the baseline goes stale and idle animation starts
+//! to look like a reaction.
 //!
 //! # Windows and records
 //!
@@ -58,7 +71,6 @@
 //! entities, no resources, nothing added to the game's world.
 
 use std::collections::VecDeque;
-use std::hash::{Hash, Hasher};
 
 use bevy_ecs::prelude::*;
 
@@ -75,6 +87,11 @@ pub(crate) const REACTION_FRAMES: u64 = 10;
 /// baseline horizon, long enough to catch slow timers and gentle
 /// camera drift, in frames.
 const BASELINE_HORIZON: u64 = 600;
+
+/// How many no-input frames within [`BASELINE_HORIZON`] a part must
+/// have changed on to count as self-changing: two, so a repeat is
+/// needed and a one-off change is not taken for a rhythm.
+const BASELINE_MIN_FRAMES: usize = 2;
 
 /// Which observable parts of the world changed. A bitmask of the
 /// parts below, so reactions stay attributable.
@@ -117,8 +134,7 @@ impl ReactionBits {
 }
 
 /// One frame of the game, reduced to what the detector watches. The
-/// parts are kept unhashed (attributable, cheap to compare); `identity`
-/// hashes them all for the record.
+/// parts are kept apart so a change stays attributable.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Fingerprint {
     /// The state schedules that ran this frame, sorted and deduped.
@@ -129,21 +145,26 @@ pub(crate) struct Fingerprint {
     digest: u64,
     /// Live game entities (harness probes excluded).
     entities: u64,
-    /// Interactable-centre count, then the target names (digits
-    /// stripped) with their disabled flags, sorted and deduped.
+    /// The target names (digits stripped) with their disabled flags,
+    /// sorted, duplicates kept.
     ui: Vec<(String, bool)>,
-    /// `(order, is_active, translation bits)` per camera, sorted.
-    cameras: Vec<(isize, bool, [u64; 3])>,
-    /// A hash of everything above: the fingerprint proper.
-    identity: u64,
+    /// `(order, is_active, world transform bits, projection scale
+    /// bits)` per camera, sorted.
+    cameras: Vec<CameraKey>,
 }
+
+/// One camera's part of the fingerprint: order, active flag, the bits
+/// of its world affine transform, and of its projection's scale
+/// (orthographic scale or perspective field of view; zero for custom
+/// projections or none).
+type CameraKey = (isize, bool, [u32; 12], u32);
 
 impl Fingerprint {
     /// The parts that differ between `self` (this frame) and
     /// `previous` (the frame before).
     pub(crate) fn changed_since(&self, previous: &Fingerprint) -> ReactionBits {
         let mut bits = ReactionBits::default();
-        if self.states != previous.states {
+        if !self.states.is_empty() {
             bits = bits.union(ReactionBits::STATES);
         }
         if self.screen != previous.screen {
@@ -167,21 +188,19 @@ impl Fingerprint {
 
 /// Target names with digits stripped (the old explorer's `signature`
 /// recipe: a counter or score inside a label must not flip the UI
-/// bit), keeping the disabled flag, sorted and deduped.
+/// bit), keeping the disabled flag, sorted. Duplicates stay, so a
+/// target appearing beside an identical one still counts.
 fn ui_names(targets: &[(String, bool)]) -> Vec<(String, bool)> {
     let mut names: Vec<(String, bool)> = targets
         .iter()
         .map(|(name, disabled)| {
             (
-                name.chars()
-                    .filter(|c| !c.is_numeric())
-                    .collect::<String>(),
+                name.chars().filter(|c| !c.is_numeric()).collect::<String>(),
                 *disabled,
             )
         })
         .collect();
     names.sort();
-    names.dedup();
     names
 }
 
@@ -207,30 +226,31 @@ pub(crate) fn fingerprint(world: &mut World, states: &[String], screen: u64) -> 
     // are no camera types to read, and the part stays empty (its bit
     // never flips).
     #[cfg(any(feature = "takeover", feature = "render"))]
-    let mut cameras: Vec<(isize, bool, [u64; 3])> = world
-        .query::<(&bevy_camera::Camera, &bevy_transform::prelude::GlobalTransform)>()
+    let mut cameras: Vec<CameraKey> = world
+        .query::<(
+            &bevy_camera::Camera,
+            &bevy_transform::prelude::GlobalTransform,
+            Option<&bevy_camera::Projection>,
+        )>()
         .iter(world)
-        .map(|(camera, transform)| {
-            let t = transform.translation();
+        .map(|(camera, transform, projection)| {
+            let scale = match projection {
+                Some(bevy_camera::Projection::Orthographic(o)) => o.scale,
+                Some(bevy_camera::Projection::Perspective(p)) => p.fov,
+                Some(bevy_camera::Projection::Custom(_)) | None => 0.0,
+            };
             (
                 camera.order,
                 camera.is_active,
-                [
-                    t.x.to_bits() as u64,
-                    t.y.to_bits() as u64,
-                    t.z.to_bits() as u64,
-                ],
+                transform.affine().to_cols_array().map(f32::to_bits),
+                scale.to_bits(),
             )
         })
         .collect();
     #[cfg(any(feature = "takeover", feature = "render"))]
     cameras.sort();
     #[cfg(not(any(feature = "takeover", feature = "render")))]
-    let cameras: Vec<(isize, bool, [u64; 3])> = Vec::new();
-
-    let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    (&states, screen, digest, entities, &ui, &cameras).hash(&mut hasher);
-    let identity = hasher.finish();
+    let cameras: Vec<CameraKey> = Vec::new();
 
     Fingerprint {
         states,
@@ -239,7 +259,6 @@ pub(crate) fn fingerprint(world: &mut World, states: &[String], screen: u64) -> 
         entities,
         ui,
         cameras,
-        identity,
     }
 }
 
@@ -304,12 +323,7 @@ impl ReactionDetector {
     /// Open the window for `action` starting at `frame` (the delivery
     /// log's start frame). Closes the window of a previous action if
     /// one is still open (cut short at the previous frame).
-    pub(crate) fn begin_action(
-        &mut self,
-        frame: u64,
-        action: Action,
-        error: Option<String>,
-    ) {
+    pub(crate) fn begin_action(&mut self, frame: u64, action: Action, error: Option<String>) {
         if let Some(window) = self.window.take() {
             let end = self.last_frame.min(window.end);
             self.records.push(Self::resolve(window, end));
@@ -345,25 +359,30 @@ impl ReactionDetector {
             return; // The first observation only seeds.
         };
         let bits = fingerprint.changed_since(&previous);
-        if bits.is_empty() {
-            return;
+        if let Some(window) = self.window.take_if(|w| frame > w.end) {
+            // The horizon elapsed without an observation on its last
+            // frame (frames skipped): close it at its horizon.
+            let end = window.end;
+            self.records.push(Self::resolve(window, end));
         }
-        if self.window.as_ref().is_some_and(|w| frame <= w.end) {
+        if let Some(end) = self.window.as_ref().map(|w| w.end) {
             // Inside the window: attribute the change to the action,
             // minus the parts already changing on their own.
             let self_changing = self.self_changing(frame);
             let window = self.window.as_mut().expect("window just checked");
             window.changed = window.changed.union(bits);
             window.novel = window.novel.union(bits.without(self_changing));
+            if frame >= end {
+                // Its last frame: the record is final now, so the
+                // detector reads idle without waiting for a change.
+                let window = self.window.take().expect("window just checked");
+                self.records.push(Self::resolve(window, end));
+            }
             return;
         }
-        if let Some(window) = self.window.take() {
-            // The horizon elapsed: close the window, and this frame —
-            // after the action — feeds the baseline again.
-            let end = window.end;
-            self.records.push(Self::resolve(window, end));
+        if !bits.is_empty() {
+            self.note_baseline(frame, bits);
         }
-        self.note_baseline(frame, bits);
     }
 
     /// Close any open window (end of a run, or between episodes) and
@@ -393,7 +412,6 @@ impl ReactionDetector {
             .iter()
             .rev()
             .find(|record| record.frame <= frame && frame <= record.end_frame)
-            .or_else(|| self.records.iter().rev().find(|record| record.frame <= frame))
     }
 
     /// Did any action ever have an effect outside the baseline?
@@ -407,25 +425,30 @@ impl ReactionDetector {
     }
 
     /// The parts already changing on their own within the horizon
-    /// ending at `frame`: the baseline as a mask.
+    /// ending at `frame`: those that changed on at least
+    /// [`BASELINE_MIN_FRAMES`] no-input frames. The baseline as a mask.
     fn self_changing(&self, frame: u64) -> ReactionBits {
         let cutoff = frame.saturating_sub(BASELINE_HORIZON);
-        self.baseline
+        let recent: Vec<ReactionBits> = self
+            .baseline
             .iter()
             .rev()
             .take_while(|(at, _)| *at > cutoff)
-            .fold(ReactionBits::default(), |bits, (_, more)| bits.union(*more))
+            .map(|(_, bits)| *bits)
+            .collect();
+        (0..u64::BITS)
+            .map(|bit| ReactionBits(1 << bit))
+            .filter(|part| {
+                recent.iter().filter(|bits| bits.contains(*part)).count() >= BASELINE_MIN_FRAMES
+            })
+            .fold(ReactionBits::default(), ReactionBits::union)
     }
 
     /// Remember a no-input change for the baseline, dropping entries
     /// older than the horizon.
     fn note_baseline(&mut self, frame: u64, bits: ReactionBits) {
         let cutoff = frame.saturating_sub(BASELINE_HORIZON);
-        while self
-            .baseline
-            .front()
-            .is_some_and(|(at, _)| *at <= cutoff)
-        {
+        while self.baseline.front().is_some_and(|(at, _)| *at <= cutoff) {
             self.baseline.pop_front();
         }
         self.baseline.push_back((frame, bits));
@@ -490,33 +513,33 @@ mod tests {
         app.world_mut().spawn(Transform::default());
         let mut detector = ReactionDetector::default();
 
-        // Two no-input frames: the idle animation becomes the
-        // baseline.
-        for frame in 0..2 {
+        // No-input frames (the first only seeds): the idle animation
+        // repeats and becomes the baseline.
+        for frame in 0..4 {
             tick(&mut app, &mut detector, frame, &[]);
         }
 
         // The action: the "state transition" fires on its frame.
         app.world_mut().resource_mut::<Fire>().0 = true;
         detector.begin_action(
-            2,
+            4,
             Action::Keys {
                 keys: vec!["KeyE".into()],
                 hold: 1,
             },
             None,
         );
-        tick(&mut app, &mut detector, 2, &["OnEnter(InGame)"]);
-        for frame in 3..=13 {
+        tick(&mut app, &mut detector, 4, &["OnEnter(InGame)"]);
+        for frame in 5..=4 + REACTION_FRAMES {
             tick(&mut app, &mut detector, frame, &[]);
         }
 
-        assert!(detector.is_idle());
+        assert!(detector.is_idle(), "the window closes on its last frame");
         let [record] = detector.records() else {
             panic!("one window, one record: {:?}", detector.records());
         };
-        assert_eq!(record.frame, 2);
-        assert_eq!(record.end_frame, 2 + REACTION_FRAMES);
+        assert_eq!(record.frame, 4);
+        assert_eq!(record.end_frame, 4 + REACTION_FRAMES);
         assert!(record.error.is_none());
         assert!(record.reacted(), "a state transition is a reaction");
         assert!(
@@ -534,8 +557,10 @@ mod tests {
         // The oracle queries.
         assert!(detector.ever_reacted());
         assert_eq!(detector.reacted_actions().count(), 1);
-        assert!(detector.record_for(2).is_some_and(|r| r.frame == 2));
-        assert!(detector.record_for(12).is_some_and(|r| r.frame == 2));
+        assert!(detector.record_for(4).is_some_and(|r| r.frame == 4));
+        assert!(detector.record_for(14).is_some_and(|r| r.frame == 4));
+        assert!(detector.record_for(3).is_none(), "before the window");
+        assert!(detector.record_for(15).is_none(), "after the window");
     }
 
     #[test]
@@ -544,13 +569,13 @@ mod tests {
         app.world_mut().spawn(Transform::default());
         let mut detector = ReactionDetector::default();
 
-        // The idle animation alone: two baseline frames...
-        for frame in 0..2 {
+        // The idle animation alone: a few baseline frames...
+        for frame in 0..4 {
             tick(&mut app, &mut detector, frame, &[]);
         }
         // ...then an action window it keeps moving through.
-        detector.begin_action(2, Action::Wait { frames: 1 }, None);
-        for frame in 2..=13 {
+        detector.begin_action(4, Action::Wait { frames: 1 }, None);
+        for frame in 4..=14 {
             tick(&mut app, &mut detector, frame, &[]);
         }
         detector.settle();
@@ -608,7 +633,7 @@ mod tests {
         assert_eq!(fa, fb, "identical states must fingerprint equal");
 
         b.spawn(Transform::from_xyz(9.0, 0.0, 0.0));
-        let fc = fingerprint(&mut b, &["OnEnter(Menu)".to_string()], 42);
+        let fc = fingerprint(&mut b, &[], 42);
         assert_ne!(fb, fc, "a spawn must change the fingerprint");
         assert_eq!(
             fc.changed_since(&fb),
@@ -627,7 +652,9 @@ mod tests {
             ReactionBits::UI,
             ReactionBits::CAMERA,
         ];
-        let all = parts.iter().fold(ReactionBits::default(), |a, b| a.union(*b));
+        let all = parts
+            .iter()
+            .fold(ReactionBits::default(), |a, b| a.union(*b));
         assert_eq!(all, ReactionBits(63), "six parts, six bits");
         for part in parts {
             assert!(all.contains(part));
@@ -644,11 +671,102 @@ mod tests {
             ("Level 99".to_string(), false),
             ("Quit".to_string(), true),
         ];
-        // Both counters collapse to one "Level " target (digits
-        // stripped, deduped); the disabled flag survives.
+        // Both counters read "Level " (digits stripped) and both stay,
+        // so a target appearing beside an identical one still counts;
+        // the disabled flag survives.
         assert_eq!(
             ui_names(&targets),
-            vec![("Level ".to_string(), false), ("Quit".to_string(), true)]
+            vec![
+                ("Level ".to_string(), false),
+                ("Level ".to_string(), false),
+                ("Quit".to_string(), true)
+            ]
         );
+    }
+
+    #[test]
+    fn a_window_in_a_still_world_closes_on_its_horizon() {
+        // Nothing moves: no change ever arrives to close the window.
+        let mut app = App::new();
+        let mut detector = ReactionDetector::default();
+        tick(&mut app, &mut detector, 0, &[]);
+        detector.begin_action(1, Action::Wait { frames: 1 }, None);
+        for frame in 1..=REACTION_FRAMES {
+            tick(&mut app, &mut detector, frame, &[]);
+            assert!(!detector.is_idle(), "still open at frame {frame}");
+        }
+        tick(&mut app, &mut detector, 1 + REACTION_FRAMES, &[]);
+        assert!(detector.is_idle(), "closed on its last frame");
+        let [record] = detector.records() else {
+            panic!("one window, one record: {:?}", detector.records());
+        };
+        assert_eq!(record.end_frame, 1 + REACTION_FRAMES);
+        assert!(!record.reacted());
+    }
+
+    #[test]
+    fn a_one_off_change_does_not_mute_its_part() {
+        // A single no-input spawn (the boot frame's, say) is not a
+        // rhythm: a spawn inside a later action window still reacts.
+        let mut app = App::new();
+        let mut detector = ReactionDetector::default();
+        tick(&mut app, &mut detector, 0, &[]);
+        app.world_mut().spawn(Name::new("boot"));
+        for frame in 1..5 {
+            tick(&mut app, &mut detector, frame, &[]);
+        }
+        detector.begin_action(5, Action::Wait { frames: 1 }, None);
+        app.world_mut().spawn(Name::new("level_panel"));
+        tick(&mut app, &mut detector, 5, &[]);
+        detector.settle();
+        let [record] = detector.records() else {
+            panic!("one window, one record: {:?}", detector.records());
+        };
+        assert!(
+            record.novel.contains(ReactionBits::SPAWN),
+            "one earlier spawn must not absorb this one: {record:?}"
+        );
+    }
+
+    #[test]
+    fn a_transition_flips_the_states_part_on_its_frame_only() {
+        let mut world = World::new();
+        let idle = fingerprint(&mut world, &[], 1);
+        let entered = fingerprint(&mut world, &["OnEnter(Menu)".to_string()], 1);
+        let after = fingerprint(&mut world, &[], 1);
+        assert_eq!(entered.changed_since(&idle), ReactionBits::STATES);
+        assert!(
+            after.changed_since(&entered).is_empty(),
+            "the frame after a transition is not another transition"
+        );
+        let again = fingerprint(&mut world, &["OnEnter(Menu)".to_string()], 1);
+        assert_eq!(
+            again.changed_since(&entered),
+            ReactionBits::STATES,
+            "back-to-back transitions each count"
+        );
+    }
+
+    #[cfg(any(feature = "takeover", feature = "render"))]
+    #[test]
+    fn a_camera_zoom_flips_the_camera_part() {
+        use bevy_camera::{Camera, OrthographicProjection, Projection};
+        use bevy_transform::prelude::GlobalTransform;
+        let mut world = World::new();
+        let camera = world
+            .spawn((
+                Camera::default(),
+                GlobalTransform::default(),
+                Projection::Orthographic(OrthographicProjection::default_2d()),
+            ))
+            .id();
+        let before = fingerprint(&mut world, &[], 1);
+        let mut projection = world.get_mut::<Projection>(camera).expect("spawned above");
+        let Projection::Orthographic(ortho) = &mut *projection else {
+            panic!("spawned orthographic");
+        };
+        ortho.scale *= 2.0;
+        let zoomed = fingerprint(&mut world, &[], 1);
+        assert_eq!(zoomed.changed_since(&before), ReactionBits::CAMERA);
     }
 }
