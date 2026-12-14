@@ -155,6 +155,26 @@ fn sweep_gates_on_new_findings_then_accepts_them_once_known() {
     assert_eq!(report.verdict, Some(SweepVerdict::Known));
     assert!(report.findings.iter().all(|f| f.issue.is_some()));
 
+    // An open issue of ANOTHER scenario sharing the file: never this
+    // sweep's to call healed.
+    let mut file: IssueFile =
+        serde_json::from_str(&std::fs::read_to_string(&issues_file).unwrap()).unwrap();
+    file.issues.push(IssueEntry {
+        id: "BP-900".into(),
+        fingerprint: issues::fingerprint_hex("frozen_world", "world", "other-scenario", ""),
+        scenario_key: "other-scenario".into(),
+        rule: "frozen_world".into(),
+        target: "world".into(),
+        status: IssueStatus::Open,
+        muted_reason: None,
+        summary: String::new(),
+        shape_note: None,
+        first_seen_frame: 0,
+        mint_seen_count: 1,
+        reopened_by_mint: None,
+    });
+    std::fs::write(&issues_file, serde_json::to_string(&file).unwrap()).unwrap();
+
     // Phase 4 — healing: sweep the clean child against the same
     // issues file. Every open issue is now absent — the report must
     // surface them as healed, and the verdict is Clean.
@@ -175,6 +195,15 @@ fn sweep_gates_on_new_findings_then_accepts_them_once_known() {
             healed_report.healed
         );
     }
+
+    assert!(
+        !healed_report
+            .healed
+            .iter()
+            .any(|h| h.starts_with("BP-900 ")),
+        "another scenario's issue is not healed by this sweep: {:?}",
+        healed_report.healed
+    );
 
     let _ = std::fs::remove_dir_all(&dir);
 }
