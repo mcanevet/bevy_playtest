@@ -2,6 +2,28 @@
 
 ## [Unreleased]
 
+## [0.39.0](https://github.com/mcanevet/bevy_playtest/compare/v0.38.0...v0.39.0) - 2026-12-14
+
+### Fixed
+
+- the unnamed-scenario sweep error also names a stale game binary
+- a finished crash report still names the sweep's scenario
+- the sweep keys issues on what its members ran
+- sweep heals only issues it could sight, loads scenarios like the child, survives a failed recording
+- the sweep heals only its own scenario's issues, and prints load problems
+- keep ProgressSample nameable from the report
+
+### Other
+
+- [**breaking**] the seed sweep gates on the issues file
+- [**breaking**] publish the library only
+- [**breaking**] one ScenarioOverrides, one seed field
+- [**breaking**] one replay comparator and one divergence finding
+- [**breaking**] five Cargo features
+- [**breaking**] drop report vocabulary nothing produces
+- [**breaking**] remove the unused static input-reader scan
+- [**breaking**] remove the unused subprocess probe pool
+
 ## [0.38.0](https://github.com/mcanevet/bevy_playtest/compare/v0.37.0...v0.38.0) - 2026-12-14
 
 ### Fixed
