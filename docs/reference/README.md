@@ -87,13 +87,15 @@ Public API surface for integrators.
   battery's auto-mode surface is COUNTS-ONLY — component-type counts,
   not component values. Structural change (spawns, deaths, archetype
   moves) is visible; value mutation on stable structure (an economy
-  growing, units repositioning, meters filling) is not. Games whose
-  state evolves purely in value-space hit `stalled_progress` on the
-  bare battery without anything being wrong — the remedy is an
-  authored scenario declaring `include_paths`/`markers` naming the
-  reflected resources that carry the live state, which adds VALUE
-  channels (each resource's canonical value hash, compared per
-  sample), never a change to the game.
+  growing, units repositioning, meters filling) is not. That is why a
+  stall gates only when the scenario declares what progress means
+  (`markers`, `include_paths`, mode `markers`, or `require_surface`):
+  undeclared, the same evidence is the informational
+  `stalled_progress_advisory`, since a window where no count moves is
+  as often a quiet stretch as a dead game. Declaring
+  `include_paths`/`markers` adds VALUE channels (each resource's
+  canonical value hash, compared per sample), never a change to the
+  game.
   Authored configs are held to a coherent sampling grid:
   `sample_s·tps` must be a whole frame count and `window_s` a whole
   multiple of it (the default config rides along unvalidated and is

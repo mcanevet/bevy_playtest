@@ -4134,11 +4134,16 @@ pub fn is_progress_informational_public(
 }
 
 /// Whether a rule is informational (non-gating). When the scenario sets
-/// `strict_warnings`, log warnings AND progress_surface_empty escalate
-/// to gating failures (strict_warnings is the generic "everything you
-/// report, I mean it" knob).
+/// `strict_warnings`, log warnings, progress_surface_empty and
+/// stalled_progress_advisory escalate to gating failures
+/// (strict_warnings is the generic "everything you report, I mean it"
+/// knob).
 fn is_informational(rule: &str, strict_warnings: bool) -> bool {
-    if strict_warnings && (rule == "log_warn" || rule == "progress_surface_empty") {
+    if strict_warnings
+        && (rule == "log_warn"
+            || rule == "progress_surface_empty"
+            || rule == "stalled_progress_advisory")
+    {
         return false;
     }
     // Delegate to the registry-derived classification so the two cannot

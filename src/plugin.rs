@@ -1686,9 +1686,10 @@ pub fn smoke_scenario() -> Result<crate::scenario::Scenario, String> {
 /// reflected game-state types gets an informational
 /// `progress_surface_empty` finding (the blind spot is stated in the
 /// report) instead of failing, so the quick start is green on a stock
-/// game. A scenario file with
-/// `"liveness": {"progress": {"require_surface": true}}` makes an
-/// unverifiable progress surface fail.
+/// game. The battery declares no progress either, so a stall is the
+/// informational `stalled_progress_advisory`. A scenario file with
+/// `"liveness": {"progress": {"require_surface": true}}` makes both
+/// gate.
 /// Multi-seed aggregation lands with the runner-side battery
 /// API; the takeover runs one pass per process by design (replay
 /// verification needs process-clean state).

@@ -97,17 +97,14 @@ That `ok` is a verdict, not a formality: for the battery's duration
 oracle watched — and nothing fired. When something does, the test
 prints the findings (rule, tick, entities involved) instead.
 
-Progress is checked too: the battery reports `stalled_progress` when
-the world keeps moving but none of the game's own state evolves for 8 s.
-It sees game state only through reflection, so a stock game often has
-nothing in scope: the report then carries an informational
-`progress_surface_empty` note and the test stays green. Once game
-components are registered for reflection, a game whose state changes
-only in value (a score going up while the same ball keeps moving) can
-fail `stalled_progress` until a scenario file, passed instead of
-`BUILTIN_BATTERY`, names the resources holding that state. The
-[reference](docs/reference/README.md) explains what is watched and how
-to configure it.
+Progress is watched too, but the battery doesn't fail on it: without
+knowing what progress means for your game, it can't tell a dead game
+from a quiet stretch. It reports what it saw as informational notes
+(`stalled_progress_advisory`, or `progress_surface_empty` when nothing
+reflected is in scope). To make a stall fail the test, pass a scenario
+file instead of `BUILTIN_BATTERY` that names the reflected resources
+holding your game's progress; the [reference](docs/reference/README.md)
+explains how.
 
 Under [Bazel](docs/how-to/under-bazel.md) instead of cargo, the
 binary is located through runfiles, not `CARGO_BIN_EXE`.
@@ -135,12 +132,12 @@ The oracles watching every run:
 - **Frozen world** — no entity movement across the liveness grace
   window (default 2 s) fails; catches soft-locks.
 - **Progress heartbeat** — a world that churns without any
-  game-verifiable state evolving for 8 s reports `stalled_progress`.
-  It sees game state only through reflection; a game with nothing in
-  scope gets an informational `progress_surface_empty` note instead of
-  a failure. A scenario file with
-  `"liveness": {"progress": {"require_surface": true}}` makes that
-  fail.
+  game-verifiable state evolving for 8 s. It fails as
+  `stalled_progress` only when the scenario declares what progress
+  means (`markers`, `include_paths` or `require_surface` under
+  `liveness.progress`); otherwise it is the informational
+  `stalled_progress_advisory`. A game with nothing reflected in scope
+  gets an informational `progress_surface_empty` note.
 - **Panics** — captured into the report, status Crash.
 - **Logs** — ERROR fails; WARN is informational (escalatable via
   `strict_warnings`).

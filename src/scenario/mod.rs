@@ -685,9 +685,13 @@ pub enum ProgressMode {
 /// samples is treated as a ticker for that window and does not count
 /// as progress evidence.
 ///
-/// Violation: `stalled_progress` fires for a window where the run was
-/// churning (frozen-world saw zero changes) at every sampled frame AND
-/// no non-ticker surface change occurred.
+/// Violation: a stall is a window where the run was churning
+/// (frozen-world saw zero changes) at every sampled frame AND no
+/// non-ticker surface change occurred. It gates as `stalled_progress`
+/// only when the config declares what progress means (`markers`,
+/// `include_paths`, mode `markers`, or `require_surface`); otherwise it
+/// is the informational `stalled_progress_advisory`, because the
+/// counts-only auto core cannot tell a dead game from a quiet stretch.
 ///
 /// An empty surface (nothing verifiable at all) yields the
 /// informational `progress_surface_empty` instead.
@@ -725,9 +729,11 @@ pub struct ProgressConfig {
     /// Sampling period in seconds within a window.
     #[serde(default = "default_progress_sample")]
     pub sample_s: f32,
-    /// Escalate `progress_surface_empty` from informational to gating.
-    /// Set when the scenario's purpose REQUIRES verifiable progress
-    /// (regression gateways); leave off for exploratory playtests.
+    /// Escalate `progress_surface_empty` from informational to gating,
+    /// and declare progress so a stall on the counts-only surface gates
+    /// as `stalled_progress`. Set when the scenario's purpose REQUIRES
+    /// verifiable progress (regression gateways); leave off for
+    /// exploratory playtests.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub require_surface: bool,
 }

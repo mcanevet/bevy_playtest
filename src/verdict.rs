@@ -13,7 +13,8 @@ use crate::state::ViolationEntry;
 /// The scenario knobs that turn informational rules into gating ones.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Escalation {
-    /// `strict_warnings`: `log_warn` and `progress_surface_empty` gate.
+    /// `strict_warnings`: `log_warn`, `progress_surface_empty` and
+    /// `stalled_progress_advisory` gate.
     pub strict_warnings: bool,
     /// `liveness.progress.require_surface`: `progress_surface_empty`
     /// gates.

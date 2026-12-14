@@ -429,7 +429,7 @@ impl SweepReport {
         if !self.unfingerprinted_failures.is_empty() {
             s.push_str(&format!(
                 "  seeds {:?} failed with NO fingerprintable finding — typically an escalated informational rule \
-                 (progress_surface_empty under progress.require_surface, log_warn under strict_warnings); \
+                 (progress_surface_empty under progress.require_surface, log_warn or a progress note under strict_warnings); \
                  fix the game or relax the scenario\n",
                 self.unfingerprinted_failures
             ));

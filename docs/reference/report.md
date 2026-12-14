@@ -43,12 +43,13 @@
   `warn_only` split the `violations` rows by verdict class under
   the SAME escalation context the verdict used:
   `strict_warnings` escalates `log_warn` /
-  `progress_surface_empty` to gating and
+  `progress_surface_empty` / `stalled_progress_advisory` to gating and
   `liveness.progress.require_surface` escalates
   `progress_surface_empty` — the summary can never disagree with
   the status line. `warn_only` covers informational notes and
   warn-only rules' findings (`occupancy_cap` today), plus
-  `log_warn`/`progress_surface_empty` on runs that did not
+  `log_warn`/`progress_surface_empty`/`stalled_progress_advisory` on
+  runs that did not
   escalate them. `near_misses` rows
   carry the pass-side near-miss story for passing episode-tier
   invariants that discarded at least one sub-soak episode:

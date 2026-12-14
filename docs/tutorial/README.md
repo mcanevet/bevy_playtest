@@ -131,16 +131,15 @@ The battery catches out of the box:
   (the criterion is any-frame, so a game whose entities despawn before
   the end is not flagged)
 - **Progress heartbeat** — a world that keeps churning while none of
-  the game's own state evolves → `stalled_progress`
+  the game's own state evolves → `stalled_progress_advisory`
+  (informational)
 
-The progress heartbeat sees game state only through reflection, so a
-stock game often has nothing in scope yet: its report carries an
-informational `progress_surface_empty` note and the test stays green.
-Once game components are registered for reflection, state that changes
-only in value (a score going up while the same ball keeps moving) can
-fail `stalled_progress` until a scenario file names the resources
-holding it; the [reference](../reference/README.md) explains what is
-watched and how to configure it.
+The battery doesn't fail on the progress heartbeat: without knowing
+what progress means for our game, it can't tell a dead game from a
+quiet stretch, so it reports what it saw as informational notes. To
+make a stall fail, a scenario file names the reflected resources
+holding the game's progress; the [reference](../reference/README.md)
+explains how.
 
 ## 5. Make it repeat
 

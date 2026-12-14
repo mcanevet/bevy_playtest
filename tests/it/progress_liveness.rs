@@ -170,6 +170,14 @@ fn auto_scenario(extra: &str) -> bevy_playtest::scenario::Scenario {
     scenario(&format!(r#"{{"mode":"auto"{extra}}}"#))
 }
 
+/// Auto mode on the counts-only core, declared with `require_surface`
+/// so a stalled window gates: the tests that exercise the stall
+/// ANALYSIS (tickers, bookkeeping, phantom churn) use this, since an
+/// undeclared scenario reports the same evidence as an advisory.
+fn declared_auto_scenario() -> bevy_playtest::scenario::Scenario {
+    auto_scenario(r#","require_surface":true"#)
+}
+
 fn base_app() -> App {
     let mut app = App::new();
     app.register_type::<Player>();
@@ -190,6 +198,25 @@ fn assert_red(report: &bevy_playtest::state::PlaytestReport, want: &str) {
     assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Fail);
 }
 
+/// The undeclared-scenario contract: the stall is reported under the
+/// informational advisory name, and does not fail the run.
+fn assert_advisory(report: &bevy_playtest::state::PlaytestReport) {
+    let rules: Vec<&str> = report.violations.iter().map(|v| v.rule.as_str()).collect();
+    assert!(
+        rules.contains(&"stalled_progress_advisory"),
+        "expected 'stalled_progress_advisory' among {rules:?}"
+    );
+    assert!(
+        !rules.contains(&"stalled_progress"),
+        "an undeclared scenario must not gate on a stall: {rules:?}"
+    );
+    assert_eq!(
+        report.status,
+        bevy_playtest::enums::PlaytestStatus::Pass,
+        "unexpected gating violations: {rules:?}"
+    );
+}
+
 fn assert_green(report: &bevy_playtest::state::PlaytestReport) {
     let rules: Vec<&str> = report.violations.iter().map(|v| v.rule.as_str()).collect();
     assert_eq!(
@@ -205,13 +232,14 @@ fn assert_green(report: &bevy_playtest::state::PlaytestReport) {
 
 /// THE case study: oscillating transforms, no game state evolves. The
 /// frozen-world oracle stays silent (every frame changes something);
-/// only the progress oracle sees the death.
+/// only the progress oracle sees the death. The scenario declares
+/// progress (`require_surface`), so the stall gates.
 #[test]
 fn oscillating_dead_world_is_stalled() {
     let _slot = common::run_slot();
     let mut app = base_app();
     app.add_systems(Update, oscillate);
-    let report = run_scenario(&mut app, &auto_scenario("")).unwrap();
+    let report = run_scenario(&mut app, &declared_auto_scenario()).unwrap();
     crate::golden::check(
         "progress_liveness__oscillating_dead_world_is_stalled",
         &report,
@@ -221,6 +249,57 @@ fn oscillating_dead_world_is_stalled() {
     assert_red(&report, "stalled_progress");
     // …and the run must also record progress samples.
     assert!(!report.progress_samples.is_empty());
+}
+
+/// The same world under a scenario that declares nothing (the built-in
+/// battery's shape): counts alone cannot tell a dead game from a quiet
+/// stretch, so the stall is an advisory and the run passes. The
+/// detail says why it did not gate.
+#[test]
+fn undeclared_stall_is_advisory() {
+    let _slot = common::run_slot();
+    let mut app = base_app();
+    app.add_systems(Update, oscillate);
+    let report = run_scenario(&mut app, &auto_scenario("")).unwrap();
+    assert_advisory(&report);
+    let entry = report
+        .violations
+        .iter()
+        .find(|v| v.rule == "stalled_progress_advisory")
+        .expect("advisory entry");
+    assert!(
+        entry
+            .detail
+            .contains("does not declare what progress means"),
+        "detail must say why the stall did not gate: {}",
+        entry.detail
+    );
+}
+
+/// `strict_warnings` ("everything you report, I mean it") escalates
+/// the advisory: an undeclared stall then fails the run.
+#[test]
+fn strict_warnings_escalate_the_advisory() {
+    let _slot = common::run_slot();
+    let mut app = base_app();
+    app.add_systems(Update, oscillate);
+    let mut scen = auto_scenario("");
+    scen.strict_warnings = true;
+    let report = run_scenario(&mut app, &scen).unwrap();
+    assert_red(&report, "stalled_progress_advisory");
+}
+
+/// Naming the progress state is a declaration too: an `include_paths`
+/// resource that never changes makes the stall gate.
+#[test]
+fn include_paths_declare_progress() {
+    let _slot = common::run_slot();
+    let mut app = base_app();
+    app.register_type::<Score>();
+    app.insert_resource(Score(0));
+    app.add_systems(Update, oscillate);
+    let report = run_scenario(&mut app, &auto_scenario(r#","include_paths":["Score"]"#)).unwrap();
+    assert_red(&report, "stalled_progress");
 }
 
 /// Oscillation + a frame-counter ticker: the ticker is suppressed (it
@@ -281,7 +360,7 @@ fn counts_only_auto_ignores_foreign_resource_noise() {
         timer.0 += 1; // every frame: would be a ticker anyway; also foreign-path
     });
     app.add_systems(Update, oscillate);
-    let report = run_scenario(&mut app, &auto_scenario("")).unwrap();
+    let report = run_scenario(&mut app, &declared_auto_scenario()).unwrap();
     assert_red(&report, "stalled_progress");
 }
 
@@ -560,7 +639,7 @@ fn quiet_world_is_frozen_not_stalled() {
         "a truly static world must trip frozen_world: {rules:?}"
     );
     assert!(
-        !rules.contains(&"stalled_progress"),
+        !rules.contains(&"stalled_progress") && !rules.contains(&"stalled_progress_advisory"),
         "the progress oracle must not fire on a non-churning (frozen) world: {rules:?}"
     );
 }
@@ -710,6 +789,8 @@ fn progress_rules_are_registered_with_correct_gating() {
     let stalled = Rule::from_name("stalled_progress").expect("registered");
     let empty = Rule::from_name("progress_surface_empty").expect("registered");
     assert!(!stalled.is_informational(), "stalled_progress gates");
+    let advisory = Rule::from_name("stalled_progress_advisory").expect("registered");
+    assert!(advisory.is_informational(), "the advisory never gates");
     assert!(empty.is_informational(), "surface-empty is informational");
 }
 
@@ -753,7 +834,7 @@ fn rotating_transform_is_genuine_change_not_phantom() {
             count.0 += 1;
         },
     );
-    let report = run_scenario(&mut app, &auto_scenario("")).unwrap();
+    let report = run_scenario(&mut app, &declared_auto_scenario()).unwrap();
     let rules: Vec<&str> = report.violations.iter().map(|v| v.rule.as_str()).collect();
     assert!(
         !rules.contains(&"frozen_world"),
@@ -832,7 +913,7 @@ fn bookkeeping_counts_do_not_fake_progress() {
             },
         ),
     );
-    let report = run_scenario(&mut app, &auto_scenario("")).unwrap();
+    let report = run_scenario(&mut app, &declared_auto_scenario()).unwrap();
     assert_red(&report, "stalled_progress");
 }
 

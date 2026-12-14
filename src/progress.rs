@@ -50,6 +50,15 @@
 //! surface change occurred. Truly frozen worlds are the frozen-world
 //! oracle's finding, not this one; this oracle fires exactly where
 //! the streak never builds.
+//!
+//! Gating needs a declaration: a stalled window gates (as
+//! `stalled_progress`) only when the scenario says what progress means
+//! — markers, `include_paths`, mode `markers`, or `require_surface`.
+//! Otherwise the surface is the counts-only auto core, and a window
+//! where no component count moves is as often a quiet stretch
+//! (walking, aiming, waiting in a menu) as a dead game; the same
+//! evidence is reported under the informational
+//! `stalled_progress_advisory`.
 
 use bevy_ecs::prelude::*;
 
@@ -376,6 +385,15 @@ impl ProgressRecorder {
             }
         }
     }
+}
+
+/// Whether the scenario declares what progress means, which is what
+/// lets a stalled window gate (module doc).
+fn progress_declared(config: &ProgressConfig) -> bool {
+    config.mode == ProgressMode::Markers
+        || config.require_surface
+        || !marker_names_to_resolve(config).is_empty()
+        || config.include_paths.iter().any(|p| !p.trim().is_empty())
 }
 
 /// Marker names needing registry resolution (every non-off mode).
@@ -761,8 +779,20 @@ pub fn audit_progress(recorder: ProgressRecorder) -> ProgressAudit {
                 last_crossing.frame
             )
         };
+        let declared = progress_declared(config);
+        let advisory_note = if declared {
+            ""
+        } else {
+            "; advisory: the scenario does not declare what progress means \
+             (markers, include_paths or require_surface), so this window may \
+             be a quiet stretch rather than a dead game"
+        };
         entries.push(ViolationEntry {
-            rule: Rule::StalledProgress.into(),
+            rule: if declared {
+                Rule::StalledProgress.into()
+            } else {
+                Rule::StalledProgressAdvisory.into()
+            },
             target: "world".to_string(),
             first_frame: first_crossing.frame,
             last_frame: last_crossing.frame,
@@ -771,7 +801,7 @@ pub fn audit_progress(recorder: ProgressRecorder) -> ProgressAudit {
                 "churning-but-dead: the frame loop stayed alive (frozen_world \
                  never triggered) across {windows_note}, while no verifiable \
                  game state changed; ticker-suppressed (heartbeat) channels: \
-                 {ticker_note}"
+                 {ticker_note}{advisory_note}"
             ),
             last_detail: format!(
                 "stalled progress in {} window{}; last window starts at frame \
