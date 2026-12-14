@@ -16,14 +16,15 @@ use bevy_transform::prelude::*;
 
 use crate::scenario::{Scenario, ScenarioError};
 
-/// Per-frame observable fingerprint.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// One frame's hash: the replay fingerprint, and the broad state
+/// digest ([`crate::digest::StateDigest`] is this type).
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
 pub struct FrameFingerprint {
     pub frame: u64,
     pub hash: u64,
 }
 
-/// A replay divergence: the first frame where fingerprints disagree.
+/// A replay divergence: the first frame where two series disagree.
 #[derive(Clone, Debug)]
 pub struct Divergence {
     pub frame: u64,
@@ -82,13 +83,14 @@ fn hash_f32_bits(h: u64, v: f32) -> u64 {
     hash_u64(h, v.to_bits() as u64)
 }
 
-/// Compare two fingerprint series; returns the first divergence.
+/// Compare two per-frame series (fingerprints or state digests);
+/// returns the first divergence. Frames out of step, or one series
+/// longer than the other, also diverge.
 pub fn compare(a: &[FrameFingerprint], b: &[FrameFingerprint]) -> Result<(), Divergence> {
     for (fa, fb) in a.iter().zip(b.iter()) {
-        debug_assert_eq!(fa.frame, fb.frame);
-        if fa.hash != fb.hash {
+        if fa.frame != fb.frame || fa.hash != fb.hash {
             return Err(Divergence {
-                frame: fa.frame,
+                frame: fa.frame.min(fb.frame),
                 pass_a_hash: fa.hash,
                 pass_b_hash: fb.hash,
             });
@@ -103,6 +105,49 @@ pub fn compare(a: &[FrameFingerprint], b: &[FrameFingerprint]) -> Result<(), Div
         });
     }
     Ok(())
+}
+
+/// The one `replay_divergence` finding for a two-pass run, from the
+/// fingerprint and (opt-in) state-digest comparisons; `None` when
+/// neither diverged. Both merge into one violation so aggregated
+/// reports and JUnit keep one (rule, target) pair.
+pub(crate) fn divergence_violation(
+    fingerprint: Option<Divergence>,
+    digest: Option<Divergence>,
+) -> Option<crate::state::ViolationEntry> {
+    let first_frame = fingerprint
+        .iter()
+        .chain(digest.iter())
+        .map(|d| d.frame)
+        .min()?;
+    let parts: Vec<String> = [("fingerprint", &fingerprint), ("state-digest", &digest)]
+        .into_iter()
+        .filter_map(|(what, div)| {
+            div.as_ref().map(|d| {
+                format!(
+                    "{what} frame {}: pass A {:#018x} vs pass B {:#018x}",
+                    d.frame, d.pass_a_hash, d.pass_b_hash
+                )
+            })
+        })
+        .collect();
+    let cause = if fingerprint.is_none() {
+        "hidden nondeterminism in a signal the narrow fingerprint does not \
+         cover (resource values, entity/archetype counts, or UI state)"
+    } else {
+        "hidden nondeterminism (wall clock, unseeded RNG, or unordered iteration)"
+    };
+    Some(crate::state::ViolationEntry {
+        rule: crate::rules::Rule::ReplayDivergence.into(),
+        target: "run".to_string(),
+        first_frame,
+        last_frame: first_frame,
+        count: 1,
+        detail: format!("{} — {cause}", parts.join("; ")),
+        last_detail: parts.join("; "),
+        meta: None,
+        issue: None,
+    })
 }
 
 /// Run the scenario twice against freshly built Apps and verify the
@@ -152,63 +197,18 @@ pub fn run_scenario_verified(
     // if either diverges, append ONE combined `replay_divergence`
     // violation so aggregated reports and JUnit don't have duplicate
     // (rule, target) pairs.
-    let mut digests_diverged = false;
-    let mut fingerprint_diverged = false;
-    let mut first_divergent_frame = u64::MAX;
-    let mut fingerprint_detail = None;
-    let mut digest_detail = None;
-
     let crashes_exempt = report_a.status == crate::enums::PlaytestStatus::Crash
         || status_b == crate::enums::PlaytestStatus::Crash;
-
-    // Fingerprint comparison
     if !crashes_exempt {
-        if let Err(div) = compare(&series_a, &series_b) {
-            fingerprint_diverged = true;
-            first_divergent_frame = first_divergent_frame.min(div.frame);
-            fingerprint_detail = Some(format!(
-                "frame {}: {:#018x} vs {:#018x}",
-                div.frame, div.pass_a_hash, div.pass_b_hash
-            ));
-        }
-    }
-
-    // Broad-digest comparison (opt-in via record_digest)
-    if !crashes_exempt && scenario.record_digest {
-        if let Err(div) = crate::digest::compare(&report_a.state_digest, &report.state_digest) {
-            digests_diverged = true;
-            first_divergent_frame = first_divergent_frame.min(div.frame);
-            digest_detail = Some(format!(
-                "state-digest frame {}: {:#018x} vs {:#018x}",
-                div.frame, div.hash_a, div.hash_b
-            ));
-        }
-    }
-
-    if fingerprint_diverged || digests_diverged {
-        let detail_parts: Vec<String> = [fingerprint_detail, digest_detail]
-            .into_iter()
-            .flatten()
-            .collect();
-        report.violations.push(crate::state::ViolationEntry {
-            rule: crate::rules::Rule::ReplayDivergence.into(),
-            target: "run".to_string(),
-            first_frame: first_divergent_frame,
-            last_frame: first_divergent_frame,
-            count: 1,
-            detail: format!(
-                "{} — hidden nondeterminism{}",
-                detail_parts.join("; "),
-                if digests_diverged && !fingerprint_diverged {
-                    " (in a signal the narrow fingerprint does not cover)"
-                } else {
-                    ""
-                }
-            ),
-            last_detail: detail_parts.join("; "),
-            meta: None,
-            issue: None,
-        });
+        let fingerprint = compare(&series_a, &series_b).err();
+        let digest = if scenario.record_digest {
+            compare(&report_a.state_digest, &report.state_digest).err()
+        } else {
+            None
+        };
+        report
+            .violations
+            .extend(divergence_violation(fingerprint, digest));
     }
 
     // Both runs must agree on status; a Pass/Fail split is itself a
@@ -289,5 +289,45 @@ pub fn fingerprint_system(world: &mut World) {
     let hash = fingerprint_frame(frame, &draws, world);
     if let Some(mut series) = world.get_resource_mut::<ReplaySeries>() {
         series.0.push(FrameFingerprint { frame, hash });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn series(pairs: &[(u64, u64)]) -> Vec<FrameFingerprint> {
+        pairs
+            .iter()
+            .map(|&(frame, hash)| FrameFingerprint { frame, hash })
+            .collect()
+    }
+
+    #[test]
+    fn frames_out_of_step_diverge_at_the_earlier_frame() {
+        let div = compare(&series(&[(0, 1), (2, 5)]), &series(&[(0, 1), (1, 5)])).unwrap_err();
+        assert_eq!(div.frame, 1);
+    }
+
+    #[test]
+    fn no_divergence_no_violation() {
+        assert!(divergence_violation(None, None).is_none());
+    }
+
+    #[test]
+    fn one_violation_at_the_earliest_frame() {
+        let div = |frame| Divergence {
+            frame,
+            pass_a_hash: 1,
+            pass_b_hash: 2,
+        };
+        let v = divergence_violation(Some(div(7)), Some(div(3))).unwrap();
+        assert_eq!((v.first_frame, v.last_frame), (3, 3));
+        assert!(v.detail.contains("fingerprint frame 7"), "{}", v.detail);
+        assert!(v.detail.contains("state-digest frame 3"), "{}", v.detail);
+        assert!(!v.detail.contains("does not cover"), "{}", v.detail);
+
+        let v = divergence_violation(None, Some(div(3))).unwrap();
+        assert!(v.detail.contains("does not cover"), "{}", v.detail);
     }
 }

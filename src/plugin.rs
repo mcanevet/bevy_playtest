@@ -1693,7 +1693,7 @@ fn verify_replay_subprocess(
     if std::env::var_os(ENV_REPLAY_PASS_B).is_some() {
         // We ARE the child: write the series, exit 0 (parent compares).
         let series_path = std::env::var(ENV_REPLAY_PASS_B).unwrap();
-        let bytes = serde_json::to_vec(&series_fingerprints(&series_a))
+        let bytes = serde_json::to_vec(&series_a)
             .map_err(|err| format!("cannot serialize replay series: {err}"))?;
         std::fs::write(&series_path, bytes)
             .map_err(|err| format!("cannot write replay series '{series_path}': {err}"))?;
@@ -1701,7 +1701,7 @@ fn verify_replay_subprocess(
         // series so takeover replay verification covers the same widened
         // state surface as the in-process path.
         if let Some(digest_path) = std::env::var_os(ENV_REPLAY_PASS_B_DIGEST) {
-            let digest_bytes = serde_json::to_vec(&digest_series(&report.state_digest))
+            let digest_bytes = serde_json::to_vec(&report.state_digest)
                 .map_err(|err| format!("cannot serialize digest series: {err}"))?;
             let digest_path = digest_path.to_string_lossy();
             std::fs::write(&*digest_path, digest_bytes).map_err(|err| {
@@ -1735,69 +1735,26 @@ fn verify_replay_subprocess(
     }
     let bytes = std::fs::read(&series_path)
         .map_err(|err| format!("cannot read replay pass B series: {err}"))?;
-    let series_b: Vec<(u64, u64)> = serde_json::from_slice(&bytes)
+    let frames_b: Vec<crate::replay::FrameFingerprint> = serde_json::from_slice(&bytes)
         .map_err(|err| format!("corrupt replay pass B series: {err}"))?;
     let _ = std::fs::remove_file(&series_path);
 
-    let frames_b: Vec<crate::replay::FrameFingerprint> = series_b
-        .into_iter()
-        .map(|(frame, hash)| crate::replay::FrameFingerprint { frame, hash })
-        .collect();
-
     // Compare the fingerprint series, then (opt-in) the digest series.
-    // Evidence from both merges into a single replay_divergence
-    // violation so aggregated reports keep one (rule, target) pair.
-    let mut diverged_details: Vec<String> = vec![];
-    // Actual first mismatching frame across both comparisons, so violation
-    // frame ranges point consumers at the divergence, not at run start.
-    let mut first_divergent_frame: Option<u64> = None;
+    let mut fingerprint = None;
+    let mut digest = None;
     if report.status != crate::enums::PlaytestStatus::Crash {
-        if let Err(div) = crate::replay::compare(&series_a, &frames_b) {
-            diverged_details.push(format!(
-                "first divergent frame {}: pass A fingerprint {:#018x}, pass B \
-                 fingerprint {:#018x} — hidden nondeterminism (wall clock, \
-                 unseeded RNG, or unordered iteration)",
-                div.frame, div.pass_a_hash, div.pass_b_hash
-            ));
-            first_divergent_frame = Some(first_divergent_frame.unwrap_or(u64::MAX).min(div.frame));
-        }
+        fingerprint = crate::replay::compare(&series_a, &frames_b).err();
         if scenario.record_digest {
             let bytes = std::fs::read(&digest_path)
                 .map_err(|err| format!("cannot read replay pass B digest series: {err}"))?;
-            // Wire format matches the child writer: Vec<(frame, hash)>.
-            let pairs: Vec<(u64, u64)> = serde_json::from_slice(&bytes)
+            let digests_b: Vec<crate::digest::StateDigest> = serde_json::from_slice(&bytes)
                 .map_err(|err| format!("corrupt replay pass B digest series: {err}"))?;
-            let digests_b: Vec<crate::digest::StateDigest> = pairs
-                .into_iter()
-                .map(|(frame, hash)| crate::digest::StateDigest { frame, hash })
-                .collect();
-            if let Err(div) = crate::digest::compare(&report.state_digest, &digests_b) {
-                diverged_details.push(format!(
-                    "first state-digest divergence at frame {}: pass A hash \
-                     {:#018x}, pass B hash {:#018x} — hidden nondeterminism \
-                     in a signal the narrow fingerprint does not cover \
-                     (resource values, entity/archetype counts, or UI state)",
-                    div.frame, div.hash_a, div.hash_b
-                ));
-                first_divergent_frame =
-                    Some(first_divergent_frame.unwrap_or(u64::MAX).min(div.frame));
-            }
+            digest = crate::replay::compare(&report.state_digest, &digests_b).err();
         }
     }
     let _ = std::fs::remove_file(&digest_path);
-    if !diverged_details.is_empty() {
-        let first = first_divergent_frame.unwrap_or(0);
-        report.violations.push(crate::state::ViolationEntry {
-            rule: crate::rules::Rule::ReplayDivergence.into(),
-            target: "run".to_string(),
-            first_frame: first,
-            last_frame: first,
-            count: 1,
-            detail: diverged_details.join("; "),
-            last_detail: diverged_details.last().cloned().unwrap_or_default(),
-            meta: None,
-            issue: None,
-        });
+    if let Some(violation) = crate::replay::divergence_violation(fingerprint, digest) {
+        report.violations.push(violation);
         // The status follows from the findings, as for any run (the
         // comparison above only runs when pass A did not crash).
         report.status = crate::verdict::verdict(
@@ -1828,14 +1785,6 @@ fn verify_replay_subprocess(
         scenario.liveness.progress.require_surface,
     );
     Ok(report)
-}
-
-fn series_fingerprints(series: &[crate::replay::FrameFingerprint]) -> Vec<(u64, u64)> {
-    series.iter().map(|f| (f.frame, f.hash)).collect()
-}
-
-fn digest_series(series: &[crate::digest::StateDigest]) -> Vec<(u64, u64)> {
-    series.iter().map(|d| (d.frame, d.hash)).collect()
 }
 
 enum LoadedScenario {
