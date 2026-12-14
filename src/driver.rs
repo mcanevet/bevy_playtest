@@ -637,7 +637,7 @@ pub struct CursorInputResource {
 }
 
 impl CursorInputResource {
-    fn set(&mut self, pos: Vec2) {
+    pub(crate) fn set(&mut self, pos: Vec2) {
         self.position = Some(pos);
     }
 
@@ -1962,6 +1962,16 @@ pub struct RunState {
 }
 
 impl RunState {
+    /// Count one delivered input write in the run's metrics.
+    pub(crate) fn count_input(&mut self) {
+        self.metrics.input_count += 1;
+    }
+
+    #[cfg(test)]
+    pub(crate) fn input_count(&self) -> u64 {
+        self.metrics.input_count
+    }
+
     /// Phantom-detection interval sampling period: a transform VALUE
     /// hash is taken every K frames. Changing it trades detection
     /// latency for per-sample cost, nothing else.
@@ -2271,15 +2281,31 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
         (
             // Keyboard first: in explore mode the mouse checks whether
             // the keyboard used its turn this frame.
-            chaos_bot_system
-                .run_if(is_chaos_bot)
-                .before(chaos_mouse_system),
-            chaos_mouse_system.run_if(is_chaos_bot),
-            synthetic_keyboard_bot_system.run_if(is_synthetic_keyboard_bot),
-            scripted_mouse_system,
-            scripted_motion_system,
-            scripted_scroll_system,
-            scripted_gamepad_system,
+            //
+            // While an `ActionQueue` exists it owns the input devices:
+            // the bots below stand down, so no two writers share a
+            // held button, the cursor or the pad.
+            (
+                chaos_bot_system
+                    .run_if(is_chaos_bot)
+                    .before(chaos_mouse_system),
+                chaos_mouse_system.run_if(is_chaos_bot),
+                synthetic_keyboard_bot_system.run_if(is_synthetic_keyboard_bot),
+                scripted_mouse_system,
+                scripted_motion_system,
+                scripted_scroll_system,
+                scripted_gamepad_system,
+            )
+                .run_if(not(resource_exists::<crate::input::deliver::ActionQueue>)),
+            // Passive guard, as in every bot it replaces: the promise
+            // is "emit no inputs", release tails included.
+            crate::input::deliver::deliver_actions_system
+                .run_if(resource_exists::<crate::input::deliver::ActionQueue>)
+                // Fleets carry no singular bot (`single_bot()` would
+                // panic, and run conditions are all evaluated).
+                .run_if(|scenario: Res<ScenarioResource>| {
+                    !scenario.0.bot.as_ref().is_some_and(|bot| bot.passive)
+                }),
             frame_timing_oracle_system,
             frozen_world_oracle_system,
             crate::invariant_eval::evaluate_invariants_system,
