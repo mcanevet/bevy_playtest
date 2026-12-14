@@ -659,8 +659,11 @@ pub fn run_sweep(config: &SweepConfig) -> Result<SweepReport, BatteryError> {
                 healed = load
                     .by_fingerprint
                     .values()
+                    // Only this scenario's issues: the file may be shared.
                     .filter(|e| {
-                        e.status == IssueStatus::Open && !load.sighted.contains(&e.fingerprint)
+                        e.scenario_key == key
+                            && e.status == IssueStatus::Open
+                            && !load.sighted.contains(&e.fingerprint)
                     })
                     .map(|e| format!("{} ({}:{})", e.id, e.rule, e.target))
                     .collect();
@@ -732,10 +735,14 @@ pub fn run_sweep_and_gate(config: &SweepConfig) -> SweepReport {
         Some(SweepVerdict::NewOrRegressed) => panic!("{}", report.summary(config)),
         _ => {
             // Silent only when there is nothing to say: known (or,
-            // without an issues file, ungated) findings and healed
-            // keys warrant a print even on a passing gate. Unrecordable
-            // failures never get here: they force NewOrRegressed.
-            if !report.findings.is_empty() || !report.healed.is_empty() {
+            // without an issues file, ungated) findings, healed issues
+            // and issues-file load problems warrant a print even on a
+            // passing gate. Unrecordable failures never get here: they
+            // force NewOrRegressed.
+            if !report.findings.is_empty()
+                || !report.healed.is_empty()
+                || !report.issue_notes.is_empty()
+            {
                 println!("{}", report.summary(config));
             }
             report
