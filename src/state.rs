@@ -5,6 +5,10 @@ use crate::rules::Rule;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
+/// The type of [`PlaytestReport::progress_samples`], public here
+/// because the progress module itself is crate-private.
+pub use crate::progress::ProgressSample;
+
 // ---------------------------------------------------------------------------
 // Violations — dedup by (rule, target), ordered by first_frame
 // ---------------------------------------------------------------------------
@@ -330,7 +334,7 @@ pub struct PlaytestReport {
     /// liveness.progress mode is not `off`. Evidence behind every
     /// progress verdict; comparable across runs.
     #[serde(skip_serializing_if = "Vec::is_empty", default)]
-    pub progress_samples: Vec<crate::progress::ProgressSample>,
+    pub progress_samples: Vec<ProgressSample>,
     /// Per-invariant pass-side evidence (passing-invariant trace): one
     /// compact object per PASSING resource_check/stagnant_resource
     /// invariant — observed extrema, the margin frame, frames

@@ -1,5 +1,9 @@
 //! bevy_playtest: playtesting harness for Bevy games.
 
+// A public item whose type lives in a private module cannot be named
+// by users; make CI fail on it.
+#![warn(unnameable_types)]
+
 #[cfg(feature = "takeover")]
 pub mod battery;
 pub mod choice;
