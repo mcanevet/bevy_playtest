@@ -789,7 +789,6 @@ fn reconcile_impl(
             action_label: Some(decl.action.clone()),
             context: super::surface::ContextWitness::Boot,
             evidence: ev,
-            effect_signature: None,
             notes: reconcile_notes(decl, wiring_live, is_disabled, pressed_frames),
             mutable: false,
             profile: None,
