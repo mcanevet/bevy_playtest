@@ -6,6 +6,8 @@
 //! games read exist, and runs Bevy's translation systems on apps that
 //! have no `InputPlugin` (e.g. `MinimalPlugins`).
 
+pub(crate) mod writers;
+
 use bevy_app::App;
 use bevy_ecs::schedule::IntoScheduleConfigs;
 use bevy_input::keyboard::{KeyCode, KeyboardFocusLost, KeyboardInput};
