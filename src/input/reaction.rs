@@ -441,6 +441,10 @@ struct Window {
     error: Option<String>,
     changed: ReactionBits,
     novel: ReactionBits,
+    /// Per part, how many observed frames it changed on inside the
+    /// window, and the last of them: what tells a lasting effect from
+    /// a one-off.
+    activity: [(u32, u64); PARTS],
 }
 
 /// One part settling after the window that changed it: kept out of
@@ -498,6 +502,7 @@ impl ReactionDetector {
             error,
             changed: ReactionBits::default(),
             novel: ReactionBits::default(),
+            activity: [(0, 0); PARTS],
         };
         if window.error.is_some() || matches!(window.action, Action::Wait { .. }) {
             // Nothing ran, or nothing was input (a wait): the action in
@@ -561,6 +566,11 @@ impl ReactionDetector {
             let window = self.window.as_mut().expect("window just checked");
             window.changed = window.changed.union(bits);
             window.novel = window.novel.union(bits.without(self_changing));
+            for (i, part) in ReactionBits::parts() {
+                if bits.contains(part) {
+                    window.activity[i] = (window.activity[i].0 + 1, frame);
+                }
+            }
             if frame >= end {
                 // Its last frame: the record is final now, so the
                 // detector reads idle without waiting for a change.
@@ -691,14 +701,19 @@ impl ReactionDetector {
     fn close(&mut self, window: Window, end: u64) {
         // Only the novel parts: a part the baseline already explained
         // keeps teaching it, or idle animation would stop being learned
-        // after every action. Merged, so an earlier action's part keeps
-        // settling.
+        // after every action. Only lasting effects: changing on more
+        // than one frame and still changing near the end; a one-off
+        // spawn is over and must not mask the next action's. Merged, so
+        // an earlier action's part keeps settling.
         for (i, part) in ReactionBits::parts() {
-            if window.novel.contains(part) {
+            let (frames, last_change) = window.activity[i];
+            let lasting = frames >= 2 && end.saturating_sub(last_change) <= SETTLE_QUIET;
+            if window.novel.contains(part) && lasting {
                 let until = end + SETTLE_FRAMES;
+                let earlier = self.settling[i];
                 self.settling[i] = Some(Settle {
-                    until: self.settling[i].map_or(until, |s| s.until.max(until)),
-                    last_change: end,
+                    until: earlier.map_or(until, |s| s.until.max(until)),
+                    last_change: earlier.map_or(last_change, |s| s.last_change.max(last_change)),
                 });
             }
         }
@@ -1423,5 +1438,35 @@ mod tests {
             let relabelled = fingerprint(&mut world, &[], 1);
             assert_eq!(relabelled.changed_since(&shown), ReactionBits::LOOK);
         }
+    }
+
+    #[test]
+    fn a_one_off_reaction_does_not_mask_the_next_actions() {
+        let mut app = App::new();
+        let mut detector = ReactionDetector::default();
+        tick(&mut app, &mut detector, 0, &[]);
+        // A spawns once, on its first frame.
+        detector.begin_action(1, hover(), None);
+        app.world_mut().spawn(Name::new("panel"));
+        tick(&mut app, &mut detector, 1, &[]);
+        // B, right after (cut short), spawns too.
+        detector.begin_action(2, hover(), None);
+        app.world_mut().spawn(Name::new("panel"));
+        tick(&mut app, &mut detector, 2, &[]);
+        // C, right after B's window closed, spawns too.
+        for frame in 3..=12 {
+            tick(&mut app, &mut detector, frame, &[]);
+        }
+        detector.begin_action(13, hover(), None);
+        app.world_mut().spawn(Name::new("inventory"));
+        tick(&mut app, &mut detector, 13, &[]);
+        detector.settle();
+        for record in detector.records() {
+            assert!(
+                record.novel.contains(ReactionBits::SPAWN),
+                "every press spawned: {record:?}"
+            );
+        }
+        assert_eq!(detector.records().len(), 3);
     }
 }
