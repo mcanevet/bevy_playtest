@@ -7,7 +7,6 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::diff::Effect;
 use super::provenance::ProvenanceGrade;
 
 /// Build profile a surface was learned under. `cfg`-gated keys
@@ -39,15 +38,10 @@ impl BuildProfile {
 }
 
 /// The context an entry was observed (or declared) in, as a
-/// POSITIVE-ONLY witness predicate (R3-C ruling): it records when
-/// an entry IS live, and NEVER encodes "dead when not" — a focus
-/// witness tells you when focus was PRESENT, and presence does not
-/// imply gameplay-death in its absence (radial menus, gameplay
-/// without focusable entities, one global `InputFocus`).
-///
-/// "Boot context" is not a euphemism: it is [`ContextWitness::Fingerprinted`]
-/// state, described at probe time, so drift alarms compare
-/// fingerprints rather than vibes.
+/// POSITIVE-ONLY witness predicate: it records when an entry IS live,
+/// and never encodes "dead when not". Only `Boot` has a producer; a
+/// method that can characterize context more finely adds its variant
+/// with it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ContextWitness {
@@ -56,35 +50,6 @@ pub enum ContextWitness {
     /// uncharacterized beyond "the game's ordinary startup state";
     /// `describe` says so rather than guessing.
     Boot,
-    /// Live when a focusable entity of this kind is focused
-    /// (bevy_input_focus witness channel). POSITIVE ONLY: focused
-    /// means live-when-focused; it never means dead-when-not.
-    Focused {
-        /// Focusable widget kind, when the witness can name one
-        /// (e.g. a component name). `None` when the scan saw an
-        /// `InputFocus` carrier without finer classification.
-        widget_kind: Option<String>,
-    },
-    /// Entry observed under a described state: (resource name →
-    /// rendered value) pairs captured AT PROBE TIME —
-    /// state-resource values, focused-widget presence, frame count.
-    /// Serialized as a plain JSON map (a `BTreeMap`, so iteration
-    /// order is sorted and stable). This is the "boot context is a
-    /// described state" requirement: an alarm about context drift
-    /// compares these fingerprints, not an unnamed vibe.
-    Fingerprinted {
-        /// Resource name → rendered value, sorted by name.
-        snapshot: std::collections::BTreeMap<String, String>,
-    },
-    /// Source-scan-linked run-condition description (D2+
-    /// producer; forward-complete now): the scan connected this
-    /// entry to a run condition it can describe but not evaluate.
-    Scanned {
-        /// Human-oriented description of the run condition, as
-        /// extracted from source (verbatim fragment, not our
-        /// paraphrase).
-        condition_hint: String,
-    },
 }
 
 impl ContextWitness {
@@ -94,20 +59,6 @@ impl ContextWitness {
     pub fn describe(&self) -> String {
         match self {
             ContextWitness::Boot => "boot context (unfingerprinted)".to_string(),
-            ContextWitness::Focused { widget_kind } => match widget_kind {
-                Some(kind) => format!("focused: {kind}"),
-                None => "focused (widget kind unclassified)".to_string(),
-            },
-            ContextWitness::Fingerprinted { snapshot } => {
-                let pairs: Vec<String> = snapshot
-                    .iter()
-                    .map(|(name, value)| format!("{name}={value}"))
-                    .collect();
-                format!("fingerprinted context ({})", pairs.join(", "))
-            }
-            ContextWitness::Scanned { condition_hint } => {
-                format!("scanned run condition ({condition_hint})")
-            }
         }
     }
 }
@@ -118,42 +69,20 @@ impl ContextWitness {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Evidence {
-    /// Differential probe run diverged from its control baseline
-    /// at `frame` (absolute frame index).
-    ProbeRun { frame: u64, effect: Effect },
     /// Intent-tap observed at `stage` (stage names come from the
     /// `crate::discovery::provenance` constants, starting with
     /// [`TAP_STAGE_MANAGER_PIPELINE`](crate::discovery::provenance::TAP_STAGE_MANAGER_PIPELINE);
     /// more arrive with their producers).
     TapObserved { stage: String },
-    /// file:line provenance: the mechanically-checkable citation
-    /// format. `enclosing` names the enclosing item (function,
-    /// system, impl block) when the extractor knows it.
-    SourceRef {
-        file: String,
-        line: u32,
-        enclosing: Option<String>,
-    },
     /// Declared in a binding source of this kind (e.g.
     /// `"leafwing_input_map"`, `"bespoke_resource:<Name>"`).
     DeclaredIn { source_kind: String },
-    /// Differential probe ran to completion at `frame` and observed
-    /// NO divergence from the control baseline: the input was probed
-    /// under the run's controls and found inert. This is evidence
-    /// FOR a negative — it earns an entry's place the same way
-    /// [`Evidence::ProbeRun`] earns a live one, letting inert keys
-    /// appear as entries (grade [`ProvenanceGrade::ProbeVerified`],
-    /// `effect_signature: None`) so curators see what was ruled out
-    /// and why, instead of the draft silently omitting the residue.
-    /// Introduced by the D1-c sweep; additive to the D1-a shape, no
-    /// existing variant changed.
-    ProbeRunInert { frame: u64 },
 }
 
 /// The canonical IR unit (roadmap §6): one input, the context it
 /// was observed in, the declared intent it maps to (if any), the
-/// observed effect signature, the evidence that earned its grade,
-/// and the qualifiers that alarm semantics depend on.
+/// evidence that earned its grade, and the qualifiers that alarm
+/// semantics depend on.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SurfaceEntry {
     /// Normalized input name — the scenario schema's key spelling
@@ -168,9 +97,6 @@ pub struct SurfaceEntry {
     /// Context the entry was observed or declared in
     /// (positive-only witness predicate).
     pub context: ContextWitness,
-    /// Observed effect signature, reusing the probe tier's
-    /// [`Effect`] verbatim — there is exactly one effect type.
-    pub effect_signature: Option<Effect>,
     /// The evidence that earned `grade`.
     pub evidence: Vec<Evidence>,
     /// `true` when the declared source is runtime-mutable (rebind
@@ -188,40 +114,21 @@ pub struct SurfaceEntry {
 
 impl SurfaceEntry {
     /// Is `grade` backed by the evidence it claims? A grade whose
-    /// evidence is missing is a lying report — e.g. `ProbeVerified`
-    /// with no [`Evidence::ProbeRun`]/[`Evidence::ProbeRunInert`]
-    /// observation, or `Declared` with no [`Evidence::DeclaredIn`]
-    /// source. Pure function, no I/O; used by tests now and
-    /// report-rendering warnings later.
+    /// evidence is missing is a lying report — e.g. `Declared` with
+    /// no [`Evidence::DeclaredIn`] source, or `ManagerPipelineOk`
+    /// with no [`Evidence::TapObserved`] observation. Pure function,
+    /// no I/O.
     ///
     /// Deliberately a MINIMUM-consistency check, not a full proof:
     /// `true` means the grade's REQUIRED evidence shape is present,
     /// never that the evidence is truthful (that is the mutation
-    /// harness's job). `SuspectShape` has no mechanical evidence
-    /// shape at all — the two-grade scheme makes it reportable
-    /// without ever making it alarm-grade, so it is consistent
-    /// with an empty evidence list.
+    /// harness's job).
     pub fn grade_is_consistent(&self) -> bool {
         match self.grade {
             ProvenanceGrade::Declared => self
                 .evidence
                 .iter()
                 .any(|e| matches!(e, Evidence::DeclaredIn { .. })),
-            ProvenanceGrade::SourceCited => self
-                .evidence
-                .iter()
-                .any(|e| matches!(e, Evidence::SourceRef { .. })),
-            ProvenanceGrade::ProbeVerified => self.evidence.iter().any(|e| {
-                matches!(
-                    e,
-                    Evidence::ProbeRun { .. } | Evidence::ProbeRunInert { .. }
-                )
-            }),
-            ProvenanceGrade::SuspectShape => true,
-            ProvenanceGrade::LlmClaimed => self
-                .evidence
-                .iter()
-                .any(|e| matches!(e, Evidence::SourceRef { .. })),
             ProvenanceGrade::ManagerPipelineOk => self
                 .evidence
                 .iter()
@@ -243,17 +150,6 @@ pub enum DiscoveryFindingKind {
     /// negative-controls it (flip a plant binding to dead code,
     /// assert this fires).
     DeclaredButDead,
-    /// RESIDUE: probe/source evidence exists but no declared
-    /// source names the input — the game consumes an input nobody
-    /// declared (raw `ButtonState` reads, ad-hoc chords).
-    DiscoveredButUndeclared,
-    /// The probe saw NOTHING and upstream consumption is
-    /// UNEXPLAINED (gui-focus class): possibly consumed by an
-    /// unknown pipeline — distinct from inert, because the
-    /// upstream `FocusedInput`-bubbling question may eventually
-    /// get an official consumption answer. Track it; good news
-    /// either way.
-    PossiblyConsumedByUnknownPipeline,
     /// Declared and tap-ok but never verified OUTSIDE the boot
     /// context: the honest coverage grade for context-gated
     /// actions — a context-gated action cannot false-alarm the
@@ -987,25 +883,9 @@ mod tests {
 
     // ------------------------------------------------------------------
     // IR layer (SurfaceEntry / ContextWitness / Evidence / grades /
-    // findings). Types + serialization only: no producer exists yet.
+    // findings). Types + serialization; the Leafwing reconcile is the
+    // producer.
     // ------------------------------------------------------------------
-
-    fn effect(delta: u32) -> Effect {
-        Effect {
-            first_divergence_frame_delta: delta,
-        }
-    }
-
-    fn probe_run_evidence() -> Evidence {
-        Evidence::ProbeRun {
-            frame: 60,
-            effect: effect(2),
-        }
-    }
-
-    fn probe_run_inert_evidence() -> Evidence {
-        Evidence::ProbeRunInert { frame: 60 }
-    }
 
     fn entry(grade: ProvenanceGrade, evidence: Vec<Evidence>) -> SurfaceEntry {
         SurfaceEntry {
@@ -1013,7 +893,6 @@ mod tests {
             grade,
             action_label: None,
             context: ContextWitness::Boot,
-            effect_signature: Some(effect(2)),
             evidence,
             mutable: false,
             profile: Some(BuildProfile::Debug),
@@ -1025,21 +904,15 @@ mod tests {
     fn surface_entry_round_trips_through_json() {
         let e = SurfaceEntry {
             input: "KeyW".to_string(),
-            grade: ProvenanceGrade::ProbeVerified,
+            grade: ProvenanceGrade::ManagerPipelineOk,
             action_label: Some("MoveUp".to_string()),
-            context: ContextWitness::Fingerprinted {
-                snapshot: std::collections::BTreeMap::from([
-                    ("frame_count".to_string(), "60".to_string()),
-                    ("settings.paused".to_string(), "false".to_string()),
-                ]),
-            },
-            effect_signature: Some(effect(2)),
+            context: ContextWitness::Boot,
             evidence: vec![
-                probe_run_evidence(),
-                Evidence::SourceRef {
-                    file: "src/player.rs".to_string(),
-                    line: 42,
-                    enclosing: Some("fn movement_system".to_string()),
+                Evidence::DeclaredIn {
+                    source_kind: "leafwing_input_map".to_string(),
+                },
+                Evidence::TapObserved {
+                    stage: crate::discovery::provenance::TAP_STAGE_MANAGER_PIPELINE.to_string(),
                 },
             ],
             mutable: false,
@@ -1052,79 +925,28 @@ mod tests {
     }
 
     #[test]
-    fn context_witness_round_trips_every_variant() {
-        let witnesses = vec![
-            ContextWitness::Boot,
-            ContextWitness::Focused {
-                widget_kind: Some("Button".to_string()),
-            },
-            ContextWitness::Focused { widget_kind: None },
-            ContextWitness::Fingerprinted {
-                snapshot: std::collections::BTreeMap::from([
-                    ("paused".to_string(), "false".to_string()),
-                    ("frame_count".to_string(), "60".to_string()),
-                ]),
-            },
-            ContextWitness::Scanned {
-                condition_hint: "if ui_state.mode == Menu".to_string(),
-            },
-        ];
-        for w in witnesses {
-            let json = serde_json::to_string(&w).unwrap();
-            let back: ContextWitness = serde_json::from_str(&json).unwrap();
-            assert_eq!(back, w);
-        }
-        // WIRE PIN (brief: "serde as a plain map"): the fingerprint
-        // is `"snapshot":{"k":"v"}` — never an array of pairs.
-        // Round-trip alone cannot see the difference; the bytes are
-        // the contract for downstream tooling.
-        let w = ContextWitness::Fingerprinted {
-            snapshot: std::collections::BTreeMap::from([(
-                "paused".to_string(),
-                "false".to_string(),
-            )]),
-        };
-        let json = serde_json::to_string(&w).unwrap();
-        assert!(
-            json.contains("\"snapshot\":{\"paused\":\"false\"}"),
-            "fingerprint must be a plain map on the wire: {json}"
-        );
-        assert!(
-            json.contains("\"kind\":\"fingerprinted\""),
-            "tag must be kind/fingerprinted: {json}"
-        );
+    fn context_witness_round_trips_with_its_wire_tag() {
+        let json = serde_json::to_string(&ContextWitness::Boot).unwrap();
+        assert_eq!(json, "{\"kind\":\"boot\"}");
+        let back: ContextWitness = serde_json::from_str(&json).unwrap();
+        assert_eq!(back, ContextWitness::Boot);
     }
 
     #[test]
     fn evidence_round_trips_every_variant() {
         let evidences = vec![
-            probe_run_evidence(),
             Evidence::TapObserved {
                 stage: crate::discovery::provenance::TAP_STAGE_MANAGER_PIPELINE.to_string(),
-            },
-            Evidence::SourceRef {
-                file: "src/input.rs".to_string(),
-                line: 7,
-                enclosing: None,
             },
             Evidence::DeclaredIn {
                 source_kind: "leafwing_input_map".to_string(),
             },
-            probe_run_inert_evidence(),
         ];
         for e in evidences {
             let json = serde_json::to_string(&e).unwrap();
             let back: Evidence = serde_json::from_str(&json).unwrap();
             assert_eq!(back, e);
         }
-        // WIRE PIN (D1-c additive variant): the inert-probe
-        // evidence serializes as probe_run_inert with its frame —
-        // the bytes are the contract for downstream tooling.
-        let json = serde_json::to_string(&probe_run_inert_evidence()).unwrap();
-        assert_eq!(
-            json, "{\"kind\":\"probe_run_inert\",\"frame\":60}",
-            "inert-evidence wire name is probe_run_inert: {json}"
-        );
     }
 
     #[test]
@@ -1148,47 +970,22 @@ mod tests {
 
     #[test]
     fn grade_is_consistent_requires_matching_evidence_shape() {
+        let declared = || Evidence::DeclaredIn {
+            source_kind: "leafwing_input_map".to_string(),
+        };
+        let tapped = || Evidence::TapObserved {
+            stage: crate::discovery::provenance::TAP_STAGE_MANAGER_PIPELINE.to_string(),
+        };
         // FALSE table: each grade with evidence of the WRONG shape
         // (or none at all) is inconsistent — the grade is lying
         // about how it was earned.
         let wrong_shape = vec![
             (ProvenanceGrade::Declared, Vec::new()),
-            (
-                ProvenanceGrade::Declared,
-                // A source citation is not a declaration.
-                vec![Evidence::SourceRef {
-                    file: "src/input.rs".to_string(),
-                    line: 1,
-                    enclosing: None,
-                }],
-            ),
-            (ProvenanceGrade::SourceCited, Vec::new()),
-            (
-                ProvenanceGrade::SourceCited,
-                // A probe run is not a citation.
-                vec![probe_run_evidence()],
-            ),
-            (ProvenanceGrade::ProbeVerified, Vec::new()),
-            (
-                ProvenanceGrade::ProbeVerified,
-                // A declaration is not a probe observation.
-                vec![Evidence::DeclaredIn {
-                    source_kind: "leafwing_input_map".to_string(),
-                }],
-            ),
-            (
-                ProvenanceGrade::ManagerPipelineOk,
-                // An inert probe run is a probe observation, not an
-                // intent-tap.
-                vec![probe_run_inert_evidence()],
-            ),
+            // An intent-tap is not a declaration.
+            (ProvenanceGrade::Declared, vec![tapped()]),
             (ProvenanceGrade::ManagerPipelineOk, Vec::new()),
-            (
-                ProvenanceGrade::ManagerPipelineOk,
-                // A probe divergence is not an intent-tap.
-                vec![probe_run_evidence()],
-            ),
-            (ProvenanceGrade::LlmClaimed, Vec::new()),
+            // A declaration is not an intent-tap.
+            (ProvenanceGrade::ManagerPipelineOk, vec![declared()]),
         ];
         for (grade, evidence) in wrong_shape {
             let e = entry(grade, evidence);
@@ -1197,55 +994,14 @@ mod tests {
                 "{grade:?} with mismatched evidence must be inconsistent"
             );
         }
-        // TRUE table: each grade WITH its required evidence shape.
+        // TRUE table: each grade WITH its required evidence shape;
+        // extra evidence never breaks consistency.
         let right_shape = vec![
-            (
-                ProvenanceGrade::Declared,
-                vec![Evidence::DeclaredIn {
-                    source_kind: "leafwing_input_map".to_string(),
-                }],
-            ),
-            (
-                ProvenanceGrade::SourceCited,
-                vec![Evidence::SourceRef {
-                    file: "src/input.rs".to_string(),
-                    line: 42,
-                    enclosing: Some("fn setup".to_string()),
-                }],
-            ),
-            (ProvenanceGrade::ProbeVerified, vec![probe_run_evidence()]),
-            // The D1-c inert representation: ProbeVerified with an
-            // inert probe run (ran to completion, never diverged) is
-            // a CONSISTENT grade — the backstop now distinguishes
-            // ran-and-diverged (ProbeRun) from ran-and-didn't
-            // (ProbeRunInert), so inert entries pass it without
-            // ever upgrading their claim.
-            (
-                ProvenanceGrade::ProbeVerified,
-                vec![probe_run_inert_evidence()],
-            ),
-            // SuspectShape has NO mechanical evidence shape: the
-            // two-grade scheme makes it reportable without any
-            // backing (and never alarm-grade) — even an EMPTY
-            // evidence list is consistent.
-            (ProvenanceGrade::SuspectShape, Vec::new()),
-            // LLM claims are citation-grounded: the grade exists for
-            // schema completeness, and a claim without a mechanical
-            // citation to check is precisely the inconsistency
-            // `grade_is_consistent` guards.
-            (
-                ProvenanceGrade::LlmClaimed,
-                vec![Evidence::SourceRef {
-                    file: "src/input.rs".to_string(),
-                    line: 42,
-                    enclosing: None,
-                }],
-            ),
+            (ProvenanceGrade::Declared, vec![declared()]),
+            (ProvenanceGrade::ManagerPipelineOk, vec![tapped()]),
             (
                 ProvenanceGrade::ManagerPipelineOk,
-                vec![Evidence::TapObserved {
-                    stage: crate::discovery::provenance::TAP_STAGE_MANAGER_PIPELINE.to_string(),
-                }],
+                vec![declared(), tapped()],
             ),
         ];
         for (grade, evidence) in right_shape {
@@ -1255,47 +1011,12 @@ mod tests {
                 "{grade:?} with its required evidence must be consistent"
             );
         }
-        // Extra evidence never breaks consistency (a probe-verified
-        // entry that ALSO carries a citation is richer, not lying).
-        let e = entry(
-            ProvenanceGrade::ProbeVerified,
-            vec![
-                probe_run_evidence(),
-                Evidence::SourceRef {
-                    file: "src/input.rs".to_string(),
-                    line: 1,
-                    enclosing: None,
-                },
-            ],
-        );
-        assert!(e.grade_is_consistent());
     }
 
     #[test]
     fn context_witness_describe_never_empty() {
-        let witnesses = vec![
-            ContextWitness::Boot,
-            ContextWitness::Focused {
-                widget_kind: Some("RadialMenu".to_string()),
-            },
-            ContextWitness::Focused { widget_kind: None },
-            ContextWitness::Fingerprinted {
-                snapshot: std::collections::BTreeMap::new(),
-            },
-            ContextWitness::Fingerprinted {
-                snapshot: std::collections::BTreeMap::from([("a".to_string(), "1".to_string())]),
-            },
-            ContextWitness::Scanned {
-                condition_hint: String::new(),
-            },
-        ];
-        for w in witnesses {
-            let d = w.describe();
-            assert!(
-                !d.trim().is_empty(),
-                "refusal-over-silence: describe({w:?}) must never be blank"
-            );
-        }
+        // Refusal-over-silence: a report always says which context.
+        assert!(!ContextWitness::Boot.describe().trim().is_empty());
     }
 
     #[test]
@@ -1309,18 +1030,10 @@ mod tests {
         assert!(json.contains("\"declared_but_dead\""), "{json}");
         let back: DiscoveryFinding = serde_json::from_str(&json).unwrap();
         assert_eq!(back, finding);
-        // All four kinds pin their wire names (the disagreement
-        // channel's vocabulary is contract).
+        // Every kind pins its wire name (the disagreement channel's
+        // vocabulary is contract).
         for (kind, wire) in [
             (DiscoveryFindingKind::DeclaredButDead, "declared_but_dead"),
-            (
-                DiscoveryFindingKind::DiscoveredButUndeclared,
-                "discovered_but_undeclared",
-            ),
-            (
-                DiscoveryFindingKind::PossiblyConsumedByUnknownPipeline,
-                "possibly_consumed_by_unknown_pipeline",
-            ),
             (
                 DiscoveryFindingKind::ContextUnverified,
                 "context_unverified",

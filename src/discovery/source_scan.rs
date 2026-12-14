@@ -11,10 +11,7 @@
 //! zero semantics to any key. That division is the design rule the
 //! adversarial reviews froze: source candidates → runtime
 //! verification is the funnel. The scan's candidates feed the
-//! default battery's scan-derived surface (`layered_chaos_keys`). Emitting
-//! them as schema entries (`Evidence::SourceRef` for
-//! [`crate::discovery::provenance::ProvenanceGrade::SourceCited`])
-//! is the planned next stage of the funnel.
+//! default battery's scan-derived surface (`layered_chaos_keys`).
 //!
 //! Layering contract (see [`layered_chaos_keys`]):
 //!
@@ -73,7 +70,7 @@ pub struct SourceScanHit {
     /// emittable universe — `normalize_key_name` accepted it).
     pub key: String,
     /// File path, relative to the scan root (stable across
-    /// machines; the shape `Evidence::SourceRef` wants).
+    /// machines).
     pub file: String,
     /// 1-based line number of the token.
     pub line: u32,
@@ -380,8 +377,7 @@ fn scan_text(text: &str, rel_file: &str, result: &mut SourceScanResult) {
 
     // Enclosing-item tracking over the stripped text: nearest
     // preceding `fn NAME(` line, else nearest `impl`/item line.
-    // (Heuristic — `Evidence::SourceRef::enclosing` is documented
-    // as best-effort.)
+    // (Heuristic: best-effort.)
     //
     // Defense in depth: the stripper is byte-level, so an
     // unforeseen UTF-8 edge (a fix for one was itself found by

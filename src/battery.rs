@@ -506,9 +506,8 @@ pub fn run_with_overrides(
     // Cost: milliseconds (a text pass over the game's `src/`),
     // paid per battery run — no probing, no game execution beyond
     // the run itself. Provenance: report.source_derived_keys +
-    // report.source_derived_notes today; emitting schema entries
-    // with `ProvenanceGrade::SourceCited` evidence is the planned
-    // next step (the scan's hit records already carry file:line).
+    // report.source_derived_notes (the scan's hit records carry
+    // file:line).
     let mut source_layered: Option<crate::discovery::source_scan::LayeredKeys> = None;
     if scenario_arg == BUILTIN_BATTERY && !source_scan::scan_disabled() {
         if let Some(root) = source_scan::scan_root_from_env() {
