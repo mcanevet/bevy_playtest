@@ -384,7 +384,10 @@ fn validate_captures(scenario: &Scenario, errors: &mut Vec<ScenarioError>) {
     // feature has no capture engine — authored captures could only
     // parse and never fire, surfacing as missing PNGs long after the
     // fact. Reject LOUDLY at load instead (never silence).
+    // The return skips the feature-gated block below; clippy sees it
+    // as the last statement only when that block is compiled out.
     #[cfg(not(feature = "scenario-captures"))]
+    #[allow(clippy::needless_return)]
     {
         errors.push(ScenarioError::Rejected(format!(
             "scenario authors {} capture(s), but this bevy_playtest \
