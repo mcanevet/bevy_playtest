@@ -769,7 +769,7 @@ Two distinct error classes, at different stages:
   `liveness.mode: "off"`
   ([Scenario-authored captures](#scenario-authored-captures-captures-the-walkthrough-build)
   explains it and the capture trigger forms).
-  A build without the `scenario-captures` feature instead REJECTS
+  A build without the `screen` feature instead REJECTS
   any `captures` list outright with `Rejected` (the engine is
   compiled out; parsed captures would never fire).
   Unknown rule values
@@ -2275,7 +2275,7 @@ Two timing facts worth encoding in the first scenario draft:
 The `captures` list authors screenshot moments for the generated
 walkthrough: each entry describes WHEN a capture fires and HOW its
 PNG lands on disk. The whole surface requires the
-`scenario-captures` cargo feature (default-off); a build without
+`screen` cargo feature (default-off); a build without
 the feature REJECTS any scenario that authors captures at load —
 parsed-but-never-fired captures would silently vanish as missing
 PNGs, and the harness refuses to guess (see

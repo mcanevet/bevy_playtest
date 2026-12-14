@@ -14,15 +14,10 @@ unexpected_cfgs = { level = "allow" }
 playtest = [
     "dep:bevy_playtest",
     "bevy_playtest/takeover",
-    "bevy_playtest/takeover-winit",
-    "bevy_playtest/render-liveness",
-    # Declared-tier discovery (D1-d): the LW reader/tap/reconcile
+    "bevy_playtest/render",
+    # Declared-tier discovery: the Leafwing and BEI reader/tap/reconcile
     # machinery compiled into the harness the fixture drives.
-    "bevy_playtest/lw-reader",
-    # Declared-tier discovery (bei-reader): same shape as the LW arm
-    # above — the BEI reader/tap/reconcile machinery compiled into
-    # the harness the fixture drives.
-    "bevy_playtest/bei-reader",
+    "bevy_playtest/input-readers",
 ]
 # Measurement/mutation harness opt-in (tests/measure.rs,
 # tests/mutation.rs): needs exclusive probe-pool access and is SLOW,

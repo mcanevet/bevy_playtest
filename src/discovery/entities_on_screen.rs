@@ -86,7 +86,7 @@ const TRUNCATED_NOTE_PREFIX: &str = "truncated:";
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct EntityOnScreen {
     /// Generational entity id (serialization requires the
-    /// `bevy_ecs/serialize` feature, chained by `ui-surface`).
+    /// `bevy_ecs/serialize` feature, chained by `takeover`).
     pub entity: Entity,
     /// `Name` component, if the entity carries one.
     pub name: Option<String>,

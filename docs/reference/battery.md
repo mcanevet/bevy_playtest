@@ -91,7 +91,7 @@ for `cargo test` integration:
   performs the takeover when it is (feature `takeover`)
 - `PlaytestDefaultPlugins` — pass-through of `bevy::DefaultPlugins` that
   swaps winit's runner for a schedule loop under the takeover env vars
-  (feature `takeover-winit`)
+  (feature `takeover`)
 
 Plugin order: add `PlaytestPlugin` **after** any plugin group that sets
 a runner — the runner swap is last-set-wins, and a wrong order silently

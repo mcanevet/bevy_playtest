@@ -46,7 +46,7 @@ pub struct StateDigestRecorder {
     /// (driver-loop bookkeeping only — never serialized). Lets the
     /// sampler detect "digest changed since I last looked" without
     /// copying the series or caring about its length.
-    #[cfg_attr(not(feature = "render-liveness"), allow(dead_code))]
+    #[cfg_attr(not(feature = "render"), allow(dead_code))]
     pub(crate) last_sampled_hash: Option<u64>,
     /// Optional snapshots keyed by frame (only populated if `with_snapshots`).
     pub snapshots: BTreeMap<u64, DigestSnapshot>,
@@ -148,7 +148,7 @@ pub fn compute_digest(world: &mut World) -> u64 {
     }
 
     // --- UiTransform translations (sorted, if feature enabled) ---
-    #[cfg(feature = "ui-liveness")]
+    #[cfg(feature = "takeover")]
     {
         use bevy_ui::prelude::*;
         let mut ui_transforms: Vec<(u64, u64)> = world
@@ -865,12 +865,12 @@ pub fn build_snapshot(world: &mut World) -> DigestSnapshot {
         .count();
 
     let ui_transform_count = {
-        #[cfg(feature = "ui-liveness")]
+        #[cfg(feature = "takeover")]
         {
             use bevy_ui::prelude::*;
             world.query::<&UiTransform>().iter(world).count()
         }
-        #[cfg(not(feature = "ui-liveness"))]
+        #[cfg(not(feature = "takeover"))]
         {
             0
         }
@@ -956,7 +956,7 @@ impl StateDigestRecorder {
     /// corrupt both — the second call always compares
     /// current-vs-current and answers `false` (the bookkeeping was
     /// reset by the first), silently starving its evidence.
-    #[cfg_attr(not(feature = "render-liveness"), allow(dead_code))]
+    #[cfg_attr(not(feature = "render"), allow(dead_code))]
     pub(crate) fn changed_since_last_sample(&mut self) -> bool {
         let changed = match (self.last_sampled_hash, self.digests.last()) {
             (None, None) => false,
@@ -1455,7 +1455,7 @@ mod tests {
     }
 
     #[test]
-    #[cfg(feature = "ui-liveness")]
+    #[cfg(feature = "takeover")]
     fn ui_liveness_feature_gating() {
         use bevy_ui::prelude::*;
         let mut world = World::new();

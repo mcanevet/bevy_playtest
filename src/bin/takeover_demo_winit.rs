@@ -1,7 +1,7 @@
 //! Demo "game" proving PlaytestDefaultPlugins + PlaytestPlugin runs headless
 //! when BEVY_PLAYTEST_SCENARIO is set — the plugin group drops WinitPlugin
 //! (bevy_winit 0.20 builds its event loop eagerly), so no window ever opens.
-#[cfg(feature = "takeover-winit")]
+#[cfg(feature = "takeover")]
 fn main() {
     use bevy_app::prelude::*;
     use bevy_playtest::{PlaytestDefaultPlugins, PlaytestPlugin};
@@ -27,5 +27,5 @@ fn main() {
     app.run();
 }
 
-#[cfg(not(feature = "takeover-winit"))]
+#[cfg(not(feature = "takeover"))]
 fn main() {}

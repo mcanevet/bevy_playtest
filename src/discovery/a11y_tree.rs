@@ -73,7 +73,7 @@ const NO_NODES_NOTE: &str = "no accessibility nodes exist: bevy populates the tr
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct A11yNodeInfo {
     /// Generational entity id (serialization requires the
-    /// `bevy_ecs/serialize` feature, chained by `ui-surface`).
+    /// `bevy_ecs/serialize` feature, chained by `takeover`).
     pub entity: Entity,
     /// AccessKit role, the stable `Debug` variant name (e.g.
     /// `Button`, `Dialog`) — the platform vocabulary, not

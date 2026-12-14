@@ -556,7 +556,7 @@ fn observe_action_datum(
 /// [`normalize_key_name`] so the set joins the declaration rows on
 /// identical strings; keys outside the canonical space (F-keys,
 /// media) drop out on both sides alike.
-#[cfg(feature = "lw-reader")]
+#[cfg(feature = "input-readers")]
 pub fn pressed_keys_this_frame(world: &World) -> std::collections::BTreeSet<String> {
     let mut out = std::collections::BTreeSet::new();
     let Some(input) =
@@ -628,7 +628,7 @@ pub struct ReconciledLw {
 /// would have recorded, so [`reconcile`] treats it unchanged.
 ///
 /// `None` when no child declared anything (game without Leafwing
-/// state, or the `lw-reader` feature compiled out of the children)
+/// state, or the `input-readers` feature compiled out of the children)
 /// — the surface then honestly carries no lw section at all.
 pub fn aggregate_lw_evidence(reports: &[&crate::state::PlaytestReport]) -> Option<LwRunEvidence> {
     let mut declared: Vec<LwDeclaration> = Vec::new();
@@ -949,7 +949,7 @@ mod tests {
     fn tap_does_not_count_firings_of_disabled_actions() {
         // bevy_reflect is a direct (non-optional) dep: importing via
         // the `bevy` meta-crate breaks `--no-default-features
-        // --features lw-reader` builds, where `bevy` is not linked.
+        // --features input-readers` builds, where `bevy` is not linked.
         use bevy_reflect::Reflect;
 
         #[derive(Reflect)]

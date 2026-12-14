@@ -370,7 +370,7 @@ fn read_env_config() -> Result<Takeover, String> {
 /// app WILL open a window. Refuse loudly instead (the documented
 /// correct plugin order — groups before PlaytestPlugin — is exactly
 /// when this detection is reliable).
-#[cfg(feature = "takeover-winit")]
+#[cfg(feature = "takeover")]
 fn assert_headless(app: &App) {
     if app.is_plugin_added::<bevy_winit::WinitPlugin>() {
         eprintln!(
@@ -383,7 +383,7 @@ fn assert_headless(app: &App) {
     }
 }
 
-#[cfg(not(feature = "takeover-winit"))]
+#[cfg(not(feature = "takeover"))]
 fn assert_headless(_app: &App) {}
 
 fn take_over(app: &mut App, config: TakeoverConfig) {
@@ -1907,12 +1907,12 @@ fn write_report(path: &str, report: &crate::state::PlaytestReport) -> Result<(),
 ///   NOT applied under [`ENV_HEADLESS`]: those run
 ///   the game normally and keep the game's own logging.
 ///
-/// Requires the `takeover-winit` feature (adds the `bevy_winit` and
+/// Requires the `takeover` feature (adds the `bevy_winit` and
 /// `bevy` (DefaultPlugins) dependencies).
-#[cfg(feature = "takeover-winit")]
+#[cfg(feature = "takeover")]
 pub struct PlaytestDefaultPlugins;
 
-#[cfg(feature = "takeover-winit")]
+#[cfg(feature = "takeover")]
 impl bevy_app::prelude::PluginGroup for PlaytestDefaultPlugins {
     fn build(self) -> bevy_app::PluginGroupBuilder {
         let builder = bevy::DefaultPlugins.build();

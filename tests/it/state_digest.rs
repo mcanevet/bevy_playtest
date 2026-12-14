@@ -256,7 +256,7 @@ fn nan_payload_divergence_changes_digest() {
 
 #[test]
 fn ui_transform_changes_affect_digest_when_feature_enabled() {
-    #[cfg(feature = "ui-liveness")]
+    #[cfg(feature = "takeover")]
     {
         use bevy_ui::prelude::*;
 
@@ -282,7 +282,7 @@ fn ui_transform_changes_affect_digest_when_feature_enabled() {
         );
     }
 
-    #[cfg(not(feature = "ui-liveness"))]
+    #[cfg(not(feature = "takeover"))]
     {
         // Feature disabled: UiTransform is not part of the digest. A plain
         // world must still produce a stable digest.

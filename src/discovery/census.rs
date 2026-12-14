@@ -118,7 +118,7 @@ pub enum CapabilityKind {
     /// registrations).
     DeclaredInputMaps,
     /// Declared BEI input contexts (per-context `ActionOf<C>`
-    /// reflected registrations — the BSN graph the `bei-reader`
+    /// reflected registrations — the BSN graph the `input-readers`
     /// declared tier walks).
     DeclaredBeiContexts,
 }
@@ -472,7 +472,7 @@ fn game_systems(app: &App) -> Option<(usize, usize)> {
 }
 
 /// Count declared input maps: `InputMap<A>` registrations in the type
-/// registry (the same reflected-component shape the `lw-reader`
+/// registry (the same reflected-component shape the `input-readers`
 /// detects; a registry-prefix read works without the feature).
 fn declared_input_maps(app: &App) -> usize {
     const INPUT_MAP_PREFIX: &str = "leafwing_input_manager::input_map::InputMap";
@@ -487,7 +487,7 @@ fn declared_input_maps(app: &App) -> usize {
 }
 
 /// Count declared BEI input contexts: per-context `ActionOf<C>`
-/// registrations in the type registry (the `bei-reader`'s BSN-graph
+/// registrations in the type registry (the `input-readers`'s BSN-graph
 /// edge; `type_path = false` in BEI hides the natural path, but the
 /// GenericTypePathCell registration embeds the context type name —
 /// runtime-probe-verified as

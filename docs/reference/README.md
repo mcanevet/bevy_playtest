@@ -12,7 +12,7 @@ Public API surface for integrators.
 - [Report](report.md) — every `PlaytestReport` JSON field, what each
   carries, and when absence means "not evaluated" rather than
   "healthy" (includes `ui_surface` and `a11y_tree` under the
-  `ui-surface` feature)
+  `takeover` feature)
 - [Battery](battery.md) — entry points (`run_scenario`,
   verified replay, JUnit output), the `run`/`run_and_expect_*`
   helpers, the plugins, and the takeover runner's exit codes
@@ -49,7 +49,7 @@ Public API surface for integrators.
   geometry and objects coming in from afar are not flagged. Bounds
   declared in an authored scenario are checked strictly, per axis
 - **Frozen world** — no movement of any entity (or UI change, under
-  `ui-liveness`) over the liveness grace
+  `takeover`) over the liveness grace
   window (default 2 s at 60 tps) → Fail (catches soft-locks). With
   `record_digest: true`, a silent streak where the state digest kept
   changing reports "stepping but visually silent" (the sim is running
@@ -110,7 +110,7 @@ Public API surface for integrators.
   report's `progress_samples` series.
 - **Panic capture** — crash → Crash (in-process)
 - **Vacuity guard** — if no entity with a `Transform` (or, under
-  `ui-liveness`, a `UiTransform`) existed at any point during the run,
+  `takeover`, a `UiTransform`) existed at any point during the run,
   a Pass proves nothing; it fails loudly instead (the criterion is
   any-frame, so a game whose entities despawn before the end is not
   flagged)
@@ -161,7 +161,7 @@ Public API surface for integrators.
   the build) the per-channel findings are withheld behind one
   `unconsumed_messages_blind` disclosure memo naming the
   candidates — a disclosed gap, never a silent one.
-- **Render liveness** (`render-liveness` feature) — informational,
+- **Render liveness** (`render` feature) — informational,
   never gating: a sim-active run whose game has a render sub-app
   (the `render_liveness` report field stays absent otherwise — "not
   evaluated" never means "healthy") but whose cameras never existed,
@@ -178,8 +178,7 @@ Public API surface for integrators.
   report's `render_liveness` field;
   see the [headless-CI how-to](../how-to/headless-ci-gpu.md) for the
   promise boundary.
-- **Screen liveness** (`screen-liveness` feature, implies
-  `render-liveness`) — informational, never gating: pixel
+- **Screen liveness** (`screen` feature; spawns a harness camera) — informational, never gating: pixel
   observation where `render_liveness` is structural. The harness
   spawns its own marker-tagged `Camera2d` (only when the game itself
   has a 2D camera — a purely-3D view cannot be faithfully mirrored)

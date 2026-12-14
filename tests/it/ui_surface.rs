@@ -1,5 +1,5 @@
 //! Headless tests for the declared UI-surface enumeration
-//! (`ui-surface` feature, src/discovery/ui_surface.rs).
+//! (`takeover` feature, src/discovery/ui_surface.rs).
 //!
 //! The test app mirrors `bevy_ui`'s own layout-test bootstrap
 //! (crates/`bevy_ui`/src/layout/mod.rs `setup_ui_test_app`): a
@@ -9,7 +9,7 @@
 //! `bevy_ui_widgets`' plugin adds widget observers so widget-marker
 //! enumeration matches a real game's world.
 
-#[cfg(feature = "ui-surface")]
+#[cfg(feature = "takeover")]
 mod ui_tests {
     use bevy_app::prelude::*;
     use bevy_camera::{
@@ -342,7 +342,7 @@ mod ui_tests {
 // report that picking refuses to target would make the entire
 // interleave silently vacuous. Needs the full plugin graph
 // (`bevy` meta-crate), hence the dual feature gate.
-#[cfg(all(feature = "ui-surface", feature = "takeover"))]
+#[cfg(feature = "takeover")]
 mod bot_seam {
     use crate::common;
     use bevy::prelude::*;

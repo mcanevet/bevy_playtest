@@ -16,7 +16,7 @@
 //! Fixture discipline: Mb-prefixed types (the Score-collision
 //! lesson), run_slot gated (run_scenario holds process-global
 //! exclusive capture state). T-multi-1 is feature-gated behind
-//! `bei-reader` like the bei_reader suite (the census it reads
+//! `input-readers` like the bei_reader suite (the census it reads
 //! only exists under the feature).
 
 use crate::common;
@@ -632,7 +632,7 @@ fn t_multi_6_absent_bots_parses_as_today() {
 // T-multi-1: BEI census safety under two rigs (feature-gated)
 // ---------------------------------------------------------------------------
 
-#[cfg(all(feature = "bei-reader", feature = "in-process"))]
+#[cfg(feature = "input-readers")]
 mod bei_census {
     use super::*;
     use bevy::asset::AssetPlugin;

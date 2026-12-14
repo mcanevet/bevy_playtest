@@ -612,7 +612,7 @@ recorded key substituted at least one token; unused keys reject at load), and
   the poison-filtered key set that replaced WASD+arrows, plus
   provenance notes (cap drops, unreadable files). `None` means no
   replacement happened, never "the scan found nothing"
-- `lw_declared`, `lw_tap_stats` (`lw-reader` builds): the game's
+- `lw_declared`, `lw_tap_stats` (`input-readers` builds): the game's
   declared Leafwing bindings as read from its `InputMap`s, and the
   per-run intent-tap press/fire statistics
 - `state_trace` (absent on crash stubs): state schedules that ran
@@ -626,10 +626,10 @@ recorded key substituted at least one token; unused keys reject at load), and
 - `capability_census` (absent on crash stubs): load-time capability
   rows captured before bot/oracle registration — absence never
   means "no census"
-- `ui_surface` (`ui-surface` feature): the latest snapshot of the
+- `ui_surface` (`takeover` feature): the latest snapshot of the
   declared UI/interactable surface plus bounded delta notes —
   absence never means "no UI"
-- `a11y_tree` (`ui-surface` feature): the measured accessibility
+- `a11y_tree` (`takeover` feature): the measured accessibility
   tree — every accessibility node's `entity`, role, label,
   description, toggled state, immediate a11y parent (`parent`:
   the node's IMMEDIATE parent's entity if that parent carries an
@@ -645,7 +645,7 @@ recorded key substituted at least one token; unused keys reject at load), and
   node count of 0 is what a screen reader would also see, never
   an accessibility verdict. Informational only — no verdict
   derives from it; absence never means "accessible"
-- `entities_on_screen` (`ui-surface` feature): the measured
+- `entities_on_screen` (`takeover` feature): the measured
   entity-to-pixel projection: every interactive-world entity
   (a `Sprite`, `Text2d`, `Mesh2d` or `Mesh3d` carrier;
   harness-injected probes excluded) with its screen-space
@@ -660,18 +660,18 @@ recorded key substituted at least one token; unused keys reject at load), and
   with no camera dumps entries with null geometry and a
   disclosure note - absence never means "empty world", and no
   verdict derives from it (informational only)
-- `render_liveness` (present only with the `render-liveness` feature
+- `render_liveness` (present only with the `render` feature
   and a render sub-app in the game; carries `{ cameras_seen,
   sim_active_ever, tier, samples, notes }` — the evidence behind the
   informational `render_liveness` violation; absence means "not
   evaluated", never "healthy")
-- `screen_liveness` (present only with the `screen-liveness` feature
+- `screen_liveness` (present only with the `screen` feature
   and a render sub-app and an image-asset store in the game; carries
   `{ requests, captures, max_hamming, sim_active_ever, tier, notes }`
   — the pixel-observed evidence behind the informational
   `screen_liveness` violation; absence means "not evaluated", never
   "healthy")
-- `captures` (present only with the `scenario-captures` feature and
+- `captures` (present only with the `screen` feature and
   a scenario that authors captures; empty when nothing landed):
   one ATTESTED row per capture that landed, ordered by the
   requested (settled) frame. Each row carries `tag`,
@@ -713,7 +713,7 @@ Report helpers on `PlaytestReport`:
   (rule, target) pairs
 - `has_violation(rule, target) -> bool`
 
-Reports from `lw-reader` builds also carry `lw_reconciled`, whose
+Reports from `input-readers` builds also carry `lw_reconciled`, whose
 entries and findings use the IR specified in
 [the SurfaceEntry schema page](surface-entry-schema.md).
 
