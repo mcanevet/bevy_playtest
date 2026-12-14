@@ -558,6 +558,12 @@ pub struct PlaytestReport {
     /// escalation. `schema_version` stays 1.
     #[serde(default)]
     pub escalation_context: EscalationContext,
+    /// The scenario's `name` as the run loaded it (after parameter
+    /// substitution, game presets included): the scenario key of the
+    /// issue fingerprints, so parent-side consumers (the seed sweep)
+    /// key findings exactly as the child would.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scenario_name: Option<String>,
     /// Issue-DB adjudication block (memo `.local/design-issue-db.md`
     /// v3.1): per-violation issue matches (`NewOrRegressed` gate),
     /// the issue_gate counts, hygiene notes (orphans, load
@@ -833,6 +839,7 @@ impl PlaytestReport {
             // finding set; absence never means "clean".
             finding_summary: None,
             escalation_context: EscalationContext::default(),
+            scenario_name: None,
             // Crash stub: no issues file was consulted, nothing
             // was minted (a crash run mints nothing, by design).
             issue_gate: None,

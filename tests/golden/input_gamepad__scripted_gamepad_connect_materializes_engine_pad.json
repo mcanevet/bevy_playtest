@@ -146,6 +146,7 @@
     "sim_active_ever": true,
     "tier": "no_cameras"
   },
+  "scenario_name": "pad-connect",
   "schema_version": 1,
   "simulated_duration_s": 2.0,
   "state_trace": {

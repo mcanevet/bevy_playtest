@@ -1262,6 +1262,7 @@
     "sim_active_ever": true,
     "tier": "live"
   },
+  "scenario_name": "ui-target",
   "schema_version": 1,
   "simulated_duration_s": 3.0,
   "state_trace": {

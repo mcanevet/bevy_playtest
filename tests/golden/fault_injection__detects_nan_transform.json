@@ -468,6 +468,7 @@
       "surface_hash": 5236724541485417468
     }
   ],
+  "scenario_name": "fault-injection",
   "schema_version": 1,
   "simulated_duration_s": 1.0,
   "state_trace": {

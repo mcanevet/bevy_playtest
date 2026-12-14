@@ -74,6 +74,10 @@
   downstream consumers (e.g. golden-verdict expectations) classify
   entries under EXACTLY the context the child's verdict used, never
   a drifted approximation
+- `scenario_name`: the scenario's `name` as the run loaded it, after
+  parameter substitution (absent for an unnamed scenario). It is the
+  scenario key of the issue fingerprints; the seed sweep reads it to
+  key findings exactly as the child would
 - `schema_version`, `frame_count`, `tps`, `simulated_duration_s`,
   `wall_time_s`, `error`
 - `action_log`: `[{ frame, source, action, details }]` — audited bot
