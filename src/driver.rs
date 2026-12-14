@@ -3959,6 +3959,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
         // that computes finding_summary, so the stamp can never
         // disagree with the split it classifies.
         escalation_context: Default::default(),
+        scenario_name: scenario.name.clone(),
         // Issue-DB surfaces: stamped by the gate below (after every
         // row is final); None until then — parity with pre-gate
         // reports when no issues file was consulted.

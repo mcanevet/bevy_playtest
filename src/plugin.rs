@@ -1787,7 +1787,7 @@ fn verify_replay_subprocess(
     Ok(report)
 }
 
-pub(crate) enum LoadedScenario {
+enum LoadedScenario {
     File {
         scenario: crate::scenario::Scenario,
         /// Parameterization provenance stamped on the report when
@@ -1808,7 +1808,7 @@ pub(crate) enum LoadedScenario {
 /// exactly what the author would have written by hand. Builtin
 /// literals (smoke/battery) are typed Rust, not documents, and
 /// bypass the seam — no parameterization axis there until asked.
-pub(crate) fn load_scenario(
+fn load_scenario(
     path: &str,
     external: &crate::params::ScenarioOverrides,
 ) -> Result<LoadedScenario, String> {

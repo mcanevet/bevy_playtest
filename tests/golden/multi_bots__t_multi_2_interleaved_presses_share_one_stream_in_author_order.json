@@ -137,6 +137,7 @@
       "surface_hash": 3548028523850304255
     }
   ],
+  "scenario_name": "mb-interleave",
   "schema_version": 1,
   "simulated_duration_s": 1.0,
   "state_trace": {

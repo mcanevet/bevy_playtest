@@ -1212,6 +1212,7 @@
       "surface_hash": 10574461138345606260
     }
   ],
+  "scenario_name": "declared-bounds",
   "schema_version": 1,
   "simulated_duration_s": 3.0,
   "state_trace": {

@@ -431,51 +431,16 @@ fn draw_stream_digest(choices: &[crate::choice::Choice]) -> u64 {
     h.finish()
 }
 
-/// The escalation knobs of the scenario a sweep member's CHILD will
-/// load, re-derived parent-side so the gate replicates the child's
-/// contextual gating (`is_progress_informational`) without drift:
-/// the built-in battery literal's knobs come from
-/// `plugin::battery_scenario`; a scenario FILE is parsed and
-/// its authored knobs honored. Scan layering writes VARIANT files
-/// derived from the built-in battery, preserving its knobs — so the
-/// flags hold there too.
-fn sweep_scenario_flags(config: &SweepConfig) -> Result<ScenarioFlags, String> {
-    if config.scenario != battery::BUILTIN_BATTERY {
-        // The child's own loader (parameter substitution included), so
-        // a templated name resolves to the same issue key.
-        let crate::plugin::LoadedScenario::File { scenario, .. } = crate::plugin::load_scenario(
-            &config.scenario,
-            &crate::params::ScenarioOverrides::default(),
-        )?;
-        return Ok(ScenarioFlags {
-            strict_warnings: scenario.strict_warnings,
-            require_surface: scenario.liveness.progress.require_surface,
-            name: scenario.name,
-        });
-    }
-    // Single source of truth: derive the battery literal's knobs from
-    // the same constructor the CHILD parses (`plugin::
-    // battery_scenario`) — the parent must replicate the child's
-    // contextual gating, so re-typing the knobs here would invite
-    // silent drift (a changed battery literal silently
-    // misclassifying violations).
-    crate::plugin::battery_scenario()
-        .map(|s| ScenarioFlags {
-            strict_warnings: s.strict_warnings,
-            require_surface: s.liveness.progress.require_surface,
-            name: s.name,
-        })
-        .map_err(|e| format!("battery scenario: {e}"))
-}
-
-/// Contextual escalation knobs the child applies when deciding
+/// Contextual escalation knobs the child applied when deciding
 /// which violations gate (see `driver::is_progress_informational`),
-/// and the scenario name the issue fingerprints key on.
+/// and the scenario name the issue fingerprints key on, as a member
+/// report recorded them. `ran` = some member did not crash.
 #[derive(Clone, Default)]
 struct ScenarioFlags {
     strict_warnings: bool,
     require_surface: bool,
     name: Option<String>,
+    ran: bool,
 }
 
 /// Recover the typed [`PlaytestStatus`] from the member's stringified
@@ -521,24 +486,26 @@ pub fn run_sweep(config: &SweepConfig) -> Result<SweepReport, BatteryError> {
 
     // The child's gating is CONTEXTUAL — `is_progress_informational`
     // escalates `log_warn` under `strict_warnings` and
-    // `progress_surface_empty` under `progress.require_surface`. The
-    // parent replicates it by re-deriving the knobs from the SAME
-    // scenario the child loads (battery literal / scenario file), so
-    // the two cannot drift; the scenario name keys the fingerprints.
-    // Every member ran it, so it loads; should it not, permissive
-    // defaults keep the analysis from SPURIOUSLY blocking on flags it
-    // could not derive, and an issues file needs the real error.
-    let flags = match sweep_scenario_flags(config) {
-        Ok(flags) => flags,
-        Err(e) if config.issues_path.is_some() => {
-            return Err(BatteryError::Sweep(format!(
-                "cannot load the sweep's scenario for the issues gate: {e}"
-            )))
-        }
-        Err(_) => ScenarioFlags::default(),
-    };
+    // `progress_surface_empty` under `progress.require_surface` — and
+    // the issue fingerprints key on the scenario's name. Both come
+    // from what a member's child actually ran (its report), never
+    // from re-loading the scenario here: game-registered presets and
+    // parameter substitution only exist in the child. Crash stubs
+    // carry neither, so a member that did not crash supplies them.
+    let flags = outcomes
+        .iter()
+        .filter_map(|o| o.report.as_ref())
+        .find(|r| r.status != PlaytestStatus::Crash)
+        .map(|r| ScenarioFlags {
+            strict_warnings: r.escalation_context.strict_warnings,
+            require_surface: r.escalation_context.require_surface,
+            name: r.scenario_name.clone(),
+            ran: true,
+        })
+        .unwrap_or_default();
     let key = issues::scenario_key(flags.name.as_deref());
-    if config.issues_path.is_some() && flags.name.is_none() {
+    // Every member crashed: the verdict is red whatever the key.
+    if config.issues_path.is_some() && flags.ran && flags.name.is_none() {
         return Err(BatteryError::Sweep(
             "the sweep's scenario must have a name to use an issues file: \
              issue fingerprints key on it. Add \"name\": \"...\" to the scenario."
@@ -779,27 +746,6 @@ pub fn run_sweep_and_gate(config: &SweepConfig) -> SweepReport {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn templated_scenario_names_resolve_as_in_the_child() {
-        let dir = std::env::temp_dir().join(format!(
-            "bevy_playtest_sweep_params_{}_{}",
-            std::process::id(),
-            line!()
-        ));
-        std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("scenario.json");
-        std::fs::write(
-            &path,
-            r#"{"name":"sector-{{kind}}","params":{"kind":"north"},
-                "bot":{"type":"chaos","seed":1},"duration_s":0.1}"#,
-        )
-        .unwrap();
-        let config = SweepConfig::new("unused-binary").scenario(path.to_string_lossy());
-        let flags = sweep_scenario_flags(&config).expect("loads like the child");
-        assert_eq!(flags.name.as_deref(), Some("sector-north"));
-        std::fs::remove_dir_all(&dir).ok();
-    }
 
     #[test]
     fn effective_seeds_defaults_when_empty() {

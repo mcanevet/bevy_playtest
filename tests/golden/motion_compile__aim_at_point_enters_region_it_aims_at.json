@@ -206,6 +206,7 @@
       "surface_hash": 2463560655928936421
     }
   ],
+  "scenario_name": "aim_walk",
   "schema_version": 1,
   "simulated_duration_s": 5.0,
   "state_trace": {

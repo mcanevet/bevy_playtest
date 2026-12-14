@@ -4487,6 +4487,7 @@
       "surface_hash": 18205350569873343808
     }
   ],
+  "scenario_name": "progtest",
   "schema_version": 1,
   "simulated_duration_s": 12.0,
   "state_trace": {
