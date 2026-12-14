@@ -75,11 +75,11 @@ namespace:
 - The takeover plugin rejects unknown `BEVY_PLAYTEST_*` vars
   (exit 3) — a prefixed mutation var would be treated as an unknown
   harness knob.
-- The discovery probe pool strips `BEVY_PLAYTEST*` from spawned
-  game processes — a prefixed var would never reach the game.
+- The battery strips `BEVY_PLAYTEST*` from spawned game processes —
+  a prefixed var would never reach the game.
 
 `KNOWN_ANSWER_MUTATION` is FIXTURE-OWNED configuration (part of this
 game's code, read in `src/main.rs`), not harness configuration.
 Its handling never touches library code. The mutation tests
 (`tests/mutation.rs`) rely on it passing verbatim from the test
-process through the probe pool to the spawned game.
+process through the battery to the spawned game.

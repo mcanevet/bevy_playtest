@@ -1574,7 +1574,7 @@ fn vacuous_forbidden_region_gets_no_held_entry() {
 
 /// deferral note wanted — WITHOUT a trait Default (the `binary`
 /// field has no sensible default; the rationale stands, only the
-/// convenience was missing). Mirrors `ProbePoolConfig::new`.
+/// convenience was missing).
 #[test]
 fn battery_config_new_matches_run_defaults() {
     let cfg = bevy_playtest::battery::BatteryConfig::new("/path/to/game");
