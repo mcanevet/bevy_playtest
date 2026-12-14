@@ -324,8 +324,8 @@ pub enum BatteryError {
         exit_code: Option<i32>,
     },
     /// The seed sweep failed on infrastructure (a member run that
-    /// errored before producing a report, an unnamed scenario with an
-    /// issues file, or a failed write to it), not on a game finding.
+    /// errored before producing a report, or a scenario the issues
+    /// gate cannot key on), not on a game finding.
     Sweep(String),
 }
 
