@@ -17,9 +17,12 @@
 //!   frame after a transition would otherwise flip it again);
 //! - the screen identity: the caller-supplied screen key (normally
 //!   `ActionSurface::screen`);
-//! - the per-frame state digest ([`crate::digest::compute_digest`]);
+//! - the world's content: the state digest without its entity and
+//!   archetype counts (`digest::compute_content_digest`), so picking
+//!   adding its hover component to a node is not a change;
 //! - spawns and despawns: the live entity count minus the harness's
-//!   own probes ([`crate::injected::injected_count`]);
+//!   own probes ([`crate::injected::injected_count`]) and the virtual
+//!   pad the delivery plugs in;
 //! - the UI surface, enumerated fresh each frame (`takeover` only;
 //!   empty without it): the target names with digits stripped (the old
 //!   explorer's `signature` recipe, so a ticking counter in a label
@@ -41,21 +44,24 @@
 //! changing on its own.** The second clause is the baseline: on every
 //! frame with no action in flight, the parts that changed are
 //! remembered (with their frame) for [`BASELINE_HORIZON`] frames. A
-//! part counts as self-changing once it changed on at least
-//! [`BASELINE_MIN_FRAMES`] of those frames: idle animation, timers and
-//! a camera that drifts all repeat, so the same parts changing inside
-//! an action window are absorbed, while a one-off change (the boot
-//! frame's spawns, a splash screen leaving) does not mute its part
-//! for the whole horizon. The parts left over — the novel bits — are
+//! part counts as self-changing once it has a rhythm there: it changed
+//! in [`BASELINE_MIN_RUNS`] separate runs of frames, or over one run of
+//! at least [`BASELINE_LONG_RUN`] consecutive frames. Idle animation,
+//! timers and a camera that drifts all repeat, so the same parts
+//! changing inside an action window are absorbed, while a one-off
+//! change (the boot frame's spawns, a splash screen leaving, even when
+//! it spills into the next frame's layout) does not mute its part for
+//! the whole horizon. A window judges against the baseline as it stood
+//! when the window opened, so a long action keeps it. The parts left over — the novel bits — are
 //! the reaction.
 //!
 //! The baseline only learns on frames outside every window, so a
 //! caller that plays actions back to back must leave idle frames
 //! between them, or the baseline goes stale and idle animation starts
 //! to look like a reaction. Right after a window, the parts it changed
-//! stay out of the baseline while they keep changing (up to
-//! [`SETTLE_FRAMES`]): an action's own fade or camera ease is not the
-//! world changing on its own.
+//! that the baseline could not explain stay out of the baseline while
+//! they keep changing (up to [`SETTLE_FRAMES`]): an action's own fade
+//! or camera ease is not the world changing on its own.
 //!
 //! # Windows and records
 //!
@@ -100,10 +106,18 @@ const BASELINE_HORIZON: u64 = 600;
 /// perpetual animation does not keep that part looking novel forever.
 const SETTLE_FRAMES: u64 = 60;
 
-/// How many no-input frames within [`BASELINE_HORIZON`] a part must
-/// have changed on to count as self-changing: two, so a repeat is
-/// needed and a one-off change is not taken for a rhythm.
-const BASELINE_MIN_FRAMES: usize = 2;
+/// How many separate runs of changing frames (split by a quiet or
+/// unobserved frame) within [`BASELINE_HORIZON`] make a part
+/// self-changing: two, so a repeat is needed.
+const BASELINE_MIN_RUNS: usize = 2;
+
+/// How many consecutive changing frames make a part self-changing on
+/// their own: a continuous animation seen over one idle gap. Three, so
+/// a one-off event spilling into the next frame is not a rhythm.
+const BASELINE_LONG_RUN: usize = 3;
+
+/// How many parts a fingerprint has: the bits of [`ReactionBits`].
+const PARTS: usize = 6;
 
 /// Which observable parts of the world changed. A bitmask of the
 /// parts below, so reactions stay attributable.
@@ -143,6 +157,11 @@ impl ReactionBits {
     pub(crate) fn union(self, other: Self) -> Self {
         Self(self.0 | other.0)
     }
+
+    /// Each single part, with its index, in bit order.
+    fn parts() -> impl Iterator<Item = (usize, Self)> {
+        (0..PARTS).map(|i| (i, Self(1 << i)))
+    }
 }
 
 /// One frame of the game, reduced to what the detector watches. The
@@ -153,7 +172,7 @@ pub(crate) struct Fingerprint {
     states: Vec<String>,
     /// The screen identity key (caller-supplied).
     screen: u64,
-    /// The per-frame state digest of the whole world.
+    /// The world's content digest (no entity or archetype counts).
     digest: u64,
     /// Live game entities (harness probes excluded).
     entities: u64,
@@ -223,11 +242,10 @@ pub(crate) fn fingerprint(world: &mut World, states: &[String], screen: u64) -> 
     states.sort();
     states.dedup();
 
-    let digest = crate::digest::compute_digest(world);
-    let entities = world
-        .entities()
-        .count_spawned()
-        .saturating_sub(injected_count(world) as u32) as u64;
+    let digest = crate::digest::compute_content_digest(world);
+    let entities = (world.entities().count_spawned() as usize)
+        .saturating_sub(injected_count(world))
+        .saturating_sub(super::deliver::virtual_pad_count(world)) as u64;
 
     // Enumerated fresh every frame: the driver's click-target list
     // only refreshes on its recapture interval, later than a
@@ -346,11 +364,11 @@ pub(crate) struct ReactionDetector {
     /// Parts that changed on no-input frames, with the frame, newest
     /// last: the baseline. Kept for [`BASELINE_HORIZON`] frames.
     baseline: VecDeque<(u64, ReactionBits)>,
-    /// The parts the last closed window changed that are still
-    /// changing, and the last frame they are kept out of the baseline
-    /// on: an action's own lasting effect (a fade, a camera easing to
-    /// its new target) is not the world changing on its own.
-    settling: Option<(ReactionBits, u64)>,
+    /// Per part, the last frame it is kept out of the baseline on,
+    /// while it is still settling after a window that changed it
+    /// novelly: an action's own lasting effect (a fade, a camera
+    /// easing to its new target) is not the world changing on its own.
+    settling: [Option<u64>; PARTS],
     /// The last frame observed.
     last_frame: u64,
 }
@@ -366,13 +384,11 @@ impl ReactionDetector {
     /// window of a previous action if one is still open (cut short at
     /// the last frame observed).
     ///
-    /// An action that did not run (`error` is set) opens no window:
-    /// its record is final at once, with no change credited to it.
+    /// An action that did not run (`error` is set) opens no window and
+    /// leaves the one in flight open: its record is final at once,
+    /// with no change credited to it. Frames observed before `frame`
+    /// still count as no-input frames.
     pub(crate) fn begin_action(&mut self, frame: u64, action: Action, error: Option<String>) {
-        if let Some(window) = self.window.take() {
-            let end = self.last_frame.min(window.end).max(window.start);
-            self.close(window, end);
-        }
         let window = Window {
             start: frame,
             end: frame,
@@ -382,8 +398,13 @@ impl ReactionDetector {
             novel: ReactionBits::default(),
         };
         if window.error.is_some() {
+            // Nothing ran: the action in flight keeps its window.
             self.records.push(Self::resolve(window, frame));
             return;
+        }
+        if let Some(open) = self.window.take() {
+            let end = self.last_frame.min(open.end).max(open.start);
+            self.close(open, end);
         }
         let frames = compile(&window.action).map_or(1, |timeline| u64::from(timeline.frames));
         self.window = Some(Window {
@@ -420,12 +441,17 @@ impl ReactionDetector {
             let end = window.end;
             self.close(window, end);
         }
-        if let Some(end) = self.window.as_ref().map(|w| w.end) {
+        if let Some((start, end)) = self
+            .window
+            .as_ref()
+            .map(|w| (w.start, w.end))
+            .filter(|(start, _)| frame >= *start)
+        {
             // Inside the window — or past it with frames skipped, the
             // diff then spanning its last frames: attribute the change
             // to the action, minus the parts already changing on their
-            // own.
-            let self_changing = self.self_changing(frame);
+            // own as of the window's start.
+            let self_changing = self.self_changing(start);
             let window = self.window.as_mut().expect("window just checked");
             window.changed = window.changed.union(bits);
             window.novel = window.novel.union(bits.without(self_changing));
@@ -438,13 +464,17 @@ impl ReactionDetector {
             return;
         }
         let mut learn = bits;
-        if let Some((parts, until)) = self.settling.take().filter(|(_, until)| frame <= *until) {
-            // The last action's parts still changing stay out of the
-            // baseline; a part that went quiet has settled.
-            learn = bits.without(parts);
-            let still = ReactionBits(parts.0 & bits.0);
-            if !still.is_empty() {
-                self.settling = Some((still, until));
+        for (i, part) in ReactionBits::parts() {
+            let Some(until) = self.settling[i] else {
+                continue;
+            };
+            if frame <= until && bits.contains(part) {
+                // An action's part still changing stays out of the
+                // baseline.
+                learn = learn.without(part);
+            } else {
+                // Gone quiet, or out of time: settled.
+                self.settling[i] = None;
             }
         }
         if !learn.is_empty() {
@@ -469,7 +499,7 @@ impl ReactionDetector {
         self.settle();
         self.previous = None;
         self.baseline.clear();
-        self.settling = None;
+        self.settling = [None; PARTS];
     }
 
     /// Nothing in flight: no window is open.
@@ -502,23 +532,32 @@ impl ReactionDetector {
     }
 
     /// The parts already changing on their own within the horizon
-    /// ending at `frame`: those that changed on at least
-    /// [`BASELINE_MIN_FRAMES`] no-input frames. The baseline as a mask.
+    /// ending at `frame`: those with a rhythm there —
+    /// [`BASELINE_MIN_RUNS`] separate runs of changing frames, or one
+    /// run of [`BASELINE_LONG_RUN`]. The baseline as a mask.
     fn self_changing(&self, frame: u64) -> ReactionBits {
         let cutoff = frame.saturating_sub(BASELINE_HORIZON);
-        let recent: Vec<ReactionBits> = self
-            .baseline
-            .iter()
-            .rev()
-            .take_while(|(at, _)| *at > cutoff)
-            .map(|(_, bits)| *bits)
-            .collect();
-        (0..u64::BITS)
-            .map(|bit| ReactionBits(1 << bit))
-            .filter(|part| {
-                recent.iter().filter(|bits| bits.contains(*part)).count() >= BASELINE_MIN_FRAMES
-            })
-            .fold(ReactionBits::default(), ReactionBits::union)
+        let mut mask = ReactionBits::default();
+        for (_, part) in ReactionBits::parts() {
+            let (mut runs, mut run, mut longest, mut last) = (0, 0, 0, None);
+            for (at, bits) in &self.baseline {
+                if *at <= cutoff || *at > frame || !bits.contains(part) {
+                    continue;
+                }
+                if last.is_some_and(|l: u64| l + 1 == *at) {
+                    run += 1;
+                } else {
+                    runs += 1;
+                    run = 1;
+                }
+                longest = longest.max(run);
+                last = Some(*at);
+            }
+            if runs >= BASELINE_MIN_RUNS || longest >= BASELINE_LONG_RUN {
+                mask = mask.union(part);
+            }
+        }
+        mask
     }
 
     /// Remember a no-input change for the baseline, dropping entries
@@ -534,8 +573,15 @@ impl ReactionDetector {
     /// Close `window` at `end` into a record, and keep the parts it
     /// changed out of the baseline while they settle.
     fn close(&mut self, window: Window, end: u64) {
-        if !window.changed.is_empty() {
-            self.settling = Some((window.changed, end + SETTLE_FRAMES));
+        // Only the novel parts: a part the baseline already explained
+        // keeps teaching it, or idle animation would stop being learned
+        // after every action. Merged, so an earlier action's part keeps
+        // settling.
+        for (i, part) in ReactionBits::parts() {
+            if window.novel.contains(part) {
+                let until = end + SETTLE_FRAMES;
+                self.settling[i] = Some(self.settling[i].map_or(until, |u| u.max(until)));
+            }
         }
         self.records.push(Self::resolve(window, end));
     }
@@ -1011,6 +1057,165 @@ mod tests {
             !detector.records()[0].novel.contains(ReactionBits::SPAWN),
             "the episode switch is not the action's: {:?}",
             detector.records()
+        );
+    }
+
+    #[test]
+    fn idle_animation_keeps_teaching_the_baseline_between_actions() {
+        // Actions with short gaps for longer than the horizon: the
+        // animation the baseline explained is never held out of it.
+        let (mut app, mut detector) = animated();
+        let mut frame = 4;
+        while frame < 2 * BASELINE_HORIZON {
+            detector.begin_action(frame, Action::Wait { frames: 1 }, None);
+            for f in frame..frame + 1 + REACTION_FRAMES + 5 {
+                tick(&mut app, &mut detector, f, &[]);
+            }
+            frame += 1 + REACTION_FRAMES + 5;
+        }
+        assert!(detector.settling.iter().all(Option::is_none));
+        assert!(
+            !detector.ever_reacted(),
+            "idle animation never reads as a reaction: {:?}",
+            detector.reacted_actions().next()
+        );
+    }
+
+    #[test]
+    fn an_earlier_actions_part_keeps_settling_past_a_later_window() {
+        let mut app = App::new();
+        let mover = app.world_mut().spawn(Transform::default()).id();
+        let mut detector = ReactionDetector::default();
+        tick(&mut app, &mut detector, 0, &[]);
+        // A spawns, and its spawns linger past its window...
+        detector.begin_action(1, Action::Wait { frames: 1 }, None);
+        tick(&mut app, &mut detector, 1, &[]);
+        app.world_mut().spawn(Name::new("slide"));
+        tick(&mut app, &mut detector, 2, &[]);
+        // ...while B only moves something.
+        detector.begin_action(3, Action::Wait { frames: 1 }, None);
+        app.world_mut()
+            .get_mut::<Transform>(mover)
+            .expect("spawned")
+            .translation
+            .x += 1.0;
+        for frame in 3..=3 + REACTION_FRAMES {
+            app.world_mut().spawn(Name::new("slide"));
+            tick(&mut app, &mut detector, frame, &[]);
+        }
+        let spawn = ReactionBits::parts()
+            .find(|(_, part)| *part == ReactionBits::SPAWN)
+            .map(|(i, _)| i)
+            .expect("a part");
+        assert!(
+            detector.settling[spawn].is_some(),
+            "B's window must not end A's settling: {:?}",
+            detector.settling
+        );
+        for frame in 14..20 {
+            app.world_mut().spawn(Name::new("slide"));
+            tick(&mut app, &mut detector, frame, &[]);
+        }
+        assert!(
+            !detector.self_changing(20).contains(ReactionBits::SPAWN),
+            "A's lingering spawns are not the world's rhythm"
+        );
+    }
+
+    #[test]
+    fn a_window_longer_than_the_horizon_keeps_its_baseline() {
+        let (mut app, mut detector) = animated();
+        let frames = BASELINE_HORIZON as u32 + 300;
+        detector.begin_action(4, Action::Wait { frames }, None);
+        for frame in 4..4 + u64::from(frames) + REACTION_FRAMES {
+            tick(&mut app, &mut detector, frame, &[]);
+        }
+        detector.settle();
+        assert!(
+            !detector.records()[0].reacted(),
+            "idle animation late in a long wait is still idle: {:?}",
+            detector.records()
+        );
+    }
+
+    #[test]
+    fn frames_before_an_actions_start_are_not_its_own() {
+        let mut app = App::new();
+        let mut detector = ReactionDetector::default();
+        tick(&mut app, &mut detector, 0, &[]);
+        detector.begin_action(5, Action::Wait { frames: 1 }, None);
+        app.world_mut().spawn(Name::new("splash_gone"));
+        tick(&mut app, &mut detector, 2, &[]);
+        for frame in 3..=5 + REACTION_FRAMES {
+            tick(&mut app, &mut detector, frame, &[]);
+        }
+        let [record] = detector.records() else {
+            panic!("one record: {:?}", detector.records());
+        };
+        assert!(
+            !record.reacted(),
+            "frame 2 came before the input: {record:?}"
+        );
+        assert_eq!(detector.baseline.len(), 1, "it was a no-input frame");
+    }
+
+    #[test]
+    fn an_action_that_did_not_run_leaves_the_window_in_flight_open() {
+        let mut app = App::new();
+        let mut detector = ReactionDetector::default();
+        tick(&mut app, &mut detector, 0, &[]);
+        detector.begin_action(1, Action::Wait { frames: 1 }, None);
+        tick(&mut app, &mut detector, 1, &[]);
+        detector.begin_action(2, Action::Wait { frames: 0 }, Some("bad".into()));
+        app.world_mut().spawn(Name::new("menu"));
+        tick(&mut app, &mut detector, 3, &[]);
+        detector.settle();
+        let [failed, first] = detector.records() else {
+            panic!("two records: {:?}", detector.records());
+        };
+        assert!(failed.error.is_some() && !failed.reacted());
+        assert_eq!(first.frame, 1);
+        assert!(
+            first.reacted(),
+            "the menu was the first action's: {first:?}"
+        );
+    }
+
+    #[test]
+    fn a_one_off_spilling_into_the_next_frame_is_not_a_rhythm() {
+        let mut app = App::new();
+        let mut detector = ReactionDetector::default();
+        tick(&mut app, &mut detector, 0, &[]);
+        for frame in 1..=2 {
+            app.world_mut().spawn(Name::new("menu_button"));
+            tick(&mut app, &mut detector, frame, &[]);
+        }
+        tick(&mut app, &mut detector, 3, &[]);
+        assert!(detector.self_changing(4).is_empty());
+        // A rhythm: two separate runs, or one long run.
+        for frame in [5, 6, 7] {
+            app.world_mut().spawn(Name::new("tick"));
+            tick(&mut app, &mut detector, frame, &[]);
+        }
+        assert!(detector.self_changing(8).contains(ReactionBits::SPAWN));
+    }
+
+    #[test]
+    fn layout_bookkeeping_and_the_virtual_pad_are_not_changes() {
+        #[derive(bevy_ecs::component::Component)]
+        struct Hovered;
+        let mut world = World::new();
+        let node = world.spawn(Transform::default()).id();
+        let before = fingerprint(&mut world, &[], 1);
+        // A new archetype (picking's hover component, say) and the
+        // delivery's virtual pad.
+        world.entity_mut(node).insert(Hovered);
+        world.spawn(super::super::deliver::VirtualPad);
+        let after = fingerprint(&mut world, &[], 1);
+        assert!(
+            after.changed_since(&before).is_empty(),
+            "{:?}",
+            after.changed_since(&before)
         );
     }
 }
