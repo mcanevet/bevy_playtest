@@ -3526,6 +3526,8 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
             oracle.close(app, &run_end);
         }
     }
+    // Mutated only by the scenario-captures merge below.
+    #[cfg_attr(not(feature = "scenario-captures"), allow(unused_mut))]
     let mut violations = app
         .world_mut()
         .remove_resource::<RunViolations>()
