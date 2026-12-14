@@ -169,14 +169,11 @@ fn scenario_with_ensure(ensure: &str) -> Scenario {
 /// named Transform-carrying entity + patch the Startup-spawned
 /// anchor. Kicks the skip-apply/T0/apply-after-tick-1 mutants apart:
 /// - skip-apply: seed absent — run fails the echo/world asserts;
-/// - T0 (apply before first update): Startup cobblers reset
-///   score->0 BEFORE apply, so the seeded score survives at T1 but
-///   not at T0 — actually reversed: at T0, apply happens BEFORE
-///   Startup runs (Startup clobbers the resource AFTER apply);
-///   the report echo then reflects apply-at-T0 with score clobbered
-///   to 0 by the Startup writer -> `EnScore` reads 0 -> the world
-///   assert fails. At T1 the apply lands AFTER frame 0 (post-
-///   Startup) and survives;
+/// - T0 (apply before first update): apply happens BEFORE
+///   Startup's writer, which resets score->0 AFTER the apply —
+///   the seeded score is clobbered and the witness misses its
+///   deadline. At T1 the apply lands AFTER frame 0 (post-Startup)
+///   and survives;
 /// - apply-after-tick-1: `seed_frame` echoes 2, not 1 -> RED.
 fn ensure_scenario_json() -> String {
     r#"{
@@ -239,14 +236,15 @@ fn report_json_get(report: &PlaytestReport, name: &str) -> Option<serde_json::Va
 #[test]
 fn t_ensure_1_application_applies_all_three_ops_at_seed_frame_one() {
     let _slot = common::run_slot();
-    // The invariant witness rides the SAME scenario: the seeded
-    // EnScore feeds EnTotal every tick, and the resource_check on
-    // EnTotal (>= 41 at the final frame) can only HOLD if the seed
-    // reached the systems — no quiet insert could pass it. This is
-    // the held-evidence gap avoided: the oracle verdict, carried on
-    // the report, IS the witness (Skip-apply/T0 mutants fail it:
-    // T0 leaves EnScore 0-clobbered by the Startup writer, EnTotal
-    // stays 0, the run FAILS the ge-check instead of passing).
+    // The invariant witness rides the SAME scenario, in
+    // EVENTUALLY mode: the always-mode check would score frame 0
+    // (PRE-seed under the T1 ruling) and could never pass; the
+    // deadline (0.5s < duration) demands the seeded EnTotal cross
+    // 41 at least once within it. EnTotal accumulates 42 per tick
+    // once the seed lands, so a proper T1 hold (frame 1) clears the
+    // deadline; skip-apply/T0 mutants leave EnTotal 0 forever and
+    // MISS the deadline. The oracle verdict, carried on the
+    // report, IS the witness — no quiet insert could pass it.
     let scenario: Scenario = {
         let mut s = ensure_scenario();
         s.invariants = vec![serde_json::from_value(serde_json::json!({
@@ -255,7 +253,8 @@ fn t_ensure_1_application_applies_all_three_ops_at_seed_frame_one() {
             "resource": "EnTotal",
             "path": "en_total",
             "check": "ge",
-            "value": 41.0
+            "value": 41.0,
+            "eventually_s": 0.5
         }))
         .expect("invariant witness parses")];
         s
@@ -306,11 +305,11 @@ fn t_ensure_1_application_applies_all_three_ops_at_seed_frame_one() {
         "patch entry discloses the nonzero patched count: {patch}"
     );
     // WITNESS: the game logic read the seeded score — EnTotal
-    // accumulated 42 per Update tick from tick 1 on, and the final
-    // frame's resource_check verdict carries the proof. A Pass run
-    // means the oracle observed en_total >= 41 (dozens of ticks of
-    // accumulation); anything less means the apply silently missed
-    // the window (skip-apply) or was clobbered (T0).
+    // accumulated 42 per Update tick from tick 1 on, and the
+    // eventually-mode deadline (0.5s) carries the proof: a Pass
+    // run means the oracle observed en_total >= 41 inside the
+    // deadline; a skip-apply or T0 mutant leaves EnTotal 0 forever
+    // and misses the deadline.
     assert_eq!(
         report.status,
         bevy_playtest::enums::PlaytestStatus::Pass,
@@ -348,16 +347,23 @@ fn refusal(ensure: &str) -> String {
 }
 
 /// UNKNOWN COMPONENT: a spawn naming a type the registry does not
-/// know rejects the whole scenario naming the type.
+/// know rejects the whole scenario naming the type. Registry
+/// rejections are the LINT-PROBE / RUN-START arms (offline
+/// validate cannot see the registry) — pin the run-start refusal
+/// against a fixture whose registry genuinely lacks the type.
 #[test]
 fn t_ensure_2_refuses_unknown_component() {
-    let text = refusal(
+    let _slot = common::run_slot();
+    let scenario = scenario_with_ensure(
         r#""entries": [{"name": "bogus", "op": {"spawn": {"components":
             {"EnNoSuch": {"en_leaf": 1.0}}}}}]"#,
     );
+    let mut app = app_fixture();
+    let err = run_scenario(&mut app, &scenario)
+        .expect_err("an unknown component name must reject the run");
     assert!(
-        text.to_lowercase().contains("ennosuch"),
-        "rejection must name the unknown component: {text}"
+        err.to_string().to_lowercase().contains("ennosuch"),
+        "rejection must name the unknown component: {err}"
     );
 }
 
@@ -405,16 +411,21 @@ fn t_ensure_2_refuses_ambiguous_short_name() {
 
 /// UNREGISTERED LEAF VALUE: the component type resolves, but the
 /// hydrated value's inner leaf is not a field of it (hydration
-/// shape error at lint; run-start re-resolves the same refusal).
+/// shape error at the probe; run-start re-resolves the same
+/// refusal — union-or-nothing applies NOTHING on failure).
 #[test]
 fn t_ensure_2_refuses_unregistered_leaf_value() {
-    let text = refusal(
+    let _slot = common::run_slot();
+    let scenario = scenario_with_ensure(
         r#""entries": [{"name": "badleaf", "op": {"spawn": {"components":
             {"EnSeed": {"no_such_leaf": 1.0}}}}}]"#,
     );
+    let mut app = app_fixture();
+    let err =
+        run_scenario(&mut app, &scenario).expect_err("a hydration shape error must reject the run");
     assert!(
-        text.to_lowercase().contains("no_such_leaf"),
-        "hydration shape error must name the bad leaf: {text}"
+        err.to_string().to_lowercase().contains("no_such_leaf"),
+        "hydration shape error must name the bad leaf: {err}"
     );
 }
 
@@ -604,12 +615,15 @@ fn t_ensure_3_seeded_report_echoes_the_full_block() {
         run_scenario(&mut app, &scenario).expect("run executes once the ensure machinery lands");
     let block = ensured_block(&report);
     // Resolved paths: the resource entry resolved EnScore, the
-    // spawn entry resolved Name/EnSeed/Transform, the patch entry
-    // resolved Transform. Resolutions echo as FULL type paths.
+    // spawn entry resolved EnSeed (among Name/EnSeed/Transform),
+    // the patch entry resolved its patched Transform. Resolutions
+    // echo as FULL type paths — EnsuredEntry carries resolved
+    // type paths, never the select string (the patch's "EnAnchor"
+    // select stays in the scenario, not the echo).
     for (entry_name, needle) in [
         ("score", "EnScore"),
         ("spawn_body", "EnSeed"),
-        ("patch_anchor", "EnAnchor"),
+        ("patch_anchor", "Transform"),
     ] {
         let entry = block
             .get("entries")
@@ -758,6 +772,98 @@ fn t_ensure_5_verify_replay_passes_agree_on_a_seeded_scenario() {
         Some(1),
         "the verified report also echoes the ensured block at T1: {block}"
     );
+}
+
+// ---------------------------------------------------------------------------
+// T-ENSURE-2 LINT ARM (stage-2 takeover lint, §13.2 walker)
+// ---------------------------------------------------------------------------
+
+/// Lint-mode takeover child (the tests/it/lint.rs pattern): the
+/// stage-2 walker boots the built binary's REAL registry and
+/// aggregates every ensure finding at once. This is the §13.6 lint
+/// arm — belt-and-braces with the run-start arms above (R1-3:
+/// lint findings do not certify run-time resolution; run-start
+/// stays authoritative). RED today: the child rejects the unknown
+/// `ensure` field at config load (exit CONFIG_ERROR, stderr
+/// naming the field) — the twin demands the FAIL exit of an
+/// aggregated finding list naming both offenders.
+#[test]
+fn t_ensure_2_lint_mode_child_aggregates_ensure_findings() {
+    let _slot = common::run_slot();
+    use bevy_playtest::plugin::{exit_code, ENV_LINT};
+    let dir = temp_dir("lint");
+    std::fs::create_dir_all(&dir).unwrap();
+    let scenario_path = dir.join("dirty.json");
+    std::fs::write(
+        &scenario_path,
+        r#"{ "name": "ensure_lint",
+            "bot": {"type": "chaos", "seed": 42},
+            "duration_s": 1.0, "tps": 60,
+            "ensure": {"entries": [
+                {"name": "dup", "op": {"resource": {"resource": "EnScore",
+                 "value": {"en_score": 1}}}},
+                {"name": "dup", "op": {"resource": {"resource": "EnScore",
+                 "value": {"en_score": 2}}}},
+                {"name": "bogus", "op": {"spawn": {"components":
+                 {"EnNoSuch": {"en_leaf": 1.0}}}}}
+            ]}}"#,
+    )
+    .unwrap();
+    let report_path = dir.join("r.json");
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_takeover_demo_stock"));
+    cmd.env_remove("BEVY_PLAYTEST_SCENARIO")
+        .env_remove("BEVY_PLAYTEST_REPORT")
+        .env_remove("BEVY_PLAYTEST_SEED")
+        .env_remove("BEVY_PLAYTEST_HEADLESS")
+        .env_remove(ENV_LINT);
+    for (key, _) in std::env::vars_os() {
+        if key.to_string_lossy().starts_with("BEVY_PLAYTEST_") {
+            cmd.env_remove(key);
+        }
+    }
+    cmd.env(
+        "BEVY_PLAYTEST_SCENARIO",
+        scenario_path.to_string_lossy().into_owned(),
+    )
+    .env(
+        "BEVY_PLAYTEST_REPORT",
+        report_path.to_string_lossy().into_owned(),
+    )
+    .env(ENV_LINT, "1");
+    let out = cmd.output().expect("lint child spawns");
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(
+        out.status.code(),
+        Some(exit_code::FAIL),
+        "aggregated ensure findings must exit 1 (rejected config): {stderr}"
+    );
+    // Aggregation: BOTH offenders surface at once — the duplicate
+    // name and the unresolvable component (stage-2 walks the
+    // registry INSIDE the built binary).
+    assert!(
+        stderr.contains("dup"),
+        "duplicate entry name must be a finding: {stderr}"
+    );
+    assert!(
+        stderr.to_lowercase().contains("ennosuch"),
+        "unknown component must be a registry finding in the built binary: {stderr}"
+    );
+    // Findings ride the report as lint_finding entries, zero frames.
+    let report: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&report_path).unwrap()).unwrap();
+    assert_eq!(report["status"], "fail", "{report}");
+    assert_eq!(report["harness_mode"], "lint", "{report}");
+    assert_eq!(report["frame_count"].as_u64(), Some(0), "{report}");
+    let violations = report["violations"].as_array().cloned().unwrap_or_default();
+    assert!(
+        violations.len() >= 2,
+        "both ensure findings must ride the report: {report}"
+    );
+    assert!(
+        violations.iter().all(|v| v["rule"] == "lint_finding"),
+        "findings ride violations as lint_finding entries: {report}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 // ---------------------------------------------------------------------------
@@ -929,7 +1035,7 @@ fn t_ensure_8_selectors_judge_seeded_entities_as_game_state() {
     scenario.invariants = vec![serde_json::from_value(serde_json::json!({
         "name": "seeded_bodies_must_separate",
         "rule": "pairwise_separation",
-        "target_selector": {"with_component": "EnSeed"},
+        "target_selector": {"with_component": {"name": "EnSeed"}},
         "min_distance": 1.0,
         "window_s": 0.2
     }))
@@ -983,7 +1089,12 @@ fn t_ensure_8_seeded_pose_participates_in_the_replay_fingerprint() {
     fn series_of(ensure: bool) -> Vec<u64> {
         let mut app = app_fixture();
         let scenario: Scenario = if ensure {
-            ensure_scenario()
+            let mut s = ensure_scenario();
+            // ReplaySeries is inserted only when verify_replay is set
+            // (driver.rs:2269/:2705) — the seeded arm needs the series
+            // recorded too, mirroring the unseeded arm.
+            s.verify_replay = true;
+            s
         } else {
             serde_json::from_str(
                 r#"{"name": "ensure_fp_base", "bot": {"type": "chaos", "seed": 42},
