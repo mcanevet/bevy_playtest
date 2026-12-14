@@ -280,6 +280,17 @@ fn pointer_observers(world: &World) -> HashMap<Entity, usize> {
     entity_observers(world, pointer_event_keys)
 }
 
+/// Entities with an entity-scoped observer a click triggers (click,
+/// press or release); drag and drop observers do not count.
+pub(crate) fn click_observers(world: &World) -> HashSet<Entity> {
+    let keys = [
+        world.event_key::<PointerClick>(),
+        world.event_key::<PointerPress>(),
+        world.event_key::<PointerRelease>(),
+    ];
+    entity_observers(world, keys).into_keys().collect()
+}
+
 /// Entities with an entity-scoped observer for dragging them.
 fn drag_observers(world: &World) -> HashSet<Entity> {
     let keys = [
@@ -928,15 +939,22 @@ pub(crate) fn node_window_geometry(
             value
         }
     }?;
-    let center_win = transform.affine().translation + offset;
+    let affine = transform.affine();
+    let center_win = affine.translation + offset;
+    // All four corners through the full transform: a scaled or
+    // rotated node (a press animation) covers what it draws, not its
+    // layout size.
     let half = computed.size * 0.5;
-    Some((
-        center_win,
-        Rect {
-            min: center_win - half,
-            max: center_win + half,
-        },
-    ))
+    let corners = [
+        Vec2::new(-half.x, -half.y),
+        Vec2::new(half.x, -half.y),
+        Vec2::new(-half.x, half.y),
+        Vec2::new(half.x, half.y),
+    ]
+    .map(|c| affine.transform_point2(c) + offset);
+    let min = corners.iter().copied().reduce(Vec2::min)?;
+    let max = corners.iter().copied().reduce(Vec2::max)?;
+    Some((center_win, Rect { min, max }))
 }
 
 /// What `ui_picking` would consider hitting: a visible node with a

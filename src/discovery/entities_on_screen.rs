@@ -159,6 +159,30 @@ fn project_world_point(
 /// `ui_surface`'s and `a11y_tree`'s `QueryState::try_new`
 /// tolerance).
 pub fn dump_entities_on_screen(world: &World) -> EntitiesOnScreenDump {
+    let mut dump = project_entities_on_screen(world, |_| true);
+    // Bounding: cap the list, disclose the suppressed count.
+    // Truncation keeps the low-entity-index prefix (stable), so
+    // repeated captures are comparable.
+    if dump.entities.len() > MAX_ENTITIES_ON_SCREEN {
+        dump.truncated = dump.entities.len() - MAX_ENTITIES_ON_SCREEN;
+        dump.entities.truncate(MAX_ENTITIES_ON_SCREEN);
+        dump.notes.push(format!(
+            "{TRUNCATED_NOTE_PREFIX} {} entities suppressed past the {}-entity cap \
+             (lowest-entity-index kept); absent entries prove nothing",
+            dump.truncated, MAX_ENTITIES_ON_SCREEN
+        ));
+        dump.complete = false;
+    }
+    dump
+}
+
+/// [`dump_entities_on_screen`] without the report's cap: every
+/// projected entity (the action surface needs them all), through the
+/// lowest-order camera `camera_filter` accepts.
+pub(crate) fn project_entities_on_screen(
+    world: &World,
+    camera_filter: impl Fn(Entity) -> bool,
+) -> EntitiesOnScreenDump {
     let mut dump = EntitiesOnScreenDump {
         complete: true,
         ..Default::default()
@@ -239,7 +263,10 @@ pub fn dump_entities_on_screen(world: &World) -> EntitiesOnScreenDump {
         QueryState::<(Entity, &Camera, &GlobalTransform), Without<HarnessInjected>>::try_new(world)
     {
         for (entity, camera, cam_transform) in cameras.iter(world) {
-            if !camera.is_active || camera.physical_viewport_size().is_none() {
+            if !camera.is_active
+                || camera.physical_viewport_size().is_none()
+                || !camera_filter(entity)
+            {
                 continue;
             }
             eligible += 1;
@@ -384,20 +411,6 @@ pub fn dump_entities_on_screen(world: &World) -> EntitiesOnScreenDump {
              camera's frustum; their rect/center is null",
             if frustum_out == 1 { "y" } else { "ies" }
         ));
-    }
-
-    // Bounding: cap the list, disclose the suppressed count.
-    // Truncation keeps the low-entity-index prefix (stable), so
-    // repeated captures are comparable.
-    if dump.entities.len() > MAX_ENTITIES_ON_SCREEN {
-        dump.truncated = dump.entities.len() - MAX_ENTITIES_ON_SCREEN;
-        dump.entities.truncate(MAX_ENTITIES_ON_SCREEN);
-        dump.notes.push(format!(
-            "{TRUNCATED_NOTE_PREFIX} {} entities suppressed past the {}-entity cap \
-             (lowest-entity-index kept); absent entries prove nothing",
-            dump.truncated, MAX_ENTITIES_ON_SCREEN
-        ));
-        dump.complete = false;
     }
 
     dump
