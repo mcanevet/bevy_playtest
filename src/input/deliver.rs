@@ -170,6 +170,7 @@ fn state(down: bool) -> ButtonState {
 #[derive(Component, Debug, Default, Clone, Copy)]
 pub(crate) struct VirtualPad;
 
+#[cfg(test)]
 /// How many virtual pads `world` holds. Registration-safe: zero when
 /// the marker was never registered.
 pub(crate) fn virtual_pad_count(world: &World) -> usize {

@@ -20,9 +20,10 @@
 //! - the world's content: the state digest without its entity and
 //!   archetype counts (`digest::compute_content_digest`), so picking
 //!   adding its hover component to a node is not a change;
-//! - spawns and despawns: the live entity count minus the harness's
-//!   own probes ([`crate::injected::injected_count`]) and the virtual
-//!   pad the delivery plugs in;
+//! - spawns and despawns: the live entity count, leaving out resource
+//!   entities, the harness's own probes
+//!   ([`HarnessInjected`](crate::injected::HarnessInjected)) and the
+//!   virtual pad the delivery plugs in;
 //! - the UI surface, enumerated fresh each frame (`takeover` only;
 //!   empty without it): the target names with digits stripped (the old
 //!   explorer's `signature` recipe, so a ticking counter in a label
@@ -92,7 +93,6 @@ use std::collections::VecDeque;
 use bevy_ecs::prelude::*;
 
 use super::action::{compile, Action};
-use crate::injected::injected_count;
 
 /// Frames a reaction may trail an action by: the window
 /// [`ReactionDetector::begin_action`] opens. The old explorer's
@@ -262,9 +262,16 @@ pub(crate) fn fingerprint(world: &mut World, states: &[String], screen: u64) -> 
     states.dedup();
 
     let digest = crate::digest::compute_content_digest(world);
-    let entities = (world.entities().count_spawned() as usize)
-        .saturating_sub(injected_count(world))
-        .saturating_sub(super::deliver::virtual_pad_count(world)) as u64;
+    // Resources are entities too: the harness inserting one (the
+    // action queue, say) is not the game spawning anything.
+    let entities = world
+        .query_filtered::<(), (
+            Without<bevy_ecs::resource::IsResource>,
+            Without<crate::injected::HarnessInjected>,
+            Without<super::deliver::VirtualPad>,
+        )>()
+        .iter(world)
+        .count() as u64;
 
     // Enumerated fresh every frame: the driver's click-target list
     // only refreshes on its recapture interval, later than a
@@ -1490,5 +1497,20 @@ mod tests {
             );
         }
         assert_eq!(detector.records().len(), 3);
+    }
+
+    #[test]
+    fn a_harness_resource_is_not_a_spawn() {
+        #[derive(Resource)]
+        struct Queue;
+        let mut world = World::new();
+        world.spawn(Name::new("player"));
+        let before = fingerprint(&mut world, &[], 1);
+        world.insert_resource(Queue);
+        let after = fingerprint(&mut world, &[], 1);
+        assert!(
+            !after.changed_since(&before).contains(ReactionBits::SPAWN),
+            "a resource entity is not a game spawn"
+        );
     }
 }
