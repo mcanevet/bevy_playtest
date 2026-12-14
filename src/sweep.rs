@@ -439,37 +439,33 @@ fn draw_stream_digest(choices: &[crate::choice::Choice]) -> u64 {
 /// its authored knobs honored. Scan layering writes VARIANT files
 /// derived from the built-in battery, preserving its knobs — so the
 /// flags hold there too.
-fn sweep_scenario_flags(config: &SweepConfig) -> ScenarioFlags {
+fn sweep_scenario_flags(config: &SweepConfig) -> Result<ScenarioFlags, String> {
     if config.scenario != battery::BUILTIN_BATTERY {
-        if let Ok(bytes) = std::fs::read_to_string(&config.scenario) {
-            if let Ok(scenario) = serde_json::from_str::<crate::scenario::Scenario>(&bytes) {
-                return ScenarioFlags {
-                    strict_warnings: scenario.strict_warnings,
-                    require_surface: scenario.liveness.progress.require_surface,
-                    name: scenario.name,
-                };
-            }
-        }
-        // Unreadable scenario: the child will CONFIG_ERROR and the
-        // member surfaces as infrastructure failure. Pass through
-        // permissive defaults so the gate's analysis never SPURIOUSLY
-        // blocks on flags it could not derive.
-        return ScenarioFlags::default();
+        // The child's own loader (parameter substitution included), so
+        // a templated name resolves to the same issue key.
+        let crate::plugin::LoadedScenario::File { scenario, .. } = crate::plugin::load_scenario(
+            &config.scenario,
+            &crate::params::ScenarioOverrides::default(),
+        )?;
+        return Ok(ScenarioFlags {
+            strict_warnings: scenario.strict_warnings,
+            require_surface: scenario.liveness.progress.require_surface,
+            name: scenario.name,
+        });
     }
     // Single source of truth: derive the battery literal's knobs from
     // the same constructor the CHILD parses (`plugin::
     // battery_scenario`) — the parent must replicate the child's
     // contextual gating, so re-typing the knobs here would invite
     // silent drift (a changed battery literal silently
-    // misclassifying violations). Failure falls back to permissive
-    // defaults, same doctrine as the unreadable-file arm above.
+    // misclassifying violations).
     crate::plugin::battery_scenario()
         .map(|s| ScenarioFlags {
             strict_warnings: s.strict_warnings,
             require_surface: s.liveness.progress.require_surface,
             name: s.name,
         })
-        .unwrap_or_default()
+        .map_err(|e| format!("battery scenario: {e}"))
 }
 
 /// Contextual escalation knobs the child applies when deciding
@@ -529,7 +525,18 @@ pub fn run_sweep(config: &SweepConfig) -> Result<SweepReport, BatteryError> {
     // parent replicates it by re-deriving the knobs from the SAME
     // scenario the child loads (battery literal / scenario file), so
     // the two cannot drift; the scenario name keys the fingerprints.
-    let flags = sweep_scenario_flags(config);
+    // Every member ran it, so it loads; should it not, permissive
+    // defaults keep the analysis from SPURIOUSLY blocking on flags it
+    // could not derive, and an issues file needs the real error.
+    let flags = match sweep_scenario_flags(config) {
+        Ok(flags) => flags,
+        Err(e) if config.issues_path.is_some() => {
+            return Err(BatteryError::Sweep(format!(
+                "cannot load the sweep's scenario for the issues gate: {e}"
+            )))
+        }
+        Err(_) => ScenarioFlags::default(),
+    };
     let key = issues::scenario_key(flags.name.as_deref());
     if config.issues_path.is_some() && flags.name.is_none() {
         return Err(BatteryError::Sweep(
@@ -663,6 +670,13 @@ pub fn run_sweep(config: &SweepConfig) -> Result<SweepReport, BatteryError> {
                     .filter(|e| {
                         e.scenario_key == key
                             && e.status == IssueStatus::Open
+                            // An issue this sweep's settings can never
+                            // match was not tested, so it did not heal.
+                            && issues::is_matchable(
+                                &e.rule,
+                                flags.strict_warnings,
+                                flags.require_surface,
+                            )
                             && !load.sighted.contains(&e.fingerprint)
                     })
                     .map(|e| format!("{} ({}:{})", e.id, e.rule, e.target))
@@ -672,6 +686,9 @@ pub fn run_sweep(config: &SweepConfig) -> Result<SweepReport, BatteryError> {
                 || std::env::var_os(issues::ENV_UPDATE_ISSUES).is_some_and(|v| !v.is_empty());
             if update {
                 minted = Some(if crashed.is_empty() {
+                    // A failed write (a concurrent mint holding the
+                    // lock, an invalid file) is reported, not fatal: the
+                    // sweep's findings are still the report's content.
                     issues::mint(
                         path,
                         &firsts,
@@ -680,7 +697,11 @@ pub fn run_sweep(config: &SweepConfig) -> Result<SweepReport, BatteryError> {
                         flags.require_surface,
                         "battery",
                     )
-                    .map_err(BatteryError::Sweep)?
+                    .unwrap_or_else(|err| MintedIssues {
+                        minted: Vec::new(),
+                        updated: Vec::new(),
+                        refused: vec![format!("nothing recorded: {err}")],
+                    })
                 } else {
                     // Same rule as a single run: a crashed run mints nothing.
                     MintedIssues {
@@ -735,13 +756,14 @@ pub fn run_sweep_and_gate(config: &SweepConfig) -> SweepReport {
         Some(SweepVerdict::NewOrRegressed) => panic!("{}", report.summary(config)),
         _ => {
             // Silent only when there is nothing to say: known (or,
-            // without an issues file, ungated) findings, healed issues
-            // and issues-file load problems warrant a print even on a
-            // passing gate. Unrecordable failures never get here: they
+            // without an issues file, ungated) findings, healed issues,
+            // issues-file load problems and what a recording run wrote
+            // warrant a print even on a passing gate. Unrecordable failures never get here: they
             // force NewOrRegressed.
             if !report.findings.is_empty()
                 || !report.healed.is_empty()
                 || !report.issue_notes.is_empty()
+                || report.minted.is_some()
             {
                 println!("{}", report.summary(config));
             }
@@ -757,6 +779,27 @@ pub fn run_sweep_and_gate(config: &SweepConfig) -> SweepReport {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn templated_scenario_names_resolve_as_in_the_child() {
+        let dir = std::env::temp_dir().join(format!(
+            "bevy_playtest_sweep_params_{}_{}",
+            std::process::id(),
+            line!()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("scenario.json");
+        std::fs::write(
+            &path,
+            r#"{"name":"sector-{{kind}}","params":{"kind":"north"},
+                "bot":{"type":"chaos","seed":1},"duration_s":0.1}"#,
+        )
+        .unwrap();
+        let config = SweepConfig::new("unused-binary").scenario(path.to_string_lossy());
+        let flags = sweep_scenario_flags(&config).expect("loads like the child");
+        assert_eq!(flags.name.as_deref(), Some("sector-north"));
+        std::fs::remove_dir_all(&dir).ok();
+    }
 
     #[test]
     fn effective_seeds_defaults_when_empty() {
