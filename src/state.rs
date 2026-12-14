@@ -1024,6 +1024,36 @@ mod tests {
     use super::*;
 
     #[test]
+    fn entity_debug_targets_collapse_to_stable_fingerprints() {
+        // The global nodes_in_bounds/finite_transforms oracles report
+        // targets in Bevy's Entity debug format "{index}v{generation}"
+        // (e.g. `3v1`). Indices and generations vary across seeds, so
+        // the RAW target would fragment one bug into N fingerprints.
+        let t = |target: &str| canonical_target("nodes_in_bounds", target);
+        assert_eq!(t("3v1"), "entity", "entity debug target must collapse");
+        assert_eq!(
+            t("0v0"),
+            t("123v2"),
+            "one escaped-entity bug is ONE finding"
+        );
+        assert_eq!(t("4294967295v1"), "entity", "u32-sized index collapses");
+        assert_eq!(t(" 3v1 "), "entity", "trim precedes the shape check");
+        assert_eq!(t(" physics_joint "), "physics_joint");
+        // Near-miss shapes never collapse.
+        assert_eq!(t("v1"), "v1");
+        assert_eq!(t("3v"), "3v");
+        assert_eq!(t("3vX"), "3vX");
+    }
+
+    #[test]
+    fn canonical_target_collapses_only_the_global_entity_oracles() {
+        // Authored invariants may use free-form targets: one literally
+        // NAMED like an entity debug string keeps its identity.
+        assert_eq!(canonical_target("component_check", "3v1"), "3v1");
+        assert_eq!(canonical_target("finite_transforms", "17v3"), "entity");
+    }
+
+    #[test]
     fn same_frame_findings_sort_by_rule_name() {
         let mut v = Violations::default();
         v.report(crate::rules::Rule::Panic, "world", "boom".into(), 5);

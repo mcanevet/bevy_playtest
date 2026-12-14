@@ -458,41 +458,56 @@ impl LoadOutcome {
         // landing on a file that ALREADY contains "unnamed"-keyed
         // entries is the unconscious-sibling-sharing trap — load is
         // permitted, the run END reports the collision-risk note.
-        match std::fs::read_to_string(&path) {
+        out.read(&path, unnamed_default);
+        Ok(out)
+    }
+
+    /// Load the issues file at an explicit `path` (the sweep's
+    /// parent-side gate). A missing file loads as empty; an
+    /// unreadable or invalid one is dropped loudly into
+    /// `dropped_notes`, as for [`Self::resolve`].
+    pub fn load_path(path: &Path) -> Self {
+        let mut out = Self {
+            path: Some(path.to_path_buf()),
+            ..Self::default()
+        };
+        out.read(path, false);
+        out
+    }
+
+    fn read(&mut self, path: &Path, unnamed_default: bool) {
+        match std::fs::read_to_string(path) {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
                 // No file: behavior identical to today.
-                Ok(out)
             }
             Err(e) => {
-                out.dropped_notes.push(format!(
+                self.dropped_notes.push(format!(
                     "issues file '{}' could not be read ({e}) — dropped \
                      loudly; every finding gates NEW this run",
                     path.display()
                 ));
-                Ok(out)
             }
             Ok(text) => {
                 if text.trim().is_empty() {
-                    out.dropped_notes.push(format!(
+                    self.dropped_notes.push(format!(
                         "issues file '{}' is EMPTY — dropped loudly; \
                          every finding gates NEW this run",
                         path.display()
                     ));
-                    return Ok(out);
+                    return;
                 }
                 match serde_json::from_str::<IssueFile>(&text) {
                     Err(err) => {
-                        out.dropped_notes.push(format!(
+                        self.dropped_notes.push(format!(
                             "issues file '{}' is not valid: {err} — \
                              dropped loudly; every finding gates NEW \
                              this run",
                             path.display()
                         ));
-                        Ok(out)
                     }
                     Ok(file) => {
                         if file.schema_version != ISSUES_SCHEMA_VERSION {
-                            out.dropped_notes.push(format!(
+                            self.dropped_notes.push(format!(
                                 "issues file '{}' declares schema_version {}, but this \
                                  harness supports {} — dropped loudly; every finding \
                                  gates NEW this run (future versions arrive with \
@@ -501,29 +516,28 @@ impl LoadOutcome {
                                 file.schema_version,
                                 ISSUES_SCHEMA_VERSION
                             ));
-                            return Ok(out);
+                            return;
                         }
                         for entry in file.issues {
                             match Self::validate_entry(entry) {
                                 Ok(entry) => {
-                                    out.by_fingerprint.insert(entry.fingerprint.clone(), entry);
+                                    self.by_fingerprint.insert(entry.fingerprint.clone(), entry);
                                 }
                                 Err(boxed) => {
                                     let (entry, note) = *boxed;
-                                    out.entry_drop_notes
+                                    self.entry_drop_notes
                                         .push(format!("{} ({})", note, entry.id));
                                 }
                             }
                         }
                         if unnamed_default {
-                            out.entry_drop_notes.push(format!(
+                            self.entry_drop_notes.push(format!(
                                 "scenario is UNNAMED and the default issues \
                                  file '{path:?}' was loaded — unnamed \
                                  scenario keys can collide across sibling \
                                  scenarios sharing this directory"
                             ));
                         }
-                        Ok(out)
                     }
                 }
             }
