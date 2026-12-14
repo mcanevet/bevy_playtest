@@ -515,8 +515,10 @@ pub fn run_sweep(config: &SweepConfig) -> Result<SweepReport, BatteryError> {
     // whatever the key.
     if config.issues_path.is_some() && flags.ran && flags.name.is_none() {
         return Err(BatteryError::Sweep(
-            "the sweep's scenario must have a name to use an issues file: \
-             issue fingerprints key on it. Add \"name\": \"...\" to the scenario."
+            "the members' reports name no scenario, and an issues file needs \
+             one: issue fingerprints key on it. Add \"name\": \"...\" to the \
+             scenario, or, if it has one, rebuild the game binary: one built \
+             against an older bevy_playtest does not report the name."
                 .to_string(),
         ));
     }
