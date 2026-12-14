@@ -10,7 +10,10 @@ pub(crate) mod action;
 pub(crate) mod deliver;
 #[cfg_attr(
     not(test),
-    expect(dead_code, reason = "the explorer v2 scheduler consumes the reaction detector")
+    expect(
+        dead_code,
+        reason = "the explorer v2 scheduler consumes the reaction detector"
+    )
 )]
 pub(crate) mod reaction;
 #[cfg_attr(
