@@ -24,12 +24,9 @@
 use bevy_ecs::prelude::*;
 use std::collections::BTreeMap;
 
-/// Per-frame state digest recorded during a run.
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
-pub struct StateDigest {
-    pub frame: u64,
-    pub hash: u64,
-}
+/// Per-frame state digest recorded during a run: a frame's hash, as
+/// the replay fingerprint, compared with [`crate::replay::compare`].
+pub type StateDigest = crate::replay::FrameFingerprint;
 
 /// Resource that enables digest recording. When present, `record_digest_system`
 /// will compute and record a digest each frame.
@@ -970,47 +967,10 @@ impl StateDigestRecorder {
     }
 }
 
-/// Compare two digest series; returns the first divergence.
-pub fn compare(a: &[StateDigest], b: &[StateDigest]) -> Result<(), Divergence> {
-    // Compare frame-by-frame; if frames disagree, that's also a divergence.
-    for (da, db) in a.iter().zip(b.iter()) {
-        if da.frame != db.frame {
-            return Err(Divergence {
-                frame: da.frame.min(db.frame),
-                hash_a: da.hash,
-                hash_b: db.hash,
-            });
-        }
-        if da.hash != db.hash {
-            return Err(Divergence {
-                frame: da.frame,
-                hash_a: da.hash,
-                hash_b: db.hash,
-            });
-        }
-    }
-    if a.len() != b.len() {
-        let frame = a.len().min(b.len()) as u64;
-        return Err(Divergence {
-            frame,
-            hash_a: a.get(frame as usize).map(|d| d.hash).unwrap_or(0),
-            hash_b: b.get(frame as usize).map(|d| d.hash).unwrap_or(0),
-        });
-    }
-    Ok(())
-}
-
-/// A digest divergence: the first frame where digests disagree.
-#[derive(Clone, Debug)]
-pub struct Divergence {
-    pub frame: u64,
-    pub hash_a: u64,
-    pub hash_b: u64,
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::replay::compare;
     use bevy_app::App;
 
     #[test]
@@ -1385,8 +1345,8 @@ mod tests {
 
         let div = compare(&digest_a, &digest_b).unwrap_err();
         assert_eq!(div.frame, 1);
-        assert_eq!(div.hash_a, 200);
-        assert_eq!(div.hash_b, 999);
+        assert_eq!(div.pass_a_hash, 200);
+        assert_eq!(div.pass_b_hash, 999);
     }
 
     #[test]
