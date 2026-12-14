@@ -38,16 +38,15 @@
 //!   in ANY initialized schedule is consumed, never flagged.
 //! - Blindness (fail-open withholds, one disclosure memo):
 //!   ANY observer not provably engine-owned (observer param access
-//!   is `pub(crate)`, unreadable from outside bevy_ecs — the
-//!   static_scan `world_has_observers` precedent); ANY non-driver
+//!   is `pub(crate)`, unreadable from outside bevy_ecs); ANY non-driver
 //!   exclusive system (`&mut World` may read any channel at
 //!   runtime); ANY read-all access (`Query<EntityRef>`-class);
 //!   ANY uninitialized non-driver schedule (its systems' access
 //!   sets were never computed); masked component names (channel
 //!   classification needs readable names — graph-wide property,
 //!   the captures `NamesMasked` precedent). Engine MACHINERY is
-//!   exempt by exact/prefixed name (the static_scan
-//!   `ENGINE_DRIVER_NAMES` doctrine): the driver systems
+//!   exempt by exact/prefixed name (the census's
+//!   `ENGINE_DRIVER_NAMES` list): the driver systems
 //!   (`Main::run_main`, `FixedMain::run_fixed_main`,
 //!   `message_update_system` — present in every App) and the
 //!   KNOWN engine observers — bare `App::new()` +
@@ -67,9 +66,9 @@
 //!   holding `Res<Messages<T>>`-class access on an otherwise
 //!   read-less body would hide a real consumer. Whole-run
 //!   informational findings tolerate this class of false
-//!   positive; promoting to gating would not (it would need the
-//!   static_scan capture-time condition census, out of this
-//!   slice's detour budget). The SAME tier absorbs
+//!   positive; promoting to gating would not (it would need a
+//!   capture-time census of run conditions, out of this slice's
+//!   detour budget). The SAME tier absorbs
 //!   `Commands::write_message` command WRITERS: the queued
 //!   command writes the channel at flush time through exclusive
 //!   world access (bevy_ecs-0.20.1 src/system/commands/
@@ -82,8 +81,7 @@
 //! ZERO-TAINT by construction: the walk reads schedules and
 //! component metadata, registers/spawns/inserts nothing
 //! (`systems_with_access`, `Access::has_read/has_write`,
-//! `Components::get_info` — pure queries; the
-//! `capture_static_scan` neutrality precedent).
+//! `Components::get_info` — pure queries).
 
 use bevy_app::App;
 use bevy_ecs::prelude::Schedules;
@@ -246,8 +244,7 @@ pub(crate) fn audit(app: &App) -> (Vec<ChannelAccess>, Blindness) {
     // Observer blindness: any observer not provably engine-owned
     // hides EVERY per-channel finding (an observer closure may
     // read any channel beside its trigger param, and observer
-    // param access is `pub(crate)` in bevy 0.20 — the static_scan
-    // `world_has_observers` precedent). Engine-owned observers
+    // param access is `pub(crate)` in bevy 0.20). Engine-owned observers
     // are exempt by PUBLIC system name (`Observer::system_name()`
     // — `ENGINE_OBSERVER_NAME_PREFIXES`); masked names and
     // initializing dynamic runners are NOT exempt (fail-open).

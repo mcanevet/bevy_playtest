@@ -14,7 +14,6 @@ says who reads the variable.
 | `BEVY_PLAYTEST_REPLAY_PASS_B_DIGEST` | child | Internal: replay pass-B state-digest-series path (set on the pass-B child; compared only when the scenario records digests) |
 | `BEVY_PLAYTEST_ALLOW_MISSING_LOG_CAPTURE` | child | Acknowledge a lost log subscriber instead of failing |
 | `BEVY_PLAYTEST_SEED` | child | Override the loaded scenario's `bot.seed` (after loading — composes with scan-layered variants). Reproduce any single battery or sweep member by hand: pair with `BEVY_PLAYTEST_SCENARIO` (the seed var alone leaves the takeover inert) |
-| `BEVY_PLAYTEST_DISCOVER_SCAN` | child (set by parent) | Internal: static input-surface scan export path (set by the probe-pool substrate; also listed as known so an inherited value is never rejected) |
 | `BEVY_PLAYTEST_DETRNG_SEED` | child (shim reads it) | Internal: deterministic-randomness shim seed; the battery parent sets it on the child from the scenario seed |
 | `BEVY_PLAYTEST_DETRNG_DISABLE` | parent | Internal: the battery parent reads it to skip preloading the shim on Linux |
 | `BEVY_PLAYTEST_SOURCE_ROOT` | parent | Point the source scan at a non-standard source root (never passed to the game child) |

@@ -326,7 +326,7 @@ fn key_name_from_payload(kind: &str, payload: &serde_json::Value) -> Option<Stri
 /// One frame's intent-tap observation pass: run AFTER `app.update()`
 /// in the driver loop (outside all schedules, like the digest
 /// recorder, so it never appears in the game's schedule or the
-/// static scan's reader census).
+/// capability census).
 ///
 /// For every `ActionState` component in the world, this records:
 /// - whether the action FIRED this frame (`ButtonState::JustPressed`);

@@ -99,7 +99,6 @@ mod progress_liveness;
 mod render_liveness;
 mod report_integrity;
 mod resource_check;
-mod scan_purity;
 mod scenario_schema;
 mod spawn_safety;
 ///  Behavioral battery for the pairwise-with-variable-margins oracle.

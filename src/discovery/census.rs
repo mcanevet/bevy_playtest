@@ -6,7 +6,7 @@
 //! runs on every playtest (default-on) and prints a one-line summary
 //! to stderr (full rows ride in the report artifact).
 //!
-//! Doctrine (mirrors [`super::static_scan`]):
+//! Doctrine:
 //!
 //! - **Census, never promotion.** The census reports what EXISTS.
 //!   It never claims a game "is" a tier, never licenses skipping
@@ -20,14 +20,12 @@
 //!   every capability.
 //! - **Honest degradation.** Component/system names are MASKED in
 //!   consumer graphs unless `bevy_ecs`'s `debug` feature is compiled
-//!   in (same doctrine as [`super::static_scan`]'s driver filter):
-//!   name-dependent rows report `Unknown` there with a one-line
+//!   in: name-dependent rows report `Unknown` there with a one-line
 //!   reason, never a possibly-wrong active/inactive verdict. Exact
 //!   verdicts whenever names are readable.
 //! - **Structural neutrality.** The census is a READ. It may
 //!   force-initialize schedules (computing access sets is not
-//!   running systems — the [`super::static_scan::capture_static_scan`]
-//!   precedent), but must not spawn entities or add archetypes:
+//!   running systems), but must not spawn entities or add archetypes:
 //!   state digests hash exactly those counts and a census that
 //!   shifted them would diverge control from probe runs at frame 0.
 //! - **Reflect precondition stated plainly.** A game that never
@@ -66,14 +64,13 @@ use std::collections::BTreeSet;
 
 /// The name bevy_ecs's `DebugName` prints when the `debug` feature is
 /// off — the sentinel for "names are masked in this build" (see
-/// module docs and [`super::static_scan`] for the masking doctrine).
+/// module docs for the masking doctrine).
 pub(crate) const MASKED_NAME_SENTINEL: &str = "<Enable the debug feature to see the name>";
 
 /// Engine driver systems present in every Bevy 0.20 app. Identified
 /// by exact name (never a loose prefix) — THE SINGLE AUTHORITATIVE LIST,
-/// shared by the static scan's Exclusive arm, the unconsumed_messages
-/// audit and this census (see the mirror consts in
-/// [`super::static_scan`] and [`super::unconsumed_messages`]). Adding an
+/// shared by the unconsumed_messages audit and this census (see the
+/// mirror consts in [`super::unconsumed_messages`]). Adding an
 /// entry requires evidence the name is engine-fixed: `ExclusiveFunctionSystem`
 /// exposes no `with_name`, so a game can only forge it by hand-writing a
 /// custom `System` impl (the same exotic residual as the existing three
@@ -375,9 +372,7 @@ fn game_message_channels(app: &App) -> Option<usize> {
 /// built schedule otherwise returns `ScheduleNotInitialized` from
 /// `systems_with_access`, hiding its systems from the census.
 ///
-/// Digest-neutral mechanics copied verbatim from
-/// [`super::static_scan::capture_static_scan`] (which proved them
-/// out in review): the `Schedules` resource stays resident — a
+/// Digest-neutral mechanics: the `Schedules` resource stays resident — a
 /// REMOVED resource strips its component and lands the entity in
 /// a fresh archetype, growing the archetype count this census must
 /// not touch. Each schedule is temporarily owned inside the
@@ -513,8 +508,7 @@ fn declared_bei_contexts(app: &App) -> usize {
 
 /// Run the capability census against a booted app.
 ///
-/// Pure read (plus schedule force-initialization, the documented
-/// [`super::static_scan::capture_static_scan`] precedent — computing
+/// Pure read (plus schedule force-initialization — computing
 /// access sets is not running systems): no entities spawned, no
 /// archetypes added, no resources inserted. Safe to call on any App
 /// that has finished plugin building; the census tolerates minimal
@@ -585,8 +579,7 @@ pub fn run_capability_census(app: &mut App) -> CapabilityCensus {
 
     // Name-dependent capabilities: force-initialize schedules first
     // so `systems_with_access` can see their systems (the digest-
-    // neutral static_scan precedent; see
-    // [`force_initialize_schedules`]). Masked builds then get
+    // neutral mechanics; see [`force_initialize_schedules`]). Masked builds then get
     // honest `Unknown` rows (see module docs).
     force_initialize_schedules(app, &mut census.notes);
 

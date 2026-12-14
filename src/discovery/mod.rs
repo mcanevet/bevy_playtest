@@ -5,8 +5,6 @@
 //! - [`census`]: load-time capability census, default-on.
 //! - [`state_trace`]: which state schedules ran and which game
 //!   resources changed, per run (generic; no reflection needed).
-//! - [`static_scan`]: schedule walk classifying systems by the input
-//!   signals they read (by ComponentId, never by name).
 //! - `lw` (`lw-reader`): Leafwing declared tier — reader, intent-tap,
 //!   and reconcile, stamped on every report as `lw_reconciled`.
 //! - `ui_surface` (`ui-surface`): declared UI/interactable enumeration.
@@ -34,7 +32,6 @@ pub mod render_liveness;
 pub mod screen_liveness;
 pub mod source_scan;
 pub mod state_trace;
-pub mod static_scan;
 pub mod surface;
 #[cfg(feature = "ui-surface")]
 pub mod ui_surface;

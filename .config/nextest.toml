@@ -22,5 +22,5 @@ failure-output = "immediate-final"
 # as FLAKY instead of failing the run, so the problem stays visible.
 # Keep this list in sync with the test modules that use DefaultPlugins.
 [[profile.ci.overrides]]
-filter = 'test(/^a11y_tree::/) | test(/^captures_attestation::/) | test(/^captures_events::/) | test(/^captures_runtime::/) | test(/^entities_on_screen::/) | test(/^explorer::/) | test(/^input_delivery::/) | test(/^input_gamepad::/) | test(/^input_scroll::/) | test(/^render_liveness::/) | test(/^scan_purity::/) | test(/^screen_liveness::/) | test(/^takeover_e2e::/) | test(/^ui_surface::/) | test(/^wrapped_keyboard::/)'
+filter = 'test(/^a11y_tree::/) | test(/^captures_attestation::/) | test(/^captures_events::/) | test(/^captures_runtime::/) | test(/^entities_on_screen::/) | test(/^explorer::/) | test(/^input_delivery::/) | test(/^input_gamepad::/) | test(/^input_scroll::/) | test(/^render_liveness::/) | test(/^screen_liveness::/) | test(/^takeover_e2e::/) | test(/^ui_surface::/) | test(/^wrapped_keyboard::/)'
 retries = 2
