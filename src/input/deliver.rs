@@ -173,7 +173,9 @@ fn connect_pad(
     if let Some(entity) = *pad {
         return entity;
     }
-    let entity = commands.spawn_empty().id();
+    // The pad is harness bookkeeping, not game state: marked so the
+    // digest and the reaction detector do not count its spawn.
+    let entity = commands.spawn(crate::injected::HarnessInjected).id();
     let ev = bevy_input::gamepad::GamepadConnectionEvent::new(
         entity,
         bevy_input::gamepad::GamepadConnection::Connected {
@@ -297,5 +299,10 @@ mod tests {
         let mut pads = app.world_mut().query::<&Gamepad>();
         let pad = pads.single(app.world()).expect("one pad connected");
         assert!(pad.pressed(GamepadButton::South));
+        assert_eq!(
+            crate::injected::injected_count(app.world()),
+            1,
+            "the virtual pad is harness bookkeeping, not game state"
+        );
     }
 }
