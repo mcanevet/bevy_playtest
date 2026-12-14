@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::battery::{run_with_overrides, BatteryConfig, ScenarioOverrides, BUILTIN_BATTERY};
+use crate::battery::{run_with_duration, BatteryConfig, BUILTIN_BATTERY};
 use crate::discovery::state_trace::StateTrace;
 
 /// A committed per-fixture targets file.
@@ -202,18 +202,15 @@ pub fn run_evaluation(
     let mut runs = Vec::new();
     for &seed in seeds {
         let start = std::time::Instant::now();
-        let result = run_with_overrides(
+        let result = run_with_duration(
             &BatteryConfig {
                 binary: binary.to_string(),
                 scenario: BUILTIN_BATTERY.to_string(),
                 timeout_secs: 900,
-                seed_override: None,
+                seed_override: Some(seed),
                 params_override: None,
             },
-            &ScenarioOverrides {
-                seed: Some(seed),
-                duration_s: Some(duration_s),
-            },
+            Some(duration_s),
         );
         let wall_s = start.elapsed().as_secs_f64();
         match result {

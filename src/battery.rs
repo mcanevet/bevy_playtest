@@ -405,31 +405,15 @@ fn battery_temp_dir_at(now: std::time::SystemTime) -> std::path::PathBuf {
 /// content, not an infrastructure error). Inspect `report.status` /
 /// `report.violations`, or use [`run_and_expect_clean`].
 pub fn run_with_config(config: &BatteryConfig) -> Result<PlaytestReport, BatteryError> {
-    run_with_overrides(config, &ScenarioOverrides::default())
+    run_with_duration(config, None)
 }
 
-/// Per-run scenario overrides, applied on top of whatever scenario the
-/// run would otherwise use (built-in battery, source-layered battery,
-/// or an authored file). Empty overrides change nothing.
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct ScenarioOverrides {
-    /// Replace the bot seed.
-    pub seed: Option<u64>,
-    /// Replace the run duration (seconds of game time).
-    pub duration_s: Option<f32>,
-}
-
-impl ScenarioOverrides {
-    fn is_empty(&self) -> bool {
-        self.seed.is_none() && self.duration_s.is_none()
-    }
-}
-
-/// [`run_with_config`] with [`ScenarioOverrides`] (e.g. one seed of a
-/// multi-seed evaluation with a fixed frame budget).
-pub fn run_with_overrides(
+/// [`run_with_config`] with the run's duration replaced (seconds of
+/// game time), for the evaluation's fixed frame budget. `None`
+/// changes nothing.
+pub(crate) fn run_with_duration(
     config: &BatteryConfig,
-    overrides: &ScenarioOverrides,
+    duration_s: Option<f32>,
 ) -> Result<PlaytestReport, BatteryError> {
     // Unique temp dir (see `battery_temp_dir`): one throwaway root per
     // run, shared by the report, child cwd and any `./`-relative child
@@ -561,9 +545,10 @@ pub fn run_with_overrides(
         }
     }
 
-    // Overrides apply LAST, on top of the scenario chosen above (so the
-    // source-layered surface is kept), via a variant file like layering.
-    if !overrides.is_empty() {
+    // The duration applies LAST, on top of the scenario chosen above
+    // (so the source-layered surface is kept), via a variant file like
+    // layering.
+    if let Some(duration_s) = duration_s {
         let mut scenario = if scenario_arg == BUILTIN_BATTERY {
             crate::plugin::battery_scenario()
                 .map_err(|e| BatteryError::Spawn(format!("battery scenario: {e}")))?
@@ -573,20 +558,12 @@ pub fn run_with_overrides(
             serde_json::from_str(&text)
                 .map_err(|e| BatteryError::Spawn(format!("parse scenario {scenario_arg}: {e}")))?
         };
-        if let Some(seed) = overrides.seed {
-            // Fleet lever (R1): seed every effective bot.
-            for bot in scenario.bots.iter_mut().chain(scenario.bot.as_mut()) {
-                bot.seed = seed;
-            }
-        }
-        if let Some(duration_s) = overrides.duration_s {
-            scenario.duration_s = duration_s;
-        }
-        let path = dir.join("scenario.overrides.json");
+        scenario.duration_s = duration_s;
+        let path = dir.join("scenario.duration.json");
         let json = serde_json::to_string_pretty(&scenario)
-            .map_err(|e| BatteryError::Spawn(format!("serialize overridden scenario: {e}")))?;
+            .map_err(|e| BatteryError::Spawn(format!("serialize scenario variant: {e}")))?;
         std::fs::write(&path, json)
-            .map_err(|e| BatteryError::Spawn(format!("write overridden scenario: {e}")))?;
+            .map_err(|e| BatteryError::Spawn(format!("write scenario variant: {e}")))?;
         scenario_arg = path.to_string_lossy().into_owned();
     }
 
@@ -638,9 +615,10 @@ pub fn run_with_overrides(
     // returns a stream seeded from the scenario seed. Decided here,
     // stamped on the report after the run.
     // Same precedence as the bot's seed in the child: `seed_override`
-    // (applied by the takeover after scenario loading) wins, so every
-    // member of a seed sweep gets its own OS randomness too.
-    let randomness = match detrng_decision(&scenario_arg, config.seed_override.or(overrides.seed)) {
+    // (applied by the takeover after scenario loading) wins over the
+    // scenario's seed, so every member of a seed sweep gets its own OS
+    // randomness too.
+    let randomness = match detrng_decision(&scenario_arg, config.seed_override) {
         Ok((so, seed)) => {
             // APPENDED to an inherited LD_PRELOAD: some preloads (e.g.
             // sanitizer runtimes) must come first, and interposition still
