@@ -1,8 +1,7 @@
 //! Enumeration of the declared UI/interactable surface.
 //!
 //! A pure `fn(&World)` walk — never a registered system — so it
-//! stays invisible to `static_scan`'s reader census and the state
-//! digest. The driver captures it after the first settled frame and
+//! stays invisible to the capability census and the state digest. The driver captures it after the first settled frame and
 //! RE-CAPTURES it periodically (`UiSurfaceTracker`, a fixed tick
 //! interval ~twice a second — see `driver.rs`); the report carries
 //! the LATEST snapshot plus bounded delta notes as `ui_surface`,

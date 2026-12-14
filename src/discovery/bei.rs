@@ -560,8 +560,7 @@ fn bits_u8(value: &dyn PartialReflect) -> Option<u8> {
 
 /// One frame's intent-tap observation pass: run AFTER
 /// `app.update()` in the driver loop (outside all schedules, like
-/// the digest recorder, so it never appears in the game's schedule
-/// or the static scan's reader census).
+/// the digest recorder, so it never appears in the game's schedule).
 ///
 /// Returns a fresh [`BeiTapStats`] row per declared (context,
 /// action) pair — INCLUDING pairs never pressed (a never-pressed

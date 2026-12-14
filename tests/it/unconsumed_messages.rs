@@ -34,8 +34,8 @@
 //!   system access bit, bevy_ecs-0.20.1 system/commands/command.rs:
 //!   313-318 — a documented residual hole, not a writer witness).
 //! - Observed blindness is fail-open: observers' access sets are
-//!   `pub(crate)` in bevy 0.20 (invisible to the schedule walk —
-//!   the static_scan precedent), so with ANY observer present the
+//!   `pub(crate)` in bevy 0.20 (invisible to the schedule walk),
+//!   so with ANY observer present the
 //!   per-channel findings are withheld and ONE informational
 //!   `unconsumed_messages_blind` memo discloses why.
 //!
@@ -214,7 +214,7 @@ fn resmut_written_channel_fires_and_writer_read_bit_does_not_acquit() {
 // ---------------------------------------------------------------------------
 // T-H-4 (observer blindness, fail-open): the dead-channel fixture
 // PLUS one observer. Observer access sets are invisible in bevy
-// 0.20 (pub(crate); the static_scan precedent), so the per-channel
+// 0.20 (pub(crate)), so the per-channel
 // finding is WITHHELD and exactly one informational
 // unconsumed_messages_blind memo discloses the blindness — never a
 // false accusation, never silence about the blindness itself.

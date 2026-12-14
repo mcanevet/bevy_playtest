@@ -20,8 +20,7 @@
 //! Census-neutrality: same doctrine as the UI-surface enumeration —
 //! a pure `fn(&World)` / `fn(&App)` walk driven from the driver
 //! loop, NEVER a registered system. Nothing here appears in the
-//! game's schedule, `static_scan`'s reader census, or the state
-//! digest.
+//! game's schedule, the capability census, or the state digest.
 //!
 //! Attachment gate — the rule is "not evaluated" unless the game has
 //! a render sub-app: `render_sub_app_present` probes for

@@ -15,7 +15,7 @@
 //! involved. Each test still takes the run slot: the battery reads
 //! `BEVY_PLAYTEST_*` source-scan knobs from the PARENT environment
 //! and walks the whole environment to strip `BEVY_PLAYTEST_*` from
-//! its child, while sibling suites in this binary (scan_purity)
+//! its child, while sibling suites in this binary may
 //! mutate the environment while holding the slot. Under
 //! plain `cargo test` they share one process.
 

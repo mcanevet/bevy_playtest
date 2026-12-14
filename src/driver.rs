@@ -2783,50 +2783,11 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
         app.insert_resource(Time::<()>::default());
     }
 
-    // CAPTURE the static input-surface scan for discovery runs ONLY:
-    // the probe pool sets `ENV_DISCOVER_SCAN` before spawning the
-    // game child, so this gate keeps the cost (schedule
-    // force-initialization + a full access-set walk) off ordinary
-    // playtests, which never read the captured resource. Inside a
-    // discovery run, the capture point matters: every input signal
-    // type is registered (seeding above) and every harness SYSTEM
-    // that touches input signals — the engine fallback translators
-    // above excepted, which stay visible for parity with
-    // InputPlugin graphs — is still absent. The bots below WRITE
-    // `KeyboardInput`, `MouseButtonInput` and the umbrella
-    // `WindowEvent` (attributed to keyboard, button, motion AND
-    // wheel classes), so a scan taken after their registration
-    // would count the harness itself as a reader of every device
-    // class and block wheel pruning forever. The captured scan rides
-    // OUTSIDE the world — a planted resource is an entity and would
-    // shift the digest counts the discovery diff compares — in a
-    // process-global slot until the takeover exports it; schedules
-    // are force-initialized inside the capture, not run —
-    // `Schedule::run` re-initializes whenever the graph changed, so
-    // the bot systems added below still take effect.
-    #[cfg(feature = "takeover")]
-    if std::env::var_os(crate::plugin::ENV_DISCOVER_SCAN).is_some() {
-        let _ = crate::discovery::static_scan::capture_static_scan(app);
-    }
-
     // Load-time capability census (default-on, milliseconds-cheap,
-    // in-process). MUST run BELOW the scan-capture block above, not
-    // before it: the census force-initializes schedules, and
-    // `Schedule::initialize` BUILDS a changed graph, which moves
-    // run conditions out of `schedule.graph()` and into executor
-    // storage (`pub(super)` in bevy_ecs 0.20.1) — a census that ran
-    // first would leave BOTH condition harvests inside the capture
-    // (`condition_hidden_classes`, `collect_condition_blindness`)
-    // staring at empty condition lists in every scan-exporting run.
-    // After the capture it is safe: the capture has already built
-    // every schedule that built successfully, so the census's own
-    // `initialize` calls are no-op rebuilds for those; schedules
-    // whose capture-time build FAILED keep a changed graph, and
-    // the census retries them, pushing an honest failure note. It still runs before bot/oracle registration
-    // below, and the input-signal seeding between the old and new
-    // positions cannot inflate counts: every seeded type
-    // (`KeyboardInput`, `ButtonInput<..>`, `Time`, ...) lives under
-    // an engine `bevy_*` path the census's ownership filter
+    // in-process). It runs before bot/oracle registration below, and
+    // the input-signal seeding above cannot inflate counts: every
+    // seeded type (`KeyboardInput`, `ButtonInput<..>`, `Time`, ...)
+    // lives under an engine `bevy_*` path the census's ownership filter
     // already excludes. Structurally neutral (pinned in
     // tests/it/census.rs); the one-line summary goes to stderr, full
     // rows ride in the report artifact.
@@ -2941,7 +2902,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     // Leafwing declared-tier capture + intent-tap (`lw-reader`). Runs
     // as a driver-loop recorder (like the digest), never a scheduled
     // system — it must not appear in the game's schedule or the
-    // static scan's reader census. Declarations are read ONCE, at
+    // capability census. Declarations are read ONCE, at
     // the first frame where Leafwing state exists (Startup-spawned),
     // and held for the whole run; the tap observes every frame.
     #[cfg(feature = "lw-reader")]
@@ -2964,7 +2925,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     // Declared UI surface capture (`ui-surface`). Same recorder
     // doctrine as the lw capture above: invoked from the driver loop,
     // never a scheduled system — it must not appear in the game's
-    // schedule or the static scan's reader census. FIRST capture on
+    // schedule or the capability census. FIRST capture on
     // the first settled frame (layout-dependent surfaces need one
     // `app.update()` so ComputedNode/UiStack exist), then RE-CAPTURED
     // periodically (`UiSurfaceTracker::recapture_interval`, ~twice a
