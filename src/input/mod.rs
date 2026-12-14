@@ -8,6 +8,11 @@
 
 pub(crate) mod action;
 pub(crate) mod deliver;
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "the explorer v2 scheduler consumes the surface")
+)]
+pub(crate) mod surface;
 pub(crate) mod writers;
 
 use bevy_app::App;

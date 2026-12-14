@@ -1,0 +1,1516 @@
+//! The action surface: everything a player could do on the current
+//! screen, with how strongly the game says it does something.
+//!
+//! [`build`] asks every evidence provider and merges what they find
+//! into one list of [`Candidate`]s. Evidence strength, strongest first
+//! ([`Evidence`]):
+//!
+//! - **declared**: the game says so: a widget, a hoverable `Pickable`,
+//!   a pointer observer on the entity, an accessibility node, a
+//!   binding in an input manager, or a key the scenario authored;
+//! - **code**: a key named in the game's source;
+//! - **learned**: an archetype seen reacting to clicks earlier in the
+//!   run (proof of a reaction, so it outranks a mere hit);
+//! - **hittable**: reachable without any declaration: visible laid-out
+//!   UI nodes `ui_picking` hits (a global observer may react), and
+//!   on-screen sprites and meshes, for games that hit-test the raw
+//!   cursor (sprite picking itself needs `Pickable`). One candidate
+//!   per archetype; each instance is a region;
+//! - **blind**: keys tried on no evidence, clicks anywhere in the
+//!   window.
+//!
+//! Spatial candidates carry their regions in logical window px (the
+//! cursor's unit); [`Candidate::action`] aims the concrete [`Action`]
+//! at a point inside one of them. A scheduler decides which candidate
+//! to try, where, and how often.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::hash::{Hash, Hasher};
+
+use bevy_ecs::prelude::*;
+use bevy_math::{Rect, Vec2};
+
+use super::action::Action;
+use super::writers::{keycode_from_canonical, mouse_button_from_canonical};
+
+/// How strongly the game says a candidate does something. Ordered
+/// strongest first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub(crate) enum Evidence {
+    Declared,
+    Code,
+    Learned,
+    Hittable,
+    Blind,
+}
+
+/// The kind of input a candidate stands for.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Gesture {
+    /// Press one key.
+    Key(String),
+    /// Click with `button` inside a region.
+    Click { button: String },
+    /// Drag with `button` from inside a region to `to` (logical px),
+    /// or, with no destination, a quarter of the window toward its
+    /// center.
+    Drag { button: String, to: Option<Vec2> },
+}
+
+/// One thing a player could do on this screen.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Candidate {
+    pub(crate) gesture: Gesture,
+    pub(crate) evidence: Evidence,
+    /// Human-readable name: the widget's label, its role, or what the
+    /// provider saw (`node`, `sprite`, `key:KeyA`).
+    pub(crate) label: String,
+    /// The entities' archetype (run-stable component ids), for
+    /// grouped spatial candidates.
+    pub(crate) archetype: Option<Vec<usize>>,
+    /// Where it can be aimed, in logical window px: one rect per
+    /// instance. Empty for keys.
+    pub(crate) regions: Vec<Rect>,
+}
+
+/// Points along a drag path, start and end included.
+const DRAG_POINTS: usize = 8;
+
+impl Candidate {
+    /// The concrete action aimed at `frac` (0..=1 on each axis) inside
+    /// region `region` (clamped to the last region). `window` is the
+    /// logical window size, for destination-less drags.
+    pub(crate) fn action(&self, region: usize, frac: Vec2, window: Vec2) -> Action {
+        let at = self
+            .regions
+            .get(region.min(self.regions.len().saturating_sub(1)))
+            // Strictly inside: picking excludes a node's edges, and
+            // touching tiles share theirs.
+            .map(|r| r.min + r.size() * (0.01 + 0.98 * frac.clamp(Vec2::ZERO, Vec2::ONE)))
+            .unwrap_or(window * 0.5);
+        match &self.gesture {
+            Gesture::Key(key) => Action::Keys {
+                keys: vec![key.clone()],
+                hold: 1,
+            },
+            Gesture::Click { button } => Action::Click {
+                button: button.clone(),
+                at: at.into(),
+                count: 1,
+                hold: 1,
+            },
+            Gesture::Drag { button, to } => {
+                let to = to.unwrap_or_else(|| {
+                    let toward = window * 0.5 - at;
+                    if toward.length() < 1.0 {
+                        at + Vec2::new(window.x * 0.25, 0.0)
+                    } else {
+                        at + toward.normalize() * window.min_element() * 0.25
+                    }
+                });
+                let path = (0..DRAG_POINTS)
+                    .map(|i| at.lerp(to, i as f32 / (DRAG_POINTS - 1) as f32).into())
+                    .collect();
+                Action::Drag {
+                    button: button.clone(),
+                    path,
+                }
+            }
+        }
+    }
+}
+
+/// Keys from every source, by evidence.
+#[derive(Default)]
+pub(crate) struct KeyEvidence<'a> {
+    /// Authored by the scenario (`raw_surface.keys`): declared.
+    pub(crate) authored: &'a [String],
+    /// Bound in an input manager (Leafwing, enhanced input): declared.
+    pub(crate) bound: &'a [String],
+    /// Named in the game's source: code.
+    pub(crate) code: &'a [String],
+    /// Tried on no evidence: blind.
+    pub(crate) blind: &'a [String],
+}
+
+/// What the providers need besides the world.
+pub(crate) struct SurfaceInputs<'a> {
+    pub(crate) keys: KeyEvidence<'a>,
+    /// Mouse buttons blind clicks may use (`raw_surface.mouse_buttons`).
+    pub(crate) mouse_buttons: &'a [String],
+    /// Archetypes that reacted to clicks earlier in the run.
+    pub(crate) learned: &'a BTreeSet<Vec<usize>>,
+}
+
+/// Everything a player could do on the current screen.
+#[derive(Debug, Default, PartialEq)]
+pub(crate) struct ActionSurface {
+    /// Strongest evidence first; within a tier, in provider order.
+    pub(crate) candidates: Vec<Candidate>,
+    /// Identifies the screen: a hash of its spatial candidates
+    /// (labels of declared ones, archetypes of the rest). Equal on
+    /// screens offering the same targets; stable within a run.
+    pub(crate) screen: u64,
+    /// Logical window size the regions live in.
+    pub(crate) window: Vec2,
+}
+
+/// The primary window's logical size and scale factor, or the default
+/// window's when there is none.
+fn window_metrics(world: &World) -> (Vec2, f32) {
+    let window =
+        QueryState::<&bevy_window::Window, With<bevy_window::PrimaryWindow>>::try_new(world)
+            .and_then(|mut q| q.single(world).ok().cloned())
+            .unwrap_or_default();
+    (
+        Vec2::new(window.width(), window.height()),
+        window.scale_factor(),
+    )
+}
+
+/// Build the action surface of the current screen.
+pub(crate) fn build(world: &World, inputs: &SurfaceInputs) -> ActionSurface {
+    let (window, scale) = window_metrics(world);
+    let mut candidates = Vec::new();
+    #[cfg(feature = "takeover")]
+    {
+        let off_ui = ui_candidates(world, inputs.learned, window, scale, &mut candidates);
+        on_screen_candidates(
+            world,
+            &off_ui,
+            inputs.learned,
+            window,
+            scale,
+            &mut candidates,
+        );
+    }
+    #[cfg(not(feature = "takeover"))]
+    let _ = scale;
+    key_candidates(&inputs.keys, &mut candidates);
+    blind_clicks(inputs.mouse_buttons, window, &mut candidates);
+    // Stable: provider order is kept within a tier.
+    candidates.sort_by_key(|c| c.evidence);
+    let screen = screen_key(&candidates);
+    ActionSurface {
+        candidates,
+        screen,
+        window,
+    }
+}
+
+/// One blind click per mouse button, anywhere in the window. Unknown
+/// names are dropped; names of one button (`left`, `Left`) count once.
+fn blind_clicks(buttons: &[String], window: Vec2, out: &mut Vec<Candidate>) {
+    let mut seen = Vec::new();
+    for name in buttons {
+        let Some(button) = mouse_button_from_canonical(name) else {
+            continue;
+        };
+        if seen.contains(&button) {
+            continue;
+        }
+        seen.push(button);
+        out.push(Candidate {
+            gesture: Gesture::Click {
+                button: name.clone(),
+            },
+            evidence: Evidence::Blind,
+            label: format!("anywhere:{name}"),
+            archetype: None,
+            regions: vec![Rect::from_corners(Vec2::ZERO, window)],
+        });
+    }
+}
+
+/// One key candidate per key, at the strongest evidence any source
+/// gives it. Unknown key names are dropped (they could not compile).
+fn key_candidates(keys: &KeyEvidence, out: &mut Vec<Candidate>) {
+    let mut seen = BTreeSet::new();
+    let tiers = [
+        (keys.authored, Evidence::Declared),
+        (keys.bound, Evidence::Declared),
+        (keys.code, Evidence::Code),
+        (keys.blind, Evidence::Blind),
+    ];
+    for (names, evidence) in tiers {
+        for name in names {
+            if keycode_from_canonical(name).is_none() || !seen.insert(name.as_str()) {
+                continue;
+            }
+            out.push(Candidate {
+                gesture: Gesture::Key(name.clone()),
+                evidence,
+                label: format!("key:{name}"),
+                archetype: None,
+                regions: Vec::new(),
+            });
+        }
+    }
+}
+
+/// The screen's identity: spatial candidates only (the key pool does
+/// not change with the screen). Grouped candidates count by archetype
+/// alone, so learning one does not change the screen; digits are
+/// stripped from labels so a counter or score in a label does not make
+/// every frame a new screen.
+fn screen_key(candidates: &[Candidate]) -> u64 {
+    let parts: BTreeSet<String> = candidates
+        .iter()
+        .filter(|c| !c.regions.is_empty() && c.evidence != Evidence::Blind)
+        .map(|c| match (&c.archetype, c.evidence) {
+            (Some(key), Evidence::Hittable | Evidence::Learned) => format!("archetype:{key:?}"),
+            _ => c.label.chars().filter(|ch| !ch.is_ascii_digit()).collect(),
+        })
+        .collect();
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    parts.hash(&mut hasher);
+    hasher.finish()
+}
+
+/// Spatial candidates grouped by archetype, in first-seen order.
+#[derive(Default)]
+struct Groups {
+    order: Vec<Candidate>,
+    index: BTreeMap<(String, Vec<usize>), usize>,
+}
+
+impl Groups {
+    fn add(&mut self, label: &str, key: Vec<usize>, region: Rect, make: impl Fn() -> Gesture) {
+        let slot = (label.to_string(), key.clone());
+        if let Some(&i) = self.index.get(&slot) {
+            self.order[i].regions.push(region);
+            return;
+        }
+        self.index.insert(slot, self.order.len());
+        self.order.push(Candidate {
+            gesture: make(),
+            evidence: Evidence::Hittable,
+            label: label.to_string(),
+            archetype: Some(key),
+            regions: vec![region],
+        });
+    }
+}
+
+fn left_click() -> Gesture {
+    Gesture::Click {
+        button: "left".into(),
+    }
+}
+
+/// A physical-px rect in logical px, clipped to the window; `None`
+/// when nothing of it is inside.
+#[cfg(feature = "takeover")]
+fn on_window(rect: crate::discovery::ui_surface::Rect, scale: f32, window: Vec2) -> Option<Rect> {
+    let r = Rect::from_corners(rect.min / scale, rect.max / scale)
+        .intersect(Rect::from_corners(Vec2::ZERO, window));
+    (!r.is_empty()).then_some(r)
+}
+
+/// Background-sized: covers more than half the window. A full-screen
+/// panel is hit by every click anyway, and aiming at it wastes tries.
+#[cfg(feature = "takeover")]
+fn is_backdrop(rect: Rect, window: Vec2) -> bool {
+    rect.size().x * rect.size().y > 0.5 * window.x * window.y
+}
+
+/// Clipped out by an ancestor (a scrolled-away list item): the test
+/// `ui_picking` applies, at the node's center.
+#[cfg(feature = "takeover")]
+fn clipped_out(world: &World, entity: Entity) -> bool {
+    match (
+        world.get::<bevy_ui::CalculatedClip>(entity),
+        world.get::<bevy_ui::UiGlobalTransform>(entity),
+    ) {
+        (Some(clip), Some(transform)) => !clip.contains_point(transform.affine().translation),
+        _ => false,
+    }
+}
+
+/// Declared targets that are not laid-out UI nodes (a pointer observer
+/// on a sprite): the on-screen provider gives them geometry.
+#[cfg(feature = "takeover")]
+#[derive(Default)]
+struct OffUi {
+    /// Label, whether a click does something, whether it drags.
+    targets: std::collections::HashMap<Entity, (String, bool, bool)>,
+    /// Declared but disabled: not a target, not even a hittable one.
+    disabled: std::collections::HashSet<Entity>,
+    /// Drop targets (drag destinations for world-space drags).
+    drops: std::collections::HashSet<Entity>,
+}
+
+/// Whether a UI node's target camera draws to the primary window
+/// (UI rendered to a texture or another window is not under the
+/// cursor). Unknown when the node has no target camera: kept.
+#[cfg(feature = "takeover")]
+fn ui_on_primary(world: &World, entity: Entity) -> bool {
+    world
+        .get::<bevy_ui::ComputedUiTargetCamera>(entity)
+        .and_then(bevy_ui::ComputedUiTargetCamera::get)
+        .is_none_or(|camera| renders_to_primary_window(world, camera))
+}
+
+/// Declared and learned UI targets (from the UI surface), then the
+/// hittable nodes nothing declared. Returns the declared targets that
+/// have no UI geometry.
+#[cfg(feature = "takeover")]
+fn ui_candidates(
+    world: &World,
+    learned: &BTreeSet<Vec<usize>>,
+    window: Vec2,
+    scale: f32,
+    out: &mut Vec<Candidate>,
+) -> OffUi {
+    use crate::discovery::ui_surface::{
+        archetype_key, click_observers, enumerate_ui_with, is_visible_sized_node,
+        node_window_geometry, InteractableKind, WidgetRole,
+    };
+    use std::collections::HashSet;
+
+    let ui = enumerate_ui_with(world, learned);
+    let clickers = click_observers(world);
+    // A click does something: a widget, pickable, focusable or
+    // accessible node, or a click observer (a drop-only observer
+    // waits for a drag, not a click).
+    let clickable = |t: &crate::discovery::ui_surface::Interactable| {
+        clickers.contains(&t.entity)
+            || t.kinds.iter().any(|k| {
+                matches!(
+                    k,
+                    InteractableKind::Widget
+                        | InteractableKind::Pickable
+                        | InteractableKind::Focusable
+                        | InteractableKind::Accessible
+                )
+            })
+    };
+    let click_through = |e: Entity| {
+        world
+            .get::<bevy_picking::Pickable>(e)
+            .is_some_and(|p| !p.is_hoverable)
+    };
+    let mut off_ui = OffUi::default();
+    let mut learned_groups = Groups::default();
+    let mut learned_nodes: Vec<(Entity, Rect)> = Vec::new();
+    // Declared click candidates whose descendants' clicks bubble to
+    // them (not containers): those descendants are no extra targets.
+    let mut hiding: HashSet<Entity> = HashSet::new();
+    // Interactables already accounted for (a Declared click, a learned
+    // node, disabled or click-through): the hittable pass skips them;
+    // the rest (drop-only nodes) stay hittable.
+    let mut accounted: HashSet<Entity> = HashSet::new();
+    for target in &ui.interactables {
+        let has_node = world.get::<bevy_ui::ComputedNode>(target.entity).is_some();
+        if target.disabled || click_through(target.entity) {
+            accounted.insert(target.entity);
+            if !has_node {
+                off_ui.disabled.insert(target.entity);
+            } else if target.disabled {
+                // A disabled target's label or icon is no way around it.
+                hiding.insert(target.entity);
+            }
+            continue;
+        }
+        let draggable = target.kinds.contains(&InteractableKind::Draggable);
+        let label = target
+            .label
+            .clone()
+            .unwrap_or_else(|| target.role.as_str().to_string());
+        let Some(rect) = target.rect else {
+            if !has_node {
+                // On a world entity `Pickable` only enables picking: a
+                // click needs a click observer (or a widget, focus or
+                // accessibility declaration).
+                let world_clickable = clickers.contains(&target.entity)
+                    || target.kinds.iter().any(|k| {
+                        matches!(
+                            k,
+                            InteractableKind::Widget
+                                | InteractableKind::Focusable
+                                | InteractableKind::Accessible
+                        )
+                    });
+                // Declared for neither clicks nor drags (drop-only):
+                // its parts stay hittable, and it is a destination.
+                if world_clickable || draggable {
+                    off_ui
+                        .targets
+                        .insert(target.entity, (label, world_clickable, draggable));
+                }
+                if target.kinds.contains(&InteractableKind::DropTarget) {
+                    off_ui.drops.insert(target.entity);
+                }
+            }
+            continue;
+        };
+        if clickable(target) {
+            // Children's clicks bubble here, so they are no extra
+            // targets, even when this target is itself out of reach
+            // (off the window, clipped out). A container keeps its
+            // children hittable: a scroll area or list, a root panel, a
+            // backdrop, or a passive panel (declared only to block
+            // clicks, be focusable or be accessible).
+            // Passive: no widget and no click observer (being learned,
+            // or a drag or drop observer, takes no click either).
+            let passive_only = !clickers.contains(&target.entity)
+                && !target.kinds.contains(&InteractableKind::Widget);
+            let container = passive_only
+                || matches!(target.role, WidgetRole::ScrollArea | WidgetRole::ListBox)
+                || world.get::<ChildOf>(target.entity).is_none()
+                || on_window(rect, scale, window).is_some_and(|r| is_backdrop(r, window));
+            if !container {
+                hiding.insert(target.entity);
+            }
+        }
+        let Some(region) = on_window(rect, scale, window) else {
+            continue;
+        };
+        if clipped_out(world, target.entity) || !ui_on_primary(world, target.entity) {
+            continue;
+        }
+        if !clickable(target) && target.kinds.contains(&InteractableKind::Learned) {
+            // Grouped after the loop, once `hiding` is complete.
+            learned_nodes.push((target.entity, region));
+            accounted.insert(target.entity);
+        }
+        if clickable(target) {
+            accounted.insert(target.entity);
+            out.push(Candidate {
+                gesture: left_click(),
+                evidence: Evidence::Declared,
+                label: label.clone(),
+                archetype: archetype_key(world, target.entity),
+                regions: vec![region],
+            });
+        }
+        if draggable {
+            // The first enabled drop target the cursor can reach (on
+            // the window, not clipped out), other than the dragged
+            // node itself: the center of its visible part.
+            let to = ui
+                .interactables
+                .iter()
+                .filter(|d| {
+                    d.entity != target.entity
+                        // Its own slot (or a child) is no destination.
+                        && nearest_ancestor(world, target.entity, |a| a == d.entity).is_none()
+                        && nearest_ancestor(world, d.entity, |a| a == target.entity).is_none()
+                        && !d.disabled
+                        && !click_through(d.entity)
+                        && d.kinds.contains(&InteractableKind::DropTarget)
+                        && !clipped_out(world, d.entity)
+                        && ui_on_primary(world, d.entity)
+                })
+                .filter_map(|d| d.rect.and_then(|r| on_window(r, scale, window)))
+                // Already under the dragged node: no movement, no drag.
+                .find(|r| !r.contains(region.center()))
+                .map(|r| r.center());
+            out.push(Candidate {
+                gesture: Gesture::Drag {
+                    button: "left".into(),
+                    to,
+                },
+                evidence: Evidence::Declared,
+                label,
+                archetype: archetype_key(world, target.entity),
+                regions: vec![region],
+            });
+        }
+    }
+    // Learned nodes get the hittable pass's filters: no backdrops, no
+    // children whose clicks bubble to a declared target.
+    // With markers required, picking hits only `Pickable` nodes, all
+    // declared: undeclared nodes, learned or not, are no targets.
+    let markers = world
+        .get_resource::<bevy_ui::picking_backend::UiPickingSettings>()
+        .is_some_and(|s| s.require_markers);
+    for (entity, region) in learned_nodes {
+        if markers
+            || is_backdrop(region, window)
+            || nearest_ancestor(world, entity, |a| hiding.contains(&a)).is_some()
+        {
+            continue;
+        }
+        if let Some(key) = archetype_key(world, entity) {
+            learned_groups.add("learned", key, region, left_click);
+        }
+    }
+    out.extend(learned_groups.order.into_iter().map(|mut c| {
+        c.evidence = Evidence::Learned;
+        c
+    }));
+
+    // Hittable: what `ui_picking` would hit that nothing declared.
+    // A node is skipped when an ancestor is a declared click target
+    // its clicks bubble to (`hiding`). With markers required, picking
+    // hits only `Pickable` nodes, which are declared: nothing to add.
+    if markers {
+        return off_ui;
+    }
+    let mut cache = Default::default();
+    let mut nodes: Vec<Entity> = QueryState::<Entity, With<bevy_ui::ComputedNode>>::try_new(world)
+        .map(|mut q| q.iter(world).collect())
+        .unwrap_or_default();
+    nodes.sort_unstable_by_key(|e| e.index());
+    let mut groups = Groups::default();
+    for entity in nodes {
+        if accounted.contains(&entity)
+            || nearest_ancestor(world, entity, |a| hiding.contains(&a)).is_some()
+            || !is_visible_sized_node(world, entity)
+            || world
+                .get::<bevy_picking::Pickable>(entity)
+                .is_some_and(|p| !p.is_hoverable)
+            || clipped_out(world, entity)
+            || !ui_on_primary(world, entity)
+        {
+            continue;
+        }
+        let Some((_, rect)) = node_window_geometry(world, entity, &mut cache) else {
+            continue;
+        };
+        let Some(region) = on_window(rect, scale, window) else {
+            continue;
+        };
+        if is_backdrop(region, window) {
+            continue;
+        }
+        let Some(key) = archetype_key(world, entity) else {
+            continue;
+        };
+        groups.add("node", key, region, left_click);
+    }
+    out.extend(groups.order);
+    off_ui
+}
+
+/// The closest ancestor of `entity` matching `pred`.
+#[cfg(feature = "takeover")]
+fn nearest_ancestor(
+    world: &World,
+    entity: Entity,
+    pred: impl Fn(Entity) -> bool,
+) -> Option<Entity> {
+    let mut current = entity;
+    while let Some(parent) = world.get::<ChildOf>(current).map(ChildOf::parent) {
+        if pred(parent) {
+            return Some(parent);
+        }
+        current = parent;
+    }
+    None
+}
+
+/// Whether `camera` draws to the primary window (the space the cursor
+/// lives in); a camera rendering to an image does not.
+#[cfg(feature = "takeover")]
+fn renders_to_primary_window(world: &World, camera: Entity) -> bool {
+    use bevy_camera::RenderTarget;
+    use bevy_window::WindowRef;
+    match world.get::<RenderTarget>(camera) {
+        None | Some(RenderTarget::Window(WindowRef::Primary)) => true,
+        Some(RenderTarget::Window(WindowRef::Entity(window))) => {
+            world.get::<bevy_window::PrimaryWindow>(*window).is_some()
+        }
+        Some(_) => false,
+    }
+}
+
+/// Visible sprites and meshes on screen. Declared ones (a pointer
+/// observer on the entity or on an ancestor, such as a scene root)
+/// are declared candidates of their own, covering all their rendered
+/// parts; the rest are hittable for clicks and drags, grouped by
+/// archetype (raw-cursor games hit-test them without any
+/// declaration), or learned once their archetype reacted.
+#[cfg(feature = "takeover")]
+fn on_screen_candidates(
+    world: &World,
+    off_ui: &OffUi,
+    learned: &BTreeSet<Vec<usize>>,
+    window: Vec2,
+    scale: f32,
+    out: &mut Vec<Candidate>,
+) {
+    use crate::discovery::entities_on_screen::project_entities_on_screen;
+    use crate::discovery::ui_surface::archetype_key;
+    use bevy_camera::visibility::RenderLayers;
+
+    // Through the camera drawing to the primary window (the cursor's
+    // space), not a minimap or portrait camera rendering to an image.
+    let projected = project_entities_on_screen(world, |c| renders_to_primary_window(world, c));
+    let Some(camera) = projected.camera else {
+        return;
+    };
+    // Picking ignores pointers outside the camera's viewport.
+    let viewport = world
+        .get::<bevy_camera::Camera>(camera)
+        .and_then(bevy_camera::Camera::logical_viewport_rect)
+        .unwrap_or(Rect::from_corners(Vec2::ZERO, window));
+    let layers = |e: Entity| world.get::<RenderLayers>(e).cloned().unwrap_or_default();
+    let camera_layers = layers(camera);
+    let in_off_ui = |e: Entity| off_ui.targets.contains_key(&e) || off_ui.disabled.contains(&e);
+    // Declared owners in entity order, with the union of their parts.
+    let mut declared: BTreeMap<u32, (Entity, Vec<Rect>)> = BTreeMap::new();
+    // Drop targets in entity order, with the union of their parts.
+    let mut drops: BTreeMap<u32, (Entity, Vec<Rect>)> = BTreeMap::new();
+    let mut clicks = Groups::default();
+    let mut drags = Groups::default();
+    for e in projected.entities {
+        if world
+            .get::<bevy_camera::visibility::InheritedVisibility>(e.entity)
+            .is_some_and(|v| !v.get())
+            || world
+                .get::<bevy_picking::Pickable>(e.entity)
+                .is_some_and(|p| !p.is_hoverable)
+            // Drawn by another camera: the projection would be made up.
+            || !layers(e.entity).intersects(&camera_layers)
+        {
+            continue;
+        }
+        let Some(region) = e
+            .rect
+            .and_then(|r| on_window(r, scale, window))
+            .map(|r| r.intersect(viewport))
+            .filter(|r| !r.is_empty())
+        else {
+            continue;
+        };
+        // Sprite picking hits only `Pickable` sprites: an unmarked
+        // sprite never delivers a pointer event to an observer (it may
+        // still be a raw-cursor target, below).
+        // No backend picks `Text2d` at all.
+        let pickable = match e.class.as_str() {
+            "text2d" => false,
+            "sprite" => world.get::<bevy_picking::Pickable>(e.entity).is_some(),
+            _ => true,
+        };
+        let drop_owner = if !pickable {
+            None
+        } else if off_ui.drops.contains(&e.entity) {
+            Some(e.entity)
+        } else {
+            nearest_ancestor(world, e.entity, |a| off_ui.drops.contains(&a))
+        };
+        if let Some(d) = drop_owner {
+            drops
+                .entry(d.index().index())
+                .or_insert((d, Vec::new()))
+                .1
+                .push(region);
+        }
+        let owner = if in_off_ui(e.entity) {
+            Some(e.entity)
+        } else {
+            nearest_ancestor(world, e.entity, in_off_ui)
+        };
+        if let Some(owner) = owner {
+            // A disabled owner is no target at all.
+            if !off_ui.targets.contains_key(&owner) {
+                continue;
+            }
+            if pickable {
+                // One region per rendered part: the gaps between parts
+                // are not the target.
+                declared
+                    .entry(owner.index().index())
+                    .or_insert((owner, Vec::new()))
+                    .1
+                    .push(region);
+                continue;
+            }
+        }
+        // Text is a label, not a target, unless declared (above).
+        if e.class == "text2d" || is_backdrop(region, window) {
+            continue;
+        }
+        let Some(key) = archetype_key(world, e.entity) else {
+            continue;
+        };
+        clicks.add(&e.class, key.clone(), region, left_click);
+        drags.add(&e.class, key, region, || Gesture::Drag {
+            button: "left".into(),
+            to: None,
+        });
+    }
+    for (owner, regions) in declared.into_values() {
+        let (label, clickable, draggable) = &off_ui.targets[&owner];
+        let archetype = archetype_key(world, owner);
+        if *clickable {
+            out.push(Candidate {
+                gesture: left_click(),
+                evidence: Evidence::Declared,
+                label: label.clone(),
+                archetype: archetype.clone(),
+                regions: regions.clone(),
+            });
+        }
+        if *draggable {
+            // A part of the first drop target that is not the dragged
+            // entity or related to it, and not already under one of its
+            // parts (no movement, no drag).
+            let to = drops
+                .values()
+                .filter(|(d, _)| {
+                    *d != owner
+                        && nearest_ancestor(world, owner, |a| a == *d).is_none()
+                        && nearest_ancestor(world, *d, |a| a == owner).is_none()
+                })
+                .find_map(|(_, parts)| {
+                    parts
+                        .iter()
+                        .find(|p| !regions.iter().any(|r| p.contains(r.center())))
+                })
+                .map(|p| p.center());
+            out.push(Candidate {
+                gesture: Gesture::Drag {
+                    button: "left".into(),
+                    to,
+                },
+                evidence: Evidence::Declared,
+                label: label.clone(),
+                archetype,
+                regions,
+            });
+        }
+    }
+    // Learned means seen reacting to clicks: it promotes the clicks,
+    // not the drags.
+    for mut c in clicks.order {
+        if c.archetype.as_ref().is_some_and(|k| learned.contains(k)) {
+            c.evidence = Evidence::Learned;
+        }
+        out.push(c);
+    }
+    out.extend(drags.order);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn names(v: &[&str]) -> Vec<String> {
+        v.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn a_key_keeps_its_strongest_evidence_and_unknown_keys_drop() {
+        let authored = names(&["KeyA"]);
+        let code = names(&["KeyA", "KeyB", "NoSuchKey"]);
+        let blind = names(&["KeyB", "Space"]);
+        let mut out = Vec::new();
+        key_candidates(
+            &KeyEvidence {
+                authored: &authored,
+                code: &code,
+                blind: &blind,
+                ..Default::default()
+            },
+            &mut out,
+        );
+        let got: Vec<(&str, Evidence)> =
+            out.iter().map(|c| (c.label.as_str(), c.evidence)).collect();
+        assert_eq!(
+            got,
+            vec![
+                ("key:KeyA", Evidence::Declared),
+                ("key:KeyB", Evidence::Code),
+                ("key:Space", Evidence::Blind),
+            ]
+        );
+    }
+
+    #[test]
+    fn blind_clicks_drop_unknown_buttons_and_duplicates() {
+        let mut out = Vec::new();
+        blind_clicks(
+            &names(&["Left", "left", "primary", "right"]),
+            Vec2::new(10.0, 10.0),
+            &mut out,
+        );
+        let labels: Vec<&str> = out.iter().map(|c| c.label.as_str()).collect();
+        assert_eq!(labels, vec!["anywhere:Left", "anywhere:right"]);
+    }
+
+    #[test]
+    fn a_click_aims_inside_its_region() {
+        let c = Candidate {
+            gesture: Gesture::Click {
+                button: "left".into(),
+            },
+            evidence: Evidence::Hittable,
+            label: "node".into(),
+            archetype: None,
+            regions: vec![
+                Rect::new(0.0, 0.0, 10.0, 10.0),
+                Rect::new(100.0, 200.0, 140.0, 220.0),
+            ],
+        };
+        let window = Vec2::new(800.0, 600.0);
+        assert_eq!(
+            c.action(1, Vec2::new(0.5, 0.25), window),
+            Action::Click {
+                button: "left".into(),
+                at: [120.0, 205.1],
+                count: 1,
+                hold: 1,
+            }
+        );
+        // Out-of-range region and fraction clamp.
+        let Action::Click { at, .. } = c.action(9, Vec2::new(2.0, -1.0), window) else {
+            panic!("a click");
+        };
+        // Strictly inside the edges picking excludes.
+        assert!(
+            Vec2::from(at).abs_diff_eq(Vec2::new(139.6, 200.2), 0.001),
+            "{at:?}"
+        );
+    }
+
+    #[test]
+    fn a_destinationless_drag_heads_toward_the_window_center() {
+        let c = Candidate {
+            gesture: Gesture::Drag {
+                button: "left".into(),
+                to: None,
+            },
+            evidence: Evidence::Hittable,
+            label: "sprite".into(),
+            archetype: None,
+            regions: vec![Rect::new(0.0, 0.0, 20.0, 20.0)],
+        };
+        let window = Vec2::new(800.0, 600.0);
+        let Action::Drag { path, .. } = c.action(0, Vec2::ZERO, window) else {
+            panic!("a drag");
+        };
+        assert_eq!(path.len(), DRAG_POINTS);
+        assert!(Vec2::from(path[0]).abs_diff_eq(Vec2::splat(0.2), 0.001));
+        let end = Vec2::from(path[DRAG_POINTS - 1]);
+        let moved = end - Vec2::from(path[0]);
+        assert!((moved.length() - 150.0).abs() < 0.01, "{moved:?}");
+        assert!(moved.x > 0.0 && moved.y > 0.0, "{moved:?}");
+        assert!(crate::input::action::compile(&c.action(0, Vec2::ZERO, window)).is_ok());
+    }
+
+    #[test]
+    fn the_screen_key_ignores_keys_blind_clicks_and_digits_in_labels() {
+        let click = |label: &str, evidence| Candidate {
+            gesture: Gesture::Click {
+                button: "left".into(),
+            },
+            evidence,
+            label: label.into(),
+            archetype: None,
+            regions: vec![Rect::new(0.0, 0.0, 1.0, 1.0)],
+        };
+        let key = Candidate {
+            gesture: Gesture::Key("KeyA".into()),
+            evidence: Evidence::Blind,
+            label: "key:KeyA".into(),
+            archetype: None,
+            regions: Vec::new(),
+        };
+        let a = screen_key(&[click("Score 10", Evidence::Declared)]);
+        let b = screen_key(&[
+            click("Score 990", Evidence::Declared),
+            key,
+            click("anywhere:left", Evidence::Blind),
+        ]);
+        assert_eq!(a, b);
+        assert_ne!(a, screen_key(&[click("Play", Evidence::Declared)]));
+    }
+
+    #[test]
+    fn instances_of_one_archetype_share_a_candidate() {
+        let mut g = Groups::default();
+        let r = |x: f32| Rect::new(x, 0.0, x + 10.0, 10.0);
+        let click = || Gesture::Click {
+            button: "left".into(),
+        };
+        g.add("node", vec![1, 2], r(0.0), click);
+        g.add("node", vec![1, 3], r(20.0), click);
+        g.add("node", vec![1, 2], r(40.0), click);
+        assert_eq!(g.order.len(), 2);
+        assert_eq!(g.order[0].regions, vec![r(0.0), r(40.0)]);
+    }
+
+    #[test]
+    fn a_bare_world_offers_keys_and_blind_clicks_strongest_first() {
+        let world = World::new();
+        let blind = names(&["Space"]);
+        let bound = names(&["KeyW"]);
+        let buttons = names(&["left"]);
+        let learned = BTreeSet::new();
+        let surface = build(
+            &world,
+            &SurfaceInputs {
+                keys: KeyEvidence {
+                    bound: &bound,
+                    blind: &blind,
+                    ..Default::default()
+                },
+                mouse_buttons: &buttons,
+                learned: &learned,
+            },
+        );
+        let got: Vec<(&str, Evidence)> = surface
+            .candidates
+            .iter()
+            .map(|c| (c.label.as_str(), c.evidence))
+            .collect();
+        assert_eq!(
+            got,
+            vec![
+                ("key:KeyW", Evidence::Declared),
+                ("key:Space", Evidence::Blind),
+                ("anywhere:left", Evidence::Blind),
+            ]
+        );
+        // No window: the default window's extent.
+        assert_eq!(surface.window, Vec2::new(1280.0, 720.0));
+        assert_eq!(
+            surface.candidates[2].regions,
+            vec![Rect::new(0.0, 0.0, 1280.0, 720.0)]
+        );
+    }
+
+    /// The headless layout app `ui_surface`'s geometry test uses.
+    #[cfg(feature = "takeover")]
+    fn ui_app() -> bevy_app::App {
+        use bevy_app::prelude::*;
+        use bevy_camera::{Camera, Camera2d, ComputedCameraValues, RenderTargetInfo, Viewport};
+        use bevy_input::prelude::*;
+        use bevy_math::UVec2;
+        use bevy_transform::prelude::*;
+        use bevy_ui::{prelude::UiScale, UiPlugin};
+        use bevy_window::WindowPlugin;
+
+        let mut app = App::new();
+        app.add_plugins((
+            TaskPoolPlugin::default(),
+            bevy_asset::AssetPlugin::default(),
+            WindowPlugin::default(),
+            TransformPlugin,
+            bevy_text::TextPlugin,
+            UiPlugin,
+            bevy_camera::visibility::VisibilityPlugin,
+            bevy_input_focus::InputFocusPlugin,
+            bevy_picking::InteractionPlugin,
+            bevy_picking::PickingPlugin,
+            bevy_ui_widgets::UiWidgetsPlugins,
+        ));
+        bevy_asset::AssetApp::init_asset::<bevy_image::Image>(&mut app);
+        bevy_asset::AssetApp::init_asset::<bevy_image::TextureAtlasLayout>(&mut app);
+        bevy_asset::AssetApp::init_asset::<bevy_mesh::Mesh>(&mut app);
+        bevy_asset::AssetApp::init_asset::<bevy_mesh::skinning::SkinnedMeshInverseBindposes>(
+            &mut app,
+        );
+        app.init_resource::<bevy_time::Time<bevy_time::Real>>();
+        app.init_resource::<UiScale>();
+        app.init_resource::<ButtonInput<MouseButton>>();
+        app.init_resource::<ButtonInput<KeyCode>>();
+        app.init_resource::<Touches>();
+        app.init_resource::<bevy_input_focus::InputFocus>();
+        app.init_resource::<bevy_input_focus::InputFocusVisible>();
+        let size = UVec2::new(1280, 720);
+        app.world_mut().spawn((
+            Camera2d,
+            Camera {
+                computed: ComputedCameraValues {
+                    target_info: Some(RenderTargetInfo {
+                        physical_size: size,
+                        scale_factor: 1.,
+                    }),
+                    ..Default::default()
+                },
+                viewport: Some(Viewport {
+                    physical_size: size,
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+        ));
+        app
+    }
+
+    #[cfg(feature = "takeover")]
+    fn node(left: f32, top: f32, w: f32, h: f32) -> bevy_ui::Node {
+        use bevy_ui::{Node, PositionType, Val};
+        Node {
+            width: Val::Px(w),
+            height: Val::Px(h),
+            position_type: PositionType::Absolute,
+            left: Val::Px(left),
+            top: Val::Px(top),
+            ..Default::default()
+        }
+    }
+
+    #[cfg(feature = "takeover")]
+    #[test]
+    fn ui_targets_are_declared_and_undeclared_nodes_are_hittable_per_archetype() {
+        let mut app = ui_app();
+        let world = app.world_mut();
+        // A backdrop (not a target) holding a declared Pickable button,
+        // whose plain child the click would bubble from (not a
+        // candidate of its own).
+        let backdrop = world.spawn(node(0.0, 0.0, 1280.0, 720.0)).id();
+        let button = world
+            .spawn((node(10.0, 10.0, 100.0, 40.0), ChildOf(backdrop)))
+            .observe(|_: On<bevy_picking::events::PointerClick>| {})
+            .id();
+        world.spawn((node(0.0, 0.0, 20.0, 20.0), ChildOf(button)));
+        // A zero-size declared wrapper is no target itself: its icon
+        // is the way to reach its observer, so the icon is hittable.
+        #[derive(Component)]
+        struct Icon;
+        let wrapper = world
+            .spawn((node(500.0, 500.0, 0.0, 0.0), ChildOf(backdrop)))
+            .observe(|_: On<bevy_picking::events::PointerClick>| {})
+            .id();
+        world.spawn((node(0.0, 0.0, 30.0, 30.0), Icon, ChildOf(wrapper)));
+        // Three plain tiles of one archetype: one hittable candidate.
+        #[derive(Component)]
+        struct Tile;
+        let tiles: Vec<Entity> = (0..3)
+            .map(|i| {
+                world
+                    .spawn((node(200.0 + 50.0 * i as f32, 300.0, 40.0, 40.0), Tile))
+                    .id()
+            })
+            .collect();
+        // A declared root panel is a container: its slots stay
+        // hittable on their own.
+        #[derive(Component)]
+        struct Slot;
+        let panel = world
+            .spawn((
+                node(900.0, 400.0, 300.0, 200.0),
+                bevy_picking::Pickable::default(),
+            ))
+            .id();
+        for i in 0..2 {
+            world.spawn((
+                node(10.0 + 60.0 * i as f32, 10.0, 50.0, 50.0),
+                Slot,
+                ChildOf(panel),
+            ));
+        }
+        // A panel Pickable only to block clicks is a container too.
+        #[derive(Component)]
+        struct Cell;
+        let blocker = world
+            .spawn((
+                node(900.0, 100.0, 200.0, 100.0),
+                bevy_picking::Pickable::default(),
+                ChildOf(backdrop),
+            ))
+            .id();
+        world.spawn((node(10.0, 10.0, 30.0, 30.0), Cell, ChildOf(blocker)));
+        // Not hittable: click-through, hidden, parked off the window.
+        world.spawn((
+            node(600.0, 10.0, 40.0, 40.0),
+            bevy_picking::Pickable::IGNORE,
+        ));
+        world.spawn((
+            node(700.0, 10.0, 40.0, 40.0),
+            bevy_camera::visibility::Visibility::Hidden,
+        ));
+        world.spawn(node(-400.0, 10.0, 40.0, 40.0));
+        // Half off the window: only the visible half is a region.
+        #[derive(Component)]
+        struct Edge;
+        world.spawn((node(1260.0, 600.0, 40.0, 40.0), Edge));
+        // A declared button parked off the window: its child on the
+        // window is no way around it (clicks bubble to the button).
+        let parked = world
+            .spawn((node(1300.0, 100.0, 40.0, 30.0), ChildOf(backdrop)))
+            .observe(|_: On<bevy_picking::events::PointerClick>| {})
+            .id();
+        world.spawn((node(-60.0, 0.0, 30.0, 20.0), ChildOf(parked)));
+        // A drop-only slot waits for a drag, but stays hittable.
+        world
+            .spawn((node(400.0, 600.0, 40.0, 40.0), ChildOf(backdrop)))
+            .observe(|_: On<bevy_picking::events::PointerDragDrop>| {});
+        // A disabled button, and its label: no candidate at all.
+        #[derive(Component)]
+        struct Label;
+        let disabled = world
+            .spawn((
+                node(500.0, 600.0, 60.0, 30.0),
+                bevy_ui::InteractionDisabled,
+                ChildOf(backdrop),
+            ))
+            .observe(|_: On<bevy_picking::events::PointerClick>| {})
+            .id();
+        world.spawn((node(0.0, 0.0, 30.0, 20.0), Label, ChildOf(disabled)));
+        for _ in 0..2 {
+            app.update();
+        }
+
+        let learned = BTreeSet::new();
+        let surface = build(
+            app.world(),
+            &SurfaceInputs {
+                keys: KeyEvidence::default(),
+                mouse_buttons: &[],
+                learned: &learned,
+            },
+        );
+        let got: Vec<(Evidence, usize)> = surface
+            .candidates
+            .iter()
+            .map(|c| (c.evidence, c.regions.len()))
+            .collect();
+        assert_eq!(
+            got,
+            vec![
+                (Evidence::Declared, 1),
+                (Evidence::Declared, 1),
+                (Evidence::Declared, 1),
+                (Evidence::Hittable, 1),
+                (Evidence::Hittable, 3),
+                (Evidence::Hittable, 2),
+                (Evidence::Hittable, 1),
+                (Evidence::Hittable, 1),
+                (Evidence::Hittable, 1),
+            ]
+        );
+        assert_eq!(
+            surface.candidates[0].regions,
+            vec![Rect::new(10.0, 10.0, 110.0, 50.0)]
+        );
+        assert_eq!(
+            surface.candidates[4].regions[2],
+            Rect::new(300.0, 300.0, 340.0, 340.0)
+        );
+        assert_eq!(
+            surface.candidates[7].regions,
+            vec![Rect::new(1260.0, 600.0, 1280.0, 640.0)]
+        );
+        let screen = surface.screen;
+
+        // Once the tiles' archetype reacted, they are learned, not
+        // merely hittable.
+        let tile_key = crate::discovery::ui_surface::archetype_key(app.world(), tiles[0]).unwrap();
+        // The bare-node archetype (backdrop, button child, off-window
+        // node) learned too: none of those is a learned target.
+        let bare_key = crate::discovery::ui_surface::archetype_key(app.world(), backdrop).unwrap();
+        // The blocking panel's archetype learned: still a container,
+        // its cell still hittable (learning does not change the screen).
+        let panel_key = crate::discovery::ui_surface::archetype_key(app.world(), blocker).unwrap();
+        let learned = BTreeSet::from([tile_key, bare_key, panel_key]);
+        let surface = build(
+            app.world(),
+            &SurfaceInputs {
+                keys: KeyEvidence::default(),
+                mouse_buttons: &[],
+                learned: &learned,
+            },
+        );
+        let got: Vec<(Evidence, usize)> = surface
+            .candidates
+            .iter()
+            .map(|c| (c.evidence, c.regions.len()))
+            .collect();
+        assert_eq!(
+            got,
+            vec![
+                (Evidence::Declared, 1),
+                (Evidence::Declared, 1),
+                (Evidence::Declared, 1),
+                (Evidence::Learned, 3),
+                (Evidence::Hittable, 1),
+                (Evidence::Hittable, 2),
+                (Evidence::Hittable, 1),
+                (Evidence::Hittable, 1),
+                (Evidence::Hittable, 1),
+            ]
+        );
+        // Same screen, whatever was learned on it.
+        assert_eq!(surface.screen, screen);
+    }
+
+    #[cfg(feature = "takeover")]
+    #[test]
+    fn a_scaled_node_covers_what_it_draws() {
+        let mut app = ui_app();
+        app.world_mut().spawn((
+            node(100.0, 100.0, 40.0, 40.0),
+            bevy_ui::UiTransform {
+                scale: Vec2::splat(0.5),
+                ..Default::default()
+            },
+        ));
+        for _ in 0..2 {
+            app.update();
+        }
+        let learned = BTreeSet::new();
+        let surface = build(
+            app.world(),
+            &SurfaceInputs {
+                keys: KeyEvidence::default(),
+                mouse_buttons: &[],
+                learned: &learned,
+            },
+        );
+        assert_eq!(surface.candidates.len(), 1, "{:#?}", surface.candidates);
+        let got = surface.candidates[0].regions[0];
+        let want = Rect::new(110.0, 110.0, 130.0, 130.0);
+        assert!(
+            got.min.abs_diff_eq(want.min, 0.01) && got.max.abs_diff_eq(want.max, 0.01),
+            "{got:?}"
+        );
+    }
+
+    #[cfg(feature = "takeover")]
+    #[test]
+    fn on_screen_sprites_are_hittable_for_clicks_and_drags() {
+        use bevy::color::Color;
+        use bevy_app::prelude::*;
+        use bevy_camera::prelude::Camera2d;
+        use bevy_sprite::Sprite;
+        use bevy_transform::prelude::Transform;
+
+        let mut app = App::new();
+        app.add_plugins(
+            bevy::DefaultPlugins
+                .build()
+                .disable::<bevy_winit::WinitPlugin>(),
+        );
+        // No GPU here: render systems missing their device must not
+        // abort the test.
+        app.set_error_handler(bevy_ecs::error::warn);
+        // The driver registers the injected marker the camera pick
+        // filters on; without it the pick's query cannot be built.
+        app.world_mut()
+            .register_component::<crate::injected::HarnessInjected>();
+        app.add_systems(Startup, |mut commands: Commands| {
+            // No render target resolves without a GPU: preset what
+            // the camera would compute for a 1280x720 window.
+            let size = bevy_math::UVec2::new(1280, 720);
+            commands.spawn((
+                Camera2d,
+                bevy_camera::Camera {
+                    computed: bevy_camera::ComputedCameraValues {
+                        target_info: Some(bevy_camera::RenderTargetInfo {
+                            physical_size: size,
+                            scale_factor: 1.,
+                        }),
+                        ..Default::default()
+                    },
+                    viewport: Some(bevy_camera::Viewport {
+                        physical_size: size,
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+            ));
+            // On screen, two of one archetype: centered at the window
+            // center and 100 px right of it (y up in world space).
+            for x in [0.0, 100.0] {
+                commands.spawn((
+                    Sprite::from_color(Color::WHITE, Vec2::new(40., 30.)),
+                    Transform::from_xyz(x, 0., 0.),
+                ));
+            }
+            // Off screen: not a candidate.
+            commands.spawn((
+                Sprite::from_color(Color::WHITE, Vec2::new(40., 30.)),
+                Transform::from_xyz(5000., 0., 0.),
+            ));
+            // Click-through: not a candidate.
+            commands.spawn((
+                Sprite::from_color(Color::WHITE, Vec2::new(40., 30.)),
+                Transform::from_xyz(-200., 0., 0.),
+                bevy_picking::Pickable::IGNORE,
+            ));
+            // A click observer on the sprite declares it.
+            commands
+                .spawn((
+                    bevy_ecs::name::Name::new("Card"),
+                    Sprite::from_color(Color::WHITE, Vec2::new(40., 30.)),
+                    bevy_picking::Pickable::default(),
+                    Transform::from_xyz(0., 200., 0.),
+                ))
+                .observe(|_: On<bevy_picking::events::PointerClick>| {});
+            // An observer on a sprite without `Pickable`: sprite picking
+            // never delivers its event, so it is only a raw-cursor
+            // (hittable) target.
+            commands
+                .spawn((
+                    bevy_ecs::name::Name::new("Ghost"),
+                    Sprite::from_color(Color::WHITE, Vec2::new(40., 30.)),
+                    Transform::from_xyz(-500., 250., 0.),
+                ))
+                .observe(|_: On<bevy_picking::events::PointerClick>| {});
+            // Declared but disabled: no candidate, not even hittable.
+            commands
+                .spawn((
+                    Sprite::from_color(Color::WHITE, Vec2::new(40., 30.)),
+                    Transform::from_xyz(-300., 200., 0.),
+                    bevy_ui::InteractionDisabled,
+                ))
+                .observe(|_: On<bevy_picking::events::PointerClick>| {});
+            // An observer on a parent with no renderable (a scene
+            // root) declares its rendered children.
+            commands
+                .spawn((
+                    bevy_ecs::name::Name::new("Root"),
+                    Transform::from_xyz(300., 200., 0.),
+                    bevy_camera::visibility::Visibility::default(),
+                ))
+                .observe(|_: On<bevy_picking::events::PointerClick>| {})
+                .with_child((
+                    bevy_mesh::Mesh2d::default(),
+                    Transform::default(),
+                    bevy_camera::primitives::Aabb::from_min_max(
+                        bevy_math::Vec3::new(-10., -10., 0.),
+                        bevy_math::Vec3::new(10., 10., 0.),
+                    ),
+                ));
+            // A world piece that drags (and does nothing on click).
+            commands
+                .spawn((
+                    bevy_ecs::name::Name::new("Piece"),
+                    Sprite::from_color(Color::WHITE, Vec2::new(40., 30.)),
+                    bevy_picking::Pickable::default(),
+                    Transform::from_xyz(400., -100., 0.),
+                ))
+                .observe(|_: On<bevy_picking::events::PointerDragStart>| {});
+            // A drop-only observer waits for a drag: it is no declared
+            // click, its sprite stays hittable, and drags aim at it.
+            commands
+                .spawn((
+                    bevy_ecs::name::Name::new("Pile"),
+                    Sprite::from_color(Color::WHITE, Vec2::new(40., 30.)),
+                    bevy_picking::Pickable::default(),
+                    Transform::from_xyz(-400., -100., 0.),
+                ))
+                .observe(|_: On<bevy_picking::events::PointerDragDrop>| {});
+            // Drawn by another camera's layer: not projected here.
+            commands.spawn((
+                Sprite::from_color(Color::WHITE, Vec2::new(40., 30.)),
+                Transform::from_xyz(-300., -200., 0.),
+                bevy_camera::visibility::RenderLayers::layer(1),
+            ));
+        });
+        app.finish();
+        app.cleanup();
+        for _ in 0..3 {
+            app.update();
+        }
+        let learned = BTreeSet::new();
+        let surface = build(
+            app.world(),
+            &SurfaceInputs {
+                keys: KeyEvidence::default(),
+                mouse_buttons: &[],
+                learned: &learned,
+            },
+        );
+        let sprites: Vec<&Candidate> = surface
+            .candidates
+            .iter()
+            .filter(|c| c.label == "sprite" && c.regions.len() == 2)
+            .collect();
+        assert_eq!(sprites.len(), 2, "{:#?}", surface.candidates);
+        assert!(matches!(sprites[0].gesture, Gesture::Click { .. }));
+        assert!(matches!(sprites[1].gesture, Gesture::Drag { to: None, .. }));
+        let c = surface.window * 0.5;
+        assert_eq!(
+            sprites[0].regions,
+            vec![
+                Rect::from_center_size(c, Vec2::new(40., 30.)),
+                Rect::from_center_size(c + Vec2::new(100., 0.), Vec2::new(40., 30.)),
+            ]
+        );
+        assert!(sprites.iter().all(|s| s.evidence == Evidence::Hittable));
+        let card: Vec<&Candidate> = surface
+            .candidates
+            .iter()
+            .filter(|c| c.label == "Card")
+            .collect();
+        assert_eq!(card.len(), 1, "{:#?}", surface.candidates);
+        assert_eq!(card[0].evidence, Evidence::Declared);
+        assert_eq!(
+            card[0].regions,
+            vec![Rect::from_center_size(
+                c - Vec2::new(0., 200.),
+                Vec2::new(40., 30.)
+            )]
+        );
+        let root: Vec<&Candidate> = surface
+            .candidates
+            .iter()
+            .filter(|c| c.label == "Root")
+            .collect();
+        assert_eq!(root.len(), 1, "{:#?}", surface.candidates);
+        assert_eq!(root[0].evidence, Evidence::Declared);
+        let want = Rect::from_center_size(c + Vec2::new(300., -200.), Vec2::new(20., 20.));
+        let got = root[0].regions[0];
+        assert!(
+            root[0].regions.len() == 1
+                && got.min.abs_diff_eq(want.min, 0.01)
+                && got.max.abs_diff_eq(want.max, 0.01),
+            "{:?}",
+            root[0].regions
+        );
+        let pile = Rect::from_center_size(c + Vec2::new(-400., 100.), Vec2::new(40., 30.));
+        let near = |a: Vec2, b: Vec2| a.abs_diff_eq(b, 0.01);
+        assert!(
+            surface.candidates.iter().any(|x| x.label == "sprite"
+                && x.evidence == Evidence::Hittable
+                && x.regions.len() == 1
+                && near(x.regions[0].center(), pile.center())),
+            "{:#?}",
+            surface.candidates
+        );
+        let piece: Vec<&Candidate> = surface
+            .candidates
+            .iter()
+            .filter(|x| x.label == "Piece")
+            .collect();
+        assert_eq!(piece.len(), 1, "{:#?}", surface.candidates);
+        assert!(
+            matches!(piece[0].gesture, Gesture::Drag { to: Some(to), .. } if near(to, pile.center())),
+            "{:?}",
+            piece[0].gesture
+        );
+        assert!(
+            !surface.candidates.iter().any(|x| x.label == "Ghost"),
+            "{:#?}",
+            surface.candidates
+        );
+        // Card, Root, Piece's drag, and the hittable clicks and drags
+        // of the pair, the pile and the ghost.
+        assert_eq!(surface.candidates.len(), 9, "{:#?}", surface.candidates);
+
+        // Once the sprites' archetype reacted, they are learned.
+        let learned = BTreeSet::from([sprites[0].archetype.clone().unwrap()]);
+        let surface = build(
+            app.world(),
+            &SurfaceInputs {
+                keys: KeyEvidence::default(),
+                mouse_buttons: &[],
+                learned: &learned,
+            },
+        );
+        // Clicks are promoted; drags were never seen reacting.
+        let sprites: Vec<(&Gesture, Evidence)> = surface
+            .candidates
+            .iter()
+            .filter(|c| c.label == "sprite" && c.regions.len() == 2)
+            .map(|c| (&c.gesture, c.evidence))
+            .collect();
+        assert!(
+            matches!(
+                sprites[..],
+                [
+                    (Gesture::Click { .. }, Evidence::Learned),
+                    (Gesture::Drag { .. }, Evidence::Hittable)
+                ]
+            ),
+            "{sprites:?}"
+        );
+    }
+}

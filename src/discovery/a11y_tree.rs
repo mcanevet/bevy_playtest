@@ -48,7 +48,7 @@ use bevy_ecs::prelude::ChildOf;
 use bevy_ecs::query::QueryState;
 use bevy_ecs::world::World;
 use bevy_math::Vec2;
-use bevy_ui::prelude::{ComputedNode, ComputedUiTargetCamera, UiGlobalTransform};
+use bevy_ui::prelude::ComputedNode;
 
 use crate::discovery::ui_surface::Rect;
 use serde::{Deserialize, Serialize};
@@ -276,26 +276,12 @@ pub fn dump_a11y_tree(world: &World) -> A11yTreeDump {
 /// for non-UI entities (world-space a11y nodes have no window
 /// rect) or unresolvable geometry — never a fabricated rect.
 fn resolve_window_rect(world: &World, entity: Entity) -> Option<Rect> {
-    let computed = world.get::<ComputedNode>(entity)?;
-    let transform = world.get::<UiGlobalTransform>(entity)?;
-    // No camera target: outside any UI viewport — no window rect.
-    let camera_entity = world
-        .get::<ComputedUiTargetCamera>(entity)
-        .and_then(ComputedUiTargetCamera::get)?;
-    let offset = world
-        .get::<bevy_camera::prelude::Camera>(camera_entity)?
-        .physical_viewport_rect()?
-        .min
-        .as_vec2();
-    if computed.size() == Vec2::ZERO {
+    if world.get::<ComputedNode>(entity)?.size() == Vec2::ZERO {
         return None;
     }
-    let center = transform.affine().translation + offset;
-    let half = computed.size() * 0.5;
-    Some(Rect {
-        min: center - half,
-        max: center + half,
-    })
+    // No camera target: outside any UI viewport — no window rect.
+    crate::discovery::ui_surface::node_window_geometry(world, entity, &mut Default::default())
+        .map(|(_, rect)| rect)
 }
 
 // The RED-first contract twins live in tests/it/a11y_tree.rs.
