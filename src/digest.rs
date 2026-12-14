@@ -117,6 +117,21 @@ pub fn compute_digest(world: &mut World) -> u64 {
     let archetype_excess = crate::injected::archetype_excess(world);
     hasher = hash_usize(hasher, archetype_count - archetype_excess);
 
+    hash_world_content(world, hasher)
+}
+
+/// The digest without the entity and archetype counts: what the world
+/// holds, not how it is laid out. The reaction detector watches spawns
+/// on their own, and an archetype appearing is engine bookkeeping more
+/// often than a reaction (picking inserts its hover component on the
+/// first hover of a node).
+pub(crate) fn compute_content_digest(world: &mut World) -> u64 {
+    hash_world_content(world, fnv_hasher())
+}
+
+/// Fold the world's content (transforms, UI transforms, reflected game
+/// resources and component type counts) into `hasher`.
+fn hash_world_content(world: &mut World, mut hasher: u64) -> u64 {
     // --- Transform translations (sorted) ---
     // Collect all transforms, sort by (x_bits, y_bits, z_bits) for canonical order.
     // Probe entities (HarnessInjected: the screen-liveness rig) are

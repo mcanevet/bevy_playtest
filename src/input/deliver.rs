@@ -165,6 +165,19 @@ fn state(down: bool) -> ButtonState {
 /// before any `pad_connect` plugs the pad in on the same frame, as a
 /// player picking up a controller would. The engine processes the
 /// connection before the input in the next `PreUpdate`.
+/// Marks the gamepad entity [`deliver_actions_system`] plugs in, so
+/// the reaction detector can leave its spawn out of the game's.
+#[derive(Component, Debug, Default, Clone, Copy)]
+pub(crate) struct VirtualPad;
+
+/// How many virtual pads `world` holds. Registration-safe: zero when
+/// the marker was never registered.
+pub(crate) fn virtual_pad_count(world: &World) -> usize {
+    bevy_ecs::query::QueryState::<(), With<VirtualPad>>::try_new(world)
+        .map(|mut state| state.iter(world).count())
+        .unwrap_or(0)
+}
+
 fn connect_pad(
     pad: &mut Option<Entity>,
     commands: &mut Commands,
@@ -173,9 +186,10 @@ fn connect_pad(
     if let Some(entity) = *pad {
         return entity;
     }
-    // The pad is harness bookkeeping, not game state: marked so the
-    // digest and the reaction detector do not count its spawn.
-    let entity = commands.spawn(crate::injected::HarnessInjected).id();
+    // Marked so the reaction detector does not count the pad's spawn as
+    // the game reacting. Not `HarnessInjected`: games insert their own
+    // components on pads, and those are game state.
+    let entity = commands.spawn(VirtualPad).id();
     let ev = bevy_input::gamepad::GamepadConnectionEvent::new(
         entity,
         bevy_input::gamepad::GamepadConnection::Connected {
@@ -300,9 +314,9 @@ mod tests {
         let pad = pads.single(app.world()).expect("one pad connected");
         assert!(pad.pressed(GamepadButton::South));
         assert_eq!(
-            crate::injected::injected_count(app.world()),
+            virtual_pad_count(app.world()),
             1,
-            "the virtual pad is harness bookkeeping, not game state"
+            "the virtual pad is marked"
         );
     }
 }
