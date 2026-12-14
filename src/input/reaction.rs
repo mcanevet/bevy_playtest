@@ -242,15 +242,16 @@ impl Fingerprint {
 fn ui_names(targets: &[(String, bool)]) -> Vec<(String, bool)> {
     let mut names: Vec<(String, bool)> = targets
         .iter()
-        .map(|(name, disabled)| {
-            (
-                name.chars().filter(|c| !c.is_numeric()).collect::<String>(),
-                *disabled,
-            )
-        })
+        .map(|(name, disabled)| (without_digits(name), *disabled))
         .collect();
     names.sort();
     names
+}
+
+/// `text` with its digits removed: a counter, clock or score must not
+/// look like a change of its own.
+fn without_digits(text: &str) -> String {
+    text.chars().filter(|c| !c.is_numeric()).collect()
 }
 
 /// Take the fingerprint of the world as it stands after the frame:
@@ -332,7 +333,8 @@ pub(crate) fn fingerprint(world: &mut World, states: &[String], screen: u64) -> 
 
 /// How the game's things look, beyond where they are (the content
 /// digest only hashes translations): every rotation and scale, every
-/// visibility, and every text, sorted. Harness probes are left out.
+/// visibility, and every text (digits stripped, like the UI part's
+/// names), sorted. Harness probes are left out.
 /// A reaction that rotates the player, shows a hidden panel or changes
 /// a label lands here. Visibility needs `takeover` or `render` and
 /// text needs `takeover`; without them those parts are not hashed.
@@ -377,19 +379,19 @@ fn appearance(world: &mut World) -> u64 {
             world
                 .query_filtered::<&bevy::ui::widget::Text, Without<HarnessInjected>>()
                 .iter(world)
-                .map(|t| t.0.clone()),
+                .map(|t| without_digits(&t.0)),
         );
         texts.extend(
             world
                 .query_filtered::<&bevy::text::TextSpan, Without<HarnessInjected>>()
                 .iter(world)
-                .map(|t| t.0.clone()),
+                .map(|t| without_digits(&t.0)),
         );
         texts.extend(
             world
                 .query_filtered::<&bevy_sprite::Text2d, Without<HarnessInjected>>()
                 .iter(world)
-                .map(|t| t.0.clone()),
+                .map(|t| without_digits(&t.0)),
         );
         texts.sort_unstable();
         hasher = hash_usize(hasher, texts.len());
@@ -617,12 +619,16 @@ impl ReactionDetector {
     }
 
     /// The record whose window covers `frame`, if any: what was being
-    /// tried when something was observed.
+    /// tried when something was observed. Actions that delivered no
+    /// input (failed, or a wait) had no window and are never the
+    /// answer.
     pub(crate) fn record_for(&self, frame: u64) -> Option<&ReactionRecord> {
-        self.records
-            .iter()
-            .rev()
-            .find(|record| record.frame <= frame && frame <= record.end_frame)
+        self.records.iter().rev().find(|record| {
+            record.error.is_none()
+                && !matches!(record.action, Action::Wait { .. })
+                && record.frame <= frame
+                && frame <= record.end_frame
+        })
     }
 
     /// Did any action ever have an effect outside the baseline?
@@ -1320,6 +1326,10 @@ mod tests {
             panic!("two records: {:?}", detector.records());
         };
         assert!(failed.error.is_some() && !failed.reacted());
+        assert!(
+            detector.record_for(2).is_some_and(|r| r.frame == 1),
+            "the failed action is never what was being tried"
+        );
         assert_eq!(first.frame, 1);
         assert!(
             first.reacted(),
@@ -1425,12 +1435,24 @@ mod tests {
         {
             use bevy_camera::visibility::Visibility;
             let panel = world
-                .spawn((Visibility::Hidden, bevy::ui::widget::Text("Paused".into())))
+                .spawn((
+                    Visibility::Hidden,
+                    bevy::ui::widget::Text("Paused 3".into()),
+                ))
                 .id();
             let hidden = fingerprint(&mut world, &[], 1);
             *world.get_mut::<Visibility>(panel).expect("spawned") = Visibility::Visible;
             let shown = fingerprint(&mut world, &[], 1);
             assert_eq!(shown.changed_since(&hidden), ReactionBits::LOOK);
+            world
+                .get_mut::<bevy::ui::widget::Text>(panel)
+                .expect("spawned")
+                .0 = "Paused 12".into();
+            let ticked = fingerprint(&mut world, &[], 1);
+            assert!(
+                ticked.changed_since(&shown).is_empty(),
+                "a counter in a label is not a change"
+            );
             world
                 .get_mut::<bevy::ui::widget::Text>(panel)
                 .expect("spawned")
