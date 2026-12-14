@@ -60,7 +60,7 @@ bevy_window = { version = "0.20.1", default-features = false }
 # Under takeover the full `bevy` meta-crate is already in the graph, so
 # enabling this there costs no extra crates (same-version unification).
 bevy_ui = { version = "0.20.1", default-features = false, optional = true }
-# UI-surface enumeration (the `ui-surface` feature, src/discovery/
+# UI-surface enumeration (the `takeover` feature, src/discovery/
 # ui_surface.rs): the enumeration mirrors a real game's UI stack —
 # widget markers, picking, input focus, accessibility — so it needs
 # the same crates `bevy_ui`'s picking path pulls in. All optional:
@@ -74,13 +74,13 @@ bevy_ui_widgets = { version = "0.20.1", optional = true }
 bevy_picking = { version = "0.20.1", optional = true }
 bevy_camera = { version = "0.20.1", default-features = false, optional = true }
 # `bevy_color::ColorToPacked` for the capture-clear trapwire
-# (`scenario-captures`): the capture camera's effective clear
+# (`screen`): the capture camera's effective clear
 # color must be compared to readback pixels as sRGB u8. Already
 # in every screen-liveness consumer graph via bevy_image/
 # bevy_render — this dep only NAMES it for direct use; zero
 # new crates.
 bevy_color = { version = "0.20.1", default-features = false, optional = true }
-# Structural render-liveness rule (the `render-liveness` feature,
+# Structural render-liveness rule (the `render` feature,
 # src/discovery/render_liveness.rs): needs to probe for
 # `bevy_render::RenderApp` (the sub-app whose presence distinguishes
 # "renderer initialized, worth judging cameras" from "no render
@@ -88,7 +88,7 @@ bevy_color = { version = "0.20.1", default-features = false, optional = true }
 # renderer-only (no winit/GPU init). Under takeover the `bevy`
 # meta-crate already unifies it — zero new crates there.
 bevy_render = { version = "0.20.1", default-features = false, optional = true }
-# Pixel-observed screen-liveness rule (the `screen-liveness`
+# Pixel-observed screen-liveness rule (the `screen`
 # feature, src/discovery/screen_liveness.rs): spawns a harness-owned
 # `Camera2d` rendering into an offscreen `Image` and reads pixels back
 # via bevy_render's screenshot wire. Needs `Assets<Image>` +
@@ -98,7 +98,7 @@ bevy_render = { version = "0.20.1", default-features = false, optional = true }
 # takeover the `bevy` meta-crate already unifies all of them.
 bevy_asset = { version = "0.20.1", default-features = false, optional = true }
 bevy_image = { version = "0.20.1", default-features = false, optional = true }
-# PNG encoding for scenario-authored captures (the `scenario-captures`
+# PNG encoding for scenario-authored captures (the `screen`
 # feature, src/discovery/captures.rs). Unified with the image v0.25 that
 # bevy_image already pulls; this dep only ACTIVATES the encoder side
 # (image/png -> png, fdeflate, miniz_oxide) that a bare in-process
@@ -112,7 +112,7 @@ bevy_a11y = { version = "0.20.1", optional = true }
 # `Text2d`/`Mesh2d`/`Mesh3d` carriers. `bevy_ui` already depends
 # on `bevy_sprite` UNCONDITIONALLY (bevy_ui-0.20.1 Cargo.toml
 # [dependencies.bevy_sprite]) and `bevy_sprite` in turn carries
-# `bevy_mesh`, so enabling `ui-surface` adds ZERO new crates to
+# `bevy_mesh`, so enabling `takeover` adds ZERO new crates to
 # any consumer graph — this dep only NAMES the crates for direct
 # use (the same argument as `accesskit` above; verified with
 # cargo tree). `bevy_sprite/bevy_text` is bevy_ui's own feature
@@ -124,7 +124,7 @@ bevy_mesh = { version = "0.20.1", optional = true }
 # Naming-only dep for accesskit types (bevy_a11y stopped re-exporting
 # them in 0.20): the twins and the a11y-tree dump author/query
 # `accesskit::Node`/`Role` directly. Already in the lock graph via
-# bevy_ui -> bevy_a11y -> accesskit, so enabling ui-surface adds NO
+# bevy_ui -> bevy_a11y -> accesskit, so enabling takeover adds NO
 # new crate to any consumer graph (verified with cargo tree).
 accesskit = { version = "0.24.1", optional = true, default-features = false }
 serde = { version = "1.0.229", features = ["derive"] }
@@ -151,12 +151,12 @@ log = "0.4.35"
 # self-skip on software adapters. Dev/test-only; same resolved
 # wgpu-types already in the graph via bevy_render.
 wgpu-types = "30.0.2"
-# D1-d: the lw-reader tests read REAL Leafwing InputManager 0.22
+# D1-d: the Leafwing reader tests read REAL Leafwing InputManager 0.22
 # registrations (in-process App fixtures). Dev/test-only: consumers'
-# graphs never see leafwing, even with `lw-reader` ON (the reader is
+# graphs never see leafwing, even with `input-readers` ON (the reader is
 # pure reflection and works against any conforming registration).
 leafwing-input-manager = "0.22"
-# bei-reader twin: REAL bevy_enhanced_input 0.27 registrations for the
+# BEI reader twin: REAL bevy_enhanced_input 0.27 registrations for the
 # reflection-contract twins (the BSN spawn shapes, conditions, mock
 # spans, consume_input semantics the alarm spec leans on). Dev/test-
 # only, same isolation argument as leafwing above: the BEI reader is
@@ -337,27 +337,25 @@ required-features = ["takeover"]
 
 [features]
 default = ["in-process", "takeover"]
-in-process = []
-takeover = ["in-process", "takeover-winit"]
-takeover-winit = ["takeover", "dep:bevy_winit", "dep:bevy", "ui-liveness", "ui-surface"]
-# UI liveness oracle: extends frozen_world to Changed<UiTransform>. Free
-# under takeover (bevy meta-crate already unifies bevy_ui), so default-on
-# there; in-process-only consumers opt in explicitly. `ui-surface` is
-# default-on under takeover for the same reason (the bevy meta-crate's
-# default `ui` feature already brings its crates): without it the bot
-# cannot see a game's widgets and clicks purely at random.
-ui-liveness = ["dep:bevy_ui"]
 
-# Enumerate the declared UI/interactable surface (Pickable markers,
-# bevy_ui_widgets markers, TabIndex, accessibility nodes, pointer
-# observers) and attach it to the playtest report as `ui_surface`;
-# the chaos mouse bot additionally targets enumerated widget centers
-# ~50% of clicks (see src/discovery/ui_surface.rs and src/driver.rs).
-# Chains `bevy_ui/bevy_picking`: best-label extraction reads
-# AccessibleLabel, which lives behind bevy_ui's own bevy_picking
-# feature. `bevy_ecs/serialize` + `bevy_math/serialize`: the result
-# rides the serde'd PlaytestReport and serializes raw Entity/Vec2.
-ui-surface = [
+# The core: run_scenario, the oracles and the report, with no window
+# system. Everything else builds on it.
+in-process = []
+
+# Take over a game binary (env-var re-run, no window opened) and see
+# its UI: frozen_world extends to Changed<UiTransform>, and the
+# declared UI/interactable surface (Pickable markers, bevy_ui_widgets
+# markers, TabIndex, accessibility nodes, pointer observers) is
+# enumerated into the report as `ui_surface`, so the chaos mouse bot
+# can aim at real widgets. The UI crates come with the `bevy`
+# meta-crate the takeover needs anyway. Chains `bevy_ui/bevy_picking`
+# (best-label extraction reads AccessibleLabel, behind bevy_ui's
+# bevy_picking feature) and `bevy_ecs/serialize` +
+# `bevy_math/serialize` (the report serializes raw Entity/Vec2).
+takeover = [
+    "in-process",
+    "dep:bevy_winit",
+    "dep:bevy",
     "dep:bevy_ui",
     "dep:bevy_ui_widgets",
     "dep:bevy_picking",
@@ -372,87 +370,39 @@ ui-surface = [
     "bevy_math/serialize",
 ]
 
-# Structural render-liveness rule (`render_liveness`,
-# informational): verifies the GAME has a structurally live render
-# path — at least one camera, not all disabled, output written to
-# SOME target — during a sim-active run. Detects missing/inactive/
-# Skip cameras; CANNOT see the render world or the GPU, so a live
-# camera that renders black passes here (pixel checking is reserved
-# for a future oracle). Attached only when a render sub-app EXISTS
-# (`bevy_render::RenderApp` in the sub-app table): a headless
-# server or unit-test app with no renderer is "not evaluated",
-# never accused. Census-neutral by construction: the tracker is a
-# driver-loop recorder (pure `fn(&World)` + one `App` sub-app
-# lookup), never a registered system. `bevy_render` edge: zero new
-# crates under takeover (unified by the `bevy` meta-crate);
-# in-process-only consumers who opt in gain the renderer crate.
-# See src/discovery/render_liveness.rs.
-render-liveness = ["dep:bevy_camera", "dep:bevy_render"]
+# `render_liveness` (informational, read-only): the game has a
+# structurally live render path (a camera, not all disabled, writing
+# to some target) during a sim-active run; evaluated only when a
+# render sub-app exists. Adds nothing to the game's world.
+render = ["dep:bevy_camera", "dep:bevy_render"]
 
-# Pixel-observed screen-liveness rule (`screen_liveness`,
-# informational): the successor probe to `render_liveness` — instead
-# of reading camera components, it captures what the renderer ACTUALLY
-# produced: a harness-owned Camera2d renders the 2D scene into an
-# offscreen Image and a per-cadence-tick GPU readback (bevy_render's
-# screenshot wire) yields an 8x8 average-threshold perceptual hash;
-# hashes that never change while the simulation reports activity are
-# a frozen screen, hashes that do change prove pixels flowed. 2D
-# first: purely-3D scenes (no Camera2d present) are honestly "not
-# evaluated for 3d" — the rule never accuses what it cannot see.
-# Captures drain through the game's own ScreenshotPlugin schedule;
-# a post-run GPU wait-poll plus direct channel drain is the escape
-# hatch. Census-neutral: probe camera + screenshot-request entities
-# carry the `HarnessInjected` marker, excluded from the state digest
-# and every breadth enumeration, and the render_liveness camera
-# query ignores the probe. Extra deps beyond render-liveness:
-# bevy_asset (Assets<Image>) + bevy_image (Image,
-# RenderAssetUsages::RENDER_WORLD) — both already unified by the
-# `bevy` meta-crate under takeover. See
-# src/discovery/screen_liveness.rs.
-screen-liveness = [
-    "render-liveness",
+# Pixel evidence, which DOES add to the game's world:
+# - `screen_liveness` (informational): a harness-owned Camera2d renders
+#   the 2D scene offscreen, a GPU readback yields a perceptual hash per
+#   sample, and hashes that never change while the simulation is active
+#   are a frozen screen. Purely 3D scenes are "not evaluated".
+# - scenario captures: PNG + manifest output for authored captures,
+#   the clear-color tripwire and the capture_unfulfilled contract.
+# The probe camera carries `HarnessInjected` and stays out of the
+# digest, but a game system expecting exactly one Camera2d will see
+# two. Under takeover the `bevy` meta-crate already brings these
+# crates; `image/png` adds the PNG encoder for in-process-only builds.
+screen = [
+    "render",
     "dep:bevy_asset",
     "dep:bevy_image",
+    "dep:image",
+    "image/png",
+    "dep:bevy_color",
 ]
 
-# Scenario-authored captures (the walkthrough build, `scenario-captures`):
-# rides the screen-liveness capture rig (same offscreen-image wire,
-# same observer/drain discipline — D2), extends the rig's pending
-# map with authored entries, and adds the OUTPUT side: PNG + manifest
-# persistence under run-indexed outdirs, the clear-color tripwire
-# (D5), and the capture_unfulfilled evidence contract (D6a).
-# `image`: PNG encoding of readback pixels. bevy_image already pulls
-# the image crate (0.25, unified), but WITHOUT the png encoder on a
-# bare in-process consumer (under takeover the bevy meta-crate
-# enables png already); this feature activates `image/png` on the
-# unified version — no new crates, one encoder feature.
-scenario-captures = ["screen-liveness", "dep:image", "image/png", "dep:bevy_color"]
-
-# Leafwing InputManager declared-binding reader + intent-tap
-# (D1-d). Pure reflection: no leafwing dependency in this crate — the
-# reader matches LW's registered type paths via AppTypeRegistry and
-# walks InputMap/ActionState components reflectively (see
-# src/discovery/lw.rs). OFF by default so the default build's
-# dependency set is unchanged; ON in dev/test all-features runs and
-# requested by the known_answer fixture's `playtest` feature.
-lw-reader = []
-
-# bevy_enhanced_input declared-binding reader + intent-tap (bei-
-# reader; design memo `.local/design-bei-reader.md`, locked
-# 2026-12-08 after two design-review rounds). Pure reflection, same
-# shape as `lw-reader`: no bevy_enhanced_input dependency in this
-# crate — the reader matches BEI's registered type paths via
-# AppTypeRegistry (BSN graph walk: binding <- BindingOf <- action
-# <- ActionOf<C> <- context) and reads Binding/TriggerState/
-# ActionEvents/ActionMock/ModKeys reflectively. OFF by default; ON in
-# dev/test all-features runs and requested by the known_answer
-# fixture's `playtest` feature. Chains `bevy_ecs/serialize`: the
-# declared rows carry raw `Entity` ids (binding/action/context),
-# which only serialize under that flag - mirroring the ui-surface
-# precedent for raw-Entity report payloads; without the chain,
-# any consumer enabling in-process + bei-reader without the
-# takeover chain cannot compile.
-bei-reader = ["bevy_ecs/serialize"]
+# Declared-binding readers and intent-taps for Leafwing Input Manager
+# and bevy_enhanced_input. Pure reflection: no dependency on either
+# crate; the readers match their registered type paths via
+# AppTypeRegistry (see src/discovery/lw.rs and src/discovery/bei.rs).
+# Chains `bevy_ecs/serialize`: BEI's declared rows carry raw `Entity`
+# ids, which only serialize under that flag.
+input-readers = ["in-process", "bevy_ecs/serialize"]
 
 # Local dev speedup: line-tables-only debuginfo (fast link, much
 # smaller target/ — full debuginfo made each Bevy rlib 190-370 MB).

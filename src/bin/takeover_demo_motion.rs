@@ -22,7 +22,7 @@
 //! Same plugin graph as the other discovery fixtures
 //! (`PlaytestDefaultPlugins` + `PlaytestPlugin`) so the takeover
 //! register matches production probes.
-#[cfg(feature = "takeover-winit")]
+#[cfg(feature = "takeover")]
 fn main() {
     use bevy::prelude::*;
     use bevy_playtest::{PlaytestDefaultPlugins, PlaytestPlugin};
@@ -47,5 +47,5 @@ fn main() {
     app.run();
 }
 
-#[cfg(not(feature = "takeover-winit"))]
+#[cfg(not(feature = "takeover"))]
 fn main() {}

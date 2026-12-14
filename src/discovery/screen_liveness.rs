@@ -194,7 +194,7 @@ impl ScreenLivenessTier {
 }
 
 /// Result of the screen-liveness probe, carried on the report as
-/// `screen_liveness` (`screen-liveness` feature; `None` when the
+/// `screen_liveness` (`screen` feature; `None` when the
 /// feature is off or the game has no render sub-app / asset store).
 /// Absence never means "healthy": additive-honesty contract as
 /// [`crate::state::PlaytestReport::capability_census`].

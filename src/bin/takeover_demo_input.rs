@@ -17,7 +17,7 @@
 //! This binary is intentionally shaped like loading_screen's
 //! `level_selection`: read `just_pressed(Digit1)`, run a system that
 //! spawns/moves entities with Transforms.
-#[cfg(feature = "takeover-winit")]
+#[cfg(feature = "takeover")]
 fn main() {
     use bevy_app::prelude::*;
     use bevy_ecs::prelude::*;
@@ -55,5 +55,5 @@ fn main() {
     app.run();
 }
 
-#[cfg(not(feature = "takeover-winit"))]
+#[cfg(not(feature = "takeover"))]
 fn main() {}

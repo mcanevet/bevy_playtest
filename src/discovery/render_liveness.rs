@@ -168,7 +168,7 @@ impl RenderLivenessTier {
 }
 
 /// Result of the render-liveness probe, carried on the report as
-/// `render_liveness` (`render-liveness` feature; `None` when the
+/// `render_liveness` (`render` feature; `None` when the
 /// feature is off or — the important case — the game has no
 /// render sub-app). Absence never
 /// means "healthy": additive-honesty contract as `capability_census`.

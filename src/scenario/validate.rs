@@ -380,18 +380,18 @@ fn validate_captures(scenario: &Scenario, errors: &mut Vec<ScenarioError>) {
     if scenario.captures.is_empty() {
         return; // Opt-in grammar: nothing authored, nothing to check.
     }
-    // D6a load-rejection: a build without the `scenario-captures`
+    // D6a load-rejection: a build without the `screen`
     // feature has no capture engine — authored captures could only
     // parse and never fire, surfacing as missing PNGs long after the
     // fact. Reject LOUDLY at load instead (never silence).
     // The return skips the feature-gated block below; clippy sees it
     // as the last statement only when that block is compiled out.
-    #[cfg(not(feature = "scenario-captures"))]
+    #[cfg(not(feature = "screen"))]
     #[allow(clippy::needless_return)]
     {
         errors.push(ScenarioError::Rejected(format!(
             "scenario authors {} capture(s), but this bevy_playtest \
-                 build lacks the `scenario-captures` feature: the \
+                 build lacks the `screen` feature: the \
                  capture engine is compiled out and the captures \
                  could never fire (they would silently vanish; add \
                  the feature or remove the captures)",
@@ -399,7 +399,7 @@ fn validate_captures(scenario: &Scenario, errors: &mut Vec<ScenarioError>) {
         )));
         return;
     }
-    #[cfg(feature = "scenario-captures")]
+    #[cfg(feature = "screen")]
     {
         // Total tick budget, mirroring the run-length cap's arithmetic.
         let total_ticks = (scenario.duration_s * scenario.tps as f32).ceil() as u64;

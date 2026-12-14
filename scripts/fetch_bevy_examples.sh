@@ -316,8 +316,7 @@ unexpected_cfgs = { level = "allow" }
 playtest = [
     "dep:bevy_playtest",
     "bevy_playtest/takeover",
-    "bevy_playtest/takeover-winit",
-    "bevy_playtest/render-liveness",
+    "bevy_playtest/render",
 ]
 
 [dependencies]
@@ -427,7 +426,7 @@ done
 # NOTE: the escape hatch deliberately avoids the `BEVY_PLAYTEST_`
 # prefix — game binaries reject unknown `BEVY_PLAYTEST_*` vars
 # (exit 3), so a leaked value must not poison test children.
-THETAWAVE_REV="89cd986b3e13392c75a302acf6d1c5d44bfcdd3c"
+THETAWAVE_REV="5e70d10d0d25377d060ca97440ee66fdcbc163c3"
 echo "Processing: thetawave (fork port @ ${THETAWAVE_REV})"
 target_dir="${FIXTURES_DIR}/thetawave"
 tmp_dir="$(mktemp -d)"

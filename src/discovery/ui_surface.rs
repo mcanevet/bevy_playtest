@@ -52,7 +52,7 @@
 //! - `Interaction`/`Button` (deprecated in 0.20, scheduled for
 //!   removal — new code should not build on it).
 //! - Third-party action-map crates (LWIM is served by the separate
-//!   `lw-reader` declared tier; other ecosystems need their own
+//!   `input-readers` declared tier; other ecosystems need their own
 //!   reflection-based readers).
 //! - Anything that comes into existence between the driver's
 //!   periodic recaptures: the driver re-enumerates roughly twice a
@@ -212,7 +212,7 @@ impl WidgetRole {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Interactable {
     /// Generational entity id (serialization requires the
-    /// `bevy_ecs/serialize` feature, chained by `ui-surface`).
+    /// `bevy_ecs/serialize` feature, chained by `takeover`).
     pub entity: Entity,
     /// Every distinct declaration signal found on this entity,
     /// unioned. An entity can be both `Widget` and `Focusable`.
@@ -617,9 +617,10 @@ pub fn enumerate_ui_with(world: &World, learned: &LearnedArchetypes) -> UiSurfac
          games still on the legacy marker under-report here"
             .to_string(),
     );
-    result
-        .notes
-        .push("third-party action-map crates need their own readers (see lw-reader)".to_string());
+    result.notes.push(
+        "third-party action-map crates need their own readers (see the input-readers feature)"
+            .to_string(),
+    );
     result.notes.push(
         "periodic capture: the driver recaptures this surface on a fixed tick \
          interval; a surface alive for less than one interval may be missed"

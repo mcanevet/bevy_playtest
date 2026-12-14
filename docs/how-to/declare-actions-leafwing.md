@@ -6,14 +6,14 @@ Manager](https://leafwing-studios.com/projects/leafwing-input-manager/)
 to read those declarations — so the report can tell dead wiring from
 live bindings, and so declared-but-dead bindings actually alarm.
 
-**Solution:** enable the `lw-reader` feature on `bevy_playtest`. The
+**Solution:** enable the `input-readers` feature on `bevy_playtest`. The
 declared tier is pure reflection — the harness links **no** Leafwing
 code; it walks your game's live `InputMap`s and `ActionState`s at
 runtime, exactly like it reads any other reflected resource:
 
 ```toml
 [dependencies]
-bevy_playtest = { version = "…", features = ["lw-reader"] }
+bevy_playtest = { version = "…", features = ["input-readers"] }
 ```
 
 ## What gets read
@@ -95,10 +95,10 @@ survival condition.
 
 ## Reconciliation on every run
 
-The reconcile runs inside every `lw-reader` run: the run's declared
+The reconcile runs inside every `input-readers` run: the run's declared
 rows and tap stats are joined at report time, and the result rides
 the report as `lw_reconciled` — no caller-side assembly required.
-Games without Leafwing state (and `lw-reader`-off builds) simply
+Games without Leafwing state (and `input-readers`-off builds) simply
 omit it.
 
 Declared inputs grade `manager_pipeline_ok` when the tap saw their

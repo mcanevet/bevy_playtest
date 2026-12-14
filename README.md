@@ -114,9 +114,9 @@ binary is located through runfiles, not `CARGO_BIN_EXE`.
 The built-in battery runs the chaos bot in explore mode — keys and
 mouse clicks at 10 Hz, aimed at your game's real input surface: a
 milliseconds source scan replaces the default WASD+arrows keys with
-the `KeyCode`s your sources actually mention, the `ui-surface`
-feature (on by default with takeover) enumerates clickable widgets
-as they appear, and the `lw-reader` feature reads Leafwing Input
+the `KeyCode`s your sources actually mention, the takeover
+enumerates clickable widgets as they appear, and the
+`input-readers` feature reads Leafwing Input
 Manager `InputMap` bindings by reflection. Details in the
 [report reference](docs/reference/report.md) and
 [declare your actions with Leafwing Input

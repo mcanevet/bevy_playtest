@@ -90,7 +90,7 @@
 //! multiplied by scale_factor. The twins pin this end to end, so
 //! dropping any correction turns them RED.
 
-#[cfg(feature = "ui-surface")]
+#[cfg(feature = "takeover")]
 mod entities_on_screen_tests {
     use crate::common;
 

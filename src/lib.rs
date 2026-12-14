@@ -39,7 +39,7 @@ pub use driver::run_scenario;
 
 #[cfg(feature = "takeover")]
 pub use battery::BatteryConfig;
-#[cfg(feature = "takeover-winit")]
+#[cfg(feature = "takeover")]
 pub use plugin::PlaytestDefaultPlugins;
 #[cfg(feature = "takeover")]
 pub use plugin::{exit_code, PlaytestPlugin};

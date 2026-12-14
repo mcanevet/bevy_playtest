@@ -65,7 +65,7 @@ the `mesa-vulkan-drivers` stanza above is Linux-only.
 
 ## What render_liveness proves here (and what it cannot)
 
-With the `render-liveness` feature, the report carries an
+With the `render` feature, the report carries an
 informational `render_liveness` verdict about the game's cameras (no
 camera ever spawned, every sampled camera disabled, or no active
 camera writing output — every sampled active camera sat on
@@ -78,8 +78,8 @@ see the
 be present, enabled, and writing — and still produce a black image
 (bad clear color, broken pipeline, empty scene); `render_liveness`
 cannot tell. Pixel-level liveness exists as
-`screen-liveness`: with the
-`screen-liveness` feature the harness captures its own `Camera2d`'s
+`screen`: with the
+`screen` feature the harness captures its own `Camera2d`'s
 frames and hashes the pixels (see
 [screen liveness](../reference/README.md#oracles)) — but note
 that

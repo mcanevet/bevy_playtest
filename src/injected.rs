@@ -1,7 +1,7 @@
 //! Harness-injected entity marking: census-neutrality for driver-
 //! spawned probe entities.
 //!
-//! The screen-liveness capture rig (`screen-liveness` feature) is
+//! The screen-liveness capture rig (`screen` feature) is
 //! the first harness component that spawns MAIN-WORLD entities
 //! DURING a run: a persistent probe camera (aimed at an offscreen
 //! render target) and one short-lived `Screenshot` request entity
@@ -20,7 +20,7 @@
 //! [`is_injected`] (per-entity test) and the enumeration-side
 //! helpers below. The marker module is
 //! ALWAYS compiled (the enumerations are), so the exclusion holds
-//! even in builds without the `screen-liveness` feature: no entity
+//! even in builds without the `screen` feature: no entity
 //! carries the marker there, the predicate answers `false` for all,
 //! and behavior is unchanged (the screens-liveness rig is absent).
 //!

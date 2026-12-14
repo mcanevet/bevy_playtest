@@ -2,7 +2,7 @@
 //!
 //! Panic/log hooks, single-threaded executor, chaos + synthetic
 //! keyboard/mouse bots, frame-timing oracle, frozen-world (soft-lock)
-//! oracle with an optional UI-liveness watcher (`ui-liveness`). The
+//! oracle with an optional UI-liveness watcher (`takeover`). The
 //! bounds/NaN transform oracles live in [`crate::oracles`]; the full
 //! rule-name registry in [`crate::rules`].
 
@@ -296,9 +296,7 @@ fn chaos_bot_system(
     mut hold_state: ResMut<ChaosHoldState>,
     mut explorer: ResMut<crate::explorer::Explorer>,
     ui_targets: Res<UiClickTargets>,
-    #[cfg(all(feature = "bei-reader", feature = "in-process"))] bei_keys: Option<
-        Res<BeiKeySurface>,
-    >,
+    #[cfg(feature = "input-readers")] bei_keys: Option<Res<BeiKeySurface>>,
     primary_window: Query<Entity, With<bevy_window::PrimaryWindow>>,
     mut keyboard: BotKeyboardWriters,
 ) {
@@ -383,13 +381,13 @@ fn chaos_bot_system(
             // `raw_surface` stays authoritative (precedence note,
             // §3.4). Feature-off builds degrade to the backbone
             // (there is no reader to publish a surface).
-            #[cfg(all(feature = "bei-reader", feature = "in-process"))]
+            #[cfg(feature = "input-readers")]
             if let Some(res) = bei_keys.as_deref() {
                 crate::discovery::bei::chaos_key_candidates(None, Some(res.keys.as_slice()))
             } else {
                 crate::scenario::BACKBONE_KEYS.to_vec()
             }
-            #[cfg(not(all(feature = "bei-reader", feature = "in-process")))]
+            #[cfg(not(feature = "input-readers"))]
             crate::scenario::BACKBONE_KEYS.to_vec()
         }
     };
@@ -1131,7 +1129,7 @@ impl CursorInputResource {
 }
 
 /// Enumerated UI click targets for the chaos mouse bot
-/// (`ui-surface` feature): window-space PHYSICAL-pixel centers of
+/// (`takeover` feature): window-space PHYSICAL-pixel centers of
 /// declared interactables, captured after the first frame and
 /// RE-MIRRORED on every periodic recapture by the driver loop
 /// (never a scheduled system — same census / static-scan neutrality
@@ -1160,7 +1158,7 @@ pub(crate) struct UiClickTargets {
     pub(crate) drop_target: Vec<bool>,
 }
 
-/// The BEI-declared KEY surface (`bei-reader`), captured post-
+/// The BEI-declared KEY surface (`input-readers`), captured post-
 /// update by the driver loop from `discovery::bei::read_declared`
 /// and consumed next tick by the chaos keyboard turn. Same
 /// resource-bridge doctrine as [`UiClickTargets`]: the bot's
@@ -1170,7 +1168,7 @@ pub(crate) struct UiClickTargets {
 /// Holds KEY-ELIGIBLE canonical names only (bare Keyboard /
 /// MouseButton with empty mod_keys — memo N4; motion/wheel/gamepad/
 /// AnyKey/Custom/None never seed a key-press pool).
-#[cfg(all(feature = "bei-reader", feature = "in-process"))]
+#[cfg(feature = "input-readers")]
 #[derive(Resource, Default)]
 pub(crate) struct BeiKeySurface {
     /// Canonical key names, deterministically ordered (reader row
@@ -1187,7 +1185,7 @@ pub(crate) struct BeiKeySurface {
 /// component names are unreadable (bevy `debug` off) the hovered node
 /// itself is credited. A node covering half the window or more is
 /// layout, never a target.
-#[cfg(feature = "ui-surface")]
+#[cfg(feature = "takeover")]
 fn credited_node(world: &World, hovered: Entity, window_area: f32) -> Option<Entity> {
     let mut entity = hovered;
     for _ in 0..=3 {
@@ -1208,7 +1206,7 @@ fn credited_node(world: &World, hovered: Entity, window_area: f32) -> Option<Ent
 
 /// Whether `entity` carries a component defined outside the engine and
 /// the standard library; None when component names are masked.
-#[cfg(feature = "ui-surface")]
+#[cfg(feature = "takeover")]
 fn has_game_component(world: &World, entity: Entity) -> Option<bool> {
     let entity_ref = world.get_entity(entity).ok()?;
     let mut game = false;
@@ -1225,7 +1223,7 @@ fn has_game_component(world: &World, entity: Entity) -> Option<bool> {
 }
 
 /// Archetypes of the laid-out UI nodes the mouse pointer hovers.
-#[cfg(feature = "ui-surface")]
+#[cfg(feature = "takeover")]
 fn hovered_archetypes(world: &World) -> Vec<Vec<usize>> {
     let Some(hover) = world.get_resource::<bevy_picking::hover::HoverMap>() else {
         return Vec::new();
@@ -1415,7 +1413,7 @@ fn chaos_mouse_system(
     // picking ignores off-window positions), else the theoretical
     // extent.
     //
-    // UI-target interleave (`ui-surface`): the SAME single draw's
+    // UI-target interleave (`takeover`): the SAME single draw's
     // lowest bit routes — odd targets an enumerated widget center
     // (selected by the remaining 31 bits over the captured list),
     // even keeps the legacy quantized-random position. Deterministic
@@ -2088,7 +2086,7 @@ fn transform_value_hash<'a>(transforms: impl Iterator<Item = &'a Transform>) -> 
 
 /// Frozen-world oracle: detects when the world stops changing. Counts
 /// consecutive frames with no `Changed<Transform>` anywhere (plus, under
-/// the `ui-liveness` feature, no `Changed<UiTransform>`) and reports
+/// the `takeover` feature, no `Changed<UiTransform>`) and reports
 /// a `frozen_world` violation once the streak exceeds the grace window.
 /// Needs no marker: "anything changed" is the liveness evidence.
 ///
@@ -2152,7 +2150,7 @@ fn frozen_world_oracle_system(
     }
     // Report once per crossing (guard so we don't spam every frame).
     if state.frozen_frames == state.frozen_grace_frames + 1 {
-        let watched = if cfg!(feature = "ui-liveness") {
+        let watched = if cfg!(feature = "takeover") {
             "no Transform or UI change"
         } else {
             "no Transform change"
@@ -2199,7 +2197,7 @@ fn frozen_world_oracle_system(
         // "soft-lock?" sent its developer hunting a deadlock that did
         // not exist. A FLAT digest is weaker evidence than it looks:
         // the digest covers Transforms, spawns, and REFLECTED
-        // RESOURCES (plus UiTransforms under the `ui-liveness`
+        // RESOURCES (plus UiTransforms under the `takeover`
         // feature), but not e.g. sprite-color or material
         // mutations — so it corroborates nothing and the detail keeps
         // the legacy "soft-lock?" wording, with `stepping: false` in
@@ -2324,12 +2322,12 @@ fn frozen_world_oracle_system(
     }
 }
 
-/// UI liveness watcher (`ui-liveness` feature): Bevy 0.20 UI nodes carry
+/// UI liveness watcher (`takeover` feature): Bevy 0.20 UI nodes carry
 /// `UiTransform`, not `Transform`, so a pure-UI game that responds to
 /// input looks frozen to the transform-only oracle. This watcher feeds
 /// UI changes into the same liveness evidence; it must run BEFORE
 /// `frozen_world_oracle_system` (chained at registration).
-#[cfg(feature = "ui-liveness")]
+#[cfg(feature = "takeover")]
 fn ui_liveness_system(
     mut state: ResMut<RunState>,
     q: Query<(), Changed<bevy_ui::prelude::UiTransform>>,
@@ -2806,13 +2804,13 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     app.init_resource::<GamepadHoldState>();
     app.insert_resource(KeyboardModifierState::default());
     app.insert_resource(CursorInputResource::default());
-    // Enumerated widget targets for the chaos mouse bot (`ui-surface`
+    // Enumerated widget targets for the chaos mouse bot (`takeover`
     // — see the census-neutrality comment above). Populated by the
     // driver loop after the first update; empty until then, which
     // routes every click through the legacy targeting path.
     app.insert_resource(UiClickTargets::default());
     // BEI-declared key surface bridge (see [`BeiKeySurface`]).
-    #[cfg(all(feature = "bei-reader", feature = "in-process"))]
+    #[cfg(feature = "input-readers")]
     app.insert_resource(BeiKeySurface::default());
     // Explorer arming: chaos explore is single-owner in v1 (lint
     // rule 6), so the singular read is THE read. A bots fleet is
@@ -2881,7 +2879,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     // UI liveness watcher must observe this frame's changes BEFORE the
     // oracle consumes them. Registered separately so the whole system
     // (and its bevy_ui dependency) compiles away when the feature is off.
-    #[cfg(feature = "ui-liveness")]
+    #[cfg(feature = "takeover")]
     app.add_systems(
         Update,
         ui_liveness_system.before(frozen_world_oracle_system),
@@ -2899,30 +2897,30 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
         crate::discovery::state_trace::StateTraceRecorder::install(app),
     );
 
-    // Leafwing declared-tier capture + intent-tap (`lw-reader`). Runs
+    // Leafwing declared-tier capture + intent-tap (`input-readers`). Runs
     // as a driver-loop recorder (like the digest), never a scheduled
     // system — it must not appear in the game's schedule or the
     // capability census. Declarations are read ONCE, at
     // the first frame where Leafwing state exists (Startup-spawned),
     // and held for the whole run; the tap observes every frame.
-    #[cfg(feature = "lw-reader")]
+    #[cfg(feature = "input-readers")]
     let mut lw_declared: Vec<crate::discovery::lw::LwDeclaration> = Vec::new();
-    #[cfg(feature = "lw-reader")]
+    #[cfg(feature = "input-readers")]
     let mut lw_declared_captured = false;
-    #[cfg(feature = "lw-reader")]
+    #[cfg(feature = "input-readers")]
     let mut lw_tap_stats: Vec<crate::discovery::lw::LwTapStats> = Vec::new();
-    // BEI declared tier (`bei-reader`): same recorder doctrine as
+    // BEI declared tier (`input-readers`): same recorder doctrine as
     // the lw reader above — declarations captured ONCE at the
     // first frame where BEI state exists, taps observed post-
     // update every frame, run evidence absorbed per frame.
-    #[cfg(all(feature = "bei-reader", feature = "in-process"))]
+    #[cfg(feature = "input-readers")]
     let mut bei_declared: Vec<crate::discovery::bei::BeiDeclaration> = Vec::new();
-    #[cfg(all(feature = "bei-reader", feature = "in-process"))]
+    #[cfg(feature = "input-readers")]
     let mut bei_declared_captured = false;
-    #[cfg(all(feature = "bei-reader", feature = "in-process"))]
+    #[cfg(feature = "input-readers")]
     let mut bei_run_stats: Vec<crate::discovery::bei::BeiRunStat> = Vec::new();
 
-    // Declared UI surface capture (`ui-surface`). Same recorder
+    // Declared UI surface capture (`takeover`). Same recorder
     // doctrine as the lw capture above: invoked from the driver loop,
     // never a scheduled system — it must not appear in the game's
     // schedule or the capability census. FIRST capture on
@@ -2934,47 +2932,47 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     // snapshot-in-time blind spot this replaces. Each recapture's
     // entity-set deltas are recorded as notes (refusal over silence,
     // bounded — see UiSurfaceTracker).
-    #[cfg(feature = "ui-surface")]
+    #[cfg(feature = "takeover")]
     let mut ui_surface_tracker = crate::discovery::ui_surface::UiSurfaceTracker::default();
-    #[cfg(feature = "ui-surface")]
+    #[cfg(feature = "takeover")]
     let ui_recapture_interval =
         crate::discovery::ui_surface::UiSurfaceTracker::recapture_interval(tps);
-    #[cfg(feature = "ui-surface")]
+    #[cfg(feature = "takeover")]
     let mut recapture_next = false;
-    // Measured a11y-tree dump (`ui-surface`): rides the SAME
+    // Measured a11y-tree dump (`takeover`): rides the SAME
     // recapture cadence as `ui_surface_tracker` above — captured
     // on every boundary the enumeration observes, so mid-run
     // nodes join the latest snapshot (informational only; see
     // src/discovery/a11y_tree.rs).
-    #[cfg(feature = "ui-surface")]
+    #[cfg(feature = "takeover")]
     let mut a11y_tree_latest: Option<crate::discovery::a11y_tree::A11yTreeDump> = None;
-    // Measured entity-to-pixel projection (`ui-surface`): rides
+    // Measured entity-to-pixel projection (`takeover`): rides
     // the SAME recapture cadence as `ui_surface_tracker` above —
     // captured on every boundary the enumeration observes, so
     // mid-run spawns join the latest snapshot (informational
     // only; see src/discovery/entities_on_screen.rs).
-    #[cfg(feature = "ui-surface")]
+    #[cfg(feature = "takeover")]
     let mut entities_on_screen_latest: Option<
         crate::discovery::entities_on_screen::EntitiesOnScreenDump,
     > = None;
 
-    // Render-liveness sampler (`render-liveness`): identical
+    // Render-liveness sampler (`render`): identical
     // construction to the two trackers above — borrowed into the
     // `catch_unwind` loop so a panicking run can still report the
     // partial evidence (a camera that existed before the crash is
     // evidence worth keeping; refusal over silence). The RESULT is
     // computed only when the render-sub-app gate passed: the
     // "not evaluated" tier attaches NOTHING.
-    #[cfg(feature = "render-liveness")]
+    #[cfg(feature = "render")]
     let render_liveness_attached = crate::discovery::render_liveness::render_sub_app_present(app);
-    #[cfg(feature = "render-liveness")]
+    #[cfg(feature = "render")]
     let render_liveness_tracker = std::cell::RefCell::new(
         crate::discovery::render_liveness::RenderLivenessTracker::default(),
     );
-    #[cfg(feature = "render-liveness")]
+    #[cfg(feature = "render")]
     let render_liveness_interval = crate::discovery::render_liveness::sample_interval(tps);
 
-    // Screen-liveness capture rig (`screen-liveness`): identical
+    // Screen-liveness capture rig (`screen`): identical
     // construction doctrine to the render-liveness tracker —
     // RefCell-wrapped so a panicking run still reports partial
     // captures, gated by render sub-app presence AND the rig's own
@@ -2983,16 +2981,16 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     // observer) — all marker-tagged, census-invisible — so its
     // tick hook must stay OUTSIDE the App::update call itself:
     // between-tick driver-loop placement only, after all schedules.
-    #[cfg(feature = "screen-liveness")]
+    #[cfg(feature = "screen")]
     let screen_liveness_attached = crate::discovery::render_liveness::render_sub_app_present(app)
         && crate::discovery::screen_liveness::ScreenLivenessRig::attachable(app.world());
-    #[cfg(feature = "screen-liveness")]
+    #[cfg(feature = "screen")]
     let screen_liveness_rig =
         std::cell::RefCell::new(crate::discovery::screen_liveness::ScreenLivenessRig::new());
-    #[cfg(feature = "screen-liveness")]
+    #[cfg(feature = "screen")]
     let screen_liveness_interval = crate::discovery::screen_liveness::sample_interval(tps);
 
-    // Walkthrough capture engine (`scenario-captures`): one engine
+    // Walkthrough capture engine (`screen`): one engine
     // per run, ALWAYS constructed when the scenario authors
     // captures — even renderless (the engine-absence boundary is a
     // `capture_unfulfilled` finding, never silence and never a
@@ -3003,7 +3001,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     // construction). Sticky retry (D2-ii): a due authored request
     // re-attempts every tick until served; adjacency queues, never
     // drops.
-    #[cfg(feature = "scenario-captures")]
+    #[cfg(feature = "screen")]
     let mut capture_engine = (!scenario.captures.is_empty())
         .then(|| -> Result<crate::discovery::captures::CaptureEngine, crate::scenario::ScenarioError> {
         // on_event load resolution (memo-locked, M1-GENERIC): the
@@ -3081,7 +3079,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     // up-front (idempotent) whenever captures are authored and
     // the rig is attachable; the 2D probe camera stays lazy and
     // cadence-gated.
-    #[cfg(all(feature = "scenario-captures", feature = "screen-liveness"))]
+    #[cfg(feature = "screen")]
     if capture_engine.is_some() && screen_liveness_attached {
         screen_liveness_rig
             .borrow_mut()
@@ -3146,7 +3144,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
                     );
                 }
             }
-            #[cfg(feature = "ui-surface")]
+            #[cfg(feature = "takeover")]
             {
                 let click_targets = app
                     .world_mut()
@@ -3225,7 +3223,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
                 // Learning click targets: the nodes under a random press
                 // (read the frame after it, once picking saw the cursor)
                 // are credited when the game reacts shortly after.
-                #[cfg(feature = "ui-surface")]
+                #[cfg(feature = "takeover")]
                 let hovered: Vec<Vec<usize>> = if world
                     .get_resource::<crate::explorer::Explorer>()
                     .is_some_and(|e| e.enabled && e.hover_due(i))
@@ -3234,7 +3232,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
                 } else {
                     Vec::new()
                 };
-                #[cfg(not(feature = "ui-surface"))]
+                #[cfg(not(feature = "takeover"))]
                 let hovered: Vec<Vec<usize>> = Vec::new();
                 if let Some(mut explorer) = world.get_resource_mut::<crate::explorer::Explorer>() {
                     if explorer.enabled {
@@ -3258,7 +3256,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
             if record_digest {
                 crate::digest::record_digest_system(app.world_mut());
             }
-            // Render-liveness sample (`render-liveness`): placed AFTER
+            // Render-liveness sample (`render`): placed AFTER
             // digest recording so the current frame's digest is
             // visible, and reads the CURRENT frame's frozen-world
             // streak (still unreset: `RunState.frame` increments at
@@ -3277,7 +3275,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
             // starving the second caller's evidence) — the
             // render-liveness sampler and the screen-liveness rig
             // both consume the shared boolean.
-            #[cfg(feature = "render-liveness")]
+            #[cfg(feature = "render")]
             let digest_stepped_this_tick = app
                 .world_mut()
                 .get_resource_mut::<crate::digest::StateDigestRecorder>()
@@ -3285,13 +3283,13 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
             // Sim-active evidence, shared by both liveness rigs
             // (frozen_frames cannot move between here and the frame
             // increment below, so a single read serves both).
-            #[cfg(feature = "render-liveness")]
+            #[cfg(feature = "render")]
             let sim_active_this_tick = app
                 .world()
                 .get_resource::<RunState>()
                 .is_some_and(|s| s.frozen_frames == 0)
                 || digest_stepped_this_tick;
-            #[cfg(feature = "render-liveness")]
+            #[cfg(feature = "render")]
             if render_liveness_attached {
                 render_liveness_tracker.borrow_mut().observe(
                     app.world(),
@@ -3300,7 +3298,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
                     sim_active_this_tick,
                 );
             }
-            // Screen-liveness tick (`screen-liveness`): same
+            // Screen-liveness tick (`screen`): same
             // driver-loop recorder doctrine, same `sim_active`
             // evidence signal as render-liveness. Placement: AFTER
             // the render-liveness observe (the two evidence
@@ -3311,7 +3309,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
             // the NEXT frame picks them up; captures land 1–2 ticks
             // later via the game's own ScreenshotPlugin schedule
             // and the rig's global observer.
-            #[cfg(feature = "screen-liveness")]
+            #[cfg(feature = "screen")]
             let unowned: Vec<(bevy_ecs::prelude::Entity, bevy_image::Image)> =
                 if screen_liveness_attached {
                     screen_liveness_rig.borrow_mut().tick(
@@ -3328,7 +3326,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
             // then tick the engine's own dispatch logic. Placed
             // right after the rig tick so authored landings register
             // BEFORE the engine considers its wire state this tick.
-            #[cfg(feature = "scenario-captures")]
+            #[cfg(feature = "screen")]
             if let Some(engine) = capture_engine.as_mut() {
                 for (entity, image) in unowned {
                     engine.route_landed(entity, image);
@@ -3350,7 +3348,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
                     oracle.record(app, &ctx);
                 }
             }
-            #[cfg(feature = "lw-reader")]
+            #[cfg(feature = "input-readers")]
             {
                 if !lw_declared_captured {
                     let declared = crate::discovery::lw::read_declared(app.world());
@@ -3367,7 +3365,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
                     &mut lw_tap_stats,
                 );
             }
-            #[cfg(all(feature = "bei-reader", feature = "in-process"))]
+            #[cfg(feature = "input-readers")]
             {
                 if !bei_declared_captured {
                     let declared = crate::discovery::bei::read_declared(app.world());
@@ -3415,7 +3413,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     // purpose). The ATTACHMENT decision stays the render-sub-app
     // gate: no renderer ⇒ `None` ⇒ "not evaluated", the field is
     // simply absent (older-schema consumers never see a surprise).
-    #[cfg(feature = "render-liveness")]
+    #[cfg(feature = "render")]
     let render_liveness_tracker_result = render_liveness_attached
         .then(|| std::cell::RefCell::into_inner(render_liveness_tracker).into_result());
 
@@ -3425,7 +3423,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     // hatch for slow readbacks) and derives the tier. The ATTACHMENT
     // gate stays the sub-app + asset-store gate from construction:
     // never attached ⇒ `None` ⇒ "not evaluated".
-    #[cfg(feature = "screen-liveness")]
+    #[cfg(feature = "screen")]
     let (screen_liveness_result, liveness_unowned) = if screen_liveness_attached {
         let (result, unowned) =
             std::cell::RefCell::into_inner(screen_liveness_rig).finish(app.world_mut());
@@ -3444,7 +3442,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     // NOT attached (renderless apps: the engine never ticked, so
     // every authored capture lands in the unfulfilled audit — the
     // D6a engine-absence boundary).
-    #[cfg(feature = "scenario-captures")]
+    #[cfg(feature = "screen")]
     let (capture_rows, capture_engine_handle) = match capture_engine {
         Some(engine) => {
             let mut engine = engine;
@@ -3460,7 +3458,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
         }
         None => (Vec::new(), None),
     };
-    #[cfg(not(feature = "scenario-captures"))]
+    #[cfg(not(feature = "screen"))]
     let capture_rows = Vec::new();
 
     let state = app
@@ -3488,7 +3486,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
         }
     }
     // Mutated only by the scenario-captures merge below.
-    #[cfg_attr(not(feature = "scenario-captures"), allow(unused_mut))]
+    #[cfg_attr(not(feature = "screen"), allow(unused_mut))]
     let mut violations = app
         .world_mut()
         .remove_resource::<RunViolations>()
@@ -3501,7 +3499,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     // the same (rule, target) keying, so merge is collision-safe;
     // findings ride the SAME status computation below (gating
     // count, finding summary) — no separate wiring.
-    #[cfg(feature = "scenario-captures")]
+    #[cfg(feature = "screen")]
     if let Some(mut capture_violations) = capture_engine_handle {
         violations.merge(&mut capture_violations);
     }
@@ -3690,7 +3688,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
         });
     }
 
-    // render_liveness (informational, `render-liveness` feature):
+    // render_liveness (informational, `render` feature):
     // the structural camera-health verdict as a violation entry so
     // it rides the same violations list consumers already read. The
     // attachment gate (render sub-app present) is the
@@ -3698,7 +3696,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     // the detail text, and the full evidence ALSO rides the
     // report's `render_liveness` field. Informational by registry
     // (src/rules.rs `is_informational`) — never gates status.
-    #[cfg(feature = "render-liveness")]
+    #[cfg(feature = "render")]
     if let Some(rl) = render_liveness_tracker_result.as_ref() {
         let (detail, last_detail) = match rl.tier {
             crate::discovery::render_liveness::RenderLivenessTier::Live => {
@@ -3757,7 +3755,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
         }
     }
 
-    // screen_liveness (informational, `screen-liveness` feature):
+    // screen_liveness (informational, `screen` feature):
     // the pixel-observed verdict as a violation entry — same
     // ride-the-violations-list doctrine as render_liveness. The
     // "live" tier emits NOTHING (refusal over silence). The other
@@ -3765,7 +3763,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     // that gate status: `not_evaluated_3d` states the 2D-only
     // boundary plainly, and `insufficient_captures` refuses the
     // change-detection question rather than guessing.
-    #[cfg(feature = "screen-liveness")]
+    #[cfg(feature = "screen")]
     if let Some(sl) = screen_liveness_result.as_ref() {
         let (detail, last_detail) = match sl.tier {
             crate::discovery::screen_liveness::ScreenLivenessTier::Live => {
@@ -3823,7 +3821,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     // Deterministic ordering: stats accumulate in registry-walk order,
     // which is registration-stable within a run but sort anyway so
     // byte-stability holds across the double run.
-    #[cfg(feature = "lw-reader")]
+    #[cfg(feature = "input-readers")]
     let lw_tap_stats = {
         let mut s = lw_tap_stats;
         s.sort_by(|a, b| (&a.action_map, &a.action).cmp(&(&b.action_map, &b.action)));
@@ -3836,7 +3834,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     // No independent liveness evidence exists, so no
     // `context_unverified` grade is emitted (it would otherwise flag
     // every working binding).
-    #[cfg(feature = "lw-reader")]
+    #[cfg(feature = "input-readers")]
     let lw_reconciled = if lw_declared.is_empty() && lw_tap_stats.is_empty() {
         None
     } else {
@@ -3847,11 +3845,11 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
             },
         ))
     };
-    // BEI reconcile (`bei-reader`): declared bindings joined with
+    // BEI reconcile (`input-readers`): declared bindings joined with
     // run tap evidence — DeclaredButDead alarms per the locked
     // six-clause conjunction (memo §3.3), plus chord-class and
     // context-inactive notes.
-    #[cfg(all(feature = "bei-reader", feature = "in-process"))]
+    #[cfg(feature = "input-readers")]
     let bei_findings = if bei_declared.is_empty() && bei_run_stats.is_empty() {
         None
     } else {
@@ -3924,17 +3922,17 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
         captures: capture_rows,
         source_derived_keys: None,
         source_derived_notes: None,
-        #[cfg(feature = "lw-reader")]
+        #[cfg(feature = "input-readers")]
         lw_declared,
-        #[cfg(feature = "lw-reader")]
+        #[cfg(feature = "input-readers")]
         lw_tap_stats,
-        #[cfg(feature = "lw-reader")]
+        #[cfg(feature = "input-readers")]
         lw_reconciled,
-        #[cfg(all(feature = "bei-reader", feature = "in-process"))]
+        #[cfg(feature = "input-readers")]
         bei_declared,
-        #[cfg(all(feature = "bei-reader", feature = "in-process"))]
+        #[cfg(feature = "input-readers")]
         bei_run_stats,
-        #[cfg(all(feature = "bei-reader", feature = "in-process"))]
+        #[cfg(feature = "input-readers")]
         bei_findings,
         state_trace: Some(state_trace.into_inner().into_result()),
         randomness: None,
@@ -3944,15 +3942,15 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
             .filter(|e| e.enabled)
             .map(|e| e.summary()),
         capability_census: Some(capability_census),
-        #[cfg(feature = "ui-surface")]
+        #[cfg(feature = "takeover")]
         ui_surface: ui_surface_tracker.into_result(),
-        #[cfg(feature = "ui-surface")]
+        #[cfg(feature = "takeover")]
         a11y_tree: a11y_tree_latest,
-        #[cfg(feature = "ui-surface")]
+        #[cfg(feature = "takeover")]
         entities_on_screen: entities_on_screen_latest,
-        #[cfg(feature = "render-liveness")]
+        #[cfg(feature = "render")]
         render_liveness: render_liveness_tracker_result,
-        #[cfg(feature = "screen-liveness")]
+        #[cfg(feature = "screen")]
         screen_liveness: screen_liveness_result,
         // Stamped by compute_finding_summary below — last, after
         // every row it summarizes is final.
@@ -4190,7 +4188,7 @@ fn vacuity_findings(
         .iter()
         .any(|v| !is_informational(v.rule.as_str(), scenario.strict_warnings));
     if !crash_detected && !gating_so_far && !entities_observable {
-        let remedy = if cfg!(feature = "ui-liveness") {
+        let remedy = if cfg!(feature = "takeover") {
             "spawn entities with a Transform or UiTransform so oracles have something to check"
         } else {
             "spawn entities with a Transform so oracles have something to check"

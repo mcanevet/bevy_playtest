@@ -42,7 +42,7 @@
 //! - T-A11Y-9: a malformed ChildOf cycle cannot hang or overflow
 //!   the depth walk (kills: unvisited-set hop counters)
 
-#[cfg(feature = "ui-surface")]
+#[cfg(feature = "takeover")]
 mod a11y_tests {
     use crate::common;
 

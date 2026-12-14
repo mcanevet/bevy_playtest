@@ -388,43 +388,43 @@ pub struct PlaytestReport {
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub source_derived_notes: Option<Vec<String>>,
     /// Leafwing declared bindings read from the game's `InputMap`s
-    /// during this run (`lw-reader` feature; `None` when the
+    /// during this run (`input-readers` feature; `None` when the
     /// feature is off or the game spawns no Leafwing state).
     /// Additive honesty field: lets a report consumer distinguish
     /// "nothing declared" from "reader not compiled in".
-    #[cfg(feature = "lw-reader")]
+    #[cfg(feature = "input-readers")]
     #[serde(skip_serializing_if = "Vec::is_empty", default)]
     pub lw_declared: Vec<crate::discovery::lw::LwDeclaration>,
     /// Leafwing intent-tap statistics accumulated across this run
-    /// (`lw-reader` feature). Same additive contract as
+    /// (`input-readers` feature). Same additive contract as
     /// [`Self::lw_declared`].
-    #[cfg(feature = "lw-reader")]
+    #[cfg(feature = "input-readers")]
     #[serde(skip_serializing_if = "Vec::is_empty", default)]
     pub lw_tap_stats: Vec<crate::discovery::lw::LwTapStats>,
     /// Leafwing reconcile of [`Self::lw_declared`] against
-    /// [`Self::lw_tap_stats`] (`lw-reader` feature): declared entries
+    /// [`Self::lw_tap_stats`] (`input-readers` feature): declared entries
     /// graded `Declared` / `ManagerPipelineOk`, plus `declared_but_dead`
     /// alarms for proven-dead wiring and `context_unverified` notes.
     /// `None` when the game has no Leafwing state or the feature is off.
-    #[cfg(feature = "lw-reader")]
+    #[cfg(feature = "input-readers")]
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub lw_reconciled: Option<crate::discovery::lw::ReconciledLw>,
     /// BEI declared bindings (context, action) rows read from the
-    /// game's BSN graph during this run (`bei-reader` feature;
+    /// game's BSN graph during this run (`input-readers` feature;
     /// skipped when the game spawns no BEI state). Same additive
     /// honesty contract as [`Self::lw_declared`].
-    #[cfg(all(feature = "bei-reader", feature = "in-process"))]
+    #[cfg(feature = "input-readers")]
     #[serde(skip_serializing_if = "Vec::is_empty", default)]
     pub bei_declared: Vec<crate::discovery::bei::BeiDeclaration>,
     /// BEI intent-tap statistics accumulated across this run
-    /// (`bei-reader` feature). Same additive contract.
-    #[cfg(all(feature = "bei-reader", feature = "in-process"))]
+    /// (`input-readers` feature). Same additive contract.
+    #[cfg(feature = "input-readers")]
     #[serde(skip_serializing_if = "Vec::is_empty", default)]
     pub bei_run_stats: Vec<crate::discovery::bei::BeiRunStat>,
     /// BEI reconcile: `DeclaredButDead` alarms and note grades per
     /// the locked memo (§3.3). `None` when the game has no BEI
     /// state or the feature is off.
-    #[cfg(all(feature = "bei-reader", feature = "in-process"))]
+    #[cfg(feature = "input-readers")]
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub bei_findings: Option<Vec<crate::discovery::bei::BeiFinding>>,
     /// What the game did during the run, observed generically: state
@@ -459,40 +459,40 @@ pub struct PlaytestReport {
     /// simulated frame and RE-CAPTURED periodically (fixed tick
     /// interval, ~twice a second) so mid-run surfaces (menus,
     /// dialogs) join it; the field carries the LATEST snapshot plus
-    /// bounded delta notes (`ui-surface` feature; `None` when the
+    /// bounded delta notes (`takeover` feature; `None` when the
     /// feature is off or the run ended before capture). Same
     /// additive-honesty contract as
     /// [`Self::capability_census`]: absence never means "no UI".
     /// See [`crate::discovery::ui_surface`].
-    #[cfg(feature = "ui-surface")]
+    #[cfg(feature = "takeover")]
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub ui_surface: Option<crate::discovery::ui_surface::UiSurfaceResult>,
     /// Measured accessibility tree: every accessibility node's
     /// role, labels, hierarchy (immediate a11y parent, bevy's
     /// platform-tree rule) and window-space rect — the tree a
-    /// platform screen reader would see (`ui-surface` feature;
+    /// platform screen reader would see (`takeover` feature;
     /// `None` when the feature is off or the run ended before
     /// capture). Informational only: no verdict derives from it.
     /// Absence never means "the game is accessible".
     /// See [`crate::discovery::a11y_tree`].
-    #[cfg(feature = "ui-surface")]
+    #[cfg(feature = "takeover")]
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub a11y_tree: Option<crate::discovery::a11y_tree::A11yTreeDump>,
     /// Measured entity-to-pixel projection: every interactive-
     /// world entity (Sprite/Text2d/Mesh2d/Mesh3d carrier) with
     /// its screen-space center and AABB rect in PHYSICAL pixels
-    /// of the chosen camera (`ui-surface` feature; `None` when
+    /// of the chosen camera (`takeover` feature; `None` when
     /// the feature is off or the run ended before capture).
     /// Informational only: no verdict derives from it; absence
     /// never means "no entities". Entities without a resolvable
     /// camera carry null geometry with a disclosed note.
     /// See [`crate::discovery::entities_on_screen`].
-    #[cfg(feature = "ui-surface")]
+    #[cfg(feature = "takeover")]
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub entities_on_screen: Option<crate::discovery::entities_on_screen::EntitiesOnScreenDump>,
     /// Structural render-liveness verdict: whether the game had a
     /// camera, whether it was active, whether its output was
-    /// written anywhere (`render-liveness` feature; `None` when the
+    /// written anywhere (`render` feature; `None` when the
     /// feature is off or the game has no render sub-app — "not
     /// evaluated", never "healthy"). Same additive-honesty
     /// contract as
@@ -501,14 +501,14 @@ pub struct PlaytestReport {
     /// `render_liveness` entry; this field carries the evidence
     /// (tier, camera counts, sample count, notes). See
     /// [`crate::discovery::render_liveness`].
-    #[cfg(feature = "render-liveness")]
+    #[cfg(feature = "render")]
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub render_liveness: Option<crate::discovery::render_liveness::RenderLivenessResult>,
 
     /// Pixel-observed screen-health evidence from the harness-owned
     /// capture rig: hashes of what the renderer actually produced,
     /// greatest inter-capture Hamming drift, and the verdict tier
-    /// (`screen-liveness` feature; `None` when the feature is off,
+    /// (`screen` feature; `None` when the feature is off,
     /// the game has no render sub-app, or the asset store is
     /// missing — "not evaluated", never "healthy"). Same
     /// additive-honesty contract as
@@ -517,7 +517,7 @@ pub struct PlaytestReport {
     /// `screen_liveness` entry; this field carries the evidence
     /// (tier, request/capture counts, Hamming drift, notes). See
     /// [`crate::discovery::screen_liveness`].
-    #[cfg(feature = "screen-liveness")]
+    #[cfg(feature = "screen")]
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub screen_liveness: Option<crate::discovery::screen_liveness::ScreenLivenessResult>,
 
@@ -789,17 +789,17 @@ impl PlaytestReport {
             captures: vec![],
             source_derived_keys: None,
             source_derived_notes: None,
-            #[cfg(feature = "lw-reader")]
+            #[cfg(feature = "input-readers")]
             lw_declared: vec![],
-            #[cfg(feature = "lw-reader")]
+            #[cfg(feature = "input-readers")]
             lw_tap_stats: vec![],
-            #[cfg(feature = "lw-reader")]
+            #[cfg(feature = "input-readers")]
             lw_reconciled: None,
-            #[cfg(all(feature = "bei-reader", feature = "in-process"))]
+            #[cfg(feature = "input-readers")]
             bei_declared: vec![],
-            #[cfg(all(feature = "bei-reader", feature = "in-process"))]
+            #[cfg(feature = "input-readers")]
             bei_run_stats: vec![],
-            #[cfg(all(feature = "bei-reader", feature = "in-process"))]
+            #[cfg(feature = "input-readers")]
             bei_findings: None,
             state_trace: None,
             randomness: None,
@@ -809,21 +809,21 @@ impl PlaytestReport {
             capability_census: None,
             // Crash stub: the run never reached the capture-after-
             // first-frame point, so no UI surface exists.
-            #[cfg(feature = "ui-surface")]
+            #[cfg(feature = "takeover")]
             ui_surface: None,
             // Crash stub: same boundary — no a11y tree was captured,
             // and absence never means "accessible".
-            #[cfg(feature = "ui-surface")]
+            #[cfg(feature = "takeover")]
             a11y_tree: None,
             // Crash stub: same boundary — no entity-pixel dump was
             // captured, and absence never means "empty world".
-            #[cfg(feature = "ui-surface")]
+            #[cfg(feature = "takeover")]
             entities_on_screen: None,
             // Crash stub: same reasoning — no render-liveness
             // verdict exists, and absence never means "healthy".
-            #[cfg(feature = "render-liveness")]
+            #[cfg(feature = "render")]
             render_liveness: None,
-            #[cfg(feature = "screen-liveness")]
+            #[cfg(feature = "screen")]
             screen_liveness: None,
             // Crash stub: the run never produced a summarizable
             // finding set; absence never means "clean".

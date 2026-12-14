@@ -5,7 +5,7 @@ observations: `bevy_playtest::discovery::surface::SurfaceEntry`,
 plus the provenance grades, context witnesses, evidence kinds and
 finding vocabulary that surround it. Only names with a producer
 exist: today the sole producer is the Leafwing reconcile (reported as
-`lw_reconciled` on `lw-reader` runs), which emits `declared` /
+`lw_reconciled` on `input-readers` runs), which emits `declared` /
 `manager_pipeline_ok` grades in a `Boot` context. A new producing
 method adds its grades, witnesses and evidence kinds with it.
 

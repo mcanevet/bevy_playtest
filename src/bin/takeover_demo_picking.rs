@@ -24,7 +24,7 @@
 //! divergence impossible by construction. With the default 5×4 grid
 //! no cell center shares BOTH coordinates with the dead-center
 //! control, so every cell's trace is distinct.
-#[cfg(feature = "takeover-winit")]
+#[cfg(feature = "takeover")]
 fn main() {
     use bevy::prelude::*;
     use bevy_playtest::{PlaytestDefaultPlugins, PlaytestPlugin};
@@ -72,5 +72,5 @@ fn main() {
 #[derive(bevy_ecs::prelude::Resource)]
 struct Awakened(bool, bevy_math::Vec2);
 
-#[cfg(not(feature = "takeover-winit"))]
+#[cfg(not(feature = "takeover"))]
 fn main() {}

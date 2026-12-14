@@ -4,7 +4,7 @@
 //! so any UI-only game reported a false `frozen_world` violation even
 //! while actively handling clicks/animation.
 //!
-//! Under the `ui-liveness` feature (default-on via takeover), the
+//! Under the `takeover` feature (default-on via takeover), the
 //! `ui_liveness_system` watches `Changed<UiTransform>` and feeds activity
 //! into the same liveness evidence, eliminating the coverage gap.
 //!
@@ -13,10 +13,9 @@
 //! validated end-to-end by the mines/game_menu fixture battery.
 //!
 //! Note: These tests use `bevy_app::App` + `bevy_ui::UiTransform` directly,
-//! avoiding the `bevy` meta-crate. This allows testing the `in-process,
-//! ui-liveness` combination where the full `bevy` crate is not available.
+//! avoiding the `bevy` meta-crate.
 
-#[cfg(feature = "ui-liveness")]
+#[cfg(feature = "takeover")]
 mod ui_tests {
     use crate::common;
     use bevy_app::prelude::*;
@@ -29,7 +28,7 @@ mod ui_tests {
 
     fn passive_scenario() -> Scenario {
         serde_json::from_str(
-            r#"{"name":"ui-liveness","bot":{"type":"chaos","seed":1,"raw_surface":{"keys":["Escape"],"mouse_buttons":[]}},"duration_s":4.0,"tps":60,"invariants":[]}"#,
+            r#"{"name":"takeover","bot":{"type":"chaos","seed":1,"raw_surface":{"keys":["Escape"],"mouse_buttons":[]}},"duration_s":4.0,"tps":60,"invariants":[]}"#,
         )
         .expect("scenario parses")
     }

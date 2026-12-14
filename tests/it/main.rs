@@ -27,22 +27,22 @@ mod action_effect;
 mod battery;
 mod bounds_oracle_twins;
 // Capture-engine twins (runtime + schema): the engine and its
-// grammar fields only exist under `scenario-captures`; gated so
+// grammar fields only exist under `screen`; gated so
 // plain `cargo test` stays green (screen_liveness precedent).
-#[cfg(feature = "scenario-captures")]
+#[cfg(feature = "screen")]
 mod captures_attestation;
-#[cfg(feature = "scenario-captures")]
+#[cfg(feature = "screen")]
 mod captures_events;
-#[cfg(feature = "scenario-captures")]
+#[cfg(feature = "screen")]
 mod captures_runtime;
-#[cfg(feature = "scenario-captures")]
+#[cfg(feature = "screen")]
 mod captures_schema;
 mod census;
 mod component_check;
 // BEI declared-tier live wire twins (T-BEI-5): real
 // bevy_enhanced_input registrations under `run_scenario`. Gated:
 // the reader module itself only exists with both features on.
-#[cfg(all(feature = "bei-reader", feature = "in-process"))]
+#[cfg(feature = "input-readers")]
 mod bei_reader;
 mod cursor_teleport;
 // Dangling-entity-reference twins (RED-first): the
@@ -78,14 +78,14 @@ mod motion_compile;
 // gates itself on bei-reader inside the suite module.
 mod multi_bots;
 // Measured accessibility-tree twins (RED-first; the dump is a
-// `ui-surface` rider): real AccessibilityNode worlds walked with
+// `takeover` rider): real AccessibilityNode worlds walked with
 // the hierarchy bevy_a11y documents.
-#[cfg(feature = "ui-surface")]
+#[cfg(feature = "takeover")]
 mod a11y_tree;
 // Measured entity-to-pixel projection twins (RED-first; the
-// dump is a `ui-surface` rider): sprite/text/mesh entities
+// dump is a `takeover` rider): sprite/text/mesh entities
 // projected to physical window pixels via the camera pipeline.
-#[cfg(feature = "ui-surface")]
+#[cfg(feature = "takeover")]
 mod entities_on_screen;
 mod negative_validation;
 mod occupancy_cap;
@@ -95,7 +95,7 @@ mod params;
 mod progress_liveness;
 // Drives the bevy_camera/bevy_render-typed API surface, which only
 // exists under the feature; gated so plain `cargo test` stays green.
-#[cfg(feature = "render-liveness")]
+#[cfg(feature = "render")]
 mod render_liveness;
 mod report_integrity;
 mod resource_check;
@@ -106,7 +106,7 @@ mod structure_clearance;
 // Drives the capture rig and, for its GPU-positive cases, the real
 // renderer; both only exist under the feature.
 mod minimize;
-#[cfg(feature = "screen-liveness")]
+#[cfg(feature = "screen")]
 mod screen_liveness;
 mod state_digest;
 mod state_trace;

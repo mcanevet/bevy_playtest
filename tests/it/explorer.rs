@@ -2,7 +2,7 @@
 //! each with a way back), `bot.explore` must reach every screen and
 //! activate every button, and say so in its `exploration` summary.
 
-#![cfg(all(feature = "takeover", feature = "ui-surface"))]
+#![cfg(feature = "takeover")]
 
 use crate::common;
 

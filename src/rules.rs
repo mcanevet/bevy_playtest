@@ -212,13 +212,13 @@ impl Rule {
             Self::DanglingEntityRef => "Lifecycle oracle (judgement layer): every registered reflected game component's Entity fields must point at live entities — a game-owned reference to a despawned entity (the vanished-projectile arrow class) is a state bug the moment it exists, so the sweep is periodic post-update, not transition-driven: the referrer stands still while the world changes around it. Two detection paths, each pinned by its own twin: the engine's own field enumeration (`#[entities]` via map_entities with a RECORDER mapper) and a recursive reflect walk (opaque Entity leaves — Option<Entity>, Vec<Entity>, HashMap values) that sees UNMARKED fields too. Exempt by definition: Entity::PLACEHOLDER (the documented sentinel), engine-owned `bevy::`/`bevy_` types (ChildOf hierarchy state is the engine's bookkeeping), harness `bevy_playtest::` types. Name-only authoring surface: no knobs, no selector, no soak — a dangling ref is not an episode. Zero-taint: the sweep reads reflect clones under &World and keeps ALL bookkeeping outside the world (a Resource would spawn a world entity in bevy 0.20 and shift count_spawned against the digest). Gating; a run that never swept one reflected component instance is vacuous — never a silent pass.",
             Self::StructureClearance => "Variable-margin spatial oracle: every pair of selected entities must stay at least the SUM of their per-entity margins apart — the margins read live from a reflected numeric leaf on each entity (the stored-hull doctrine: one source of truth), optionally restricted to entities whose live enum variant is in the declared variant_any set. The structure-pair interpenetration a flat min_distance cannot scale (per-kind hull radii: a bastion is not a storehouse), with pairwise_separation's episode/soak doctrine verbatim; sub-soak overlaps are transient fly-bys, and a run that never had two checkable entities is vacuous — never a silent pass.",
             Self::FiniteTransforms => "Every entity's Transform holds finite values (no NaN/inf).",
-            #[cfg(feature = "render-liveness")]
+            #[cfg(feature = "render")]
             Self::RenderLiveness => "A structurally live render path: a sim-active run with something to draw should have at least one camera that is enabled and written out; informational — a structural rule, it sees the main-world camera components, never the rendered pixels (a live camera rendering black passes).",
-            #[cfg(feature = "screen-liveness")]
+            #[cfg(feature = "screen")]
             Self::ScreenLiveness => "A screen that reflects its simulation: a sim-active run's captured frames should not be bit-identical forever; informational — pixel-hash evidence from a harness-owned capture rig (2D views only; legitimately static screens like menus are a judgment call, not an oracle).",
-            #[cfg(feature = "scenario-captures")]
+            #[cfg(feature = "screen")]
             Self::CaptureUnfulfilled => "An authored capture request that never landed: the scenario asked for walkthrough evidence and the run ended without it — a silently vanished capture is missing evidence, never a quiet pass. Names the capture tag and the reason it never landed (no camera, ambiguous cameras, renderless app, or request still in flight at run end).",
-            #[cfg(feature = "scenario-captures")]
+            #[cfg(feature = "screen")]
             Self::CaptureClearTrap => "A landed capture that is near-uniform and matches the capture camera's effective clear color: almost certainly the render-target-not-rendering trap — the black-screenshot class where the image came back but the scene did not render into it. Strict uniformity-to-clear-color comparison (quantization tolerance included), never luma-based; opted out per-capture with expect_clear.",
             Self::VacuousRun => "Nothing was ever observable: no entities to check and no inputs emitted — the run proves nothing about the game.",
             Self::VacuousInvariant => "An invariant matched zero entities; the check proves nothing until there is something to check.",
@@ -258,9 +258,9 @@ impl Rule {
             | Self::UnconsumedMessages
             | Self::UnconsumedMessagesBlind
             | Self::EventuallyEntersAdvisory => true,
-            #[cfg(feature = "render-liveness")]
+            #[cfg(feature = "render")]
             Self::RenderLiveness => true,
-            #[cfg(feature = "screen-liveness")]
+            #[cfg(feature = "screen")]
             Self::ScreenLiveness => true,
             _ => false,
         }
@@ -468,7 +468,7 @@ declare_rules! {
     // but "renders correctly" cannot be judged structurally — see
     // Rule::meaning and docs/how-to/headless-ci-gpu.md. Compiled out
     // entirely when the feature is off (Rule::ALL shrinks with it).
-    #[cfg(feature = "render-liveness")]
+    #[cfg(feature = "render")]
     RenderLiveness => "render_liveness",
 
     // Pixel-observed screen health (informational; screen-liveness
@@ -478,7 +478,7 @@ declare_rules! {
     // while the simulation claimed activity is surfaced as evidence,
     // never a failure (legitimately static screens exist). Compiled
     // out entirely when the feature is off.
-    #[cfg(feature = "screen-liveness")]
+    #[cfg(feature = "screen")]
     ScreenLiveness => "screen_liveness",
 
     // Authored-capture evidence contract (gating; scenario-captures
@@ -486,7 +486,7 @@ declare_rules! {
     // request that never landed is a GATING finding: the walkthrough build
     // exists precisely so captures cannot silently vanish — a dropped
     // capture means missing walkthrough evidence, never a quiet pass.
-    #[cfg(feature = "scenario-captures")]
+    #[cfg(feature = "screen")]
     CaptureUnfulfilled => "capture_unfulfilled",
 
     // Clear-color tripwire (gating; scenario-captures feature): a
@@ -496,7 +496,7 @@ declare_rules! {
     // class the design memo (D5) mandates the engine catch. Strict
     // uniformity-to-clear-color comparison, never luma-based;
     // opted out per-capture with expect_clear.
-    #[cfg(feature = "scenario-captures")]
+    #[cfg(feature = "screen")]
     CaptureClearTrap => "capture_clear_trap",
 
     // Structural dead-wiring audit (rider H, always-on):

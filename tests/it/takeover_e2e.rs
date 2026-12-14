@@ -11,7 +11,7 @@
 //!   unknown env var -> exit 3 with stderr diagnostics
 //! - inert: no env var -> normal exit 0, no report written
 //! - hard-fail: winit present alongside takeover -> exit 3 (covered by
-//!   `takeover_demo_winit` when the takeover-winit feature is on)
+//!   `takeover_demo_winit` under the takeover feature)
 
 #![cfg(feature = "takeover")]
 
@@ -256,7 +256,7 @@ fn takeover_inert_without_env() {
 #[test]
 fn takeover_default_plugins_headless_succeeds() {
     let _slot = common::run_slot();
-    if !cfg!(feature = "takeover-winit") {
+    if !cfg!(feature = "takeover") {
         return;
     }
     let dir = unique_dir("winit_ok");
@@ -297,7 +297,7 @@ fn headless_env_with_winit_hard_fails() {
     //    PlaytestPlugin builds, and panics (exit 101) with "Failed to
     //    build event loop". We never reach assert_headless. That is
     //    still a loud, non-window failure, so we accept it.
-    if !cfg!(feature = "takeover-winit") {
+    if !cfg!(feature = "takeover") {
         return;
     }
     let path = PathBuf::from(env!("CARGO_BIN_EXE_takeover_demo_raw_winit"));

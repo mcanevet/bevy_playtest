@@ -3,7 +3,7 @@
 //! no scenario, PlaytestPlugin's assert_headless must refuse (exit 3):
 //! a winit-backed window cannot open headless (bevy_winit 0.20 builds
 //! its event loop eagerly at plugin-build time).
-#[cfg(feature = "takeover-winit")]
+#[cfg(feature = "takeover")]
 fn main() {
     use bevy_app::prelude::*;
     use bevy_playtest::PlaytestPlugin;
@@ -19,5 +19,5 @@ fn main() {
     app.run();
 }
 
-#[cfg(not(feature = "takeover-winit"))]
+#[cfg(not(feature = "takeover"))]
 fn main() {}

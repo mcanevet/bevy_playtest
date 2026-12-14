@@ -1,5 +1,5 @@
 //! Scenario-authored captures — the walkthrough build's engine
-//! (`scenario-captures` feature).
+//! (`screen` feature).
 //!
 //! A scenario authors `captures: [{ frame, tag, caption, ... }]`;
 //! this engine fulfills them: for each capture a harness-owned

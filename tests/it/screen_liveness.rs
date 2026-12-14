@@ -189,7 +189,7 @@ fn no_asset_store_means_field_absent_even_with_render_sub_app() {
         report.screen_liveness.is_none(),
         "no Assets<Image> ⇒ the rig cannot attach ⇒ field absent"
     );
-    #[cfg(feature = "render-liveness")]
+    #[cfg(feature = "render")]
     assert!(
         report.render_liveness.is_some(),
         "the structural rule attaches on the SAME app — the gates are independent"
