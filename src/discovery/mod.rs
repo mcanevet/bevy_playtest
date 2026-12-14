@@ -14,11 +14,6 @@
 //!   pixel-observed liveness probes.
 //! - [`surface`], [`provenance`], [`diff`]: shared report/IR types and
 //!   digest-trace diffing.
-//! - `probe_pool` (`takeover`) + [`probe_scenarios`]: subprocess worker
-//!   pool and paired probe scenarios — kept as the substrate for
-//!   state-frontier exploration (to be reworked into an episode
-//!   runner); the probe-vs-control discovery flow built on them was
-//!   removed.
 
 #[cfg(feature = "ui-surface")]
 pub mod a11y_tree;
@@ -32,9 +27,6 @@ pub mod diff;
 pub mod entities_on_screen;
 #[cfg(feature = "lw-reader")]
 pub mod lw;
-#[cfg(feature = "takeover")]
-pub mod probe_pool;
-pub mod probe_scenarios;
 pub mod provenance;
 #[cfg(feature = "render-liveness")]
 pub mod render_liveness;

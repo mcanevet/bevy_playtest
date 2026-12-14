@@ -223,11 +223,6 @@ name = "takeover_demo_unspawned"
 path = "src/bin/takeover_demo_unspawned.rs"
 required-features = ["takeover"]
 
-[[bin]]
-name = "takeover_demo_default"
-path = "src/bin/takeover_demo_default.rs"
-required-features = ["takeover"]
-
 # Input-delivery regression demo: world moves only on
 # `just_pressed` under a DefaultPlugins-equivalent graph (see
 # tests/it/input_delivery.rs).
@@ -244,38 +239,7 @@ name = "takeover_demo_picking"
 path = "src/bin/takeover_demo_picking.rs"
 required-features = ["takeover"]
 
-# Minimal no-op child for probe-pool tests: runs, exits 0, never
-# writes any file — the platform-neutral stand-in for "a game that
-# exits without reporting" (see tests/it/probe_pool.rs,
-# stale_report_cannot_masquerade_as_a_fresh_success).
-[[bin]]
-name = "takeover_demo_noop"
-path = "src/bin/takeover_demo_noop.rs"
-required-features = ["takeover"]
-
-# Runaway child for probe-pool tests: never exits on its own — the
-# watchdog-kills-a-stuck-game test needs a child GUARANTEED to still
-# be alive at the 1s deadline on every machine (simulated-time demos
-# are CPU-bound and machine-speed dependent; see the bin's module
-# docs). See tests/it/probe_pool.rs:
-# runaway_child_is_killed_by_the_wall_clock_watchdog.
-[[bin]]
-name = "takeover_demo_hang"
-path = "src/bin/takeover_demo_hang.rs"
-required-features = ["takeover"]
-
-# Cwd/HOME-isolation child for probe-pool tests: writes one
-# cwd-relative marker and one HOME-resolved marker, then exits —
-# the regression test asserts both land in the pool's per-job
-# throwaway directory. See tests/it/probe_pool.rs:
-# probe_children_get_their_own_cwd_and_home.
-[[bin]]
-name = "takeover_demo_cwd_write"
-path = "src/bin/takeover_demo_cwd_write.rs"
-required-features = ["takeover"]
-
-# Cwd/HOME-isolation child for the BATTERY's regression test: unlike
-# the pool (whose workspace survives long enough to inspect), the
+# Cwd/HOME-isolation child for the BATTERY's regression test: the
 # battery's temp dir is RAII-removed before assertions run — so this
 # child SELF-CHECKS its cwd and HOME (exit 0 = isolated, 2/3 =
 # violation details on stderr) and the test asserts on the exit
@@ -341,25 +305,12 @@ name = "takeover_demo_raw_winit"
 path = "src/bin/takeover_demo_raw_winit.rs"
 required-features = ["takeover"]
 
-# Demo "game" for the mouse-MOTION probe tests: the canonical
+# Demo "game" for the seed-sweep tests: the canonical
 # AccumulatedMouseMotion consumer (camera-pan idiom, signed delta).
-# The motion probe's positive control — the probe MUST diverge on
-# this game. See
-# tests/it/probe_pool.rs: motion_probe_diverges_on_a_raw_motion_game.
+# See tests/it/sweep.rs.
 [[bin]]
 name = "takeover_demo_motion"
 path = "src/bin/takeover_demo_motion.rs"
-required-features = ["takeover"]
-
-# Demo "game" for the FOCUS-WALK probe tests: the canonical
-# tab-navigation consumer (TabNavigationPlugin + a TabGroup of
-# TabIndexed widgets, digest-visibly reacting to focus movement).
-# The walker's positive control — the probe MUST diverge on this
-# game. See
-# tests/it/probe_pool.rs: focus_walk_diverges_on_a_tab_navigation_game.
-[[bin]]
-name = "takeover_demo_focus"
-path = "src/bin/takeover_demo_focus.rs"
 required-features = ["takeover"]
 
 [[bin]]

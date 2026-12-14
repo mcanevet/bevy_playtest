@@ -17,8 +17,8 @@
 //! global default) irreversibly, which would poison every other test
 //! sharing their process under plain `cargo test`.
 //!
-//! Run one suite with e.g. `cargo test --test it probe_pool::` or
-//! `cargo nextest run -E 'test(/^probe_pool::/)'`.
+//! Run one suite with e.g. `cargo test --test it explorer::` or
+//! `cargo nextest run -E 'test(/^explorer::/)'`.
 
 #[path = "../common/mod.rs"]
 mod common;
@@ -92,7 +92,6 @@ mod occupancy_cap;
 mod pairwise_global_frame;
 mod pairwise_separation;
 mod params;
-mod probe_pool;
 mod progress_liveness;
 // Drives the bevy_camera/bevy_render-typed API surface, which only
 // exists under the feature; gated so plain `cargo test` stays green.

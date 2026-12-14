@@ -289,7 +289,7 @@ fn explore_failure_minimizes_with_pin2_encodings() {
         .map(|e| e.keys_found.clone())
         .unwrap_or_default();
     let is_probe_draw = |key: &str| {
-        bevy_playtest::discovery::probe_scenarios::PROBE_CANDIDATE_KEYS
+        bevy_playtest::explorer::PRIOR_CANDIDATE_KEYS
             .iter()
             .any(|p| p.eq_ignore_ascii_case(key))
             && !declared.iter().any(|d| d == key)

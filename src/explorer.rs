@@ -185,12 +185,54 @@ pub(crate) const LEARNED_PREFIX: &str = "~";
 /// (see `discovery::ui_surface::archetype_key`).
 pub(crate) type ArchetypeKey = Vec<usize>;
 
+/// The prior-likelihood keyboard candidates: WASD, arrows, digits,
+/// the navigation cluster, modifiers and common action letters, as
+/// canonical `KeyCode` spellings accepted by `normalize_key_name`.
+/// (KeyQ is absent for historical reasons: it was the control key of
+/// the removed subprocess probe flow, which owned this list.)
+pub const PRIOR_CANDIDATE_KEYS: &[&str] = &[
+    // Movement cluster.
+    "KeyW",
+    "KeyA",
+    "KeyS",
+    "KeyD",
+    "ArrowUp",
+    "ArrowDown",
+    "ArrowLeft",
+    "ArrowRight",
+    // Digits (menu slots, debug keys, weapon select).
+    "Digit0",
+    "Digit1",
+    "Digit2",
+    "Digit3",
+    "Digit4",
+    "Digit5",
+    "Digit6",
+    "Digit7",
+    "Digit8",
+    "Digit9",
+    // Navigation cluster.
+    "Space",
+    "Enter",
+    "Escape",
+    "Tab",
+    "Backspace",
+    // Modifiers.
+    "ShiftLeft",
+    "ControlLeft",
+    "AltLeft",
+    // Common action letters.
+    "KeyE",
+    "KeyF",
+    "KeyR",
+];
+
 /// Keys tried once on every new screen even when the game's sources do
 /// not mention them (bindings from config files, plugin crates, macros):
-/// the probe prior minus Escape (reserved for backing out) and Tab
+/// the prior candidates minus Escape (reserved for backing out) and Tab
 /// (focus cycling derails blind input).
 fn prior_keys() -> impl Iterator<Item = &'static str> {
-    crate::discovery::probe_scenarios::PROBE_CANDIDATE_KEYS
+    PRIOR_CANDIDATE_KEYS
         .iter()
         .copied()
         .filter(|k| !matches!(*k, "Escape" | "Tab"))
@@ -777,6 +819,22 @@ impl Explorer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every prior key is a canonical spelling (the driver and
+    /// minimize compare these strings verbatim) and appears once.
+    #[test]
+    fn prior_candidate_keys_are_canonical_and_unique() {
+        let mut seen = std::collections::HashSet::new();
+        for key in PRIOR_CANDIDATE_KEYS {
+            assert_eq!(
+                crate::scenario::normalize_key_name(key),
+                Some(*key),
+                "prior key '{key}' is not a canonical key name"
+            );
+            assert!(seen.insert(*key), "duplicate prior key {key}");
+        }
+        assert!(PRIOR_CANDIDATE_KEYS.len() >= 26);
+    }
 
     fn t(names: &[&str]) -> Vec<(String, bool)> {
         names.iter().map(|n| (n.to_string(), false)).collect()

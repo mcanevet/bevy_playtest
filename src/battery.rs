@@ -264,8 +264,7 @@ impl BatteryConfig {
     /// Config for a default battery run against `binary`: the
     /// built-in battery scenario ([`BUILTIN_BATTERY`]), the standard
     /// [`DEFAULT_TIMEOUT_SECS`] kill switch, and no seed override
-    /// (the scenario's declared seed is honored). The constructor
-    /// counterpart to [`ProbePoolConfig::new`](crate::discovery::probe_pool::ProbePoolConfig::new): an associated
+    /// (the scenario's declared seed is honored). An associated
     /// function, deliberately NOT a `Default` impl — `binary` has
     /// no sensible default, so the type stays
     /// explicit-construction-only while the common path gets
@@ -847,13 +846,7 @@ fn detrng_decision(
 /// tree simply chains (symlink to symlink), and name collisions
 /// (hidden files etc.) are overwritten harmlessly inside the
 /// throwaway dir.
-///
-/// `pub(crate)` because the discovery probe pool
-/// (`crate::discovery::probe_pool`) isolates the SAME class of
-/// children — arbitrary game binaries reading `./`-relative assets
-/// with raw `fs` calls — and must not diverge from this proven
-/// tree (the same sharing precedent as [`kill_process`]).
-pub(crate) fn populate_symlink_tree(child_cwd: &std::path::Path) {
+fn populate_symlink_tree(child_cwd: &std::path::Path) {
     // Entries under the temp root get NO symlink: if the parent cwd
     // itself lives inside `std::env::temp_dir()` (developer ran
     // `cargo test` from a scratch checkout), the freshly-created
@@ -902,13 +895,9 @@ pub(crate) fn populate_symlink_tree(child_cwd: &std::path::Path) {
 /// Kill a hung child and reap it (avoid a zombie and — on Windows —
 /// a still-running process outliving the test).
 ///
-/// `pub(crate)` because the discovery probe pool
-/// (`crate::discovery::probe_pool`) kills the SAME class of children
-/// — arbitrary game binaries under a timeout kill switch — and must
-/// not diverge from this proven sequence: on Windows, a game that
-/// spawned grandchildren (launcher shim, asset compiler, crash
-/// handler) leaks them if only the root PID dies.
-pub(crate) fn kill_process(child: &mut std::process::Child) {
+/// On Windows, a game that spawned grandchildren (launcher shim, asset
+/// compiler, crash handler) leaks them if only the root PID dies.
+fn kill_process(child: &mut std::process::Child) {
     #[cfg(windows)]
     {
         // TASKKILL with /T must run BEFORE the root PID is terminated,

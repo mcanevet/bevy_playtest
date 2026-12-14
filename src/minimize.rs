@@ -238,12 +238,12 @@ const HOLD_FLOOR: u64 = 2;
 /// explorer's built-in prior, not declared, not already
 /// productive (`keys_found` = prior keys that led to novelty).
 fn is_probe(key: &str, declared: &std::collections::BTreeSet<&str>, keys_found: &[String]) -> bool {
-    // The explorer's prior is `PROBE_CANDIDATE_KEYS` minus
+    // The explorer's prior is `PRIOR_CANDIDATE_KEYS` minus
     // Escape/Tab (explorer.rs prior_keys) — but probe KEY DRAWS
     // only ever come from the offer pool, which is that same
     // prior, so membership in the candidate list is the prior
     // test. Case-insensitive like the surface normalization.
-    let in_prior = crate::discovery::probe_scenarios::PROBE_CANDIDATE_KEYS
+    let in_prior = crate::explorer::PRIOR_CANDIDATE_KEYS
         .iter()
         .any(|p| p.eq_ignore_ascii_case(key));
     let productive = keys_found.iter().any(|k| k == key);
