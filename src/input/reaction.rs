@@ -33,7 +33,11 @@
 //!   game camera (harness probe cameras excluded), so a pan,
 //!   rotation, zoom or camera switch counts (needs
 //!   `takeover` or `render`; without them there are no camera types
-//!   to read and the part stays empty).
+//!   to read and the part stays empty);
+//! - how things look: rotation and scale, visibility and text, so
+//!   turning the player, showing a hidden panel or relabelling a
+//!   button counts (visibility needs `takeover` or `render`, text
+//!   needs `takeover`).
 //!
 //! Comparing two fingerprints yields a [`ReactionBits`] mask naming
 //! exactly which parts changed.
@@ -106,10 +110,16 @@ const BASELINE_HORIZON: u64 = 600;
 /// perpetual animation does not keep that part looking novel forever.
 const SETTLE_FRAMES: u64 = 60;
 
+/// How many quiet frames end a part's settling: a few, so a tween
+/// that updates on alternate frames (a fixed timestep) keeps settling.
+const SETTLE_QUIET: u64 = 4;
+
 /// How many separate runs of changing frames (split by a quiet or
 /// unobserved frame) within [`BASELINE_HORIZON`] make a part
-/// self-changing: two, so a repeat is needed.
-const BASELINE_MIN_RUNS: usize = 2;
+/// self-changing: three, so a repeat is needed, and two unrelated
+/// one-off events (a boot sequence's splash and loading screens) are
+/// not taken for a rhythm.
+const BASELINE_MIN_RUNS: usize = 3;
 
 /// How many consecutive changing frames make a part self-changing on
 /// their own: a continuous animation seen over one idle gap. Three, so
@@ -117,7 +127,7 @@ const BASELINE_MIN_RUNS: usize = 2;
 const BASELINE_LONG_RUN: usize = 3;
 
 /// How many parts a fingerprint has: the bits of [`ReactionBits`].
-const PARTS: usize = 6;
+const PARTS: usize = 7;
 
 /// Which observable parts of the world changed. A bitmask of the
 /// parts below, so reactions stay attributable.
@@ -137,6 +147,8 @@ impl ReactionBits {
     pub(crate) const UI: Self = Self(1 << 4);
     /// A camera changed (order, active flag or translation).
     pub(crate) const CAMERA: Self = Self(1 << 5);
+    /// How things look: rotation, scale, visibility or text.
+    pub(crate) const LOOK: Self = Self(1 << 6);
 
     /// Nothing changed.
     pub(crate) fn is_empty(self) -> bool {
@@ -182,6 +194,9 @@ pub(crate) struct Fingerprint {
     /// `(order, is_active, world transform bits, projection scale
     /// bits)` per camera, sorted.
     cameras: Vec<CameraKey>,
+    /// How things look, hashed: rotation and scale, visibility and
+    /// text (see [`appearance`]).
+    look: u64,
 }
 
 /// One camera's part of the fingerprint: order, active flag, the bits
@@ -213,6 +228,9 @@ impl Fingerprint {
         if self.cameras != previous.cameras {
             bits = bits.union(ReactionBits::CAMERA);
         }
+        if self.look != previous.look {
+            bits = bits.union(ReactionBits::LOOK);
+        }
         bits
     }
 }
@@ -236,7 +254,7 @@ fn ui_names(targets: &[(String, bool)]) -> Vec<(String, bool)> {
 }
 
 /// Take the fingerprint of the world as it stands after the frame:
-/// the six parts above, folded into one [`Fingerprint`].
+/// the seven parts above, folded into one [`Fingerprint`].
 pub(crate) fn fingerprint(world: &mut World, states: &[String], screen: u64) -> Fingerprint {
     let mut states: Vec<String> = states.to_vec();
     states.sort();
@@ -308,7 +326,81 @@ pub(crate) fn fingerprint(world: &mut World, states: &[String], screen: u64) -> 
         entities,
         ui,
         cameras,
+        look: appearance(world),
     }
+}
+
+/// How the game's things look, beyond where they are (the content
+/// digest only hashes translations): every rotation and scale, every
+/// visibility, and every text, sorted. Harness probes are left out.
+/// A reaction that rotates the player, shows a hidden panel or changes
+/// a label lands here. Visibility needs `takeover` or `render` and
+/// text needs `takeover`; without them those parts are not hashed.
+fn appearance(world: &mut World) -> u64 {
+    use crate::digest::{fnv_hasher, hash_u64, hash_usize};
+    use crate::injected::HarnessInjected;
+    let mut hasher = fnv_hasher();
+    let mut poses: Vec<[u32; 7]> = world
+        .query_filtered::<&bevy_transform::prelude::Transform, Without<HarnessInjected>>()
+        .iter(world)
+        .map(|t| {
+            let (r, s) = (t.rotation, t.scale);
+            [r.x, r.y, r.z, r.w, s.x, s.y, s.z].map(f32::to_bits)
+        })
+        .collect();
+    poses.sort_unstable();
+    hasher = hash_usize(hasher, poses.len());
+    for bits in poses.iter().flatten() {
+        hasher = hash_u64(hasher, u64::from(*bits));
+    }
+    #[cfg(any(feature = "takeover", feature = "render"))]
+    {
+        let mut shown: Vec<u8> = world
+            .query_filtered::<&bevy_camera::visibility::Visibility, Without<HarnessInjected>>()
+            .iter(world)
+            .map(|v| match v {
+                bevy_camera::visibility::Visibility::Inherited => 0,
+                bevy_camera::visibility::Visibility::Hidden => 1,
+                bevy_camera::visibility::Visibility::Visible => 2,
+            })
+            .collect();
+        shown.sort_unstable();
+        hasher = hash_usize(hasher, shown.len());
+        for v in shown {
+            hasher = hash_u64(hasher, u64::from(v));
+        }
+    }
+    #[cfg(feature = "takeover")]
+    {
+        let mut texts: Vec<String> = Vec::new();
+        texts.extend(
+            world
+                .query_filtered::<&bevy::ui::widget::Text, Without<HarnessInjected>>()
+                .iter(world)
+                .map(|t| t.0.clone()),
+        );
+        texts.extend(
+            world
+                .query_filtered::<&bevy::text::TextSpan, Without<HarnessInjected>>()
+                .iter(world)
+                .map(|t| t.0.clone()),
+        );
+        texts.extend(
+            world
+                .query_filtered::<&bevy_sprite::Text2d, Without<HarnessInjected>>()
+                .iter(world)
+                .map(|t| t.0.clone()),
+        );
+        texts.sort_unstable();
+        hasher = hash_usize(hasher, texts.len());
+        for text in &texts {
+            hasher = hash_usize(hasher, text.len());
+            for byte in text.bytes() {
+                hasher = hash_u64(hasher, u64::from(byte));
+            }
+        }
+    }
+    hasher
 }
 
 /// One action's window, resolved: what was tried, when, and which of
@@ -351,6 +443,15 @@ struct Window {
     novel: ReactionBits,
 }
 
+/// One part settling after the window that changed it: kept out of
+/// the baseline, and out of later windows, until `until`, or until it
+/// has been quiet for [`SETTLE_QUIET`] frames since `last_change`.
+#[derive(Clone, Copy, Debug)]
+struct Settle {
+    until: u64,
+    last_change: u64,
+}
+
 /// The reaction detector: harness-side bookkeeping only, one per run.
 #[derive(Default)]
 pub(crate) struct ReactionDetector {
@@ -368,7 +469,7 @@ pub(crate) struct ReactionDetector {
     /// while it is still settling after a window that changed it
     /// novelly: an action's own lasting effect (a fade, a camera
     /// easing to its new target) is not the world changing on its own.
-    settling: [Option<u64>; PARTS],
+    settling: [Option<Settle>; PARTS],
     /// The last frame observed.
     last_frame: u64,
 }
@@ -384,8 +485,9 @@ impl ReactionDetector {
     /// window of a previous action if one is still open (cut short at
     /// the last frame observed).
     ///
-    /// An action that did not run (`error` is set) opens no window and
-    /// leaves the one in flight open: its record is final at once,
+    /// An action that did not run (`error` is set), or a
+    /// [`Action::Wait`] (no input), opens no window and leaves the one
+    /// in flight open: its record is final at once,
     /// with no change credited to it. Frames observed before `frame`
     /// still count as no-input frames.
     pub(crate) fn begin_action(&mut self, frame: u64, action: Action, error: Option<String>) {
@@ -397,8 +499,10 @@ impl ReactionDetector {
             changed: ReactionBits::default(),
             novel: ReactionBits::default(),
         };
-        if window.error.is_some() {
-            // Nothing ran: the action in flight keeps its window.
+        if window.error.is_some() || matches!(window.action, Action::Wait { .. }) {
+            // Nothing ran, or nothing was input (a wait): the action in
+            // flight keeps its window, and the frames stay no-input
+            // frames.
             self.records.push(Self::resolve(window, frame));
             return;
         }
@@ -434,6 +538,7 @@ impl ReactionDetector {
             return; // The first observation only seeds.
         };
         let bits = fingerprint.changed_since(&previous);
+        let settling = self.settle_step(frame, bits);
         let elapsed = self.window.as_ref().is_some_and(|w| frame > w.end);
         if elapsed && observed_before >= self.window.as_ref().map_or(0, |w| w.end) {
             // Its last frame was observed already: close it untouched.
@@ -450,8 +555,9 @@ impl ReactionDetector {
             // Inside the window — or past it with frames skipped, the
             // diff then spanning its last frames: attribute the change
             // to the action, minus the parts already changing on their
-            // own as of the window's start.
-            let self_changing = self.self_changing(start);
+            // own as of the window's start, and minus an earlier
+            // action's parts still settling.
+            let self_changing = self.self_changing(start).union(settling);
             let window = self.window.as_mut().expect("window just checked");
             window.changed = window.changed.union(bits);
             window.novel = window.novel.union(bits.without(self_changing));
@@ -463,20 +569,8 @@ impl ReactionDetector {
             }
             return;
         }
-        let mut learn = bits;
-        for (i, part) in ReactionBits::parts() {
-            let Some(until) = self.settling[i] else {
-                continue;
-            };
-            if frame <= until && bits.contains(part) {
-                // An action's part still changing stays out of the
-                // baseline.
-                learn = learn.without(part);
-            } else {
-                // Gone quiet, or out of time: settled.
-                self.settling[i] = None;
-            }
-        }
+        // An action's parts still settling stay out of the baseline.
+        let learn = bits.without(settling);
         if !learn.is_empty() {
             self.note_baseline(frame, learn);
         }
@@ -570,6 +664,28 @@ impl ReactionDetector {
         self.baseline.push_back((frame, bits));
     }
 
+    /// Advance the settling parts to `frame`, whose change is `bits`:
+    /// a part changing again stays settling, one quiet for
+    /// [`SETTLE_QUIET`] frames or out of time has settled. Returns the
+    /// parts still settling.
+    fn settle_step(&mut self, frame: u64, bits: ReactionBits) -> ReactionBits {
+        let mut active = ReactionBits::default();
+        for (i, part) in ReactionBits::parts() {
+            let Some(settle) = self.settling[i].as_mut() else {
+                continue;
+            };
+            if frame > settle.until || frame.saturating_sub(settle.last_change) > SETTLE_QUIET {
+                self.settling[i] = None;
+                continue;
+            }
+            if bits.contains(part) {
+                settle.last_change = frame;
+            }
+            active = active.union(part);
+        }
+        active
+    }
+
     /// Close `window` at `end` into a record, and keep the parts it
     /// changed out of the baseline while they settle.
     fn close(&mut self, window: Window, end: u64) {
@@ -580,7 +696,10 @@ impl ReactionDetector {
         for (i, part) in ReactionBits::parts() {
             if window.novel.contains(part) {
                 let until = end + SETTLE_FRAMES;
-                self.settling[i] = Some(self.settling[i].map_or(until, |u| u.max(until)));
+                self.settling[i] = Some(Settle {
+                    until: self.settling[i].map_or(until, |s| s.until.max(until)),
+                    last_change: end,
+                });
             }
         }
         self.records.push(Self::resolve(window, end));
@@ -631,6 +750,11 @@ mod tests {
         app.init_resource::<Fire>();
         app.add_systems(bevy_app::Update, fire);
         app
+    }
+
+    /// A one-frame action: the cursor moves, nothing else.
+    fn hover() -> Action {
+        Action::Hover { at: [1.0, 1.0] }
     }
 
     fn tick(app: &mut App, detector: &mut ReactionDetector, frame: u64, states: &[&str]) {
@@ -708,7 +832,7 @@ mod tests {
             tick(&mut app, &mut detector, frame, &[]);
         }
         // ...then an action window it keeps moving through.
-        detector.begin_action(4, Action::Wait { frames: 1 }, None);
+        detector.begin_action(4, hover(), None);
         for frame in 4..=14 {
             tick(&mut app, &mut detector, frame, &[]);
         }
@@ -739,11 +863,11 @@ mod tests {
         for frame in 0..2 {
             tick(&mut app, &mut detector, frame, &[]);
         }
-        detector.begin_action(2, Action::Wait { frames: 1 }, None);
+        detector.begin_action(2, hover(), None);
         tick(&mut app, &mut detector, 2, &[]);
         // The next action cuts the window short at the last frame
         // observed.
-        detector.begin_action(3, Action::Wait { frames: 1 }, None);
+        detector.begin_action(3, hover(), None);
         for frame in 3..=14 {
             tick(&mut app, &mut detector, frame, &[]);
         }
@@ -771,8 +895,10 @@ mod tests {
         assert_ne!(fb, fc, "a spawn must change the fingerprint");
         assert_eq!(
             fc.changed_since(&fb),
-            ReactionBits::DIGEST.union(ReactionBits::SPAWN),
-            "a spawn flips exactly the digest and spawn parts"
+            ReactionBits::DIGEST
+                .union(ReactionBits::SPAWN)
+                .union(ReactionBits::LOOK),
+            "a posed spawn flips exactly the digest, spawn and look parts"
         );
     }
 
@@ -785,17 +911,18 @@ mod tests {
             ReactionBits::SPAWN,
             ReactionBits::UI,
             ReactionBits::CAMERA,
+            ReactionBits::LOOK,
         ];
         let all = parts
             .iter()
             .fold(ReactionBits::default(), |a, b| a.union(*b));
-        assert_eq!(all, ReactionBits(63), "six parts, six bits");
+        assert_eq!(all, ReactionBits(127), "seven parts, seven bits");
         for part in parts {
             assert!(all.contains(part));
             assert!(!part.is_empty());
         }
         assert!(ReactionBits::default().is_empty());
-        assert_eq!(all.without(ReactionBits::DIGEST).0, 63 & !4);
+        assert_eq!(all.without(ReactionBits::DIGEST).0, 127 & !4);
     }
 
     #[test]
@@ -824,7 +951,7 @@ mod tests {
         let mut app = App::new();
         let mut detector = ReactionDetector::default();
         tick(&mut app, &mut detector, 0, &[]);
-        detector.begin_action(1, Action::Wait { frames: 1 }, None);
+        detector.begin_action(1, hover(), None);
         for frame in 1..=REACTION_FRAMES {
             tick(&mut app, &mut detector, frame, &[]);
             assert!(!detector.is_idle(), "still open at frame {frame}");
@@ -849,7 +976,7 @@ mod tests {
         for frame in 1..5 {
             tick(&mut app, &mut detector, frame, &[]);
         }
-        detector.begin_action(5, Action::Wait { frames: 1 }, None);
+        detector.begin_action(5, hover(), None);
         app.world_mut().spawn(Name::new("level_panel"));
         tick(&mut app, &mut detector, 5, &[]);
         detector.settle();
@@ -961,8 +1088,8 @@ mod tests {
     #[test]
     fn actions_begun_on_one_frame_keep_well_formed_records() {
         let (mut app, mut detector) = animated();
-        detector.begin_action(4, Action::Wait { frames: 1 }, None);
-        detector.begin_action(4, Action::Wait { frames: 1 }, None);
+        detector.begin_action(4, hover(), None);
+        detector.begin_action(4, hover(), None);
         tick(&mut app, &mut detector, 4, &[]);
         detector.settle();
         let [first, second] = detector.records() else {
@@ -998,7 +1125,7 @@ mod tests {
         let mut app = App::new();
         let mut detector = ReactionDetector::default();
         tick(&mut app, &mut detector, 0, &[]);
-        detector.begin_action(1, Action::Wait { frames: 1 }, None);
+        detector.begin_action(1, hover(), None);
         // The action starts a slide-in that outlasts its window.
         for frame in 1..=30 {
             app.world_mut().spawn(Name::new("slide"));
@@ -1008,7 +1135,7 @@ mod tests {
         for frame in 31..40 {
             tick(&mut app, &mut detector, frame, &[]);
         }
-        detector.begin_action(40, Action::Wait { frames: 1 }, None);
+        detector.begin_action(40, hover(), None);
         app.world_mut().spawn(Name::new("inventory"));
         tick(&mut app, &mut detector, 40, &[]);
         detector.settle();
@@ -1027,7 +1154,7 @@ mod tests {
         let mut app = App::new();
         let mut detector = ReactionDetector::default();
         tick(&mut app, &mut detector, 0, &[]);
-        detector.begin_action(1, Action::Wait { frames: 1 }, None);
+        detector.begin_action(1, hover(), None);
         tick(&mut app, &mut detector, 1, &[]);
         // The next observation comes after the window's end; the
         // action's spawn happened in between.
@@ -1049,7 +1176,7 @@ mod tests {
         assert!(detector.self_changing(4).is_empty(), "the old rhythms go");
         // The new episode's world differs; its first frame only seeds.
         app.world_mut().spawn(Name::new("menu"));
-        detector.begin_action(4, Action::Wait { frames: 1 }, None);
+        detector.begin_action(4, hover(), None);
         tick(&mut app, &mut detector, 4, &[]);
         tick(&mut app, &mut detector, 5, &[]);
         detector.settle();
@@ -1067,7 +1194,7 @@ mod tests {
         let (mut app, mut detector) = animated();
         let mut frame = 4;
         while frame < 2 * BASELINE_HORIZON {
-            detector.begin_action(frame, Action::Wait { frames: 1 }, None);
+            detector.begin_action(frame, hover(), None);
             for f in frame..frame + 1 + REACTION_FRAMES + 5 {
                 tick(&mut app, &mut detector, f, &[]);
             }
@@ -1088,12 +1215,12 @@ mod tests {
         let mut detector = ReactionDetector::default();
         tick(&mut app, &mut detector, 0, &[]);
         // A spawns, and its spawns linger past its window...
-        detector.begin_action(1, Action::Wait { frames: 1 }, None);
+        detector.begin_action(1, hover(), None);
         tick(&mut app, &mut detector, 1, &[]);
         app.world_mut().spawn(Name::new("slide"));
         tick(&mut app, &mut detector, 2, &[]);
         // ...while B only moves something.
-        detector.begin_action(3, Action::Wait { frames: 1 }, None);
+        detector.begin_action(3, hover(), None);
         app.world_mut()
             .get_mut::<Transform>(mover)
             .expect("spawned")
@@ -1126,7 +1253,11 @@ mod tests {
     fn a_window_longer_than_the_horizon_keeps_its_baseline() {
         let (mut app, mut detector) = animated();
         let frames = BASELINE_HORIZON as u32 + 300;
-        detector.begin_action(4, Action::Wait { frames }, None);
+        let hold = Action::Keys {
+            keys: vec!["KeyD".into()],
+            hold: frames,
+        };
+        detector.begin_action(4, hold, None);
         for frame in 4..4 + u64::from(frames) + REACTION_FRAMES {
             tick(&mut app, &mut detector, frame, &[]);
         }
@@ -1143,7 +1274,7 @@ mod tests {
         let mut app = App::new();
         let mut detector = ReactionDetector::default();
         tick(&mut app, &mut detector, 0, &[]);
-        detector.begin_action(5, Action::Wait { frames: 1 }, None);
+        detector.begin_action(5, hover(), None);
         app.world_mut().spawn(Name::new("splash_gone"));
         tick(&mut app, &mut detector, 2, &[]);
         for frame in 3..=5 + REACTION_FRAMES {
@@ -1164,7 +1295,7 @@ mod tests {
         let mut app = App::new();
         let mut detector = ReactionDetector::default();
         tick(&mut app, &mut detector, 0, &[]);
-        detector.begin_action(1, Action::Wait { frames: 1 }, None);
+        detector.begin_action(1, hover(), None);
         tick(&mut app, &mut detector, 1, &[]);
         detector.begin_action(2, Action::Wait { frames: 0 }, Some("bad".into()));
         app.world_mut().spawn(Name::new("menu"));
@@ -1217,5 +1348,80 @@ mod tests {
             "{:?}",
             after.changed_since(&before)
         );
+    }
+
+    #[test]
+    fn a_wait_is_no_input() {
+        let mut app = App::new();
+        let mut detector = ReactionDetector::default();
+        tick(&mut app, &mut detector, 0, &[]);
+        detector.begin_action(1, Action::Wait { frames: 30 }, None);
+        assert!(detector.is_idle(), "a wait opens no window");
+        app.world_mut().spawn(Name::new("timer"));
+        tick(&mut app, &mut detector, 10, &[]);
+        assert!(!detector.ever_reacted());
+        assert_eq!(detector.baseline.len(), 1, "its frames teach the baseline");
+    }
+
+    #[test]
+    fn a_later_window_does_not_take_an_earlier_actions_settling_part() {
+        let mut app = App::new();
+        let mut detector = ReactionDetector::default();
+        tick(&mut app, &mut detector, 0, &[]);
+        detector.begin_action(1, hover(), None);
+        // A's effect: a spawn every other frame, outlasting its window
+        // and running into B's.
+        for frame in 1..=30 {
+            if frame % 2 == 0 {
+                app.world_mut().spawn(Name::new("slide"));
+            }
+            if frame == 15 {
+                detector.begin_action(15, hover(), None);
+            }
+            tick(&mut app, &mut detector, frame, &[]);
+        }
+        detector.settle();
+        let [first, second] = detector.records() else {
+            panic!("two records: {:?}", detector.records());
+        };
+        assert!(first.novel.contains(ReactionBits::SPAWN));
+        assert!(
+            !second.reacted(),
+            "A's alternate-frame slide-in is not B's reaction: {second:?}"
+        );
+        assert!(
+            !detector.self_changing(31).contains(ReactionBits::SPAWN),
+            "nor the world's rhythm"
+        );
+    }
+
+    #[test]
+    fn rotation_visibility_and_text_are_look_changes() {
+        let mut world = World::new();
+        let player = world.spawn(Transform::default()).id();
+        let before = fingerprint(&mut world, &[], 1);
+        world
+            .get_mut::<Transform>(player)
+            .expect("spawned")
+            .rotate_z(1.0);
+        let turned = fingerprint(&mut world, &[], 1);
+        assert_eq!(turned.changed_since(&before), ReactionBits::LOOK);
+        #[cfg(feature = "takeover")]
+        {
+            use bevy_camera::visibility::Visibility;
+            let panel = world
+                .spawn((Visibility::Hidden, bevy::ui::widget::Text("Paused".into())))
+                .id();
+            let hidden = fingerprint(&mut world, &[], 1);
+            *world.get_mut::<Visibility>(panel).expect("spawned") = Visibility::Visible;
+            let shown = fingerprint(&mut world, &[], 1);
+            assert_eq!(shown.changed_since(&hidden), ReactionBits::LOOK);
+            world
+                .get_mut::<bevy::ui::widget::Text>(panel)
+                .expect("spawned")
+                .0 = "Go".into();
+            let relabelled = fingerprint(&mut world, &[], 1);
+            assert_eq!(relabelled.changed_since(&shown), ReactionBits::LOOK);
+        }
     }
 }
