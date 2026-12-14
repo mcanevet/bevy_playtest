@@ -431,10 +431,25 @@ fn draw_stream_digest(choices: &[crate::choice::Choice]) -> u64 {
     h.finish()
 }
 
+/// The scenario as the members' children ran it, from the first
+/// report the driver finished (see [`ScenarioFlags`]).
+fn member_scenario<'a>(reports: impl Iterator<Item = &'a PlaytestReport>) -> ScenarioFlags {
+    reports
+        .into_iter()
+        .find(|r| r.finding_summary.is_some())
+        .map(|r| ScenarioFlags {
+            strict_warnings: r.escalation_context.strict_warnings,
+            require_surface: r.escalation_context.require_surface,
+            name: r.scenario_name.clone(),
+            ran: true,
+        })
+        .unwrap_or_default()
+}
+
 /// Contextual escalation knobs the child applied when deciding
 /// which violations gate (see `driver::is_progress_informational`),
 /// and the scenario name the issue fingerprints key on, as a member
-/// report recorded them. `ran` = some member did not crash.
+/// report recorded them. `ran` = some member's report carries them.
 #[derive(Clone, Default)]
 struct ScenarioFlags {
     strict_warnings: bool,
@@ -490,21 +505,14 @@ pub fn run_sweep(config: &SweepConfig) -> Result<SweepReport, BatteryError> {
     // the issue fingerprints key on the scenario's name. Both come
     // from what a member's child actually ran (its report), never
     // from re-loading the scenario here: game-registered presets and
-    // parameter substitution only exist in the child. Crash stubs
-    // carry neither, so a member that did not crash supplies them.
-    let flags = outcomes
-        .iter()
-        .filter_map(|o| o.report.as_ref())
-        .find(|r| r.status != PlaytestStatus::Crash)
-        .map(|r| ScenarioFlags {
-            strict_warnings: r.escalation_context.strict_warnings,
-            require_surface: r.escalation_context.require_surface,
-            name: r.scenario_name.clone(),
-            ran: true,
-        })
-        .unwrap_or_default();
+    // parameter substitution only exist in the child. Any report the
+    // driver finished carries them (a mid-run crash included; the
+    // finding summary is stamped in the same call as the flags); only
+    // an empty crash stub does not.
+    let flags = member_scenario(outcomes.iter().filter_map(|o| o.report.as_ref()));
     let key = issues::scenario_key(flags.name.as_deref());
-    // Every member crashed: the verdict is red whatever the key.
+    // No member got as far as a finished report: the verdict is red
+    // whatever the key.
     if config.issues_path.is_some() && flags.ran && flags.name.is_none() {
         return Err(BatteryError::Sweep(
             "the sweep's scenario must have a name to use an issues file: \
@@ -746,6 +754,24 @@ pub fn run_sweep_and_gate(config: &SweepConfig) -> SweepReport {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_finished_crash_report_names_the_scenario_and_a_stub_does_not() {
+        let stub = PlaytestReport::crashed_empty();
+        let mut crashed = PlaytestReport::crashed_empty();
+        crashed.finding_summary = Some(crate::state::FindingSummary {
+            gating: 0,
+            warn_only: 0,
+            near_misses: Vec::new(),
+        });
+        crashed.scenario_name = Some("sweep-short".into());
+        crashed.escalation_context.strict_warnings = true;
+        let flags = member_scenario([&stub, &crashed].into_iter());
+        assert!(flags.ran);
+        assert_eq!(flags.name.as_deref(), Some("sweep-short"));
+        assert!(flags.strict_warnings);
+        assert!(!member_scenario([&stub].into_iter()).ran);
+    }
 
     #[test]
     fn effective_seeds_defaults_when_empty() {
