@@ -504,7 +504,7 @@ pub fn enumerate_ui_with(world: &World, learned: &LearnedArchetypes) -> UiSurfac
     for entity in ordered {
         // Existence of declaration data is not enough — the entity
         // must also carry a UI node for geometry purposes.
-        let Some(computed) = world.get::<ComputedNode>(entity) else {
+        if world.get::<ComputedNode>(entity).is_none() {
             // Declared but not a laid-out UI node (e.g. a world-space
             // entity with an observer). Report it as a surface point
             // with unknown geometry.
@@ -520,8 +520,8 @@ pub fn enumerate_ui_with(world: &World, learned: &LearnedArchetypes) -> UiSurfac
                 focused: focused == Some(entity),
             });
             continue;
-        };
-        let Some(transform) = world.get::<UiGlobalTransform>(entity) else {
+        }
+        if world.get::<UiGlobalTransform>(entity).is_none() {
             let kinds = sets.kinds(entity);
             interactables.push(Interactable {
                 entity,
@@ -534,56 +534,18 @@ pub fn enumerate_ui_with(world: &World, learned: &LearnedArchetypes) -> UiSurfac
                 focused: focused == Some(entity),
             });
             continue;
-        };
-
-        // Visibility doctrine mirrors `ui_picking`: hidden nodes are
-        // not actionable and are excluded entirely.
-        if world
-            .get::<InheritedVisibility>(entity)
-            .is_some_and(|vis| !vis.get())
-        {
-            continue;
         }
-        // Zero-size nodes cannot be hit; `ui_picking` skips them.
-        if computed.size == Vec2::ZERO {
+
+        // Visibility doctrine mirrors `ui_picking`: hidden and
+        // zero-size nodes cannot be hit and are excluded entirely.
+        if !is_visible_sized_node(world, entity) {
             continue;
         }
 
         let role = role_for_entity(world, entity);
         let kinds = sets.kinds(entity);
 
-        // Resolve window-space rect: node position is in target
-        // camera viewport space; add the viewport offset. Both fields
-        // resolve or neither does (unified failure, no half-answers).
-        let geometry = world
-            .get::<ComputedUiTargetCamera>(entity)
-            .and_then(ComputedUiTargetCamera::get)
-            .and_then(|camera_entity| {
-                // Viewport offsets are camera-invariant per frame;
-                // compute each camera's offset once.
-                let offset = match viewport_min_cache.entry(camera_entity) {
-                    Entry::Occupied(o) => *o.get(),
-                    Entry::Vacant(v) => {
-                        let value = world
-                            .get::<Camera>(camera_entity)
-                            .and_then(Camera::physical_viewport_rect)
-                            .map(|r| r.min.as_vec2());
-                        v.insert(value);
-                        value
-                    }
-                };
-                offset.map(|offset| {
-                    let center_win = transform.affine().translation + offset;
-                    let half = computed.size * 0.5;
-                    (
-                        center_win,
-                        Rect {
-                            min: center_win - half,
-                            max: center_win + half,
-                        },
-                    )
-                })
-            });
+        let geometry = node_window_geometry(world, entity, &mut viewport_min_cache);
         let (center, rect) = match geometry {
             Some((c, r)) => (Some(c), Some(r)),
             None => (None, None),
@@ -940,6 +902,54 @@ impl UiSurfaceTracker {
 }
 
 /// Known only through explore-mode learning, nothing declared.
+/// A laid-out UI node's window-space center and rect, in PHYSICAL
+/// px: its position is in the target camera's viewport space, so
+/// the viewport offset is added. Both resolve or neither does.
+/// `viewport_min_cache` memoizes each camera's offset (camera-
+/// invariant per frame).
+pub(crate) fn node_window_geometry(
+    world: &World,
+    entity: Entity,
+    viewport_min_cache: &mut HashMap<Entity, Option<Vec2>>,
+) -> Option<(Vec2, Rect)> {
+    let computed = world.get::<ComputedNode>(entity)?;
+    let transform = world.get::<UiGlobalTransform>(entity)?;
+    let camera_entity = world
+        .get::<ComputedUiTargetCamera>(entity)
+        .and_then(ComputedUiTargetCamera::get)?;
+    let offset = match viewport_min_cache.entry(camera_entity) {
+        Entry::Occupied(o) => *o.get(),
+        Entry::Vacant(v) => {
+            let value = world
+                .get::<Camera>(camera_entity)
+                .and_then(Camera::physical_viewport_rect)
+                .map(|r| r.min.as_vec2());
+            v.insert(value);
+            value
+        }
+    }?;
+    let center_win = transform.affine().translation + offset;
+    let half = computed.size * 0.5;
+    Some((
+        center_win,
+        Rect {
+            min: center_win - half,
+            max: center_win + half,
+        },
+    ))
+}
+
+/// What `ui_picking` would consider hitting: a visible node with a
+/// nonzero size.
+pub(crate) fn is_visible_sized_node(world: &World, entity: Entity) -> bool {
+    world
+        .get::<ComputedNode>(entity)
+        .is_some_and(|c| c.size != Vec2::ZERO)
+        && world
+            .get::<InheritedVisibility>(entity)
+            .is_none_or(|vis| vis.get())
+}
+
 fn is_learned_only(e: &Interactable) -> bool {
     e.kinds == [InteractableKind::Learned]
 }
