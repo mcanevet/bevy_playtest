@@ -17,6 +17,8 @@ mod captures;
 use captures::validate_captures;
 mod timing;
 use bots::check_bot_set_grammar;
+mod oracles;
+use oracles::check_oracles;
 use timing::{check_total_ticks, validate_timing_and_liveness};
 
 /// Errors rejecting a scenario before/at run start. Structured so callers
@@ -55,16 +57,7 @@ pub fn lint_scenario(scenario: &Scenario) -> Vec<ScenarioError> {
     validate_timing_and_liveness(scenario, &mut errors);
     validate_progress_config(&scenario.liveness.progress, scenario, &mut errors);
     validate_captures(scenario, &mut errors);
-    // Typed-oracle selection is not implemented. `Some(vec![])` is as
-    // much a selection as a populated list (and reads as "none" to a
-    // human author) — any non-None value must reject loudly.
-    if scenario.oracles.is_some() {
-        errors.push(ScenarioError::NotImplemented(
-            "oracles selection is not implemented — all registered \
-             oracles always run; omit the oracles field"
-                .into(),
-        ));
-    }
+    check_oracles(scenario, &mut errors);
     let total_ticks = check_total_ticks(scenario, &mut errors);
     // Path safety: scenario.name may be embedded into report file names.
     // Reject anything outside [A-Za-z0-9_-] so path traversal cannot
