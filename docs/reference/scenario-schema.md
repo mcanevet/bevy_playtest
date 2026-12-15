@@ -2493,6 +2493,12 @@ reject at lint) and one `op`:
   or the component is immutable, the run rejects at apply time
   naming the entry (use `spawn` to add components).
 
+**Tuple structs** (newtypes such as `struct Health(u32)`) are
+authored as objects keyed by field index: `{"Health": {"0": 5}}`.
+Any other key — a field name, an index past the last field, a
+padded index like `"00"` — rejects the entry, just as an unknown
+struct field does.
+
 **Timing**: entries apply at T1 — after the driver's first
 update (so `Startup` schedules have run and the game's own
 initial entities exist to be patched), before the second. Frame
