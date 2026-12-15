@@ -579,6 +579,61 @@ pub struct PlaytestReport {
     /// counts. `None` on non-mint runs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub minted_issues: Option<crate::issues::MintedIssues>,
+    /// The world-state seeding echo (design memo sec. 13.3): present
+    /// on seeded runs ONLY (the additive-field doctrine — an unseeded
+    /// report is byte-identical to pre-ensure reports minus this
+    /// key; T-ENSURE-3 pins the subtraction). Entries echo in
+    /// AUTHORED order with their resolved full type paths and the
+    /// entity outcome (spawn: the new entity's index; patch: the
+    /// nonzero patched count; resource: none).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ensured: Option<crate::state::EnsuredBlock>,
+}
+
+/// The `ensured` report block (design memo sec. 13.3): what a
+/// seeded run echoes about its OWN seeding. `seed_frame` is
+/// ALWAYS 1 in v1 (the T1 ruling — apply between frame 0 and
+/// tick 1); entries echo in AUTHORED order; resolved paths are
+/// FULL type paths (never authored short names); the entity
+/// outcome discloses spawn indices (so post-run tooling can
+/// re-find the seeded entity) and patch counts (collision
+/// disclosure — multiple entities sharing a Name all got
+/// patched). Resources carry no entity ref (`entity: null`).
+#[derive(Debug, Clone, Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EnsuredBlock {
+    /// The frame the entries applied at: always 1 in v1.
+    pub seed_frame: u64,
+    /// One echo per ensure entry, authored order.
+    pub entries: Vec<EnsuredEntryEcho>,
+}
+
+/// One entry's echo.
+#[derive(Debug, Clone, Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EnsuredEntryEcho {
+    /// The entry's authored stable key.
+    pub name: String,
+    /// Full type paths of every resolved component/resource, in
+    /// authored (map-key) order.
+    pub resolved: Vec<String>,
+    /// The entity outcome: `{"Spawned": index}` for spawn
+    /// entries, `{"PatchedCount": n}` for patch entries (n > 0
+    /// — zero rejects the run), `null` for resource entries.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entity: Option<EnsuredEntityRef>,
+}
+
+/// The entity outcome vocabulary.
+#[derive(Debug, Clone, Serialize, serde::Deserialize)]
+pub enum EnsuredEntityRef {
+    /// The spawned entity's INDEX (generation-packed refs are
+    /// report-fragile across entity recycling: the index is what
+    /// the scenario author can re-find post-run).
+    Spawned(u64),
+    /// How many entities matched the exact-Name select and were
+    /// ALL patched (collision disclosure).
+    PatchedCount(u64),
 }
 
 /// Near-miss rows cap: worst-first, bounded — a report is a skim
@@ -844,6 +899,7 @@ impl PlaytestReport {
             // was minted (a crash run mints nothing, by design).
             issue_gate: None,
             minted_issues: None,
+            ensured: None,
         }
     }
 

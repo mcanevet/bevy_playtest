@@ -101,6 +101,11 @@ scripted-input families, and every class of load-time rejection.
   "strict_warnings": boolean,     // default false
   "duration_s": number,           // default 15.0; max 3600
   "verify_replay": boolean,       // default false; needs single_threaded. In-process runs two passes in one process; under the takeover a fresh subprocess is pass B. The report discloses whether it actually ran: see `replay_verified` in the report reference
+  "ensure": {                    // optional: world-state seeding (see the
+    "entries": [                 // ensure section at the bottom)
+      { "name": "string", "op": { "spawn" | "resource" | "patch": ... } }
+    ]
+  },
   "record_digest": boolean,       // default false; record per-frame broadened state digest
   "invariants": [
     {
@@ -2431,3 +2436,75 @@ Two gating rules ride the findings surface:
   `ClearColor`, ±3 per channel, never luminance) is almost
   certainly a renders-nothing proxy or a fade to black — gating
   unless the scenario says `expect_clear: true`.
+
+## World-state seeding (`ensure`, the walkthrough build)
+
+The `ensure` section seeds world state before the harness hands
+control to the game: it plants resources, spawns entities, and
+patches existing ones, all through the reflected-type vocabulary
+the invariants already use. Seeded state is GAME state in every
+downstream sense — oracles judge it, fingerprints cover it, the
+minimizer carries it — so a seed that trips an invariant fails
+the run exactly as if the game had drifted there itself.
+
+<!-- doc-lint: skip — the fragment below illustrates the ensure
+     grammar only: an embedded key, not a standalone document -->
+```json
+"ensure": {
+  "entries": [
+    { "name": "score",        "op": { "resource": { "resource": "ScoreBoard",
+        "value": { "points": 42 } } } },
+    { "name": "spawn_body",   "op": { "spawn": { "components":
+        { "Transform": { "translation": { "x": 3.0 } } } } } },
+    { "name": "patch_anchor", "op": { "patch": { "select": "Anchor",
+        "components": { "Transform": { "translation": { "x": -7.0 } } } } } }
+  ]
+}
+```
+
+Every entry carries a scenario-unique `name` (a stable key for
+reports, minimizer verdicts, and error messages — duplicates
+reject at lint) and one `op`:
+
+- **`spawn`** — `components` maps type names to partial component
+  values (the same reflect-path JSON the invariants' `path`
+  grammar walks). Authored keys hydrate; everything else takes
+  the type's own defaults (FromReflect default-merge for types
+  that opt in, `Default` + apply otherwise). Multiple components
+  land on ONE new entity.
+- **`resource`** — `resource` names the reflected resource type,
+  `value` is its partial value. The resource must already be
+  initialized in the world (`init_resource` / `#[reflect(default)]`);
+  seeding never initializes it for the game — racing the game's
+  own init order would be a lie about the world the game runs.
+- **`patch`** — `select` is an EXACT `Name` match (the component
+  name, not a selector grammar), `components` are the partial
+  values to overlay. EVERY entity carrying that `Name` patches —
+  collisions are disclosed by count in the report, not errors.
+  Selecting ZERO entities rejects the run at apply time (the
+  seed silently never happening is the hazard); at lint it is
+  advisory-only, since lint's warm-up world need not match the
+  real run's spawn set.
+
+**Timing**: entries apply at T1 — after the driver's first
+update (so `Startup` schedules have run and the game's own
+initial entities exist to be patched), before the second. The
+report's `ensured` block echoes `seed_frame: 1`.
+
+**Union-or-nothing**: resolution happens twice, and every entry
+must resolve before ANY applies — one bad entry rejects the whole
+scenario, naming the offending entry and cause (union-or-nothing,
+the Q5 chain):
+- at **lint** (offline walker: shape findings — duplicate names,
+  empty lists; then the registry probe inside the built binary:
+  unknown types, unresolvable paths, noun mismatches), and
+- again at **run-start**, against the booted registry — lint
+  findings never certify run-time resolution (R1-3).
+
+An unseeded scenario runs byte-identically to the pre-ensure era
+except for the absent `ensured` report key — the additive-field
+doctrine.
+
+For the authoring disciplines (why `patch` selects by `Name`, the
+STAY-ZERO anti-example and when seeding a judged leaf is wrong),
+see [seed world state](../how-to/how-to-seed-world-state.md).

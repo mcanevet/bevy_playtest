@@ -182,6 +182,17 @@ pub struct Scenario {
     /// false.
     #[serde(default)]
     pub verify_replay: bool,
+    /// World-state seeding (the ensure surface, design memo sec. 13):
+    /// spawn entities, insert resources, and patch components on
+    /// existing entities — all applied at the SAME instant (the T1
+    /// ruling: between the first `app.update()` and tick 1, reported
+    /// as `seed_frame: 1`). Union-or-nothing: ANY entry failure
+    /// (lint, run-start, or apply-time zero-select) rejects the whole
+    /// scenario, applying nothing. Patch selects by EXACT `Name` and
+    /// patches every collision. Absence = no seeding, byte-identical
+    /// reports (additive-field doctrine).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ensure: Option<EnsureSpec>,
     /// Broadened state digest recording: when true, record a u64
     /// per-frame digest covering entity/archetype counts, Transform/
     /// UiTransform translations, and reflected game resources, and
@@ -262,6 +273,58 @@ pub struct CaptureTransition {
     pub from: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub to: Option<String>,
+}
+
+/// The world-state seeding section (design memo sec. 13.1 grammar).
+/// `entries` is length >= 1 (a present-but-empty ensure is a typo
+/// signal: the marker-union empty-list posture — rejected at
+/// lint/validate, never silently accepted) and applies in AUTHORED
+/// order at T1. Overlapping entries (spawn-then-patch the same
+/// entity, two resource writes) are legal and apply in order.
+#[derive(Deserialize, Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct EnsureSpec {
+    pub entries: Vec<EnsureEntry>,
+}
+
+/// One ensure entry: a scenario-unique stable key (`name`, Q4
+/// day-one requirement — duplicates reject naming BOTH entries)
+/// plus exactly one operation.
+#[derive(Deserialize, Serialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct EnsureEntry {
+    /// Scenario-unique stable key (duplicated names reject).
+    pub name: String,
+    /// Exactly one op form (serde-tagged `op`).
+    pub op: EnsureOp,
+}
+
+/// The three op kinds (sec. 13.1), EXTERNALLY TAGGED (serde's
+/// default enum representation): the wire form is `"op":
+/// {"spawn": {"components": …}}` — one op per entry, the tag
+/// is the op kind. Component values are ONE FLAT map
+/// name -> JSON value: hydrating multiple components per
+/// entry is the common case (pose = Transform + ...).
+#[derive(Deserialize, Serialize, Clone, Debug)]
+#[serde(rename_all = "snake_case")]
+pub enum EnsureOp {
+    /// Spawn a fresh entity carrying the named components.
+    Spawn {
+        components: std::collections::BTreeMap<String, serde_json::Value>,
+    },
+    /// Insert/overwrite a reflected resource.
+    Resource {
+        resource: String,
+        value: serde_json::Value,
+    },
+    /// Patch components on EXISTING entities selected by EXACT
+    /// `Name` string. Selecting zero entities rejects (gate 3,
+    /// union-or-nothing); Name collisions are ALLOWED and every
+    /// match is patched — the report discloses the count.
+    Patch {
+        select: String,
+        components: std::collections::BTreeMap<String, serde_json::Value>,
+    },
 }
 
 /// Bot configuration.

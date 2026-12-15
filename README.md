@@ -198,6 +198,10 @@ cannot rot silently.
 - **Escape single-seed luck** with a
   [seed sweep](docs/how-to/how-to-sweep-seeds.md) gated by an
   issues file of known findings.
+- **Seed world state** before the harness takes over — plant
+  resources, spawn entities, patch `Name`-selected targets with
+  [ensure](docs/how-to/how-to-seed-world-state.md); the report
+  discloses every planted entry.
 
 ## How in-process takeover works
 
