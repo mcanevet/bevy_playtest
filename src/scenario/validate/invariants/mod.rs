@@ -138,7 +138,7 @@ pub(super) fn check_invariants(scenario: &Scenario, errors: &mut Vec<ScenarioErr
         // to an unimplemented rule and would silently pass otherwise).
         match rule.rule {
             InvariantRule::ComponentCheck => component_check::check(scenario, rule, errors),
-            InvariantRule::NodesInBounds => nodes_in_bounds::check(scenario, rule, errors),
+            InvariantRule::NodesInBounds => nodes_in_bounds::check(rule, errors),
             InvariantRule::ResourceCheck | InvariantRule::StagnantResource => {
                 resource_check::check(scenario, rule, errors)
             }
@@ -154,12 +154,12 @@ pub(super) fn check_invariants(scenario: &Scenario, errors: &mut Vec<ScenarioErr
             InvariantRule::DerivedTransformConsistency => {
                 derived_transform::check(scenario, rule, errors)
             }
-            InvariantRule::SpawnSafety => spawn_safety::check(scenario, rule, errors),
+            InvariantRule::SpawnSafety => spawn_safety::check(rule, errors),
             InvariantRule::EntityStagnation => entity_stagnation::check(scenario, rule, errors),
             InvariantRule::OccupancyCap => occupancy_cap::check(scenario, rule, errors),
             InvariantRule::EventuallyEnters => eventually_enters::check(scenario, rule, errors),
             InvariantRule::ActionEffect => action_effect::check(scenario, rule, errors),
-            InvariantRule::DanglingEntityRef => dangling_entity_ref::check(scenario, rule, errors),
+            InvariantRule::DanglingEntityRef => dangling_entity_ref::check(rule, errors),
         }
     }
     for rule in &scenario.invariants {
