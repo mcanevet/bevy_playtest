@@ -2862,39 +2862,6 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
             sinks::assert_log_bridge_level();
             sinks::set_current_frame(i);
             app.update();
-            // T1 seed application (sec. 13.2): AFTER the i=0
-            // update returns (post-Startup, the settle frame) and
-            // BEFORE tick 1 is driven or scored. The one-line
-            // control-flow difference between T0 and T1. Patch
-            // zero-select is the ONE apply-time rejection (gate 3,
-            // world-content): temporal atomicity — the abort lands
-            // before any scored frame, and the run rejects without
-            // an ensured block (below, the Rejected stub).
-            if i == 0 && ensure_pending {
-                ensure_pending = false;
-                let echoes = {
-                    let registry_arc = app
-                        .world()
-                        .get_resource::<bevy_ecs::reflect::AppTypeRegistry>()
-                        .expect("AppTypeRegistry is seeded by App::new")
-                        .clone();
-                    let registry = registry_arc.read();
-                    crate::ensure::apply_entries(
-                        app.world_mut(),
-                        ensure_plan.as_ref().expect("plan present while pending"),
-                        &registry,
-                    )
-                };
-                match echoes {
-                    Ok(echoes) => ensured_echo = Some(echoes),
-                    Err(e) => {
-                        ensure_apply_error = Some(ScenarioError::Rejected(format!(
-                            "ensure application failed: {e}"
-                        )));
-                        break;
-                    }
-                }
-            }
             // Delivery trace (B1 cheap tier): resolve presses whose
             // check frame (injection frame + 1) has elapsed. Runs
             // after update so both translation placements (same-frame
@@ -3246,6 +3213,43 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
             }
             if let Some(mut state) = app.world_mut().get_resource_mut::<RunState>() {
                 state.frame += 1;
+            }
+            // T1 seed application (sec. 13.2): at the very END of
+            // iteration 0, after every frame-0 observer (state trace,
+            // UI enumeration, fingerprint, digest, liveness rigs,
+            // oracles) has recorded the unseeded settle frame and the
+            // frame counter has advanced. Applying any earlier in the
+            // iteration would let frame 0's recorded evidence see the
+            // seeded world while the report says `seed_frame: 1`.
+            // Applying here rather than at the top of iteration 1
+            // keeps the echo for single-tick runs. Patch failures are
+            // the apply-time rejections (world content): the abort
+            // lands before any scored frame, and the run rejects
+            // without an ensured block (below, the Rejected stub).
+            if i == 0 && ensure_pending {
+                ensure_pending = false;
+                let echoes = {
+                    let registry_arc = app
+                        .world()
+                        .get_resource::<bevy_ecs::reflect::AppTypeRegistry>()
+                        .expect("AppTypeRegistry is seeded by App::new")
+                        .clone();
+                    let registry = registry_arc.read();
+                    crate::ensure::apply_entries(
+                        app.world_mut(),
+                        ensure_plan.as_ref().expect("plan present while pending"),
+                        &registry,
+                    )
+                };
+                match echoes {
+                    Ok(echoes) => ensured_echo = Some(echoes),
+                    Err(e) => {
+                        ensure_apply_error = Some(ScenarioError::Rejected(format!(
+                            "ensure application failed: {e}"
+                        )));
+                        break;
+                    }
+                }
             }
         }
     }));

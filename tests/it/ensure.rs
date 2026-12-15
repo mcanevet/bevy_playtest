@@ -1137,3 +1137,53 @@ fn t_ensure_8_seeded_pose_participates_in_the_replay_fingerprint() {
          digest-blindness of seeded state is the vacuous-green hazard (axis 3b)"
     );
 }
+
+// ---------------------------------------------------------------------------
+// T1 TIMING PIN (frame 0 is recorded unseeded, frame 1 seeded)
+// ---------------------------------------------------------------------------
+
+/// Frame 0 is the unseeded settle frame: every frame-0 observer
+/// (here the opt-in state digest, which hashes Transform poses,
+/// entity counts and reflected resources) must record the world
+/// BEFORE the seed lands, and frame 1 must record it after. Compared
+/// against an identical run with the ensure section removed: frame 0
+/// digests agree, frame 1 digests diverge. A plan applied mid-way
+/// through iteration 0 leaks the seeded world into frame 0's digest
+/// while the report still says `seed_frame: 1`.
+#[test]
+fn t_ensure_1_frame_zero_digest_is_unseeded_and_frame_one_is_seeded() {
+    let _slot = common::run_slot();
+    fn digests_of(ensure: bool) -> Vec<(u64, u64)> {
+        let mut scenario = ensure_scenario();
+        scenario.record_digest = true;
+        if !ensure {
+            scenario.ensure = None;
+        }
+        let mut app = app_fixture();
+        let report = run_scenario(&mut app, &scenario).expect("run executes");
+        report
+            .state_digest
+            .iter()
+            .map(|d| (d.frame, d.hash))
+            .collect()
+    }
+    let seeded = digests_of(true);
+    let unseeded = digests_of(false);
+    let at = |series: &[(u64, u64)], frame: u64| {
+        series
+            .iter()
+            .find(|(f, _)| *f == frame)
+            .map(|(_, h)| *h)
+            .unwrap_or_else(|| panic!("digest series lacks frame {frame}: {series:?}"))
+    };
+    assert_eq!(
+        at(&seeded, 0),
+        at(&unseeded, 0),
+        "frame 0 must be recorded on the unseeded settle world"
+    );
+    assert_ne!(
+        at(&seeded, 1),
+        at(&unseeded, 1),
+        "frame 1 must be recorded on the seeded world"
+    );
+}
