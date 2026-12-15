@@ -710,6 +710,31 @@ won, since `log_capture_lost` otherwise already tells the story).
 The fields themselves are never silenced — the report always
 carries the machine-readable truth.
 
+- `ensured` (present only on a scenario that authors an `ensure`
+  section; the additive-field doctrine — an unseeded run's report
+  is byte-identical to the pre-ensure era minus exactly this key):
+  the disclosure of world-state seeding, applied at T1 (after the
+  first update, before the second). Carries:
+  - `seed_frame` — the frame the seed applied (`1` — the
+    invariant-echo timing the scenario schema documents);
+  - `entries` — one row per authored ensure entry, in AUTHORED
+    order, each carrying:
+    - `name` — the entry's scenario-unique key;
+    - `resolved` — the FULL resolved type paths the entry touched
+      (every spawned component's type, the resource's type, every
+      patched component's type — never the authored short names);
+    - `entity` — the spawn index (`{"Spawned": index}`) or the
+      patch collision count (`{"PatchedCount": n}`); `null` for
+      resource entries (no entity to name).
+
+  The `ensured` block is invariant under bot-seed sweeps (the
+  world seed is constant across sweep members) and re-runs: two
+  runs of the same seeded scenario echo identical blocks.
+  A run REJECTED at ensure resolution (union-or-nothing: any
+  entry failing rejects the whole scenario) carries NO `ensured`
+  block — the seed never happened, so the report never claims it
+did.
+
 Report helpers on `PlaytestReport`:
 
 - `violation_rules() -> Vec<&str>` — deduplicated, sorted rule names
