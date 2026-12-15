@@ -2488,7 +2488,9 @@ reject at lint) and one `op`:
 
 **Timing**: entries apply at T1 — after the driver's first
 update (so `Startup` schedules have run and the game's own
-initial entities exist to be patched), before the second. The
+initial entities exist to be patched), before the second. Frame
+0 is recorded unseeded by everything that observes it (digest,
+fingerprint, oracles); frame 1 is the first seeded frame. The
 report's `ensured` block echoes `seed_frame: 1`.
 
 **Union-or-nothing**: resolution happens twice, and every entry
