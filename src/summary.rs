@@ -25,8 +25,10 @@
 //! false-confidence drift this report family exists to prevent.
 //!
 //! Rendering rules, kept boring on purpose:
-//! - ASCII only, fixed columns, no terminal-width queries (output
-//!   must be identical wherever it is produced).
+//! - Output text is pure ASCII (the U+2500 separators in SOURCE
+//!   COMMENTS are comments, not output) with fixed columns; no
+//!   terminal-width queries — output must be identical wherever it
+//!   is produced.
 //! - Long lists are bounded with an explicit truncation count — a
 //!   report is a skim surface, not a log (same doctrine as
 //!   `NEAR_MISS_ROW_CAP` and `COVERAGE_NEVER_TRIED_CAP`).
@@ -55,21 +57,44 @@ const ROW_CAP: usize = 12;
 const DETAIL_CAP: usize = 100;
 
 /// Whether the summary is requested in this process.
-pub(crate) fn requested() -> bool {
+pub fn requested() -> bool {
     std::env::var_os(ENV_SUMMARY).is_some_and(|v| !v.is_empty())
 }
 
+/// The battery's print seam: what [`run_with_duration`](crate::battery::run_with_config)
+/// prints for one finished run. `None` when [`ENV_SUMMARY`] is
+/// unset — the byte-identical-when-unset contract lives here, so
+/// it is pinnable by tests directly. `seed` is the caller's seed
+/// OVERRIDE (battery `seed_override`, sweep members always set
+/// one): rendered in the header and the reproduce footer so
+/// per-member blocks in a seed sweep are attributable and
+/// reproducible from the printed block alone. The scenario's own
+/// seed (no override) is not printed — it is re-derivable from
+/// the scenario document.
+pub fn emit(report: &PlaytestReport, scenario: &str, seed: Option<u64>) -> Option<String> {
+    if requested() {
+        Some(render_summary(report, scenario, seed))
+    } else {
+        None
+    }
+}
+
 /// Render a report's human summary. Pure: same report + scenario
-/// string, same bytes — testable without spawning anything.
-pub fn render_summary(report: &PlaytestReport, scenario: &str) -> String {
+/// string + seed override, same bytes — testable without spawning
+/// anything.
+pub fn render_summary(report: &PlaytestReport, scenario: &str, seed: Option<u64>) -> String {
     let mut out = String::new();
-    let sep = "─".repeat(78);
+    let sep = "-".repeat(78);
 
     // ── Header ─────────────────────────────────────────────────
     out.push_str(&sep);
     out.push('\n');
+    // The seed when one OVERRIDES the scenario's own (battery
+    // sweeps always set one): per-member blocks in a sweep stay
+    // attributable, and a summary block alone reproduces its run.
+    let seed_part = seed.map(|s| format!(" (seed {s})")).unwrap_or_default();
     out.push_str(&format!(
-        "playtest summary: {scenario} — {} over {} frames ({:.1}s simulated, {:.1}s wall)",
+        "playtest summary: {scenario}{seed_part} — {} over {} frames ({:.1}s simulated, {:.1}s wall)",
         report.status, report.frame_count, report.simulated_duration_s, report.wall_time_s,
     ));
     out.push('\n');
@@ -104,8 +129,14 @@ pub fn render_summary(report: &PlaytestReport, scenario: &str) -> String {
     // ── Footer: reproduce hint (same format as the panic path) ─
     out.push_str(&sep);
     out.push('\n');
+    // With a seed override, the one-line hand reproduction must
+    // carry it (the sweep report's own hint does; the printed
+    // block must not disagree with that practice).
+    let seed_env = seed
+        .map(|s| format!(" BEVY_PLAYTEST_SEED={s}"))
+        .unwrap_or_default();
     out.push_str(&format!(
-        "reproduce: BEVY_PLAYTEST_SCENARIO={scenario} cargo run --features playtest --bin <game>\n"
+        "reproduce: BEVY_PLAYTEST_SCENARIO={scenario}{seed_env} cargo run --features playtest --bin <game>\n"
     ));
     out
 }
@@ -129,7 +160,7 @@ fn clamp(s: &str) -> String {
         s.to_string()
     } else {
         let head: String = chars[..DETAIL_CAP].iter().collect();
-        format!("{head}…")
+        format!("{head}...")
     }
 }
 
@@ -225,12 +256,15 @@ fn render_near_misses(out: &mut String, report: &PlaytestReport) {
         summary.near_misses.len()
     ));
     for row in &summary.near_misses {
+        // One decimal, never rounding UP to a whole 100: the field
+        // contract guarantees span_vs_soak < 1 for passing runs,
+        // and a passing row printed as "100%" would collide with
+        // the soaked-means-failed semantics. Truncate toward zero
+        // instead of rounding.
+        let pct = (row.span_vs_soak * 100.0 * 10.0).floor() / 10.0;
         out.push_str(&format!(
-            "  {} [{}]: worst discarded episode {}% of soak ({} episodes)\n",
-            row.invariant,
-            row.rule,
-            (row.span_vs_soak * 100.0).round(),
-            row.discarded_subsoak_episodes,
+            "  {} [{}]: worst discarded episode {:.1}% of soak ({} episodes)\n",
+            row.invariant, row.rule, pct, row.discarded_subsoak_episodes,
         ));
     }
 }
@@ -403,7 +437,7 @@ mod tests {
 
     #[test]
     fn empty_report_omits_sections_and_says_no_findings() {
-        let text = render_summary(&base_report(), "battery");
+        let text = render_summary(&base_report(), "battery", None);
         assert!(text.contains("findings: none"), "{text}");
         // Absence doctrines: nothing explorer-shaped, nothing
         // coverage-shaped, no ensure line, no near-miss line, no
@@ -438,7 +472,7 @@ mod tests {
             }],
             never_tried: vec!["KeyK".into(), "Space".into()],
         });
-        let text = render_summary(&report, "battery");
+        let text = render_summary(&report, "battery", None);
         assert!(text.contains("3 places reached"), "{text}");
         assert!(
             text.contains("candidates 10 seen / 7 tried / 2 reacted / 3 never tried"),
@@ -459,7 +493,7 @@ mod tests {
         .expect("violation parses");
         report.violations.push(v);
         // No escalation context: informational.
-        let calm = render_summary(&report, "battery");
+        let calm = render_summary(&report, "battery", None);
         assert!(calm.contains("[info] log_warn"), "{calm}");
         // Escalated: the same finding is a GATE row — the run's own
         // context must decide, not a hardcoded per-rule guess.
@@ -467,7 +501,7 @@ mod tests {
             strict_warnings: true,
             require_surface: false,
         };
-        let strict = render_summary(&report, "battery");
+        let strict = render_summary(&report, "battery", None);
         assert!(strict.contains("[GATE] log_warn"), "{strict}");
         assert!(!strict.contains("[info] log_warn"), "{strict}");
     }
@@ -476,13 +510,13 @@ mod tests {
     fn replay_attestation_gap_renders_as_gap_not_clean() {
         let mut report = base_report();
         report.replay_verified = Some(false);
-        let text = render_summary(&report, "battery");
+        let text = render_summary(&report, "battery", None);
         assert!(text.contains("REQUESTED BUT NOT PERFORMED"), "{text}");
         report.replay_verified = Some(true);
-        let text = render_summary(&report, "battery");
+        let text = render_summary(&report, "battery", None);
         assert!(text.contains("replay verification: performed"), "{text}");
         report.replay_verified = None;
-        let text = render_summary(&report, "battery");
+        let text = render_summary(&report, "battery", None);
         assert!(text.contains("not requested"), "{text}");
     }
 
@@ -502,9 +536,9 @@ mod tests {
                 span_vs_soak: 0.8,
             }],
         });
-        let text = render_summary(&report, "battery");
+        let text = render_summary(&report, "battery", None);
         assert!(text.contains("health_nonnegative"), "{text}");
-        assert!(text.contains("80% of soak"), "{text}");
+        assert!(text.contains("80.0% of soak"), "{text}");
         assert!(text.contains("3 episodes"), "{text}");
     }
 
@@ -520,7 +554,7 @@ mod tests {
             .expect("violation parses");
             report.violations.push(v);
         }
-        let text = render_summary(&report, "battery");
+        let text = render_summary(&report, "battery", None);
         assert!(text.contains("20 total"), "{text}");
         assert!(text.contains("8 more findings"), "{text}");
     }
@@ -536,11 +570,54 @@ mod tests {
                 entity: Some(crate::state::EnsuredEntityRef::Spawned(0)),
             }],
         });
-        let text = render_summary(&report, "battery");
+        let text = render_summary(&report, "battery", None);
         assert!(
             text.contains("ensure: 1 entries applied at frame 1"),
             "{text}"
         );
         assert!(text.contains("1 spawned, 0 patched-selected"), "{text}");
+    }
+
+    #[test]
+    fn seed_override_shows_in_header_and_reproduce_footer() {
+        // Sweep attribution (review r1 MINOR-1): a seed-overridden run
+        // (every sweep member) must be distinguishable from its siblings
+        // and reproducible from the printed block alone.
+        let report = base_report();
+        let text = render_summary(&report, "battery", Some(42));
+        assert!(text.contains("battery (seed 42)"), "{text}");
+        assert!(
+            text.contains("BEVY_PLAYTEST_SEED=42"),
+            "footer must carry the seed env: {text}"
+        );
+        // No override: no seed decoration — the scenario's own seed is
+        // re-derivable from the document, absence is correct.
+        let plain = render_summary(&report, "battery", None);
+        assert!(!plain.contains("seed 42"), "{plain}");
+        assert!(!plain.contains("BEVY_PLAYTEST_SEED"), "{plain}");
+    }
+
+    #[test]
+    fn near_miss_pct_never_prints_100_for_a_passing_row() {
+        // Review r1 NIT-3: span_vs_soak is guaranteed < 1 on passing
+        // runs; a ratio of 0.999 must not render as a whole "100%",
+        // which would collide with soaked-means-failed semantics.
+        let mut report = base_report();
+        report.finding_summary = Some(crate::state::FindingSummary {
+            gating: 0,
+            warn_only: 0,
+            near_misses: vec![crate::state::NearMissRow {
+                invariant: "x".into(),
+                rule: "resource_check".into(),
+                discarded_subsoak_episodes: 1,
+                worst_span: 9.99,
+                worst_span_frame: 1,
+                soak: 10.0,
+                span_vs_soak: 0.999,
+            }],
+        });
+        let text = render_summary(&report, "battery", None);
+        assert!(text.contains("99.9% of soak"), "{text}");
+        assert!(!text.contains("100% of soak"), "{text}");
     }
 }

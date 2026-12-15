@@ -763,14 +763,13 @@ pub(crate) fn run_with_duration(
     // byte-identical to today. Every caller funnels through here
     // (`run`, `run_and_expect_*`, sweep members, evaluation), so one
     // hook covers the family uniformly. The literal printed is the
-    // scenario string the CALLER passed ("battery", a path) — what a
-    // human typed to get this run, exactly what the reproduce hint
-    // needs.
-    if crate::summary::requested() {
-        print!(
-            "{}",
-            crate::summary::render_summary(&report, &config.scenario)
-        );
+    // scenario string the CALLER passed ("battery", a path) plus the
+    // caller's seed OVERRIDE (sweep members always set one), so a
+    // per-member block in a seed sweep is attributable and its
+    // reproduce hint is self-contained. `emit` returning `None`
+    // when unset is the byte-identical contract, pinnable by tests.
+    if let Some(text) = crate::summary::emit(&report, &config.scenario, config.seed_override) {
+        print!("{text}");
     }
     Ok(report)
 }

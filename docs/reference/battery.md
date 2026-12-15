@@ -121,10 +121,17 @@ interception); and the issue-gate counts. Sections absent from a
 report are omitted, never printed as zeros: absence means "not
 applicable", a different statement than "zero of a thing that applies".
 Each block ends with the same reproduce one-liner the failure path
-prints. Sweep members print per-member summaries (scenario + seed in
-the header). The variable is presentation-only: verdicts, panic
+prints. Sweep members print per-member summaries — the member's seed
+override appears in the header and the reproduce footer
+(`BEVY_PLAYTEST_SEED=<seed>`), so a per-member block is attributable
+in a sweep scrollback and reproducible from the printed block alone.
+The variable is presentation-only: verdicts, panic
 messages, exit codes and child-process behavior are identical with and
 without it — and with it unset, battery output is byte-identical.
+
+Note on seeing the output: plain `cargo test` captures the stdout of
+passing tests, so pair the variable with `-- --nocapture`; with
+cargo-nextest, pass `--success-output` (`-S`) for passing runs.
 
 ## Exit codes
 
