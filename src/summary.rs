@@ -94,7 +94,7 @@ pub fn render_summary(report: &PlaytestReport, scenario: &str, seed: Option<u64>
     // attributable, and a summary block alone reproduces its run.
     let seed_part = seed.map(|s| format!(" (seed {s})")).unwrap_or_default();
     out.push_str(&format!(
-        "playtest summary: {scenario}{seed_part} — {} over {} frames ({:.1}s simulated, {:.1}s wall)",
+        "playtest summary: {scenario}{seed_part} - {} over {} frames ({:.1}s simulated, {:.1}s wall)",
         report.status, report.frame_count, report.simulated_duration_s, report.wall_time_s,
     ));
     out.push('\n');
@@ -188,7 +188,7 @@ fn render_findings(out: &mut String, report: &PlaytestReport) {
     for (i, (informational, v)) in rows.iter().enumerate() {
         if i == ROW_CAP {
             out.push_str(&format!(
-                "  … {} more findings (see report JSON)\n",
+                "  ... {} more findings (see report JSON)\n",
                 total - ROW_CAP
             ));
             break;
@@ -217,7 +217,7 @@ fn render_held_invariants(out: &mut String, report: &PlaytestReport) {
     for (i, h) in report.held_invariants.iter().enumerate() {
         if i == ROW_CAP {
             out.push_str(&format!(
-                "  … {} more (see report JSON)\n",
+                "  ... {} more (see report JSON)\n",
                 report.held_invariants.len() - ROW_CAP
             ));
             break;
@@ -301,7 +301,7 @@ fn render_coverage(out: &mut String, report: &PlaytestReport) {
         ));
         if cov.never_tried.len() > shown.len() {
             out.push_str(&format!(
-                "    … {} more unlisted (see report JSON)\n",
+                "    ... {} more unlisted (see report JSON)\n",
                 cov.never_tried.len() - shown.len()
             ));
         }
@@ -576,6 +576,51 @@ mod tests {
             "{text}"
         );
         assert!(text.contains("1 spawned, 0 patched-selected"), "{text}");
+    }
+
+    #[test]
+    fn rendered_output_is_pure_ascii() {
+        // Review r2 NIT-2: the doctrine comment promises pure-ASCII
+        // output; pin it so no future literal (an em dash, a unicode
+        // ellipsis) can quietly falsify the comment again.
+        let mut report = base_report();
+        for i in 0..16 {
+            let v = serde_json::from_value(serde_json::json!({
+                "rule": "log_warn", "target": format!("t{i}"),
+                "first_frame": 1, "last_frame": 2, "count": 1,
+                "detail": "warned", "last_detail": "warned"
+            }))
+            .expect("violation parses");
+            report.violations.push(v);
+        }
+        report.coverage = Some(crate::state::CoverageSummary {
+            places_reached: 1,
+            candidates_seen: 1,
+            candidates_tried: 1,
+            candidates_reacted: 1,
+            candidates_never_tried: 0,
+            by_evidence: vec![],
+            never_tried: (0..40).map(|i| format!("Key{i}")).collect(),
+        });
+        report.held_invariants.push(
+            serde_json::from_value(serde_json::json!({
+                "name": "inv", "rule": "resource_check", "target": "R",
+                "frames_matched": 1
+            }))
+            .expect("held parses"),
+        );
+        let long_detail = "x".repeat(200);
+        let v = serde_json::from_value(serde_json::json!({
+            "rule": "log_warn", "target": "long",
+            "first_frame": 1, "last_frame": 2, "count": 1,
+            "detail": long_detail, "last_detail": "w"
+        }))
+        .expect("violation parses");
+        report.violations.push(v);
+        // Hit every rendering branch: findings with truncation,
+        // held invariants, coverage with unlisted cap.
+        let text = render_summary(&report, "battery", Some(7));
+        assert!(text.is_ascii(), "summary output must be pure ASCII");
     }
 
     #[test]
