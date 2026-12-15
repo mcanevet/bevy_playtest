@@ -58,6 +58,7 @@ mod entity_containment;
 mod entity_stagnation;
 mod eventually_enters;
 mod explorer;
+mod explorer_scheduler;
 mod fault_injection;
 mod finding_summary;
 mod forbidden_region;

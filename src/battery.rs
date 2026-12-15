@@ -529,6 +529,7 @@ pub(crate) fn run_with_duration(
                 for bot in scenario.bots.iter_mut().chain(scenario.bot.as_mut()) {
                     bot.raw_surface = Some(crate::scenario::RawSurface {
                         keys: layered.keys.clone(),
+                        keys_given: true,
                         ..Default::default()
                     });
                 }

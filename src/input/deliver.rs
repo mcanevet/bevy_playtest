@@ -55,13 +55,6 @@ pub(crate) struct ActionQueue {
     pub(crate) log: Vec<ActionRecord>,
 }
 
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "no bot pushes actions until the v2 scheduler lands"
-    )
-)]
 impl ActionQueue {
     pub(crate) fn push(&mut self, action: Action) {
         self.pending.push_back(action);
