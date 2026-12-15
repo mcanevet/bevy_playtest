@@ -173,6 +173,9 @@ impl ActionSurface {
     fn base_key(candidate: &Candidate) -> String {
         let gesture = match &candidate.gesture {
             Gesture::Key(k) => format!("key:{k}"),
+            // Members are normalized at construction (modifiers
+            // first, stable order), so one chord has one key.
+            Gesture::Keys(keys) => format!("keys:{}", keys.join("+")),
             Gesture::Click { button } => format!("click:{button}"),
             Gesture::Drag { button, to } => match to {
                 Some(to) => format!(
@@ -209,6 +212,7 @@ impl ActionSurface {
     fn entity_key(candidate: &Candidate, entity: Entity) -> String {
         match &candidate.gesture {
             Gesture::Key(k) => format!("key:{k}#e{entity}"),
+            Gesture::Keys(keys) => format!("keys:{}#e{entity}", keys.join("+")),
             Gesture::Click { button } => format!("click:{button}#e{entity}"),
             Gesture::Drag { button, .. } => format!("drag:{button}#e{entity}"),
         }
@@ -520,6 +524,7 @@ fn chord_candidates(keys: &KeyEvidence, out: &mut Vec<Candidate>) {
                 evidence,
                 label: format!("keys:{}", keys.join("+")),
                 archetype: None,
+                entity: None,
                 regions: Vec::new(),
             });
         }
@@ -1181,6 +1186,7 @@ mod tests {
             evidence: Evidence::Declared,
             label: "keys:ControlLeft+KeyS".into(),
             archetype: None,
+            entity: None,
             regions: Vec::new(),
         };
         assert_eq!(
@@ -2003,6 +2009,7 @@ mod tests {
                     keys: KeyEvidence::default(),
                     mouse_buttons: &[],
                     learned,
+                    pads: PadEvidence::default(),
                 },
             )
         };
