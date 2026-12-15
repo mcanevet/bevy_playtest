@@ -2091,6 +2091,74 @@ impl FrameTimingStats {
 // Main run loop
 // ---------------------------------------------------------------------------
 
+/// Whether the driver should stop polling the Leafwing declared
+/// tier and LATCH the read. Polling stops only once the read is
+/// worth keeping: a read with at least one NON-PAD row. A pad-only
+/// InputMap at boot (the chord work made `read_declared` return its
+/// rows) keeps the poll alive, so a keyboard InputMap spawned later
+/// is still read. While polling continues, the latest read is kept
+/// either way — the pad rows are real evidence and must reach
+/// `PlaytestReport::lw_declared`.
+#[cfg(feature = "input-readers")]
+fn lw_should_capture(declared: &[crate::discovery::lw::LwDeclaration]) -> bool {
+    declared
+        .iter()
+        .any(|row| !crate::discovery::lw::is_pad_row(row))
+}
+
+/// Whether this frame polls the Leafwing declared tier while
+/// unlatched. NOTHING KEPT YET: every frame — main read every frame
+/// until the first non-empty read, so a map spawned on frame 1 is
+/// read on frame 1, not frame 32 (early presses would otherwise be
+/// lost). While the kept read is PAD-ONLY (no keyboard or mouse row
+/// yet): every frame too — bindings inserted IN PLACE on a pad-only
+/// map (`input_map.insert(A::Jump, KeyCode::Space)` at frame 5 on
+/// the same entity) do not change the entity count, so a count-only
+/// trigger would miss them until frame 32 and lose the presses in
+/// between. Once a NON-PAD row is kept the poll runs when the
+/// InputMap COUNT changed since the last poll (a map spawned or
+/// despawned mid-run is re-read the frame it appears) and otherwise
+/// throttles to every 32nd frame: an unlatched map means a full
+/// reflect+serialize pass, and a steady pad-only map would otherwise
+/// re-run it EVERY frame for the whole run.
+///
+/// NOTE the kept-non-pad state never actually persists here: the
+/// first non-pad read LATCHES (`lw_should_capture`), ending the
+/// unlatched window entirely — the throttle branch only guards the
+/// pad-only kept window, which is exactly the costly one.
+#[cfg(feature = "input-readers")]
+fn lw_poll_due(
+    frame: u64,
+    kept: &[crate::discovery::lw::LwDeclaration],
+    map_count_changed: bool,
+) -> bool {
+    !lw_should_capture(kept) || map_count_changed || frame.is_multiple_of(32)
+}
+
+/// Whether a fresh Leafwing read REPLACES the kept one while
+/// unlatched. ALWAYS while the kept read is EMPTY (nothing to lose:
+/// main polled-and-stored every frame). Otherwise only a NON-SMALLER
+/// read does: if the map despawns (or a transient empty read races
+/// it), the rows already seen are real evidence and must survive to
+/// the report; keeping the last non-empty read is monotone (a later
+/// read is the same map's superset-or-equal in practice).
+#[cfg(feature = "input-readers")]
+fn lw_read_replaces(kept: usize, fresh: usize) -> bool {
+    kept == 0 || fresh >= kept
+}
+
+/// Whether the loop STORES a fresh unlatched read, superseding the
+/// kept rows. A fresh read bearing ANY non-pad row ALWAYS wins: it
+/// is the latching keyboard/mouse evidence, and a stale larger pad
+/// read must not eat it — a 1-row keyboard map arriving after a
+/// 3-row pad map latches AND its rows reach the report. A pad-only
+/// fresh read falls back to the size rule: the already-kept rows
+/// are real evidence a smaller read must not erase.
+#[cfg(feature = "input-readers")]
+fn lw_fresh_read_wins(kept: usize, fresh: &[crate::discovery::lw::LwDeclaration]) -> bool {
+    lw_should_capture(fresh) || lw_read_replaces(kept, fresh.len())
+}
+
 /// Run one scenario against an already-built `App`.
 ///
 /// Returns a structured report with violations, metrics, and action log.
@@ -2559,15 +2627,23 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     // Leafwing declared-tier capture + intent-tap (`input-readers`). Runs
     // as a driver-loop recorder (like the digest), never a scheduled
     // system — it must not appear in the game's schedule or the
-    // capability census. Declarations are read ONCE, at
-    // the first frame where Leafwing state exists (Startup-spawned),
-    // and held for the whole run; the tap observes every frame.
+    // capability census. Declarations are read once the first
+    // NON-PAD row exists (pad-only maps keep the poll alive for a
+    // keyboard map spawned later — `lw_should_capture`), and held
+    // for the whole run; the tap observes every frame.
     #[cfg(feature = "input-readers")]
     let mut lw_declared: Vec<crate::discovery::lw::LwDeclaration> = Vec::new();
     #[cfg(feature = "input-readers")]
     let mut lw_declared_captured = false;
     #[cfg(feature = "input-readers")]
     let mut lw_tap_stats: Vec<crate::discovery::lw::LwTapStats> = Vec::new();
+    // InputMap entity count as of the last unlatched poll: a CHANGE
+    // between frames means a map spawned or despawned, and the poll
+    // re-reads immediately (`lw_poll_due`) instead of waiting for
+    // the 32-frame throttle — main semantics: a keyboard map
+    // spawned mid-run is read the frame it appears.
+    #[cfg(feature = "input-readers")]
+    let mut lw_last_map_count: Option<usize> = None;
     // BEI declared tier (`input-readers`): same recorder doctrine as
     // the lw reader above — declarations captured ONCE at the
     // first frame where BEI state exists, taps observed post-
@@ -3206,17 +3282,34 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
             }
             #[cfg(feature = "input-readers")]
             {
-                if !lw_declared_captured {
+                // The InputMap count is cheap to read every frame;
+                // a change since the last poll forces a re-read
+                // even between throttle multiples.
+                let map_count = crate::discovery::lw::input_map_count(app.world());
+                let map_count_changed = lw_last_map_count.is_some_and(|last| last != map_count);
+                if !lw_declared_captured && lw_poll_due(i, &lw_declared, map_count_changed) {
                     let declared = crate::discovery::lw::read_declared(app.world());
-                    if !declared.is_empty() {
-                        lw_declared = declared;
+                    // A fresh read with a NON-PAD row ALWAYS stores
+                    // before latching — the latching read is
+                    // keyboard/mouse evidence, and a stale larger
+                    // pad read must not eat it. See
+                    // `lw_fresh_read_wins`.
+                    if lw_fresh_read_wins(lw_declared.len(), &declared) {
+                        lw_declared = declared.clone();
+                    }
+                    if lw_should_capture(&declared) {
                         lw_declared_captured = true;
                     }
                 }
+                if !lw_declared_captured {
+                    lw_last_map_count = Some(map_count);
+                }
                 let pressed = crate::discovery::lw::pressed_keys_this_frame(app.world());
+                let held = crate::discovery::lw::held_inputs_this_frame(app.world());
                 crate::discovery::lw::tap_manager_pipeline(
                     app.world(),
                     &pressed,
+                    &held,
                     &lw_declared,
                     &mut lw_tap_stats,
                 );
@@ -4173,6 +4266,181 @@ mod chaos_hold_tests {
         st.press(KeyCode::KeyS, 40);
         assert_eq!(st.held[0].1, 30);
         assert_eq!(st.held[1].1, 40);
+    }
+}
+
+/// The Leafwing declared-tier LATCH rule (`input-readers`): the
+/// driver captures once and stops re-reading, so it may latch only
+/// on a read worth keeping — one with a NON-PAD row. A pad-only
+/// InputMap at boot must NOT latch (a keyboard map spawned later
+/// would never be read). While unlatched, the loop still STORES
+/// each read (review round 6, item 2): the pad rows are real
+/// evidence and must reach `PlaytestReport::lw_declared`.
+#[cfg(all(test, feature = "input-readers"))]
+mod lw_latch_tests {
+    use crate::discovery::lw::LwDeclaration;
+
+    fn row(kind: &str, input: &str) -> LwDeclaration {
+        LwDeclaration {
+            action: "Jump".to_string(),
+            input: input.to_string(),
+            input_kind: kind.to_string(),
+            chord: false,
+            chord_group: None,
+            chord_raw_len: 0,
+            action_map: "test::GameAction".to_string(),
+        }
+    }
+
+    #[test]
+    fn a_pad_only_read_never_latches() {
+        // Boot with a pad-only InputMap: rows exist (the chord work
+        // kept them), but not one is readable as a key/mouse
+        // binding — the driver keeps polling instead of latching.
+        let pad_only = vec![row("GamepadButton", "south")];
+        assert!(
+            !super::lw_should_capture(&pad_only),
+            "a pad-only map must not latch"
+        );
+        assert!(
+            !super::lw_should_capture(&[]),
+            "an empty read never latches"
+        );
+    }
+
+    #[test]
+    fn the_first_non_pad_row_latches() {
+        // A mixed read: any keyboard/mouse row is worth keeping.
+        let mixed = vec![row("GamepadAxis", "left_stick_x"), row("KeyCode", "KeyW")];
+        assert!(
+            super::lw_should_capture(&mixed),
+            "one non-pad row is enough to latch"
+        );
+        // A keyboard-only read latches, as it always did.
+        let keyboard = vec![row("KeyCode", "KeyW")];
+        assert!(super::lw_should_capture(&keyboard));
+    }
+
+    /// The unlatched poll reads EVERY frame while nothing or only a
+    /// PAD-ONLY read is kept (main semantics: a map spawned on frame
+    /// 1 is read on frame 1; bindings inserted IN PLACE on a pad-only
+    /// map at frame 5 — no entity count change — are read by frame 6,
+    /// not frame 32). Once a NON-PAD row is kept the poll runs when
+    /// the InputMap count changed since the last poll and otherwise
+    /// throttles to every 32nd frame.
+    #[test]
+    fn the_unlatched_poll_reads_every_frame_until_rows_are_kept() {
+        let empty: Vec<crate::discovery::lw::LwDeclaration> = Vec::new();
+        let pad_only = vec![row("GamepadButton", "south")];
+        let non_pad = vec![row("KeyCode", "KeyW")];
+        // Nothing kept: every frame polls.
+        assert!(
+            super::lw_poll_due(0, &empty, false),
+            "frame 0 polls (first frame, nothing kept)"
+        );
+        assert!(
+            super::lw_poll_due(1, &empty, false),
+            "frame 1 polls too: a map spawned on frame 1 must be read THAT frame"
+        );
+        assert!(
+            super::lw_poll_due(17, &empty, false),
+            "nothing kept: every frame polls"
+        );
+        // PAD-ONLY kept: still every frame — in-place binding inserts
+        // (a settings loader adding Jump = Space to the same pad-only
+        // entity at frame 5) do not change the entity count, so the
+        // count trigger alone would miss them until frame 32.
+        assert!(
+            super::lw_poll_due(5, &pad_only, false),
+            "a pad-only kept read still polls EVERY frame: an in-place insert at frame 5 has no count signal"
+        );
+        assert!(
+            super::lw_poll_due(6, &pad_only, false),
+            "the in-place insert is read by frame 6, not frame 32"
+        );
+        assert!(
+            super::lw_poll_due(31, &pad_only, false),
+            "still every frame while the kept read is pad-only"
+        );
+        // Non-pad kept: the throttle governs between the multiples,
+        // and a changed count forces a re-read the same frame.
+        assert!(
+            super::lw_poll_due(32, &non_pad, false),
+            "every 32nd frame polls"
+        );
+        assert!(
+            !super::lw_poll_due(33, &non_pad, false),
+            "between the multiples, a kept non-pad read throttles"
+        );
+        assert!(
+            super::lw_poll_due(33, &non_pad, true),
+            "a changed InputMap count forces a re-read the frame it happens"
+        );
+        assert!(
+            super::lw_poll_due(35, &non_pad, true),
+            "a spawned keyboard map is read the frame it appears, not 32 frames later"
+        );
+        assert!(super::lw_poll_due(64, &non_pad, false));
+    }
+
+    /// Review round 9, item 4 (round 10, item 6, corrected): once
+    /// rows have been seen, a SMALLER PAD-ONLY read never overwrites
+    /// them — a despawning pad-only map (leaving an empty read) does
+    /// not erase the evidence already collected; an equal or larger
+    /// read does replace.
+    #[test]
+    fn a_smaller_read_never_overwrites_kept_rows() {
+        assert!(super::lw_read_replaces(0, 1), "growth replaces");
+        assert!(super::lw_read_replaces(2, 2), "equal replaces");
+        assert!(
+            !super::lw_read_replaces(2, 0),
+            "an empty read after a despawn keeps the seen rows"
+        );
+        assert!(
+            !super::lw_read_replaces(3, 1),
+            "a shrinking read keeps the bigger, already-seen evidence"
+        );
+        assert!(
+            super::lw_read_replaces(0, 0),
+            "empty kept, empty fresh: replaces (nothing to lose)"
+        );
+    }
+
+    /// Review round 10, item 6: the STORE decision is decoupled from
+    /// the LATCH decision. A latching (non-pad-bearing) read ALWAYS
+    /// stores before latching — a 1-row keyboard map after a 3-row
+    /// pad map must reach the report, not be eaten by the size rule;
+    /// a pad-only fresh read still needs the size rule against the
+    /// kept rows.
+    #[test]
+    fn a_latching_read_always_stores_even_when_smaller() {
+        // Kept: a 3-row pad read. Fresh: a 1-row KEYBOARD read —
+        // smaller, but it latches, so its rows must be stored.
+        let pad_rows = vec![
+            row("GamepadButton", "south"),
+            row("GamepadButton", "north"),
+            row("GamepadButton", "west"),
+        ];
+        let keyboard_fresh = vec![row("KeyCode", "KeyW")];
+        assert!(
+            super::lw_fresh_read_wins(pad_rows.len(), &keyboard_fresh),
+            "a smaller LATCHING read still stores: keyboard evidence beats the size rule"
+        );
+        // Pad-only fresh reads keep the size rule: a shrinking pad
+        // read must not erase the kept rows.
+        let pad_fresh = vec![row("GamepadButton", "south")];
+        assert!(
+            !super::lw_fresh_read_wins(pad_rows.len(), &pad_fresh),
+            "a smaller pad-only read keeps the bigger, already-seen evidence"
+        );
+        // Equal-size pad read: replaces (monotone).
+        assert!(super::lw_fresh_read_wins(pad_rows.len(), &pad_rows.clone()));
+        // Empty kept: everything wins.
+        assert!(super::lw_fresh_read_wins(0, &pad_fresh));
+        assert!(
+            super::lw_fresh_read_wins(0, &[]),
+            "nothing kept, nothing fresh: a store is a no-op either way"
+        );
     }
 }
 

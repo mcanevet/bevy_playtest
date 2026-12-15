@@ -127,3 +127,82 @@ fn digit_name(c: char) -> Option<&'static str> {
         .copied()
         .find(|n| n.len() == 6 && n.starts_with("Digit") && n.as_bytes()[5] as char == c)
 }
+
+/// The modifier keys a chord can be built from, canonical names,
+/// emittable LEFT variants only. Super is deliberately absent:
+/// `SuperLeft` is in neither the canonical key space nor the
+/// writers, so a Super binding is unemittable everywhere (the
+/// readers never name it, the scan never pairs it, the surface
+/// would drop it anyway).
+pub const CHORD_MODIFIERS: &[&str] = &["ControlLeft", "ShiftLeft", "AltLeft"];
+
+/// Whether `name` is one of [`CHORD_MODIFIERS`].
+pub fn is_chord_modifier(name: &str) -> bool {
+    CHORD_MODIFIERS.contains(&name)
+}
+
+/// Normalize a chord's member list to ONE canonical form: the
+/// modifiers first, in the order [`CHORD_MODIFIERS`] declares them,
+/// then the other keys in a stable SORTED order, with duplicates
+/// removed everywhere. Every chord producer (binding readers, the
+/// source scan) runs its lists through this so the same chord
+/// arrives at the surface as the same list whichever source spelled
+/// it, whichever order the game bound it in, and however many
+/// times a member was repeated — a chord order difference
+/// (`[KeyS, ControlLeft]` vs `[ControlLeft, KeyS]`) is the same
+/// chord, not two, and `[KeyS, KeyS]` is one key, not a chord.
+pub fn normalize_chord_members(members: &[String]) -> Vec<String> {
+    let mut out: Vec<&str> = CHORD_MODIFIERS
+        .iter()
+        .copied()
+        .filter(|m| members.iter().any(|k| k == m))
+        .collect();
+    // The non-modifier members, sorted and deduped: pressing a key
+    // twice in one chord press is one press.
+    let mut keys: Vec<&str> = members
+        .iter()
+        .filter(|k| !is_chord_modifier(k))
+        .map(|k| k.as_str())
+        .collect();
+    keys.sort_unstable();
+    keys.dedup();
+    out.extend(keys);
+    out.into_iter().map(str::to_string).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn members(names: &[&str]) -> Vec<String> {
+        names.iter().map(|n| n.to_string()).collect()
+    }
+
+    /// Review round 6, item 1: EVERY member normalizes — modifiers
+    /// first, the other keys sorted, duplicates removed everywhere
+    /// — so the same chord arrives as one list however it was
+    /// spelled, and a repeated member is not a chord of two.
+    #[test]
+    fn chord_members_normalize_fully_sorted_and_deduped() {
+        // Order among non-modifier keys does not make two chords.
+        assert_eq!(
+            normalize_chord_members(&members(&["ControlLeft", "KeyA", "KeyB"])),
+            members(&["ControlLeft", "KeyA", "KeyB"])
+        );
+        assert_eq!(
+            normalize_chord_members(&members(&["ControlLeft", "KeyB", "KeyA"])),
+            members(&["ControlLeft", "KeyA", "KeyB"]),
+            "non-modifier order normalizes too"
+        );
+        // Duplicates collapse everywhere.
+        assert_eq!(
+            normalize_chord_members(&members(&["KeyS", "KeyS"])),
+            members(&["KeyS"]),
+            "a repeated key is one key, not a chord"
+        );
+        assert_eq!(
+            normalize_chord_members(&members(&["ShiftLeft", "KeyS", "KeyS", "ShiftLeft"])),
+            members(&["ShiftLeft", "KeyS"])
+        );
+    }
+}
