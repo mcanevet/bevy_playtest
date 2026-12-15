@@ -7,6 +7,7 @@
 //! have no `InputPlugin` (e.g. `MinimalPlugins`).
 
 pub(crate) mod action;
+pub(crate) mod archive;
 pub(crate) mod deliver;
 #[cfg_attr(
     not(test),

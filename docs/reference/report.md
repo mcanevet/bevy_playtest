@@ -627,6 +627,10 @@ recorded key substituted at least one token; unused keys reject at load), and
   and how or why not
 - `exploration` (`bot.explore` runs only): screens seen, widgets
   never clicked, keys never pressed, and a saturation verdict
+- `archive` (explorer v2 runs only): place archive summary with
+  `places_seen`, `places_archived` (first-reaching action sequence
+  recorded, capped at 256 actions), and `dropped_too_long`; absent on
+  non-explorer runs
 - `capability_census` (absent on crash stubs): load-time capability
   rows captured before bot/oracle registration — absence never
   means "no census"

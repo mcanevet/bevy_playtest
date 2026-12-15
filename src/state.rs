@@ -449,6 +449,11 @@ pub struct PlaytestReport {
     /// pressed, and a saturation verdict.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub exploration: Option<crate::explorer::ExplorationSummary>,
+    /// Place archive summary (`BotType::Explorer` runs only): coarse place
+    /// signatures seen and how many have a first-reaching action sequence
+    /// archived. `None` for non-explorer runs.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub archive: Option<ArchiveSummary>,
     /// Load-time capability census rows captured during
     /// `run_scenario` startup, before bot/oracle registration
     /// (present whenever
@@ -668,6 +673,19 @@ pub struct EscalationContext {
     pub require_surface: bool,
 }
 
+/// Summary of the explorer v2 place archive: coarse place signatures
+/// observed during the run and how many were archived with their
+/// first-reaching action sequence.
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ArchiveSummary {
+    /// Distinct place signatures observed.
+    pub places_seen: usize,
+    /// Places whose first-reaching action sequence was archived.
+    pub places_archived: usize,
+    /// Places not archived because their sequence exceeded the cap.
+    pub dropped_too_long: usize,
+}
+
 /// The top-level finding-summary block: per-verdict-class entry
 /// counts plus the near-miss aggregates over passing episode-tier
 /// invariants. Constant size. `warn_only` counts entries the run
@@ -869,6 +887,7 @@ impl PlaytestReport {
             state_trace: None,
             randomness: None,
             exploration: None,
+            archive: None,
             // Crash stub: the run never reached the census attach
             // point, so no census exists.
             capability_census: None,

@@ -862,6 +862,9 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     let mut ensure_pending = ensure_plan.is_some();
     let mut ensured_echo: Option<crate::state::EnsuredBlock> = None;
     let mut ensure_apply_error: Option<ScenarioError> = None;
+    // Explorer v2 place archive (recorder doctrine: driver-side state
+    // beside the loop, present only for explorer bot runs).
+    let explorer_archive = std::cell::RefCell::new(None::<crate::input::archive::Archive>);
     let loop_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         // Explorer v2 (the scheduler bot): driver-side state, no ECS.
         // The reaction detector and the scheduler sit beside the loop
@@ -876,6 +879,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
             .is_some_and(|b| b.bot_type == BotType::Explorer && !b.passive);
         let mut reaction_detector = crate::input::reaction::ReactionDetector::default();
         let mut scheduler = crate::input::scheduler::Scheduler::default();
+        let mut place_state_config = crate::input::archive::StateConfigTracker::default();
         let mut ingested = 0usize;
         // Archetypes whose clicks reacted, for the surface's Learned
         // tier. The v1 explorer's own set is armed only for the chaos
@@ -910,6 +914,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
             .unwrap_or_default();
         if explorer_bot {
             app.insert_resource(crate::input::deliver::ActionQueue::default());
+            *explorer_archive.borrow_mut() = Some(crate::input::archive::Archive::default());
         }
         for i in 0..total_ticks {
             // Defense against a foreign log::set_max_level(Off): the
@@ -1021,6 +1026,30 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
                         )
                     },
                 );
+                // Place archive: track the state configuration, compute the
+                // quantized content digest, and record the place with the
+                // delivered action log. Recording does not feed back into
+                // the bot's decisions or the reaction detector.
+                let place_digest =
+                    crate::digest::compute_content_digest_quantized(app.world_mut(), 32.0);
+                let state_config_hash = crate::digest::state_config_digest(app.world())
+                    .unwrap_or_else(|| {
+                        place_state_config.apply_labels(&ran_states);
+                        place_state_config.hash()
+                    });
+                let place_key = crate::input::archive::PlaceKey::new(
+                    state_config_hash,
+                    surface.screen,
+                    place_digest,
+                );
+                if let Some(archive) = explorer_archive.borrow_mut().as_mut() {
+                    let empty: &[crate::input::deliver::ActionRecord] = &[];
+                    let log = app
+                        .world()
+                        .get_resource::<crate::input::deliver::ActionQueue>()
+                        .map_or(empty, |q| &q.log);
+                    archive.record(place_key, i, log);
+                }
                 let records: Vec<_> = reaction_detector
                     .records()
                     .iter()
@@ -1832,6 +1861,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
         &|name| snap.iter().any(|v| v.target == name),
     );
     let status = crate::verdict::verdict(crash_detected, &snap, escalation, None);
+    let archive_summary = explorer_archive.into_inner().map(|a| a.summary());
     let mut report = PlaytestReport {
         schema_version: 1,
         status,
@@ -1899,6 +1929,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
             .get_resource::<crate::explorer::Explorer>()
             .filter(|e| e.enabled)
             .map(|e| e.summary()),
+        archive: archive_summary,
         capability_census: Some(capability_census),
         #[cfg(feature = "takeover")]
         ui_surface: ui_surface_tracker.into_result(),
