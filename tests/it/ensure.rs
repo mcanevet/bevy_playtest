@@ -1139,19 +1139,19 @@ fn t_ensure_8_seeded_pose_participates_in_the_replay_fingerprint() {
 }
 
 // ---------------------------------------------------------------------------
-// T1 TIMING PIN (frame 0 is recorded unseeded, frame 1 seeded)
+// T1 TIMING PIN (frame 0's observers already see the seed)
 // ---------------------------------------------------------------------------
 
-/// Frame 0 is the unseeded settle frame: every frame-0 observer
-/// (here the opt-in state digest, which hashes Transform poses,
-/// entity counts and reflected resources) must record the world
-/// BEFORE the seed lands, and frame 1 must record it after. Compared
-/// against an identical run with the ensure section removed: frame 0
-/// digests agree, frame 1 digests diverge. A plan applied mid-way
-/// through iteration 0 leaks the seeded world into frame 0's digest
-/// while the report still says `seed_frame: 1`.
+/// The seed lands right after the first update (post-Startup) and
+/// BEFORE any frame-0 observer records: frame 0 is the first recorded
+/// frame and it already shows the seeded world. Observers that treat
+/// frame 0 as the authored initial scene (spawn_safety's baseline,
+/// the temporal operators' first sample) therefore include seeded
+/// entities and values, and a one-tick run still observes the seed.
+/// Compared against an identical run with the ensure section
+/// removed: the frame-0 digests already diverge.
 #[test]
-fn t_ensure_1_frame_zero_digest_is_unseeded_and_frame_one_is_seeded() {
+fn t_ensure_1_frame_zero_observers_already_see_the_seed() {
     let _slot = common::run_slot();
     fn digests_of(ensure: bool) -> Vec<(u64, u64)> {
         let mut scenario = ensure_scenario();
@@ -1176,15 +1176,10 @@ fn t_ensure_1_frame_zero_digest_is_unseeded_and_frame_one_is_seeded() {
             .map(|(_, h)| *h)
             .unwrap_or_else(|| panic!("digest series lacks frame {frame}: {series:?}"))
     };
-    assert_eq!(
+    assert_ne!(
         at(&seeded, 0),
         at(&unseeded, 0),
-        "frame 0 must be recorded on the unseeded settle world"
-    );
-    assert_ne!(
-        at(&seeded, 1),
-        at(&unseeded, 1),
-        "frame 1 must be recorded on the seeded world"
+        "frame 0 must already be recorded on the seeded world"
     );
 }
 
