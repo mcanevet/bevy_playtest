@@ -16,6 +16,7 @@ use progress::validate_progress_config;
 mod captures;
 use captures::validate_captures;
 mod timing;
+use bots::check_bot_set_grammar;
 use timing::{check_total_ticks, validate_timing_and_liveness};
 
 /// Errors rejecting a scenario before/at run start. Structured so callers
@@ -80,64 +81,7 @@ pub fn lint_scenario(scenario: &Scenario) -> Vec<ScenarioError> {
             )));
         }
     }
-    // Bot-set grammar (the multi-bot surface, memo §3.1 rules
-    // 1-7). Hoisted BEFORE every per-bot lint: the structural
-    // rules are bot-count-independent, and the per-bot loop
-    // below must run on the VALIDATED effective set (a both-present
-    // scenario would otherwise lint the singular bot while the
-    // multi-bot half rode along silently).
-    // Rule 2: `bot` XOR `bots`, never both. (Rule 1 — `bot` alone
-    // — is the existing battery, byte-identical.)
-    if scenario.bot.is_some() && !scenario.bots.is_empty() {
-        errors.push(ScenarioError::Rejected(
-            "scenario declares both 'bot' and a non-empty 'bots' — \
-             they are mutually exclusive; move the bots into 'bots' \
-             and drop 'bot' (the singular field is deprecated)"
-                .into(),
-        ));
-    }
-    // Rules 4+5: neither present (an EMPTY `bots` counts as
-    // absent — OQ-2, generator-friendliness). The typo case (a
-    // `bots:` array with nothing in it and no `bot`) lands here
-    // with a message naming both fields.
-    if scenario.bot.is_none() && scenario.bots.is_empty() {
-        errors.push(ScenarioError::Rejected(
-            "scenario must declare a bot or a non-empty bots list — \
-             neither 'bot' nor 'bots' carries a player"
-                .into(),
-        ));
-    }
-    // Rules 6+7: v1 multi-bot restrictions, per-entry and LOUD.
-    // A non-synthetic_keyboard entry or a mouse-armed entry would
-    // otherwise be a silent single-owner artifact — the scripted
-    // mouse systems read ONE owner's list today. Names the entry
-    // INDEX so fleet logs and lint mode point at the offender.
-    if !scenario.bots.is_empty() {
-        for (i, bot) in scenario.bots.iter().enumerate() {
-            if bot.bot_type != BotType::SyntheticKeyboard {
-                errors.push(ScenarioError::Rejected(format!(
-                    "bots entry {i} is a {} bot — multi-bot scenarios \
-                     accept synthetic_keyboard entries only in v1 \
-                     (one scripted keyboard per player)",
-                    bot.bot_type
-                )));
-            }
-            if !bot.mouse_clicks.is_empty()
-                || !bot.mouse_motion.is_empty()
-                || !bot.mouse_scrolls.is_empty()
-                || !bot.gamepad_connects.is_empty()
-                || !bot.gamepad_buttons.is_empty()
-                || !bot.gamepad_axes.is_empty()
-            {
-                errors.push(ScenarioError::Rejected(format!(
-                    "bots entry {i} declares mouse_clicks, mouse_motion, \
-                     mouse_scrolls or gamepad inputs — multi-bot scenarios \
-                     drive keyboards only in v1 (remove the mouse/gamepad \
-                     inputs or move them to a single-bot scenario)",
-                )));
-            }
-        }
-    }
+    check_bot_set_grammar(scenario, &mut errors);
     check_bots(scenario, &mut errors);
     check_inputs(scenario, total_ticks, &mut errors);
 
