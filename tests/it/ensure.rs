@@ -76,7 +76,7 @@ use std::process::Command;
 /// game logic reads. NEVER registered as bare `Score` (that short
 /// name is ambiguous in this shared test binary).
 #[derive(Resource, Reflect, Default, Debug, Clone)]
-#[reflect(Resource)]
+#[reflect(Resource, no_auto_register)]
 struct EnScore {
     en_score: u64,
 }
@@ -86,7 +86,7 @@ struct EnScore {
 /// `EnTotal.en_total >= EnScore.en_score` proves the Update
 /// systems READ the seeded value, not just that a write happened.
 #[derive(Resource, Reflect, Default, Debug, Clone)]
-#[reflect(Resource)]
+#[reflect(Resource, no_auto_register)]
 struct EnTotal {
     en_total: u64,
 }
@@ -94,7 +94,7 @@ struct EnTotal {
 /// The seeded body: carries a Name so the pairwise selector
 /// (by_component) and the patch `select` can find it.
 #[derive(Component, Reflect, Clone)]
-#[reflect(Component)]
+#[reflect(Component, no_auto_register)]
 struct EnSeed {
     en_leaf: f32,
 }
@@ -384,14 +384,14 @@ fn t_ensure_2_refuses_ambiguous_short_name() {
         use bevy_ecs::prelude::*;
         use bevy_reflect::Reflect;
         #[derive(Component, Reflect, Default)]
-        #[reflect(Component)]
+        #[reflect(Component, no_auto_register)]
         pub struct EnClash;
     }
     mod en_clash_right {
         use bevy_ecs::prelude::*;
         use bevy_reflect::Reflect;
         #[derive(Component, Reflect, Default)]
-        #[reflect(Component)]
+        #[reflect(Component, no_auto_register)]
         pub struct EnClash;
     }
     let scenario = scenario_with_ensure(

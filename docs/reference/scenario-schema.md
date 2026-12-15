@@ -2447,6 +2447,8 @@ downstream sense — oracles judge it, fingerprints cover it, the
 minimizer carries it — so a seed that trips an invariant fails
 the run exactly as if the game had drifted there itself.
 
+<!-- doc-lint: skip — the fragment below illustrates the ensure
+     grammar only: an embedded key, not a standalone document -->
 ```json
 "ensure": {
   "entries": [
