@@ -31,7 +31,10 @@ use bevy_ecs::prelude::*;
 use bevy_math::{Rect, Vec2};
 
 use super::action::Action;
-use super::writers::{keycode_from_canonical, mouse_button_from_canonical};
+use super::writers::{
+    gamepad_axis_from_canonical, gamepad_button_from_canonical, keycode_from_canonical,
+    mouse_button_from_canonical,
+};
 
 /// How strongly the game says a candidate does something. Ordered
 /// strongest first.
@@ -74,6 +77,13 @@ pub(crate) enum Gesture {
     /// or, with no destination, a quarter of the window toward its
     /// center.
     Drag { button: String, to: Option<Vec2> },
+    /// Press one gamepad button (canonical name, e.g. `south`).
+    PadButton(String),
+    /// Deflect one gamepad axis to full positive (`+1.0`) or negative
+    /// (`-1.0`; canonical axis name, e.g. `left_stick_x`, plus the
+    /// signed value). Both directions are separate candidates so a game
+    /// reacting only to one side is explored.
+    PadAxis { axis: String, value: f32 },
 }
 
 /// One thing a player could do on this screen.
@@ -153,6 +163,15 @@ impl Candidate {
                     path,
                 }
             }
+            Gesture::PadButton(button) => Action::PadButton {
+                button: button.clone(),
+                hold: 1,
+            },
+            Gesture::PadAxis { axis, value } => Action::PadAxis {
+                axis: axis.clone(),
+                value: *value,
+                hold: 1,
+            },
         }
     }
 }
@@ -185,6 +204,8 @@ impl ActionSurface {
                 ),
                 None => format!("drag:{button}:all"),
             },
+            Gesture::PadButton(button) => format!("pad_button:{button}"),
+            Gesture::PadAxis { axis, value } => format!("pad_axis:{axis}{}", axis_suffix(*value)),
         };
         let label: String = if candidate.archetype.is_some() {
             String::new()
@@ -215,6 +236,10 @@ impl ActionSurface {
             Gesture::Keys(keys) => format!("keys:{}#e{entity}", keys.join("+")),
             Gesture::Click { button } => format!("click:{button}#e{entity}"),
             Gesture::Drag { button, .. } => format!("drag:{button}#e{entity}"),
+            Gesture::PadButton(button) => format!("pad_button:{button}#e{entity}"),
+            Gesture::PadAxis { axis, value } => {
+                format!("pad_axis:{axis}{}#e{entity}", axis_suffix(*value))
+            }
         }
     }
 
@@ -305,9 +330,8 @@ pub(crate) struct KeyEvidence<'a> {
     pub(crate) chords_code: &'a [Vec<String>],
 }
 
-/// Gamepad evidence, by source. Collected but never delivered: no
-/// candidate is built from it (a later step decides how the bot
-/// drives the pad).
+/// Gamepad evidence, by source: declared (bound in an input manager)
+/// and code (named in the game's source) tiers.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct PadEvidence<'a> {
     /// Buttons and axes bound in an input manager (Leafwing,
@@ -328,8 +352,7 @@ pub(crate) enum PadInput {
 
 /// Gamepad evidence collected from every provider, by tier: the
 /// same rules single keys follow (strongest evidence wins, one row
-/// per (name, kind)). Data only — nothing in `candidates` comes
-/// from it.
+/// per (name, kind)).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct PadNames {
     /// Buttons and axes bound in an input manager: declared tier.
@@ -370,7 +393,7 @@ pub(crate) struct SurfaceInputs<'a> {
         )
     )]
     pub(crate) learned: &'a BTreeSet<Vec<usize>>,
-    /// Gamepad evidence by tier; collected only, never a candidate.
+    /// Gamepad evidence by tier.
     pub(crate) pads: PadEvidence<'a>,
 }
 
@@ -385,9 +408,7 @@ pub(crate) struct ActionSurface {
     pub(crate) screen: u64,
     /// Logical window size the regions live in.
     pub(crate) window: Vec2,
-    /// Gamepad evidence by tier, strongest first. Data only: no
-    /// candidate comes from it (a later step decides how the bot
-    /// drives the pad).
+    /// Gamepad evidence by tier, strongest first.
     pub(crate) pads: PadNames,
 }
 
@@ -424,11 +445,12 @@ pub(crate) fn build(world: &World, inputs: &SurfaceInputs) -> ActionSurface {
     let _ = scale;
     key_candidates(&inputs.keys, &mut candidates);
     chord_candidates(&inputs.keys, &mut candidates);
+    let pads = pad_candidates(&inputs.pads);
+    pad_candidates_from_names(&pads, &mut candidates);
     blind_clicks(inputs.mouse_buttons, window, &mut candidates);
     // Stable: provider order is kept within a tier.
     candidates.sort_by_key(|c| c.evidence);
     let screen = screen_key(&candidates);
-    let pads = pad_candidates(&inputs.pads);
     ActionSurface {
         candidates,
         screen,
@@ -481,6 +503,73 @@ fn key_candidates(keys: &KeyEvidence, out: &mut Vec<Candidate>) {
                 gesture: Gesture::Key(name.clone()),
                 evidence,
                 label: format!("key:{name}"),
+                archetype: None,
+                entity: None,
+                regions: Vec::new(),
+            });
+        }
+    }
+}
+
+/// One gamepad button candidate per name, and TWO axis candidates per
+/// axis (`+1.0` and `-1.0`), in [`PadNames`], at its tier: declared
+/// first, then code. Unknown names are dropped (they could not
+/// compile). Pad candidates are non-spatial like keys: no regions, not
+/// filtered by the screen, progress kept across screen changes.
+fn axis_suffix(value: f32) -> &'static str {
+    if value < 0.0 {
+        "-"
+    } else {
+        "+"
+    }
+}
+fn pad_candidates_from_names(pads: &PadNames, out: &mut Vec<Candidate>) {
+    let mut seen = BTreeSet::new();
+    let tiers = [
+        (&pads.declared, Evidence::Declared),
+        (&pads.code, Evidence::Code),
+    ];
+    for (names, evidence) in tiers {
+        for (name, kind) in names {
+            if !seen.insert((name.as_str(), *kind)) {
+                continue;
+            }
+            let (gesture, label) = match kind {
+                PadInput::Button => {
+                    if gamepad_button_from_canonical(name).is_none() {
+                        continue;
+                    }
+                    (
+                        Gesture::PadButton(name.clone()),
+                        format!("pad_button:{name}"),
+                    )
+                }
+                PadInput::Axis => {
+                    if gamepad_axis_from_canonical(name).is_none() {
+                        continue;
+                    }
+                    // Both directions are candidates: a game may react
+                    // only to the negative deflection.
+                    for (value, suffix) in [(1.0, "+"), (-1.0, "-")] {
+                        out.push(Candidate {
+                            gesture: Gesture::PadAxis {
+                                axis: name.clone(),
+                                value,
+                            },
+                            evidence,
+                            label: format!("pad_axis:{name}{suffix}"),
+                            archetype: None,
+                            entity: None,
+                            regions: Vec::new(),
+                        });
+                    }
+                    continue;
+                }
+            };
+            out.push(Candidate {
+                gesture,
+                evidence,
+                label,
                 archetype: None,
                 entity: None,
                 regions: Vec::new(),
@@ -1364,7 +1453,7 @@ mod tests {
     }
 
     #[test]
-    fn pad_evidence_collects_by_tier_but_never_becomes_a_candidate() {
+    fn pad_evidence_builds_deduplicated_candidates_by_tier() {
         let bound = [
             ("south".to_string(), PadInput::Button),
             ("left_stick_x".to_string(), PadInput::Axis),
@@ -1372,6 +1461,7 @@ mod tests {
         let code = [
             ("left_stick_x".to_string(), PadInput::Axis),
             ("start".to_string(), PadInput::Button),
+            ("NoSuchButton".to_string(), PadInput::Button),
         ];
         let surface = build(
             &World::new(),
@@ -1385,17 +1475,97 @@ mod tests {
                 },
             },
         );
-        // No candidate comes from the pad evidence.
-        assert!(surface.candidates.is_empty(), "{:#?}", surface.candidates);
-        // Collected by tier, strongest first, one row per
-        // (name, kind) — a bound name never repeats at code tier.
         assert_eq!(
             surface.pads,
             PadNames {
                 declared: bound.to_vec(),
-                code: vec![("start".to_string(), PadInput::Button)],
+                code: vec![
+                    ("start".to_string(), PadInput::Button),
+                    ("NoSuchButton".to_string(), PadInput::Button),
+                ],
             }
         );
+        let got: Vec<(String, Evidence)> =
+            surface.keyed().map(|(key, c)| (key, c.evidence)).collect();
+        assert_eq!(
+            got,
+            vec![
+                (
+                    "pad_button:south|pad_button:south|".to_string(),
+                    Evidence::Declared
+                ),
+                (
+                    "pad_axis:left_stick_x+|pad_axis:left_stick_x+|".to_string(),
+                    Evidence::Declared
+                ),
+                (
+                    "pad_axis:left_stick_x-|pad_axis:left_stick_x-|".to_string(),
+                    Evidence::Declared
+                ),
+                (
+                    "pad_button:start|pad_button:start|".to_string(),
+                    Evidence::Code
+                ),
+            ],
+            "pad candidates are deduplicated by (name, kind) at the strongest tier"
+        );
+        for c in &surface.candidates {
+            assert!(c.regions.is_empty(), "pads are non-spatial");
+            assert!(c.entity.is_none());
+        }
+        let button = surface
+            .by_key("pad_button:south|pad_button:south|")
+            .expect("south candidate");
+        assert_eq!(
+            button.action(0, Vec2::ZERO, Vec2::ZERO),
+            Action::PadButton {
+                button: "south".into(),
+                hold: 1,
+            }
+        );
+        let axis = surface
+            .by_key("pad_axis:left_stick_x+|pad_axis:left_stick_x+|")
+            .expect("positive axis candidate");
+        assert_eq!(
+            axis.action(0, Vec2::ZERO, Vec2::ZERO),
+            Action::PadAxis {
+                axis: "left_stick_x".into(),
+                value: 1.0,
+                hold: 1,
+            }
+        );
+        let negative = surface
+            .by_key("pad_axis:left_stick_x-|pad_axis:left_stick_x-|")
+            .expect("negative axis candidate");
+        assert_eq!(
+            negative.action(0, Vec2::ZERO, Vec2::ZERO),
+            Action::PadAxis {
+                axis: "left_stick_x".into(),
+                value: -1.0,
+                hold: 1,
+            }
+        );
+    }
+
+    #[test]
+    fn unknown_pad_names_drop() {
+        let bound = [
+            ("NoSuchButton".to_string(), PadInput::Button),
+            ("NoSuchAxis".to_string(), PadInput::Axis),
+        ];
+        let surface = build(
+            &World::new(),
+            &SurfaceInputs {
+                keys: KeyEvidence::default(),
+                mouse_buttons: &[],
+                learned: &BTreeSet::new(),
+                pads: PadEvidence {
+                    bound: &bound,
+                    code: &[],
+                },
+            },
+        );
+        assert!(surface.candidates.is_empty(), "{:#?}", surface.candidates);
     }
 
     #[test]

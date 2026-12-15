@@ -19,14 +19,17 @@
 //!    first try, its queued search and its search mark across screen
 //!    changes (HUD churn flips the screen key often, and keys must
 //!    still finish their search or go cold); reacted keys keep being
-//!    re-swept by the refill;
+//!    re-swept by the refill. Gamepad candidates behave like keys here
+//!    (non-spatial, no chords with keys or other pads);
 //! 2. candidates that did not react on their first try earn ONE small
 //!    bounded search, ever: up to [`SEARCH_TRIES`] attempts — clicks get
 //!    low-discrepancy points spread over their regions plus a double
-//!    click; keys get ONE attempt, the longer hold ([`Action::Keys`]
-//!    compiles to a single press, so a “double press” would only
-//!    lengthen it; a real double-tap needs a compound action, later
-//!    step). Double clicks are real: [`Action::Click`] has a `count`;
+//!    click; keys (and gamepad buttons/axes, which behave like keys:
+//!    non-spatial, no chords) get ONE attempt, the longer hold
+//!    ([`Action::Keys`] compiles to a single press, so a “double press”
+//!    would only lengthen it; a real double-tap needs a compound
+//!    action, later step). Double clicks are real: [`Action::Click`]
+//!    has a `count`;
 //! 3. a key that reacts is revisited later and combined with other
 //!    reacted keys into CHORDS — one [`Action::Keys`] with both keys.
 //!    Click/drag “sequences” are NOT produced: the action language has
@@ -37,7 +40,14 @@
 //! 4. a candidate that exhausted its single search without ever
 //!    reacting is demoted (cold): on later screens it is tried after
 //!    the blind tier, with one first try only;
-//! 5. when the screen's plan is drained, [`Scheduler::emit`] falls back
+//! 5. gamepad candidates are promoted early: when the surface offers
+//!    pad candidates and every non-pad candidate on the current screen
+//!    has already had its first try with none of them ever reacting,
+//!    the pad candidates are ranked as declared (top tier) on that
+//!    screen instead of waiting behind the evidence order. Deterministic
+//!    and per-screen (re-evaluated by [`Scheduler::plan`]). A pad is
+//!    never combined into a chord with keys;
+//! 6. when the screen's plan is drained, [`Scheduler::emit`] falls back
 //!    to [`Scheduler::refill`]: reacted candidates are re-swept with
 //!    rotating aim, cold ones are occasionally retried — input never
 //!    stops for the rest of the budget.
@@ -79,6 +89,8 @@ pub(crate) enum Probe {
     Revisit,
     /// Chords of reacted candidates (keys only).
     Combine,
+    /// The one-time gamepad connect, before the first pad candidate.
+    Connect,
     /// Idle fallback (the plan is drained): a re-sweep of a reacted
     /// candidate or an occasional cold retry, so input keeps flowing
     /// within the budget.
@@ -178,7 +190,10 @@ pub(crate) const MAX_REMEMBERED: usize = 4096;
 /// demoted (cold) candidates after the blind tier. Stable: equal keys
 /// keep the surface's own order (BTreeMap iteration breaks the tie on
 /// the candidate key, which is deterministic).
-fn sweep_rank(evidence: Evidence, cold: bool) -> (u8, bool) {
+fn sweep_rank(evidence: Evidence, cold: bool, pad_urgent: bool, is_pad: bool) -> (u8, bool) {
+    if pad_urgent && is_pad {
+        return (0, false);
+    }
     // Evidence is ordered strongest first; flip so weaker sorts later.
     let tier = match evidence {
         Evidence::Declared => 0,
@@ -188,6 +203,11 @@ fn sweep_rank(evidence: Evidence, cold: bool) -> (u8, bool) {
         Evidence::Blind => 4,
     };
     (if cold { 5 } else { tier }, cold)
+}
+
+/// Whether a candidate is a gamepad input (button or axis).
+fn is_pad_gesture(gesture: &Gesture) -> bool {
+    matches!(gesture, Gesture::PadButton(_) | Gesture::PadAxis { .. })
 }
 
 /// What an emitted action was aimed at, stored with the emitted entry
@@ -229,10 +249,17 @@ pub(crate) struct Scheduler {
     /// Candidate keys that have reacted, in reaction order, capped for
     /// combining ([`COMBINE_HEAD`]).
     reacted: Vec<String>,
-    /// Candidate keys that already got their first try on the current
-    /// screen (a new screen plans a fresh first pass for everyone,
-    /// reacted and cold included).
+    /// Candidate keys whose first try was planned or emitted on the
+    /// current screen (kept key-like across screens: `plan` uses it to
+    /// avoid queueing a duplicate first pass).
     firsts_done: BTreeMap<String, u64>,
+    /// Candidate keys whose First probe was actually emitted (and
+    /// ingested) on the current screen: the pad-urgency rule counts
+    /// these, not `firsts_done` (which records planned candidates).
+    firsts_tried: BTreeMap<String, u64>,
+    /// The one-time PadConnect has been emitted: pad candidates may be
+    /// emitted only after it.
+    pad_connected: bool,
     /// The window size of the surface the plan was built for.
     window: Vec2,
     /// Rotates the idle-fill fallback: which reacted candidate gets
@@ -282,6 +309,9 @@ impl Scheduler {
         };
         let key = key.to_string();
         let first_try = probe == Probe::First;
+        if first_try {
+            self.firsts_tried.insert(key.clone(), record.frame);
+        }
         let Some(state) = self.cands.get_mut(&key) else {
             return;
         };
@@ -348,7 +378,10 @@ impl Scheduler {
             return;
         };
         state.searched = true;
-        if let Gesture::Key(_) | Gesture::Keys(_) = &candidate.gesture {
+        if matches!(
+            candidate.gesture,
+            Gesture::Key(_) | Gesture::Keys(_) | Gesture::PadButton(_) | Gesture::PadAxis { .. }
+        ) {
             // Keys and declared chords get ONE search variant: the long
             // hold. `Action::Keys` compiles to a single press, so
             // repeating the one-frame press that just failed would be
@@ -450,6 +483,7 @@ impl Scheduler {
                 .map(|(k, _)| k.clone())
                 .collect();
             self.firsts_done.retain(|k, _| !spatial.contains(k));
+            self.firsts_tried.retain(|k, _| !spatial.contains(k));
             // Dropped: First and Search items truthfully belong to the
             // old screen (old coordinates, old regions). Kept: Revisit
             // work, owed to the reaction that caused the screen change.
@@ -479,14 +513,44 @@ impl Scheduler {
         self.window = surface.window;
         self.ranks.clear();
         self.plans += 1;
+        // Pad prioritisation (module doc, policy 5): promote pads when
+        // the surface has pad candidates and every non-pad candidate on
+        // the CURRENT screen has actually been emitted (and its first
+        // try ingested) with none of them reacting. Deterministic,
+        // recomputed each plan; cross-screen remembered keys that are
+        // not on this screen do not count.
+        let pad_urgent = {
+            let has_pad = surface.keyed().any(|(_, c)| is_pad_gesture(&c.gesture));
+            let mut non_pad_all_tried = true;
+            let mut non_pad_reacted = false;
+            for (key, candidate) in surface.keyed() {
+                if is_pad_gesture(&candidate.gesture) {
+                    continue;
+                }
+                if !self.firsts_tried.contains_key(&key) {
+                    non_pad_all_tried = false;
+                }
+                if self.cands.get(&key).is_some_and(|s| s.reacted) {
+                    non_pad_reacted = true;
+                }
+            }
+            has_pad && non_pad_all_tried && !non_pad_reacted
+        };
         for (index, (key, candidate)) in surface.keyed().enumerate() {
             let state = self.cands.entry(key.clone()).or_default();
-            // A chord is a key press too: no region, and its progress
-            // survives screen changes like a single key's.
-            state.spatial = !matches!(candidate.gesture, Gesture::Key(_) | Gesture::Keys(_));
+            // A chord and a pad input are key-like: no region, and
+            // their progress survives screen changes.
+            state.spatial = !matches!(
+                candidate.gesture,
+                Gesture::Key(_)
+                    | Gesture::Keys(_)
+                    | Gesture::PadButton(_)
+                    | Gesture::PadAxis { .. }
+            );
             state.entity = candidate.entity.is_some();
             state.last_seen = self.plans;
-            let (tier, cold) = sweep_rank(candidate.evidence, state.cold);
+            let is_pad = is_pad_gesture(&candidate.gesture);
+            let (tier, cold) = sweep_rank(candidate.evidence, state.cold, pad_urgent, is_pad);
             self.ranks.insert(key.clone(), (tier, cold, index));
             if self.firsts_done.contains_key(&key) {
                 continue; // tried or planned on this screen already.
@@ -547,6 +611,7 @@ impl Scheduler {
             Probe::Search(_) | Probe::Revisit => 1,
             Probe::Combine => 2,
             Probe::Refill => 3,
+            Probe::Connect => u8::MAX,
         };
         (class, tier, cold, index)
     }
@@ -581,6 +646,16 @@ impl Scheduler {
                 // and an entity-backed candidate's entity is gone.
                 self.drop_vanished(&key);
                 continue;
+            }
+            // Pad candidates are scheduled only after the one-time
+            // PadConnect action: emit the connect first as its own
+            // Work item with its own reaction window, and let the
+            // driver wait for that window to close before the first
+            // pad candidate runs.
+            if !self.pad_connected && aimed.as_deref().is_some_and(|c| is_pad_gesture(&c.gesture)) {
+                self.pad_connected = true;
+                self.emitted.push_back((None, Probe::Connect, None));
+                return Some(Work::new(Action::PadConnect, Probe::Connect));
             }
             let try_ = self
                 .queued
@@ -624,6 +699,7 @@ impl Scheduler {
             self.cands.remove(&key);
             self.queued.remove(&key);
             self.firsts_done.remove(&key);
+            self.firsts_tried.remove(&key);
             self.reacted.retain(|k| *k != key);
         }
     }
@@ -649,6 +725,7 @@ impl Scheduler {
             self.queued.remove(key);
         }
         self.firsts_done.remove(key);
+        self.firsts_tried.remove(key);
         if dropped_search {
             if let Some(state) = self.cands.get_mut(key) {
                 state.searched = false;
@@ -747,6 +824,15 @@ fn long_hold(action: Action) -> Action {
             button,
             at,
             count,
+            hold: LONG_HOLD,
+        },
+        Action::PadButton { button, .. } => Action::PadButton {
+            button,
+            hold: LONG_HOLD,
+        },
+        Action::PadAxis { axis, value, .. } => Action::PadAxis {
+            axis,
+            value,
             hold: LONG_HOLD,
         },
         other => other,
@@ -1508,6 +1594,254 @@ mod tests {
         assert!(
             seen.iter().any(|w| w.probe == Probe::First),
             "a reacted click is tried again on the next screen: {seen:?}"
+        );
+    }
+
+    fn pad_button(name: &str, evidence: Evidence) -> Candidate {
+        Candidate {
+            gesture: Gesture::PadButton(name.to_string()),
+            evidence,
+            label: format!("pad_button:{name}"),
+            archetype: None,
+            entity: None,
+            regions: Vec::new(),
+        }
+    }
+
+    fn pad_axis(name: &str, evidence: Evidence) -> Candidate {
+        pad_axis_signed(name, 1.0, evidence)
+    }
+
+    fn pad_axis_signed(name: &str, value: f32, evidence: Evidence) -> Candidate {
+        let suffix = if value < 0.0 { "-" } else { "+" };
+        Candidate {
+            gesture: Gesture::PadAxis {
+                axis: name.to_string(),
+                value,
+            },
+            evidence,
+            label: format!("pad_axis:{name}{suffix}"),
+            archetype: None,
+            entity: None,
+            regions: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn pad_candidate_is_non_spatial_with_long_hold_search_and_no_chord() {
+        let mut s = Scheduler::default();
+        let sf = surface(
+            vec![
+                pad_button("south", Evidence::Declared),
+                key("KeyA", Evidence::Declared),
+                pad_axis("left_stick_x", Evidence::Code),
+            ],
+            1,
+        );
+        let seen = drain_n(&mut s, &sf, false, 12);
+        assert!(
+            !seen.iter().any(|w| w.probe == Probe::Combine),
+            "pads never combine into chords: {seen:?}"
+        );
+        assert!(
+            seen.iter().any(|w| w.action
+                == Action::PadAxis {
+                    axis: "left_stick_x".into(),
+                    value: 1.0,
+                    hold: LONG_HOLD,
+                }),
+            // (the sign-flip search follows naturally from the
+            // negative candidate's own long hold).
+            "a pad axis gets a long-hold search: {seen:?}"
+        );
+        assert!(
+            seen.iter().any(|w| w.action
+                == Action::PadButton {
+                    button: "south".into(),
+                    hold: LONG_HOLD,
+                }),
+            "a pad button gets a long-hold search: {seen:?}"
+        );
+        let key = "pad_button:south|pad_button:south|";
+        assert!(!s.cands[key].spatial, "pads keep progress across screens");
+    }
+
+    #[test]
+    fn pad_candidates_are_prioritized_when_non_pad_candidates_never_react() {
+        let mut s = Scheduler::default();
+        let sf = surface(
+            vec![
+                key("KeyA", Evidence::Declared),
+                key("KeyB", Evidence::Code),
+                pad_button("south", Evidence::Code),
+            ],
+            1,
+        );
+        s.plan(&sf);
+        // First pass in evidence order: non-pad first (KeyA, KeyB); then
+        // the standalone PadConnect action (its own reaction window),
+        // then the first pad candidate. All fail.
+        let mut keys = Vec::new();
+        for _ in 0..2 {
+            let w = s.emit(&sf).expect("first pass");
+            keys.push(w.action.clone());
+            s.ingest(&record(false), &sf);
+        }
+        assert_eq!(
+            keys[0],
+            Action::Keys {
+                keys: vec!["KeyA".into()],
+                hold: 1
+            }
+        );
+        assert_eq!(
+            keys[1],
+            Action::Keys {
+                keys: vec!["KeyB".into()],
+                hold: 1
+            }
+        );
+        let connect = s.emit(&sf).expect("connect before first pad");
+        assert_eq!(connect.action, Action::PadConnect);
+        assert_eq!(connect.probe, Probe::Connect);
+        s.ingest(&record(false), &sf);
+        let pad = s.emit(&sf).expect("first pad");
+        assert!(matches!(pad.action, Action::PadButton { .. }));
+        s.ingest(&record(false), &sf);
+        // All non-pad candidates on this screen had their first try and
+        // none ever reacted: on the next plan the code-tier pad is
+        // promoted to the top tier.
+        s.plan(&sf);
+        assert_eq!(
+            s.ranks["pad_button:south|pad_button:south|"].0, 0,
+            "pad promoted to the top tier: {:?}",
+            s.ranks
+        );
+    }
+
+    #[test]
+    fn key_and_pad_never_combine() {
+        let mut s = Scheduler::default();
+        let sf = surface(
+            vec![
+                key("KeyA", Evidence::Declared),
+                pad_button("south", Evidence::Declared),
+            ],
+            1,
+        );
+        s.plan(&sf);
+        s.emit(&sf).expect("key first");
+        s.ingest(&record(true), &sf);
+        // The pad's standalone connect precedes the pad candidate.
+        assert_eq!(s.emit(&sf).expect("connect").action, Action::PadConnect);
+        s.ingest(&record(false), &sf);
+        s.emit(&sf).expect("pad second");
+        s.ingest(&record(true), &sf);
+        assert!(
+            s.transient.is_empty(),
+            "no chord between key and pad: {:?}",
+            s.transient
+        );
+    }
+
+    #[test]
+    fn pad_urgency_waits_for_all_non_pad_first_tries_to_be_emitted() {
+        let mut s = Scheduler::default();
+        let sf = surface(
+            vec![
+                key("KeyA", Evidence::Declared),
+                key("KeyB", Evidence::Code),
+                pad_button("south", Evidence::Code),
+            ],
+            1,
+        );
+        s.plan(&sf);
+        // KeyA emits and ingests without reaction. KeyB is still untried.
+        let first = s.emit(&sf).expect("KeyA");
+        assert_eq!(
+            first.action,
+            Action::Keys {
+                keys: vec!["KeyA".into()],
+                hold: 1
+            }
+        );
+        s.ingest(&record(false), &sf);
+        // Re-planning before KeyB is emitted must not promote the pad
+        // ahead of KeyB: firsts_done holds planned items, firsts_tried
+        // holds actually emitted ones.
+        s.plan(&sf);
+        assert_ne!(
+            s.ranks["pad_button:south|pad_button:south|"].0, 0,
+            "pad must not be promoted while KeyB is untried: {:?}",
+            s.ranks
+        );
+        let second = s.emit(&sf).expect("KeyB");
+        assert_eq!(
+            second.action,
+            Action::Keys {
+                keys: vec!["KeyB".into()],
+                hold: 1
+            }
+        );
+        s.ingest(&record(false), &sf);
+        s.plan(&sf);
+        assert_eq!(
+            s.ranks["pad_button:south|pad_button:south|"].0, 0,
+            "after every non-pad first try, the pad is promoted"
+        );
+    }
+
+    #[test]
+    fn a_connect_reaction_is_not_credited_to_the_first_pad_candidate() {
+        let mut s = Scheduler::default();
+        let sf = surface(vec![pad_button("south", Evidence::Declared)], 1);
+        s.plan(&sf);
+        let connect = s.emit(&sf).expect("connect");
+        assert_eq!(connect.probe, Probe::Connect);
+        // A game that reacts to connection: the connect's standalone
+        // window reacts, but the pad candidate's own first try is not
+        // marked reacted and still emits its own action.
+        s.ingest(&record(true), &sf);
+        let pad_key = "pad_button:south|pad_button:south|";
+        assert!(
+            !s.cands[pad_key].reacted,
+            "the connect reaction belongs to no candidate"
+        );
+        let first = s.emit(&sf).expect("first pad candidate after connect");
+        assert!(matches!(first.action, Action::PadButton { .. }));
+        assert_eq!(first.probe, Probe::First);
+        s.ingest(&record(false), &sf);
+        assert!(!s.cands[pad_key].reacted);
+    }
+
+    #[test]
+    fn pad_axis_negative_candidate_is_explored() {
+        let mut s = Scheduler::default();
+        let sf = surface(
+            vec![
+                pad_axis_signed("left_stick_x", 1.0, Evidence::Declared),
+                pad_axis_signed("left_stick_x", -1.0, Evidence::Declared),
+            ],
+            1,
+        );
+        let seen = drain_n(&mut s, &sf, false, 10);
+        assert!(
+            seen.iter().any(|w| w.action
+                == Action::PadAxis {
+                    axis: "left_stick_x".into(),
+                    value: 1.0,
+                    hold: 1,
+                }),
+            "positive axis tried: {seen:?}"
+        );
+        assert!(
+            seen.iter().any(|w| w.action
+                == Action::PadAxis {
+                    axis: "left_stick_x".into(),
+                    value: -1.0,
+                    hold: 1,
+                }),
+            "negative axis tried: {seen:?}"
         );
     }
 

@@ -47,6 +47,18 @@ pub(super) struct ExplorerTiers {
     declared: bool,
     /// It listed its keys too: `authored` is the whole key surface.
     keys_declared: bool,
+    /// It listed its pads too: `pads` is the whole pad surface
+    /// (canonical button/axis names). `None` keeps scanned/bound pads.
+    pads: Option<Vec<String>>,
+}
+
+/// Normalize a declared pad name (button or axis) to its canonical
+/// spelling. Returns `None` for unknown names.
+fn normalize_pad_name(name: &str) -> Option<String> {
+    if let Some(button) = crate::scenario::normalize_gamepad_button_name(name) {
+        return Some(button.to_string());
+    }
+    crate::scenario::normalize_gamepad_axis_name(name).map(str::to_string)
 }
 
 pub(super) fn explorer_tiers(
@@ -55,9 +67,17 @@ pub(super) fn explorer_tiers(
     raw_scan: impl FnOnce() -> Vec<String>,
 ) -> ExplorerTiers {
     if let Some(surface) = declared.filter(|s| !s.keys_given) {
+        let pads = surface.pads_given.then(|| {
+            surface
+                .pads
+                .iter()
+                .filter_map(|p| normalize_pad_name(p))
+                .collect()
+        });
         return ExplorerTiers {
             mouse_buttons: surface.mouse_buttons.clone(),
             declared: true,
+            pads,
             ..explorer_tiers(None, want_code, raw_scan)
         };
     }
@@ -68,6 +88,13 @@ pub(super) fn explorer_tiers(
             .filter_map(|k| crate::scenario::normalize_key_name(k).map(str::to_string))
             .collect();
         let mouse_buttons = surface.mouse_buttons.clone();
+        let pads = surface.pads_given.then(|| {
+            surface
+                .pads
+                .iter()
+                .filter_map(|p| normalize_pad_name(p))
+                .collect()
+        });
         return ExplorerTiers {
             authored,
             code: Vec::new(),
@@ -75,6 +102,7 @@ pub(super) fn explorer_tiers(
             mouse_buttons,
             declared: true,
             keys_declared: true,
+            pads,
         };
     }
     let mut blind: Vec<String> = crate::explorer::PRIOR_CANDIDATE_KEYS
@@ -105,6 +133,7 @@ pub(super) fn explorer_tiers(
         ],
         declared: false,
         keys_declared: false,
+        pads: None,
     }
 }
 
@@ -218,6 +247,22 @@ pub(super) fn explorer_build_surface(
     );
     #[cfg(not(feature = "input-readers"))]
     let bound: Vec<String> = explorer_bound_keys(Vec::new());
+    let authored_pads: Vec<(String, crate::input::surface::PadInput)> = tiers
+        .pads
+        .as_deref()
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|name| {
+            if let Some(b) = crate::scenario::normalize_gamepad_button_name(name) {
+                Some((b.to_string(), crate::input::surface::PadInput::Button))
+            } else {
+                crate::scenario::normalize_gamepad_axis_name(name)
+                    .map(|a| (a.to_string(), crate::input::surface::PadInput::Axis))
+            }
+        })
+        .collect();
+    let mut bound_pads = authored_pads;
+    bound_pads.extend(bound_extra.pads.iter().cloned());
     let mut surface = crate::input::surface::build(
         world,
         &crate::input::surface::SurfaceInputs {
@@ -232,7 +277,7 @@ pub(super) fn explorer_build_surface(
             mouse_buttons: &tiers.mouse_buttons,
             learned,
             pads: crate::input::surface::PadEvidence {
-                bound: &bound_extra.pads,
+                bound: &bound_pads,
                 code: &code.pads,
             },
         },
@@ -242,6 +287,7 @@ pub(super) fn explorer_build_surface(
             &mut surface,
             tiers.keys_declared.then_some(tiers.authored.as_slice()),
             &tiers.mouse_buttons,
+            tiers.pads.as_deref(),
         );
     }
     surface
@@ -252,13 +298,16 @@ pub(super) fn explorer_build_surface(
 /// their key is declared, chords only when every member is (`keys` is
 /// `None` when the surface omitted its keys: no key or chord is
 /// dropped), pointer candidates (UI and on-screen
-/// targets, blind clicks) only when their button is declared. The
-/// screen key is left as built: it identifies the screen, not what the
-/// bot may do on it.
+/// targets, blind clicks) only when their button is declared, and pad
+/// candidates only when their button/axis name is declared (`pads` is
+/// `None` when the surface omitted its pads: scanned/bound pads stay).
+/// The screen key is left as built: it identifies the screen, not what
+/// the bot may do on it.
 fn restrict_to_declared(
     surface: &mut crate::input::surface::ActionSurface,
     keys: Option<&[String]>,
     mouse_buttons: &[String],
+    pads: Option<&[String]>,
 ) {
     use crate::input::surface::Gesture;
     use crate::input::writers::mouse_button_from_canonical;
@@ -273,6 +322,8 @@ fn restrict_to_declared(
         Gesture::Click { button } | Gesture::Drag { button, .. } => {
             mouse_button_from_canonical(button).is_some_and(|b| buttons.contains(&b))
         }
+        Gesture::PadButton(button) => pads.is_none_or(|pads| pads.iter().any(|p| p == button)),
+        Gesture::PadAxis { axis, .. } => pads.is_none_or(|pads| pads.iter().any(|p| p == axis)),
     });
 }
 
@@ -340,7 +391,9 @@ mod explorer_tiers_tests {
         RawSurface {
             keys: keys.iter().map(|s| s.to_string()).collect(),
             mouse_buttons: buttons.iter().map(|s| s.to_string()).collect(),
+            pads: Vec::new(),
             keys_given: true,
+            pads_given: false,
         }
     }
 
@@ -371,7 +424,7 @@ mod explorer_tiers_tests {
             }],
             ..Default::default()
         };
-        restrict_to_declared(&mut built, None, &tiers.mouse_buttons);
+        restrict_to_declared(&mut built, None, &tiers.mouse_buttons, None);
         assert_eq!(built.candidates.len(), 1);
         // Written back out, the keys stay omitted.
         let json = serde_json::to_string(&decl).expect("serializes");
@@ -502,7 +555,12 @@ mod explorer_tiers_tests {
             window: bevy_math::Vec2::new(1280.0, 720.0),
             pads: Default::default(),
         };
-        restrict_to_declared(&mut built, Some(&tiers.authored), &tiers.mouse_buttons);
+        restrict_to_declared(
+            &mut built,
+            Some(&tiers.authored),
+            &tiers.mouse_buttons,
+            None,
+        );
         let labels: Vec<&str> = built.candidates.iter().map(|c| c.label.as_str()).collect();
         assert_eq!(labels, vec!["key:KeyN"]);
         assert_eq!(built.screen, 7, "the screen identity is untouched");
@@ -517,7 +575,12 @@ mod explorer_tiers_tests {
             entity: None,
             regions: vec![bevy_math::Rect::new(0.0, 0.0, 10.0, 10.0)],
         });
-        restrict_to_declared(&mut built, Some(&tiers.authored), &["Left".to_string()]);
+        restrict_to_declared(
+            &mut built,
+            Some(&tiers.authored),
+            &["Left".to_string()],
+            None,
+        );
         assert_eq!(built.candidates.len(), 2);
     }
 
@@ -612,6 +675,52 @@ mod explorer_tiers_tests {
     }
 
     #[test]
+    fn a_declared_surface_narrows_pads_only_when_listed() {
+        use crate::input::surface::{ActionSurface, Candidate, Evidence, Gesture};
+        let pad = |gesture: Gesture, label: &str| Candidate {
+            gesture,
+            evidence: Evidence::Code,
+            label: label.to_string(),
+            archetype: None,
+            entity: None,
+            regions: Vec::new(),
+        };
+        let candidates = vec![
+            pad(Gesture::PadButton("south".into()), "pad_button:south"),
+            pad(Gesture::PadButton("start".into()), "pad_button:start"),
+            pad(
+                Gesture::PadAxis {
+                    axis: "left_stick_x".into(),
+                    value: 1.0,
+                },
+                "pad_axis:left_stick_x+",
+            ),
+        ];
+        // An explicit pad list narrows pads to it.
+        let mut built = ActionSurface {
+            candidates: candidates.clone(),
+            ..Default::default()
+        };
+        restrict_to_declared(&mut built, Some(&[]), &[], Some(&["south".to_string()]));
+        let labels: Vec<&str> = built.candidates.iter().map(|c| c.label.as_str()).collect();
+        assert_eq!(labels, vec!["pad_button:south"]);
+        // Explicit empty pad list excludes all pads.
+        let mut built = ActionSurface {
+            candidates: candidates.clone(),
+            ..Default::default()
+        };
+        restrict_to_declared(&mut built, Some(&[]), &[], Some(&[]));
+        assert!(built.candidates.is_empty());
+        // Omitted pad list keeps scanned/bound pads.
+        let mut built = ActionSurface {
+            candidates,
+            ..Default::default()
+        };
+        restrict_to_declared(&mut built, Some(&[]), &[], None);
+        assert_eq!(built.candidates.len(), 3);
+    }
+
+    #[test]
     fn a_declared_surface_drops_a_chord_with_an_undeclared_member() {
         use crate::input::surface::{ActionSurface, Candidate, Evidence, Gesture};
         let chord = |keys: &[&str]| Candidate {
@@ -631,7 +740,7 @@ mod explorer_tiers_tests {
             ..Default::default()
         };
         let declared = members(&["ControlLeft", "KeyS"]);
-        restrict_to_declared(&mut built, Some(&declared), &[]);
+        restrict_to_declared(&mut built, Some(&declared), &[], None);
         let labels: Vec<&str> = built.candidates.iter().map(|c| c.label.as_str()).collect();
         assert_eq!(labels, vec!["keys:ControlLeft+KeyS"]);
         // Keys not declared: every chord stays.
@@ -639,7 +748,7 @@ mod explorer_tiers_tests {
             candidates,
             ..Default::default()
         };
-        restrict_to_declared(&mut built, None, &[]);
+        restrict_to_declared(&mut built, None, &[], None);
         assert_eq!(built.candidates.len(), 2);
     }
 
