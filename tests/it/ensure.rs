@@ -1187,3 +1187,61 @@ fn t_ensure_1_frame_zero_digest_is_unseeded_and_frame_one_is_seeded() {
         "frame 1 must be recorded on the seeded world"
     );
 }
+
+// ---------------------------------------------------------------------------
+// PATCH TARGET CHECKS (missing / immutable component -> rejection, not crash)
+// ---------------------------------------------------------------------------
+
+/// An immutable reflected component: `ReflectComponent::apply`
+/// panics on it, so a patch must be refused before apply.
+#[derive(Component, Reflect, Clone)]
+#[component(immutable)]
+#[reflect(Component, no_auto_register)]
+struct EnLocked {
+    en_lock: u32,
+}
+
+/// A patch naming a component the selected entity does not carry
+/// (EnSeed on the Name+Transform anchor) must reject the run naming
+/// the entry and the component. `ReflectComponent::apply` unwraps
+/// the component borrow, so an unchecked apply panics inside the
+/// run loop and is reported as a game crash instead.
+#[test]
+fn t_ensure_2_patch_on_entity_lacking_the_component_rejects() {
+    let _slot = common::run_slot();
+    let scenario = scenario_with_ensure(
+        r#""entries": [{"name": "nosuchcomp", "op": {"patch": {"select": "EnAnchor",
+            "components": {"EnSeed": {"en_leaf": 1.0}}}}}]"#,
+    );
+    let mut app = app_fixture();
+    let err = run_scenario(&mut app, &scenario)
+        .expect_err("patching a component the entity lacks must reject, not crash");
+    let text = err.to_string();
+    assert!(
+        text.contains("nosuchcomp") && text.contains("EnSeed") && text.contains("lack"),
+        "rejection must name the entry and the missing component: {text}"
+    );
+}
+
+/// A patch on an immutable component must reject the run naming the
+/// entry: `ReflectComponent::apply` refuses to mutate it by panicking.
+#[test]
+fn t_ensure_2_patch_on_immutable_component_rejects() {
+    let _slot = common::run_slot();
+    let scenario = scenario_with_ensure(
+        r#""entries": [{"name": "frozen", "op": {"patch": {"select": "EnLockedBody",
+            "components": {"EnLocked": {"en_lock": 2}}}}}]"#,
+    );
+    let mut app = app_fixture();
+    app.register_type::<EnLocked>();
+    app.add_systems(bevy_app::Startup, |mut commands: Commands| {
+        commands.spawn((Name::new("EnLockedBody"), EnLocked { en_lock: 1 }));
+    });
+    let err = run_scenario(&mut app, &scenario)
+        .expect_err("patching an immutable component must reject, not crash");
+    let text = err.to_string();
+    assert!(
+        text.contains("frozen") && text.contains("immutable"),
+        "rejection must name the entry and the immutability: {text}"
+    );
+}

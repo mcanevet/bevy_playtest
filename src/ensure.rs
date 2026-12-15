@@ -10,10 +10,11 @@
 //!
 //! Union-or-nothing (Q5): resolution happens for ALL entries
 //! BEFORE anything applies; any failure rejects the whole
-//! scenario, applying nothing. The one residual failure — a patch
-//! selecting zero entities — is a world-CONTENT failure no
-//! registry gate can judge; it fires at apply time, before tick 1
-//! is scored (sec. 13.4's temporal-atomicity reconciliation).
+//! scenario, applying nothing. The residual failures are world-
+//! CONTENT ones no registry gate can judge — a patch selecting zero
+//! entities, or naming a component a selected entity lacks or that
+//! is immutable; they fire at apply time, before tick 1 is scored
+//! (sec. 13.4's temporal-atomicity reconciliation).
 //!
 //! No `HarnessInjected` marker ever lands on a seeded entity:
 //! seeded state is GAME state in both the selector and the digest
@@ -52,6 +53,7 @@ pub(crate) enum ResolvedOp {
 /// component id material kept WITHOUT holding the registry open.
 pub(crate) struct ResolvedComponent {
     pub type_path: String,
+    pub type_id: std::any::TypeId,
     pub reflect_component: ReflectComponent,
 }
 
@@ -216,6 +218,7 @@ fn resolve_components(
                     .type_path_table()
                     .path()
                     .to_string(),
+                type_id: registration.type_id(),
                 reflect_component,
             },
             OwnedValue(value),
@@ -345,8 +348,10 @@ fn build_dynamic(
 /// (call site: the driver, between frame 0 and tick 1).
 ///
 /// Assumes `resolve_entries` already accepted the list (run-start
-/// gate); the ONLY rejection arm here is a patch selecting zero
-/// entities (gate 3, world-content). On any failure the FIRST
+/// gate); the rejection arms here are world-content ones (gate 3)
+/// that no registry check can judge: a patch selecting zero
+/// entities, a patch naming a component some matched entity lacks,
+/// or a patch on an immutable component. On any failure the FIRST
 /// failing op aborts — temporal atomicity (sec. 13.4): earlier
 /// entries stay written, but no SCORED frame ever observes a
 /// partially-seeded world (tick 0 is never scored; the abort
@@ -401,6 +406,14 @@ pub(crate) fn apply_entries(
                         entry.name, select
                     ));
                 }
+                // Check every (entity, component) pair BEFORE writing
+                // any: `ReflectComponent::apply` panics on a missing
+                // or immutable component, which would surface as a
+                // game crash instead of a scenario rejection, and a
+                // half-applied entry is harder to reason about.
+                for (comp, _) in components {
+                    check_patchable(world, entry, select, comp, &matched)?;
+                }
                 for entity in &matched {
                     for (comp, value) in components {
                         comp.reflect_component
@@ -424,6 +437,52 @@ pub(crate) fn apply_entries(
         seed_frame: 1,
         entries: echoes,
     })
+}
+
+/// Reject a patch component that `ReflectComponent::apply` would
+/// panic on: one some matched entity lacks (apply unwraps the
+/// component borrow), or an immutable one (apply refuses to mutate
+/// it). A patch only ever edits existing components; adding one is
+/// a spawn's job.
+fn check_patchable(
+    world: &World,
+    entry: &ResolvedEntry,
+    select: &str,
+    comp: &ResolvedComponent,
+    matched: &[bevy_ecs::prelude::Entity],
+) -> Result<(), String> {
+    let lacking = matched
+        .iter()
+        .filter(|e| !world.entity(**e).contains_type_id(comp.type_id))
+        .count();
+    if lacking > 0 {
+        return Err(format!(
+            "ensure entry '{}': patch select '{}' matched {} entit{} of which \
+             {lacking} lack{} component '{}' — a patch edits existing \
+             components only (spawn adds new ones)",
+            entry.name,
+            select,
+            matched.len(),
+            if matched.len() == 1 { "y" } else { "ies" },
+            if lacking == 1 { "s" } else { "" },
+            comp.type_path
+        ));
+    }
+    // Every matched entity holds the component, so its id is
+    // registered in this world.
+    let mutable = world
+        .components()
+        .get_valid_id(comp.type_id)
+        .and_then(|cid| world.components().get_info(cid))
+        .is_none_or(|info| info.mutable());
+    if !mutable {
+        return Err(format!(
+            "ensure entry '{}': component '{}' is immutable and cannot be \
+             patched",
+            entry.name, comp.type_path
+        ));
+    }
+    Ok(())
 }
 
 /// Write a reflected resource: locate the resource's component-id
