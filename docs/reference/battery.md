@@ -97,6 +97,42 @@ Plugin order: add `PlaytestPlugin` **after** any plugin group that sets
 a runner — the runner swap is last-set-wins, and a wrong order silently
 disables the takeover.
 
+## Human run summary
+
+`cargo test --features playtest` is quiet on success by design — the
+golden-verdict APIs panic only on divergence, and CI reads exit codes.
+To see what a run actually DID while iterating locally, set
+`BEVY_PLAYTEST_SUMMARY=1` in the **test process** (the parent):
+
+```sh
+BEVY_PLAYTEST_SUMMARY=1 cargo test --features playtest -- --nocapture
+```
+
+Every battery run then prints a plain-text summary of its report after
+the verdict: findings grouped gating-first with each oracle's rule,
+target, frames and count (classified informational under the run's own
+escalation context); passing-invariant evidence and near-misses; the
+explorer v2 coverage block (places reached, candidates seen/tried/
+reacted per evidence tier); the legacy exploration summary and place
+archive when present; mechanism attestations (replay verification — a
+requested-but-not-performed verification prints as an attestation gap,
+never as clean — log capture, log bridge, `ensure` echo, OS-randomness
+interception); and the issue-gate counts. Sections absent from a
+report are omitted, never printed as zeros: absence means "not
+applicable", a different statement than "zero of a thing that applies".
+Each block ends with the same reproduce one-liner the failure path
+prints. Sweep members print per-member summaries — the member's seed
+override appears in the header and the reproduce footer
+(`BEVY_PLAYTEST_SEED=<seed>`), so a per-member block is attributable
+in a sweep scrollback and reproducible from the printed block alone.
+The variable is presentation-only: verdicts, panic
+messages, exit codes and child-process behavior are identical with and
+without it — and with it unset, battery output is byte-identical.
+
+Note on seeing the output: plain `cargo test` captures the stdout of
+passing tests, so pair the variable with `-- --nocapture`; with
+cargo-nextest, pass `--success-output` (`-S`) for passing runs.
+
 ## Exit codes
 
 The takeover runner exits the game process with:
