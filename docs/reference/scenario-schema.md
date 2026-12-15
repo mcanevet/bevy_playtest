@@ -2497,7 +2497,12 @@ reject at lint) and one `op`:
 authored as objects keyed by field index: `{"Health": {"0": 5}}`.
 Any other key — a field name, an index past the last field, a
 padded index like `"00"` — rejects the entry, just as an unknown
-struct field does.
+struct field does. Indices must also run from `"0"` with no gaps,
+for patches and spawns alike: to set only the second field of
+`struct Stats(u32, f32)`, author `{"0": ..., "1": 2.5}`, not
+`{"1": 2.5}`. A leading prefix (`{"0": 7}`) is fine: a patch
+leaves the remaining fields untouched, a spawn fills them like any
+other partial value.
 
 **Timing**: entries apply at T1 — after the driver's first
 update (so `Startup` schedules have run and the game's own

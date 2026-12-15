@@ -403,6 +403,25 @@ fn build_dynamic(
                     });
                 }
             }
+            // Keys must also be contiguous from "0". A dynamic tuple
+            // struct has no notion of a skipped index: `insert_boxed`
+            // appends, so `{"1": v}` would land at index 0 and patch
+            // (or build) the WRONG field, or fail a type check deep
+            // in apply. Filling the gaps would need the live entity
+            // (patch) or a Default (spawn); requiring the leading
+            // fields keeps the authored value self-describing.
+            let skipped: Vec<String> = (0..map.len())
+                .map(|i| i.to_string())
+                .filter(|k| !map.contains_key(k))
+                .map(|k| format!("`{k}`"))
+                .collect();
+            if !skipped.is_empty() {
+                return Err(format!(
+                    "'{fq}': tuple-struct fields must be given in order from \"0\" \
+                     with no gaps — missing {}",
+                    skipped.join(", ")
+                ));
+            }
             let mut dynts = DynamicTupleStruct::default();
             dynts.set_represented_type(Some(info));
             for i in 0..ti.field_len() {
@@ -648,8 +667,15 @@ mod tests {
     #[reflect(Component, no_auto_register)]
     struct UtHealth(u32);
 
+    /// A two-field tuple struct of different types: a key landing on
+    /// the wrong index is observable (and type-mismatched).
+    #[derive(Component, Reflect, Default)]
+    #[reflect(Component, Default, no_auto_register)]
+    struct UtStats(u32, f32);
+
     fn registry() -> TypeRegistry {
         let mut registry = TypeRegistry::new();
+        registry.register::<UtStats>();
         registry.register::<UtNoDefault>();
         registry.register::<UtWithDefault>();
         registry.register::<UtHealth>();
@@ -718,5 +744,43 @@ mod tests {
             {"name": "indexed", "op": {"spawn": {"components": {"UtHealth": {"0": 5}}}}}
         ]));
         assert_eq!(run_start_error(&ok), None);
+    }
+
+    #[test]
+    fn ensure_tuple_struct_rejects_sparse_keys_for_patch_and_spawn() {
+        for op in ["patch", "spawn"] {
+            let body = if op == "patch" {
+                serde_json::json!({"patch": {"select": "Anything",
+                    "components": {"UtStats": {"1": 2.5}}}})
+            } else {
+                serde_json::json!({"spawn": {"components": {"UtStats": {"1": 2.5}}}})
+            };
+            let spec = spec(serde_json::json!([{"name": "sparse", "op": body}]));
+            let err = run_start_error(&spec)
+                .unwrap_or_else(|| panic!("sparse tuple key must be rejected for {op}"));
+            assert!(
+                err.contains("'sparse'") && err.contains("missing `0`"),
+                "{op}: rejection must name the entry and the skipped index: {err}"
+            );
+        }
+    }
+
+    #[test]
+    fn ensure_tuple_struct_prefix_patch_writes_the_authored_fields() {
+        let registry = registry();
+        let spec = spec(serde_json::json!([
+            {"name": "both", "op": {"patch": {"select": "Body",
+                "components": {"UtStats": {"0": 7, "1": 2.5}}}}},
+            {"name": "lead", "op": {"patch": {"select": "Body",
+                "components": {"UtStats": {"0": 9}}}}}
+        ]));
+        let resolved = resolve_entries(&spec, &registry).expect("contiguous keys resolve");
+        let mut world = World::new();
+        let body = world
+            .spawn((bevy_ecs::prelude::Name::new("Body"), UtStats(1, 0.5)))
+            .id();
+        apply_entries(&mut world, &resolved, &registry).expect("patches apply");
+        let stats = world.get::<UtStats>(body).expect("component kept");
+        assert_eq!((stats.0, stats.1), (9, 2.5));
     }
 }
