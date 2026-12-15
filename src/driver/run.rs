@@ -202,9 +202,9 @@ pub struct RunState {
     /// hot path never rescans invariants. Undeclared axes (and a run
     /// with no bounds invariants at all) keep the default, making the
     /// widening strictly authoring-gated.
-    pub(super) runaway_extent_x: f32,
-    pub(super) runaway_extent_y: f32,
-    pub(super) runaway_extent_z: f32,
+    runaway_extent_x: f32,
+    runaway_extent_y: f32,
+    runaway_extent_z: f32,
 }
 
 impl RunState {
