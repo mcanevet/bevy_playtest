@@ -631,9 +631,11 @@ recorded key substituted at least one token; unused keys reject at load), and
   `places_seen`, `places_archived` (first-reaching action sequence
   recorded, capped at 256 actions), `dropped_too_long`, and replay
   bookkeeping: `places_explored` (places explored from at least once),
-  `replays_attempted`, `replays_landed` (replay matched the place and
-  live exploration resumed from there), and `replays_abandoned` (replay
-  timed out without matching; never retried). Absent on non-explorer
+  `replays_attempted` (every replay episode that started, including one
+  still in progress when the shared budget ended), `replays_landed`
+  (replay matched the place and live exploration resumed from there),
+  and `replays_abandoned` (replay timed out without matching; never
+  retried). Absent on non-explorer
   runs. The episode driver `driver::run_scenario_with_archive` runs live
   exploration, and when it stalls for 180 driver frames without a new
   archived place, replays the under-explored archive entry with the

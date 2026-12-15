@@ -77,6 +77,13 @@ static RUN_SERIAL: Mutex<()> = Mutex::new(());
 /// everything afterwards (setup included) is then attributable to
 /// this run.
 pub fn try_acquire_run() -> Result<RunGuard, String> {
+    try_acquire_run_suppressed(false)
+}
+
+/// Acquire the active run with capture suppression set from the start, so
+/// setup-phase events (replay App construction) are dropped. Used by the
+/// episode driver for replay episodes.
+pub(crate) fn try_acquire_run_suppressed(suppressed: bool) -> Result<RunGuard, String> {
     // Non-blocking: rejection over serialization. Poison recovery is
     // REQUIRED here, not optional: a setup-phase panic unwinds through
     // RunGuard, which drops the MutexGuard mid-panic and poisons
@@ -100,7 +107,10 @@ pub fn try_acquire_run() -> Result<RunGuard, String> {
     // releasing. Stale events here would mean stragglers from a prior
     // run arrived before this acquisition — impossible by ordering;
     // drop them defensively anyway.
-    *guard = Some(ActiveRun::default());
+    *guard = Some(ActiveRun {
+        suppressed,
+        ..ActiveRun::default()
+    });
     drop(guard);
     Ok(RunGuard(Some(serial)))
 }
@@ -146,6 +156,22 @@ pub(crate) fn suppress_capture(suppressed: bool) {
     if let Some(run) = lock_active_run().as_mut() {
         run.suppressed = suppressed;
     }
+}
+
+/// RAII handle: capture is suppressed from creation until dropped, when
+/// it is restored. Ensures every early return / panic clears suppression.
+pub(crate) struct SuppressionGuard;
+
+impl Drop for SuppressionGuard {
+    fn drop(&mut self) {
+        suppress_capture(false);
+    }
+}
+
+/// Start suppressing capture and return a guard that restores it on drop.
+pub(crate) fn suppress_capture_guard() -> SuppressionGuard {
+    suppress_capture(true);
+    SuppressionGuard
 }
 
 /// Set the current frame stamp (called by the driver each tick).

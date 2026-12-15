@@ -225,3 +225,218 @@ fn non_explorer_path_is_unchanged() {
         "non-explorer runs carry no archive summary"
     );
 }
+
+// --- Review-fix regressions ------------------------------------------------
+
+/// A setup plugin that logs an error at `finish`: used to prove replay
+/// App setup is captured/suppressed correctly.
+struct SetupLogPlugin;
+
+impl Plugin for SetupLogPlugin {
+    fn build(&self, _app: &mut App) {}
+    fn finish(&self, _app: &mut App) {
+        tracing::error!("replay setup error");
+    }
+}
+
+#[test]
+fn early_episode_gating_violation_survives_merge() {
+    let _slot = common::run_slot();
+    static GENERATION: AtomicUsize = AtomicUsize::new(0);
+    let build = || {
+        let generation = GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
+        let mut app = game();
+        // Live episode has a NaN transform (a gating finite_transforms
+        // violation reported mid-frame); replay App is clean.
+        app.add_systems(Startup, |mut commands: Commands| {
+            commands.spawn((Name::new("ReplayTarget"), Transform::default()));
+        })
+        .add_systems(Update, move |mut q: Query<&mut Transform, With<Name>>| {
+            for mut t in q.iter_mut() {
+                if generation == 1 {
+                    t.translation.x = f32::NAN;
+                } else {
+                    t.translation.x = 1.0;
+                }
+            }
+        });
+        app
+    };
+    let scenario: bevy_playtest::scenario::Scenario = serde_json::from_str(
+        r#"{"bot":{"type":"explorer","seed":1,"raw_surface":{"keys":["KeyM","KeyN"],"mouse_buttons":[]}},"duration_s":12.0,"tps":60}"#,
+    )
+    .unwrap();
+    let report = run_scenario_with_archive(build, &scenario).expect("archived run completes");
+    let archive = report.archive.expect("archive");
+    assert!(
+        archive.replays_landed >= 1,
+        "replay must have happened: {archive:?}"
+    );
+    assert_eq!(
+        report.status,
+        bevy_playtest::enums::PlaytestStatus::Fail,
+        "episode 0 gating violation must fail the merged run: {:?}",
+        report.violations
+    );
+    let nan = report
+        .violations
+        .iter()
+        .find(|v| v.rule == "finite_transforms")
+        .expect("episode 0 finite_transforms preserved");
+    assert!(nan.count >= 1);
+    let summary = report
+        .finding_summary
+        .as_ref()
+        .expect("finding summary computed on merged violations");
+    assert!(
+        summary.gating >= 1,
+        "finding summary must count the early gating violation: {summary:?}"
+    );
+}
+
+#[test]
+fn stalled_live_episode_is_not_audited_with_full_duration() {
+    let _slot = common::run_slot();
+    let build = || {
+        let mut app = game();
+        app.add_systems(Startup, |mut commands: Commands| {
+            commands.spawn((Name::new("ReplayTarget"), Transform::default()));
+        })
+        .add_systems(
+            Update,
+            move |generation: Res<Generation>, mut q: Query<&mut Transform, With<Name>>| {
+                // Replay generation enters the region on the Won screen.
+                if generation.0 > 1 {
+                    for mut t in q.iter_mut() {
+                        t.translation.x = 1.0;
+                    }
+                }
+            },
+        );
+        app
+    };
+    let scenario: bevy_playtest::scenario::Scenario = serde_json::from_str(
+        r#"{"bot":{"type":"explorer","seed":1,"raw_surface":{"keys":["KeyM","KeyN"],"mouse_buttons":[]}},"duration_s":12.0,"tps":60,"invariants":[{"name":"replay_target_reached","rule":"eventually_enters","target_selector":{"with_component":{"name":"Name"}},"region":{"center":[1.0,0.0,0.0],"half_extents":[0.5,0.5,0.5]},"after_s":0.0,"before_s":10.0}]}"#,
+    )
+    .unwrap();
+    let report = run_scenario_with_archive(build, &scenario).expect("archived run completes");
+    let archive = report.archive.expect("archive");
+    assert!(
+        archive.replays_landed >= 1,
+        "replay must have happened: {archive:?}"
+    );
+    assert!(
+        !report
+            .violations
+            .iter()
+            .any(|v| v.rule == "eventually_enters"),
+        "truncated live episode must not produce a false eventually_enters miss: {:?}",
+        report
+            .violations
+            .iter()
+            .map(|v| (
+                v.rule.clone(),
+                v.first_frame,
+                v.last_frame,
+                v.detail.clone()
+            ))
+            .collect::<Vec<_>>()
+    );
+}
+
+#[test]
+fn report_sections_merge_across_episodes() {
+    let _slot = common::run_slot();
+    let scenario: bevy_playtest::scenario::Scenario = serde_json::from_str(
+        r#"{"bot":{"type":"explorer","seed":1,"raw_surface":{"keys":["KeyM","KeyN"],"mouse_buttons":[]}},"duration_s":12.0,"tps":60,"record_digest":true,"liveness":{"progress":{"mode":"auto"}}}"#,
+    )
+    .unwrap();
+    let report = run_scenario_with_archive(game, &scenario).expect("archived run completes");
+    let trace = report.state_trace.expect("state trace");
+    let labels: Vec<&str> = trace
+        .schedules_run
+        .iter()
+        .map(|s| s.label.as_str())
+        .collect();
+    assert!(labels.contains(&"OnEnter(Menu)"), "episode 0 trace kept");
+    assert!(labels.contains(&"OnEnter(Level)"), "level trace merged");
+    assert!(
+        labels.contains(&"OnEnter(Won)"),
+        "replay episode trace kept"
+    );
+    // Schedule frames span both episodes monotonically.
+    assert!(
+        trace
+            .schedules_run
+            .windows(2)
+            .all(|w| w[0].frame <= w[1].frame),
+        "schedule runs ordered across episodes"
+    );
+    assert!(
+        !report.state_digest.is_empty(),
+        "digest series merged across episodes"
+    );
+    assert!(
+        report
+            .state_digest
+            .windows(2)
+            .all(|w| w[0].frame <= w[1].frame),
+        "digest frames monotonic across episodes"
+    );
+    assert!(
+        !report.progress_samples.is_empty(),
+        "progress samples merged across episodes"
+    );
+    assert!(
+        report
+            .progress_samples
+            .windows(2)
+            .all(|w| w[0].frame <= w[1].frame),
+        "progress sample frames monotonic across episodes"
+    );
+}
+
+#[test]
+fn replay_setup_logging_produces_no_finding() {
+    let _slot = common::run_slot();
+    static GENERATION: AtomicUsize = AtomicUsize::new(0);
+    let build = || {
+        let generation = GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
+        let mut app = game();
+        if generation > 1 {
+            // Logs during replay App finish (after run acquisition, before
+            // the replay place matches): must be suppressed.
+            app.add_plugins(SetupLogPlugin);
+        }
+        app
+    };
+    let scenario = explore_scenario(12.0);
+    let report = run_scenario_with_archive(build, &scenario).expect("archived run completes");
+    let archive = report.archive.expect("archive");
+    assert!(
+        archive.replays_landed >= 1,
+        "replay must have happened: {archive:?}"
+    );
+    assert!(
+        !report.violations.iter().any(|v| v.rule == "log_error"),
+        "replay setup logging must be suppressed: {:?}",
+        report
+            .violations
+            .iter()
+            .map(|v| (v.rule.clone(), v.detail.clone()))
+            .collect::<Vec<_>>()
+    );
+}
+
+#[test]
+fn archive_driver_reports_no_archive_for_non_explorer() {
+    let _slot = common::run_slot();
+    let scenario: bevy_playtest::scenario::Scenario =
+        serde_json::from_str(r#"{"bot":{"type":"chaos","seed":1},"duration_s":0.2,"tps":60}"#)
+            .unwrap();
+    let report = run_scenario_with_archive(game, &scenario).expect("archived run completes");
+    assert!(
+        report.archive.is_none(),
+        "non-explorer run through the episode driver reports no archive"
+    );
+}

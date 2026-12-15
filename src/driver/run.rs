@@ -442,6 +442,10 @@ pub(super) struct EpisodeConfig {
     pub end_frame: u64,
     /// Episode start phase.
     pub phase: EpisodePhase,
+    /// Whether this run finalizes the report verdict/summary/issue gate
+    /// (true for a standalone run; false for intermediate episodes whose
+    /// reports are merged and finalized once by the episode driver).
+    pub finalize: bool,
 }
 
 /// What ended an episode early.
@@ -482,6 +486,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
         phase: EpisodePhase::Live {
             trigger_stall: false,
         },
+        finalize: true,
     };
     let (report, _signal) = run_scenario_inner(app, scenario, config, &mut archive)?;
     Ok(report)
@@ -548,7 +553,14 @@ pub(super) fn run_scenario_inner(
     // very app would deadlock the loop waiting for that worker. The
     // guard must outlive the catch_unwind so the unwinding loop's own
     // panic is captured before the run ends.
-    let _run_guard = sinks::try_acquire_run().map_err(ScenarioError::Rejected)?;
+    let replay_phase = matches!(config.phase, EpisodePhase::Replay { .. });
+    // Replay episodes suppress panic/log capture from BEFORE acquisition
+    // so nothing emitted during App finish/cleanup, oracle installation
+    // or the replay prefix (before the target place matches) can become a
+    // finding. Live episodes keep the historical capture-on behavior.
+    let _run_guard =
+        sinks::try_acquire_run_suppressed(replay_phase).map_err(ScenarioError::Rejected)?;
+    let _suppression_guard = replay_phase.then(sinks::suppress_capture_guard);
 
     // Finish plugin building exactly like App::run would.
     while matches!(app.plugins_state(), PluginsState::Adding) {
@@ -996,9 +1008,9 @@ pub(super) fn run_scenario_inner(
     );
     if replay_phase {
         app.insert_resource(ReplayPrefixActive);
-        sinks::suppress_capture(true);
     }
     let episode_signal = std::cell::RefCell::new(EpisodeSignal::Completed);
+    let stalled_at_budget_end = std::cell::Cell::new(false);
     let loop_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         // Explorer v2 (the scheduler bot): driver-side state, no ECS.
         // The reaction detector and the scheduler sit beside the loop
@@ -1250,7 +1262,6 @@ pub(super) fn run_scenario_inner(
                         }
                     }
                 }
-                let mut place_first_reached = false;
                 if replay_prefix.is_none() {
                     if let Some(archive) = explorer_archive.borrow_mut().as_mut() {
                         let empty: &[crate::input::deliver::ActionRecord] = &[];
@@ -1260,7 +1271,6 @@ pub(super) fn run_scenario_inner(
                             .map_or(empty, |q| &q.log);
                         if archive.record(place_key, frame, log) {
                             last_new_place_frame = frame;
-                            place_first_reached = true;
                         }
                     }
                 }
@@ -1309,7 +1319,7 @@ pub(super) fn run_scenario_inner(
                         {
                             queue.push(work.action);
                         }
-                        if replay_prefix.is_none() && !place_first_reached {
+                        if replay_prefix.is_none() {
                             if let Some(archive) = explorer_archive.borrow_mut().as_mut() {
                                 archive.mark_explored(place_key);
                             }
@@ -1396,6 +1406,7 @@ pub(super) fn run_scenario_inner(
                 if let Some(mut state) = app.world_mut().get_resource_mut::<RunState>() {
                     state.frame += 1;
                 }
+                stalled_at_budget_end.set(i + 1 >= total_ticks);
                 *episode_signal.borrow_mut() = EpisodeSignal::Stalled;
                 break;
             }
@@ -1781,8 +1792,27 @@ pub(super) fn run_scenario_inner(
     // last frame are judged on the span they accrued, and run-end
     // misses fire. They report into RunViolations, so they run before
     // it is removed below.
-    let abandoned_replay = signal == EpisodeSignal::ReplayAbandoned;
-    if !abandoned_replay {
+    // Run-end audits fire ONLY at the true end of the run: the final
+    // episode. Intermediate episodes (a stalled live episode that will be
+    // followed by a replay, an abandoned replay, or any episode followed
+    // by another) are discarded spans; auditing them with the scenario's
+    // full duration would emit false deadline/vacuity misses. Records from
+    // intermediate episodes still reach the archive and the merged report,
+    // but deadline-style audits are run-scoped judgments over the final
+    // episode's span.
+    let final_episode = crash_detected
+        || match signal {
+            EpisodeSignal::Completed => true,
+            EpisodeSignal::Stalled => {
+                stalled_at_budget_end.get()
+                    || !explorer_archive
+                        .borrow()
+                        .as_ref()
+                        .is_some_and(|a| a.has_frontier())
+            }
+            EpisodeSignal::ReplayAbandoned => false,
+        };
+    if final_episode {
         let run_end = crate::oracle::RunEnd {
             invariants: &scenario.invariants,
             last_frame: state.frame,
@@ -1847,19 +1877,21 @@ pub(super) fn run_scenario_inner(
     metrics.worst_frame_ms = state.frame_timing.worst_ms;
 
     let entities_observable = state.saw_transform_entity || state.saw_ui_entity;
-    vacuity_findings(
-        &mut snap,
-        entities_observable,
-        crash_detected,
-        &scenario,
-        state.frame,
-    );
 
     // Run-end audits, oracle by oracle: judgments that need the whole
     // run (vacuity, deadlines known only at the end). Like the guards
     // above they may demote a Pass. An audit finding is dropped when a
     // guard above already named the same (rule, target).
-    if !abandoned_replay {
+    if final_episode {
+        vacuity_findings(
+            &mut snap,
+            entities_observable,
+            crash_detected,
+            &scenario,
+            state.frame,
+        );
+    }
+    if final_episode {
         let run_end = crate::oracle::RunEnd {
             invariants: &scenario.invariants,
             last_frame: state.frame,
@@ -2299,20 +2331,117 @@ pub(super) fn run_scenario_inner(
     // summarizes (violations, held_invariants) is final. Uses the
     // SAME escalation context the verdict used, so the counts can
     // never disagree with the status line.
+    if config.finalize {
+        report.compute_finding_summary(
+            scenario.strict_warnings,
+            scenario.liveness.progress.require_surface,
+        );
+        // NewOrRegressed gate (memo §2): issue-file load + adjudication
+        // computed on the FINAL violation snapshot, at the same choke
+        // point as the summary so the gate's classification and the
+        // summary's can never disagree. Unmatched/known-open/muted
+        // matchables carry on as today; NEW and REOPENED-findings flip
+        // the status to Fail; vacuity/panic/infrastructure never look
+        // the file up. Every matchable gate-relevant finding stays in
+        // the report (presence pin) with its `issue` block attached.
+        // Runs WITHOUT an issues file never enter this branch at all —
+        // report bytes identical to today (parity doctrine).
+        let mut issues_load = crate::issues::LoadOutcome::resolve(None, scenario.name.as_deref())
+            .map_err(ScenarioError::Rejected)?;
+        if !issues_load.by_fingerprint.is_empty()
+            || !issues_load.dropped_notes.is_empty()
+            || !issues_load.entry_drop_notes.is_empty()
+        {
+            let key = crate::issues::scenario_key(scenario.name.as_deref());
+            let gate = crate::issues::adjudicate(
+                &report.violations,
+                &mut issues_load,
+                &key,
+                scenario.strict_warnings,
+                scenario.liveness.progress.require_surface,
+            );
+            for (v, m) in report.violations.iter_mut().zip(gate.matches.iter()) {
+                v.issue = m.clone();
+            }
+            // The gate's classification feeds the same verdict: a crash
+            // stays terminal (the gate still classifies and reports); NEW or
+            // REOPENED findings fail the run; a failing run whose gating
+            // findings are all known issues passes (see crate::verdict).
+            report.status = crate::verdict::verdict(
+                crash_detected,
+                &report.violations,
+                escalation,
+                Some(&gate),
+            );
+            report.issue_gate = Some(gate);
+        }
+        // Mint (memo §2.4): only when the opt-in env var is set — the
+        // discover->mint->commit flow. Always leaves the loud witness
+        // block, even when it minted/refused nothing. Lint mode refuses
+        // (plugin-side); a crash never reaches this tail by construction
+        // (review round-1 B2 fold: the mint block below is now GATED on
+        // the run not having crashed, making the `crashing runs never
+        // reach here` doc in issues.rs empirically true — a crash run
+        // mints nothing, updates nothing, refuses nothing).
+        if report.status != PlaytestStatus::Crash
+            && std::env::var_os(crate::issues::ENV_UPDATE_ISSUES).is_some_and(|v| !v.is_empty())
+        {
+            if let Some(path) = issues_load.path.as_deref() {
+                let key = crate::issues::scenario_key(scenario.name.as_deref());
+                match crate::issues::mint(
+                    path,
+                    &report.violations,
+                    &key,
+                    scenario.strict_warnings,
+                    scenario.liveness.progress.require_surface,
+                    "in_process",
+                ) {
+                    Ok(m) => report.minted_issues = Some(m),
+                    Err(note) => {
+                        // Loud, never silent: a failed mint surfaces on
+                        // the report it was meant to witness.
+                        report.minted_issues = Some(crate::issues::MintedIssues {
+                            minted: vec![],
+                            updated: vec![],
+                            refused: vec![note],
+                        });
+                    }
+                }
+            } else {
+                report.minted_issues = Some(crate::issues::MintedIssues {
+                    minted: vec![],
+                    updated: vec![],
+                    refused: vec![format!(
+                        "mint refused: no issues file resolvable ({} not set)",
+                        crate::issues::ENV_ISSUES_FILE
+                    )],
+                });
+            }
+        }
+    }
+    Ok((report, signal))
+}
+
+/// Finalize a merged report against the complete combined violations:
+/// recompute the finding summary, load the issue DB, run the gate, and
+/// mint when opted in. Mirrors `run_scenario_inner`'s tail so a
+/// standalone run and the episode driver share one behavior.
+pub(super) fn finalize_merged_report(
+    report: &mut PlaytestReport,
+    scenario: &Scenario,
+    crash_detected: bool,
+) -> Result<(), ScenarioError> {
+    let escalation = crate::verdict::Escalation::of(scenario);
+    report.issue_gate = None;
+    report.minted_issues = None;
+    for v in report.violations.iter_mut() {
+        v.issue = None;
+    }
+    report.status = crate::verdict::verdict(crash_detected, &report.violations, escalation, None);
     report.compute_finding_summary(
         scenario.strict_warnings,
         scenario.liveness.progress.require_surface,
     );
-    // NewOrRegressed gate (memo §2): issue-file load + adjudication
-    // computed on the FINAL violation snapshot, at the same choke
-    // point as the summary so the gate's classification and the
-    // summary's can never disagree. Unmatched/known-open/muted
-    // matchables carry on as today; NEW and REOPENED-findings flip
-    // the status to Fail; vacuity/panic/infrastructure never look
-    // the file up. Every matchable gate-relevant finding stays in
-    // the report (presence pin) with its `issue` block attached.
-    // Runs WITHOUT an issues file never enter this branch at all —
-    // report bytes identical to today (parity doctrine).
     let mut issues_load = crate::issues::LoadOutcome::resolve(None, scenario.name.as_deref())
         .map_err(ScenarioError::Rejected)?;
     if !issues_load.by_fingerprint.is_empty()
@@ -2330,22 +2459,10 @@ pub(super) fn run_scenario_inner(
         for (v, m) in report.violations.iter_mut().zip(gate.matches.iter()) {
             v.issue = m.clone();
         }
-        // The gate's classification feeds the same verdict: a crash
-        // stays terminal (the gate still classifies and reports); NEW or
-        // REOPENED findings fail the run; a failing run whose gating
-        // findings are all known issues passes (see crate::verdict).
         report.status =
             crate::verdict::verdict(crash_detected, &report.violations, escalation, Some(&gate));
         report.issue_gate = Some(gate);
     }
-    // Mint (memo §2.4): only when the opt-in env var is set — the
-    // discover->mint->commit flow. Always leaves the loud witness
-    // block, even when it minted/refused nothing. Lint mode refuses
-    // (plugin-side); a crash never reaches this tail by construction
-    // (review round-1 B2 fold: the mint block below is now GATED on
-    // the run not having crashed, making the `crashing runs never
-    // reach here` doc in issues.rs empirically true — a crash run
-    // mints nothing, updates nothing, refuses nothing).
     if report.status != PlaytestStatus::Crash
         && std::env::var_os(crate::issues::ENV_UPDATE_ISSUES).is_some_and(|v| !v.is_empty())
     {
@@ -2361,8 +2478,6 @@ pub(super) fn run_scenario_inner(
             ) {
                 Ok(m) => report.minted_issues = Some(m),
                 Err(note) => {
-                    // Loud, never silent: a failed mint surfaces on
-                    // the report it was meant to witness.
                     report.minted_issues = Some(crate::issues::MintedIssues {
                         minted: vec![],
                         updated: vec![],
@@ -2375,13 +2490,13 @@ pub(super) fn run_scenario_inner(
                 minted: vec![],
                 updated: vec![],
                 refused: vec![format!(
-                    "mint refused: no issues file resolvable ({} not set)",
+                    "mint refused: no issues file resolvable ({0} not set)",
                     crate::issues::ENV_ISSUES_FILE
                 )],
             });
         }
     }
-    Ok((report, signal))
+    Ok(())
 }
 
 struct ReplayPrefix {

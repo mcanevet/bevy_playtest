@@ -105,6 +105,9 @@ pub(crate) enum ReplayOutcome {
     /// Not replayed yet.
     #[default]
     Pending,
+    /// Replay episode started but has not resolved (landed or
+    /// abandoned) — e.g. the shared budget ended mid-replay.
+    Attempted,
     /// Replay matched the place and live exploration resumed from it.
     Landed,
     /// Replay timed out without matching the place. Never retried.
@@ -179,7 +182,7 @@ impl Archive {
         let count = delivered().count();
         if count > MAX_ARCHIVE_SEQUENCE_LEN {
             self.dropped_too_long += 1;
-            return true;
+            return false;
         }
         let actions = delivered().map(|r| r.action.clone()).collect();
         self.entries.insert(
@@ -200,6 +203,13 @@ impl Archive {
     pub(crate) fn mark_explored(&mut self, key: PlaceKey) {
         if let Some(entry) = self.entries.get_mut(&key) {
             entry.explored = true;
+        }
+    }
+
+    /// Mark a replay attempt as started (in progress).
+    pub(crate) fn mark_replay_attempted(&mut self, key: PlaceKey) {
+        if let Some(entry) = self.entries.get_mut(&key) {
+            entry.replay = ReplayOutcome::Attempted;
         }
     }
 
@@ -249,12 +259,17 @@ impl Archive {
             .values()
             .filter(|e| e.replay == ReplayOutcome::Abandoned)
             .count();
+        let replays_attempted = self
+            .entries
+            .values()
+            .filter(|e| e.replay != ReplayOutcome::Pending)
+            .count();
         crate::state::ArchiveSummary {
             places_seen: self.seen.len(),
             places_archived: self.entries.len(),
             dropped_too_long: self.dropped_too_long,
             places_explored,
-            replays_attempted: replays_landed + replays_abandoned,
+            replays_attempted,
             replays_landed,
             replays_abandoned,
         }
@@ -435,21 +450,36 @@ mod tests {
     }
 
     #[test]
+    fn a_place_recorded_then_explored_same_frame_is_not_a_frontier() {
+        let mut archive = Archive::default();
+        let k = key("Main", 1, 1);
+        let log = [ok_record(0, Action::Wait { frames: 1 })];
+        assert!(archive.record(k, 5, &log));
+        archive.mark_explored(k);
+        assert!(!archive.has_frontier());
+        assert!(archive.next_frontier().is_none());
+        assert_eq!(archive.summary().places_explored, 1);
+    }
+
+    #[test]
     fn summary_counts_explored_and_replay_outcomes() {
         let mut archive = Archive::default();
         let ka = key("A", 1, 1);
         let kb = key("B", 1, 1);
         let kc = key("C", 1, 1);
+        let kd = key("D", 1, 1);
         let log = [ok_record(0, Action::Wait { frames: 1 })];
         archive.record(ka, 5, &log);
         archive.record(kb, 5, &log);
         archive.record(kc, 5, &log);
+        archive.record(kd, 5, &log);
         archive.mark_explored(ka);
         archive.mark_replay_landed(kb);
         archive.mark_replay_abandoned(kc);
+        archive.mark_replay_attempted(kd);
         let s = archive.summary();
         assert_eq!(s.places_explored, 1);
-        assert_eq!(s.replays_attempted, 2);
+        assert_eq!(s.replays_attempted, 3);
         assert_eq!(s.replays_landed, 1);
         assert_eq!(s.replays_abandoned, 1);
     }
@@ -461,7 +491,10 @@ mod tests {
             .map(|_| ok_record(0, Action::Wait { frames: 1 }))
             .collect();
         let long = key("Long", 1, 1);
-        archive.record(long, 1, &log);
+        assert!(
+            !archive.record(long, 1, &log),
+            "dropped-too-long place is not reported as newly archived"
+        );
         assert_eq!(archive.summary().places_seen, 1);
         assert_eq!(archive.summary().places_archived, 0);
         assert_eq!(archive.summary().dropped_too_long, 1);
