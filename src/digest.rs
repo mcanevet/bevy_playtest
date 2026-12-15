@@ -117,7 +117,7 @@ pub fn compute_digest(world: &mut World) -> u64 {
     let archetype_excess = crate::injected::archetype_excess(world);
     hasher = hash_usize(hasher, archetype_count - archetype_excess);
 
-    hash_world_content(world, hasher)
+    hash_world_content(world, hasher, None)
 }
 
 /// The digest without the entity and archetype counts: what the world
@@ -126,12 +126,23 @@ pub fn compute_digest(world: &mut World) -> u64 {
 /// often than a reaction (picking inserts its hover component on the
 /// first hover of a node).
 pub(crate) fn compute_content_digest(world: &mut World) -> u64 {
-    hash_world_content(world, fnv_hasher())
+    hash_world_content(world, fnv_hasher(), None)
+}
+
+/// Content digest with all float content quantized to a `cell`-unit grid:
+/// Transform and UiTransform translations and every reflected `f32`/`f64`
+/// leaf become `(v / cell).floor()`, hashed by their integer value. The rest
+/// of the content digest is unchanged.
+pub(crate) fn compute_content_digest_quantized(world: &mut World, cell: f32) -> u64 {
+    hash_world_content(world, fnv_hasher(), Some(cell))
 }
 
 /// Fold the world's content (transforms, UI transforms, reflected game
 /// resources and component type counts) into `hasher`.
-fn hash_world_content(world: &mut World, mut hasher: u64) -> u64 {
+///
+/// When `cell` is `Some(cell)`, float content is quantized to a grid of
+/// `cell` units; `None` hashes exact bits.
+fn hash_world_content(world: &mut World, mut hasher: u64, cell: Option<f32>) -> u64 {
     // --- Transform translations (sorted) ---
     // Collect all transforms, sort by (x_bits, y_bits, z_bits) for canonical order.
     // Probe entities (HarnessInjected: the screen-liveness rig) are
@@ -143,12 +154,17 @@ fn hash_world_content(world: &mut World, mut hasher: u64) -> u64 {
             bevy_ecs::query::Without<crate::injected::HarnessInjected>,
         >()
         .iter(world)
-        .map(|t| {
-            (
+        .map(|t| match cell {
+            Some(cell) => (
+                quantize_translation(t.translation.x, cell),
+                quantize_translation(t.translation.y, cell),
+                quantize_translation(t.translation.z, cell),
+            ),
+            None => (
                 t.translation.x.to_bits() as u64,
                 t.translation.y.to_bits() as u64,
                 t.translation.z.to_bits() as u64,
-            )
+            ),
         })
         .collect();
     translations.sort();
@@ -174,7 +190,13 @@ fn hash_world_content(world: &mut World, mut hasher: u64) -> u64 {
                 // Extract Px values only; other units (Percent, Viewport) are ignored for digest simplicity.
                 match ut.translation.x {
                     bevy_ui::Val::Px(x) => match ut.translation.y {
-                        bevy_ui::Val::Px(y) => Some((x.to_bits() as u64, y.to_bits() as u64)),
+                        bevy_ui::Val::Px(y) => Some(match cell {
+                            Some(cell) => (
+                                quantize_translation(x, cell),
+                                quantize_translation(y, cell),
+                            ),
+                            None => (x.to_bits() as u64, y.to_bits() as u64),
+                        }),
                         _ => None,
                     },
                     _ => None,
@@ -190,12 +212,98 @@ fn hash_world_content(world: &mut World, mut hasher: u64) -> u64 {
     }
 
     // --- Reflected resources (game-only, sorted by type path) ---
-    collect_resource_digests(world, &mut hasher);
+    collect_resource_digests(world, &mut hasher, cell);
 
     // --- Component type counts (game-only, sorted by type path) ---
     collect_component_type_digests(world, &mut hasher);
 
     hasher
+}
+
+/// Quantize one translation component to the grid cell, folding the
+/// floor to a deterministic integer. Non-finite values saturate/zero
+/// deterministically via the float-to-int cast policy; no panics.
+fn quantize_translation(v: f32, cell: f32) -> u64 {
+    (v / cell).floor() as i64 as u64
+}
+
+/// Quantize an f64 leaf to the same grid, folding the floor to integer bits.
+fn quantize_translation_f64(v: f64, cell: f32) -> u64 {
+    (v / cell as f64).floor() as i64 as u64
+}
+
+/// Quantize a signed integer leaf to the grid with floor division (safe for
+/// negatives via `div_euclid`), folded to u64 bits deterministically.
+fn quantize_integer(v: i128, cell: f32) -> u64 {
+    if cell.is_finite() && cell >= 1.0 {
+        let cell_i = cell.trunc() as i128;
+        if cell_i > 0 {
+            return v.div_euclid(cell_i) as u64;
+        }
+    }
+    (v as f64 / cell as f64).floor() as i128 as u64
+}
+
+/// Quantize an unsigned integer leaf to the grid, folded to u64 bits.
+fn quantize_unsigned(v: u128, cell: f32) -> u64 {
+    if cell.is_finite() && cell >= 1.0 {
+        let cell_u = cell.trunc() as u128;
+        if let Some(quotient) = v.checked_div(cell_u) {
+            return quotient as u64;
+        }
+    }
+    (v as f64 / cell as f64).floor() as u128 as u64
+}
+
+/// Canonical hash of the settled state configuration: every reflected
+/// `State<S>` resource, folded as sorted `(full type path, canonical value)`
+/// pairs. `None` when no reflected `State<...>` resource is readable (reflect
+/// off or no states), leaving callers to fall back to schedule labels.
+/// `NextState`/`PreviousState` and transition events are deliberately excluded.
+pub(crate) fn state_config_digest(world: &World) -> Option<u64> {
+    let registry_arc = world.get_resource::<bevy_ecs::reflect::AppTypeRegistry>()?;
+    let registry = registry_arc.0.read();
+
+    let mut entries: Vec<(String, u64)> = vec![];
+    for type_reg in registry.iter() {
+        let full_path = type_reg.type_info().type_path_table().path();
+        let short_path = type_reg.type_info().type_path_table().short_path();
+        if !full_path.starts_with("bevy_state::") || !short_path.starts_with("State<") {
+            continue;
+        }
+        let Some(reflect_component) = type_reg.data::<bevy_ecs::reflect::ReflectComponent>() else {
+            continue;
+        };
+        let Some(component_id) = world.components().get_valid_id(type_reg.type_id()) else {
+            continue;
+        };
+        let Some(resource_entity) = world.resource_entities().get(component_id) else {
+            continue;
+        };
+        let Ok(entity_ref) = world.get_entity(resource_entity) else {
+            continue;
+        };
+        let Some(reflect) = reflect_component.reflect(entity_ref) else {
+            continue;
+        };
+        let mut value_h = fnv_hasher();
+        hash_canonical(reflect.as_partial_reflect(), &mut value_h);
+        entries.push((full_path.to_string(), value_h));
+    }
+    if entries.is_empty() {
+        return None;
+    }
+    entries.sort();
+    let mut h = fnv_hasher();
+    h = hash_usize(h, entries.len());
+    for (path, value_h) in entries {
+        h = hash_usize(h, path.len());
+        for b in path.bytes() {
+            h = hash_u64(h, b as u64);
+        }
+        h = hash_u64(h, value_h);
+    }
+    Some(h)
 }
 
 /// Harness bookkeeping resources that must be excluded from the digest:
@@ -314,7 +422,7 @@ pub(crate) fn collect_resource_reflections_locked<'a>(
 /// no owned path strings, no rendered values. (A single scratch Vec of
 /// pairs is allocated per frame; bounded by the number of reflected
 /// resources, not the serialized size of their values.)
-fn collect_resource_digests(world: &World, hasher: &mut u64) {
+fn collect_resource_digests(world: &World, hasher: &mut u64, cell: Option<f32>) {
     let Some(registry_arc) = world.get_resource::<bevy_ecs::reflect::AppTypeRegistry>() else {
         return;
     };
@@ -366,7 +474,12 @@ fn collect_resource_digests(world: &World, hasher: &mut u64) {
         }
 
         let mut value_h = fnv_hasher();
-        hash_canonical(reflect.as_partial_reflect(), &mut value_h);
+        match cell {
+            Some(cell) => {
+                hash_canonical_quantized(reflect.as_partial_reflect(), &mut value_h, cell)
+            }
+            None => hash_canonical(reflect.as_partial_reflect(), &mut value_h),
+        }
 
         resource_hashes.push((key_h, value_h));
     }
@@ -637,7 +750,26 @@ fn render_canonical(value: &dyn bevy_reflect::PartialReflect) -> String {
 ///   other opaque leaves hash their `Debug` rendering (residual risk
 ///   surface, same as `render_canonical`).
 pub(crate) fn hash_canonical(value: &dyn bevy_reflect::PartialReflect, hasher: &mut u64) {
-    fn rec(value: &dyn bevy_reflect::PartialReflect, hasher: &mut u64) {
+    hash_canonical_with_cell(value, hasher, None);
+}
+
+/// Quantized twin of [`hash_canonical`]: every reflected `f32`/`f64` leaf is
+/// coarsened to the `cell` grid (`floor(v / cell)` as integer bits) before
+/// hashing; all other structure is identical to [`hash_canonical`].
+pub(crate) fn hash_canonical_quantized(
+    value: &dyn bevy_reflect::PartialReflect,
+    hasher: &mut u64,
+    cell: f32,
+) {
+    hash_canonical_with_cell(value, hasher, Some(cell));
+}
+
+fn hash_canonical_with_cell(
+    value: &dyn bevy_reflect::PartialReflect,
+    hasher: &mut u64,
+    cell: Option<f32>,
+) {
+    fn rec(value: &dyn bevy_reflect::PartialReflect, hasher: &mut u64, cell: Option<f32>) {
         use bevy_reflect::ReflectRef;
 
         // Tag the KIND first: distinct reflect shapes for the same bytes
@@ -650,8 +782,8 @@ pub(crate) fn hash_canonical(value: &dyn bevy_reflect::PartialReflect, hasher: &
                 for (k, v) in map.iter() {
                     // Sub-hasher per entry: numeric sort is order-independent.
                     let mut eh = fnv_hasher();
-                    rec(k.as_partial_reflect(), &mut eh);
-                    rec(v.as_partial_reflect(), &mut eh);
+                    rec(k.as_partial_reflect(), &mut eh, cell);
+                    rec(v.as_partial_reflect(), &mut eh, cell);
                     entry_hashes.push(eh);
                 }
                 entry_hashes.sort_unstable();
@@ -665,7 +797,7 @@ pub(crate) fn hash_canonical(value: &dyn bevy_reflect::PartialReflect, hasher: &
                 let mut item_hashes: Vec<u64> = Vec::with_capacity(set.len());
                 for v in set.iter() {
                     let mut ih = fnv_hasher();
-                    rec(v, &mut ih);
+                    rec(v, &mut ih, cell);
                     item_hashes.push(ih);
                 }
                 item_hashes.sort_unstable();
@@ -685,7 +817,7 @@ pub(crate) fn hash_canonical(value: &dyn bevy_reflect::PartialReflect, hasher: &
                         }
                     }
                     if let Some(field) = s.field_at(idx) {
-                        rec(field, hasher);
+                        rec(field, hasher, cell);
                     }
                 }
             }
@@ -694,7 +826,7 @@ pub(crate) fn hash_canonical(value: &dyn bevy_reflect::PartialReflect, hasher: &
                 *hasher = hash_usize(*hasher, ts.field_len());
                 for idx in 0..ts.field_len() {
                     if let Some(field) = ts.field(idx) {
-                        rec(field, hasher);
+                        rec(field, hasher, cell);
                     }
                 }
             }
@@ -703,7 +835,7 @@ pub(crate) fn hash_canonical(value: &dyn bevy_reflect::PartialReflect, hasher: &
                 *hasher = hash_usize(*hasher, t.field_len());
                 for idx in 0..t.field_len() {
                     if let Some(field) = t.field(idx) {
-                        rec(field, hasher);
+                        rec(field, hasher, cell);
                     }
                 }
             }
@@ -711,14 +843,14 @@ pub(crate) fn hash_canonical(value: &dyn bevy_reflect::PartialReflect, hasher: &
                 *hasher = hash_u64(*hasher, TAG_LIST);
                 *hasher = hash_usize(*hasher, list.len());
                 for item in list.iter() {
-                    rec(item.as_partial_reflect(), hasher);
+                    rec(item.as_partial_reflect(), hasher, cell);
                 }
             }
             ReflectRef::Array(arr) => {
                 *hasher = hash_u64(*hasher, TAG_ARRAY);
                 *hasher = hash_usize(*hasher, arr.len());
                 for item in arr.iter() {
-                    rec(item.as_partial_reflect(), hasher);
+                    rec(item.as_partial_reflect(), hasher, cell);
                 }
             }
             ReflectRef::Enum(e) => {
@@ -731,7 +863,7 @@ pub(crate) fn hash_canonical(value: &dyn bevy_reflect::PartialReflect, hasher: &
                 *hasher = hash_usize(*hasher, e.field_len());
                 for idx in 0..e.field_len() {
                     if let Some(field) = e.field_at(idx) {
-                        rec(field, hasher);
+                        rec(field, hasher, cell);
                     }
                 }
             }
@@ -750,10 +882,18 @@ pub(crate) fn hash_canonical(value: &dyn bevy_reflect::PartialReflect, hasher: &
                 // rendering without allocating.
                 if let Some(v) = value.try_downcast_ref::<f32>() {
                     *hasher = hash_u64(*hasher, PTAG_F32);
-                    *hasher = hash_u64(*hasher, v.to_bits() as u64);
+                    let bits = match cell {
+                        Some(cell) => quantize_translation(*v, cell),
+                        None => v.to_bits() as u64,
+                    };
+                    *hasher = hash_u64(*hasher, bits);
                 } else if let Some(v) = value.try_downcast_ref::<f64>() {
                     *hasher = hash_u64(*hasher, PTAG_F64);
-                    *hasher = hash_u64(*hasher, v.to_bits());
+                    let bits = match cell {
+                        Some(cell) => quantize_translation_f64(*v, cell),
+                        None => v.to_bits(),
+                    };
+                    *hasher = hash_u64(*hasher, bits);
                 } else if let Some(v) = value.try_downcast_ref::<bool>() {
                     *hasher = hash_u64(*hasher, PTAG_BOOL);
                     *hasher = hash_u64(*hasher, *v as u64);
@@ -762,34 +902,102 @@ pub(crate) fn hash_canonical(value: &dyn bevy_reflect::PartialReflect, hasher: &
                     *hasher = hash_u64(*hasher, *v as u64);
                 } else if let Some(v) = value.try_downcast_ref::<u8>() {
                     *hasher = hash_u64(*hasher, PTAG_U8);
-                    *hasher = hash_u64(*hasher, *v as u64);
+                    let bits = match cell {
+                        Some(cell) => quantize_unsigned(*v as u128, cell),
+                        None => *v as u64,
+                    };
+                    *hasher = hash_u64(*hasher, bits);
                 } else if let Some(v) = value.try_downcast_ref::<u16>() {
                     *hasher = hash_u64(*hasher, PTAG_U16);
-                    *hasher = hash_u64(*hasher, *v as u64);
+                    let bits = match cell {
+                        Some(cell) => quantize_unsigned(*v as u128, cell),
+                        None => *v as u64,
+                    };
+                    *hasher = hash_u64(*hasher, bits);
                 } else if let Some(v) = value.try_downcast_ref::<u32>() {
                     *hasher = hash_u64(*hasher, PTAG_U32);
-                    *hasher = hash_u64(*hasher, *v as u64);
+                    let bits = match cell {
+                        Some(cell) => quantize_unsigned(*v as u128, cell),
+                        None => *v as u64,
+                    };
+                    *hasher = hash_u64(*hasher, bits);
                 } else if let Some(v) = value.try_downcast_ref::<u64>() {
                     *hasher = hash_u64(*hasher, PTAG_U64);
-                    *hasher = hash_u64(*hasher, *v);
+                    let bits = match cell {
+                        Some(cell) => quantize_unsigned(*v as u128, cell),
+                        None => *v,
+                    };
+                    *hasher = hash_u64(*hasher, bits);
                 } else if let Some(v) = value.try_downcast_ref::<usize>() {
                     *hasher = hash_u64(*hasher, PTAG_USIZE);
-                    *hasher = hash_u64(*hasher, *v as u64);
+                    let bits = match cell {
+                        Some(cell) => quantize_unsigned(*v as u128, cell),
+                        None => *v as u64,
+                    };
+                    *hasher = hash_u64(*hasher, bits);
                 } else if let Some(v) = value.try_downcast_ref::<i8>() {
                     *hasher = hash_u64(*hasher, PTAG_I8);
-                    *hasher = hash_u64(*hasher, *v as i64 as u64);
+                    let bits = match cell {
+                        Some(cell) => quantize_integer(*v as i128, cell),
+                        None => *v as i64 as u64,
+                    };
+                    *hasher = hash_u64(*hasher, bits);
                 } else if let Some(v) = value.try_downcast_ref::<i16>() {
                     *hasher = hash_u64(*hasher, PTAG_I16);
-                    *hasher = hash_u64(*hasher, *v as i64 as u64);
+                    let bits = match cell {
+                        Some(cell) => quantize_integer(*v as i128, cell),
+                        None => *v as i64 as u64,
+                    };
+                    *hasher = hash_u64(*hasher, bits);
                 } else if let Some(v) = value.try_downcast_ref::<i32>() {
                     *hasher = hash_u64(*hasher, PTAG_I32);
-                    *hasher = hash_u64(*hasher, *v as i64 as u64);
+                    let bits = match cell {
+                        Some(cell) => quantize_integer(*v as i128, cell),
+                        None => *v as i64 as u64,
+                    };
+                    *hasher = hash_u64(*hasher, bits);
                 } else if let Some(v) = value.try_downcast_ref::<i64>() {
                     *hasher = hash_u64(*hasher, PTAG_I64);
-                    *hasher = hash_u64(*hasher, *v as u64);
+                    let bits = match cell {
+                        Some(cell) => quantize_integer(*v as i128, cell),
+                        None => *v as u64,
+                    };
+                    *hasher = hash_u64(*hasher, bits);
                 } else if let Some(v) = value.try_downcast_ref::<isize>() {
                     *hasher = hash_u64(*hasher, PTAG_ISIZE);
-                    *hasher = hash_u64(*hasher, *v as i64 as u64);
+                    let bits = match cell {
+                        Some(cell) => quantize_integer(*v as i128, cell),
+                        None => *v as i64 as u64,
+                    };
+                    *hasher = hash_u64(*hasher, bits);
+                } else if let Some(v) = value.try_downcast_ref::<u128>() {
+                    match cell {
+                        Some(cell) => {
+                            *hasher = hash_u64(*hasher, PTAG_U128);
+                            *hasher = hash_u64(*hasher, quantize_unsigned(*v, cell));
+                        }
+                        None => {
+                            let rendered = format!("{value:?}");
+                            *hasher = hash_usize(*hasher, rendered.len());
+                            for b in rendered.bytes() {
+                                *hasher = hash_u64(*hasher, b as u64);
+                            }
+                        }
+                    }
+                } else if let Some(v) = value.try_downcast_ref::<i128>() {
+                    match cell {
+                        Some(cell) => {
+                            *hasher = hash_u64(*hasher, PTAG_I128);
+                            *hasher = hash_u64(*hasher, quantize_integer(*v, cell));
+                        }
+                        None => {
+                            let rendered = format!("{value:?}");
+                            *hasher = hash_usize(*hasher, rendered.len());
+                            for b in rendered.bytes() {
+                                *hasher = hash_u64(*hasher, b as u64);
+                            }
+                        }
+                    }
                 } else if let Some(v) = value.try_downcast_ref::<String>() {
                     // Owned/borrowed strings hash content + length —
                     // still no allocation (no formatting involved).
@@ -822,7 +1030,7 @@ pub(crate) fn hash_canonical(value: &dyn bevy_reflect::PartialReflect, hasher: &
             }
         }
     }
-    rec(value, hasher);
+    rec(value, hasher, cell);
 }
 
 /// Stream-kind tags for `hash_canonical` so structurally different
@@ -854,6 +1062,8 @@ const PTAG_I32: u64 = 0x10c;
 const PTAG_I64: u64 = 0x10d;
 const PTAG_ISIZE: u64 = 0x10e;
 const PTAG_STRING: u64 = 0x10f;
+const PTAG_U128: u64 = 0x110;
+const PTAG_I128: u64 = 0x111;
 
 /// Build a debug snapshot of the current digest components. Expensive (allocations),
 /// meant for debugging divergences.
@@ -1452,6 +1662,211 @@ mod tests {
         assert_ne!(
             digest_after, digest_changed,
             "UiTransform change must affect digest"
+        );
+    }
+
+    #[test]
+    fn quantized_content_digest_is_stable_within_a_cell_and_sensitive_across() {
+        let mut world = World::new();
+        let e = world
+            .spawn(bevy_transform::prelude::Transform::from_xyz(1.0, 2.0, 3.0))
+            .id();
+        let base = compute_content_digest_quantized(&mut world, 32.0);
+
+        // Move less than a cell without crossing a boundary: same grid cell.
+        world
+            .entity_mut(e)
+            .insert(bevy_transform::prelude::Transform::from_xyz(5.0, 9.0, 12.0));
+        assert_eq!(
+            base,
+            compute_content_digest_quantized(&mut world, 32.0),
+            "moves inside one 32-unit cell must not change the bucketed digest"
+        );
+
+        // Cross a cell boundary in x.
+        world
+            .entity_mut(e)
+            .insert(bevy_transform::prelude::Transform::from_xyz(
+                33.0, 9.0, 12.0,
+            ));
+        let crossed = compute_content_digest_quantized(&mut world, 32.0);
+        assert_ne!(
+            base, crossed,
+            "crossing a cell boundary must change the bucketed digest"
+        );
+
+        // Other content (a non-quantized component type / entity) still changes it:
+        world.spawn(bevy_transform::prelude::Transform::from_xyz(0.0, 0.0, 0.0));
+        let extra = compute_content_digest_quantized(&mut world, 32.0);
+        assert_ne!(crossed, extra, "other content must still change the digest");
+
+        // Non-finite translations are deterministic and do not panic.
+        world
+            .entity_mut(e)
+            .insert(bevy_transform::prelude::Transform::from_xyz(
+                f32::NAN,
+                f32::INFINITY,
+                f32::NEG_INFINITY,
+            ));
+        let non_finite_a = compute_content_digest_quantized(&mut world, 32.0);
+        let non_finite_b = compute_content_digest_quantized(&mut world, 32.0);
+        assert_eq!(non_finite_a, non_finite_b);
+    }
+
+    #[test]
+    fn quantized_content_digest_coarsens_reflected_float_resources() {
+        #[derive(Resource, Debug, bevy_reflect::Reflect)]
+        #[reflect(Resource)]
+        #[type_path = "fixture_archive_floats"]
+        struct ArchiveFloatScore(f32);
+
+        let mut world = World::new();
+        world.init_resource::<bevy_ecs::reflect::AppTypeRegistry>();
+        world
+            .resource_mut::<bevy_ecs::reflect::AppTypeRegistry>()
+            .write()
+            .register::<ArchiveFloatScore>();
+        world.insert_resource(ArchiveFloatScore(0.1));
+        let exact_a = compute_content_digest(&mut world);
+        let quantized_a = compute_content_digest_quantized(&mut world, 32.0);
+
+        world.insert_resource(ArchiveFloatScore(0.2));
+        let exact_b = compute_content_digest(&mut world);
+        let quantized_b = compute_content_digest_quantized(&mut world, 32.0);
+        assert_eq!(
+            quantized_a, quantized_b,
+            "a small reflected float move stays in the same bucket"
+        );
+        assert_ne!(
+            exact_a, exact_b,
+            "the exact digest still changes for the same reflected move"
+        );
+
+        world.insert_resource(ArchiveFloatScore(32.1));
+        let quantized_c = compute_content_digest_quantized(&mut world, 32.0);
+        assert_ne!(
+            quantized_b, quantized_c,
+            "crossing a cell boundary changes the quantized digest"
+        );
+    }
+
+    #[test]
+    fn quantized_content_digest_coarsens_reflected_integer_resources() {
+        #[derive(Resource, Debug, bevy_reflect::Reflect)]
+        #[reflect(Resource)]
+        #[type_path = "fixture_archive_integers"]
+        struct ArchiveFrameCounter(u32);
+
+        let mut world = World::new();
+        world.init_resource::<bevy_ecs::reflect::AppTypeRegistry>();
+        world
+            .resource_mut::<bevy_ecs::reflect::AppTypeRegistry>()
+            .write()
+            .register::<ArchiveFrameCounter>();
+        world.insert_resource(ArchiveFrameCounter(0));
+        let quantized_zero = compute_content_digest_quantized(&mut world, 32.0);
+
+        world.insert_resource(ArchiveFrameCounter(1));
+        let quantized_one = compute_content_digest_quantized(&mut world, 32.0);
+        assert_eq!(
+            quantized_zero, quantized_one,
+            "an integer counter stepping 0 -> 1 stays in the same bucket"
+        );
+
+        world.insert_resource(ArchiveFrameCounter(32));
+        let quantized_crossed = compute_content_digest_quantized(&mut world, 32.0);
+        assert_ne!(
+            quantized_one, quantized_crossed,
+            "crossing the integer cell boundary changes the quantized digest"
+        );
+    }
+
+    #[test]
+    #[cfg(feature = "takeover")]
+    fn quantized_content_digest_coarsens_ui_transforms() {
+        use bevy_ui::prelude::*;
+        let mut world = World::new();
+        let e = world.spawn(UiTransform::default()).id();
+        world.entity_mut(e).insert(UiTransform {
+            translation: Val2::px(1.0, 2.0),
+            ..Default::default()
+        });
+        let base = compute_content_digest_quantized(&mut world, 32.0);
+        world.entity_mut(e).insert(UiTransform {
+            translation: Val2::px(5.0, 9.0),
+            ..Default::default()
+        });
+        assert_eq!(
+            base,
+            compute_content_digest_quantized(&mut world, 32.0),
+            "UI transform move inside one cell keeps the same digest"
+        );
+        world.entity_mut(e).insert(UiTransform {
+            translation: Val2::px(33.0, 9.0),
+            ..Default::default()
+        });
+        assert_ne!(
+            base,
+            compute_content_digest_quantized(&mut world, 32.0),
+            "UI transform crossing a cell boundary changes the digest"
+        );
+    }
+
+    #[test]
+    #[cfg(feature = "takeover")]
+    fn state_config_digest_reads_settled_state_resources() {
+        use bevy::prelude::*;
+
+        #[derive(States, Default, Debug, Clone, PartialEq, Eq, Hash, Reflect)]
+        enum MachineA {
+            #[default]
+            Menu,
+            Settings,
+        }
+        #[derive(States, Default, Debug, Clone, PartialEq, Eq, Hash, Reflect)]
+        enum MachineB {
+            #[default]
+            Menu,
+            Settings,
+        }
+
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, bevy::state::app::StatesPlugin));
+        app.init_state::<MachineA>()
+            .init_state::<MachineB>()
+            .register_type_state::<MachineA>()
+            .register_type_state::<MachineB>()
+            // Only OnEnter: no OnExit schedule to clean up Menu.
+            .add_systems(OnEnter(MachineA::Settings), || {});
+        app.update();
+
+        let menu_menu = state_config_digest(app.world()).expect("reflected State resources");
+        app.world_mut()
+            .resource_mut::<NextState<MachineA>>()
+            .set(MachineA::Settings);
+        app.update();
+        let settings_menu = state_config_digest(app.world()).expect("reflected State resources");
+        assert_ne!(menu_menu, settings_menu, "Settings differs from Menu");
+
+        app.world_mut()
+            .resource_mut::<NextState<MachineA>>()
+            .set(MachineA::Menu);
+        app.update();
+        assert_eq!(
+            menu_menu,
+            state_config_digest(app.world()).expect("reflected State resources"),
+            "the two Menu visits have the same settled state configuration"
+        );
+
+        // Same variant name on another state machine must not collide.
+        app.world_mut()
+            .resource_mut::<NextState<MachineB>>()
+            .set(MachineB::Settings);
+        app.update();
+        let menu_settings = state_config_digest(app.world()).expect("reflected State resources");
+        assert_ne!(
+            settings_menu, menu_settings,
+            "Machines with the same variant names have distinct identity"
         );
     }
 

@@ -1,0 +1,322 @@
+//! Coarse place archive: place signatures recorded during an explorer run,
+//! each mapped to the concrete action sequence that first reached it.
+//!
+//! The place signature is deliberately coarse and heuristic: settled state
+//! configuration + `ActionSurface::screen` + content digest quantized to a
+//! 32-unit grid (all numeric content, including reflected floats and
+//! integers, is coarsened by the same cell). State configuration prefers
+//! reflected `State<S>` resources and otherwise falls back to parsed schedule
+//! labels (single-machine common case; concurrent state machines with
+//! identical variant names or machines with only `OnExit` schedules can
+//! collapse). A game incrementing a counter every frame still crosses a
+//! bucket every 32 cells/units — accepted coarse behavior.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use super::action::Action;
+use super::deliver::ActionRecord;
+use crate::digest::{fnv_hasher, hash_u64, hash_usize};
+
+/// Maximum number of delivered actions in an archived sequence. Places
+/// first reached with a longer sequence are not archived.
+pub(crate) const MAX_ARCHIVE_SEQUENCE_LEN: usize = 256;
+
+/// Hash key identifying a place: state configuration + screen + bucketed
+/// content digest.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub(crate) struct PlaceKey(u64);
+
+impl PlaceKey {
+    pub(crate) fn new(state_config_hash: u64, screen: u64, digest: u64) -> Self {
+        let mut h = fnv_hasher();
+        h = hash_u64(h, state_config_hash);
+        h = hash_u64(h, screen);
+        h = hash_u64(h, digest);
+        Self(h)
+    }
+}
+
+/// Tracks the current state configuration from the driver's `ran_states`
+/// schedule labels.
+#[derive(Default)]
+pub(crate) struct StateConfigTracker {
+    labels: BTreeSet<String>,
+}
+
+impl StateConfigTracker {
+    pub(crate) fn apply_labels(&mut self, labels: &[String]) {
+        for label in labels {
+            self.apply_label(label);
+        }
+    }
+
+    pub(crate) fn apply_label(&mut self, label: &str) {
+        if let Some(inner) = label
+            .strip_prefix("OnEnter(")
+            .and_then(|s| s.strip_suffix(')'))
+        {
+            // Schedule labels carry no state-machine identity; in the
+            // fallback path, entering a state replaces the active set so a
+            // state without an OnExit schedule cannot linger stale.
+            self.labels.clear();
+            self.labels.insert(inner.to_string());
+        } else if let Some(inner) = label
+            .strip_prefix("OnExit(")
+            .and_then(|s| s.strip_suffix(')'))
+        {
+            self.labels.remove(inner);
+        } else if let Some(rest) = label.strip_prefix("OnTransition { exited: ") {
+            if let Some((exited, entered)) = rest
+                .strip_suffix(" }")
+                .and_then(|s| s.split_once(", entered: "))
+            {
+                self.labels.remove(exited);
+                self.labels.insert(entered.to_string());
+            } else {
+                self.labels.insert(label.to_string());
+            }
+        } else {
+            self.labels.insert(label.to_string());
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn labels(&self) -> &BTreeSet<String> {
+        &self.labels
+    }
+
+    /// Fold the current label set into a deterministic state-config hash.
+    pub(crate) fn hash(&self) -> u64 {
+        let mut h = fnv_hasher();
+        h = hash_usize(h, self.labels.len());
+        for label in &self.labels {
+            h = hash_usize(h, label.len());
+            for b in label.bytes() {
+                h = hash_u64(h, b as u64);
+            }
+        }
+        h
+    }
+}
+
+/// One archived place: the action sequence that first reached it and its
+/// first frame.
+#[derive(Clone, Debug)]
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "first-reach record consumed by the archive replay step"
+    )
+)]
+pub(crate) struct ArchiveEntry {
+    pub(crate) actions: Vec<Action>,
+    pub(crate) first_frame: u64,
+    pub(crate) visits: u64,
+}
+
+/// Place archive for one explorer run.
+#[derive(Default)]
+pub(crate) struct Archive {
+    entries: BTreeMap<PlaceKey, ArchiveEntry>,
+    seen: BTreeSet<PlaceKey>,
+    dropped_too_long: usize,
+}
+
+impl Archive {
+    /// Record a place observed on `frame` with the current delivered action
+    /// log. First reach wins; places needing more than
+    /// [`MAX_ARCHIVE_SEQUENCE_LEN`] delivered actions are counted dropped.
+    pub(crate) fn record(&mut self, key: PlaceKey, frame: u64, log: &[ActionRecord]) {
+        if let Some(entry) = self.entries.get_mut(&key) {
+            entry.visits += 1;
+            return;
+        }
+        if !self.seen.insert(key) {
+            // First reach was dropped for length; still count later frames
+            // as visits to the same seen place without recounting.
+            return;
+        }
+        // Actions starting on the observation frame cannot have caused this
+        // place: delivery lands in the next frame's PreUpdate.
+        let delivered = || log.iter().filter(|r| r.error.is_none() && r.frame < frame);
+        let count = delivered().count();
+        if count > MAX_ARCHIVE_SEQUENCE_LEN {
+            self.dropped_too_long += 1;
+            return;
+        }
+        let actions = delivered().map(|r| r.action.clone()).collect();
+        self.entries.insert(
+            key,
+            ArchiveEntry {
+                actions,
+                first_frame: frame,
+                visits: 1,
+            },
+        );
+    }
+
+    pub(crate) fn summary(&self) -> crate::state::ArchiveSummary {
+        crate::state::ArchiveSummary {
+            places_seen: self.seen.len(),
+            places_archived: self.entries.len(),
+            dropped_too_long: self.dropped_too_long,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ok_record(frame: u64, action: Action) -> ActionRecord {
+        ActionRecord {
+            frame,
+            action,
+            error: None,
+        }
+    }
+
+    fn err_record(frame: u64, action: Action) -> ActionRecord {
+        ActionRecord {
+            frame,
+            action,
+            error: Some("bad key".to_string()),
+        }
+    }
+
+    fn key(n: &str, screen: u64, digest: u64) -> PlaceKey {
+        let mut config = StateConfigTracker::default();
+        if !n.is_empty() {
+            config.apply_label(&format!("OnEnter({n})"));
+        }
+        PlaceKey::new(config.hash(), screen, digest)
+    }
+
+    #[test]
+    fn state_config_tracks_enter_exit_transition_and_idempotence() {
+        let mut tracker = StateConfigTracker::default();
+        tracker.apply_labels(&["OnEnter(Main)".to_string()]);
+        assert_eq!(
+            tracker.labels().iter().cloned().collect::<Vec<_>>(),
+            ["Main"]
+        );
+        tracker.apply_labels(&["OnEnter(Main)".to_string()]);
+        assert_eq!(tracker.labels().len(), 1, "re-applying is idempotent");
+
+        tracker.apply_labels(&["OnEnter(Settings)".to_string()]);
+        assert_eq!(
+            tracker.labels().iter().cloned().collect::<Vec<_>>(),
+            ["Settings"]
+        );
+
+        tracker.apply_labels(&["OnExit(Settings)".to_string()]);
+        assert!(tracker.labels().is_empty());
+
+        tracker.apply_labels(&["OnTransition { exited: Settings, entered: Play }".to_string()]);
+        assert_eq!(
+            tracker.labels().iter().cloned().collect::<Vec<_>>(),
+            ["Play"]
+        );
+
+        // Menu -> Settings -> Menu with only OnEnter labels returns to the
+        // same configuration.
+        let mut only_enter = StateConfigTracker::default();
+        only_enter.apply_labels(&["OnEnter(Menu)".to_string()]);
+        let menu_first = only_enter.hash();
+        only_enter.apply_labels(&["OnEnter(Settings)".to_string()]);
+        let settings = only_enter.hash();
+        only_enter.apply_labels(&["OnEnter(Menu)".to_string()]);
+        assert_eq!(menu_first, only_enter.hash());
+        assert_ne!(menu_first, settings);
+
+        // Unparseable labels do not panic and remain distinguishable.
+        tracker.apply_label("SomethingUnexpected");
+        assert!(tracker.labels().contains("SomethingUnexpected"));
+    }
+
+    #[test]
+    fn place_key_distinguishes_state_screen_and_digest() {
+        assert_ne!(key("A", 1, 2), key("B", 1, 2));
+        assert_ne!(key("A", 1, 2), key("A", 3, 2));
+        assert_ne!(key("A", 1, 2), key("A", 1, 3));
+        assert_eq!(key("A", 1, 2), key("A", 1, 2));
+    }
+
+    #[test]
+    fn archive_first_reach_wins_and_excludes_rejected_actions() {
+        let mut archive = Archive::default();
+        let k = key("Main", 7, 9);
+        let log = vec![
+            ok_record(
+                0,
+                Action::Keys {
+                    keys: vec!["KeyA".into()],
+                    hold: 1,
+                },
+            ),
+            err_record(
+                1,
+                Action::Keys {
+                    keys: vec!["NoSuchKey".into()],
+                    hold: 1,
+                },
+            ),
+            ok_record(2, Action::Wait { frames: 1 }),
+        ];
+        archive.record(k, 5, &log);
+        archive.record(k, 6, &log);
+        assert_eq!(archive.summary().places_seen, 1);
+        assert_eq!(archive.summary().places_archived, 1);
+        assert_eq!(archive.summary().dropped_too_long, 0);
+        let entry = &archive.entries[&k];
+        assert_eq!(entry.first_frame, 5);
+        assert_eq!(entry.actions.len(), 2, "rejected action excluded");
+        assert_eq!(entry.visits, 2);
+
+        // First reach wins: a later longer log does not overwrite.
+        let mut longer = log.clone();
+        longer.push(ok_record(3, Action::Wait { frames: 2 }));
+        archive.record(k, 10, &longer);
+        assert_eq!(archive.entries[&k].first_frame, 5);
+        assert_eq!(archive.entries[&k].actions.len(), 2);
+    }
+
+    #[test]
+    fn archive_excludes_action_started_on_observation_frame() {
+        let mut archive = Archive::default();
+        let k = key("Main", 1, 1);
+        let log = vec![
+            ok_record(4, Action::Wait { frames: 1 }),
+            ok_record(5, Action::Wait { frames: 2 }),
+            ok_record(6, Action::Wait { frames: 3 }),
+        ];
+        archive.record(k, 5, &log);
+        let actions = &archive.entries[&k].actions;
+        assert_eq!(actions.len(), 1, "only actions from before frame 5 count");
+        assert_eq!(actions[0], Action::Wait { frames: 1 });
+    }
+
+    #[test]
+    fn archive_drops_sequences_longer_than_cap() {
+        let mut archive = Archive::default();
+        let log: Vec<_> = (0..=MAX_ARCHIVE_SEQUENCE_LEN as u32)
+            .map(|_| ok_record(0, Action::Wait { frames: 1 }))
+            .collect();
+        let long = key("Long", 1, 1);
+        archive.record(long, 1, &log);
+        assert_eq!(archive.summary().places_seen, 1);
+        assert_eq!(archive.summary().places_archived, 0);
+        assert_eq!(archive.summary().dropped_too_long, 1);
+        archive.record(long, 2, &log);
+        assert_eq!(
+            archive.summary().dropped_too_long,
+            1,
+            "same place is not recounted as dropped on later frames"
+        );
+
+        let ok = key("Short", 1, 1);
+        archive.record(ok, 1, &log[..MAX_ARCHIVE_SEQUENCE_LEN]);
+        assert_eq!(archive.summary().places_archived, 1);
+    }
+}

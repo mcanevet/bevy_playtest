@@ -133,6 +133,7 @@ fn plain_chaos_runs_carry_no_exploration_summary() {
     let mut app = menu_game();
     let report = run_scenario(&mut app, &scenario(false)).expect("run completes");
     assert!(report.exploration.is_none());
+    assert!(report.archive.is_none());
 }
 
 #[derive(States, Default, Debug, Clone, PartialEq, Eq, Hash)]
