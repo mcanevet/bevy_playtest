@@ -50,11 +50,15 @@ pub(super) fn check_bots(scenario: &Scenario, errors: &mut Vec<ScenarioError>) {
             ));
         }
         if let Some(surface) = &bot.raw_surface {
-            if bot.passive && (!surface.keys.is_empty() || !surface.mouse_buttons.is_empty()) {
+            if bot.passive
+                && (!surface.keys.is_empty()
+                    || !surface.mouse_buttons.is_empty()
+                    || !surface.pads.is_empty())
+            {
                 errors.push(ScenarioError::Rejected(
                     "passive bot declares an input surface (raw_surface with \
-                     keys or mouse_buttons) — passive runs emit no inputs; \
-                     remove the surface or drop \"passive\""
+                     keys, mouse_buttons or pads) — passive runs emit no \
+                     inputs; remove the surface or drop \"passive\""
                         .into(),
                 ));
             }

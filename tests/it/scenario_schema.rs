@@ -948,6 +948,36 @@ fn explorer_surface_checks_match_chaos() {
 }
 
 #[test]
+fn raw_surface_pads_validate_and_round_trip() {
+    // Explicit pads accepted (buttons and axes).
+    let mut json = minimal_scenario("explorer");
+    json["bot"]["raw_surface"] = serde_json::json!({
+        "keys": ["KeyN"], "mouse_buttons": [], "pads": ["south", "left_stick_x"]
+    });
+    let s: Scenario = serde_json::from_value(json).unwrap();
+    let surface = s.single_bot().raw_surface.clone().unwrap();
+    assert_eq!(surface.pads, vec!["south", "left_stick_x"]);
+    assert!(surface.pads_given);
+    validate_scenario(&s).unwrap();
+    let json = serde_json::to_string(&surface).unwrap();
+    assert!(json.contains("pads"), "{json}");
+    // Unknown pad name rejects with a suggestion.
+    let mut json = minimal_scenario("explorer");
+    json["bot"]["raw_surface"] = serde_json::json!({
+        "keys": ["KeyN"], "mouse_buttons": [], "pads": ["suth"]
+    });
+    let s = parse(json);
+    let err = validate_scenario(&s).unwrap_err().to_string();
+    assert!(err.contains("suth"), "{err}");
+    // Omitted pads stays omitted when written back out.
+    let surface: bevy_playtest::scenario::RawSurface =
+        serde_json::from_str(r#"{"keys": ["KeyN"]}"#).unwrap();
+    assert!(!surface.pads_given);
+    let json = serde_json::to_string(&surface).unwrap();
+    assert!(!json.contains("pads"), "{json}");
+}
+
+#[test]
 fn explorer_bot_rejects_scripted_input_lists() {
     let mut json = minimal_scenario("explorer");
     json["bot"]["key_presses"] = serde_json::json!([{ "frame": 0, "key": "w", "hold_frames": 1 }]);

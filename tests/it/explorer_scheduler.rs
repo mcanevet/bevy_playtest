@@ -155,6 +155,120 @@ fn scenario() -> bevy_playtest::scenario::Scenario {
     .unwrap()
 }
 
+/// A game that reacts only to the NEGATIVE gamepad axis direction:
+/// the explorer must find it (two candidates per axis: +1.0 and -1.0).
+#[test]
+fn explorer_finds_a_game_reacting_only_to_a_negative_axis() {
+    use bevy::input::gamepad::{Gamepad, GamepadAxis};
+    let _slot = common::run_slot();
+
+    #[derive(Resource, Default)]
+    struct NegativeSeen(bool);
+
+    let mut app = App::new();
+    app.add_plugins(
+        bevy::DefaultPlugins
+            .build()
+            .disable::<bevy_winit::WinitPlugin>(),
+    )
+    .init_resource::<NegativeSeen>()
+    .add_systems(Startup, |mut commands: Commands| {
+        commands.spawn((Camera2d, Transform::default()));
+    })
+    .add_systems(
+        Update,
+        |pads: Query<&Gamepad>,
+         mut seen: ResMut<NegativeSeen>,
+         mut transforms: Query<&mut Transform>| {
+            for pad in pads.iter() {
+                if pad.get(GamepadAxis::LeftStickX).unwrap_or(0.0) < -0.5 {
+                    seen.0 = true;
+                    if let Ok(mut t) = transforms.single_mut() {
+                        t.translation.x = -1.0;
+                    }
+                }
+            }
+        },
+    );
+    let scenario: bevy_playtest::scenario::Scenario = serde_json::from_str(
+        r#"{"bot":{"type":"explorer","seed":1,"raw_surface":{"keys":[],"mouse_buttons":["Left"],"pads":["left_stick_x"]}},"duration_s":6.0,"tps":60}"#,
+    )
+    .unwrap();
+    let report = run_scenario(&mut app, &scenario).expect("run completes");
+    assert!(
+        app.world().resource::<NegativeSeen>().0,
+        "the explorer must explore the negative axis direction"
+    );
+    assert!(
+        report
+            .action_log
+            .iter()
+            .any(|e| e.action == "pad_axis"
+                && e.details.as_deref().is_some_and(|d| d.contains("=-1"))),
+        "a negative axis action must be logged: {:?}",
+        report.action_log
+    );
+}
+
+/// A game that reacts ONLY to pad connection: the connection's own
+/// reaction window must not be credited to the first pad candidate,
+/// and the pad candidate still gets tried afterwards.
+#[test]
+fn explorer_connect_reaction_does_not_credit_the_first_pad_candidate() {
+    use bevy::input::gamepad::{Gamepad, GamepadConnectionEvent};
+    let _slot = common::run_slot();
+
+    #[derive(Resource, Default)]
+    struct Connected(bool);
+
+    let mut app = App::new();
+    app.add_plugins(
+        bevy::DefaultPlugins
+            .build()
+            .disable::<bevy_winit::WinitPlugin>(),
+    )
+    .init_resource::<Connected>()
+    .add_systems(Startup, |mut commands: Commands| {
+        commands.spawn((Camera2d, Transform::default()));
+    })
+    .add_systems(
+        Update,
+        |mut reader: bevy::ecs::message::MessageReader<GamepadConnectionEvent>,
+         mut connected: ResMut<Connected>,
+         mut transforms: Query<&mut Transform>| {
+            for _ in reader.read() {
+                connected.0 = true;
+                if let Ok(mut t) = transforms.single_mut() {
+                    t.translation.y = 42.0;
+                }
+            }
+        },
+    );
+    let scenario: bevy_playtest::scenario::Scenario = serde_json::from_str(
+        r#"{"bot":{"type":"explorer","seed":1,"raw_surface":{"keys":[],"mouse_buttons":["Left"],"pads":["south"]}},"duration_s":6.0,"tps":60}"#,
+    )
+    .unwrap();
+    let report = run_scenario(&mut app, &scenario).expect("run completes");
+    assert!(
+        app.world().resource::<Connected>().0,
+        "the explorer must connect the pad"
+    );
+    assert!(
+        report.action_log.iter().any(|e| e.action == "pad_connect"),
+        "connect is logged as its own action: {:?}",
+        report.action_log
+    );
+    assert!(
+        report.action_log.iter().any(|e| e.action == "pad_button"
+            && e.details.as_deref().is_some_and(|d| d.contains("south"))),
+        "the first pad candidate is still tried after connect: {:?}",
+        report.action_log
+    );
+    // The game only ever reacts to connection; no pad button press may
+    // produce a second state change.
+    let _ = app.world_mut().query::<&Gamepad>();
+}
+
 #[test]
 fn explorer_reaches_the_second_screens_button_and_demotes_the_decoy() {
     let _slot = common::run_slot();

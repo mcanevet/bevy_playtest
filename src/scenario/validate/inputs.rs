@@ -585,14 +585,17 @@ pub(super) fn check_inputs(scenario: &Scenario, total_ticks: u64, errors: &mut V
                 // non-empty; a fully-empty surface can do nothing.
                 // `passive: true` opts into exactly that: an intentional
                 // observe-only run.
+                let pad_exemption = single_bot.bot_type == BotType::Explorer;
                 if surface.keys.is_empty()
                     && surface.mouse_buttons.is_empty()
+                    && (!pad_exemption || surface.pads.is_empty())
                     && !single_bot.passive
                 {
                     errors.push(ScenarioError::Rejected(format!(
-                        "raw_surface is empty — a {} bot with no keys and no \
-                         mouse buttons can do nothing (vacuous run; declare \
-                         \"passive\": true for an intentional observe-only run)",
+                        "raw_surface is empty — a {} bot with no keys, no \
+                         mouse buttons and no pads can do nothing (vacuous \
+                         run; declare \"passive\": true for an intentional \
+                         observe-only run)",
                         single_bot.bot_type
                     )));
                 }
@@ -600,6 +603,23 @@ pub(super) fn check_inputs(scenario: &Scenario, total_ticks: u64, errors: &mut V
                     if normalize_mouse_button_name(button).is_none() {
                         errors.push(ScenarioError::Rejected(unknown_mouse_button_error(
                             button, None,
+                        )));
+                    }
+                }
+                for pad in &surface.pads {
+                    if normalize_gamepad_button_name(pad).is_none()
+                        && normalize_gamepad_axis_name(pad).is_none()
+                    {
+                        let looks_like_axis = pad.contains("stick") || pad.contains("_z");
+                        let msg = if looks_like_axis {
+                            unknown_gamepad_axis_error(pad, None)
+                        } else {
+                            unknown_gamepad_button_error(pad, None)
+                        };
+                        errors.push(ScenarioError::Rejected(format!(
+                            "raw_surface.pads: {msg} (also accepts gamepad axis names: \
+                             left_stick_x, left_stick_y, left_z, right_stick_x, \
+                             right_stick_y, right_z)"
                         )));
                     }
                 }

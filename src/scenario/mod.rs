@@ -827,11 +827,19 @@ pub struct RawSurface {
     /// Mouse buttons for chaos sampling. Default: all three primary
     /// buttons; an explicitly empty list opts out of chaos clicks.
     pub mouse_buttons: Vec<String>,
+    /// Gamepad button/axis names the explorer may use. Unlike `keys`,
+    /// this has no sampling default: omitted means the explorer keeps
+    /// its scanned and bound pad candidates; an explicit list (even
+    /// empty) narrows pad candidates to those names.
+    pub pads: Vec<String>,
     /// Whether `keys` was written in the scenario. The chaos bot does
     /// not care (an omitted list samples the WASD+arrows default), but
     /// for the explorer an omitted list must not narrow it to that
     /// default: it keeps its code and bound tiers.
     pub keys_given: bool,
+    /// Whether `pads` was written in the scenario. Omitted keeps the
+    /// explorer's scanned/bound pads; explicit narrows them.
+    pub pads_given: bool,
 }
 
 /// The wire shape of [`RawSurface`]: `keys` is optional so an omitted
@@ -844,6 +852,8 @@ struct RawSurfaceRepr {
     keys: Option<Vec<String>>,
     #[serde(default = "default_mouse_buttons")]
     mouse_buttons: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pads: Option<Vec<String>>,
 }
 
 impl From<RawSurfaceRepr> for RawSurface {
@@ -852,6 +862,8 @@ impl From<RawSurfaceRepr> for RawSurface {
             keys_given: repr.keys.is_some(),
             keys: repr.keys.unwrap_or_else(default_surface_keys),
             mouse_buttons: repr.mouse_buttons,
+            pads_given: repr.pads.is_some(),
+            pads: repr.pads.unwrap_or_default(),
         }
     }
 }
@@ -861,6 +873,7 @@ impl From<RawSurface> for RawSurfaceRepr {
         Self {
             keys: surface.keys_given.then_some(surface.keys),
             mouse_buttons: surface.mouse_buttons,
+            pads: surface.pads_given.then_some(surface.pads),
         }
     }
 }
@@ -899,7 +912,9 @@ impl Default for RawSurface {
         Self {
             keys: default_surface_keys(),
             mouse_buttons: default_mouse_buttons(),
+            pads: Vec::new(),
             keys_given: false,
+            pads_given: false,
         }
     }
 }

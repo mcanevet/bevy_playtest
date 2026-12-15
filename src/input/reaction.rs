@@ -38,7 +38,11 @@
 //! - how things look: rotation and scale, visibility and text, so
 //!   turning the player, showing a hidden panel or relabelling a
 //!   button counts (visibility needs `takeover` or `render`, text
-//!   needs `takeover`).
+//!   needs `takeover`);
+//! - gamepad state: connected game-owned pads, pressed buttons and
+//!   quantized axis values (the harness-driven [`VirtualPad`] is left
+//!   out), so a game reacting only to gamepad input still registers as
+//!   a reaction.
 //!
 //! Comparing two fingerprints yields a [`ReactionBits`] mask naming
 //! exactly which parts changed.
@@ -127,7 +131,7 @@ const BASELINE_MIN_RUNS: usize = 3;
 pub(crate) const BASELINE_LONG_RUN: usize = 3;
 
 /// How many parts a fingerprint has: the bits of [`ReactionBits`].
-const PARTS: usize = 7;
+const PARTS: usize = 8;
 
 /// Which observable parts of the world changed. A bitmask of the
 /// parts below, so reactions stay attributable.
@@ -149,6 +153,8 @@ impl ReactionBits {
     pub(crate) const CAMERA: Self = Self(1 << 5);
     /// How things look: rotation, scale, visibility or text.
     pub(crate) const LOOK: Self = Self(1 << 6);
+    /// Gamepad state: connected pads, pressed buttons, axis values.
+    pub(crate) const GAMEPAD: Self = Self(1 << 7);
 
     /// Nothing changed.
     pub(crate) fn is_empty(self) -> bool {
@@ -197,6 +203,9 @@ pub(crate) struct Fingerprint {
     /// How things look, hashed: rotation and scale, visibility and
     /// text (see [`appearance`]).
     look: u64,
+    /// Gamepad state per connected pad, sorted: pressed buttons and
+    /// quantized axis values (see [`gamepad_state`]).
+    gamepad: Vec<Vec<String>>,
 }
 
 /// One camera's part of the fingerprint: order, active flag, the bits
@@ -230,6 +239,9 @@ impl Fingerprint {
         }
         if self.look != previous.look {
             bits = bits.union(ReactionBits::LOOK);
+        }
+        if self.gamepad != previous.gamepad {
+            bits = bits.union(ReactionBits::GAMEPAD);
         }
         bits
     }
@@ -335,7 +347,41 @@ pub(crate) fn fingerprint(world: &mut World, states: &[String], screen: u64) -> 
         ui,
         cameras,
         look: appearance(world),
+        gamepad: gamepad_state(world),
     }
+}
+
+/// Per connected game-owned pad: sorted pressed button names and
+/// quantized axis values. Axis values are quantized to three decimals so
+/// a tiny noise drift (deadzone filter rounding) does not flap the part
+/// while a real deflection does. The harness-driven `VirtualPad` is left
+/// out: driving it is the bot's action, not the game reacting; a game's
+/// own `Gamepad` entities still count.
+fn gamepad_state(world: &mut World) -> Vec<Vec<String>> {
+    use bevy_input::gamepad::{Gamepad, GamepadInput};
+    let mut pads: Vec<Vec<String>> = world
+        .query_filtered::<&Gamepad, Without<super::deliver::VirtualPad>>()
+        .iter(world)
+        .map(|pad| {
+            let mut items: Vec<String> = pad
+                .get_pressed()
+                .map(|button| format!("btn:{button:?}"))
+                .collect();
+            for input in pad.get_analog_axes() {
+                let value = pad.get(*input).unwrap_or(0.0);
+                let quantized = (value * 1000.0).round() as i32;
+                let name = match input {
+                    GamepadInput::Axis(axis) => format!("axis:{axis:?}"),
+                    GamepadInput::Button(button) => format!("btn_analog:{button:?}"),
+                };
+                items.push(format!("{name}={quantized}"));
+            }
+            items.sort();
+            items
+        })
+        .collect();
+    pads.sort();
+    pads
 }
 
 /// How the game's things look, beyond where they are (the content
@@ -947,17 +993,18 @@ mod tests {
             ReactionBits::UI,
             ReactionBits::CAMERA,
             ReactionBits::LOOK,
+            ReactionBits::GAMEPAD,
         ];
         let all = parts
             .iter()
             .fold(ReactionBits::default(), |a, b| a.union(*b));
-        assert_eq!(all, ReactionBits(127), "seven parts, seven bits");
+        assert_eq!(all, ReactionBits(255), "eight parts, eight bits");
         for part in parts {
             assert!(all.contains(part));
             assert!(!part.is_empty());
         }
         assert!(ReactionBits::default().is_empty());
-        assert_eq!(all.without(ReactionBits::DIGEST).0, 127 & !4);
+        assert_eq!(all.without(ReactionBits::DIGEST).0, 255 & !4);
     }
 
     #[test]
@@ -1368,6 +1415,145 @@ mod tests {
             tick(&mut app, &mut detector, frame, &[]);
         }
         assert!(detector.self_changing(8).contains(ReactionBits::SPAWN));
+    }
+
+    #[test]
+    fn pressing_the_virtual_pad_alone_is_not_a_gamepad_reaction() {
+        use bevy_input::gamepad::{Gamepad, GamepadButton};
+        let mut app = App::new();
+        app.init_resource::<Fire>();
+        app.add_systems(bevy_app::Update, fire);
+        app.world_mut().spawn(Transform::default());
+        let pad = app
+            .world_mut()
+            .spawn((Gamepad::default(), super::super::deliver::VirtualPad))
+            .id();
+        let mut detector = ReactionDetector::default();
+        for frame in 0..4 {
+            tick(&mut app, &mut detector, frame, &[]);
+        }
+        detector.begin_action(
+            4,
+            Action::PadButton {
+                button: "south".into(),
+                hold: 1,
+            },
+            None,
+        );
+        app.world_mut()
+            .get_mut::<Gamepad>(pad)
+            .expect("pad")
+            .digital_mut()
+            .press(GamepadButton::South);
+        tick(&mut app, &mut detector, 4, &[]);
+        for frame in 5..=5 + REACTION_FRAMES {
+            tick(&mut app, &mut detector, frame, &[]);
+        }
+        let [record] = detector.records() else {
+            panic!("one window: {:?}", detector.records());
+        };
+        assert!(
+            !record.reacted(),
+            "the harness-driven virtual pad is not the game reacting: {record:?}"
+        );
+        assert!(
+            !record.changed.contains(ReactionBits::GAMEPAD),
+            "the virtual pad is outside the gamepad fingerprint: {record:?}"
+        );
+    }
+
+    #[test]
+    fn a_game_owned_pad_press_is_a_novel_gamepad_reaction() {
+        use bevy_input::gamepad::{Gamepad, GamepadButton};
+        let mut app = App::new();
+        app.init_resource::<Fire>();
+        app.add_systems(bevy_app::Update, fire);
+        app.world_mut().spawn(Transform::default());
+        // A game-owned pad: no VirtualPad marker.
+        let pad = app.world_mut().spawn(Gamepad::default()).id();
+        let mut detector = ReactionDetector::default();
+        for frame in 0..4 {
+            tick(&mut app, &mut detector, frame, &[]);
+        }
+        detector.begin_action(
+            4,
+            Action::PadButton {
+                button: "south".into(),
+                hold: 1,
+            },
+            None,
+        );
+        app.world_mut()
+            .get_mut::<Gamepad>(pad)
+            .expect("pad")
+            .digital_mut()
+            .press(GamepadButton::South);
+        tick(&mut app, &mut detector, 4, &[]);
+        for frame in 5..=5 + REACTION_FRAMES {
+            tick(&mut app, &mut detector, frame, &[]);
+        }
+        let [record] = detector.records() else {
+            panic!("one window: {:?}", detector.records());
+        };
+        assert!(record.reacted(), "gamepad press is a reaction: {record:?}");
+        assert!(
+            record.novel.contains(ReactionBits::GAMEPAD),
+            "the gamepad part is novel: {:?}",
+            record.novel
+        );
+    }
+
+    #[test]
+    fn a_game_reaction_triggered_by_the_virtual_pad_still_registers() {
+        use bevy_input::gamepad::{Gamepad, GamepadButton};
+        let mut app = App::new();
+        app.init_resource::<Fire>();
+        app.add_systems(bevy_app::Update, fire);
+        app.world_mut().spawn(Transform::default());
+        let pad = app
+            .world_mut()
+            .spawn((Gamepad::default(), super::super::deliver::VirtualPad))
+            .id();
+        let mut detector = ReactionDetector::default();
+        for frame in 0..4 {
+            tick(&mut app, &mut detector, frame, &[]);
+        }
+        detector.begin_action(
+            4,
+            Action::PadButton {
+                button: "south".into(),
+                hold: 1,
+            },
+            None,
+        );
+        app.world_mut()
+            .get_mut::<Gamepad>(pad)
+            .expect("pad")
+            .digital_mut()
+            .press(GamepadButton::South);
+        // The game observes the pad and reacts with observable world state.
+        app.world_mut().resource_mut::<Fire>().0 = true;
+        tick(&mut app, &mut detector, 4, &[]);
+        for frame in 5..=5 + REACTION_FRAMES {
+            tick(&mut app, &mut detector, frame, &[]);
+        }
+        let [record] = detector.records() else {
+            panic!("one window: {:?}", detector.records());
+        };
+        assert!(
+            record.reacted(),
+            "the world change is a reaction: {record:?}"
+        );
+        assert!(
+            !record.novel.contains(ReactionBits::GAMEPAD),
+            "the gamepad bit stays quiet: {:?}",
+            record.novel
+        );
+        assert!(
+            record.novel.contains(ReactionBits::SPAWN),
+            "the game's spawn registers: {:?}",
+            record.novel
+        );
     }
 
     #[test]
