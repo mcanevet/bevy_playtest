@@ -9,7 +9,7 @@ use super::explorer::explorer_bound_chords_pads;
 #[cfg(not(feature = "input-readers"))]
 use super::explorer::ExplorerChordsPads;
 use super::explorer::{
-    explorer_action_entries, explorer_build_surface, explorer_code_chords_pads,
+    explorer_action_entries, explorer_build_surface, explorer_code_chords_pads, explorer_coverage,
     explorer_observe_frame, explorer_tiers,
 };
 #[cfg(feature = "takeover")]
@@ -194,6 +194,19 @@ pub struct RunState {
     /// frame; consumed (and cleared) by `frozen_world_oracle_system`,
     /// which runs after it in the frame.
     pub(super) ui_activity_this_frame: bool,
+    /// Explorer v2 surface coverage signal for `frozen_world`, tagged
+    /// with the frame it was observed on; `None` for every other bot
+    /// (the oracle keeps its legacy gating behavior there). Published
+    /// by the driver loop after `app.update()`, so at oracle frame F
+    /// the latest available signal is frame F-1's.
+    pub(super) explorer_signal: Option<ExplorerSignal>,
+    /// Whether the current frozen streak has already emitted the gating
+    /// `frozen_world` finding (report-once per streak; an explorer
+    /// streak that started idle-advisory may turn gating later).
+    pub(super) frozen_streak_gating_reported: bool,
+    /// A grace crossing whose classification awaits the explorer signal
+    /// observed on the crossing frame (published one frame later).
+    pub(super) pending_frozen_crossing: Option<PendingFrozenCrossing>,
     /// Effective per-axis half-extents for the runaway bounds oracle
     /// ([`crate::oracles::bounds_oracle_system`]): the per-axis union
     /// of the ±[`crate::oracles::DEFAULT_BOUNDS_EXTENT`] default box
@@ -285,11 +298,31 @@ impl Default for RunState {
             saw_transform_entity: false,
             saw_ui_entity: false,
             ui_activity_this_frame: false,
+            explorer_signal: None,
+            frozen_streak_gating_reported: false,
+            pending_frozen_crossing: None,
             runaway_extent_x: crate::oracles::DEFAULT_BOUNDS_EXTENT,
             runaway_extent_y: crate::oracles::DEFAULT_BOUNDS_EXTENT,
             runaway_extent_z: crate::oracles::DEFAULT_BOUNDS_EXTENT,
         }
     }
+}
+
+/// Explorer v2 frozen-world signal observed on a driver frame.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct ExplorerSignal {
+    pub(super) frame: u64,
+    pub(super) untried: u64,
+    pub(super) recent_reaction: bool,
+}
+
+/// Grace crossing waiting for the signal of its own frame.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct PendingFrozenCrossing {
+    pub(super) frame: u64,
+    pub(super) frozen_frames: u64,
+    pub(super) stepping: Option<bool>,
+    pub(super) crossed: bool,
 }
 
 /// Welford statistics for frame timing.
@@ -382,6 +415,10 @@ fn lw_fresh_read_wins(kept: usize, fresh: &[crate::discovery::lw::LwDeclaration]
 /// (reaction.rs's `BASELINE_LONG_RUN` is 3 frames) gets its quiet
 /// frames between actions.
 const EMIT_IDLE_GAP: u64 = 4;
+/// How long an explorer reaction counts as "recent" for frozen_world:
+/// a silent streak right after the bot's input produced reactions is
+/// still the game waiting for input, not a soft-lock.
+pub(super) const FROZEN_RECENT_REACTION_FRAMES: u64 = 300;
 
 /// Explorer v2: idle frames before the FIRST emit — startup layout and
 /// idle animation must settle before the detector can blame the first
@@ -865,6 +902,10 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     // Explorer v2 place archive (recorder doctrine: driver-side state
     // beside the loop, present only for explorer bot runs).
     let explorer_archive = std::cell::RefCell::new(None::<crate::input::archive::Archive>);
+    // RefCell-wrapped like the trackers above so a panicking explorer
+    // run still reports the coverage accrued before the crash.
+    let coverage_summary: std::cell::RefCell<Option<crate::state::CoverageSummary>> =
+        std::cell::RefCell::new(None);
     let loop_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         // Explorer v2 (the scheduler bot): driver-side state, no ECS.
         // The reaction detector and the scheduler sit beside the loop
@@ -881,6 +922,13 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
         let mut scheduler = crate::input::scheduler::Scheduler::default();
         let mut place_state_config = crate::input::archive::StateConfigTracker::default();
         let mut ingested = 0usize;
+        // Explorer v2 coverage bookkeeping (harness-only; never feeds
+        // back into the bot's choices or the reaction detector).
+        let mut explorer_seen: std::collections::BTreeMap<String, crate::input::surface::Evidence> =
+            std::collections::BTreeMap::new();
+        let mut explorer_places: std::collections::BTreeSet<u64> =
+            std::collections::BTreeSet::new();
+        let mut explorer_last_reaction_frame: Option<u64> = None;
         // Archetypes whose clicks reacted, for the surface's Learned
         // tier. The v1 explorer's own set is armed only for the chaos
         // bot, so the scheduler bot keeps its own, fed by its reaction
@@ -1064,6 +1112,22 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
                     }
                 }
                 ingested += records.len();
+                // Coverage bookkeeping from this frame's fresh surface:
+                // every candidate seen, the place it was seen on.
+                for (key, candidate) in surface.keyed() {
+                    explorer_seen
+                        .entry(key)
+                        .and_modify(|e| {
+                            if candidate.evidence < *e {
+                                *e = candidate.evidence;
+                            }
+                        })
+                        .or_insert(candidate.evidence);
+                }
+                explorer_places.insert(surface.screen);
+                if records.iter().any(|r| r.reacted()) {
+                    explorer_last_reaction_frame = Some(i);
+                }
                 // Emit only when the detector is idle AND a few idle
                 // frames have passed since the last window closed, so
                 // the baseline rhythm (BASELINE_LONG_RUN is 3 frames)
@@ -1081,6 +1145,44 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
                         }
                     }
                 }
+                // Publish the honest frozen_world signals: untried
+                // candidates on the current surface (AFTER this frame's
+                // plan/emission so the count reflects what remains) and
+                // whether input produced reactions recently. Tagged with
+                // frame `i` so the oracle can align a grace crossing with
+                // the signal from the crossing frame (driver writes after
+                // `app.update()`).
+                if let Some(mut state) = app.world_mut().get_resource_mut::<RunState>() {
+                    state.explorer_signal = Some(ExplorerSignal {
+                        frame: i,
+                        untried: scheduler.untried_on(surface),
+                        recent_reaction: explorer_last_reaction_frame.is_some_and(|frame| {
+                            i.saturating_sub(frame) <= FROZEN_RECENT_REACTION_FRAMES
+                        }),
+                    });
+                }
+                // Resolve a crossing deferred on this frame now that its
+                // signal exists — matters when this is the run's last tick.
+                app.world_mut()
+                    .resource_scope(|world, mut state: Mut<RunState>| {
+                        if state.pending_frozen_crossing.is_some() {
+                            if let Some(mut violations) = world.get_resource_mut::<RunViolations>()
+                            {
+                                super::oracles::resolve_pending_frozen_crossing(
+                                    &mut state,
+                                    &mut violations,
+                                );
+                            }
+                        }
+                    });
+                // Publish partial coverage every frame so a mid-run panic
+                // still carries the coverage accrued so far.
+                *coverage_summary.borrow_mut() = Some(explorer_coverage(
+                    explorer_places.len(),
+                    &explorer_seen,
+                    scheduler.tried_keys(),
+                    scheduler.reacted_keys(),
+                ));
             }
             // Detection half of the defense: a level still lowered
             // after app.update() means a game system re-blinds every
@@ -1363,7 +1465,16 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
                 state.frame += 1;
             }
         }
+        if explorer_bot {
+            *coverage_summary.borrow_mut() = Some(explorer_coverage(
+                explorer_places.len(),
+                &explorer_seen,
+                scheduler.tried_keys(),
+                scheduler.reacted_keys(),
+            ));
+        }
     }));
+    let coverage_summary = coverage_summary.into_inner();
     let crash_detected = loop_result.is_err();
     // The apply-time ensure abort (gate 3, zero-select): the run
     // rejects WITHOUT an ensured block — the echo was never
@@ -1930,6 +2041,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
             .filter(|e| e.enabled)
             .map(|e| e.summary()),
         archive: archive_summary,
+        coverage: coverage_summary,
         capability_census: Some(capability_census),
         #[cfg(feature = "takeover")]
         ui_surface: ui_surface_tracker.into_result(),

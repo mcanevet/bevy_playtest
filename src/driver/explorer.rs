@@ -327,6 +327,79 @@ fn restrict_to_declared(
     });
 }
 
+/// Build the explorer v2 coverage summary from the run's bookkeeping:
+/// `seen` maps candidate keys to their strongest evidence tier seen,
+/// `tried`/`reacted` are the scheduler's key sets.
+pub(super) fn explorer_coverage(
+    places: usize,
+    seen: &std::collections::BTreeMap<String, crate::input::surface::Evidence>,
+    tried: &std::collections::BTreeSet<String>,
+    reacted: &std::collections::BTreeSet<String>,
+) -> crate::state::CoverageSummary {
+    use crate::input::surface::Evidence;
+    use crate::state::{CoverageSummary, EvidenceCoverage, COVERAGE_NEVER_TRIED_CAP};
+
+    let tiers = [
+        Evidence::Declared,
+        Evidence::Code,
+        Evidence::Learned,
+        Evidence::Hittable,
+        Evidence::Blind,
+    ];
+    let mut by_evidence: Vec<EvidenceCoverage> = tiers
+        .iter()
+        .map(|tier| EvidenceCoverage {
+            evidence: tier.name().to_string(),
+            ..Default::default()
+        })
+        .collect();
+    let mut never_tried_all: Vec<String> = Vec::new();
+    let (mut seen_n, mut tried_n, mut reacted_n) = (0usize, 0usize, 0usize);
+    for (key, evidence) in seen {
+        seen_n += 1;
+        let is_tried = tried.contains(key);
+        let is_reacted = reacted.contains(key);
+        if is_tried {
+            tried_n += 1;
+        }
+        if is_reacted {
+            reacted_n += 1;
+        }
+        if !is_tried {
+            never_tried_all.push(key.clone());
+        }
+        let idx = tiers
+            .iter()
+            .position(|t| t == evidence)
+            .unwrap_or(tiers.len() - 1);
+        let row = &mut by_evidence[idx];
+        row.seen += 1;
+        if is_tried {
+            row.tried += 1;
+        }
+        if is_reacted {
+            row.reacted += 1;
+        }
+        if !is_tried {
+            row.never_tried += 1;
+        }
+    }
+    never_tried_all.sort();
+    let never_tried: Vec<String> = never_tried_all
+        .into_iter()
+        .take(COVERAGE_NEVER_TRIED_CAP)
+        .collect();
+    CoverageSummary {
+        places_reached: places,
+        candidates_seen: seen_n,
+        candidates_tried: tried_n,
+        candidates_reacted: reacted_n,
+        candidates_never_tried: seen_n.saturating_sub(tried_n),
+        by_evidence,
+        never_tried,
+    }
+}
+
 /// One report `ActionEntry` per queue-delivered explorer action: the
 /// ActionQueue log rendered in the same entry shape the
 /// chaos bot's `choices` use (frame, source, action, details).

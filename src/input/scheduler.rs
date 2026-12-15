@@ -52,7 +52,7 @@
 //!    rotating aim, cold ones are occasionally retried — input never
 //!    stops for the rest of the budget.
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;
 
 use bevy_math::Vec2;
@@ -273,6 +273,11 @@ pub(crate) struct Scheduler {
     fill_tick: usize,
     /// [`Scheduler::plan`] calls so far: the clock of `last_seen`.
     plans: u64,
+    /// Candidate keys ever emitted at least once (coverage bookkeeping,
+    /// run-long and never pruned so the report counts every try).
+    tried: BTreeSet<String>,
+    /// Candidate keys whose action ever reacted (coverage bookkeeping).
+    reacted_coverage: BTreeSet<String>,
 }
 
 impl Scheduler {
@@ -339,6 +344,7 @@ impl Scheduler {
         }
         let first = !state.reacted;
         state.reacted = true;
+        self.reacted_coverage.insert(key.clone());
         // A reaction clears the demotion: a candidate
         // that came back different deserves its evidence tier again.
         state.cold = false;
@@ -668,6 +674,7 @@ impl Scheduler {
                 continue;
             };
             let work = Work::new(try_.action(&target, surface.window), try_.probe);
+            self.tried.insert(key.clone());
             self.emitted
                 .push_back((Some(Arc::from(key.as_str())), work.probe, aimed));
             return Some(work);
@@ -764,6 +771,7 @@ impl Scheduler {
             let i = self.fill_tick % n;
             self.fill_tick += 1;
             let (key, candidate) = &roster[i];
+            self.tried.insert(key.clone());
             let key = Arc::from(key.as_str());
             let aimed = Arc::new((*candidate).clone());
             self.emitted
@@ -802,12 +810,50 @@ impl Scheduler {
             ((tick + 1) % 3) as f32 / 4.0 + 0.25,
         );
         let aimed = Arc::new(candidate.clone());
+        self.tried.insert(key.clone());
         self.emitted
             .push_back((Some(Arc::from(key.as_str())), Probe::Refill, Some(aimed)));
         Some(Work::new(
             candidate.action(region, frac, surface.window),
             Probe::Refill,
         ))
+    }
+    /// Candidate keys on `surface` whose fresh first-pass try for this
+    /// screen has not yet been emitted (still queued, or not yet
+    /// planned). Spatial candidates get a fresh First per screen, so
+    /// the run-long `tried` set alone would count a new screen's fresh
+    /// candidates as already tried.
+    pub(crate) fn untried_on(&self, surface: &ActionSurface) -> u64 {
+        surface
+            .keyed()
+            .filter(|(key, _)| {
+                let key = key.as_str();
+                let done_on_this_screen = self.firsts_done.get(key) == Some(&surface.screen);
+                if done_on_this_screen {
+                    // A first try was planned on this screen: untried
+                    // until it is emitted (still queued).
+                    self.queued
+                        .get(key)
+                        .is_some_and(|q| q.iter().any(|w| w.probe == Probe::First))
+                } else {
+                    // Not planned on this screen yet: spatial candidates
+                    // get a fresh first pass per screen, keys only count
+                    // as untried when never tried at all.
+                    let spatial = self.cands.get(key).is_some_and(|s| s.spatial);
+                    spatial || !self.tried.contains(key)
+                }
+            })
+            .count() as u64
+    }
+
+    /// Candidate keys ever emitted (coverage read-only snapshot).
+    pub(crate) fn tried_keys(&self) -> &BTreeSet<String> {
+        &self.tried
+    }
+
+    /// Candidate keys whose action ever reacted (coverage snapshot).
+    pub(crate) fn reacted_keys(&self) -> &BTreeSet<String> {
+        &self.reacted_coverage
     }
 }
 
@@ -1366,6 +1412,45 @@ mod tests {
             seen.iter().any(|w| matches!(w.probe, Probe::Search(_))
                 && matches!(&w.action, Action::Click { .. })),
             "X is searched again after the drop: {seen:?}"
+        );
+    }
+
+    #[test]
+    fn untried_on_counts_fresh_firsts_on_a_new_screen_and_decrements() {
+        let mut s = Scheduler::default();
+        let btn = click("btn", Evidence::Declared, (10.0, 10.0));
+        let sf = surface(vec![btn.clone()], 1);
+        s.plan(&sf);
+        assert_eq!(s.untried_on(&sf), 1);
+        let _ = s.emit(&sf).expect("first try");
+        assert_eq!(s.untried_on(&sf), 0, "emitted first is no longer untried");
+        s.ingest(&record(true), &sf);
+        // New screen with only the spatially-reused candidate: it gets a
+        // fresh first pass, so it is untried again before emission.
+        let sf2 = surface(vec![btn], 2);
+        s.plan(&sf2);
+        assert!(
+            s.untried_on(&sf2) > 0,
+            "fresh first on new screen is untried"
+        );
+        assert_eq!(s.untried_on(&sf2), 1);
+        // A queued revisit (owed to the previous reaction) may go out
+        // first; the fresh first try still drains next.
+        let mut saw_first = false;
+        for _ in 0..4 {
+            let work = s.emit(&sf2).expect("work continues");
+            if work.probe == Probe::First {
+                saw_first = true;
+                s.ingest(&record(false), &sf2);
+                break;
+            }
+            s.ingest(&record(false), &sf2);
+        }
+        assert!(saw_first, "the fresh first try on the new screen goes out");
+        assert_eq!(
+            s.untried_on(&sf2),
+            0,
+            "count decrements after this screen's emission"
         );
     }
 

@@ -631,6 +631,31 @@ recorded key substituted at least one token; unused keys reject at load), and
   `places_seen`, `places_archived` (first-reaching action sequence
   recorded, capped at 256 actions), and `dropped_too_long`; absent on
   non-explorer runs
+- `coverage` (explorer v2 runs only, `bot.type: "explorer"`): per-run
+  input coverage — `places_reached` (distinct `ActionSurface::screen`
+  keys seen; the archive place signature is not merged on this branch),
+  `candidates_seen` / `candidates_tried` / `candidates_reacted` /
+  `candidates_never_tried`, `by_evidence` rows in fixed tier order
+  (`declared`, `code`, `learned`, `hittable`, `blind`) with
+  `seen`/`tried`/`reacted`/`never_tried` counts, and a bounded sorted
+  `never_tried` key sample (cap 32). Candidate keys are the surface's
+  stable unique keys; counts derive from the scheduler's read-only
+  bookkeeping and never alter the bot's actions or reaction results.
+  Absent (`None`) on non-explorer runs. Turns tried and reacted are
+  tracked run-long; a candidate first seen with one evidence tier keeps
+  its strongest tier in `seen`.
+- `frozen_world` classification: a visually-silent streak reports the
+  gating `frozen_world` finding ("soft-lock?") once the grace window is
+  exceeded. Explorer v2 runs that still have untried candidates on the
+  current surface (or whose input produced a reaction within the last
+  300 frames) instead report the informational `frozen_world_idle`
+  advisory, detail "idle with N untried candidate(s) — waiting for
+  input?" — non-gating by default, escalated to gating by scenario
+  `strict_warnings` (like `log_warn`). Once every candidate has been
+  tried and no recent reaction is recorded (input stopped having an
+  effect), or for non-explorer bots that carry no coverage, the gating
+  `frozen_world` finding applies. Stepping-digest `_meta.stepping` and
+  phantom-write details remain on `frozen_world` only.
 - `capability_census` (absent on crash stubs): load-time capability
   rows captured before bot/oracle registration — absence never
   means "no census"

@@ -85,6 +85,129 @@ fn transform_value_hash<'a>(transforms: impl Iterator<Item = &'a Transform>) -> 
 /// (field-report case: a match clock ticking in a resource while the
 /// presenter never writes Transform/UI). Without digest evidence the
 /// honest answer is the legacy "soft-lock?" — the oracle cannot know.
+/// Classify and report a grace crossing (or a late escalation) for the
+/// frozen-world oracle. `signal` is the explorer signal observed on
+/// `frame` (`None` for non-explorer bots); `crossed` distinguishes the
+/// first crossing (which may report the idle advisory) from a late
+/// gating escalation.
+#[allow(clippy::too_many_arguments)]
+fn classify_frozen_crossing(
+    state: &mut RunState,
+    violations: &mut RunViolations,
+    frame: u64,
+    frozen_frames: u64,
+    stepping: Option<bool>,
+    signal: Option<(u64, bool)>,
+    crossed: bool,
+) {
+    let watched = if cfg!(feature = "takeover") {
+        "no Transform or UI change"
+    } else {
+        "no Transform change"
+    };
+    // Tri-state detail: PROVEN stepping (the digest kept changing
+    // through the visually-silent streak) gets the refined wording —
+    // a field-reported match-clock tick proved the sim ran while
+    // "soft-lock?" sent its developer hunting a deadlock that did
+    // not exist. A FLAT digest is weaker evidence than it looks:
+    // the digest covers Transforms, spawns, and REFLECTED
+    // RESOURCES (plus UiTransforms under the `takeover`
+    // feature), but not e.g. sprite-color or material
+    // mutations — so it corroborates nothing and the detail keeps
+    // the legacy "soft-lock?" wording, with `stepping: false` in
+    // `_meta` for machines. No recorded digest ⇒ unknown ⇒ legacy
+    // wording, no meta (the battery's discovery annotation can
+    // still attach, it only fills `meta == None`).
+    let idle_untried = signal
+        .and_then(|(untried, recent_reaction)| (untried > 0 || recent_reaction).then_some(untried));
+    if let Some(untried) = idle_untried {
+        if crossed {
+            let detail = if untried > 0 {
+                format!(
+                    "{watched} for {frozen_frames} frames — idle with {untried} untried \
+                     candidate(s) — waiting for input?"
+                )
+            } else {
+                format!(
+                    "{watched} for {frozen_frames} frames — idle with 0 untried candidates \
+                     — input reacted recently; waiting for input?"
+                )
+            };
+            violations
+                .0
+                .report(Rule::FrozenWorldIdle, "world", detail, frame);
+        }
+    } else {
+        let detail = match stepping {
+            Some(true) => format!(
+                "{watched} for {frozen_frames} frames — stepping but visually silent: \
+                 the state digest kept changing while nothing moved, so the \
+                 sim is running; presenter layers must write Transform/UI \
+                 every frame to be observable"
+            ),
+            _ => format!("{watched} for {frozen_frames} frames — soft-lock?"),
+        };
+        violations
+            .0
+            .report(Rule::FrozenWorld, "world", detail, frame);
+        state.frozen_streak_gating_reported = true;
+        // Attach `_meta.stepping` alongside the verbatim detail when
+        // (and only when) digest evidence exists; anchored at the
+        // FIRST crossing so the entry stays its own reproduction
+        // anchor (later crossings only bump count/last_frame).
+        if stepping.is_some() {
+            if let Some(entry) = violations
+                .0
+                .entries
+                .get_mut(&(Rule::FrozenWorld.name().to_string(), "world".to_string()))
+            {
+                if entry.meta.is_none() {
+                    entry.meta = Some(crate::discovery::surface::ViolationMeta {
+                        stepping,
+                        pairwise_episode: None,
+                        structure_episode: None,
+                        consistency_episode: None,
+                        forbidden_episode: None,
+                        containment_episode: None,
+                        tracks_episode: None,
+                        stagnation_episode: None,
+                        occupancy_episode: None,
+                        eventually_enters_miss: None,
+                        action_effect_miss: None,
+                        unpromoted_rule: None,
+                    });
+                }
+            }
+        }
+    }
+}
+
+/// Classify a deferred grace crossing once the explorer signal observed on
+/// the crossing frame is available. Called at the start of the oracle run
+/// (and by the driver loop after publishing the final frame's signal).
+pub(super) fn resolve_pending_frozen_crossing(
+    state: &mut RunState,
+    violations: &mut RunViolations,
+) {
+    if let Some(pending) = state.pending_frozen_crossing {
+        if let Some(signal) = state
+            .explorer_signal
+            .filter(|sig| sig.frame == pending.frame)
+        {
+            state.pending_frozen_crossing = None;
+            classify_frozen_crossing(
+                state,
+                violations,
+                pending.frame,
+                pending.frozen_frames,
+                pending.stepping,
+                Some((signal.untried, signal.recent_reaction)),
+                pending.crossed,
+            );
+        }
+    }
+}
+
 pub(super) fn frozen_world_oracle_system(
     mut state: ResMut<RunState>,
     mut violations: ResMut<RunViolations>,
@@ -113,18 +236,32 @@ pub(super) fn frozen_world_oracle_system(
     let transform_activity = !q.is_empty();
     let ui_activity = state.ui_activity_this_frame;
     state.ui_activity_this_frame = false;
+
+    // Resolve a deferred grace crossing first: the explorer signal for
+    // the crossing frame was published by the driver loop after that
+    // frame's `app.update()`, so it is available at the START of the
+    // next oracle run — before this frame's activity can reset the
+    // streak. Classifying here anchors the finding at the crossing
+    // frame and uses that frame's signals.
+    resolve_pending_frozen_crossing(&mut state, &mut violations);
+
     if transform_activity || ui_activity {
         state.frozen_frames = 0;
+        state.frozen_streak_gating_reported = false;
+        state.pending_frozen_crossing = None;
     } else {
         state.frozen_frames += 1;
     }
     // Report once per crossing (guard so we don't spam every frame).
-    if state.frozen_frames == state.frozen_grace_frames + 1 {
-        let watched = if cfg!(feature = "takeover") {
-            "no Transform or UI change"
-        } else {
-            "no Transform change"
-        };
+    // An explorer streak that started idle-advisory (untried candidates
+    // or recent reactions) re-evaluates its classification as it
+    // continues: once the input signals become "all candidates tried and
+    // no recent reaction" it still gates as frozen_world, once per
+    // streak, anchored at the first frame the gating condition held.
+    let crossed = state.frozen_frames == state.frozen_grace_frames + 1;
+    let late_gating =
+        state.frozen_frames > state.frozen_grace_frames + 1 && !state.frozen_streak_gating_reported;
+    if crossed || late_gating {
         // Stepping evidence (tri-state): did the broadened state
         // digest keep changing across the JUST-ENDED streak? Frame
         // alignment: the digest recorder (a driver-loop recorder,
@@ -161,59 +298,45 @@ pub(super) fn frozen_world_oracle_system(
                     .any(|pair| pair[0].hash != pair[1].hash)
             })
         });
-        // Tri-state detail: PROVEN stepping (the digest kept changing
-        // through the visually-silent streak) gets the refined wording —
-        // a field-reported match-clock tick proved the sim ran while
-        // "soft-lock?" sent its developer hunting a deadlock that did
-        // not exist. A FLAT digest is weaker evidence than it looks:
-        // the digest covers Transforms, spawns, and REFLECTED
-        // RESOURCES (plus UiTransforms under the `takeover`
-        // feature), but not e.g. sprite-color or material
-        // mutations — so it corroborates nothing and the detail keeps
-        // the legacy "soft-lock?" wording, with `stepping: false` in
-        // `_meta` for machines. No recorded digest ⇒ unknown ⇒ legacy
-        // wording, no meta (the battery's discovery annotation can
-        // still attach, it only fills `meta == None`).
-        let detail = match stepping {
-            Some(true) => format!(
-                "{watched} for {} frames — stepping but visually silent: \
-                 the state digest kept changing while nothing moved, so the \
-                 sim is running; presenter layers must write Transform/UI \
-                 every frame to be observable",
-                state.frozen_frames
-            ),
-            _ => format!("{watched} for {} frames — soft-lock?", state.frozen_frames),
-        };
-        violations
-            .0
-            .report(Rule::FrozenWorld, "world", detail, state.frame);
-        // Attach `_meta.stepping` alongside the verbatim detail when
-        // (and only when) digest evidence exists; anchored at the
-        // FIRST crossing so the entry stays its own reproduction
-        // anchor (later crossings only bump count/last_frame).
-        if stepping.is_some() {
-            if let Some(entry) = violations
-                .0
-                .entries
-                .get_mut(&(Rule::FrozenWorld.name().to_string(), "world".to_string()))
-            {
-                if entry.meta.is_none() {
-                    entry.meta = Some(crate::discovery::surface::ViolationMeta {
-                        stepping,
-                        pairwise_episode: None,
-                        structure_episode: None,
-                        consistency_episode: None,
-                        forbidden_episode: None,
-                        containment_episode: None,
-                        tracks_episode: None,
-                        stagnation_episode: None,
-                        occupancy_episode: None,
-                        eventually_enters_miss: None,
-                        action_effect_miss: None,
-                        unpromoted_rule: None,
-                    });
-                }
+        // Honest frozen_world classification: an explorer v2 run whose
+        // current surface still has untried candidates (or whose input
+        // produced reactions recently) is idle waiting for input, not
+        // soft-locked — report the informational `frozen_world_idle`
+        // advisory. Once every candidate has been tried and none
+        // reacted recently, the input stopped having an effect and the
+        // gating `frozen_world` finding applies. Non-explorer bots
+        // carry no signal and keep the legacy gating behavior.
+        //
+        // The crossing frame's own signal arrives one frame later (the
+        // driver loop publishes after `app.update()`), so defer the
+        // classification until it exists rather than classifying with
+        // the previous frame's signal.
+        let current_signal = match state.explorer_signal {
+            Some(sig) if sig.frame == state.frame => Some(Some((sig.untried, sig.recent_reaction))),
+            Some(_) => {
+                state.pending_frozen_crossing = Some(super::run::PendingFrozenCrossing {
+                    frame: state.frame,
+                    frozen_frames: state.frozen_frames,
+                    stepping,
+                    crossed,
+                });
+                None
             }
+            // No explorer signal at all (non-explorer bot): legacy gating.
+            None => Some(None),
+        };
+        if let Some(signal) = current_signal {
+            let frame = state.frame;
+            let frozen_frames = state.frozen_frames;
+            classify_frozen_crossing(
+                &mut state,
+                &mut violations,
+                frame,
+                frozen_frames,
+                stepping,
+                signal,
+                crossed,
+            );
         }
     }
 
@@ -308,5 +431,237 @@ pub(super) fn ui_liveness_system(
     }
     if !q.is_empty() {
         state.ui_activity_this_frame = true;
+    }
+}
+
+#[cfg(test)]
+mod frozen_world_classification_tests {
+    use super::*;
+    use crate::driver::run::ExplorerSignal;
+    use crate::driver::RunViolations;
+    use crate::rules::Rule;
+    use bevy_app::App;
+
+    fn publish_signal(app: &mut App, frame: u64, untried: u64, recent_reaction: bool) {
+        app.world_mut().resource_mut::<RunState>().explorer_signal = Some(ExplorerSignal {
+            frame,
+            untried,
+            recent_reaction,
+        });
+    }
+
+    fn run_classified(untried: Option<u64>, recent_reaction: bool) -> RunViolations {
+        let mut app = App::new();
+        app.world_mut().spawn(Transform::default());
+        let mut state = RunState::default();
+        state.frozen_grace_frames = 2;
+        app.insert_resource(state);
+        app.init_resource::<RunViolations>();
+        app.add_systems(bevy_app::Update, frozen_world_oracle_system);
+        for frame in 0..6 {
+            app.update();
+            if let Some(untried) = untried {
+                publish_signal(&mut app, frame, untried, recent_reaction);
+            }
+            app.world_mut().resource_mut::<RunState>().frame += 1;
+        }
+        app.world_mut().remove_resource::<RunViolations>().unwrap()
+    }
+
+    #[test]
+    fn untried_explorer_candidates_classify_as_idle_advisory() {
+        let violations = run_classified(Some(3), false);
+        let entry = violations
+            .0
+            .entries
+            .get(&("frozen_world_idle".to_string(), "world".to_string()))
+            .expect("frozen_world_idle advisory");
+        assert!(
+            entry.detail.contains("idle with 3 untried candidate(s)"),
+            "{}",
+            entry.detail
+        );
+        assert!(Rule::FrozenWorldIdle.is_informational());
+        assert!(!violations
+            .0
+            .entries
+            .contains_key(&("frozen_world".to_string(), "world".to_string())));
+    }
+
+    #[test]
+    fn recent_explorer_reactions_keep_idle_advisory_without_untried() {
+        let violations = run_classified(Some(0), true);
+        let entry = violations
+            .0
+            .entries
+            .get(&("frozen_world_idle".to_string(), "world".to_string()))
+            .expect("frozen_world_idle advisory");
+        assert!(
+            entry.detail.contains("input reacted recently"),
+            "{}",
+            entry.detail
+        );
+        assert!(!violations
+            .0
+            .entries
+            .contains_key(&("frozen_world".to_string(), "world".to_string())));
+    }
+
+    #[test]
+    fn all_tried_and_no_recent_reaction_is_gating_frozen_world() {
+        let violations = run_classified(Some(0), false);
+        let entry = violations
+            .0
+            .entries
+            .get(&("frozen_world".to_string(), "world".to_string()))
+            .expect("gating frozen_world");
+        assert!(entry.detail.contains("soft-lock?"), "{}", entry.detail);
+        assert!(!violations
+            .0
+            .entries
+            .contains_key(&("frozen_world_idle".to_string(), "world".to_string())));
+    }
+
+    #[test]
+    fn idle_streak_transitions_to_gating_when_untried_hit_zero() {
+        let mut app = App::new();
+        app.world_mut().spawn(Transform::default());
+        let mut state = RunState::default();
+        state.frozen_grace_frames = 2;
+        app.insert_resource(state);
+        app.init_resource::<RunViolations>();
+        app.add_systems(bevy_app::Update, frozen_world_oracle_system);
+        // Cross the grace window while still idle-advisory.
+        for frame in 0..5 {
+            app.update();
+            publish_signal(&mut app, frame, 2, false);
+            app.world_mut().resource_mut::<RunState>().frame += 1;
+        }
+        assert!(
+            app.world()
+                .resource::<RunViolations>()
+                .0
+                .entries
+                .contains_key(&("frozen_world_idle".to_string(), "world".to_string())),
+            "idle advisory reported at the crossing"
+        );
+        assert!(!app
+            .world()
+            .resource::<RunViolations>()
+            .0
+            .entries
+            .contains_key(&("frozen_world".to_string(), "world".to_string())));
+        // The streak continues; candidates run out and no reaction is recent.
+        let gating_frame = app.world().resource::<RunState>().frame;
+        for _ in 0..5 {
+            let frame = app.world().resource::<RunState>().frame;
+            app.update();
+            publish_signal(&mut app, frame, 0, false);
+            app.world_mut().resource_mut::<RunState>().frame += 1;
+        }
+        let violations = app.world().resource::<RunViolations>();
+        let entry = violations
+            .0
+            .entries
+            .get(&("frozen_world".to_string(), "world".to_string()))
+            .expect("gating frozen_world after the transition");
+        assert!(entry.detail.contains("soft-lock?"), "{}", entry.detail);
+        assert_eq!(
+            entry.first_frame, gating_frame,
+            "anchored at the first frame the gating condition holds"
+        );
+        assert_eq!(entry.count, 1, "reported once per streak");
+    }
+
+    #[test]
+    fn no_explorer_coverage_keeps_legacy_gating() {
+        let violations = run_classified(None, false);
+        assert!(violations
+            .0
+            .entries
+            .contains_key(&("frozen_world".to_string(), "world".to_string())));
+        assert!(!violations
+            .0
+            .entries
+            .contains_key(&("frozen_world_idle".to_string(), "world".to_string())));
+    }
+
+    fn new_app(grace: u64) -> App {
+        let mut app = App::new();
+        app.world_mut().spawn(Transform::default());
+        let mut state = RunState::default();
+        state.frozen_grace_frames = grace;
+        app.insert_resource(state);
+        app.init_resource::<RunViolations>();
+        app.add_systems(bevy_app::Update, frozen_world_oracle_system);
+        app
+    }
+
+    /// Drive one oracle frame the way the driver loop does: `app.update()`
+    /// observes the frame, then the surface signal for that frame is
+    /// published after the update.
+    fn step_frame(app: &mut App, untried: u64, recent_reaction: bool) {
+        let frame = app.world().resource::<RunState>().frame;
+        app.update();
+        publish_signal(app, frame, untried, recent_reaction);
+        app.world_mut().resource_mut::<RunState>().frame += 1;
+    }
+
+    #[test]
+    fn missed_gating_crossing_uses_crossing_frame_signal() {
+        // Frame 0 sees the spawn's Changed<Transform>; grace = 1 makes the
+        // crossing happen on frame 2. Frame 1 had untried > 0, frame 2 has
+        // 0 untried and no reaction (gating holds). Frame 3 brings
+        // Transform activity, resetting the streak.
+        let mut app = new_app(1);
+        step_frame(&mut app, 3, false); // frame 0 oracle (no signal yet)
+        step_frame(&mut app, 3, false); // frame 1 oracle reads frame 0
+        step_frame(&mut app, 0, false); // frame 2 crossing: gating holds
+                                        // Frame 3: activity resets the streak; the deferred crossing still
+                                        // resolves with frame 2's signal at the start of the oracle run.
+        app.world_mut().spawn(Transform::default());
+        app.update();
+        let violations = app.world().resource::<RunViolations>();
+        let entry = violations
+            .0
+            .entries
+            .get(&("frozen_world".to_string(), "world".to_string()))
+            .expect("gating frozen_world from the crossing frame");
+        assert_eq!(entry.first_frame, 2, "anchored at the crossing frame");
+        assert_eq!(entry.count, 1);
+        assert!(!violations
+            .0
+            .entries
+            .contains_key(&("frozen_world_idle".to_string(), "world".to_string())));
+    }
+
+    #[test]
+    fn false_gating_screen_change_uses_crossing_frame_signal() {
+        // Frame 0 sees the spawn's Changed<Transform>; grace = 1 makes the
+        // crossing happen on frame 2. Frame 1 had 0 untried (gating by old
+        // signal), frame 2 adds untried candidates on a new screen (idle
+        // advisory holds).
+        let mut app = new_app(1);
+        step_frame(&mut app, 0, false); // frame 0
+        step_frame(&mut app, 0, false); // frame 1
+        step_frame(&mut app, 4, false); // frame 2 crossing: idle holds
+                                        // Next frame resolves the deferred crossing.
+        step_frame(&mut app, 4, false); // frame 3
+        let violations = app.world().resource::<RunViolations>();
+        let entry = violations
+            .0
+            .entries
+            .get(&("frozen_world_idle".to_string(), "world".to_string()))
+            .expect("idle advisory from the crossing frame");
+        assert!(
+            entry.detail.contains("idle with 4 untried candidate(s)"),
+            "{}",
+            entry.detail
+        );
+        assert_eq!(entry.first_frame, 2, "anchored at the crossing frame");
+        assert!(!violations
+            .0
+            .entries
+            .contains_key(&("frozen_world".to_string(), "world".to_string())));
     }
 }

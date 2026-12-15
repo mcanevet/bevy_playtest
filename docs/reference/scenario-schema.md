@@ -626,6 +626,19 @@ and a verdict — "plateaued" (nothing new in the last quarter of the
 run) or "still discovering when the run ended", in which case "no
 findings" only covers what was reached.
 
+Explorer v2 (`bot.type: "explorer"`) carries a separate `coverage`
+block instead: places reached (distinct screen keys), candidates
+seen/tried/reacted/never-tried overall and per evidence tier, and a
+bounded sorted never-tried key sample. `frozen_world` becomes honest
+about idle menus: while the explorer still has untried candidates (or
+its input reacted within the last 300 frames), a visually-silent world
+reports the informational `frozen_world_idle` advisory ("idle with N
+untried candidate(s) — waiting for input?", escalated by
+`strict_warnings`) instead of the gating `frozen_world` soft-lock. Once
+all candidates are tried and no recent input reaction exists, the
+gating `frozen_world` finding applies; other bots keep the legacy
+gating behavior.
+
 ## Parameterization (`params`, `preset`, external layer)
 
 Scenario files take parameters. A document declares a `params` map

@@ -285,6 +285,20 @@ fn explorer_reaches_the_second_screens_button_and_demotes_the_decoy() {
         archive.places_archived > 0,
         "explorer must archive at least one place: {archive:?}"
     );
+    let coverage = _report.coverage.expect("explorer runs carry coverage");
+    assert!(coverage.places_reached >= 2, "{coverage:?}");
+    assert!(coverage.candidates_seen >= 2, "{coverage:?}");
+    assert!(coverage.candidates_tried >= 1, "{coverage:?}");
+    assert_eq!(
+        coverage
+            .by_evidence
+            .iter()
+            .map(|e| e.evidence.as_str())
+            .collect::<Vec<_>>(),
+        vec!["declared", "code", "learned", "hittable", "blind"],
+        "deterministic fixed tier order"
+    );
+    let _ = &mut app;
     // The explorer report's action_log is built from the ActionQueue's
     // log — non-empty, same entry shape (frame, source, action,
     // details).
@@ -320,5 +334,54 @@ fn explorer_reaches_the_second_screens_button_and_demotes_the_decoy() {
         reached.decoy_attempts <= 4 + 4,
         "the demoted decoy gets its bounded search (1 try + 3 search variants) \
          plus at most occasional cold retries: {reached:?}"
+    );
+}
+
+#[test]
+fn explorer_coverage_is_deterministic_and_non_explorer_is_none() {
+    let _slot = common::run_slot();
+    let first = run_scenario(&mut game(), &scenario()).expect("run completes");
+    let second = run_scenario(&mut game(), &scenario()).expect("run completes");
+    let a = first.coverage.expect("coverage");
+    let b = second.coverage.expect("coverage");
+    assert_eq!(a, b, "coverage is deterministic across identical runs");
+    let mut sorted = a.never_tried.clone();
+    sorted.sort();
+    assert_eq!(a.never_tried, sorted, "never-tried keys are sorted");
+    for row in &a.by_evidence {
+        assert_eq!(
+            row.never_tried,
+            row.seen - row.tried,
+            "per-tier counts join: {row:?}"
+        );
+        assert!(row.reacted <= row.tried, "reacted implies tried: {row:?}");
+    }
+    let chaos: bevy_playtest::scenario::Scenario =
+        serde_json::from_str(r#"{"bot":{"type":"chaos","seed":1},"duration_s":1.0,"tps":60}"#)
+            .unwrap();
+    let report = run_scenario(&mut game(), &chaos).expect("run completes");
+    assert!(
+        report.coverage.is_none(),
+        "non-explorer runs carry no coverage"
+    );
+}
+
+#[test]
+fn explorer_crash_report_keeps_partial_coverage() {
+    let _slot = common::run_slot();
+    let mut app = game();
+    app.add_systems(Update, |state: Res<bevy_playtest::driver::RunState>| {
+        if state.frame >= 40 {
+            panic!("scripted explorer crash");
+        }
+    });
+    let report = run_scenario(&mut app, &scenario()).expect("crash run returns a report");
+    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Crash);
+    let coverage = report
+        .coverage
+        .expect("explorer crash report keeps its partial coverage");
+    assert!(
+        coverage.candidates_seen >= 1,
+        "coverage accrued before the crash: {coverage:?}"
     );
 }
