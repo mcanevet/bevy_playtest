@@ -48,6 +48,8 @@ pub enum Captured {
 struct ActiveRun {
     events: Vec<Captured>,
     frame: u64,
+    /// While true, captured panics/logs are dropped (replay prefix).
+    suppressed: bool,
 }
 
 /// Process-global sink state. `None` = no run active (events dropped).
@@ -131,7 +133,18 @@ fn lock_active_run() -> std::sync::MutexGuard<'static, Option<ActiveRun>> {
 /// thread.
 fn push_event(event: Captured) {
     if let Some(run) = lock_active_run().as_mut() {
-        run.events.push(event);
+        if !run.suppressed {
+            run.events.push(event);
+        }
+    }
+}
+
+/// Suppress (true) or resume (false) capture of panic/log events for the
+/// active run. Used by the episode driver to keep the replay prefix free
+/// of findings.
+pub(crate) fn suppress_capture(suppressed: bool) {
+    if let Some(run) = lock_active_run().as_mut() {
+        run.suppressed = suppressed;
     }
 }
 

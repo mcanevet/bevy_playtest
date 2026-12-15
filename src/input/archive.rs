@@ -99,6 +99,18 @@ impl StateConfigTracker {
     }
 }
 
+/// Replay outcome for one archived place.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum ReplayOutcome {
+    /// Not replayed yet.
+    #[default]
+    Pending,
+    /// Replay matched the place and live exploration resumed from it.
+    Landed,
+    /// Replay timed out without matching the place. Never retried.
+    Abandoned,
+}
+
 /// One archived place: the action sequence that first reached it and its
 /// first frame.
 #[derive(Clone, Debug)]
@@ -113,6 +125,30 @@ pub(crate) struct ArchiveEntry {
     pub(crate) actions: Vec<Action>,
     pub(crate) first_frame: u64,
     pub(crate) visits: u64,
+    /// True once at least one action was emitted while standing at this
+    /// place. A first-reached place with no action emitted from it is
+    /// under-explored (a replay frontier).
+    pub(crate) explored: bool,
+    /// Replay attempt outcome (see [`ReplayOutcome`]).
+    pub(crate) replay: ReplayOutcome,
+}
+
+/// Shared place-key recipe: settled state configuration (reflected
+/// `State<S>` resources, falling back to schedule labels), screen key,
+/// and quantized content digest (32-unit grid). Used by both live
+/// recording and replay matching so they cannot drift.
+pub(crate) fn compute_place_key(
+    world: &mut bevy_ecs::world::World,
+    state_config: &mut StateConfigTracker,
+    ran_states: &[String],
+    screen: u64,
+) -> PlaceKey {
+    let digest = crate::digest::compute_content_digest_quantized(world, 32.0);
+    let state_config_hash = crate::digest::state_config_digest(world).unwrap_or_else(|| {
+        state_config.apply_labels(ran_states);
+        state_config.hash()
+    });
+    PlaceKey::new(state_config_hash, screen, digest)
 }
 
 /// Place archive for one explorer run.
@@ -127,15 +163,15 @@ impl Archive {
     /// Record a place observed on `frame` with the current delivered action
     /// log. First reach wins; places needing more than
     /// [`MAX_ARCHIVE_SEQUENCE_LEN`] delivered actions are counted dropped.
-    pub(crate) fn record(&mut self, key: PlaceKey, frame: u64, log: &[ActionRecord]) {
+    pub(crate) fn record(&mut self, key: PlaceKey, frame: u64, log: &[ActionRecord]) -> bool {
         if let Some(entry) = self.entries.get_mut(&key) {
             entry.visits += 1;
-            return;
+            return false;
         }
         if !self.seen.insert(key) {
             // First reach was dropped for length; still count later frames
             // as visits to the same seen place without recounting.
-            return;
+            return false;
         }
         // Actions starting on the observation frame cannot have caused this
         // place: delivery lands in the next frame's PreUpdate.
@@ -143,7 +179,7 @@ impl Archive {
         let count = delivered().count();
         if count > MAX_ARCHIVE_SEQUENCE_LEN {
             self.dropped_too_long += 1;
-            return;
+            return true;
         }
         let actions = delivered().map(|r| r.action.clone()).collect();
         self.entries.insert(
@@ -152,15 +188,75 @@ impl Archive {
                 actions,
                 first_frame: frame,
                 visits: 1,
+                explored: false,
+                replay: ReplayOutcome::Pending,
             },
         );
+        true
+    }
+
+    /// Mark a place as explored from (an action was emitted while
+    /// standing there).
+    pub(crate) fn mark_explored(&mut self, key: PlaceKey) {
+        if let Some(entry) = self.entries.get_mut(&key) {
+            entry.explored = true;
+        }
+    }
+
+    /// Mark a replay attempt as landed.
+    pub(crate) fn mark_replay_landed(&mut self, key: PlaceKey) {
+        if let Some(entry) = self.entries.get_mut(&key) {
+            entry.replay = ReplayOutcome::Landed;
+        }
+    }
+
+    /// Mark a replay attempt as abandoned (never retried).
+    pub(crate) fn mark_replay_abandoned(&mut self, key: PlaceKey) {
+        if let Some(entry) = self.entries.get_mut(&key) {
+            entry.replay = ReplayOutcome::Abandoned;
+        }
+    }
+
+    /// The under-explored frontier entry: not explored from, no replay
+    /// attempted yet. Chosen by shortest action sequence, then fewest
+    /// visits, then lowest place key for determinism.
+    pub(crate) fn next_frontier(&self) -> Option<(PlaceKey, Vec<Action>)> {
+        self.entries
+            .iter()
+            .filter(|(_, e)| !e.explored && e.replay == ReplayOutcome::Pending)
+            .min_by(|(ka, a), (kb, b)| {
+                (a.actions.len(), a.visits, **ka).cmp(&(b.actions.len(), b.visits, **kb))
+            })
+            .map(|(k, e)| (*k, e.actions.clone()))
+    }
+
+    /// Whether an under-explored replay frontier exists.
+    pub(crate) fn has_frontier(&self) -> bool {
+        self.entries
+            .values()
+            .any(|e| !e.explored && e.replay == ReplayOutcome::Pending)
     }
 
     pub(crate) fn summary(&self) -> crate::state::ArchiveSummary {
+        let places_explored = self.entries.values().filter(|e| e.explored).count();
+        let replays_landed = self
+            .entries
+            .values()
+            .filter(|e| e.replay == ReplayOutcome::Landed)
+            .count();
+        let replays_abandoned = self
+            .entries
+            .values()
+            .filter(|e| e.replay == ReplayOutcome::Abandoned)
+            .count();
         crate::state::ArchiveSummary {
             places_seen: self.seen.len(),
             places_archived: self.entries.len(),
             dropped_too_long: self.dropped_too_long,
+            places_explored,
+            replays_attempted: replays_landed + replays_abandoned,
+            replays_landed,
+            replays_abandoned,
         }
     }
 }
@@ -295,6 +391,67 @@ mod tests {
         let actions = &archive.entries[&k].actions;
         assert_eq!(actions.len(), 1, "only actions from before frame 5 count");
         assert_eq!(actions[0], Action::Wait { frames: 1 });
+    }
+
+    #[test]
+    fn frontier_picks_shortest_sequence_with_tie_breaks_and_skips_abandoned() {
+        let mut archive = Archive::default();
+        let ka = key("A", 1, 1);
+        let kb = key("B", 1, 1);
+        let kc = key("C", 1, 1);
+        let kd = key("D", 1, 1);
+        let a1 = ok_record(0, Action::Wait { frames: 1 });
+        let a2 = ok_record(1, Action::Wait { frames: 2 });
+        let a3 = ok_record(2, Action::Wait { frames: 3 });
+
+        // A: 3 actions, B: 1 action twice visited, C: 1 action once, D: 0 actions.
+        archive.record(ka, 10, &[a1.clone(), a2.clone(), a3.clone()]);
+        archive.record(kb, 5, std::slice::from_ref(&a1));
+        archive.record(kb, 6, std::slice::from_ref(&a1));
+        archive.record(kc, 5, std::slice::from_ref(&a1));
+        archive.record(kd, 1, &[]);
+        // D is shortest (0 actions).
+        assert_eq!(archive.next_frontier().expect("frontier").0, kd);
+        // Mark D explored from: now shortest is 1 action, tie fewest
+        // visits -> C (1 visit) before B (2 visits).
+        archive.mark_explored(kd);
+        assert_eq!(archive.next_frontier().expect("frontier").0, kc);
+        archive.mark_explored(kc);
+        assert_eq!(archive.next_frontier().expect("frontier").0, kb);
+        archive.mark_replay_abandoned(kb);
+        assert_eq!(archive.next_frontier().expect("frontier").0, ka);
+        archive.mark_replay_landed(ka);
+        assert!(archive.next_frontier().is_none());
+        assert!(!archive.has_frontier());
+
+        // Equal sequence length and visits: lowest key wins deterministically.
+        let mut tie = Archive::default();
+        let k1 = key("X", 1, 1);
+        let k2 = key("Y", 1, 1);
+        tie.record(k1, 2, std::slice::from_ref(&a1));
+        tie.record(k2, 2, std::slice::from_ref(&a1));
+        let lowest = k1.min(k2);
+        assert_eq!(tie.next_frontier().expect("frontier").0, lowest);
+    }
+
+    #[test]
+    fn summary_counts_explored_and_replay_outcomes() {
+        let mut archive = Archive::default();
+        let ka = key("A", 1, 1);
+        let kb = key("B", 1, 1);
+        let kc = key("C", 1, 1);
+        let log = [ok_record(0, Action::Wait { frames: 1 })];
+        archive.record(ka, 5, &log);
+        archive.record(kb, 5, &log);
+        archive.record(kc, 5, &log);
+        archive.mark_explored(ka);
+        archive.mark_replay_landed(kb);
+        archive.mark_replay_abandoned(kc);
+        let s = archive.summary();
+        assert_eq!(s.places_explored, 1);
+        assert_eq!(s.replays_attempted, 2);
+        assert_eq!(s.replays_landed, 1);
+        assert_eq!(s.replays_abandoned, 1);
     }
 
     #[test]

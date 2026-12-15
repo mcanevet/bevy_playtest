@@ -629,8 +629,19 @@ recorded key substituted at least one token; unused keys reject at load), and
   never clicked, keys never pressed, and a saturation verdict
 - `archive` (explorer v2 runs only): place archive summary with
   `places_seen`, `places_archived` (first-reaching action sequence
-  recorded, capped at 256 actions), and `dropped_too_long`; absent on
-  non-explorer runs
+  recorded, capped at 256 actions), `dropped_too_long`, and replay
+  bookkeeping: `places_explored` (places explored from at least once),
+  `replays_attempted`, `replays_landed` (replay matched the place and
+  live exploration resumed from there), and `replays_abandoned` (replay
+  timed out without matching; never retried). Absent on non-explorer
+  runs. The episode driver `driver::run_scenario_with_archive` runs live
+  exploration, and when it stalls for 180 driver frames without a new
+  archived place, replays the under-explored archive entry with the
+  shortest action sequence (ties: fewest visits, then lowest place key)
+  in a fresh App, matching the place over 2 consecutive frames with a
+  120-frame timeout; findings from the replay prefix are suppressed and
+  each episode resets detector/scheduler/learned state while carrying the
+  archive, aggregate violations and global frame numbering forward
 - `coverage` (explorer v2 runs only, `bot.type: "explorer"`): per-run
   input coverage — `places_reached` (distinct `ActionSurface::screen`
   keys seen; the archive place signature is not merged on this branch),
