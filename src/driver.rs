@@ -2288,10 +2288,139 @@ fn explorer_bound_keys(mut bound: Vec<String>) -> Vec<String> {
     bound
 }
 
+/// Chords whose members include no POISON_KEYS member, the filter
+/// single keys get in the code and bound tiers: a chord holding Escape
+/// or Tab leaves the screen as surely as the bare key.
+fn explorer_poison_free_chords(mut chords: Vec<Vec<String>>) -> Vec<Vec<String>> {
+    chords.retain(|c| {
+        !c.iter()
+            .any(|k| source_scan::POISON_KEYS.contains(&k.as_str()))
+    });
+    chords
+}
+
+/// The code-tier chord and gamepad evidence of a source scan: its
+/// chords (POISON_KEYS filtered) and its gamepad buttons and axes.
+/// The surface builder normalizes, validates and dedupes them.
+fn explorer_code_chords_pads(scan: &source_scan::SourceScanResult) -> ExplorerChordsPads {
+    use crate::input::surface::PadInput;
+    ExplorerChordsPads {
+        chords: explorer_poison_free_chords(scan.chords.iter().map(|c| c.keys.clone()).collect()),
+        pads: scan
+            .gamepad_buttons
+            .iter()
+            .map(|b| (b.clone(), PadInput::Button))
+            .chain(
+                scan.gamepad_axes
+                    .iter()
+                    .map(|a| (a.clone(), PadInput::Axis)),
+            )
+            .collect(),
+    }
+}
+
+/// The declared-tier chord and gamepad evidence of the input-manager
+/// readers: Leafwing's complete chord groups and BEI's modded
+/// keyboard bindings (modifiers plus the key) as chords, POISON_KEYS
+/// filtered like bound keys; solo gamepad bindings of either as pads
+/// (a pad button inside a chord does nothing pressed alone).
+#[cfg(feature = "input-readers")]
+fn explorer_bound_chords_pads(
+    lw: &[crate::discovery::lw::LwDeclaration],
+    bei: &[crate::discovery::bei::BeiDeclaration],
+) -> ExplorerChordsPads {
+    use crate::input::surface::PadInput;
+    let mut chords: Vec<Vec<String>> = lw.iter().filter_map(|r| r.chord_group.clone()).collect();
+    let mut pads: Vec<(String, PadInput)> = lw
+        .iter()
+        .filter(|r| !r.chord && crate::discovery::lw::is_pad_row(r))
+        .map(|r| (r.input.clone(), PadInput::Button))
+        .collect();
+    for b in bei.iter().flat_map(|row| row.bindings.iter()) {
+        match (b.kind.as_str(), &b.canonical_key_name, &b.pad_name) {
+            ("Keyboard", Some(key), _) if !b.mods.is_empty() => {
+                let mut chord = b.mods.clone();
+                chord.push(key.clone());
+                chords.push(chord);
+            }
+            ("GamepadButton", _, Some(pad)) if b.mods.is_empty() => {
+                pads.push((pad.clone(), PadInput::Button));
+            }
+            ("GamepadAxis", _, Some(pad)) if b.mods.is_empty() => {
+                pads.push((pad.clone(), PadInput::Axis));
+            }
+            _ => {}
+        }
+    }
+    ExplorerChordsPads {
+        chords: explorer_poison_free_chords(chords),
+        pads,
+    }
+}
+
+/// Chord and gamepad evidence for one tier of the explorer surface.
+#[derive(Default)]
+struct ExplorerChordsPads {
+    chords: Vec<Vec<String>>,
+    pads: Vec<(String, crate::input::surface::PadInput)>,
+}
+
+/// Build the explorer v2 action surface from the run-fixed key tiers
+/// and the world's live bindings and learned archetypes, narrowed
+/// to a declared raw_surface.
+///
+/// `code` is the run-fixed scan evidence for chords and pads,
+/// `bound_extra` the input-manager readers' (declared tier).
+fn explorer_build_surface(
+    world: &World,
+    tiers: &ExplorerTiers,
+    code: &ExplorerChordsPads,
+    bound_extra: &ExplorerChordsPads,
+    learned: &std::collections::BTreeSet<Vec<usize>>,
+) -> crate::input::surface::ActionSurface {
+    #[cfg(feature = "input-readers")]
+    let bound: Vec<String> = explorer_bound_keys(
+        world
+            .get_resource::<BeiKeySurface>()
+            .map(|b| b.keys.clone())
+            .unwrap_or_default(),
+    );
+    #[cfg(not(feature = "input-readers"))]
+    let bound: Vec<String> = explorer_bound_keys(Vec::new());
+    let mut surface = crate::input::surface::build(
+        world,
+        &crate::input::surface::SurfaceInputs {
+            keys: crate::input::surface::KeyEvidence {
+                authored: &tiers.authored,
+                bound: &bound,
+                code: &tiers.code,
+                blind: &tiers.blind,
+                chords_bound: &bound_extra.chords,
+                chords_code: &code.chords,
+            },
+            mouse_buttons: &tiers.mouse_buttons,
+            learned,
+            pads: crate::input::surface::PadEvidence {
+                bound: &bound_extra.pads,
+                code: &code.pads,
+            },
+        },
+    );
+    if tiers.declared {
+        restrict_to_declared(
+            &mut surface,
+            tiers.keys_declared.then_some(tiers.authored.as_slice()),
+            &tiers.mouse_buttons,
+        );
+    }
+    surface
+}
+
 /// Under a declared raw_surface the scenario names everything the bot
 /// may press: key candidates (bound ones included) survive only when
-/// their key is declared (`keys` is `None` when the surface omitted its
-/// keys: no key is dropped), pointer candidates (UI and on-screen
+/// their key is declared, chords only when every member is (`keys` is
+/// `None` when the surface omitted its keys: no key or chord is
+/// dropped), pointer candidates (UI and on-screen
 /// targets, blind clicks) only when their button is declared. The
 /// screen key is left as built: it identifies the screen, not what the
 /// bot may do on it.
@@ -2308,6 +2437,8 @@ fn restrict_to_declared(
         .collect();
     surface.candidates.retain(|c| match &c.gesture {
         Gesture::Key(key) => keys.is_none_or(|keys| keys.contains(key)),
+        // A chord is declared only when every member is.
+        Gesture::Keys(members) => keys.is_none_or(|keys| members.iter().all(|m| keys.contains(m))),
         Gesture::Click { button } | Gesture::Drag { button, .. } => {
             mouse_button_from_canonical(button).is_some_and(|b| buttons.contains(&b))
         }
@@ -2849,46 +2980,6 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     let mut ensure_pending = ensure_plan.is_some();
     let mut ensured_echo: Option<crate::state::EnsuredBlock> = None;
     let mut ensure_apply_error: Option<ScenarioError> = None;
-    /// Build the explorer v2 action surface from the run-fixed key tiers
-    /// and the world's live bindings and learned archetypes, narrowed
-    /// to a declared raw_surface.
-    fn build_surface(
-        world: &World,
-        tiers: &ExplorerTiers,
-        learned: &std::collections::BTreeSet<Vec<usize>>,
-    ) -> crate::input::surface::ActionSurface {
-        #[cfg(feature = "input-readers")]
-        let bound: Vec<String> = explorer_bound_keys(
-            world
-                .get_resource::<BeiKeySurface>()
-                .map(|b| b.keys.clone())
-                .unwrap_or_default(),
-        );
-        #[cfg(not(feature = "input-readers"))]
-        let bound: Vec<String> = explorer_bound_keys(Vec::new());
-        let mut surface = crate::input::surface::build(
-            world,
-            &crate::input::surface::SurfaceInputs {
-                keys: crate::input::surface::KeyEvidence {
-                    authored: &tiers.authored,
-                    bound: &bound,
-                    code: &tiers.code,
-                    blind: &tiers.blind,
-                },
-                mouse_buttons: &tiers.mouse_buttons,
-                learned,
-            },
-        );
-        if tiers.declared {
-            restrict_to_declared(
-                &mut surface,
-                tiers.keys_declared.then_some(tiers.authored.as_slice()),
-                &tiers.mouse_buttons,
-            );
-        }
-        surface
-    }
-
     let loop_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         // Explorer v2 (the scheduler bot): driver-side state, no ECS.
         // The reaction detector and the scheduler sit beside the loop
@@ -2917,15 +3008,24 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
         // keys the game really reads keep outranking generic guesses.
         // Mouse buttons default to the three standard ones.
         let declared = scenario.bot.as_ref().and_then(|b| b.raw_surface.as_ref());
+        // The source scan runs once, and only when the code tier is
+        // used (an explorer without declared keys): its keys, chords
+        // and gamepad names all come from this one result.
+        let scan = (explorer_bot
+            && declared.is_none_or(|s| !s.keys_given)
+            && !source_scan::scan_disabled())
+        .then(source_scan::scan_root_from_env)
+        .flatten()
+        .map(|root| source_scan::scan_from_root(&root));
         let tiers = explorer_tiers(declared, explorer_bot, || {
-            if source_scan::scan_disabled() {
-                Vec::new()
-            } else {
-                source_scan::scan_root_from_env()
-                    .map(|root| source_scan::ranked_scan_keys(&source_scan::scan_from_root(&root)))
-                    .unwrap_or_default()
-            }
+            scan.as_ref()
+                .map(source_scan::ranked_scan_keys)
+                .unwrap_or_default()
         });
+        let code_chords_pads = scan
+            .as_ref()
+            .map(explorer_code_chords_pads)
+            .unwrap_or_default();
         if explorer_bot {
             app.insert_resource(crate::input::deliver::ActionQueue::default());
         }
@@ -3018,12 +3118,26 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
                 // The scheduler plans whenever the queue is idle and the
                 // detector is ready, on this frame's fresh surface.
                 let want_plan = warmed && queue_idle && reaction_detector.is_idle() && idle_gap_ok;
+                // Declared chords and pads, re-read every frame: the
+                // readers' declarations may land mid-run.
+                #[cfg(feature = "input-readers")]
+                let bound_chords_pads = explorer_bound_chords_pads(&lw_declared, &bei_declared);
+                #[cfg(not(feature = "input-readers"))]
+                let bound_chords_pads = ExplorerChordsPads::default();
                 let surface = &explorer_observe_frame(
                     app.world_mut(),
                     &mut reaction_detector,
                     i,
                     &ran_states,
-                    |world| build_surface(world, &tiers, &explorer_learned),
+                    |world| {
+                        explorer_build_surface(
+                            world,
+                            &tiers,
+                            &code_chords_pads,
+                            &bound_chords_pads,
+                            &explorer_learned,
+                        )
+                    },
                 );
                 let records: Vec<_> = reaction_detector
                     .records()
@@ -4748,6 +4862,7 @@ mod explorer_tiers_tests {
             ],
             screen: 7,
             window: bevy_math::Vec2::new(1280.0, 720.0),
+            pads: Default::default(),
         };
         restrict_to_declared(&mut built, Some(&tiers.authored), &tiers.mouse_buttons);
         let labels: Vec<&str> = built.candidates.iter().map(|c| c.label.as_str()).collect();
@@ -4765,6 +4880,128 @@ mod explorer_tiers_tests {
             regions: vec![bevy_math::Rect::new(0.0, 0.0, 10.0, 10.0)],
         });
         restrict_to_declared(&mut built, Some(&tiers.authored), &["Left".to_string()]);
+        assert_eq!(built.candidates.len(), 2);
+    }
+
+    fn members(names: &[&str]) -> Vec<String> {
+        names.iter().map(|n| n.to_string()).collect()
+    }
+
+    #[test]
+    fn an_explorer_surface_keeps_bound_and_scanned_chords_and_pads() {
+        use crate::input::surface::{Evidence, PadInput};
+        let tiers = explorer_tiers(None, true, Vec::new);
+        let bound = ExplorerChordsPads {
+            chords: vec![members(&["ControlLeft", "KeyS"])],
+            pads: vec![("south".to_string(), PadInput::Button)],
+        };
+        let scan = source_scan::SourceScanResult {
+            chords: [&["ShiftLeft", "KeyC"][..], &["ControlLeft", "Escape"]]
+                .iter()
+                .map(|keys| source_scan::SourceScanChord {
+                    keys: members(keys),
+                    file: "src/main.rs".to_string(),
+                    line: 1,
+                })
+                .collect(),
+            gamepad_axes: vec!["left_stick_x".to_string()],
+            ..Default::default()
+        };
+        let code = explorer_code_chords_pads(&scan);
+        let surface =
+            explorer_build_surface(&World::new(), &tiers, &code, &bound, &Default::default());
+        let chords: Vec<(String, Evidence)> = surface
+            .keyed()
+            .filter(|(key, _)| key.starts_with("keys:"))
+            .map(|(key, c)| (key, c.evidence))
+            .collect();
+        assert_eq!(
+            chords,
+            vec![
+                (
+                    "keys:ControlLeft+KeyS|keys:ControlLeft+KeyS|".to_string(),
+                    Evidence::Declared
+                ),
+                (
+                    "keys:ShiftLeft+KeyC|keys:ShiftLeft+KeyC|".to_string(),
+                    Evidence::Code
+                ),
+            ],
+            "a chord with a POISON_KEYS member is dropped"
+        );
+        assert_eq!(
+            surface.pads.declared,
+            vec![("south".to_string(), PadInput::Button)]
+        );
+        assert_eq!(
+            surface.pads.code,
+            vec![("left_stick_x".to_string(), PadInput::Axis)]
+        );
+    }
+
+    #[cfg(feature = "input-readers")]
+    #[test]
+    fn leafwing_chord_groups_and_solo_pads_are_bound_evidence() {
+        use crate::discovery::lw::LwDeclaration;
+        use crate::input::surface::PadInput;
+        let row = |input: &str, kind: &str, group: Option<&[&str]>| LwDeclaration {
+            action: "A".to_string(),
+            input: input.to_string(),
+            input_kind: kind.to_string(),
+            chord: group.is_some(),
+            chord_group: group.map(members),
+            chord_raw_len: group.map_or(0, <[&str]>::len),
+            action_map: "m::A".to_string(),
+        };
+        let lw = vec![
+            row("ControlLeft", "KeyCode", Some(&["ControlLeft", "KeyS"])),
+            row("KeyS", "KeyCode", Some(&["ControlLeft", "KeyS"])),
+            row("ControlLeft", "KeyCode", Some(&["ControlLeft", "Tab"])),
+            row("south", "GamepadButton", None),
+            row("KeyW", "KeyCode", None),
+        ];
+        let got = explorer_bound_chords_pads(&lw, &[]);
+        // One entry per member row: the surface builder dedupes them.
+        assert_eq!(
+            got.chords,
+            vec![
+                members(&["ControlLeft", "KeyS"]),
+                members(&["ControlLeft", "KeyS"])
+            ],
+            "the Tab chord is poisoned"
+        );
+        assert_eq!(got.pads, vec![("south".to_string(), PadInput::Button)]);
+    }
+
+    #[test]
+    fn a_declared_surface_drops_a_chord_with_an_undeclared_member() {
+        use crate::input::surface::{ActionSurface, Candidate, Evidence, Gesture};
+        let chord = |keys: &[&str]| Candidate {
+            gesture: Gesture::Keys(members(keys)),
+            evidence: Evidence::Declared,
+            label: format!("keys:{}", keys.join("+")),
+            archetype: None,
+            entity: None,
+            regions: Vec::new(),
+        };
+        let candidates = vec![
+            chord(&["ControlLeft", "KeyS"]),
+            chord(&["ControlLeft", "KeyZ"]),
+        ];
+        let mut built = ActionSurface {
+            candidates: candidates.clone(),
+            ..Default::default()
+        };
+        let declared = members(&["ControlLeft", "KeyS"]);
+        restrict_to_declared(&mut built, Some(&declared), &[]);
+        let labels: Vec<&str> = built.candidates.iter().map(|c| c.label.as_str()).collect();
+        assert_eq!(labels, vec!["keys:ControlLeft+KeyS"]);
+        // Keys not declared: every chord stays.
+        let mut built = ActionSurface {
+            candidates,
+            ..Default::default()
+        };
+        restrict_to_declared(&mut built, None, &[]);
         assert_eq!(built.candidates.len(), 2);
     }
 

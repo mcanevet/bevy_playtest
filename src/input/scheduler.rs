@@ -348,11 +348,11 @@ impl Scheduler {
             return;
         };
         state.searched = true;
-        if let Gesture::Key(_) = &candidate.gesture {
-            // Keys get ONE search variant: the long hold. `Action::Keys`
-            // compiles to a single press, so repeating the one-frame
-            // press that just failed would be waste. A real double-tap
-            // needs a compound action.
+        if let Gesture::Key(_) | Gesture::Keys(_) = &candidate.gesture {
+            // Keys and declared chords get ONE search variant: the long
+            // hold. `Action::Keys` compiles to a single press, so
+            // repeating the one-frame press that just failed would be
+            // waste. A real double-tap needs a compound action.
             self.push(
                 key,
                 Queued::new(Probe::Search(0), 0, Vec2::splat(0.5), Variant::LongHold),
@@ -481,7 +481,9 @@ impl Scheduler {
         self.plans += 1;
         for (index, (key, candidate)) in surface.keyed().enumerate() {
             let state = self.cands.entry(key.clone()).or_default();
-            state.spatial = !matches!(candidate.gesture, Gesture::Key(_));
+            // A chord is a key press too: no region, and its progress
+            // survives screen changes like a single key's.
+            state.spatial = !matches!(candidate.gesture, Gesture::Key(_) | Gesture::Keys(_));
             state.entity = candidate.entity.is_some();
             state.last_seen = self.plans;
             let (tier, cold) = sweep_rank(candidate.evidence, state.cold);
@@ -793,6 +795,7 @@ mod tests {
             candidates,
             screen,
             window: Vec2::new(1280.0, 720.0),
+            pads: Default::default(),
         }
     }
 
@@ -1506,6 +1509,61 @@ mod tests {
             seen.iter().any(|w| w.probe == Probe::First),
             "a reacted click is tried again on the next screen: {seen:?}"
         );
+    }
+
+    fn chord(members: &[&str], evidence: Evidence) -> Candidate {
+        Candidate {
+            gesture: Gesture::Keys(members.iter().map(|m| m.to_string()).collect()),
+            evidence,
+            label: format!("keys:{}", members.join("+")),
+            archetype: None,
+            entity: None,
+            regions: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn a_declared_chord_is_emitted_as_one_keys_action() {
+        let mut s = Scheduler::default();
+        let sf = surface(vec![chord(&["ControlLeft", "KeyS"], Evidence::Declared)], 1);
+        s.plan(&sf);
+        let work = s.emit(&sf).expect("the chord's first try");
+        assert_eq!(work.probe, Probe::First);
+        assert_eq!(
+            work.action,
+            Action::Keys {
+                keys: vec!["ControlLeft".into(), "KeyS".into()],
+                hold: 1,
+            }
+        );
+        assert!(
+            !s.cands["keys:ControlLeft+KeyS|keys:ControlLeft+KeyS|"].spatial,
+            "a chord keeps its progress across screens like a key"
+        );
+    }
+
+    #[test]
+    fn a_failed_chord_gets_exactly_one_long_hold_search() {
+        let mut s = Scheduler::default();
+        let sf = surface(vec![chord(&["ControlLeft", "KeyS"], Evidence::Declared)], 1);
+        let seen = drain_n(&mut s, &sf, false, 8);
+        let searches: Vec<&Work> = seen
+            .iter()
+            .filter(|w| matches!(w.probe, Probe::Search(_)))
+            .collect();
+        assert_eq!(searches.len(), 1, "{seen:?}");
+        assert_eq!(
+            searches[0].action,
+            Action::Keys {
+                keys: vec!["ControlLeft".into(), "KeyS".into()],
+                hold: LONG_HOLD,
+            }
+        );
+        assert!(
+            !seen.iter().any(|w| w.probe == Probe::Combine),
+            "a declared chord is never combined: {seen:?}"
+        );
+        assert!(s.cands["keys:ControlLeft+KeyS|keys:ControlLeft+KeyS|"].cold);
     }
 
     #[test]
