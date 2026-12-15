@@ -634,7 +634,31 @@ fn run_lint(
     } else {
         false
     };
-    // Findings print to stderr ONCE — here, after both stages have
+    // Ensure stage — the registry walk for scenario.ensure entries.
+    // UNLIKE stage 2, this probe does NOT presuppose the stage-1
+    // shape: an ensure entry's registry resolution is fully
+    // independent of every other scenario section, so a duplicate
+    // entry name (stage 1, offline) must not bury an unresolvable
+    // component (here, online) — the author fixes both lists at
+    // once (the ensure aggregate-all doctrine: sibling entries list
+    // together). Belt-and-braces only up to run-start, which
+    // re-resolves against the boot registry and stays authoritative
+    // (R1-3/R1-8).
+    let mut ensure_crashed = false;
+    if scenario.ensure.is_some() {
+        crate::driver::install_panic_hook();
+        let guard = crate::sinks::try_acquire_run().ok();
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            ensure_lint_probe(app, scenario)
+        }));
+        drop(guard);
+        match result {
+            Ok(found) => findings.extend(found),
+            Err(_) => ensure_crashed = true,
+        }
+    }
+    let probe_crashed = probe_crashed || ensure_crashed;
+    // Findings print to stderr ONCE — here, after all stages have
     // contributed (printing per-stage would show stage-1 errors
     // twice: once eagerly, once beside their stage-2 siblings).
     for err in &findings {
@@ -877,6 +901,60 @@ fn progress_surface_probe_wanted(scenario: &crate::scenario::Scenario) -> bool {
 /// (`resolve_registration`, `resolve_entity_numeric_path`,
 /// `reflect_resource`, `reflect_numeric_path`) so the wording
 /// cannot drift between lint and run.
+/// The registry walk for `scenario.ensure` entries in lint mode:
+/// finish plugin building, run ONE warm-up frame (the same crash
+/// contract as the stage-2 probe — a game that panics at boot
+/// crashes the lint, it is never a finding), then resolve every
+/// ensure entry INDIVIDUALLY against the built binary's registry
+/// so sibling findings aggregate (a duplicate name at stage 1
+/// must not bury an unresolvable component here). Resolution
+/// messages are the run's own (shared `resolve_entry`), so lint
+/// and run-start wording cannot drift; run-start re-resolves at
+/// boot and stays authoritative (R1-3/R1-8).
+fn ensure_lint_probe(
+    app: &mut App,
+    scenario: &crate::scenario::Scenario,
+) -> Vec<crate::scenario::ScenarioError> {
+    use crate::scenario::ScenarioError;
+
+    while matches!(app.plugins_state(), bevy_app::PluginsState::Adding) {
+        bevy_tasks::tick_global_task_pools_on_main_thread();
+    }
+    if matches!(app.plugins_state(), bevy_app::PluginsState::Ready) {
+        app.finish();
+        app.cleanup();
+    }
+    app.update();
+
+    let world = app.world_mut();
+    let Some(atr) = world
+        .get_resource::<bevy_ecs::reflect::AppTypeRegistry>()
+        .cloned()
+    else {
+        return scenario
+            .ensure
+            .as_ref()
+            .map(|ensure| {
+                (1..=ensure.entries.len())
+                    .map(|_| {
+                        ScenarioError::Rejected(crate::invariant_eval::no_atr_message(
+                            "ensure entry probes",
+                        ))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+    };
+    let registry = atr.read();
+    let Some(ensure) = scenario.ensure.as_ref() else {
+        return Vec::new();
+    };
+    crate::ensure::lint_resolve_findings(ensure, &registry)
+        .into_iter()
+        .map(ScenarioError::Rejected)
+        .collect()
+}
+
 fn lint_registry_probe(
     app: &mut App,
     scenario: &crate::scenario::Scenario,
