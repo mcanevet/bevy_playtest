@@ -756,6 +756,22 @@ pub(crate) fn run_with_duration(
         report.source_derived_keys = Some(layered.keys);
         report.source_derived_notes = Some(layered.notes);
     }
+    // Human summary (opt-in, parent-side only): AFTER every stamp so
+    // the printed block tells the same story the written report does.
+    // Printed by the parent — the child's env contract stays
+    // untouched, and with the env unset battery output is
+    // byte-identical to today. Every caller funnels through here
+    // (`run`, `run_and_expect_*`, sweep members, evaluation), so one
+    // hook covers the family uniformly. The literal printed is the
+    // scenario string the CALLER passed ("battery", a path) — what a
+    // human typed to get this run, exactly what the reproduce hint
+    // needs.
+    if crate::summary::requested() {
+        print!(
+            "{}",
+            crate::summary::render_summary(&report, &config.scenario)
+        );
+    }
     Ok(report)
 }
 

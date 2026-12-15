@@ -35,6 +35,7 @@ pub mod rules;
 pub mod scenario;
 pub mod sinks;
 pub mod state;
+pub mod summary;
 #[cfg(feature = "takeover")]
 pub mod sweep;
 pub(crate) mod verdict;
