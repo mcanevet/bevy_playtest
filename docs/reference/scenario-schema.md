@@ -2470,8 +2470,12 @@ reject at lint) and one `op`:
   values (the same reflect-path JSON the invariants' `path`
   grammar walks). Authored keys hydrate; everything else takes
   the type's own defaults (FromReflect default-merge for types
-  that opt in, `Default` + apply otherwise). Multiple components
-  land on ONE new entity.
+  that opt in, `Default` + apply otherwise). A type with no way
+  to fill the gaps (no `#[reflect(Default)]`, no `FromWorld`, and
+  a value that `FromReflect` cannot complete) must be authored in
+  full: a partial value rejects at lint and at run start, naming
+  the entry and the missing fields. Multiple components land on
+  ONE new entity.
 - **`resource`** — `resource` names the reflected resource type,
   `value` is its partial value. The resource must already be
   initialized in the world (`init_resource` / `#[reflect(default)]`);
