@@ -1143,11 +1143,12 @@ fn t_ensure_8_seeded_pose_participates_in_the_replay_fingerprint() {
 // ---------------------------------------------------------------------------
 
 /// The seed lands right after the first update (post-Startup) and
-/// BEFORE any frame-0 observer records: frame 0 is the first recorded
-/// frame and it already shows the seeded world. Observers that treat
-/// frame 0 as the authored initial scene (spawn_safety's baseline,
-/// the temporal operators' first sample) therefore include seeded
-/// entities and values, and a one-tick run still observes the seed.
+/// before the driver-loop recorders take frame 0, so those recorders
+/// already see the seeded world. Observers that treat frame 0 as the
+/// authored initial scene (spawn_safety's baseline, the temporal
+/// operators' first sample) therefore include seeded entities and
+/// values. Scheduled oracles running inside the update first see the
+/// seed on frame 1.
 /// Compared against an identical run with the ensure section
 /// removed: the frame-0 digests already diverge.
 #[test]

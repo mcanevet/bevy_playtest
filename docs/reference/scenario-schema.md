@@ -2506,13 +2506,18 @@ other partial value.
 
 **Timing**: entries apply at T1 — after the driver's first
 update (so `Startup` schedules have run and the game's own
-initial entities exist to be patched), before the second, and
-before anything records frame 0. Frame 0 is the first recorded
-frame and it already shows the seeded world: digest, fingerprint,
-oracles and invariant baselines (spawn_safety's initial scene, the
-temporal operators' first sample) all include the seed, and a
-one-tick run still observes it. The report's `ensured` block
-echoes `seed_frame: 1` (applied at T1, before the second update).
+initial entities exist to be patched), before the second. The
+recorders that run after each update returns see the seed from
+frame 0: the state digest and fingerprint, and the invariant
+baselines taken there (spawn_safety's initial scene, the temporal
+operators' first sample), so a seeded entity or value is part of
+the starting scene, not an in-run change. Checks that run as
+systems inside the update (frame timing, frozen world,
+nodes_in_bounds, NaN and bounds oracles) judged frame 0 before the
+seed landed and first see it on frame 1, so a one-tick run never
+puts a seed in front of them: give a seeded scenario at least two
+ticks. The report's `ensured` block echoes `seed_frame: 1`
+(applied at T1, before the second update).
 
 **Union-or-nothing**: resolution happens twice, and every entry
 must resolve before ANY applies — one bad entry rejects the whole
