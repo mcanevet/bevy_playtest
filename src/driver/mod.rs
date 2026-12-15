@@ -128,7 +128,8 @@ fn is_informational(rule: &str, strict_warnings: bool) -> bool {
     if strict_warnings
         && (rule == "log_warn"
             || rule == "progress_surface_empty"
-            || rule == "stalled_progress_advisory")
+            || rule == "stalled_progress_advisory"
+            || rule == "frozen_world_idle")
     {
         return false;
     }

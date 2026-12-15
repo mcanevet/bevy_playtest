@@ -247,6 +247,47 @@ pub struct InputTraceEntry {
     pub detail: Option<String>,
 }
 
+/// Explorer v2 per-run coverage summary (harness bookkeeping only):
+/// what the bot saw, tried and got a reaction from. Places are distinct
+/// `ActionSurface::screen` keys seen during the run (the place signature
+/// is not available on this branch; see `docs/reference/report.md`).
+/// Candidate counts are keyed by stable surface candidate keys, sorted
+/// for deterministic reports. Never-tried keys are capped
+/// ([`COVERAGE_NEVER_TRIED_CAP`]).
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct CoverageSummary {
+    /// Distinct place identities (screens) reached.
+    pub places_reached: usize,
+    /// Distinct candidates seen on any surface.
+    pub candidates_seen: usize,
+    /// Candidates emitted at least once.
+    pub candidates_tried: usize,
+    /// Candidates whose action ever produced a reaction.
+    pub candidates_reacted: usize,
+    /// Candidates seen but never emitted.
+    pub candidates_never_tried: usize,
+    /// Per-evidence-tier counts, in fixed tier order.
+    pub by_evidence: Vec<EvidenceCoverage>,
+    /// Bounded, sorted sample of never-tried candidate keys.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub never_tried: Vec<String>,
+}
+
+/// Per-evidence-tier candidate counts.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct EvidenceCoverage {
+    /// Evidence tier name (`declared`, `code`, `learned`, `hittable`,
+    /// `blind`).
+    pub evidence: String,
+    pub seen: usize,
+    pub tried: usize,
+    pub reacted: usize,
+    pub never_tried: usize,
+}
+
+/// Cap on the never-tried key list carried in the report.
+pub const COVERAGE_NEVER_TRIED_CAP: usize = 32;
+
 /// Playtest report.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct PlaytestReport {
@@ -454,6 +495,12 @@ pub struct PlaytestReport {
     /// archived. `None` for non-explorer runs.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub archive: Option<ArchiveSummary>,
+    /// Explorer v2 per-run input coverage: places reached and the
+    /// candidates seen/tried/reacted/never-tried, broken down by
+    /// evidence tier. `None` for non-explorer runs (additive field,
+    /// skipped when absent so other reports stay byte-identical).
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub coverage: Option<CoverageSummary>,
     /// Load-time capability census rows captured during
     /// `run_scenario` startup, before bot/oracle registration
     /// (present whenever
@@ -888,6 +935,7 @@ impl PlaytestReport {
             randomness: None,
             exploration: None,
             archive: None,
+            coverage: None,
             // Crash stub: the run never reached the census attach
             // point, so no census exists.
             capability_census: None,

@@ -38,13 +38,6 @@ use super::writers::{
 
 /// How strongly the game says a candidate does something. Ordered
 /// strongest first.
-#[cfg_attr(
-    not(feature = "takeover"),
-    expect(
-        dead_code,
-        reason = "Learned and Hittable exist only when the UI and on-screen providers run under takeover"
-    )
-)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(crate) enum Evidence {
     Declared,
@@ -52,6 +45,19 @@ pub(crate) enum Evidence {
     Learned,
     Hittable,
     Blind,
+}
+
+impl Evidence {
+    /// Report spelling of the evidence tier.
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::Declared => "declared",
+            Self::Code => "code",
+            Self::Learned => "learned",
+            Self::Hittable => "hittable",
+            Self::Blind => "blind",
+        }
+    }
 }
 
 /// The kind of input a candidate stands for.
