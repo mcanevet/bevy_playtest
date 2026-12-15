@@ -5,12 +5,13 @@
 
 use serde::{Deserialize, Serialize};
 
-/// Bot types (chaos and synthetic_keyboard only).
+/// Bot types (chaos, synthetic_keyboard, explorer).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum BotType {
     Chaos,
     SyntheticKeyboard,
+    Explorer,
 }
 
 impl std::fmt::Display for BotType {
@@ -18,6 +19,7 @@ impl std::fmt::Display for BotType {
         let s = match self {
             Self::Chaos => "chaos",
             Self::SyntheticKeyboard => "synthetic_keyboard",
+            Self::Explorer => "explorer",
         };
         f.write_str(s)
     }

@@ -244,6 +244,23 @@ pub fn layered_chaos_keys(result: &SourceScanResult) -> LayeredKeys {
     LayeredKeys { keys, notes }
 }
 
+/// Usable scan keys, MOST-REFERENCED FIRST (ties alphabetical), poison
+/// keys filtered out and the [`MAX_SCAN_KEYS`] cap applied AFTER the
+/// ranking — so the keys the game's code reads most survive the cap
+/// instead of losing to a late-alphabet `unique_keys()` cut
+/// (alphabetical order dropped keys like `Space`). The explorer
+/// v2 Code tier emits in this order: strongest evidence first.
+pub fn ranked_scan_keys(result: &SourceScanResult) -> Vec<String> {
+    let (freq, _poisoned) = usable_key_freq(result);
+    let mut keys: Vec<(String, usize)> = freq
+        .into_iter()
+        .filter(|(k, _)| !POISON_KEYS.contains(&k.as_str()))
+        .collect();
+    keys.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    keys.truncate(MAX_SCAN_KEYS);
+    keys.into_iter().map(|(k, _)| k).collect()
+}
+
 /// Resolve the scan root for THIS process: explicit
 /// [`ENV_SOURCE_ROOT`] override wins; otherwise the runtime
 /// `CARGO_MANIFEST_DIR` (in a battery parent — the game's own test
@@ -956,6 +973,45 @@ mod tests {
             BACKBONE_KEYS.iter().map(|s| s.to_string()).collect();
         backbone_sorted.sort();
         assert_eq!(sorted, backbone_sorted);
+    }
+
+    #[test]
+    fn ranked_scan_keys_keeps_most_referenced_before_the_cap() {
+        // unique_keys() alphabetical + truncate dropped late-alphabet
+        // keys like Space. Rank by reference count before the cap: 30
+        // distinct keys, Space is the most referenced and must survive.
+        let mut r = SourceScanResult::default();
+        let mut push = |key: &str, n: usize| {
+            for i in 0..n {
+                r.hits.push(SourceScanHit {
+                    key: key.into(),
+                    file: "t.rs".into(),
+                    line: i as u32 + 1,
+                    enclosing: None,
+                });
+            }
+        };
+        // Alphabetically-early keys plus a late-alphabet Space.
+        push("KeyA", 1);
+        push("KeyB", 1);
+        push("Space", 5);
+        for c in ('A'..='Z').filter(|c| !matches!(*c, 'A' | 'B')) {
+            push(&format!("Key{c}"), 1);
+        }
+        // Add one poison hit: filtered before the cap.
+        push("Escape", 10);
+        let ranked = ranked_scan_keys(&r);
+        assert!(
+            ranked.len() <= MAX_SCAN_KEYS,
+            "capped at MAX_SCAN_KEYS: {}",
+            ranked.len()
+        );
+        assert!(
+            ranked.iter().any(|k| k == "Space"),
+            "Space (most referenced) survives the cap: {ranked:?}"
+        );
+        assert_eq!(ranked[0], "Space", "most-referenced first: {ranked:?}");
+        assert!(!ranked.iter().any(|k| k == "Escape"), "poison filtered");
     }
 
     #[test]

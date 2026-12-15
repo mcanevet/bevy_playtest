@@ -569,10 +569,11 @@ pub(super) fn check_inputs(scenario: &Scenario, total_ticks: u64, errors: &mut V
                 }
             }
         }
-        // Chaos-bot input surface: every declared key must be a real,
-        // recognized key the bot can actually press; an empty or bogus
-        // surface yields a bot that silently does nothing.
-        if single_bot.bot_type == BotType::Chaos {
+        // Chaos and explorer input surfaces share the same contract:
+        // every declared key must be a real, recognized key the bot
+        // can actually press; an empty or bogus surface yields a bot
+        // that silently does nothing.
+        if matches!(single_bot.bot_type, BotType::Chaos | BotType::Explorer) {
             if let Some(surface) = &single_bot.raw_surface {
                 for key in &surface.keys {
                     if normalize_key_name(key).is_none() {
@@ -588,12 +589,12 @@ pub(super) fn check_inputs(scenario: &Scenario, total_ticks: u64, errors: &mut V
                     && surface.mouse_buttons.is_empty()
                     && !single_bot.passive
                 {
-                    errors.push(ScenarioError::Rejected(
-                        "raw_surface is empty — a chaos bot with no keys and no \
+                    errors.push(ScenarioError::Rejected(format!(
+                        "raw_surface is empty — a {} bot with no keys and no \
                          mouse buttons can do nothing (vacuous run; declare \
-                         \"passive\": true for an intentional observe-only run)"
-                            .into(),
-                    ));
+                         \"passive\": true for an intentional observe-only run)",
+                        single_bot.bot_type
+                    )));
                 }
                 for button in &surface.mouse_buttons {
                     if normalize_mouse_button_name(button).is_none() {
@@ -603,6 +604,28 @@ pub(super) fn check_inputs(scenario: &Scenario, total_ticks: u64, errors: &mut V
                     }
                 }
             }
+        }
+        // Explorer v2: the scheduler drives input through the ActionQueue
+        // and the old scripted-input systems stand down while that queue
+        // exists — scripted key_presses/mouse/gamepad lists would be
+        // accepted but never run, so reject them loudly.
+        if single_bot.bot_type == BotType::Explorer
+            && (!single_bot.key_presses.is_empty()
+                || !single_bot.mouse_clicks.is_empty()
+                || !single_bot.mouse_motion.is_empty()
+                || !single_bot.mouse_scrolls.is_empty()
+                || !single_bot.gamepad_connects.is_empty()
+                || !single_bot.gamepad_buttons.is_empty()
+                || !single_bot.gamepad_axes.is_empty())
+        {
+            errors.push(ScenarioError::Rejected(
+                "an explorer bot drives input itself — scripted key_presses, \
+                 mouse_clicks, mouse_motion, mouse_scrolls and gamepad inputs \
+                 never run with an explorer bot; remove the scripted inputs \
+                 (use raw_surface to narrow what the bot may try, or \
+                 \"passive\": true for an observe-only run)"
+                    .into(),
+            ));
         }
     } // end: if let Some(single_bot)
 }

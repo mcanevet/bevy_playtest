@@ -818,17 +818,51 @@ impl Default for ProgressConfig {
 /// Raw input surface declaration. Defines what raw inputs are available
 /// for the chaos bot to sample from.
 #[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(from = "RawSurfaceRepr", into = "RawSurfaceRepr")]
 pub struct RawSurface {
     /// Keys for chaos sampling. Default: the standard WASD+arrows
     /// surface — an explicitly empty list opts out of chaos keys
     /// (mouse-only chaos).
-    #[serde(default = "default_surface_keys")]
     pub keys: Vec<String>,
     /// Mouse buttons for chaos sampling. Default: all three primary
     /// buttons; an explicitly empty list opts out of chaos clicks.
-    #[serde(default = "default_mouse_buttons")]
     pub mouse_buttons: Vec<String>,
+    /// Whether `keys` was written in the scenario. The chaos bot does
+    /// not care (an omitted list samples the WASD+arrows default), but
+    /// for the explorer an omitted list must not narrow it to that
+    /// default: it keeps its code and bound tiers.
+    pub keys_given: bool,
+}
+
+/// The wire shape of [`RawSurface`]: `keys` is optional so an omitted
+/// list can be told apart from an explicit one, and stays omitted when
+/// the scenario is written back out.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawSurfaceRepr {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    keys: Option<Vec<String>>,
+    #[serde(default = "default_mouse_buttons")]
+    mouse_buttons: Vec<String>,
+}
+
+impl From<RawSurfaceRepr> for RawSurface {
+    fn from(repr: RawSurfaceRepr) -> Self {
+        Self {
+            keys_given: repr.keys.is_some(),
+            keys: repr.keys.unwrap_or_else(default_surface_keys),
+            mouse_buttons: repr.mouse_buttons,
+        }
+    }
+}
+
+impl From<RawSurface> for RawSurfaceRepr {
+    fn from(surface: RawSurface) -> Self {
+        Self {
+            keys: surface.keys_given.then_some(surface.keys),
+            mouse_buttons: surface.mouse_buttons,
+        }
+    }
 }
 
 fn default_mouse_buttons() -> Vec<String> {
@@ -865,6 +899,7 @@ impl Default for RawSurface {
         Self {
             keys: default_surface_keys(),
             mouse_buttons: default_mouse_buttons(),
+            keys_given: false,
         }
     }
 }

@@ -16,10 +16,7 @@ pub(crate) mod deliver;
     )
 )]
 pub(crate) mod reaction;
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the explorer v2 scheduler consumes the surface")
-)]
+pub(crate) mod scheduler;
 pub(crate) mod surface;
 pub(crate) mod writers;
 

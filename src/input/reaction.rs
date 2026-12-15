@@ -124,7 +124,7 @@ const BASELINE_MIN_RUNS: usize = 3;
 /// How many consecutive changing frames make a part self-changing on
 /// their own: a continuous animation seen over one idle gap. Three, so
 /// a one-off event spilling into the next frame is not a rhythm.
-const BASELINE_LONG_RUN: usize = 3;
+pub(crate) const BASELINE_LONG_RUN: usize = 3;
 
 /// How many parts a fingerprint has: the bits of [`ReactionBits`].
 const PARTS: usize = 7;
@@ -618,6 +618,13 @@ impl ReactionDetector {
     /// Nothing in flight: no window is open.
     pub(crate) fn is_idle(&self) -> bool {
         self.window.is_none()
+    }
+
+    /// The frame of the most recently CLOSED window, if any: emission
+    /// waits a few idle frames past it (the baseline rhythm needs its
+    /// quiet frames between actions).
+    pub(crate) fn last_closed_frame(&self) -> Option<u64> {
+        self.records.last().map(|r| r.end_frame)
     }
 
     /// All finished records, oldest first.

@@ -35,6 +35,13 @@ use super::writers::{keycode_from_canonical, mouse_button_from_canonical};
 
 /// How strongly the game says a candidate does something. Ordered
 /// strongest first.
+#[cfg_attr(
+    not(feature = "takeover"),
+    expect(
+        dead_code,
+        reason = "Learned and Hittable exist only when the UI and on-screen providers run under takeover"
+    )
+)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(crate) enum Evidence {
     Declared,
@@ -45,6 +52,13 @@ pub(crate) enum Evidence {
 }
 
 /// The kind of input a candidate stands for.
+#[cfg_attr(
+    not(feature = "takeover"),
+    expect(
+        dead_code,
+        reason = "only the takeover UI provider constructs drags today"
+    )
+)]
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Gesture {
     /// Press one key.
@@ -68,6 +82,10 @@ pub(crate) struct Candidate {
     /// The entities' archetype (run-stable component ids), for
     /// grouped spatial candidates.
     pub(crate) archetype: Option<Vec<usize>>,
+    /// The one entity it stands for (a declared widget, UI node,
+    /// sprite or mesh), its copy identity: `None` for keys, blind
+    /// clicks and archetype groups.
+    pub(crate) entity: Option<Entity>,
     /// Where it can be aimed, in logical window px: one rect per
     /// instance. Empty for keys.
     pub(crate) regions: Vec<Rect>,
@@ -77,6 +95,16 @@ pub(crate) struct Candidate {
 const DRAG_POINTS: usize = 8;
 
 impl Candidate {
+    /// The archetype a reaction to this candidate teaches: a click's
+    /// grouped archetype (keys and drags teach none — the learned
+    /// tier ranks click targets).
+    pub(crate) fn learnable_archetype(&self) -> Option<&Vec<usize>> {
+        match self.gesture {
+            Gesture::Click { .. } => self.archetype.as_ref(),
+            _ => None,
+        }
+    }
+
     /// The concrete action aimed at `frac` (0..=1 on each axis) inside
     /// region `region` (clamped to the last region). `window` is the
     /// logical window size, for destination-less drags.
@@ -120,6 +148,131 @@ impl Candidate {
     }
 }
 
+impl ActionSurface {
+    /// Stable identity of a candidate without an entity across
+    /// rebuilds: gesture, digit-free label, archetype; copies sharing
+    /// that base are told apart by their entity or where they are
+    /// ([`ActionSurface::unique_keys`]: three unlabeled widgets all
+    /// labeled "button" would otherwise share one key and only the
+    /// first would ever be tried). Digits are stripped like
+    /// `screen_key` does (a "Buy (12 gold)" label must not become a new
+    /// key at 11 gold), and drag destinations are rounded to whole
+    /// pixels rather than Debug-printed as floats. An archetype group
+    /// leaves its label out: the archetype is its identity, and the
+    /// providers relabel a group when it is learned ("node" becomes
+    /// "learned" right after its first reaction).
+    fn base_key(candidate: &Candidate) -> String {
+        let gesture = match &candidate.gesture {
+            Gesture::Key(k) => format!("key:{k}"),
+            Gesture::Click { button } => format!("click:{button}"),
+            Gesture::Drag { button, to } => match to {
+                Some(to) => format!(
+                    "drag:{button}:{}:{}",
+                    to[0].round() as i32,
+                    to[1].round() as i32
+                ),
+                None => format!("drag:{button}:all"),
+            },
+        };
+        let label: String = if candidate.archetype.is_some() {
+            String::new()
+        } else {
+            candidate
+                .label
+                .chars()
+                .filter(|ch| !ch.is_ascii_digit())
+                .collect()
+        };
+        let archetype = match &candidate.archetype {
+            Some(key) => format!("{key:?}"),
+            None => String::new(),
+        };
+        format!("{gesture}|{label}|{archetype}")
+    }
+
+    /// The key of a candidate standing for one entity: its gesture
+    /// kind and button plus the entity (`click:left#e12v1`), nothing
+    /// else. A widget's label, components and drag destination change
+    /// exactly when it reacts (Selected, "Play" to "Pause", a moved
+    /// card); keying on them would forget the reaction and drop its
+    /// revisit. The entity alone names it: a lone widget keeps its key
+    /// when a twin spawns, and a moving one keeps it wherever it goes.
+    fn entity_key(candidate: &Candidate, entity: Entity) -> String {
+        match &candidate.gesture {
+            Gesture::Key(k) => format!("key:{k}#e{entity}"),
+            Gesture::Click { button } => format!("click:{button}#e{entity}"),
+            Gesture::Drag { button, .. } => format!("drag:{button}#e{entity}"),
+        }
+    }
+
+    /// Unique keys for every candidate, in surface order.
+    ///
+    /// Entity-backed candidates are keyed by [`Self::entity_key`].
+    /// Numbering copies by surface position, or naming them by where
+    /// they are, handed state and queued work to another widget (or
+    /// lost it) whenever copies despawned, reordered or moved.
+    ///
+    /// Without an entity, a lone base is its own key and copies sharing
+    /// it fall back to their coarse position ([`copy_suffix`]); copies
+    /// in one grid cell get a counter within it.
+    fn unique_keys(candidates: &[Candidate]) -> Vec<String> {
+        let bases: Vec<String> = candidates.iter().map(Self::base_key).collect();
+        let mut copies: BTreeMap<&str, u32> = BTreeMap::new();
+        for base in &bases {
+            *copies.entry(base.as_str()).or_insert(0) += 1;
+        }
+        let mut seen: BTreeMap<String, u32> = BTreeMap::new();
+        candidates
+            .iter()
+            .zip(&bases)
+            .map(|(c, base)| {
+                let key = match c.entity {
+                    Some(entity) => Self::entity_key(c, entity),
+                    None if copies[base.as_str()] == 1 => return base.clone(),
+                    None => format!("{base}#{}", copy_suffix(c)),
+                };
+                let n = seen.entry(key.clone()).or_insert(0);
+                *n += 1;
+                if *n == 1 {
+                    key
+                } else {
+                    format!("{key}#{}", *n - 1)
+                }
+            })
+            .collect()
+    }
+
+    /// Every candidate with its unique stable key, in surface order.
+    pub(crate) fn keyed(&self) -> impl Iterator<Item = (String, &Candidate)> + '_ {
+        let keys = Self::unique_keys(&self.candidates);
+        keys.into_iter().zip(self.candidates.iter())
+    }
+
+    /// The candidate with this key, if it is on the surface.
+    pub(crate) fn by_key(&self, key: &str) -> Option<&Candidate> {
+        Self::unique_keys(&self.candidates)
+            .into_iter()
+            .position(|k| k == key)
+            .map(|i| &self.candidates[i])
+    }
+}
+
+/// Grid of the coarse position naming a candidate's copies, in
+/// logical px: layout jitter below it does not rename a copy.
+const COPY_GRID: f32 = 16.0;
+
+/// Where a copy without an entity is: its first region's centre snapped to the
+/// [`COPY_GRID`] (`x,y` in px), or `-` for a copy with no region.
+fn copy_suffix(candidate: &Candidate) -> String {
+    match candidate.regions.first() {
+        Some(r) => {
+            let c = (r.center() / COPY_GRID).round() * COPY_GRID;
+            format!("{},{}", c.x as i32, c.y as i32)
+        }
+        None => "-".to_string(),
+    }
+}
+
 /// Keys from every source, by evidence.
 #[derive(Default)]
 pub(crate) struct KeyEvidence<'a> {
@@ -139,6 +292,13 @@ pub(crate) struct SurfaceInputs<'a> {
     /// Mouse buttons blind clicks may use (`raw_surface.mouse_buttons`).
     pub(crate) mouse_buttons: &'a [String],
     /// Archetypes that reacted to clicks earlier in the run.
+    #[cfg_attr(
+        not(feature = "takeover"),
+        expect(
+            dead_code,
+            reason = "only the takeover providers read the learned archetypes"
+        )
+    )]
     pub(crate) learned: &'a BTreeSet<Vec<usize>>,
 }
 
@@ -217,6 +377,7 @@ fn blind_clicks(buttons: &[String], window: Vec2, out: &mut Vec<Candidate>) {
             evidence: Evidence::Blind,
             label: format!("anywhere:{name}"),
             archetype: None,
+            entity: None,
             regions: vec![Rect::from_corners(Vec2::ZERO, window)],
         });
     }
@@ -242,6 +403,7 @@ fn key_candidates(keys: &KeyEvidence, out: &mut Vec<Candidate>) {
                 evidence,
                 label: format!("key:{name}"),
                 archetype: None,
+                entity: None,
                 regions: Vec::new(),
             });
         }
@@ -252,7 +414,11 @@ fn key_candidates(keys: &KeyEvidence, out: &mut Vec<Candidate>) {
 /// not change with the screen). Grouped candidates count by archetype
 /// alone, so learning one does not change the screen; digits are
 /// stripped from labels so a counter or score in a label does not make
-/// every frame a new screen.
+/// every frame a new screen. Parts form a set, not a count: a list
+/// growing a row or a card spawning is the same screen (each flip
+/// restarts every click's first pass). Copies coming and going are
+/// handled by their own keys instead: entity-backed identity, and
+/// work for a vanished candidate is dropped at emission.
 fn screen_key(candidates: &[Candidate]) -> u64 {
     let parts: BTreeSet<String> = candidates
         .iter()
@@ -268,6 +434,13 @@ fn screen_key(candidates: &[Candidate]) -> u64 {
 }
 
 /// Spatial candidates grouped by archetype, in first-seen order.
+#[cfg_attr(
+    not(feature = "takeover"),
+    expect(
+        dead_code,
+        reason = "only the on-screen provider groups spatial candidates"
+    )
+)]
 #[derive(Default)]
 struct Groups {
     order: Vec<Candidate>,
@@ -275,6 +448,13 @@ struct Groups {
 }
 
 impl Groups {
+    #[cfg_attr(
+        not(feature = "takeover"),
+        expect(
+            dead_code,
+            reason = "only the on-screen provider groups spatial candidates"
+        )
+    )]
     fn add(&mut self, label: &str, key: Vec<usize>, region: Rect, make: impl Fn() -> Gesture) {
         let slot = (label.to_string(), key.clone());
         if let Some(&i) = self.index.get(&slot) {
@@ -287,11 +467,19 @@ impl Groups {
             evidence: Evidence::Hittable,
             label: label.to_string(),
             archetype: Some(key),
+            entity: None,
             regions: vec![region],
         });
     }
 }
 
+#[cfg_attr(
+    not(feature = "takeover"),
+    expect(
+        dead_code,
+        reason = "only the takeover providers make click candidates"
+    )
+)]
 fn left_click() -> Gesture {
     Gesture::Click {
         button: "left".into(),
@@ -481,6 +669,7 @@ fn ui_candidates(
                 evidence: Evidence::Declared,
                 label: label.clone(),
                 archetype: archetype_key(world, target.entity),
+                entity: Some(target.entity),
                 regions: vec![region],
             });
         }
@@ -514,6 +703,7 @@ fn ui_candidates(
                 evidence: Evidence::Declared,
                 label,
                 archetype: archetype_key(world, target.entity),
+                entity: Some(target.entity),
                 regions: vec![region],
             });
         }
@@ -741,6 +931,7 @@ fn on_screen_candidates(
                 evidence: Evidence::Declared,
                 label: label.clone(),
                 archetype: archetype.clone(),
+                entity: Some(owner),
                 regions: regions.clone(),
             });
         }
@@ -769,6 +960,7 @@ fn on_screen_candidates(
                 evidence: Evidence::Declared,
                 label: label.clone(),
                 archetype,
+                entity: Some(owner),
                 regions,
             });
         }
@@ -840,6 +1032,7 @@ mod tests {
             evidence: Evidence::Hittable,
             label: "node".into(),
             archetype: None,
+            entity: None,
             regions: vec![
                 Rect::new(0.0, 0.0, 10.0, 10.0),
                 Rect::new(100.0, 200.0, 140.0, 220.0),
@@ -876,6 +1069,7 @@ mod tests {
             evidence: Evidence::Hittable,
             label: "sprite".into(),
             archetype: None,
+            entity: None,
             regions: vec![Rect::new(0.0, 0.0, 20.0, 20.0)],
         };
         let window = Vec2::new(800.0, 600.0);
@@ -892,6 +1086,177 @@ mod tests {
     }
 
     #[test]
+    fn identical_unlabeled_buttons_get_distinct_keys() {
+        let button = |i| Candidate {
+            gesture: Gesture::Click {
+                button: "Left".to_string(),
+            },
+            evidence: Evidence::Declared,
+            label: "button".to_string(),
+            archetype: None,
+            entity: None,
+            regions: vec![bevy_math::Rect::new(i as f32, 0.0, i as f32 + 10.0, 10.0)],
+        };
+        let cands = vec![button(0), button(1), button(2)];
+        let keys = ActionSurface::unique_keys(&cands);
+        assert_eq!(keys.len(), 3);
+        assert_ne!(
+            keys[0], keys[1],
+            "three unlabeled buttons are distinct: {keys:?}"
+        );
+        assert_ne!(
+            keys[1], keys[2],
+            "three unlabeled buttons are distinct: {keys:?}"
+        );
+    }
+
+    #[test]
+    fn despawning_a_copy_keeps_the_others_keys_and_the_screen() {
+        let button = |x: f32| Candidate {
+            gesture: Gesture::Click {
+                button: "Left".to_string(),
+            },
+            evidence: Evidence::Declared,
+            label: "button".to_string(),
+            archetype: None,
+            entity: None,
+            regions: vec![Rect::new(x, 100.0, x + 60.0, 130.0)],
+        };
+        let three = vec![button(0.0), button(100.0), button(200.0)];
+        let two = vec![button(0.0), button(200.0)];
+        let keys3 = ActionSurface::unique_keys(&three);
+        let keys2 = ActionSurface::unique_keys(&two);
+        assert_eq!(keys2[0], keys3[0], "the first copy keeps its key");
+        assert_eq!(keys2[1], keys3[2], "the last copy keeps its key");
+        // Reordered copies keep theirs too.
+        let reordered = ActionSurface::unique_keys(&[button(200.0), button(0.0)]);
+        assert_eq!(reordered, vec![keys2[1].clone(), keys2[0].clone()]);
+        // Sub-grid layout jitter does not rename a copy.
+        assert_eq!(
+            ActionSurface::unique_keys(&[button(2.0), button(199.0)]),
+            keys2
+        );
+        // Copies in one grid cell still get distinct keys.
+        let stacked = ActionSurface::unique_keys(&[button(0.0), button(0.0)]);
+        assert_ne!(stacked[0], stacked[1]);
+        assert_eq!(
+            screen_key(&three),
+            screen_key(&two),
+            "a copy despawning does not change the screen"
+        );
+    }
+
+    #[test]
+    fn a_fourth_identical_button_does_not_change_the_screen() {
+        let three: Vec<Candidate> = (1..=3)
+            .map(|i| entity_button(i, 100.0 * i as f32))
+            .collect();
+        let mut four = three.clone();
+        four.push(entity_button(4, 400.0));
+        assert_eq!(screen_key(&three), screen_key(&four));
+        assert_ne!(
+            screen_key(&three),
+            screen_key(&[entity_button(1, 100.0), {
+                let mut other = entity_button(5, 500.0);
+                other.label = "Quit".to_string();
+                other
+            }]),
+            "a new label is still a new screen"
+        );
+    }
+
+    fn entity_button(index: u32, x: f32) -> Candidate {
+        Candidate {
+            gesture: Gesture::Click {
+                button: "Left".to_string(),
+            },
+            evidence: Evidence::Declared,
+            label: "button".to_string(),
+            archetype: None,
+            entity: Some(Entity::from_raw_u32(index).expect("a valid index")),
+            regions: vec![Rect::new(x, 100.0, x + 60.0, 130.0)],
+        }
+    }
+
+    #[test]
+    fn an_entity_backed_drag_keeps_its_key_when_its_destination_moves() {
+        let drag = |to: Vec2| Candidate {
+            gesture: Gesture::Drag {
+                button: "left".to_string(),
+                to: Some(to),
+            },
+            evidence: Evidence::Declared,
+            label: "card".to_string(),
+            archetype: Some(vec![1, 2]),
+            entity: Some(Entity::from_raw_u32(4).expect("a valid index")),
+            regions: vec![Rect::new(0.0, 0.0, 40.0, 60.0)],
+        };
+        assert_eq!(
+            ActionSurface::unique_keys(&[drag(Vec2::new(300.0, 200.0))]),
+            ActionSurface::unique_keys(&[drag(Vec2::new(80.0, 500.0))]),
+        );
+    }
+
+    #[test]
+    fn a_lone_button_keeps_its_key_when_a_twin_spawns() {
+        let lone = ActionSurface::unique_keys(&[entity_button(5, 0.0)]);
+        // The twin spawns BEFORE it in surface order, in the same
+        // grid cell even: the lone button's key does not move.
+        let twins = ActionSurface::unique_keys(&[entity_button(9, 0.0), entity_button(5, 0.0)]);
+        assert_eq!(twins[1], lone[0], "{lone:?} vs {twins:?}");
+        assert_ne!(twins[0], twins[1]);
+        assert_eq!(
+            lone[0], "click:Left#e5v0",
+            "gesture, button and entity only"
+        );
+    }
+
+    #[test]
+    fn a_moving_copy_keeps_its_key_across_grid_cells() {
+        let at =
+            |x: f32| ActionSurface::unique_keys(&[entity_button(5, x), entity_button(6, 500.0)]);
+        let start = at(0.0);
+        for x in [17.0, 40.0, 333.0] {
+            assert_eq!(at(x), start, "moved to {x}");
+        }
+    }
+
+    #[test]
+    fn keys_ignore_label_digits_and_drag_float_noise() {
+        let buy = |gold: u32| Candidate {
+            gesture: Gesture::Click {
+                button: "Left".to_string(),
+            },
+            evidence: Evidence::Declared,
+            label: format!("Buy ({gold} gold)"),
+            archetype: Some(vec![1, 2]),
+            entity: None,
+            regions: vec![bevy_math::Rect::new(0.0, 0.0, 10.0, 10.0)],
+        };
+        assert_eq!(
+            ActionSurface::unique_keys(&[buy(12)]),
+            ActionSurface::unique_keys(&[buy(11)]),
+            "a label counter must not change the key"
+        );
+        let drag = |to: Vec2| Candidate {
+            gesture: Gesture::Drag {
+                button: "Left".to_string(),
+                to: Some(to),
+            },
+            evidence: Evidence::Hittable,
+            label: "card".to_string(),
+            archetype: None,
+            entity: None,
+            regions: Vec::new(),
+        };
+        assert_eq!(
+            ActionSurface::unique_keys(&[drag(Vec2::new(999.997, 730.004))]),
+            ActionSurface::unique_keys(&[drag(Vec2::new(1000.001, 729.996))]),
+            "drag destinations round to whole pixels"
+        );
+    }
+
+    #[test]
     fn the_screen_key_ignores_keys_blind_clicks_and_digits_in_labels() {
         let click = |label: &str, evidence| Candidate {
             gesture: Gesture::Click {
@@ -900,6 +1265,7 @@ mod tests {
             evidence,
             label: label.into(),
             archetype: None,
+            entity: None,
             regions: vec![Rect::new(0.0, 0.0, 1.0, 1.0)],
         };
         let key = Candidate {
@@ -907,6 +1273,7 @@ mod tests {
             evidence: Evidence::Blind,
             label: "key:KeyA".into(),
             archetype: None,
+            entity: None,
             regions: Vec::new(),
         };
         let a = screen_key(&[click("Score 10", Evidence::Declared)]);
@@ -1228,6 +1595,79 @@ mod tests {
         );
         // Same screen, whatever was learned on it.
         assert_eq!(surface.screen, screen);
+    }
+
+    #[cfg(feature = "takeover")]
+    #[test]
+    fn a_reacted_click_teaches_its_archetype_to_the_next_surface() {
+        use crate::input::reaction::{ReactionBits, ReactionRecord};
+        use crate::input::scheduler::Scheduler;
+        #[derive(Component)]
+        struct Tile;
+        let mut app = ui_app();
+        let first = app
+            .world_mut()
+            .spawn((node(100.0, 100.0, 40.0, 40.0), Tile))
+            .id();
+        for _ in 0..2 {
+            app.update();
+        }
+        let build_with = |world: &World, learned: &BTreeSet<Vec<usize>>| {
+            build(
+                world,
+                &SurfaceInputs {
+                    keys: KeyEvidence::default(),
+                    mouse_buttons: &[],
+                    learned,
+                },
+            )
+        };
+        let mut learned = BTreeSet::new();
+        let surface = build_with(app.world(), &learned);
+        assert_eq!(surface.candidates.len(), 1, "{:#?}", surface.candidates);
+        assert_eq!(surface.candidates[0].evidence, Evidence::Hittable);
+        let (hittable_key, _) = surface.keyed().next().expect("the tile");
+        // The scheduler clicks the tile, and the click reacts.
+        let mut scheduler = Scheduler::default();
+        scheduler.plan(&surface);
+        let work = scheduler.emit(&surface).expect("the tile's first try");
+        let record = ReactionRecord {
+            frame: 0,
+            end_frame: 10,
+            action: work.action,
+            error: None,
+            changed: ReactionBits::default(),
+            novel: ReactionBits::STATES,
+            baseline: ReactionBits::default(),
+        };
+        let aimed = scheduler
+            .ingest(&record, &surface)
+            .expect("a reacted record names its candidate");
+        learned.insert(
+            aimed
+                .learnable_archetype()
+                .expect("a click teaches its archetype")
+                .clone(),
+        );
+        // Another widget of the same archetype, on a later screen.
+        app.world_mut().despawn(first);
+        app.world_mut()
+            .spawn((node(600.0, 300.0, 40.0, 40.0), Tile));
+        for _ in 0..2 {
+            app.update();
+        }
+        let surface = build_with(app.world(), &learned);
+        assert_eq!(surface.candidates.len(), 1, "{:#?}", surface.candidates);
+        assert_eq!(surface.candidates[0].evidence, Evidence::Learned);
+        let (learned_key, _) = surface.keyed().next().expect("the tile");
+        assert_eq!(
+            learned_key, hittable_key,
+            "learning does not rename the group"
+        );
+        assert_eq!(
+            surface.candidates[0].regions,
+            vec![Rect::new(600.0, 300.0, 640.0, 340.0)]
+        );
     }
 
     #[cfg(feature = "takeover")]

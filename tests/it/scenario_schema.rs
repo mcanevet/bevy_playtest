@@ -24,6 +24,13 @@ fn parses_minimal_chaos_scenario() {
 }
 
 #[test]
+fn parses_minimal_explorer_scenario() {
+    let s = parse(minimal_scenario("explorer"));
+    assert_eq!(s.single_bot().bot_type, BotType::Explorer);
+    validate_scenario(&s).expect("valid");
+}
+
+#[test]
 fn rejects_zero_and_negative_duration() {
     for dur in [0.0, -1.0] {
         let mut json = minimal_scenario("chaos");
@@ -912,6 +919,44 @@ fn mouse_motion_rejects_entry_past_run_end() {
     let s = parse(json);
     let err = validate_scenario(&s).unwrap_err().to_string();
     assert!(err.contains("silent"), "{err}");
+}
+
+#[test]
+fn explorer_surface_checks_match_chaos() {
+    // Unknown key rejected.
+    let mut json = minimal_scenario("explorer");
+    json["bot"]["raw_surface"] = serde_json::json!({ "keys": ["qwerty"] });
+    let s = parse(json);
+    match validate_scenario(&s) {
+        Err(ScenarioError::Rejected(msg)) => assert!(msg.contains("key"), "{msg}"),
+        other => panic!("unknown explorer key must reject: {other:?}"),
+    }
+    // All-empty surface rejected (unless passive).
+    let mut json = minimal_scenario("explorer");
+    json["bot"]["raw_surface"] = serde_json::json!({ "keys": [], "mouse_buttons": [] });
+    let s = parse(json);
+    assert!(
+        matches!(validate_scenario(&s), Err(ScenarioError::Rejected(_))),
+        "an empty explorer surface is a vacuous run"
+    );
+    // Unknown mouse button rejected too.
+    let mut json = minimal_scenario("explorer");
+    json["bot"]["raw_surface"] = serde_json::json!({ "keys": ["w"], "mouse_buttons": ["midle"] });
+    let s = parse(json);
+    let err = validate_scenario(&s).unwrap_err().to_string();
+    assert!(err.contains("midle"), "{err}");
+}
+
+#[test]
+fn explorer_bot_rejects_scripted_input_lists() {
+    let mut json = minimal_scenario("explorer");
+    json["bot"]["key_presses"] = serde_json::json!([{ "frame": 0, "key": "w", "hold_frames": 1 }]);
+    let s = parse(json);
+    let err = validate_scenario(&s).unwrap_err().to_string();
+    assert!(
+        err.contains("explorer") && err.contains("scripted"),
+        "the explorer rejection must be clear: {err}"
+    );
 }
 
 #[test]
