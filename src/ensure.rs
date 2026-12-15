@@ -24,8 +24,8 @@ use crate::scenario::{EnsureEntry, EnsureOp, EnsureSpec};
 use bevy_ecs::prelude::World;
 use bevy_ecs::reflect::ReflectComponent;
 use bevy_reflect::{
-    serde::TypedReflectDeserializer, structs::DynamicStruct, tuple_struct::DynamicTupleStruct,
-    PartialReflect, TypeInfo, TypeRegistry,
+    serde::TypedReflectDeserializer, std_traits::ReflectDefault, structs::DynamicStruct,
+    tuple_struct::DynamicTupleStruct, PartialReflect, ReflectFromReflect, TypeInfo, TypeRegistry,
 };
 
 /// Mirrors ensure.machinery (hydration test): a fully resolved
@@ -122,7 +122,9 @@ pub(crate) fn resolve_entries(
 /// probed INDIVIDUALLY so sibling findings list together (the
 /// aggregate-all doctrine — a typo'd entry name must not bury a
 /// second bad entry). Run-start keeps the all-or-nothing form and
-/// stays authoritative (R1-3/R1-8).
+/// stays authoritative (R1-3/R1-8). Only the takeover's lint mode
+/// calls it.
+#[cfg(feature = "takeover")]
 pub(crate) fn lint_resolve_findings(ensure: &EnsureSpec, registry: &TypeRegistry) -> Vec<String> {
     let mut findings = Vec::new();
     for entry in &ensure.entries {
@@ -139,6 +141,7 @@ fn resolve_entry(entry: &EnsureEntry, registry: &TypeRegistry) -> Result<Resolve
             components,
             registry,
             &format!("ensure entry '{}'", entry.name),
+            ComponentUse::Spawn,
         )?),
         EnsureOp::Resource { resource, value } => {
             let registration =
@@ -177,6 +180,7 @@ fn resolve_entry(entry: &EnsureEntry, registry: &TypeRegistry) -> Result<Resolve
                 components,
                 registry,
                 &format!("ensure entry '{}'", entry.name),
+                ComponentUse::Patch,
             )?,
         },
     };
@@ -186,15 +190,25 @@ fn resolve_entry(entry: &EnsureEntry, registry: &TypeRegistry) -> Result<Resolve
     })
 }
 
+/// How a resolved component map is going to be applied: a spawn
+/// builds fresh values, a patch overlays existing ones.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ComponentUse {
+    Spawn,
+    Patch,
+}
+
 /// Resolve + hydrate a spawn/patch component map. Each named
 /// component must (a) resolve, (b) carry `ReflectComponent` data,
-/// (c) hydrate its authored JSON into an owned dynamic value.
-/// Authored map order is preserved (BTreeMap iteration order =
-/// key order, deterministic).
+/// (c) hydrate its authored JSON into an owned dynamic value, and
+/// (d) for a spawn, be constructible from that value (see
+/// [`check_constructible`]). Authored map order is preserved
+/// (BTreeMap iteration order = key order, deterministic).
 fn resolve_components(
     components: &std::collections::BTreeMap<String, serde_json::Value>,
     registry: &TypeRegistry,
     context: &str,
+    usage: ComponentUse,
 ) -> Result<Vec<(ResolvedComponent, OwnedValue)>, String> {
     let mut out = Vec::with_capacity(components.len());
     for (name, json) in components {
@@ -211,6 +225,10 @@ fn resolve_components(
             .clone();
         let value = hydrate(registry, registration, json)
             .map_err(|e| format!("{context}: component '{name}': {e}"))?;
+        if usage == ComponentUse::Spawn {
+            check_constructible(registration, value.as_ref(), json)
+                .map_err(|e| format!("{context}: component '{name}': {e}"))?;
+        }
         out.push((
             ResolvedComponent {
                 type_path: registration
@@ -225,6 +243,67 @@ fn resolve_components(
         ));
     }
     Ok(out)
+}
+
+/// A spawn inserts through `ReflectComponent::insert`, whose
+/// `from_reflect_with_fallback` tries `FromReflect` on the value,
+/// then `Default` + apply, then `FromWorld` + apply, and PANICS when
+/// all three are unavailable. A partial value only gets past
+/// `FromReflect` if every field is present (or the type's own
+/// `#[reflect(default)]` fills the gaps), so check here — at
+/// resolution, shared by lint and run start — that one of the three
+/// will succeed, instead of crashing the run at apply time.
+fn check_constructible(
+    registration: &bevy_reflect::TypeRegistration,
+    value: &dyn PartialReflect,
+    json: &serde_json::Value,
+) -> Result<(), String> {
+    let from_reflect_ok = registration
+        .data::<ReflectFromReflect>()
+        .and_then(|r| r.from_reflect(value))
+        .is_some();
+    if from_reflect_ok
+        || registration.data::<ReflectDefault>().is_some()
+        || registration
+            .data::<bevy_ecs::reflect::ReflectFromWorld>()
+            .is_some()
+    {
+        return Ok(());
+    }
+    let missing = missing_fields(registration.type_info(), json);
+    let what = if missing.is_empty() {
+        "a nested value is incomplete".to_string()
+    } else {
+        format!("missing field(s) {}", missing.join(", "))
+    };
+    Err(format!(
+        "cannot build a new '{}' from the authored value ({what}) and the \
+         type registers neither Default nor FromWorld — author every field, \
+         or add #[reflect(Default)] to the type",
+        registration.type_info().type_path_table().path()
+    ))
+}
+
+/// The top-level fields of `info` the authored JSON leaves out, in
+/// declaration order (struct field names, tuple-struct indices).
+fn missing_fields(info: &TypeInfo, json: &serde_json::Value) -> Vec<String> {
+    let serde_json::Value::Object(map) = json else {
+        return Vec::new();
+    };
+    match info {
+        TypeInfo::Struct(si) => si
+            .field_names()
+            .iter()
+            .filter(|f| !map.contains_key(**f))
+            .map(|f| format!("`{f}`"))
+            .collect(),
+        TypeInfo::TupleStruct(ti) => (0..ti.field_len())
+            .map(|i| i.to_string())
+            .filter(|k| !map.contains_key(k))
+            .map(|k| format!("`{k}`"))
+            .collect(),
+        _ => Vec::new(),
+    }
 }
 
 /// Hydrate an authored JSON value into an owned dynamic reflection
@@ -518,4 +597,74 @@ fn write_resource(
         .ok_or_else(|| format!("resource '{type_path}' has no backing entity"))?;
     reflect_component.apply(world.entity_mut(res_entity), value);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bevy_ecs::prelude::Component;
+    use bevy_reflect::Reflect;
+
+    /// No `Default`, no `FromWorld`: only a complete value can build it.
+    #[derive(Component, Reflect)]
+    #[reflect(Component, no_auto_register)]
+    struct UtNoDefault {
+        ut_a: u32,
+        ut_b: f32,
+    }
+
+    /// Same shape with `#[reflect(Default)]`: partial spawns fill from it.
+    #[derive(Component, Reflect, Default)]
+    #[reflect(Component, Default, no_auto_register)]
+    struct UtWithDefault {
+        ut_a: u32,
+        ut_b: f32,
+    }
+
+    fn registry() -> TypeRegistry {
+        let mut registry = TypeRegistry::new();
+        registry.register::<UtNoDefault>();
+        registry.register::<UtWithDefault>();
+        registry
+    }
+
+    fn spec(entries: serde_json::Value) -> EnsureSpec {
+        serde_json::from_value(serde_json::json!({ "entries": entries }))
+            .expect("ensure spec parses")
+    }
+
+    /// The run-start form: `None` when every entry resolves.
+    fn run_start_error(spec: &EnsureSpec) -> Option<String> {
+        resolve_entries(spec, &registry()).err()
+    }
+
+    #[test]
+    fn ensure_partial_spawn_without_default_is_rejected_at_lint_and_run_start() {
+        let spec = spec(serde_json::json!([
+            {"name": "half", "op": {"spawn": {"components": {"UtNoDefault": {"ut_a": 1}}}}}
+        ]));
+        let err = run_start_error(&spec).expect("partial spawn must be rejected at run start");
+        assert!(
+            err.contains("'half'") && err.contains("`ut_b`") && !err.contains("`ut_a`"),
+            "rejection must name the entry and only the missing field: {err}"
+        );
+        #[cfg(feature = "takeover")]
+        {
+            let findings = lint_resolve_findings(&spec, &registry());
+            assert_eq!(findings, vec![err], "lint must report the same rejection");
+        }
+    }
+
+    #[test]
+    fn ensure_complete_or_defaultable_spawns_and_partial_patches_resolve() {
+        let spec = spec(serde_json::json!([
+            {"name": "full", "op": {"spawn": {"components":
+                {"UtNoDefault": {"ut_a": 1, "ut_b": 2.0}}}}},
+            {"name": "defaulted", "op": {"spawn": {"components":
+                {"UtWithDefault": {"ut_a": 1}}}}},
+            {"name": "patched", "op": {"patch": {"select": "Anything", "components":
+                {"UtNoDefault": {"ut_b": 2.0}}}}}
+        ]));
+        assert_eq!(run_start_error(&spec), None);
+    }
 }
