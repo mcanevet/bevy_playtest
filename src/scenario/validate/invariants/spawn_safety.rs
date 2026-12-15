@@ -1,6 +1,6 @@
 use super::*;
 
-pub(super) fn check(scenario: &Scenario, rule: &Invariant, errors: &mut Vec<ScenarioError>) {
+pub(super) fn check(rule: &Invariant, errors: &mut Vec<ScenarioError>) {
     // The archetype-entry spatial oracle (proposal §1):
     // entities are judged ONCE, at the frame they ENTER
     // the selected archetype — a newborn or a

@@ -1,6 +1,6 @@
 use super::*;
 
-pub(super) fn check(scenario: &Scenario, rule: &Invariant, errors: &mut Vec<ScenarioError>) {
+pub(super) fn check(rule: &Invariant, errors: &mut Vec<ScenarioError>) {
     // dangling_entity_ref (judgement layer, lifecycle
     // family): name-only surface — the registry IS the
     // selection (every registered game component with

@@ -1,6 +1,6 @@
 use super::*;
 
-pub(super) fn check(_scenario: &Scenario, rule: &Invariant, errors: &mut Vec<ScenarioError>) {
+pub(super) fn check(rule: &Invariant, errors: &mut Vec<ScenarioError>) {
     if rule.value.is_some() || rule.path.is_some() || rule.check.is_some() {
         errors.push(ScenarioError::Rejected(format!(
             "invariant '{}': nodes_in_bounds does not use value/path/check",
