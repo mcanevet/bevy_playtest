@@ -2484,7 +2484,10 @@ reject at lint) and one `op`:
   Selecting ZERO entities rejects the run at apply time (the
   seed silently never happening is the hazard); at lint it is
   advisory-only, since lint's warm-up world need not match the
-  real run's spawn set.
+  real run's spawn set. A patch only edits components that are
+  already there: if any selected entity lacks a named component,
+  or the component is immutable, the run rejects at apply time
+  naming the entry (use `spawn` to add components).
 
 **Timing**: entries apply at T1 — after the driver's first
 update (so `Startup` schedules have run and the game's own
