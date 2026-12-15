@@ -381,6 +381,28 @@ fn build_dynamic(
             Ok(Box::new(dyns))
         }
         (TypeInfo::TupleStruct(ti), J::Object(map)) => {
+            // Every key must be a canonical field index ("0", "1",
+            // ...) below the field count, mirroring the struct
+            // branch's unknown-field rejection: a misspelled or
+            // out-of-range key would otherwise be silently dropped
+            // and the seed would quietly not happen.
+            for key in map.keys() {
+                let valid = key
+                    .parse::<usize>()
+                    .is_ok_and(|i| i < ti.field_len() && i.to_string() == *key);
+                if !valid {
+                    return Err(match ti.field_len() {
+                        0 => format!(
+                            "'{fq}': unknown field `{key}` (the tuple struct has no fields)"
+                        ),
+                        n => format!(
+                            "'{fq}': unknown field `{key}` (tuple-struct fields are keyed \
+                             by index, \"0\" to \"{}\")",
+                            n - 1
+                        ),
+                    });
+                }
+            }
             let mut dynts = DynamicTupleStruct::default();
             dynts.set_represented_type(Some(info));
             for i in 0..ti.field_len() {
@@ -621,10 +643,16 @@ mod tests {
         ut_b: f32,
     }
 
+    /// A newtype component: its only field is keyed "0".
+    #[derive(Component, Reflect)]
+    #[reflect(Component, no_auto_register)]
+    struct UtHealth(u32);
+
     fn registry() -> TypeRegistry {
         let mut registry = TypeRegistry::new();
         registry.register::<UtNoDefault>();
         registry.register::<UtWithDefault>();
+        registry.register::<UtHealth>();
         registry
     }
 
@@ -666,5 +694,29 @@ mod tests {
                 {"UtNoDefault": {"ut_b": 2.0}}}}}
         ]));
         assert_eq!(run_start_error(&spec), None);
+    }
+
+    #[test]
+    fn ensure_tuple_struct_rejects_non_index_and_out_of_range_keys() {
+        for (name, value, needle) in [
+            ("named", serde_json::json!({"value": 5}), "`value`"),
+            ("out_of_range", serde_json::json!({"1": 5}), "`1`"),
+            ("padded", serde_json::json!({"00": 5}), "`00`"),
+        ] {
+            let spec = spec(serde_json::json!([
+                {"name": name, "op": {"patch": {"select": "Anything",
+                    "components": {"UtHealth": value}}}}
+            ]));
+            let err = run_start_error(&spec)
+                .unwrap_or_else(|| panic!("key {needle} on a newtype must be rejected"));
+            assert!(
+                err.contains(&format!("'{name}'")) && err.contains(needle),
+                "rejection must name the entry and the bad key: {err}"
+            );
+        }
+        let ok = spec(serde_json::json!([
+            {"name": "indexed", "op": {"spawn": {"components": {"UtHealth": {"0": 5}}}}}
+        ]));
+        assert_eq!(run_start_error(&ok), None);
     }
 }
