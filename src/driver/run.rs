@@ -448,6 +448,19 @@ pub(super) struct EpisodeConfig {
     pub finalize: bool,
 }
 
+/// Per-episode carry state that must survive the fresh App boundary.
+/// Oracle bookkeeping accumulates positive observations (matched
+/// entities, first-held frames, open episode folders) so the final
+/// run-end audit sees the whole run instead of only its last episode.
+#[derive(Default)]
+pub(super) struct EpisodeCarry {
+    pub(super) oracle_books: Option<crate::held::HeldBooks>,
+    pub(super) dangling: Option<crate::invariant_eval::DanglingRefSweep>,
+    pub(super) progress: Option<crate::progress::ProgressRecorder>,
+    pub(super) exploration: Option<crate::explorer::ExplorationCarry>,
+    pub(super) entities_observable: bool,
+}
+
 /// What ended an episode early.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum EpisodeSignal {
@@ -488,7 +501,8 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
         },
         finalize: true,
     };
-    let (report, _signal) = run_scenario_inner(app, scenario, config, &mut archive)?;
+    let mut carry = EpisodeCarry::default();
+    let (report, _signal) = run_scenario_inner(app, scenario, config, &mut archive, &mut carry)?;
     Ok(report)
 }
 
@@ -497,6 +511,7 @@ pub(super) fn run_scenario_inner(
     scenario: &Scenario,
     config: EpisodeConfig,
     archive_slot: &mut Option<crate::input::archive::Archive>,
+    carry: &mut EpisodeCarry,
 ) -> Result<(PlaytestReport, EpisodeSignal), ScenarioError> {
     validate_scenario(scenario)?;
 
@@ -677,6 +692,20 @@ pub(super) fn run_scenario_inner(
     let mut oracles = crate::oracle::oracles(&scenario);
     for oracle in &mut oracles {
         oracle.install(app, &scenario);
+    }
+    if let Some(books) = carry.oracle_books.take() {
+        books.restore(app.world_mut());
+    }
+    if let Some(sweep) = carry.dangling.take() {
+        for oracle in &mut oracles {
+            if oracle.dangling_sweep().is_some() {
+                oracle.put_dangling_sweep(sweep);
+                break;
+            }
+        }
+    }
+    if let Some(recorder) = carry.progress.take() {
+        app.insert_resource(recorder);
     }
     if scenario.verify_replay {
         app.insert_resource(crate::replay::ReplaySeries::default());
@@ -1705,6 +1734,39 @@ pub(super) fn run_scenario_inner(
     app.world_mut().remove_resource::<ReplayPrefixActive>();
     sinks::suppress_capture(false);
     let signal = *episode_signal.borrow();
+    // Run-end audits fire ONLY at the true end of the run: the final
+    // episode. Intermediate episodes (a stalled live episode that will be
+    // followed by a replay, an abandoned replay, or any episode followed
+    // by another) are discarded spans; auditing them with the scenario's
+    // full duration would emit false deadline/vacuity misses. Records from
+    // intermediate episodes still reach the archive and the merged report,
+    // but deadline-style audits are run-scoped judgments over the final
+    // episode's span.
+    let final_episode = crash_detected
+        || match signal {
+            EpisodeSignal::Completed => true,
+            EpisodeSignal::Stalled => {
+                stalled_at_budget_end.get()
+                    || !explorer_archive
+                        .borrow()
+                        .as_ref()
+                        .is_some_and(|a| a.has_frontier())
+            }
+            EpisodeSignal::ReplayAbandoned => false,
+        };
+    if !final_episode {
+        if let Some(recorder) = app
+            .world_mut()
+            .remove_resource::<crate::progress::ProgressRecorder>()
+        {
+            let mut carried = carry.progress.take().unwrap_or_else(|| {
+                crate::progress::ProgressRecorder::new(scenario.liveness.progress.clone(), tps)
+            });
+            let mut recorder = recorder;
+            carried.merge_from(&mut recorder);
+            carry.progress = Some(carried);
+        }
+    }
     // The apply-time ensure abort (gate 3, zero-select): the run
     // rejects WITHOUT an ensured block — the echo was never
     // populated. This is the union-or-nothing half that lint can
@@ -1792,26 +1854,6 @@ pub(super) fn run_scenario_inner(
     // last frame are judged on the span they accrued, and run-end
     // misses fire. They report into RunViolations, so they run before
     // it is removed below.
-    // Run-end audits fire ONLY at the true end of the run: the final
-    // episode. Intermediate episodes (a stalled live episode that will be
-    // followed by a replay, an abandoned replay, or any episode followed
-    // by another) are discarded spans; auditing them with the scenario's
-    // full duration would emit false deadline/vacuity misses. Records from
-    // intermediate episodes still reach the archive and the merged report,
-    // but deadline-style audits are run-scoped judgments over the final
-    // episode's span.
-    let final_episode = crash_detected
-        || match signal {
-            EpisodeSignal::Completed => true,
-            EpisodeSignal::Stalled => {
-                stalled_at_budget_end.get()
-                    || !explorer_archive
-                        .borrow()
-                        .as_ref()
-                        .is_some_and(|a| a.has_frontier())
-            }
-            EpisodeSignal::ReplayAbandoned => false,
-        };
     if final_episode {
         let run_end = crate::oracle::RunEnd {
             invariants: &scenario.invariants,
@@ -1839,6 +1881,17 @@ pub(super) fn run_scenario_inner(
     // count, finding summary) — no separate wiring.
     #[cfg(feature = "screen")]
     if let Some(mut capture_violations) = capture_engine_handle {
+        // Capture unfulfilled findings are run-scoped: a capture that
+        // lands in any episode satisfies the authored requirement, so
+        // an intermediate fresh App must not report the captures it did
+        // not reach. The episode driver filters the final episode's
+        // unfulfilled findings against the merged landed rows too.
+        if !final_episode {
+            let unfulfilled = Rule::CaptureUnfulfilled.name().to_string();
+            capture_violations
+                .entries
+                .retain(|(rule, _), _| *rule != unfulfilled);
+        }
         violations.merge(&mut capture_violations);
     }
 
@@ -1877,6 +1930,7 @@ pub(super) fn run_scenario_inner(
     metrics.worst_frame_ms = state.frame_timing.worst_ms;
 
     let entities_observable = state.saw_transform_entity || state.saw_ui_entity;
+    carry.entities_observable |= entities_observable;
 
     // Run-end audits, oracle by oracle: judgments that need the whole
     // run (vacuity, deadlines known only at the end). Like the guards
@@ -1885,7 +1939,7 @@ pub(super) fn run_scenario_inner(
     if final_episode {
         vacuity_findings(
             &mut snap,
-            entities_observable,
+            carry.entities_observable,
             crash_detected,
             &scenario,
             state.frame,
@@ -2222,6 +2276,16 @@ pub(super) fn run_scenario_inner(
         tps,
         &|name| snap.iter().any(|v| v.target == name),
     );
+    if let Some(explorer) = app
+        .world()
+        .get_resource::<crate::explorer::Explorer>()
+        .filter(|e| e.enabled)
+    {
+        carry
+            .exploration
+            .get_or_insert_with(Default::default)
+            .absorb(explorer);
+    }
     let status = crate::verdict::verdict(crash_detected, &snap, escalation, None);
     let archive = explorer_archive.into_inner();
     let archive_summary = archive.as_ref().map(|a| a.summary());
@@ -2416,6 +2480,15 @@ pub(super) fn run_scenario_inner(
                         crate::issues::ENV_ISSUES_FILE
                     )],
                 });
+            }
+        }
+    }
+    if !final_episode {
+        carry.oracle_books = Some(books);
+        for oracle in &mut oracles {
+            if let Some(sweep) = oracle.take_dangling_sweep() {
+                carry.dangling = Some(sweep);
+                break;
             }
         }
     }

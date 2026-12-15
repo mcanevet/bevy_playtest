@@ -39,7 +39,8 @@ use bevy_app::App;
 use std::collections::BTreeMap;
 
 use super::run::{
-    finalize_merged_report, run_scenario_inner, EpisodeConfig, EpisodePhase, EpisodeSignal,
+    finalize_merged_report, run_scenario_inner, EpisodeCarry, EpisodeConfig, EpisodePhase,
+    EpisodeSignal,
 };
 use crate::enums::BotType;
 use crate::input::action::Action;
@@ -93,6 +94,16 @@ pub fn run_scenario_with_archive(
     #[cfg(feature = "screen")]
     let mut merged_screen_liveness = None;
     let mut crash_seen = false;
+    let mut carry = EpisodeCarry::default();
+    let mut wall_time_s = 0.0f64;
+    #[cfg(feature = "input-readers")]
+    let mut merged_lw_declared: Vec<crate::discovery::lw::LwDeclaration> = Vec::new();
+    #[cfg(feature = "input-readers")]
+    let mut merged_lw_tap_stats: Vec<crate::discovery::lw::LwTapStats> = Vec::new();
+    #[cfg(feature = "input-readers")]
+    let mut merged_bei_declared: Vec<crate::discovery::bei::BeiDeclaration> = Vec::new();
+    #[cfg(feature = "input-readers")]
+    let mut merged_bei_run_stats: Vec<crate::discovery::bei::BeiRunStat> = Vec::new();
 
     while base < total_frames {
         let current_target = pending_replay.as_ref().map(|(target, _)| *target);
@@ -114,8 +125,25 @@ pub fn run_scenario_with_archive(
             phase,
             finalize: false,
         };
-        let (mut report, signal) = run_scenario_inner(&mut app, scenario, config, &mut archive)?;
+        let (mut report, signal) =
+            run_scenario_inner(&mut app, scenario, config, &mut archive, &mut carry)?;
         let advanced = report.frame_count.saturating_sub(base);
+        wall_time_s += report.wall_time_s;
+        #[cfg(feature = "input-readers")]
+        {
+            for row in &report.lw_declared {
+                if !merged_lw_declared.contains(row) {
+                    merged_lw_declared.push(row.clone());
+                }
+            }
+            merge_lw_stats(&mut merged_lw_tap_stats, &report.lw_tap_stats);
+            for row in &report.bei_declared {
+                if !merged_bei_declared.contains(row) {
+                    merged_bei_declared.push(row.clone());
+                }
+            }
+            merge_bei_stats(&mut merged_bei_run_stats, &report.bei_run_stats);
+        }
         merged_violations.merge(&mut Violations {
             entries: report
                 .violations
@@ -199,9 +227,56 @@ pub fn run_scenario_with_archive(
     final_report.error = crash_seen.then(|| "run loop panicked".to_string());
     final_report.state_trace = merged_trace;
     final_report.state_digest = merged_digest;
+    merged_progress.sort_by_key(|s| s.frame);
+    merged_progress.dedup_by_key(|s| s.frame);
     final_report.progress_samples = merged_progress;
     final_report.captures = merged_captures;
     final_report.exploration = merged_exploration;
+    if let Some(carry_exploration) = carry.exploration.take() {
+        final_report.exploration = Some(carry_exploration.summary(base));
+    }
+    final_report.wall_time_s = wall_time_s;
+    #[cfg(feature = "input-readers")]
+    {
+        final_report.lw_declared = merged_lw_declared.clone();
+        final_report.lw_tap_stats = merged_lw_tap_stats.clone();
+        final_report.lw_reconciled =
+            if final_report.lw_declared.is_empty() && final_report.lw_tap_stats.is_empty() {
+                None
+            } else {
+                Some(crate::discovery::lw::reconcile_without_liveness(
+                    &crate::discovery::lw::LwRunEvidence {
+                        declared: final_report.lw_declared.clone(),
+                        stats: final_report.lw_tap_stats.clone(),
+                    },
+                ))
+            };
+        final_report.bei_declared = merged_bei_declared.clone();
+        final_report.bei_run_stats = merged_bei_run_stats.clone();
+        final_report.bei_findings =
+            if final_report.bei_declared.is_empty() && final_report.bei_run_stats.is_empty() {
+                None
+            } else {
+                Some(crate::discovery::bei::reconcile(
+                    &final_report.bei_declared,
+                    &final_report.bei_run_stats,
+                ))
+            };
+    }
+    // Captures: an authored capture that landed in ANY episode satisfies
+    // the requirement; only report unfulfilled for tags that never landed
+    // anywhere in the merged run.
+    #[cfg(feature = "screen")]
+    {
+        let landed_tags: std::collections::HashSet<&str> = final_report
+            .captures
+            .iter()
+            .map(|c| c.tag.as_str())
+            .collect();
+        final_report.violations.retain(|v| {
+            v.rule != "capture_unfulfilled" || !landed_tags.contains(v.target.as_str())
+        });
+    }
     // Drop held records for invariants that failed anywhere in the merged
     // run (the standalone collector applies the same failed-invariant
     // filter against its snapshot).
@@ -352,6 +427,52 @@ fn merge_report_fields(
     }
 }
 
+#[cfg(feature = "input-readers")]
+fn merge_lw_stats(
+    acc: &mut Vec<crate::discovery::lw::LwTapStats>,
+    episode: &[crate::discovery::lw::LwTapStats],
+) {
+    for row in episode {
+        match acc
+            .iter_mut()
+            .find(|r| r.action_map == row.action_map && r.action == row.action)
+        {
+            Some(existing) => {
+                existing.pressed_frames += row.pressed_frames;
+                existing.fired_frames += row.fired_frames;
+                existing.disabled |= row.disabled;
+                existing
+                    .pressed_inputs
+                    .extend(row.pressed_inputs.iter().cloned());
+            }
+            None => acc.push(row.clone()),
+        }
+    }
+}
+
+#[cfg(feature = "input-readers")]
+fn merge_bei_stats(
+    acc: &mut Vec<crate::discovery::bei::BeiRunStat>,
+    episode: &[crate::discovery::bei::BeiRunStat],
+) {
+    for row in episode {
+        match acc.iter_mut().find(|r| {
+            r.context_entity == row.context_entity && r.action_entity == row.action_entity
+        }) {
+            Some(existing) => {
+                existing.pressed_frames += row.pressed_frames;
+                existing.fired_frames += row.fired_frames;
+                existing.context_inactive_observed |= row.context_inactive_observed;
+                existing.mocked_observed |= row.mocked_observed;
+                existing
+                    .pressed_inputs
+                    .extend(row.pressed_inputs.iter().cloned());
+            }
+            None => acc.push(row.clone()),
+        }
+    }
+}
+
 fn merge_held(
     acc: &mut Vec<crate::held::HeldInvariant>,
     episode: &mut Vec<crate::held::HeldInvariant>,
@@ -384,6 +505,54 @@ fn merge_held(
             (None, b) => existing.met_at_frame = b,
             _ => {}
         }
+        // Peak scope: larger entity count replaces (earlier frame wins
+        // ties, matching HeldBookkeeping::observe_component_frame).
+        if let Some(b) = entry.peak_entities {
+            if existing.peak_entities.is_none_or(|a| b > a) {
+                existing.peak_entities = Some(b);
+                existing.peak_entities_frame = entry.peak_entities_frame;
+            }
+        }
+        // Nearest margin: smaller is closer to violating.
+        if let Some(b) = entry.nearest_margin {
+            if existing.nearest_margin.is_none_or(|a| b < a) {
+                existing.nearest_margin = Some(b);
+                existing.nearest_margin_frame = entry.nearest_margin_frame;
+            }
+        }
+        if let Some(b) = entry.driver_advanced {
+            existing.driver_advanced = Some(existing.driver_advanced.unwrap_or(0.0) + b);
+        }
+        if let Some(b) = entry.ae_entity_judgments {
+            existing.ae_entity_judgments = Some(existing.ae_entity_judgments.unwrap_or(0) + b);
+        }
+        if let Some(b) = entry.ae_frames_judged {
+            existing.ae_frames_judged = Some(existing.ae_frames_judged.unwrap_or(0) + b);
+        }
+        match (existing.ee_entry_frame, entry.ee_entry_frame) {
+            (Some(a), Some(b)) if b < a => {
+                existing.ee_entry_frame = Some(b);
+                existing.ee_entry_position = entry.ee_entry_position;
+                existing.ee_entry_span_frames = entry.ee_entry_span_frames;
+            }
+            (None, b @ Some(_)) => {
+                existing.ee_entry_frame = b;
+                existing.ee_entry_position = entry.ee_entry_position;
+                existing.ee_entry_span_frames = entry.ee_entry_span_frames;
+            }
+            _ => {}
+        }
+        match (existing.ae_satisfied_at_frame, entry.ae_satisfied_at_frame) {
+            (Some(a), Some(b)) => existing.ae_satisfied_at_frame = Some(a.min(b)),
+            (None, b) => existing.ae_satisfied_at_frame = b,
+            _ => {}
+        }
+        if let Some(b) = entry.ae_best_delta {
+            if existing.ae_best_delta.is_none_or(|a| b > a) {
+                existing.ae_best_delta = Some(b);
+                existing.ae_best_delta_frame = entry.ae_best_delta_frame;
+            }
+        }
         for (a, b) in [
             (&mut existing.entity_judgments, entry.entity_judgments),
             (&mut existing.pair_judgments, entry.pair_judgments),
@@ -395,7 +564,49 @@ fn merge_held(
             }
         }
         if let Some(b) = entry.worst_frame {
-            existing.worst_frame = Some(existing.worst_frame.map_or(b, |a| a.min(b)));
+            let prefer_max = existing
+                .predicate
+                .as_deref()
+                .is_some_and(|p| p.starts_with("lt ") || p.starts_with("le "));
+            existing.worst_frame = Some(match (existing.worst_frame, prefer_max) {
+                (Some(a), true) => a.max(b),
+                (Some(a), false) => a.min(b),
+                (None, _) => b,
+            });
+        }
+        // Episode-tier near-miss folds: episodes and spans accumulate
+        // across episodes; worst is the largest span (earlier frame wins
+        // ties, matching EpisodeHeldStats).
+        if let (Some(a), Some(b)) = (existing.worst_episode_span, entry.worst_episode_span) {
+            let existing_frame = existing.worst_episode_frame.unwrap_or(u64::MAX);
+            let entry_frame = entry.worst_episode_frame.unwrap_or(u64::MAX);
+            let entry_wins = b > a || (b == a && entry_frame < existing_frame);
+            if entry_wins {
+                existing.worst_episode_span = Some(b);
+                existing.worst_episode_frame = entry.worst_episode_frame;
+            }
+        } else if existing.worst_episode_span.is_none() {
+            existing.worst_episode_span = entry.worst_episode_span;
+            existing.worst_episode_frame = entry.worst_episode_frame;
+        }
+        // Headroom / crowd extremums.
+        if let (Some(a), Some(b)) = (existing.closest_approach, entry.closest_approach) {
+            if b < a {
+                existing.closest_approach = Some(b);
+                existing.closest_approach_frame = entry.closest_approach_frame;
+            }
+        } else if existing.closest_approach.is_none() {
+            existing.closest_approach = entry.closest_approach;
+            existing.closest_approach_frame = entry.closest_approach_frame;
+        }
+        if let (Some(a), Some(b)) = (existing.peak_witness_count, entry.peak_witness_count) {
+            if b > a {
+                existing.peak_witness_count = Some(b);
+                existing.peak_witness_frame = entry.peak_witness_frame;
+            }
+        } else if existing.peak_witness_count.is_none() {
+            existing.peak_witness_count = entry.peak_witness_count;
+            existing.peak_witness_frame = entry.peak_witness_frame;
         }
     }
 }

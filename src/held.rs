@@ -543,6 +543,45 @@ impl HeldBooks {
         }
     }
 
+    /// Put carried bookkeeping back into a fresh episode world.
+    /// Only replaces resources the fresh world already has (oracle
+    /// installation inserts them for declared rules), so an
+    /// undeclared family cannot add a resource entity to the world.
+    pub(crate) fn restore(mut self, world: &mut bevy_ecs::world::World) {
+        fn put<B: bevy_ecs::resource::Resource>(world: &mut bevy_ecs::world::World, book: B) {
+            if world.contains_resource::<B>() {
+                world.insert_resource(book);
+            }
+        }
+        // Descriptive episode statistics are folded into the report by
+        // the episode driver from each episode's own report; carrying
+        // them here too would double-count them in the final report.
+        // The verdict bookkeeping (matched sets, open folders, watched
+        // state) is the part the run-end audit must see across episodes.
+        self.pw_book.episode_stats.clear();
+        self.sc_book.episode_stats.clear();
+        self.dtc_book.episode_stats.clear();
+        self.fr_book.episode_stats.clear();
+        self.ec_book.episode_stats.clear();
+        self.tk_book.episode_stats.clear();
+        self.stag_book.episode_stats.clear();
+        self.occ_book.episode_stats.clear();
+        put(world, self.watched_inv);
+        put(world, self.watched);
+        put(world, self.pw_book);
+        put(world, self.sc_book);
+        put(world, self.dtc_book);
+        put(world, self.fr_book);
+        put(world, self.ec_book);
+        put(world, self.tk_book);
+        put(world, self.t4_book);
+        put(world, self.ss_book);
+        put(world, self.stag_book);
+        put(world, self.occ_book);
+        put(world, self.ee_book);
+        put(world, self.ae_book);
+    }
+
     /// Lend the bookkeeping, plus the dangling-reference sweep (which
     /// lives outside the world), to the collector.
     pub(crate) fn sources<'a>(

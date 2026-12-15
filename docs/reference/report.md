@@ -626,7 +626,12 @@ recorded key substituted at least one token; unused keys reject at load), and
   deterministic-randomness shim intercepted OS-seeded randomness,
   and how or why not
 - `exploration` (`bot.explore` runs only): screens seen, widgets
-  never clicked, keys never pressed, and a saturation verdict
+  never clicked, keys never pressed, and a saturation verdict. Across
+  episode-driver runs the summary merges properly: screens and states
+  are unioned by identity (never summed twice), widgets-never-clicked
+  and keys-never-pressed are judged against everything clicked or
+  pressed in ANY episode, counters sum, and frames/verdict cover the
+  complete run
 - `archive` (explorer v2 runs only): place archive summary with
   `places_seen`, `places_archived` (first-reaching action sequence
   recorded, capped at 256 actions), `dropped_too_long`, and replay
@@ -643,7 +648,12 @@ recorded key substituted at least one token; unused keys reject at load), and
   in a fresh App, matching the place over 2 consecutive frames with a
   120-frame timeout; findings from the replay prefix are suppressed and
   each episode resets detector/scheduler/learned state while carrying the
-  archive, aggregate violations and global frame numbering forward
+  archive, aggregate violations, global frame numbering and positive
+  oracle observations (matched entities, first-held frames, open episode
+  folders, progress samples, input-reader taps, held-evidence totals) forward
+  so the run-end audit sees the complete run. A capture that lands in any
+  episode satisfies its requirement; `capture_unfulfilled` is only reported
+  for tags that never landed. `wall_time_s` sums the episodes
 - `coverage` (explorer v2 runs only, `bot.type: "explorer"`): per-run
   input coverage — `places_reached` (distinct `ActionSurface::screen`
   keys seen; the archive place signature is not merged on this branch),

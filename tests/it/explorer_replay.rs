@@ -440,3 +440,117 @@ fn archive_driver_reports_no_archive_for_non_explorer() {
         "non-explorer run through the episode driver reports no archive"
     );
 }
+
+#[test]
+fn eventually_satisfied_in_earlier_episode_is_not_a_deadline_miss() {
+    let _slot = common::run_slot();
+    static GENERATION: AtomicUsize = AtomicUsize::new(0);
+    let build = || {
+        let generation = GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
+        let mut app = game();
+        app.add_systems(Startup, |mut commands: Commands| {
+            commands.spawn((Name::new("Goal"), Transform::default()));
+        })
+        .add_systems(Update, move |mut q: Query<&mut Transform, With<Name>>| {
+            for mut t in q.iter_mut() {
+                // Only live episode 0 satisfies the deadline; replay and
+                // later episodes start fresh with the predicate false.
+                t.translation.x = if generation == 1 { 1.0 } else { 0.0 };
+            }
+        });
+        app
+    };
+    let scenario: bevy_playtest::scenario::Scenario = serde_json::from_str(
+        r#"{"bot":{"type":"explorer","seed":1,"raw_surface":{"keys":["KeyM","KeyN"],"mouse_buttons":[]}},"duration_s":12.0,"tps":60,"invariants":[{"name":"goal_reached","rule":"component_check","target_selector":{"with_component":{"name":"Name"}},"path":"translation.x","check":"gt","value":0.5,"eventually_s":2.0}]}"#,
+    )
+    .unwrap();
+    let report = run_scenario_with_archive(build, &scenario).expect("archived run completes");
+    let archive = report.archive.expect("archive");
+    assert!(archive.replays_landed >= 1, "replay happened: {archive:?}");
+    assert!(
+        !report
+            .violations
+            .iter()
+            .any(|v| v.rule == "component_check" && v.target == "goal_reached"),
+        "satisfaction in episode 0 must survive the fresh final App: {:?}",
+        report.violations
+    );
+}
+
+#[test]
+fn entity_matched_only_in_earlier_episode_is_not_vacuous() {
+    let _slot = common::run_slot();
+    static GENERATION: AtomicUsize = AtomicUsize::new(0);
+    let build = || {
+        let generation = GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
+        let mut app = game();
+        if generation == 1 {
+            app.add_systems(Startup, |mut commands: Commands| {
+                commands.spawn((Name::new("EpisodeZeroOnly"), Transform::default()));
+            });
+        }
+        app
+    };
+    let scenario: bevy_playtest::scenario::Scenario = serde_json::from_str(
+        r#"{"bot":{"type":"explorer","seed":1,"raw_surface":{"keys":["KeyM","KeyN"],"mouse_buttons":[]}},"duration_s":12.0,"tps":60,"invariants":[{"name":"ep0_entity","rule":"component_check","target_selector":{"with_component":{"name":"Name"}},"path":"translation.x","check":"gt","value":-1.0}]}"#,
+    )
+    .unwrap();
+    let report = run_scenario_with_archive(build, &scenario).expect("archived run completes");
+    let archive = report.archive.expect("archive");
+    assert!(
+        archive.replays_attempted >= 1,
+        "a replay episode ran, so the final episode is a fresh App: {archive:?}"
+    );
+    assert!(
+        !report
+            .violations
+            .iter()
+            .any(|v| v.rule == "vacuous_invariant" && v.target == "ep0_entity"),
+        "entity matched in episode 0 must not be called vacuous: {:?}",
+        report.violations
+    );
+}
+
+#[test]
+fn earlier_episode_progress_stall_is_reported_from_merged_samples() {
+    let _slot = common::run_slot();
+    let build = || {
+        let mut app = game();
+        // A reflected progress marker that stays constant (no progress)
+        // while a churning body keeps the world alive.
+        app.register_type::<crate::progress_liveness::Score>()
+            .register_type::<Transform>()
+            .init_resource::<crate::progress_liveness::Score>()
+            .add_systems(Startup, |mut commands: Commands| {
+                commands.spawn((Name::new("Churn"), Transform::default()));
+            })
+            .add_systems(Update, |mut q: Query<&mut Transform, With<Name>>| {
+                for mut t in q.iter_mut() {
+                    t.translation.x = if t.translation.x == 0.0 { 0.1 } else { 0.0 };
+                }
+            });
+        app
+    };
+    let scenario: bevy_playtest::scenario::Scenario = serde_json::from_str(
+        r#"{"bot":{"type":"explorer","seed":1,"raw_surface":{"keys":["KeyM","KeyN"],"mouse_buttons":[]}},"duration_s":12.0,"tps":60,"liveness":{"progress":{"mode":"auto","markers":["Score"],"window_s":1.0,"sample_s":0.25,"require_surface":true}}}"#,
+    )
+    .unwrap();
+    let report = run_scenario_with_archive(build, &scenario).expect("archived run completes");
+    let archive = report.archive.expect("archive");
+    assert!(archive.replays_landed >= 1, "replay happened: {archive:?}");
+    assert!(
+        report
+            .violations
+            .iter()
+            .any(|v| v.rule == "stalled_progress"),
+        "earlier-episode stalled windows must be audited over merged samples: {:?}",
+        report.violations
+    );
+    assert!(
+        report
+            .progress_samples
+            .windows(2)
+            .all(|w| w[0].frame <= w[1].frame),
+        "merged samples ordered"
+    );
+}

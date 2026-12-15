@@ -284,6 +284,93 @@ pub struct ExplorationSummary {
     pub verdict: String,
 }
 
+/// Accumulated exploration evidence across driver episodes. The
+/// explorer itself starts fresh in each episode App, but a report
+/// summarizes the whole run: screens/states are unioned, clicked and
+/// pressed sets are carried so "never clicked"/"never pressed" is judged
+/// against everything the bot ever did, and the verdict is recomputed
+/// over the total run frame count.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct ExplorationCarry {
+    screens: BTreeMap<u64, BTreeSet<String>>,
+    states: BTreeSet<String>,
+    clicks: BTreeSet<String>,
+    keys_offered: BTreeSet<String>,
+    keys_pressed: BTreeSet<String>,
+    declared: BTreeSet<String>,
+    productive: BTreeSet<String>,
+    productive_combos: BTreeSet<String>,
+    combos_pressed: BTreeSet<String>,
+    learned: BTreeSet<ArchetypeKey>,
+    drags: u64,
+    back_outs: u32,
+    last_discovery_frame: u64,
+}
+
+impl ExplorationCarry {
+    pub(crate) fn absorb(&mut self, e: &Explorer) {
+        for (sig, names) in &e.screens {
+            self.screens
+                .entry(*sig)
+                .or_default()
+                .extend(names.iter().cloned());
+        }
+        self.states.extend(e.states.iter().cloned());
+        self.clicks.extend(e.clicked.iter().cloned());
+        self.keys_offered.extend(e.keys_offered.iter().cloned());
+        self.keys_pressed.extend(e.keys_pressed.iter().cloned());
+        self.declared.extend(e.declared.iter().cloned());
+        self.productive.extend(e.productive.iter().cloned());
+        self.productive_combos
+            .extend(e.productive_combos.iter().cloned());
+        self.combos_pressed.extend(e.combos_pressed.iter().cloned());
+        self.learned.extend(e.learned.iter().cloned());
+        self.drags += e.drags;
+        self.back_outs += e.back_outs;
+        self.last_discovery_frame = self.last_discovery_frame.max(e.last_discovery);
+    }
+
+    pub(crate) fn summary(&self, frames: u64) -> ExplorationSummary {
+        let seen: BTreeSet<&String> = self.screens.values().flatten().collect();
+        let tail = frames / 4;
+        let quiet = frames.saturating_sub(self.last_discovery_frame + 1);
+        let verdict = if frames > 0 && quiet >= tail {
+            format!("plateaued: nothing new in the last {quiet} of {frames} frames")
+        } else {
+            "still discovering when the run ended".to_string()
+        };
+        ExplorationSummary {
+            screens_seen: self.screens.len(),
+            states_entered: self.states.iter().cloned().collect(),
+            widgets_never_clicked: seen
+                .into_iter()
+                .filter(|id| !self.clicks.contains(*id))
+                .cloned()
+                .collect(),
+            keys_never_pressed: self
+                .keys_offered
+                .iter()
+                .filter(|k| self.declared.contains(*k) && !self.keys_pressed.contains(*k))
+                .cloned()
+                .collect(),
+            keys_found: self
+                .productive
+                .iter()
+                .filter(|k| !self.declared.contains(*k))
+                .cloned()
+                .collect(),
+            combos_tried: self.combos_pressed.len(),
+            combos_found: self.productive_combos.iter().cloned().collect(),
+            drags: self.drags,
+            learned_targets: self.learned.len(),
+            back_outs: self.back_outs,
+            last_discovery_frame: self.last_discovery_frame,
+            frames,
+            verdict,
+        }
+    }
+}
+
 /// Explorer memory, shared between the driver loop and the chaos systems.
 #[derive(Resource, Default)]
 pub(crate) struct Explorer {
