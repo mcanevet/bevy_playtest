@@ -143,42 +143,6 @@ pub struct LwTapStats {
     pub disabled: bool,
 }
 
-/// Count the `InputMap` components currently in the world, per
-/// registered map type. CHEAP (a registry walk plus a per-entity
-/// component probe, no serialization) — the driver's unlatched poll
-/// uses it to spot a map spawning or despawning BETWEEN frames, so a
-/// keyboard `InputMap` appearing after a kept pad-only read is
-/// re-read the frame it appears, not 32 frames later. The count is
-/// per TYPE PATH (distinct action-map generics are distinct maps);
-/// a per-player clone counts once per entity, which is fine for
-/// spawn/despawn detection (the count CHANGES when the clone set
-/// changes too).
-pub fn input_map_count(world: &World) -> usize {
-    let Some(registry_arc) = world.get_resource::<bevy_ecs::reflect::AppTypeRegistry>() else {
-        return 0;
-    };
-    let registry = registry_arc.0.read();
-    let mut total = 0;
-    for type_reg in registry.iter() {
-        if !type_reg
-            .type_info()
-            .type_path()
-            .starts_with(INPUT_MAP_PREFIX)
-        {
-            continue;
-        }
-        let Some(reflect_component) = type_reg.data::<ReflectComponent>() else {
-            continue;
-        };
-        for entity_ref in world.iter_entities() {
-            if reflect_component.reflect(entity_ref).is_some() {
-                total += 1;
-            }
-        }
-    }
-    total
-}
-
 /// Read every declared binding from every `InputMap` in the world.
 /// RON-loaded and code-built maps are indistinguishable by design:
 /// both are the same reflected component. Returns rows sorted by
