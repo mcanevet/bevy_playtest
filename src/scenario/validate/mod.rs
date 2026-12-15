@@ -5,6 +5,8 @@ use super::*;
 
 mod bots;
 mod checks;
+mod ensure;
+use ensure::validate_ensure;
 mod inputs;
 pub use inputs::*;
 mod invariants;
@@ -57,6 +59,7 @@ pub fn lint_scenario(scenario: &Scenario) -> Vec<ScenarioError> {
     validate_timing_and_liveness(scenario, &mut errors);
     validate_progress_config(&scenario.liveness.progress, scenario, &mut errors);
     validate_captures(scenario, &mut errors);
+    validate_ensure(scenario, &mut errors);
     check_oracles(scenario, &mut errors);
     let total_ticks = check_total_ticks(scenario, &mut errors);
     // Path safety: scenario.name may be embedded into report file names.

@@ -10,6 +10,7 @@ pub mod choice;
 pub mod digest;
 pub mod discovery;
 pub mod driver;
+pub mod ensure;
 pub mod enums;
 pub mod episode;
 #[cfg(feature = "takeover")]

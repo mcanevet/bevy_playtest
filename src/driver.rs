@@ -2537,6 +2537,35 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
             .ensure_observer(app.world_mut());
     }
 
+    // Run-start ensure resolution (Q5 gate 2): resolve + hydrate
+    // EVERY entry against the run's own registry BEFORE the tick
+    // loop — union-or-nothing. Any failure rejects the run naming
+    // the entry, applying NOTHING (belt-and-braces with lint: the
+    // run boot's registry can diverge from lint's warm-up boot,
+    // R1-3/R1-8).
+    let ensure_plan: Option<Vec<crate::ensure::ResolvedEntry>> = match &scenario.ensure {
+        Some(ensure) => {
+            let registry_arc = app
+                .world()
+                .get_resource::<bevy_ecs::reflect::AppTypeRegistry>()
+                .expect("AppTypeRegistry is seeded by App::new")
+                .clone();
+            let registry = registry_arc.read();
+            Some(
+                crate::ensure::resolve_entries(ensure, &registry).map_err(|e| {
+                    ScenarioError::Rejected(format!("ensure resolution failed: {e}"))
+                })?,
+            )
+        }
+        None => None,
+    };
+    // T1 seed application state: the flag flips after the i=0
+    // iteration applies the plan (between frame 0 and tick 1 —
+    // post-Startup, pre-scored-frames, sec. 13.2).
+    let mut ensure_pending = ensure_plan.is_some();
+    let mut ensured_echo: Option<crate::state::EnsuredBlock> = None;
+    let mut ensure_apply_error: Option<ScenarioError> = None;
+
     let loop_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         for i in 0..total_ticks {
             // Defense against a foreign log::set_max_level(Off): the
@@ -2547,6 +2576,39 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
             sinks::assert_log_bridge_level();
             sinks::set_current_frame(i);
             app.update();
+            // T1 seed application (sec. 13.2): AFTER the i=0
+            // update returns (post-Startup, the settle frame) and
+            // BEFORE tick 1 is driven or scored. The one-line
+            // control-flow difference between T0 and T1. Patch
+            // zero-select is the ONE apply-time rejection (gate 3,
+            // world-content): temporal atomicity — the abort lands
+            // before any scored frame, and the run rejects without
+            // an ensured block (below, the Rejected stub).
+            if i == 0 && ensure_pending {
+                ensure_pending = false;
+                let echoes = {
+                    let registry_arc = app
+                        .world()
+                        .get_resource::<bevy_ecs::reflect::AppTypeRegistry>()
+                        .expect("AppTypeRegistry is seeded by App::new")
+                        .clone();
+                    let registry = registry_arc.read();
+                    crate::ensure::apply_entries(
+                        app.world_mut(),
+                        ensure_plan.as_ref().expect("plan present while pending"),
+                        &registry,
+                    )
+                };
+                match echoes {
+                    Ok(echoes) => ensured_echo = Some(echoes),
+                    Err(e) => {
+                        ensure_apply_error = Some(ScenarioError::Rejected(format!(
+                            "ensure application failed: {e}"
+                        )));
+                        break;
+                    }
+                }
+            }
             // Delivery trace (B1 cheap tier): resolve presses whose
             // check frame (injection frame + 1) has elapsed. Runs
             // after update so both translation placements (same-frame
@@ -2845,6 +2907,13 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
         }
     }));
     let crash_detected = loop_result.is_err();
+    // The apply-time ensure abort (gate 3, zero-select): the run
+    // rejects WITHOUT an ensured block — the echo was never
+    // populated. This is the union-or-nothing half that lint can
+    // only advise on (world-content, R1-5).
+    if let Some(err) = ensure_apply_error.take() {
+        return Err(err);
+    }
 
     // Delivery trace tail flush (B1 cheap tier): presses injected on
     // the run's last frames never saw their check frame. Also swaps
@@ -3416,6 +3485,10 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
         // reports when no issues file was consulted.
         issue_gate: None,
         minted_issues: None,
+        // The seeded-run echo lands ONLY when the scenario carried
+        // an ensure section AND every entry applied (an aborted
+        // apply produces no report with this key — T-ENSURE-3).
+        ensured: ensured_echo,
     };
     for oracle in &mut oracles {
         oracle.contribute(&mut report);
