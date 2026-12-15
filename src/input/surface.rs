@@ -63,6 +63,11 @@ pub(crate) enum Evidence {
 pub(crate) enum Gesture {
     /// Press one key.
     Key(String),
+    /// Press a chord: `keys` in order, modifiers first, held one
+    /// frame and released in reverse order (the order
+    /// [`Action::Keys`] compiles to). Members are canonical key
+    /// names.
+    Keys(Vec<String>),
     /// Click with `button` inside a region.
     Click { button: String },
     /// Drag with `button` from inside a region to `to` (logical px),
@@ -119,6 +124,10 @@ impl Candidate {
         match &self.gesture {
             Gesture::Key(key) => Action::Keys {
                 keys: vec![key.clone()],
+                hold: 1,
+            },
+            Gesture::Keys(keys) => Action::Keys {
+                keys: keys.clone(),
                 hold: 1,
             },
             Gesture::Click { button } => Action::Click {
@@ -284,6 +293,63 @@ pub(crate) struct KeyEvidence<'a> {
     pub(crate) code: &'a [String],
     /// Tried on no evidence: blind.
     pub(crate) blind: &'a [String],
+    /// Chords bound in an input manager: declared. Each chord is
+    /// canonical key names, modifiers first.
+    pub(crate) chords_bound: &'a [Vec<String>],
+    /// Chords the source scan found (a modifier pressed together
+    /// with another key): code.
+    pub(crate) chords_code: &'a [Vec<String>],
+}
+
+/// Gamepad evidence, by source. Collected but never delivered: no
+/// candidate is built from it (a later step decides how the bot
+/// drives the pad).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct PadEvidence<'a> {
+    /// Buttons and axes bound in an input manager (Leafwing,
+    /// enhanced input): declared. Canonical names (`south`,
+    /// `left_stick_x`).
+    pub(crate) bound: &'a [(String, PadInput)],
+    /// Buttons and axes named in the game's source: code.
+    pub(crate) code: &'a [(String, PadInput)],
+}
+
+/// Which pad input a name stands for; the name itself carries the
+/// identity (a button and an axis never share a name).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum PadInput {
+    Button,
+    Axis,
+}
+
+/// Gamepad evidence collected from every provider, by tier: the
+/// same rules single keys follow (strongest evidence wins, one row
+/// per (name, kind)). Data only — nothing in `candidates` comes
+/// from it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct PadNames {
+    /// Buttons and axes bound in an input manager: declared tier.
+    pub(crate) declared: Vec<(String, PadInput)>,
+    /// Buttons and axes named in the game's source: code tier.
+    pub(crate) code: Vec<(String, PadInput)>,
+}
+
+/// Merge pad evidence into [`PadNames`]: one row per (name, kind)
+/// at the strongest tier that mentions it.
+fn pad_candidates(evidence: &PadEvidence) -> PadNames {
+    let mut seen = BTreeSet::new();
+    let mut out = PadNames::default();
+    for (names, tier) in [
+        (&evidence.bound, &mut out.declared),
+        (&evidence.code, &mut out.code),
+    ] {
+        for (name, kind) in names.iter() {
+            if seen.insert((name.as_str(), *kind)) {
+                tier.push((name.clone(), *kind));
+            }
+        }
+    }
+    out
 }
 
 /// What the providers need besides the world.
@@ -300,6 +366,8 @@ pub(crate) struct SurfaceInputs<'a> {
         )
     )]
     pub(crate) learned: &'a BTreeSet<Vec<usize>>,
+    /// Gamepad evidence by tier; collected only, never a candidate.
+    pub(crate) pads: PadEvidence<'a>,
 }
 
 /// Everything a player could do on the current screen.
@@ -313,6 +381,10 @@ pub(crate) struct ActionSurface {
     pub(crate) screen: u64,
     /// Logical window size the regions live in.
     pub(crate) window: Vec2,
+    /// Gamepad evidence by tier, strongest first. Data only: no
+    /// candidate comes from it (a later step decides how the bot
+    /// drives the pad).
+    pub(crate) pads: PadNames,
 }
 
 /// The primary window's logical size and scale factor, or the default
@@ -347,14 +419,17 @@ pub(crate) fn build(world: &World, inputs: &SurfaceInputs) -> ActionSurface {
     #[cfg(not(feature = "takeover"))]
     let _ = scale;
     key_candidates(&inputs.keys, &mut candidates);
+    chord_candidates(&inputs.keys, &mut candidates);
     blind_clicks(inputs.mouse_buttons, window, &mut candidates);
     // Stable: provider order is kept within a tier.
     candidates.sort_by_key(|c| c.evidence);
     let screen = screen_key(&candidates);
+    let pads = pad_candidates(&inputs.pads);
     ActionSurface {
         candidates,
         screen,
         window,
+        pads,
     }
 }
 
@@ -408,6 +483,54 @@ fn key_candidates(keys: &KeyEvidence, out: &mut Vec<Candidate>) {
             });
         }
     }
+}
+
+/// One chord candidate per chord, at the strongest evidence any
+/// source gives it. Unknown member names drop the whole chord (it
+/// could not compile), and so does a chord with fewer than two
+/// DISTINCT members. A DECLARED all-modifier chord (BEI `ShiftLeft +
+/// CONTROL`, LW `modified(Control, Shift)`) is tried — it compiles to
+/// `Action::Keys` fine — while the same shape from the CODE tier
+/// (a text-scan guess) is dropped: a bare modifier pile with nothing
+/// to pair it with is not evidence enough to guess. A chord competes
+/// with the single keys on its own identity only: pressing `KeyS`
+/// alone is a different action from `ControlLeft`+`KeyS`. Member
+/// lists are normalized first (modifiers, stable order, then the
+/// keys), so the same chord arriving in different orders from
+/// different producers — a binding reader keeps binding order, the
+/// scan keeps source order — dedupes to ONE candidate.
+fn chord_candidates(keys: &KeyEvidence, out: &mut Vec<Candidate>) {
+    let mut seen = BTreeSet::new();
+    let tiers = [
+        (keys.chords_bound, Evidence::Declared, false),
+        (keys.chords_code, Evidence::Code, true),
+    ];
+    for (chords, evidence, is_code_guess) in tiers {
+        for keys in chords {
+            let keys = crate::scenario::normalize_chord_members(keys);
+            if keys.len() < 2
+                || keys.iter().any(|k| keycode_from_canonical(k).is_none())
+                || (is_code_guess && keys.iter().all(|k| is_modifier(k)))
+                || !seen.insert(keys.clone())
+            {
+                continue;
+            }
+            out.push(Candidate {
+                gesture: Gesture::Keys(keys.clone()),
+                evidence,
+                label: format!("keys:{}", keys.join("+")),
+                archetype: None,
+                regions: Vec::new(),
+            });
+        }
+    }
+}
+
+/// Whether `name` is a modifier key ([`compile`]'s chord convention:
+/// modifiers first). Unknown names are not modifiers — a chord's
+/// members decide their own order.
+fn is_modifier(name: &str) -> bool {
+    crate::scenario::is_chord_modifier(name)
 }
 
 /// The screen's identity: spatial candidates only (the key pool does
@@ -1011,6 +1134,264 @@ mod tests {
         );
     }
 
+    fn chords(v: &[&[&str]]) -> Vec<Vec<String>> {
+        v.iter()
+            .map(|c| c.iter().map(|s| s.to_string()).collect())
+            .collect()
+    }
+
+    #[test]
+    fn a_chord_keeps_its_strongest_evidence_dedupes_and_drops_junk() {
+        let bound = chords(&[&["ControlLeft", "KeyS"]]);
+        let code = chords(&[
+            // Stronger bound evidence wins for the same chord.
+            &["ControlLeft", "KeyS"],
+            &["ShiftLeft", "KeyC"],
+            // Unknown member: the whole chord drops.
+            &["AltLeft", "NoSuchKey"],
+            // Modifiers only: nothing to press.
+            &["ControlLeft", "ShiftLeft"],
+            // A lone member is a single key, not a chord.
+            &["KeyQ"],
+        ]);
+        let mut out = Vec::new();
+        chord_candidates(
+            &KeyEvidence {
+                chords_bound: &bound,
+                chords_code: &code,
+                ..Default::default()
+            },
+            &mut out,
+        );
+        let got: Vec<(&str, Evidence)> =
+            out.iter().map(|c| (c.label.as_str(), c.evidence)).collect();
+        assert_eq!(
+            got,
+            vec![
+                ("keys:ControlLeft+KeyS", Evidence::Declared),
+                ("keys:ShiftLeft+KeyC", Evidence::Code),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_chord_candidate_compiles_to_modifier_first_key_order() {
+        let c = Candidate {
+            gesture: Gesture::Keys(vec!["ControlLeft".into(), "KeyS".into()]),
+            evidence: Evidence::Declared,
+            label: "keys:ControlLeft+KeyS".into(),
+            archetype: None,
+            regions: Vec::new(),
+        };
+        assert_eq!(
+            c.action(0, Vec2::ZERO, Vec2::new(10.0, 10.0)),
+            Action::Keys {
+                keys: vec!["ControlLeft".into(), "KeyS".into()],
+                hold: 1,
+            }
+        );
+        // Modifiers first, released in reverse: the exact chord order
+        // compile pins.
+        let t = crate::input::action::compile(&c.action(0, Vec2::ZERO, Vec2::ZERO)).unwrap();
+        assert_eq!(
+            t.ops,
+            vec![
+                (
+                    0,
+                    crate::input::action::Op::Key(bevy_input::keyboard::KeyCode::ControlLeft, true)
+                ),
+                (
+                    0,
+                    crate::input::action::Op::Key(bevy_input::keyboard::KeyCode::KeyS, true)
+                ),
+                (
+                    1,
+                    crate::input::action::Op::Key(bevy_input::keyboard::KeyCode::KeyS, false)
+                ),
+                (
+                    1,
+                    crate::input::action::Op::Key(
+                        bevy_input::keyboard::KeyCode::ControlLeft,
+                        false
+                    )
+                ),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_chord_is_its_own_candidate_next_to_its_members() {
+        // Ctrl+S declared as a chord and S declared alone: two
+        // candidates, one per gesture.
+        let bound = names(&["KeyS"]);
+        let chords_bound = chords(&[&["ControlLeft", "KeyS"]]);
+        let surface = build(
+            &World::new(),
+            &SurfaceInputs {
+                keys: KeyEvidence {
+                    bound: &bound,
+                    chords_bound: &chords_bound,
+                    ..Default::default()
+                },
+                mouse_buttons: &[],
+                learned: &BTreeSet::new(),
+                pads: PadEvidence::default(),
+            },
+        );
+        let got: Vec<(&str, Evidence)> = surface
+            .candidates
+            .iter()
+            .map(|c| (c.label.as_str(), c.evidence))
+            .collect();
+        assert_eq!(
+            got,
+            vec![
+                ("key:KeyS", Evidence::Declared),
+                ("keys:ControlLeft+KeyS", Evidence::Declared),
+            ]
+        );
+    }
+
+    /// Review round 2, item 5: the same chord arrives from different
+    /// producers in different orders — a Leafwing binding keeps
+    /// binding order ([KeyS, ControlLeft]), the source scan keeps
+    /// source order ([ControlLeft, KeyS]). Every list is normalized
+    /// to modifiers first before dedup, so the chord is ONE
+    /// candidate, not two, at the strongest evidence any source
+    /// gives it.
+    #[test]
+    fn the_same_chord_in_different_orders_from_different_sources_is_one_candidate() {
+        let bound = chords(&[&["KeyS", "ControlLeft"]]);
+        let code = chords(&[&["ControlLeft", "KeyS"]]);
+        let mut out = Vec::new();
+        chord_candidates(
+            &KeyEvidence {
+                chords_bound: &bound,
+                chords_code: &code,
+                ..Default::default()
+            },
+            &mut out,
+        );
+        let got: Vec<(&str, Evidence)> =
+            out.iter().map(|c| (c.label.as_str(), c.evidence)).collect();
+        assert_eq!(
+            got,
+            vec![("keys:ControlLeft+KeyS", Evidence::Declared)],
+            "normalized to one form, declared tier wins: {got:?}"
+        );
+        // A binding-order chord inside one tier also collapses:
+        // [KeyS, ControlLeft] and [ControlLeft, KeyS] bound on the
+        // same action are the same chord.
+        let bound = chords(&[&["KeyS", "ControlLeft"], &["ControlLeft", "KeyS"]]);
+        let mut out = Vec::new();
+        chord_candidates(
+            &KeyEvidence {
+                chords_bound: &bound,
+                ..Default::default()
+            },
+            &mut out,
+        );
+        assert_eq!(out.len(), 1, "{out:?}");
+    }
+
+    /// Review round 5, item 3: a DECLARED all-modifier chord (BEI
+    /// ShiftLeft + CONTROL, LW modified(Control, Shift)) compiles
+    /// to `Action::Keys` fine and is tried — while the same shape
+    /// from the CODE tier, a text-scan guess, stays dropped.
+    #[test]
+    fn a_declared_all_modifier_chord_is_tried_but_a_code_guess_is_not() {
+        // Declared: Ctrl+Shift is a real binding — try it.
+        let bound = chords(&[&["ControlLeft", "ShiftLeft"]]);
+        let mut out = Vec::new();
+        chord_candidates(
+            &KeyEvidence {
+                chords_bound: &bound,
+                ..Default::default()
+            },
+            &mut out,
+        );
+        assert_eq!(
+            out.iter().map(|c| c.label.as_str()).collect::<Vec<_>>(),
+            vec!["keys:ControlLeft+ShiftLeft"],
+            "a declared modifier-only chord compiles and is tried: {out:?}"
+        );
+        // Code tier: a bare modifier pile with nothing to pair it
+        // with is not evidence enough to guess — still dropped.
+        let code = chords(&[&["ControlLeft", "ShiftLeft"]]);
+        let mut out = Vec::new();
+        chord_candidates(
+            &KeyEvidence {
+                chords_code: &code,
+                ..Default::default()
+            },
+            &mut out,
+        );
+        assert!(out.is_empty(), "a code-tier guess stays dropped: {out:?}");
+        // Review round 6, item 1: normalization dedupes BEFORE the
+        // member-count check, so [KeyS, KeyS] is one key, not a
+        // two-member chord pressing KeyS twice.
+        let dup = chords(&[&["KeyS", "KeyS"]]);
+        let mut out = Vec::new();
+        chord_candidates(
+            &KeyEvidence {
+                chords_bound: &dup,
+                ..Default::default()
+            },
+            &mut out,
+        );
+        assert!(out.is_empty(), "a repeated member is not a chord: {out:?}");
+        // And the same chord spelled with different key order is
+        // still one candidate (non-modifier order normalizes).
+        let bound = chords(&[
+            &["ControlLeft", "KeyB", "KeyA"],
+            &["KeyA", "ControlLeft", "KeyB"],
+        ]);
+        let mut out = Vec::new();
+        chord_candidates(
+            &KeyEvidence {
+                chords_bound: &bound,
+                ..Default::default()
+            },
+            &mut out,
+        );
+        assert_eq!(out.len(), 1, "{out:?}");
+    }
+
+    #[test]
+    fn pad_evidence_collects_by_tier_but_never_becomes_a_candidate() {
+        let bound = [
+            ("south".to_string(), PadInput::Button),
+            ("left_stick_x".to_string(), PadInput::Axis),
+        ];
+        let code = [
+            ("left_stick_x".to_string(), PadInput::Axis),
+            ("start".to_string(), PadInput::Button),
+        ];
+        let surface = build(
+            &World::new(),
+            &SurfaceInputs {
+                keys: KeyEvidence::default(),
+                mouse_buttons: &[],
+                learned: &BTreeSet::new(),
+                pads: PadEvidence {
+                    bound: &bound,
+                    code: &code,
+                },
+            },
+        );
+        // No candidate comes from the pad evidence.
+        assert!(surface.candidates.is_empty(), "{:#?}", surface.candidates);
+        // Collected by tier, strongest first, one row per
+        // (name, kind) — a bound name never repeats at code tier.
+        assert_eq!(
+            surface.pads,
+            PadNames {
+                declared: bound.to_vec(),
+                code: vec![("start".to_string(), PadInput::Button)],
+            }
+        );
+    }
+
     #[test]
     fn blind_clicks_drop_unknown_buttons_and_duplicates() {
         let mut out = Vec::new();
@@ -1317,6 +1698,7 @@ mod tests {
                 },
                 mouse_buttons: &buttons,
                 learned: &learned,
+                pads: PadEvidence::default(),
             },
         );
         let got: Vec<(&str, Evidence)> = surface
@@ -1521,6 +1903,7 @@ mod tests {
                 keys: KeyEvidence::default(),
                 mouse_buttons: &[],
                 learned: &learned,
+                pads: PadEvidence::default(),
             },
         );
         let got: Vec<(Evidence, usize)> = surface
@@ -1572,6 +1955,7 @@ mod tests {
                 keys: KeyEvidence::default(),
                 mouse_buttons: &[],
                 learned: &learned,
+                pads: PadEvidence::default(),
             },
         );
         let got: Vec<(Evidence, usize)> = surface
@@ -1691,6 +2075,7 @@ mod tests {
                 keys: KeyEvidence::default(),
                 mouse_buttons: &[],
                 learned: &learned,
+                pads: PadEvidence::default(),
             },
         );
         assert_eq!(surface.candidates.len(), 1, "{:#?}", surface.candidates);
@@ -1846,6 +2231,7 @@ mod tests {
                 keys: KeyEvidence::default(),
                 mouse_buttons: &[],
                 learned: &learned,
+                pads: PadEvidence::default(),
             },
         );
         let sprites: Vec<&Candidate> = surface
@@ -1933,6 +2319,7 @@ mod tests {
                 keys: KeyEvidence::default(),
                 mouse_buttons: &[],
                 learned: &learned,
+                pads: PadEvidence::default(),
             },
         );
         // Clicks are promoted; drags were never seen reacting.

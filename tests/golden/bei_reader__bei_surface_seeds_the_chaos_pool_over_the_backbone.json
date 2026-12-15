@@ -45,7 +45,8 @@
           "canonical_key_name": "KeyK",
           "chord_class": false,
           "eligible": true,
-          "kind": "Keyboard"
+          "kind": "Keyboard",
+          "mods": []
         }
       ],
       "context_entity": 4294967175
@@ -59,7 +60,8 @@
           "canonical_key_name": "KeyJ",
           "chord_class": false,
           "eligible": true,
-          "kind": "Keyboard"
+          "kind": "Keyboard",
+          "mods": []
         }
       ],
       "context_entity": 4294967175

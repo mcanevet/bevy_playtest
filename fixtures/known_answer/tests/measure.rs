@@ -280,20 +280,23 @@ fn lw_reconcile_lens_known_answer_commitments() {
         }
     }
 
-    // Retraction: the reader's declared inputs are ALL named in
-    // retracted_residue (sorted, deduped — two chord rows share the
-    // Combo action but contribute distinct inputs).
+    // Retraction: the reader's NON-CHORD declared inputs are named
+    // in retracted_residue (sorted, deduped) — a chord member does
+    // not declare a SOLO press (firing needs all members held), so
+    // its row retracts nothing; chord members (Combo's ControlLeft
+    // and KeyI) are absent.
     {
         let mut expected: Vec<String> = gt
             .lw_rows
             .iter()
+            .filter(|r| !matches!(r.tap, support::LwTapExpectation::ChordMember))
             .map(|r| r.input.clone())
             .collect();
         expected.sort();
         expected.dedup();
         assert_eq!(
             rec_a.retracted_residue, expected,
-            "retracted_residue lists every declared input"
+            "retracted_residue lists every non-chord declared input"
         );
     }
 }

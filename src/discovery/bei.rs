@@ -124,6 +124,20 @@ pub struct BeiBinding {
     /// mod_keys, no condition beyond the implicit Down at either
     /// level).
     pub eligible: bool,
+    /// The binding's modifiers, canonical key names in `ModKeys`
+    /// bit order (Ctrl, Shift, Alt). Empty for unmodded bindings —
+    /// and for a binding with the SUPER bit set, which is
+    /// INCOMPLETE (an unpressable member poisons the chord): it
+    /// stays chord-class (never a plain key, never a smaller
+    /// chord), publishing no mods at all — the same policy as LW's
+    /// incomplete `chord_group: None`.
+    #[serde(default)]
+    pub mods: Vec<String>,
+    /// Canonical gamepad name (`"south"`, `"left_stick_x"`) for
+    /// GamepadButton/GamepadAxis bindings; `None` for every other
+    /// kind. The binding is a chord when `mods` is non-empty.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pad_name: Option<String>,
 }
 
 /// One declared (context, action) row with its binding census.
@@ -370,7 +384,8 @@ pub fn read_declared(world: &World) -> Vec<BeiDeclaration> {
             ReflectRef::Enum(e) => e.variant_name().to_string(),
             _ => String::new(),
         };
-        let (canonical_key_name, binding_modded) = canonical_name_from_binding(binding, &kind);
+        let (canonical_key_name, binding_mods, pad_name, binding_modded) =
+            canonical_parts_from_binding(binding, &kind);
         let binding_conditioned = entity_conditioned(&registry, &condition_paths, &entity_ref);
         let chord_class = binding_modded
             || binding_conditioned
@@ -396,6 +411,8 @@ pub fn read_declared(world: &World) -> Vec<BeiDeclaration> {
             kind,
             chord_class,
             eligible,
+            mods: binding_mods,
+            pad_name,
         });
     }
 
@@ -494,13 +511,19 @@ fn component_data_for(registry: &TypeRegistry, path: &str) -> Option<ReflectComp
         .cloned()
 }
 
-/// Canonical key name from a reflected `Binding`, plus whether the
-/// binding is modded. Returns `(None, _)` for non-key kinds;
-/// `(None, true)` for modded key bindings.
-fn canonical_name_from_binding(binding: &dyn PartialReflect, kind: &str) -> (Option<String>, bool) {
+/// Canonical names from a reflected `Binding`: the key/mouse name
+/// and its modifier identities, or the pad name for pad bindings.
+/// Returns modded-ness separately (a modded key binding keeps its
+/// `canonical_key_name` AND gains `mods`, so it becomes a chord
+/// rather than vanishing).
+fn canonical_parts_from_binding(
+    binding: &dyn PartialReflect,
+    kind: &str,
+) -> (Option<String>, Vec<String>, Option<String>, bool) {
     let ReflectRef::Enum(e) = binding.reflect_ref() else {
-        return (None, false);
+        return (None, Vec::new(), None, false);
     };
+    let mods = mod_names(e.field("mod_keys"));
     match kind {
         "Keyboard" => {
             let (key, modded) = enum_binding_parts(e, "key");
@@ -508,7 +531,7 @@ fn canonical_name_from_binding(binding: &dyn PartialReflect, kind: &str) -> (Opt
                 .as_deref()
                 .and_then(normalize_key_name)
                 .map(str::to_string);
-            (name, modded)
+            (name.clone(), mods, None, modded && name.is_some())
         }
         "MouseButton" => {
             let (button, modded) = enum_binding_parts(e, "button");
@@ -516,12 +539,91 @@ fn canonical_name_from_binding(binding: &dyn PartialReflect, kind: &str) -> (Opt
                 .as_deref()
                 .and_then(normalize_mouse_button_name)
                 .map(str::to_string);
-            (name, modded)
+            (name.clone(), mods, None, modded && name.is_some())
         }
-        // MouseMotion, MouseWheel, GamepadButton, GamepadAxis,
-        // AnyKey, Custom, None: enumerated-with-note only.
-        _ => (None, false),
+        "GamepadButton" => {
+            let name = enum_unit_name(e)
+                .and_then(|v| normalize_pad_name(&v, crate::scenario::KNOWN_GAMEPAD_BUTTONS));
+            (None, mods, name, false)
+        }
+        "GamepadAxis" => {
+            let name = enum_unit_name(e)
+                .and_then(|v| normalize_pad_name(&v, crate::scenario::KNOWN_GAMEPAD_AXES));
+            (None, mods, name, false)
+        }
+        // MouseMotion, MouseWheel, AnyKey, Custom, None:
+        // enumerated-with-note only.
+        _ => (None, mods, None, false),
     }
+}
+
+/// The variant name of a unit-variant binding payload
+/// (`Binding::GamepadButton(GamepadButton::South)` reflects as a
+/// one-field tuple variant whose inner value is the enum).
+fn enum_unit_name(e: &dyn Enum) -> Option<String> {
+    let field = e.field_at(0)?;
+    let ReflectRef::Enum(inner) = field.reflect_ref() else {
+        return None;
+    };
+    Some(inner.variant_name().to_string())
+}
+
+/// Canonical pad name for a Rust enum variant spelling
+/// (`"LeftStickX"`, `"DPadUp"`): the scenario's canonical names are
+/// snake_case, the reflected spelling is CamelCase, so the match
+/// ignores case and underscores both. `None` outside the scriptable
+/// universe (`Other(3)`, vendor variants).
+fn normalize_pad_name(variant: &str, known: &[&str]) -> Option<String> {
+    let squeeze = |s: &str| -> String {
+        s.bytes()
+            .filter(|b| *b != b'_')
+            .map(|b| b.to_ascii_lowercase() as char)
+            .collect()
+    };
+    let squeezed = squeeze(variant);
+    known
+        .iter()
+        .find(|name| squeeze(name) == squeezed)
+        .map(|name| name.to_string())
+}
+
+/// The identities of a binding's `ModKeys` bits, canonical key
+/// names in bit order (Ctrl, Shift, Alt). The Left variant of each
+/// pair stands for the pair in a chord the bot presses. Super is
+/// deliberately NOT named — `SuperLeft` is in neither the canonical
+/// key space nor the writers — and a binding with the SUPER bit
+/// set is INCOMPLETE, the same as an LW chord whose member cannot
+/// be pressed (`chord_group: None`): no mod survives it, so the
+/// binding never reads as a smaller chord (CONTROL|SUPER + KeyS is
+/// not Ctrl+S) nor as a plain key. It stays chord-class via the
+/// raw bits — never eligible, never a pool candidate.
+fn mod_names(mod_keys: Option<&dyn PartialReflect>) -> Vec<String> {
+    let Some(value) = mod_keys else {
+        return Vec::new();
+    };
+    let Some(bits) = bits_u8(value) else {
+        return Vec::new();
+    };
+    const CONTROL: u8 = 0b0000_0001;
+    const SHIFT: u8 = 0b0000_0010;
+    const ALT: u8 = 0b0000_0100;
+    const SUPER: u8 = 0b0000_1000;
+    // A set SUPER bit poisons the whole binding: an unpressable
+    // member makes the chord incomplete, so no mods are published.
+    if bits & SUPER != 0 {
+        return Vec::new();
+    }
+    let mut names = Vec::new();
+    if bits & CONTROL != 0 {
+        names.push("ControlLeft".to_string());
+    }
+    if bits & SHIFT != 0 {
+        names.push("ShiftLeft".to_string());
+    }
+    if bits & ALT != 0 {
+        names.push("AltLeft".to_string());
+    }
+    names
 }
 
 /// Read a named field of a struct-variant Binding plus its
@@ -830,6 +932,8 @@ mod tests {
             kind: "Keyboard".to_string(),
             chord_class,
             eligible,
+            mods: Vec::new(),
+            pad_name: None,
         }
     }
 
@@ -997,6 +1101,8 @@ mod tests {
                         kind: "MouseWheel".to_string(),
                         chord_class: false,
                         eligible: false,
+                        mods: Vec::new(),
+                        pad_name: None,
                     },
                 ],
             ),
@@ -1044,5 +1150,95 @@ mod tests {
             chaos_key_candidates(None, Some(pool.as_slice())),
             chaos_key_candidates(None, Some(pool.as_slice()))
         );
+    }
+
+    /// Modifier identities: a modded Keyboard binding keeps its
+    /// `canonical_key_name` AND exposes WHICH modifiers it wants
+    /// (v1 shrank them to a boolean), in ModKeys bit order — so the
+    /// binding reads as a chord (modifiers + key), not as a vanished
+    /// key. Unmodded bindings stay bare.
+    #[test]
+    fn mod_names_expose_the_modifier_identities_in_bit_order() {
+        // ModKeys bit values (bitflags in BEI 0.27: Ctrl, Shift,
+        // Alt, Super — each standing for its Left/Right pair; the
+        // Left variant names the pair in a chord the bot presses).
+        // ModBits mirrors the wire shape bitflags reflects: a tuple
+        // struct wrapping the u8 bits.
+        #[derive(bevy_reflect::Reflect)]
+        struct ModBits(u8);
+        const CONTROL: u8 = 0b0000_0001;
+        const SHIFT: u8 = 0b0000_0010;
+        const ALT: u8 = 0b0000_0100;
+        const SUPER: u8 = 0b0000_1000;
+        let names = |bits: u8| -> Vec<String> {
+            let value = ModBits(bits);
+            mod_names(Some(&value as &dyn PartialReflect))
+        };
+        assert_eq!(mod_names(None), Vec::<String>::new());
+        // Each bit maps to the Left variant of its pair.
+        assert_eq!(names(CONTROL), vec!["ControlLeft".to_string()]);
+        assert_eq!(names(SHIFT), vec!["ShiftLeft".to_string()]);
+        // Combined bits: bit order Ctrl, Shift, Alt.
+        assert_eq!(
+            names(CONTROL | SHIFT),
+            vec!["ControlLeft".to_string(), "ShiftLeft".to_string()]
+        );
+        assert_eq!(
+            names(CONTROL | ALT),
+            vec!["ControlLeft".to_string(), "AltLeft".to_string()]
+        );
+        // Super is deliberately NOT named: `SuperLeft` is
+        // unemittable (in neither the canonical key space nor the
+        // writers). Review round 3, item 3: a set SUPER bit makes
+        // the whole binding INCOMPLETE — no mods are published, so
+        // CONTROL|SUPER + KeyS never reads as Ctrl+S and SUPER +
+        // KeyS never reads as a plain key. The binding stays
+        // chord-class via the raw bits (never eligible).
+        assert_eq!(names(SUPER), Vec::<String>::new());
+        assert_eq!(names(CONTROL | SUPER), Vec::<String>::new());
+        // An unmodded binding reads as a bare key: no identities.
+        let bare = kb(1, "KeyW", false, true);
+        assert!(bare.mods.is_empty());
+    }
+
+    /// Gamepad bindings: the button or axis name is kept
+    /// canonically (`south`, `left_stick_x`), `canonical_key_name`
+    /// stays `None` (a pad binding never seeds the KEY pool), and
+    /// the kind says what it is.
+    #[test]
+    fn gamepad_bindings_keep_their_canonical_names() {
+        assert_eq!(
+            normalize_pad_name("South", crate::scenario::KNOWN_GAMEPAD_BUTTONS),
+            Some("south".to_string())
+        );
+        assert_eq!(
+            normalize_pad_name("DPadUp", crate::scenario::KNOWN_GAMEPAD_BUTTONS),
+            Some("dpad_up".to_string())
+        );
+        assert_eq!(
+            normalize_pad_name("LeftStickX", crate::scenario::KNOWN_GAMEPAD_AXES),
+            Some("left_stick_x".to_string())
+        );
+        // Outside the scriptable universe: dropped, not guessed.
+        assert_eq!(
+            normalize_pad_name("Other", crate::scenario::KNOWN_GAMEPAD_BUTTONS),
+            None
+        );
+        // A pad binding never enters the key pool.
+        let declared = vec![decl(
+            "PadAction",
+            0,
+            50,
+            vec![BeiBinding {
+                binding_entity: ent(1),
+                canonical_key_name: None,
+                kind: "GamepadButton".to_string(),
+                chord_class: true,
+                eligible: false,
+                mods: Vec::new(),
+                pad_name: Some("south".to_string()),
+            }],
+        )];
+        assert!(declared_key_pool(&declared).is_empty());
     }
 }
