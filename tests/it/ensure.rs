@@ -436,7 +436,7 @@ fn t_ensure_2_refuses_component_in_resource_slot() {
     let _slot = common::run_slot();
     let scenario = scenario_with_ensure(
         r#""entries": [{"name": "nounmismatch", "op": {"resource": {"resource": "EnSeed",
-            "value": {"en_leaf": 1.0}}}}]}"#,
+            "value": {"en_leaf": 1.0}}}}]"#,
     );
     let mut app = app_fixture();
     let err = run_scenario(&mut app, &scenario)
@@ -488,7 +488,7 @@ fn t_ensure_2_patch_selecting_zero_entities_rejects_at_run_start() {
     let _slot = common::run_slot();
     let scenario = scenario_with_ensure(
         r#""entries": [{"name": "ghostpatch", "op": {"patch": {"select": "NoSuchName",
-            "components": {"Transform": {"translation": {"x": 0.0, "y": 0.0, "z": 0.0}}}}}]"#,
+            "components": {"Transform": {"translation": {"x": 0.0, "y": 0.0, "z": 0.0}}}}}}]"#,
     );
     let mut app = app_fixture();
     let err = run_scenario(&mut app, &scenario)
@@ -688,7 +688,7 @@ fn t_ensure_4_minimized_regression_reproduces_via_the_seed() {
     // it, so every reproducing probe must carry the ensure section.
     let scenario = scenario_with_ensure(
         r#""entries": [{"name": "plant", "op": {"resource": {"resource": "EnScore",
-            "value": {"en_score": 42}}}}]}"#,
+            "value": {"en_score": 42}}}}]"#,
     );
     let mut scenario = scenario;
     scenario.invariants = vec![serde_json::from_value(serde_json::json!({
