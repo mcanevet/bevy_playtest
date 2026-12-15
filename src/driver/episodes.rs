@@ -95,6 +95,7 @@ pub fn run_scenario_with_archive(
     let mut merged_screen_liveness = None;
     let mut crash_seen = false;
     let mut carry = EpisodeCarry::default();
+    let mut episode_epoch = 0u64;
     let mut wall_time_s = 0.0f64;
     #[cfg(feature = "input-readers")]
     let mut merged_lw_declared: Vec<crate::discovery::lw::LwDeclaration> = Vec::new();
@@ -122,9 +123,11 @@ pub fn run_scenario_with_archive(
         let config = EpisodeConfig {
             frame_base: base,
             end_frame: total_frames,
+            epoch: episode_epoch,
             phase,
             finalize: false,
         };
+        episode_epoch += 1;
         let (mut report, signal) =
             run_scenario_inner(&mut app, scenario, config, &mut archive, &mut carry)?;
         let advanced = report.frame_count.saturating_sub(base);
@@ -271,10 +274,19 @@ pub fn run_scenario_with_archive(
         let landed_tags: std::collections::HashSet<&str> = final_report
             .captures
             .iter()
+            .filter(|c| crate::discovery::captures::row_fulfills(c.status.as_deref()))
+            .map(|c| c.tag.as_str())
+            .collect();
+        let failed_tags: std::collections::HashSet<&str> = final_report
+            .captures
+            .iter()
+            .filter(|c| crate::discovery::captures::row_failed(c.status.as_deref()))
             .map(|c| c.tag.as_str())
             .collect();
         final_report.violations.retain(|v| {
-            v.rule != "capture_unfulfilled" || !landed_tags.contains(v.target.as_str())
+            v.rule != "capture_unfulfilled"
+                || !landed_tags.contains(v.target.as_str())
+                || failed_tags.contains(v.target.as_str())
         });
     }
     // Drop held records for invariants that failed anywhere in the merged
@@ -457,7 +469,9 @@ fn merge_bei_stats(
 ) {
     for row in episode {
         match acc.iter_mut().find(|r| {
-            r.context_entity == row.context_entity && r.action_entity == row.action_entity
+            r.epoch == row.epoch
+                && r.context_entity == row.context_entity
+                && r.action_entity == row.action_entity
         }) {
             Some(existing) => {
                 existing.pressed_frames += row.pressed_frames;
@@ -608,5 +622,70 @@ fn merge_held(
             existing.peak_witness_count = entry.peak_witness_count;
             existing.peak_witness_frame = entry.peak_witness_frame;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn held(name: &str, frames: u64, driver: f64) -> crate::held::HeldInvariant {
+        crate::held::HeldInvariant {
+            name: name.into(),
+            rule: "stays".into(),
+            target: "R.x".into(),
+            predicate: None,
+            frames_matched: frames,
+            observed_min: None,
+            observed_max: None,
+            worst_frame: None,
+            met_at_frame: None,
+            deadline_frame: None,
+            episodes_fired: None,
+            driver_advanced: Some(driver),
+            driver: None,
+            eventually_s: None,
+            window_s: None,
+            entity_judgments: None,
+            peak_entities: None,
+            peak_entities_frame: None,
+            nearest_margin: None,
+            nearest_margin_frame: None,
+            episodes_observed: None,
+            worst_episode_span: None,
+            worst_episode_frame: None,
+            pair_judgments: None,
+            closest_approach: None,
+            closest_approach_frame: None,
+            peak_witness_count: None,
+            peak_witness_frame: None,
+            entries_clean: None,
+            ee_entry_frame: None,
+            ee_entry_position: None,
+            ee_entry_span_frames: None,
+            ae_action_frame: None,
+            ae_entity_judgments: None,
+            ae_frames_judged: None,
+            ae_obligated_count: None,
+            ae_ambient_count: None,
+            ae_satisfied_at_frame: None,
+            ae_best_delta: None,
+            ae_best_delta_frame: None,
+        }
+    }
+
+    /// End-to-end double-count guard: a temporal invariant judged on 100
+    /// frames in episode 0 and 50 in episode 1 reports 150 (not 250)
+    /// across the merged run. The carried book contributes only the
+    /// new episode's delta because restore resets per-episode counters.
+    #[test]
+    fn merge_held_sums_episode_deltas_not_carried_cumulative_totals() {
+        let mut merged = Vec::new();
+        let mut ep0 = vec![held("t", 100, 1.0)];
+        merge_held(&mut merged, &mut ep0);
+        let mut ep1 = vec![held("t", 50, 0.5)];
+        merge_held(&mut merged, &mut ep1);
+        assert_eq!(merged[0].frames_matched, 150);
+        assert_eq!(merged[0].driver_advanced, Some(1.5));
     }
 }

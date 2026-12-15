@@ -511,6 +511,89 @@ fn entity_matched_only_in_earlier_episode_is_not_vacuous() {
     );
 }
 
+/// A different entity allocated at the same (index, generation) in a
+/// later fresh App must never discharge an earlier episode's obligation.
+#[test]
+fn cross_episode_same_index_entity_cannot_satisfy_previous_obligation() {
+    let _slot = common::run_slot();
+    static GENERATION: AtomicUsize = AtomicUsize::new(0);
+    let build = || {
+        let generation = GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
+        let mut app = game();
+        app.add_systems(Startup, move |mut commands: Commands| {
+            // Same spawn order every episode => same entity index.
+            commands.spawn((
+                Name::new("EeReplayTarget"),
+                Transform {
+                    translation: if generation == 1 {
+                        Vec3::new(0.0, 0.0, 0.0)
+                    } else {
+                        Vec3::new(10.0, 0.0, 0.0)
+                    },
+                    ..default()
+                },
+            ));
+        });
+        app
+    };
+    let scenario: bevy_playtest::scenario::Scenario = serde_json::from_str(
+        r#"{"bot":{"type":"explorer","seed":1,"raw_surface":{"keys":["KeyM","KeyN"],"mouse_buttons":[]}},"duration_s":12.0,"tps":60,"invariants":[{"name":"obligated_enters","rule":"eventually_enters","target_selector":{"with_component":{"name":"Name"}},"order_selector":{"with_component":{"name":"Name"}},"region":{"center":[10.0,0.0,0.0],"half_extents":[0.5,0.5,0.5]},"after_s":0.0,"before_s":10.0}]}"#,
+    )
+    .unwrap();
+    let report = run_scenario_with_archive(build, &scenario).expect("archived run completes");
+    let archive = report.archive.expect("archive");
+    assert!(archive.replays_landed >= 1, "replay happened: {archive:?}");
+    assert!(
+        report
+            .violations
+            .iter()
+            .any(|v| v.rule == "eventually_enters" && v.target == "obligated_enters"),
+        "episode-0 obligation must stay missed even though a later episode's \
+         different entity at the same key entered: {:?}",
+        report.violations
+    );
+}
+
+/// A replay timeout firing on the last budgeted frame is still the
+/// final episode: carried progress samples must be audited.
+#[test]
+fn abandoned_replay_at_budget_end_still_audits_progress() {
+    let _slot = common::run_slot();
+    let build = || {
+        let mut app = timeout_game();
+        app.register_type::<crate::progress_liveness::Score>()
+            .register_type::<Transform>()
+            .init_resource::<crate::progress_liveness::Score>()
+            .add_systems(Startup, |mut commands: Commands| {
+                commands.spawn((Name::new("Churn"), Transform::default()));
+            })
+            .add_systems(Update, |mut q: Query<&mut Transform, With<Name>>| {
+                for mut t in q.iter_mut() {
+                    t.translation.x = if t.translation.x == 0.0 { 0.1 } else { 0.0 };
+                }
+            });
+        app
+    };
+    let scenario: bevy_playtest::scenario::Scenario = serde_json::from_str(
+        r#"{"bot":{"type":"explorer","seed":1,"raw_surface":{"keys":["KeyN"],"mouse_buttons":[]}},"duration_s":5.31,"tps":60,"liveness":{"progress":{"mode":"auto","markers":["Score"],"window_s":1.0,"sample_s":0.25,"require_surface":true}}}"#,
+    )
+    .unwrap();
+    let report = run_scenario_with_archive(build, &scenario).expect("archived run completes");
+    let archive = report.archive.expect("archive");
+    assert!(
+        archive.replays_abandoned >= 1,
+        "the unreproducible place must be abandoned at budget end: {archive:?}"
+    );
+    assert!(
+        report
+            .violations
+            .iter()
+            .any(|v| v.rule == "stalled_progress"),
+        "abandoned final episode must still audit carried progress: {:?}",
+        report.violations
+    );
+}
+
 #[test]
 fn earlier_episode_progress_stall_is_reported_from_merged_samples() {
     let _slot = common::run_slot();

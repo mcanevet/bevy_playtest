@@ -338,7 +338,7 @@ fn eval_structure_clearance(
             let depth = a_margin + b_margin - distance as f64;
             if depth > 0.0 && depth.is_finite() {
                 pairs.push(crate::episode::Observation {
-                    key: crate::episode::PairKey::new(a_index, b_index),
+                    key: crate::episode::PairKey::new_in(current_epoch(world), a_index, b_index),
                     value: depth as f32,
                 });
             }

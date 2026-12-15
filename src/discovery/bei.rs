@@ -140,6 +140,12 @@ pub struct BeiBinding {
     pub pad_name: Option<String>,
 }
 
+/// Skip serializing the additive episode-epoch field when zero
+/// (standalone runs keep their historical wire bytes).
+pub(crate) fn is_zero(v: &u64) -> bool {
+    *v == 0
+}
+
 /// One declared (context, action) row with its binding census.
 ///
 /// Serializable so it can ride a `PlaytestReport` field out of
@@ -154,6 +160,10 @@ pub struct BeiDeclaration {
     /// `Name::new(any::type_name::<A>())` in its require chain).
     /// A label, never a dedupe key.
     pub action_type_name: String,
+    /// Episode epoch that allocated the entity ids (fresh Apps restart
+    /// entity allocation; the epoch keeps their rows distinct).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub epoch: u64,
     /// The context entity this action belongs to (BSN graph parent).
     /// Identity key component #1.
     pub context_entity: Entity,
@@ -173,6 +183,9 @@ pub struct BeiDeclaration {
 pub struct BeiTapStats {
     /// Full action type path label (from `Name`).
     pub action_type_name: String,
+    /// Episode epoch that allocated the entity ids.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub epoch: u64,
     pub context_entity: Entity,
     pub action_entity: Entity,
     /// Wiring liveness for THIS frame: at least one declared
@@ -202,6 +215,10 @@ pub struct BeiTapStats {
 pub struct BeiRunStat {
     /// Full action type path label (from `Name`).
     pub action_type_name: String,
+    /// Episode epoch that allocated the entity ids (never zero for a
+    /// driver-run row; hand-built fixtures default to zero).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub epoch: u64,
     pub context_entity: Entity,
     pub action_entity: Entity,
     /// Canonical key names of declared bindings the driver was
@@ -229,11 +246,14 @@ impl BeiTapStats {
         let idx = run
             .iter()
             .position(|r| {
-                r.context_entity == self.context_entity && r.action_entity == self.action_entity
+                r.epoch == self.epoch
+                    && r.context_entity == self.context_entity
+                    && r.action_entity == self.action_entity
             })
             .unwrap_or_else(|| {
                 run.push(BeiRunStat {
                     action_type_name: self.action_type_name.clone(),
+                    epoch: self.epoch,
                     context_entity: self.context_entity,
                     action_entity: self.action_entity,
                     pressed_inputs: Default::default(),
@@ -421,6 +441,7 @@ pub fn read_declared(world: &World) -> Vec<BeiDeclaration> {
         .map(
             |(context_entity, action_entity, action_type_name, bindings)| BeiDeclaration {
                 action_type_name,
+                epoch: crate::invariant_eval::current_epoch(world),
                 context_entity,
                 action_entity,
                 bindings,
@@ -765,6 +786,7 @@ pub fn tap_manager_pipeline(
         }
         out.push(BeiTapStats {
             action_type_name: decl.action_type_name.clone(),
+            epoch: decl.epoch,
             context_entity: decl.context_entity,
             action_entity: decl.action_entity,
             manager_pipeline_ok: fired_this_frame && !pressed_inputs.is_empty(),
@@ -812,7 +834,9 @@ pub fn reconcile(declared: &[BeiDeclaration], stats: &[BeiRunStat]) -> Vec<BeiFi
             declared
                 .iter()
                 .filter(|d| {
-                    d.context_entity == row.context_entity && d.action_entity == row.action_entity
+                    d.epoch == row.epoch
+                        && d.context_entity == row.context_entity
+                        && d.action_entity == row.action_entity
                 })
                 .flat_map(|d| d.bindings.iter())
                 .filter_map(|b| b.canonical_key_name.as_deref())
@@ -821,7 +845,9 @@ pub fn reconcile(declared: &[BeiDeclaration], stats: &[BeiRunStat]) -> Vec<BeiFi
 
     for decl in declared {
         let Some(row) = stats.iter().find(|row| {
-            row.context_entity == decl.context_entity && row.action_entity == decl.action_entity
+            row.epoch == decl.epoch
+                && row.context_entity == decl.context_entity
+                && row.action_entity == decl.action_entity
         }) else {
             continue;
         };
@@ -919,6 +945,7 @@ mod tests {
     ) -> BeiDeclaration {
         BeiDeclaration {
             action_type_name: format!("t::{action}"),
+            epoch: 0,
             context_entity: ent(context),
             action_entity: ent(action_ent),
             bindings,
@@ -948,6 +975,7 @@ mod tests {
     ) -> BeiRunStat {
         BeiRunStat {
             action_type_name: format!("t::{action}"),
+            epoch: 0,
             context_entity: ent(context),
             action_entity: ent(action_ent),
             pressed_inputs: pressed.iter().map(|s| s.to_string()).collect(),
@@ -956,6 +984,39 @@ mod tests {
             context_inactive_observed: context_inactive,
             mocked_observed: mocked,
         }
+    }
+
+    /// Cross-episode merge: a BEI action reusing the same entity ids in
+    /// a fresh App is a distinct action (different epoch), never folded
+    /// into the earlier episode's row or reconciled against it.
+    #[test]
+    fn reconcile_does_not_weld_rows_across_episode_epochs() {
+        let mut decl_a = decl("Alpha", 0, 10, vec![kb(1, "KeyJ", false, true)]);
+        decl_a.epoch = 0;
+        let mut decl_b = decl("Beta", 0, 10, vec![kb(2, "KeyK", false, true)]);
+        decl_b.epoch = 1;
+        let mut stat_a = stat("Alpha", 0, 10, &["KeyJ"], 0, false, false);
+        stat_a.epoch = 0;
+        let mut stat_b = stat("Beta", 0, 10, &["KeyK"], 1, false, false);
+        stat_b.epoch = 1;
+        let declared = vec![decl_a, decl_b];
+        let stats = vec![stat_a, stat_b];
+        let findings = reconcile(&declared, &stats);
+        assert!(
+            findings.iter().any(|f| matches!(
+                f,
+                BeiFinding::DeclaredButDead { action, key, .. }
+                    if action.ends_with("Alpha") && key == "KeyJ"
+            )),
+            "epoch-0 dead action must stay alarming: {findings:?}"
+        );
+        assert!(
+            !findings.iter().any(|f| matches!(
+                f,
+                BeiFinding::DeclaredButDead { action, .. } if action.ends_with("Beta")
+            )),
+            "epoch-1 Beta fired, its collapsed-key twin must not alarm: {findings:?}"
+        );
     }
 
     /// T-BEI-3 + T-BEI-4: the locked six-clause alarm conjunction.

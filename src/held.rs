@@ -566,6 +566,38 @@ impl HeldBooks {
         self.tk_book.episode_stats.clear();
         self.stag_book.episode_stats.clear();
         self.occ_book.episode_stats.clear();
+        // Per-episode held counters are folded into each episode's
+        // report and summed by the episode driver. Reset them here so a
+        // carried book reports only this episode's delta (never a
+        // cumulative total that merge_held would double-count). Verdict
+        // state (matched sets, records, obligation scopes, folders,
+        // machines, facts) stays carried.
+        self.t4_book.frames_matched.clear();
+        self.t4_book.driver_total_advance.clear();
+        self.ss_book.frames_matched.clear();
+        self.ss_book.entries_judged.clear();
+        self.ss_book.entries_clean.clear();
+        self.ss_book.entries_violating.clear();
+        self.ee_book.frames_judged.clear();
+        self.ee_book.entity_judgments.clear();
+        self.ae_book.frames_judged.clear();
+        self.ae_book.entity_judgments.clear();
+        // A fresh App's entities are unrelated to the previous one: its
+        // first frame must seed spawn-safety's existence snapshot fresh.
+        self.ss_book.prev_snapshot.clear();
+        // Close carried episode folders before the new App starts: an
+        // open episode from episode N must be judged as its own stretch,
+        // never welded to episode N+1 frames (even at contiguous global
+        // frames). The verdict-relevant folders stay carried for the
+        // run-end audit; only their open stretch is closed.
+        self.pw_book.folders.clear();
+        self.sc_book.folders.clear();
+        self.dtc_book.folders.clear();
+        self.fr_book.folders.clear();
+        self.ec_book.folders.clear();
+        self.tk_book.folders.clear();
+        self.stag_book.folders.clear();
+        self.occ_book.folders.clear();
         put(world, self.watched_inv);
         put(world, self.watched);
         put(world, self.pw_book);
@@ -1845,5 +1877,58 @@ fn leaf_target(inv: &Invariant) -> String {
         (Some(res), None) => res.clone(),
         (None, Some(path)) => path.clone(),
         (None, None) => "?".to_string(),
+    }
+}
+
+#[cfg(test)]
+mod restore_tests {
+    use super::*;
+    use bevy_ecs::prelude::World;
+
+    /// A carried held book must report only the new episode's delta:
+    /// per-episode held counters reset on restore while verdict state
+    /// (matched sets, records) survives for run-end audits.
+    #[test]
+    fn restore_resets_per_episode_held_counters_but_keeps_verdict_state() {
+        let mut world = World::new();
+        world.insert_resource(crate::invariant_eval::TemporalBookkeeping::default());
+        world.insert_resource(crate::invariant_eval::SpawnSafetyBookkeeping::default());
+        world.insert_resource(crate::invariant_eval::EventuallyEntersBookkeeping::default());
+        world.insert_resource(crate::invariant_eval::ActionEffectBookkeeping::default());
+        let mut books = HeldBooks::default();
+        books.t4_book.matched.insert("t".into());
+        books.t4_book.frames_matched.insert("t".into(), 100);
+        books.t4_book.driver_total_advance.insert("t".into(), 5.0);
+        books.ss_book.matched.insert("s".into());
+        books.ss_book.frames_matched.insert("s".into(), 10);
+        books.ss_book.entries_judged.insert("s".into(), 3);
+        books.ss_book.entries_clean.insert("s".into(), 2);
+        books
+            .ss_book
+            .prev_snapshot
+            .insert("s".into(), std::collections::HashMap::new());
+        books.ee_book.frames_judged.insert("e".into(), 7);
+        books.ee_book.entity_judgments.insert("e".into(), 9);
+        books.ae_book.frames_judged.insert("a".into(), 4);
+        books.ae_book.entity_judgments.insert("a".into(), 8);
+
+        books.restore(&mut world);
+
+        let t4 = world.resource::<crate::invariant_eval::TemporalBookkeeping>();
+        assert!(t4.matched.contains("t"), "verdict matched set survives");
+        assert!(t4.frames_matched.is_empty(), "episode frame counter reset");
+        assert!(t4.driver_total_advance.is_empty());
+        let ss = world.resource::<crate::invariant_eval::SpawnSafetyBookkeeping>();
+        assert!(ss.matched.contains("s"));
+        assert!(ss.frames_matched.is_empty());
+        assert!(ss.entries_judged.is_empty());
+        assert!(ss.entries_clean.is_empty());
+        assert!(ss.prev_snapshot.is_empty(), "fresh App seeds snapshot anew");
+        let ee = world.resource::<crate::invariant_eval::EventuallyEntersBookkeeping>();
+        assert!(ee.frames_judged.is_empty());
+        assert!(ee.entity_judgments.is_empty());
+        let ae = world.resource::<crate::invariant_eval::ActionEffectBookkeeping>();
+        assert!(ae.frames_judged.is_empty());
+        assert!(ae.entity_judgments.is_empty());
     }
 }

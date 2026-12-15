@@ -133,6 +133,34 @@ pub(crate) const STATUS_CAPTURED: &str = "captured";
 /// silent.
 pub(crate) const STATUS_CAPTURE_FAILED: &str = "capture_failed";
 
+/// Whether a capture row with `status` fulfills its tag: absent status is
+/// the pre-attestation `captured` convention; a `capture_failed` row
+/// landed but its evidence did not persist and never fulfills.
+pub(crate) fn row_fulfills(status: Option<&str>) -> bool {
+    status.is_none_or(|s| s != STATUS_CAPTURE_FAILED)
+}
+
+/// Whether this row attests a landed-but-unpersisted capture.
+pub(crate) fn row_failed(status: Option<&str>) -> bool {
+    status == Some(STATUS_CAPTURE_FAILED)
+}
+
+#[cfg(test)]
+mod fulfillment_tests {
+    use super::*;
+
+    #[test]
+    fn capture_failed_row_never_fulfills_its_tag() {
+        assert!(!row_fulfills(Some(STATUS_CAPTURE_FAILED)));
+        assert!(row_failed(Some(STATUS_CAPTURE_FAILED)));
+        assert!(row_fulfills(Some(STATUS_CAPTURED)));
+        assert!(!row_failed(Some(STATUS_CAPTURED)));
+        // Absent status is the historical `captured` convention.
+        assert!(row_fulfills(None));
+        assert!(!row_failed(None));
+    }
+}
+
 /// `digest_absent_reason` for a `captured` row whose readback
 /// bytes could not hash (empty/short pixel data — phash_4b
 /// refuses degenerate input rather than guessing).

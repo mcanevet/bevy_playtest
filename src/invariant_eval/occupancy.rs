@@ -246,7 +246,8 @@ fn eval_occupancy(
                     continue;
                 }
                 nodes.push((
-                    crate::episode::StagKey::new(
+                    crate::episode::StagKey::new_in(
+                        current_epoch(world),
                         entity_ref.id().index().index(),
                         entity_ref.id().generation().to_bits(),
                     ),

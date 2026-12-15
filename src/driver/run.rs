@@ -145,6 +145,7 @@ fn finalize_input_deliveries(
 #[derive(Resource)]
 pub struct RunState {
     pub frame: u64,
+    pub(crate) epoch: u64,
     pub(crate) tps: u64,
     pub(super) metrics: crate::state::Metrics,
     pub(super) frame_timing: FrameTimingStats,
@@ -281,6 +282,7 @@ impl Default for RunState {
     fn default() -> Self {
         Self {
             frame: 0,
+            epoch: 0,
             tps: 60,
             metrics: Default::default(),
             frame_timing: Default::default(),
@@ -440,6 +442,8 @@ pub(super) struct EpisodeConfig {
     pub frame_base: u64,
     /// Exclusive global frame budget end.
     pub end_frame: u64,
+    /// Monotonic episode epoch (fresh-App namespace for entity keys).
+    pub epoch: u64,
     /// Episode start phase.
     pub phase: EpisodePhase,
     /// Whether this run finalizes the report verdict/summary/issue gate
@@ -496,6 +500,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     let config = EpisodeConfig {
         frame_base: 0,
         end_frame: u64::MAX,
+        epoch: 0,
         phase: EpisodePhase::Live {
             trigger_stall: false,
         },
@@ -605,6 +610,7 @@ pub(super) fn run_scenario_inner(
     app.insert_resource(ScenarioResource(Arc::new(scenario.clone())));
     app.insert_resource(RunState {
         frame: config.frame_base,
+        epoch: config.epoch,
         tps,
         frozen_grace_frames,
         phantom_grace_intervals,
@@ -696,7 +702,8 @@ pub(super) fn run_scenario_inner(
     if let Some(books) = carry.oracle_books.take() {
         books.restore(app.world_mut());
     }
-    if let Some(sweep) = carry.dangling.take() {
+    if let Some(mut sweep) = carry.dangling.take() {
+        sweep.begin_episode();
         for oracle in &mut oracles {
             if oracle.dangling_sweep().is_some() {
                 oracle.put_dangling_sweep(sweep);
@@ -1040,6 +1047,7 @@ pub(super) fn run_scenario_inner(
     }
     let episode_signal = std::cell::RefCell::new(EpisodeSignal::Completed);
     let stalled_at_budget_end = std::cell::Cell::new(false);
+    let replay_abandoned_at_budget_end = std::cell::Cell::new(false);
     let loop_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         // Explorer v2 (the scheduler bot): driver-side state, no ECS.
         // The reaction detector and the scheduler sit beside the loop
@@ -1417,6 +1425,7 @@ pub(super) fn run_scenario_inner(
                     if let Some(mut state) = app.world_mut().get_resource_mut::<RunState>() {
                         state.frame += 1;
                     }
+                    replay_abandoned_at_budget_end.set(i + 1 >= total_ticks);
                     *episode_signal.borrow_mut() = EpisodeSignal::ReplayAbandoned;
                     break;
                 }
@@ -1752,7 +1761,7 @@ pub(super) fn run_scenario_inner(
                         .as_ref()
                         .is_some_and(|a| a.has_frontier())
             }
-            EpisodeSignal::ReplayAbandoned => false,
+            EpisodeSignal::ReplayAbandoned => replay_abandoned_at_budget_end.get(),
         };
     if !final_episode {
         if let Some(recorder) = app
@@ -1864,6 +1873,19 @@ pub(super) fn run_scenario_inner(
         for oracle in &mut oracles {
             oracle.close(app, &run_end);
         }
+    } else {
+        // Intermediate episodes still judge any episode still open at
+        // this episode's end, so its evidence is not lost. Run-end
+        // audits (deadlines, vacuity, drains) stay final-episode-only.
+        let world = app.world_mut();
+        crate::invariant_eval::close_pairwise_episodes(world);
+        crate::invariant_eval::close_structure_clearance_episodes(world);
+        crate::invariant_eval::close_consistency_episodes(world);
+        crate::invariant_eval::close_forbidden_region_episodes(world);
+        crate::invariant_eval::close_entity_containment_episodes(world);
+        crate::invariant_eval::close_tracks_episodes(world);
+        crate::invariant_eval::close_stagnation_episodes(world);
+        crate::invariant_eval::close_occupancy_episodes(world);
     }
     // Mutated only by the scenario-captures merge below.
     #[cfg_attr(not(feature = "screen"), allow(unused_mut))]
@@ -1887,10 +1909,18 @@ pub(super) fn run_scenario_inner(
         // not reach. The episode driver filters the final episode's
         // unfulfilled findings against the merged landed rows too.
         if !final_episode {
+            // Fresh Apps cannot see captures authored for later episodes:
+            // suppress misses that never landed here. A capture that DID
+            // land but could not persist is a real finding and stays.
+            let failed_tags: std::collections::HashSet<&str> = capture_rows
+                .iter()
+                .filter(|c| crate::discovery::captures::row_failed(c.status.as_deref()))
+                .map(|c| c.tag.as_str())
+                .collect();
             let unfulfilled = Rule::CaptureUnfulfilled.name().to_string();
-            capture_violations
-                .entries
-                .retain(|(rule, _), _| *rule != unfulfilled);
+            capture_violations.entries.retain(|(rule, target), _| {
+                *rule != unfulfilled || failed_tags.contains(target.as_str())
+            });
         }
         violations.merge(&mut capture_violations);
     }

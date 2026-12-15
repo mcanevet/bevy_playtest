@@ -90,15 +90,18 @@ impl WorstDirection {
 pub struct PairKey {
     pub low: u32,
     pub high: u32,
+    /// Episode epoch that allocated both entities (see [`StagKey::epoch`]).
+    pub epoch: u64,
 }
 
 impl PairKey {
     pub fn new(a: u32, b: u32) -> Self {
-        if a <= b {
-            Self { low: a, high: b }
-        } else {
-            Self { low: b, high: a }
-        }
+        Self::new_in(0, a, b)
+    }
+
+    pub fn new_in(epoch: u64, a: u32, b: u32) -> Self {
+        let (low, high) = if a <= b { (a, b) } else { (b, a) };
+        Self { low, high, epoch }
     }
 }
 
@@ -112,11 +115,28 @@ impl PairKey {
 pub struct StagKey {
     pub index: u32,
     pub generation: u32,
+    /// Episode epoch that allocated this entity. A fresh App restarts
+    /// entity allocation, so the same (index, generation) in a later
+    /// episode is a different entity; the epoch keeps their keys distinct
+    /// while carried bookkeeping spans episodes.
+    pub epoch: u64,
 }
 
 impl StagKey {
     pub fn new(index: u32, generation: u32) -> Self {
-        Self { index, generation }
+        Self {
+            index,
+            generation,
+            epoch: 0,
+        }
+    }
+
+    pub fn new_in(epoch: u64, index: u32, generation: u32) -> Self {
+        Self {
+            index,
+            generation,
+            epoch,
+        }
     }
 }
 
