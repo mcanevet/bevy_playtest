@@ -721,7 +721,11 @@ pub(super) fn ui_liveness_system(mut state: ResMut<RunState>, q: UiNodeQuery) {
         state.saw_ui_entity = true;
     }
     let hash = ui_value_hash(&q);
-    let changed = state.ui_value_hash != Some(hash);
+    // The first observation only seeds the hash: an empty UI (no UI
+    // nodes at all) must not count as activity on frame 0. A change
+    // from a previous hash (including nodes appearing/disappearing
+    // later) is a visible response.
+    let changed = state.ui_value_hash.is_some_and(|prev| prev != hash);
     state.ui_value_hash = Some(hash);
     if changed {
         state.ui_activity_this_frame = true;
