@@ -650,6 +650,7 @@ type UiNodeFilter = (
     bevy_ecs::query::Or<(
         With<bevy_ui::prelude::Node>,
         With<bevy_ui::prelude::UiTransform>,
+        With<bevy::text::TextSpan>,
     )>,
 );
 
@@ -662,6 +663,7 @@ type UiNodeQuery<'w, 's> = Query<
         Option<&'static bevy_ui::prelude::BackgroundColor>,
         Option<&'static bevy_ui::prelude::BorderColor>,
         Option<&'static bevy_ui::widget::Text>,
+        Option<&'static bevy::text::TextSpan>,
         Option<&'static bevy::text::TextColor>,
         Option<&'static bevy_ui::widget::ImageNode>,
         Option<&'static bevy_camera::visibility::Visibility>,
@@ -687,12 +689,15 @@ fn ui_value_hash(q: &UiNodeQuery) -> u64 {
     let mut parts: Vec<String> = q
         .iter()
         .map(
-            |(transform, background, border, text, text_color, image, visibility)| {
+            |(transform, background, border, text, text_span, text_color, image, visibility)| {
                 let text = text
                     .map(|t| ui_text_without_digits(&t.0))
                     .unwrap_or_default();
+                let text_span = text_span
+                    .map(|t| ui_text_without_digits(&t.0))
+                    .unwrap_or_default();
                 format!(
-                    "{transform:?}|{background:?}|{border:?}|{text}|{text_color:?}|{image:?}|{visibility:?}"
+                    "{transform:?}|{background:?}|{border:?}|{text}|{text_span}|{text_color:?}|{image:?}|{visibility:?}"
                 )
             },
         )
@@ -1024,6 +1029,102 @@ mod frozen_world_classification_tests {
                 .contains_key(&("frozen_world".to_string(), "world".to_string())),
             "TextColor-only UI changes must prevent gating frozen_world: {:?}",
             violations.0.entries
+        );
+    }
+
+    #[cfg(feature = "takeover")]
+    #[test]
+    fn text_span_changes_are_ui_liveness_but_numeric_spans_are_not() {
+        use bevy::text::{TextColor, TextSpan};
+        use bevy_ui::prelude::*;
+
+        // Non-digit TextSpan recolor/relabel must not gate.
+        let mut app = App::new();
+        let parent = app
+            .world_mut()
+            .spawn((Node::default(), UiTransform::default(), Text::new("p")))
+            .id();
+        let child = app
+            .world_mut()
+            .spawn((TextSpan::new("a"), TextColor::WHITE))
+            .id();
+        app.world_mut().entity_mut(parent).add_child(child);
+        let mut state = RunState::default();
+        state.frozen_grace_frames = 3;
+        app.insert_resource(state);
+        app.init_resource::<RunViolations>();
+        app.add_systems(
+            bevy_app::Update,
+            (
+                |mut q: Query<(&mut TextSpan, &mut TextColor)>,
+                 mut frame: bevy_ecs::prelude::Local<u64>| {
+                    let f = *frame;
+                    *frame += 1;
+                    if f.is_multiple_of(3) {
+                        for (mut span, mut color) in q.iter_mut() {
+                            span.0 = if f.is_multiple_of(6) {
+                                "a".to_string()
+                            } else {
+                                "b".to_string()
+                            };
+                            color.0 = if f.is_multiple_of(6) {
+                                bevy::color::Color::srgb(0.9, 0.1, 0.1)
+                            } else {
+                                bevy::color::Color::srgb(0.1, 0.1, 0.9)
+                            };
+                        }
+                    }
+                },
+                ui_liveness_system.before(frozen_world_oracle_system),
+                frozen_world_oracle_system,
+            ),
+        );
+        for _ in 0..40 {
+            app.update();
+            app.world_mut().resource_mut::<RunState>().frame += 1;
+        }
+        assert!(
+            !app.world()
+                .resource::<RunViolations>()
+                .0
+                .entries
+                .contains_key(&("frozen_world".to_string(), "world".to_string())),
+            "TextSpan text/color changes must not gate frozen_world"
+        );
+
+        // Ticking numeric TextSpan alone must still gate.
+        let mut app = App::new();
+        app.world_mut()
+            .spawn((TextSpan::new("0"), TextColor::WHITE));
+        let mut state = RunState::default();
+        state.frozen_grace_frames = 3;
+        app.insert_resource(state);
+        app.init_resource::<RunViolations>();
+        app.add_systems(
+            bevy_app::Update,
+            (
+                |mut q: Query<&mut TextSpan>, mut frame: bevy_ecs::prelude::Local<u64>| {
+                    let f = *frame;
+                    *frame += 1;
+                    for mut span in q.iter_mut() {
+                        span.0 = f.to_string();
+                    }
+                },
+                ui_liveness_system.before(frozen_world_oracle_system),
+                frozen_world_oracle_system,
+            ),
+        );
+        for _ in 0..12 {
+            app.update();
+            app.world_mut().resource_mut::<RunState>().frame += 1;
+        }
+        assert!(
+            app.world()
+                .resource::<RunViolations>()
+                .0
+                .entries
+                .contains_key(&("frozen_world".to_string(), "world".to_string())),
+            "ticking numeric TextSpan alone must still gate frozen_world"
         );
     }
 
