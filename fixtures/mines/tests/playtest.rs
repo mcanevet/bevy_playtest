@@ -6,7 +6,7 @@
 //! Golden verdict: this stock demo exposes no verifiable progress
 //! surface (its state types derive no `Reflect`, and engine types
 //! are excluded from the surface by doctrine), so the battery's
-//! HONEST verdict includes a `progress_surface_empty` finding —
+//! HONEST verdict includes a `stalled_progress_advisory` finding —
 //! declared present and alone. The explorer clicks New Game on the
 //! static menu (no idle soft-lock), so the old gating `frozen_world`
 //! expectation is gone; the test also pins that a game was started.
@@ -17,7 +17,7 @@ fn playtest_battery() {
         env!("CARGO_BIN_EXE_fixture_mines"),
         bevy_playtest::battery::BUILTIN_BATTERY,
         &[(
-            "progress_surface_empty",
+            "stalled_progress_advisory",
             "run",
             "no verifiable progress surface",
         )],

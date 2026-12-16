@@ -18,14 +18,14 @@ mod playtests {
     fn playtest_battery() {
         // ZERO config: no env vars, no scenario file. Golden verdict:
         // the stock demo exposes no verifiable progress surface, so the
-        // battery's honest finding (`progress_surface_empty`) is pinned
+        // battery's honest finding (`stalled_progress_advisory`) is pinned
         // present and ALONE — a re-greening is an oracle regression, any
         // extra finding is a misfire.
         let report = bevy_playtest::battery::run_and_expect_findings(
             env!("CARGO_BIN_EXE_fixture_loading_screen"),
             bevy_playtest::battery::BUILTIN_BATTERY,
             &[(
-                "progress_surface_empty",
+                "stalled_progress_advisory",
                 "run",
                 "no verifiable progress surface",
             )],

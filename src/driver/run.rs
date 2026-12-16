@@ -1753,6 +1753,7 @@ pub(super) fn run_scenario_inner(
         {
             let mut carried = carry.progress.take().unwrap_or_else(|| {
                 crate::progress::ProgressRecorder::new(scenario.liveness.progress.clone(), tps)
+                    .with_strict_warnings(scenario.strict_warnings)
             });
             let mut recorder = recorder;
             carried.merge_from(&mut recorder);

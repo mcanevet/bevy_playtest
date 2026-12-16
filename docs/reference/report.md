@@ -45,7 +45,10 @@
   `strict_warnings` escalates `log_warn` /
   `progress_surface_empty` / `stalled_progress_advisory` to gating and
   `liveness.progress.require_surface` escalates
-  `progress_surface_empty` — the summary can never disagree with
+  `progress_surface_empty`; an undeclared scenario without
+  `strict_warnings` reports an empty progress surface as
+  `stalled_progress_advisory` rather than `progress_surface_empty` —
+  the summary can never disagree with
   the status line. `warn_only` covers informational notes and
   warn-only rules' findings (`occupancy_cap` today), plus
   `log_warn`/`progress_surface_empty`/`stalled_progress_advisory` on

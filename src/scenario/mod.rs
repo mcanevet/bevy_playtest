@@ -783,7 +783,9 @@ pub enum ProgressMode {
 /// counts-only auto core cannot tell a dead game from a quiet stretch.
 ///
 /// An empty surface (nothing verifiable at all) yields the
-/// informational `progress_surface_empty` instead.
+/// informational `stalled_progress_advisory` for an undeclared scenario
+/// without `strict_warnings`, and the informational `progress_surface_empty`
+/// when progress is declared or `strict_warnings` is set.
 #[derive(Deserialize, Serialize, Clone, Debug, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct ProgressConfig {
@@ -819,10 +821,12 @@ pub struct ProgressConfig {
     #[serde(default = "default_progress_sample")]
     pub sample_s: f32,
     /// Escalate `progress_surface_empty` from informational to gating,
-    /// and declare progress so a stall on the counts-only surface gates
-    /// as `stalled_progress`. Set when the scenario's purpose REQUIRES
-    /// verifiable progress (regression gateways); leave off for
-    /// exploratory playtests.
+    /// declare progress so a stall on the counts-only surface gates
+    /// as `stalled_progress`, and keep an empty surface under
+    /// `progress_surface_empty` rather than folding it into the
+    /// undeclared `stalled_progress_advisory`. Set when the scenario's
+    /// purpose REQUIRES verifiable progress (regression gateways);
+    /// leave off for exploratory playtests.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub require_surface: bool,
 }

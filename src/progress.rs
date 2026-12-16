@@ -58,7 +58,11 @@
 //! where no component count moves is as often a quiet stretch
 //! (walking, aiming, waiting in a menu) as a dead game; the same
 //! evidence is reported under the informational
-//! `stalled_progress_advisory`.
+//! `stalled_progress_advisory`. An empty surface in an undeclared
+//! scenario (without `strict_warnings`) folds into the same
+//! informational advisory, with the remediation in its detail; declared
+//! progress or `strict_warnings` keeps the `progress_surface_empty`
+//! rule.
 
 use bevy_ecs::prelude::*;
 
@@ -163,6 +167,10 @@ pub struct ProgressRecorder {
     /// Marker names that failed to resolve (unknown or ambiguous),
     /// each reported once as an oracle_error.
     unresolved: Vec<String>,
+    /// Scenario `strict_warnings`: keeps an empty surface under
+    /// `progress_surface_empty` instead of folding it into the undeclared
+    /// advisory (where strict_warnings also escalates it to gating).
+    strict_warnings: bool,
     samples: Vec<RawSample>,
 }
 
@@ -229,8 +237,18 @@ impl ProgressRecorder {
             channels: Vec::new(),
             initialized: false,
             unresolved: Vec::new(),
+            strict_warnings: false,
             samples: Vec::new(),
         }
+    }
+
+    /// Carry the scenario's `strict_warnings` flag into the post-run
+    /// audit so an empty surface still reports gating
+    /// `progress_surface_empty` when the scenario asked for strict
+    /// warnings.
+    pub fn with_strict_warnings(mut self, strict_warnings: bool) -> Self {
+        self.strict_warnings = strict_warnings;
+        self
     }
 }
 
@@ -637,8 +655,10 @@ pub struct ProgressAudit {
 
 /// Post-run audit: evaluate every complete window and emit
 /// `stalled_progress` (gating, churning-but-dead crossings),
-/// `progress_surface_empty` (informational), and `oracle_error` for
-/// marker names that never resolved.
+/// `stalled_progress_advisory` (informational; also folds an empty
+/// undeclared surface), `progress_surface_empty` (informational for
+/// declared or strict scenarios), and `oracle_error` for marker names
+/// that never resolved.
 pub fn audit_progress(recorder: ProgressRecorder) -> ProgressAudit {
     let config = &recorder.config;
     let samples = &recorder.samples;
@@ -698,25 +718,51 @@ pub fn audit_progress(recorder: ProgressRecorder) -> ProgressAudit {
         .iter()
         .any(|c| !matches!(c, Channel::EntityCount | Channel::ArchetypeCount));
     if has_complete_window && !has_game_channels {
+        let declared = progress_declared(config);
+        let fold_into_advisory = !declared && !recorder.strict_warnings;
+        let (rule, detail, last_detail) = if fold_into_advisory {
+            (
+                Rule::StalledProgressAdvisory,
+                format!(
+                    "no verifiable progress surface: {} matched the progress \
+                     configuration (mode {:?}); register game state types with \
+                     BOTH the reflect trait and their ECS role (components: \
+                     #[derive(Reflect)] with #[reflect(Component)]; resources: \
+                     #[derive(Reflect)] with #[reflect(Resource)] — plus \
+                     app.register_type in both cases), or declare \
+                     markers/include_paths naming the game's observable state; \
+                     advisory: the scenario does not declare what progress means",
+                    channel_summary(channels),
+                    config.mode
+                ),
+                "progress surface empty — progress not verifiable (advisory)".to_string(),
+            )
+        } else {
+            (
+                Rule::ProgressSurfaceEmpty,
+                format!(
+                    "no verifiable progress surface: {} matched the progress \
+                     configuration (mode {:?}); register game state types with \
+                     BOTH the reflect trait and their ECS role (components: \
+                     #[derive(Reflect)] with #[reflect(Component)]; resources: \
+                     #[derive(Reflect)] with #[reflect(Resource)] — plus \
+                     app.register_type in both cases; derive alone attaches no \
+                     role data and the surface sees nothing), or declare \
+                     markers/include_paths naming the game's observable state",
+                    channel_summary(channels),
+                    config.mode
+                ),
+                "progress surface empty — progress not verifiable".to_string(),
+            )
+        };
         entries.push(ViolationEntry {
-            rule: Rule::ProgressSurfaceEmpty.into(),
+            rule: rule.into(),
             target: "run".to_string(),
             first_frame: samples.first().map(|s| s.frame).unwrap_or(0),
             last_frame: samples.last().map(|s| s.frame).unwrap_or(0),
             count: 1,
-            detail: format!(
-                "no verifiable progress surface: {} matched the progress \
-                 configuration (mode {:?}); register game state types with \
-                 BOTH the reflect trait and their ECS role (components: \
-                 #[derive(Reflect)] with #[reflect(Component)]; resources: \
-                 #[derive(Reflect)] with #[reflect(Resource)] — plus \
-                 app.register_type in both cases; derive alone attaches no \
-                 role data and the surface sees nothing), or declare \
-                 markers/include_paths naming the game's observable state",
-                channel_summary(channels),
-                config.mode
-            ),
-            last_detail: "progress surface empty — progress not verifiable".to_string(),
+            detail,
+            last_detail,
             meta: None,
             issue: None,
         });

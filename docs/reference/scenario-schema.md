@@ -263,7 +263,10 @@ scripted-input families, and every class of load-time rejection.
     }                             // a stall gates (stalled_progress) only when markers,
                                    //  include_paths, mode "markers" or require_surface
                                    //  declare progress; otherwise it is the informational
-                                   //  stalled_progress_advisory
+                                   //  stalled_progress_advisory. Likewise an empty surface
+                                   //  in an undeclared, non-strict scenario folds into
+                                   //  stalled_progress_advisory instead of
+                                   //  progress_surface_empty
   }
 }
 ```

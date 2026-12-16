@@ -1055,11 +1055,11 @@
   "violations": [
     {
       "count": 1,
-      "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+      "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases), or declare markers/include_paths naming the game's observable state; advisory: the scenario does not declare what progress means",
       "first_frame": 0,
-      "last_detail": "progress surface empty — progress not verifiable",
+      "last_detail": "progress surface empty — progress not verifiable (advisory)",
       "last_frame": 585,
-      "rule": "progress_surface_empty",
+      "rule": "stalled_progress_advisory",
       "target": "run"
     },
     {
