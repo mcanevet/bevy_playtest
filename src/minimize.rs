@@ -48,6 +48,7 @@ use bevy_app::App;
 use crate::choice::{Choice, ChoiceKind};
 use crate::driver::run_scenario;
 use crate::enums::PlaytestStatus;
+use crate::input::action::{compile, Action, Op};
 use crate::scenario::{
     GamepadAxisInput, GamepadButtonInput, GamepadConnectInput, KeyPressInput, MotionInput,
     MouseClickInput, Scenario, ScenarioError, ScrollInput,
@@ -268,7 +269,10 @@ enum ReplayAction {
     Scroll(ScrollInput),
     PadConnect(GamepadConnectInput),
     PadButton(GamepadButtonInput),
-    PadAxis(GamepadAxisInput),
+    /// One compiled pad-axis action: the value write plus its
+    /// return-to-rest write, kept together so ddmin drops both or
+    /// neither (an orphaned non-zero write leaves the axis deflected).
+    PadAxis(Vec<GamepadAxisInput>),
 }
 
 impl ReplayAction {
@@ -282,7 +286,7 @@ impl ReplayAction {
                 ReplayAction::Scroll(s) => out.mouse_scrolls.push(s.clone()),
                 ReplayAction::PadConnect(c) => out.gamepad_connects.push(c.clone()),
                 ReplayAction::PadButton(b) => out.gamepad_buttons.push(b.clone()),
-                ReplayAction::PadAxis(a) => out.gamepad_axes.push(a.clone()),
+                ReplayAction::PadAxis(axes) => out.gamepad_axes.extend(axes.iter().cloned()),
             }
         }
         out
@@ -690,7 +694,12 @@ fn actions_from_inputs(inputs: ReplayInputs) -> Vec<ReplayAction> {
             .into_iter()
             .map(ReplayAction::PadButton),
     );
-    actions.extend(inputs.gamepad_axes.into_iter().map(ReplayAction::PadAxis));
+    actions.extend(
+        inputs
+            .gamepad_axes
+            .into_iter()
+            .map(|a| ReplayAction::PadAxis(vec![a])),
+    );
     actions
 }
 
@@ -785,8 +794,8 @@ fn encode_action_log(entries: &[ActionEntry]) -> (Vec<ReplayAction>, usize) {
             "pad_button" => parse_pad_button(entry.frame, details).map(|button| {
                 actions.push(ReplayAction::PadButton(button));
             }),
-            "pad_axis" => parse_pad_axis(entry.frame, details).map(|axis| {
-                actions.push(ReplayAction::PadAxis(axis));
+            "pad_axis" => parse_pad_axis(entry.frame, details).map(|axes| {
+                actions.push(ReplayAction::PadAxis(axes));
             }),
             // Drag paths, hover, wait, text and any other logs have no
             // faithful scripted-input representation — dropped
@@ -800,33 +809,60 @@ fn encode_action_log(entries: &[ActionEntry]) -> (Vec<ReplayAction>, usize) {
     (actions, dropped_inputs)
 }
 
+/// Compile an action recorded at queue frame `base` to its absolute
+/// op frames: `(base + offset, op)` in delivery order. Replay frames
+/// are derived from the action language's own compiled timeline so the
+/// encoder cannot drift from delivery timing (e.g. a click's press at
+/// F+1, a scroll's wheel at F+1).
+fn compiled_ops(base: u64, action: &Action) -> Option<Vec<(u64, Op)>> {
+    let timeline = compile(action).ok()?;
+    Some(
+        timeline
+            .ops
+            .into_iter()
+            .map(|(offset, op)| (base.saturating_add(offset as u64), op))
+            .collect(),
+    )
+}
+
 /// Parse `KeyA hold=1` or `ControlLeft+KeyS hold=3`. A chord becomes
 /// one key press per member on the same frame with the same hold.
 fn parse_key_press(frame: u64, details: &str) -> Option<Vec<KeyPressInput>> {
     let (keys_part, hold_part) = details.split_once(" hold=")?;
-    let hold = hold_part.trim().parse::<u64>().ok()?.max(1);
-    let mut presses = Vec::new();
+    let hold = hold_part.trim().parse::<u32>().ok()?;
+    let mut keys = Vec::new();
     for key in keys_part.split('+') {
         let key = key.trim();
-        if key.is_empty() || crate::scenario::normalize_key_name(key).is_none() {
-            return None;
-        }
-        presses.push(KeyPressInput {
-            frame,
-            key: key.to_string(),
-            hold_frames: hold,
-        });
+        let canonical = crate::scenario::normalize_key_name(key)?;
+        keys.push(canonical.to_string());
     }
-    if presses.is_empty() {
+    if keys.is_empty() {
         return None;
     }
+    let action = Action::Keys { keys, hold };
+    let ops = compiled_ops(frame, &action)?;
+    // Press frame from the compiled timeline (Keys presses at offset 0).
+    let press_frame = ops
+        .iter()
+        .find_map(|(f, op)| matches!(op, Op::Key(_, true)).then_some(*f))?;
+    let hold_frames = u64::from(hold.max(1));
+    let presses = keys_part
+        .split('+')
+        .map(|key| KeyPressInput {
+            frame: press_frame,
+            key: crate::scenario::normalize_key_name(key.trim())
+                .expect("validated above")
+                .to_string(),
+            hold_frames,
+        })
+        .collect();
     Some(presses)
 }
 
 /// Parse `Left at (10,20) count=1 hold=1`. `expected_count` is 1 for
-/// `click`, 2 for `double_click`; a double-click becomes two clicks
-/// separated by the click hold plus the action language's double-click
-/// gap.
+/// `click`, 2 for `double_click`; press frames come from the compiled
+/// click timeline (cursor move at F, presses at F+1 and, for a
+/// double-click, F+1+hold+DOUBLE_CLICK_GAP).
 fn parse_click(frame: u64, details: &str, expected_count: u32) -> Option<Vec<MouseClickInput>> {
     let (button, rest) = details.split_once(" at (")?;
     let (coords, rest) = rest.split_once(')')?;
@@ -840,7 +876,7 @@ fn parse_click(frame: u64, details: &str, expected_count: u32) -> Option<Vec<Mou
     let rest = rest.strip_prefix("count=")?;
     let (count_part, rest) = rest.split_once(" hold=")?;
     let count = count_part.trim().parse::<u32>().ok()?;
-    let hold = rest.trim().parse::<u64>().ok()?.max(1);
+    let hold = rest.trim().parse::<u32>().ok()?;
     if count != expected_count {
         return None;
     }
@@ -848,37 +884,72 @@ fn parse_click(frame: u64, details: &str, expected_count: u32) -> Option<Vec<Mou
     // Author the canonical lowercase spelling the scripted schema
     // documents (`left`, `right`, ...); validation is case-insensitive.
     let button = button.to_ascii_lowercase();
-    // The action language compiles a click's cursor move at frame F
-    // and its press at F+1; the scripted click teleports AND presses
-    // on its own frame, so F+1 preserves the press timing.
-    let first = MouseClickInput {
-        frame,
-        x: Some(x),
-        y: Some(y),
-        button,
-        hold_frames: hold,
+    let action = Action::Click {
+        button: button.clone(),
+        at: [x, y],
+        count: count as u8,
+        hold,
     };
-    if expected_count == 1 {
-        return Some(vec![first]);
+    let ops = compiled_ops(frame, &action)?;
+    let press_frames: Vec<u64> = ops
+        .iter()
+        .filter_map(|(f, op)| matches!(op, Op::Button(_, true)).then_some(*f))
+        .collect();
+    if press_frames.len() != expected_count as usize {
+        return None;
     }
-    // Double-click: presses at F+1 and F+1+hold+2 (DOUBLE_CLICK_GAP=2).
-    let second = MouseClickInput {
-        frame: first.frame.saturating_add(hold).saturating_add(2),
-        ..first.clone()
-    };
-    Some(vec![first, second])
+    let hold_frames = u64::from(hold.max(1));
+    Some(
+        press_frames
+            .into_iter()
+            .map(|press_frame| MouseClickInput {
+                frame: press_frame,
+                x: Some(x),
+                y: Some(y),
+                button: button.clone(),
+                hold_frames,
+            })
+            .collect(),
+    )
 }
 
-/// Parse `dx=.. dy=..`.
+/// Parse `at (10,20) dx=.. dy=..` (the current log shape) or the
+/// legacy position-less `dx=.. dy=..`.
 fn parse_scroll(frame: u64, details: &str) -> Option<ScrollInput> {
-    let (dx_part, dy_part) = details.split_once(" dy=")?;
+    let (position, deltas) = match details.strip_prefix("at (") {
+        Some(rest) => {
+            let (coords, rest) = rest.split_once(')')?;
+            let (x_part, y_part) = coords.split_once(',')?;
+            let x = x_part.trim().parse::<f32>().ok()?;
+            let y = y_part.trim().parse::<f32>().ok()?;
+            if !x.is_finite() || !y.is_finite() {
+                return None;
+            }
+            (Some((x, y)), rest.trim())
+        }
+        None => (None, details),
+    };
+    let (dx_part, dy_part) = deltas.split_once(" dy=")?;
     let dx = dx_part.strip_prefix("dx=")?.trim().parse::<f32>().ok()?;
     let dy = dy_part.trim().parse::<f32>().ok()?;
     if !dx.is_finite() || !dy.is_finite() || (dx == 0.0 && dy == 0.0) {
         return None;
     }
+    let (at, x, y) = match position {
+        Some((x, y)) => ([x, y], Some(x), Some(y)),
+        None => ([0.0, 0.0], None, None),
+    };
+    // Compile to get the wheel frame: Action::Scroll moves the cursor
+    // at F and fires the wheel at F+1.
+    let action = Action::Scroll { at, dx, dy };
+    let ops = compiled_ops(frame, &action)?;
+    let wheel_frame = ops
+        .iter()
+        .find_map(|(f, op)| matches!(op, Op::Wheel(_, _)).then_some(*f))?;
     Some(ScrollInput {
-        frame,
+        frame: wheel_frame,
+        x,
+        y,
         dx,
         dy,
         unit: "line".to_string(),
@@ -888,30 +959,60 @@ fn parse_scroll(frame: u64, details: &str) -> Option<ScrollInput> {
 /// Parse `south hold=1`.
 fn parse_pad_button(frame: u64, details: &str) -> Option<GamepadButtonInput> {
     let (button, hold_part) = details.split_once(" hold=")?;
-    let hold = hold_part.trim().parse::<u64>().ok()?.max(1);
+    let hold = hold_part.trim().parse::<u32>().ok()?;
     let button = crate::scenario::normalize_gamepad_button_name(button.trim())?;
-    Some(GamepadButtonInput {
-        frame,
+    let action = Action::PadButton {
         button: button.to_string(),
-        hold_frames: hold,
+        hold,
+    };
+    let ops = compiled_ops(frame, &action)?;
+    // PadButton compiles press (1.0) at F, release (0.0) at F+hold;
+    // the scripted input has its own hold_frames, so anchor on the
+    // press op's frame.
+    let press_frame = ops
+        .iter()
+        .find_map(|(f, op)| matches!(op, Op::PadButton(_, v) if *v > 0.0).then_some(*f))?;
+    Some(GamepadButtonInput {
+        frame: press_frame,
+        button: button.to_string(),
+        hold_frames: u64::from(hold.max(1)),
     })
 }
 
-/// Parse `left_stick_x=1 hold=1`.
-fn parse_pad_axis(frame: u64, details: &str) -> Option<GamepadAxisInput> {
+/// Parse `left_stick_x=1 hold=1`. Action::PadAxis writes the value at
+/// F and returns the axis to 0.0 at F+hold; the scripted schema needs
+/// one write per frame, so emit both writes together (kept in one
+/// ReplayAction so ddmin drops them as a pair).
+fn parse_pad_axis(frame: u64, details: &str) -> Option<Vec<GamepadAxisInput>> {
     let (axis_value, hold_part) = details.split_once(" hold=")?;
-    let _ = hold_part.parse::<u64>().ok()?;
+    let hold = hold_part.trim().parse::<u32>().ok()?;
     let (axis, value_part) = axis_value.split_once('=')?;
     let value = value_part.trim().parse::<f32>().ok()?;
     if !value.is_finite() || !(-1.0..=1.0).contains(&value) {
         return None;
     }
     let axis = crate::scenario::normalize_gamepad_axis_name(axis.trim())?;
-    Some(GamepadAxisInput {
-        frame,
+    let action = Action::PadAxis {
         axis: axis.to_string(),
         value,
-    })
+        hold,
+    };
+    let ops = compiled_ops(frame, &action)?;
+    let writes: Vec<GamepadAxisInput> = ops
+        .iter()
+        .filter_map(|(f, op)| match op {
+            Op::PadAxis(_, v) => Some(GamepadAxisInput {
+                frame: *f,
+                axis: axis.to_string(),
+                value: *v,
+            }),
+            _ => None,
+        })
+        .collect();
+    if writes.is_empty() {
+        return None;
+    }
+    Some(writes)
 }
 
 // ---------------------------------------------------------------------------
@@ -990,7 +1091,7 @@ mod tests_ml5 {
                 frame: 10,
                 source: "bot".into(),
                 action: "click".into(),
-                details: Some("Left at (100,200) count=1 hold=1".into()),
+                details: Some("left at (100,200) count=1 hold=1".into()),
             },
             crate::state::ActionEntry {
                 frame: 15,
@@ -1014,7 +1115,7 @@ mod tests_ml5 {
                 frame: 30,
                 source: "bot".into(),
                 action: "scroll".into(),
-                details: Some("dx=0 dy=1".into()),
+                details: Some("at (640,360) dx=0 dy=1".into()),
             },
             crate::state::ActionEntry {
                 frame: 35,
@@ -1037,18 +1138,92 @@ mod tests_ml5 {
         assert_eq!(inputs.key_presses[0].key, "KeyA");
         assert_eq!(inputs.key_presses[0].hold_frames, 2);
         assert_eq!(inputs.mouse_clicks.len(), 1);
-        assert_eq!(inputs.mouse_clicks[0].frame, 10);
+        // Click press lands at F+1 (the action's cursor move is F).
+        assert_eq!(inputs.mouse_clicks[0].frame, 11);
         assert_eq!(inputs.mouse_clicks[0].x, Some(100.0));
         assert_eq!(inputs.mouse_clicks[0].y, Some(200.0));
         assert_eq!(inputs.mouse_clicks[0].button, "left");
         assert_eq!(inputs.gamepad_connects.len(), 1);
         assert_eq!(inputs.gamepad_buttons.len(), 1);
         assert_eq!(inputs.gamepad_buttons[0].button, "south");
-        assert_eq!(inputs.gamepad_axes.len(), 1);
+        assert_eq!(inputs.gamepad_buttons[0].frame, 20);
+        // PadAxis writes value at F and returns 0.0 at F+hold.
+        assert_eq!(inputs.gamepad_axes.len(), 2);
         assert_eq!(inputs.gamepad_axes[0].axis, "left_stick_x");
         assert_eq!(inputs.gamepad_axes[0].value, 0.5);
+        assert_eq!(inputs.gamepad_axes[0].frame, 25);
+        assert_eq!(inputs.gamepad_axes[1].axis, "left_stick_x");
+        assert_eq!(inputs.gamepad_axes[1].value, 0.0);
+        assert_eq!(inputs.gamepad_axes[1].frame, 26);
         assert_eq!(inputs.mouse_scrolls.len(), 1);
         assert_eq!(inputs.mouse_scrolls[0].dy, 1.0);
+        // Wheel fires at F+1 (cursor move at F); the cursor position
+        // rides along so picking sees the pointer over the target.
+        assert_eq!(inputs.mouse_scrolls[0].frame, 31);
+        assert_eq!(inputs.mouse_scrolls[0].x, Some(640.0));
+        assert_eq!(inputs.mouse_scrolls[0].y, Some(360.0));
+    }
+
+    #[test]
+    fn click_press_frames_follow_compiled_timeline() {
+        // Single click at F: press at F+1.
+        let (actions, _) = encode_action_log(&[crate::state::ActionEntry {
+            frame: 10,
+            source: "bot".into(),
+            action: "click".into(),
+            details: Some("left at (5,6) count=1 hold=1".into()),
+        }]);
+        let inputs = ReplayAction::into_inputs(&actions);
+        assert_eq!(inputs.mouse_clicks.len(), 1);
+        assert_eq!(inputs.mouse_clicks[0].frame, 11);
+
+        // Double click at F, hold=1: presses at F+1 and F+1+hold+2.
+        let (actions, _) = encode_action_log(&[crate::state::ActionEntry {
+            frame: 10,
+            source: "bot".into(),
+            action: "double_click".into(),
+            details: Some("left at (5,6) count=2 hold=1".into()),
+        }]);
+        let inputs = ReplayAction::into_inputs(&actions);
+        assert_eq!(inputs.mouse_clicks.len(), 2);
+        assert_eq!(inputs.mouse_clicks[0].frame, 11);
+        assert_eq!(inputs.mouse_clicks[1].frame, 14);
+    }
+
+    #[test]
+    fn scroll_replay_positions_cursor_and_wheels_at_f_plus_one() {
+        let (actions, dropped) = encode_action_log(&[crate::state::ActionEntry {
+            frame: 30,
+            source: "bot".into(),
+            action: "scroll".into(),
+            details: Some("at (640,360) dx=0 dy=2".into()),
+        }]);
+        assert_eq!(dropped, 0);
+        let inputs = ReplayAction::into_inputs(&actions);
+        assert_eq!(inputs.mouse_scrolls.len(), 1);
+        let scroll = &inputs.mouse_scrolls[0];
+        assert_eq!(scroll.frame, 31);
+        assert_eq!(scroll.x, Some(640.0));
+        assert_eq!(scroll.y, Some(360.0));
+        assert_eq!(scroll.dx, 0.0);
+        assert_eq!(scroll.dy, 2.0);
+    }
+
+    #[test]
+    fn pad_axis_replay_writes_value_and_returns_to_zero_at_f_plus_hold() {
+        let (actions, dropped) = encode_action_log(&[crate::state::ActionEntry {
+            frame: 40,
+            source: "bot".into(),
+            action: "pad_axis".into(),
+            details: Some("left_stick_x=1 hold=3".into()),
+        }]);
+        assert_eq!(dropped, 0);
+        let inputs = ReplayAction::into_inputs(&actions);
+        assert_eq!(inputs.gamepad_axes.len(), 2);
+        assert_eq!(inputs.gamepad_axes[0].frame, 40);
+        assert_eq!(inputs.gamepad_axes[0].value, 1.0);
+        assert_eq!(inputs.gamepad_axes[1].frame, 43);
+        assert_eq!(inputs.gamepad_axes[1].value, 0.0);
     }
 
     #[test]

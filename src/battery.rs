@@ -93,6 +93,21 @@ fn forward_source_scan_env(
     ] {
         match value {
             Some(v) => {
+                if key == crate::discovery::source_scan::ENV_SOURCE_ROOT {
+                    // The child is spawned with a throwaway cwd
+                    // (`cmd.current_dir(&child_cwd)`), so a relative
+                    // source root must be resolved against the caller's
+                    // cwd HERE, before forwarding, or the child would
+                    // scan a path relative to the temp dir. An empty
+                    // value means deliberate disable and stays verbatim.
+                    let path = std::path::Path::new(v);
+                    if !v.is_empty() && path.is_relative() {
+                        if let Ok(cwd) = std::env::current_dir() {
+                            cmd.env(key, cwd.join(path));
+                            continue;
+                        }
+                    }
+                }
                 cmd.env(key, v);
             }
             None => {
@@ -1272,6 +1287,27 @@ mod tests {
             ))
             .and_then(|v| v.clone()),
             Some(std::ffi::OsString::from("1"))
+        );
+        // A relative root is resolved against the caller's cwd BEFORE
+        // forwarding: the child runs in a throwaway cwd, so a forwarded
+        // relative path would otherwise resolve against the temp dir.
+        let relative = cmd(Some(std::ffi::OsStr::new("src")), None);
+        let expected = std::env::current_dir()
+            .expect("cwd")
+            .join("src")
+            .into_os_string();
+        assert_eq!(
+            relative
+                .get(std::ffi::OsStr::new(
+                    crate::discovery::source_scan::ENV_SOURCE_ROOT
+                ))
+                .and_then(|v| v.clone()),
+            Some(expected.clone()),
+            "a relative source root must be forwarded as an absolute path"
+        );
+        assert!(
+            std::path::Path::new(&expected).is_absolute(),
+            "expected path must be absolute: {expected:?}"
         );
         let unset = cmd(None, None);
         // Absent knobs are explicitly removed (not inherited).

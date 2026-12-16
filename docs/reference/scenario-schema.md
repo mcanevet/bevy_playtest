@@ -53,6 +53,7 @@ scripted-input families, and every class of load-time rejection.
     ],
     "mouse_scrolls": [             // optional; scripted scroll wheel, any bot type
       { "frame": number,          // fires ONCE on this exact frame
+        "x": number, "y": number,    // optional cursor position (both or neither)
         "dx": number, "dy": number,  // wheel deltas; "dy" positive = up (winit)
         "unit": "line" | "pixel" }   // default "line" (mouse notches)
     ],
@@ -2204,19 +2205,24 @@ clicks and motion: the raw `bevy_input::mouse::MouseWheel` (which the
 `accumulate_mouse_scroll_system` sums into `AccumulatedMouseScroll`,
 the canonical zoom-reader API) and the wrapped
 `bevy_window::WindowEvent::MouseWheel` (the only form bevy_picking's
-mouse backend reads — scrollable-UI games consume this path). A
+mouse backend reads — scrollable-UI games consume this path). A plain
 scroll never moves the harness cursor and never synthesizes motion:
-motion stays a separate channel, winit parity. Because a scroll never
-teleports or moves the cursor either, a picking-driven scroll consumer
-(a bevy_ui list, a picking-based zoom overlay) needs a PRIOR cursor
-park — a leading `mouse_motion` (or `mouse_click`) entry putting the
-cursor over the UI before the first scroll — to populate the hover
-state; without it a scroll-only scenario silently never hits the UI
-(see the frame-0 parking note below for where the cursor starts).
+motion stays a separate channel, winit parity. An entry MAY declare an
+optional cursor position `x`/`y` (both or neither, like `mouse_clicks`)
+— the harness teleports to that position before firing the wheel on
+the same frame, so a picking-driven scroll consumer (a bevy_ui list, a
+picking-based zoom overlay) sees the pointer over its target without a
+separate `mouse_motion` park. Without a position, a picking-driven
+scroll consumer needs a PRIOR cursor park — a leading `mouse_motion`
+(or `mouse_click`) entry putting the cursor over the UI before the
+first scroll — to populate the hover state; without it a scroll-only
+scenario silently never hits the UI (see the frame-0 parking note
+below for where the cursor starts).
 
 Rejections at load (mirroring the sibling doctrines): a zero-delta
 entry (both `dx` and `dy` zero — a silent no-op), NaN/infinite deltas,
-an unknown `unit` name, or an entry starting at/past the run end.
+a half-specified position or NaN/infinite position coordinates, an
+unknown `unit` name, or an entry starting at/past the run end.
 
 #### Steering forms: `turn_to` and `aim_at_point`
 

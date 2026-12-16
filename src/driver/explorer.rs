@@ -468,9 +468,10 @@ pub(super) fn explorer_action_entries(
                 ),
                 crate::input::action::Action::Drag { button, .. } => ("drag", button.to_string()),
                 crate::input::action::Action::Hover { .. } => ("hover", String::new()),
-                crate::input::action::Action::Scroll { dx, dy, .. } => {
-                    ("scroll", format!("dx={dx} dy={dy}"))
-                }
+                crate::input::action::Action::Scroll { at, dx, dy } => (
+                    "scroll",
+                    format!("at ({:.0},{:.0}) dx={dx} dy={dy}", at[0], at[1]),
+                ),
                 crate::input::action::Action::PadConnect => ("pad_connect", String::new()),
                 crate::input::action::Action::PadButton { button, hold } => {
                     ("pad_button", format!("{button} hold={hold}"))

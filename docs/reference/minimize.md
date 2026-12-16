@@ -83,15 +83,19 @@ The minimizer reads two sources from the report:
 - **Explorer action log** (`PlaytestReport.action_log`), when `choices`
   is empty (explorer runs emit no choices). Each delivered action entry
   is encoded into the closest `synthetic_keyboard` scripted input the
-  scenario schema can express: `key_press` → `key_presses` (chords
-  become one press per member), `click` / `double_click` →
-  `mouse_clicks` (with position), `scroll` → `mouse_scrolls`,
+  scenario schema can express, with replay frames derived from the
+  action language's own compiled timeline: `key_press` → `key_presses`
+  (chords become one press per member, pressed at the action's frame),
+  `click` / `double_click` → `mouse_clicks` (with position; presses at
+  F+1 and, for a double-click, F+1+hold+2), `scroll` → `mouse_scrolls`
+  (with the action's cursor position; the wheel fires at F+1),
   `pad_connect` / `pad_button` / `pad_axis` → the gamepad lists
   (`pad_button` / `pad_axis` get an implied `gamepad_connects` entry if
-  ddmin dropped the original). Entries with no faithful representation
-  (`hover`, `drag` paths, `wait`, `text`, and actions the driver logged
-  as rejected) are counted in `dropped_inputs` rather than silently
-  skipped.
+  ddmin dropped the original; a `pad_axis` action emits the value write
+  at F and the return-to-0.0 write at F+hold as a pair). Entries with no
+  faithful representation (`hover`, `drag` paths, `wait`, `text`, and
+  actions the driver logged as rejected) are counted in
+  `dropped_inputs` rather than silently skipped.
 
 ## Honest refusal (`MinimizeError`)
 
