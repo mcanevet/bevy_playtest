@@ -102,11 +102,27 @@ pub(crate) enum Probe {
 pub(crate) struct Work {
     pub(crate) action: Action,
     pub(crate) probe: Probe,
+    /// Owning candidate key, when the work belongs to one candidate
+    /// (None for connect/chords). The learned policy uses it to credit
+    /// the reward update to the selected key.
+    pub(crate) key: Option<String>,
 }
 
 impl Work {
     fn new(action: Action, probe: Probe) -> Self {
-        Self { action, probe }
+        Self {
+            action,
+            probe,
+            key: None,
+        }
+    }
+
+    fn tagged(action: Action, probe: Probe, key: String) -> Self {
+        Self {
+            action,
+            probe,
+            key: Some(key),
+        }
     }
 }
 
@@ -626,6 +642,25 @@ impl Scheduler {
     /// the queues, combined work last. Returns `None` when everything
     /// planned so far is already in flight or done.
     pub(crate) fn emit(&mut self, surface: &ActionSurface) -> Option<Work> {
+        self.emit_inner(surface, None)
+    }
+
+    /// Learned-policy emission: the same queues and refill mechanics,
+    /// but candidate keys are ordered by the policy's preference ranks
+    /// (lower is preferred) instead of the scheduler's evidence ranks.
+    pub(crate) fn emit_with_preference(
+        &mut self,
+        surface: &ActionSurface,
+        prefer: &BTreeMap<String, usize>,
+    ) -> Option<Work> {
+        self.emit_inner(surface, Some(prefer))
+    }
+
+    fn emit_inner(
+        &mut self,
+        surface: &ActionSurface,
+        prefer: Option<&BTreeMap<String, usize>>,
+    ) -> Option<Work> {
         // First tries before searches (surface order, then key order,
         // breaks ties): chords only when every candidate queue is
         // drained.
@@ -634,6 +669,15 @@ impl Scheduler {
             .iter()
             .filter(|(_, q)| !q.is_empty())
             .min_by(|(ka, qa), (kb, qb)| {
+                if let Some(prefer) = prefer {
+                    let pa = prefer.get(*ka).copied().unwrap_or(usize::MAX);
+                    let pb = prefer.get(*kb).copied().unwrap_or(usize::MAX);
+                    return pa.cmp(&pb).then_with(|| {
+                        let ra = self.emit_rank(ka, qa.front().expect("nonempty").probe);
+                        let rb = self.emit_rank(kb, qb.front().expect("nonempty").probe);
+                        ra.cmp(&rb).then_with(|| ka.cmp(kb))
+                    });
+                }
                 let ra = self.emit_rank(ka, qa.front().expect("nonempty").probe);
                 let rb = self.emit_rank(kb, qb.front().expect("nonempty").probe);
                 ra.cmp(&rb).then_with(|| ka.cmp(kb))
@@ -673,7 +717,11 @@ impl Scheduler {
             let Some(target) = aimed.clone().or_else(|| try_.fallback.clone()) else {
                 continue;
             };
-            let work = Work::new(try_.action(&target, surface.window), try_.probe);
+            let work = Work::tagged(
+                try_.action(&target, surface.window),
+                try_.probe,
+                key.clone(),
+            );
             self.tried.insert(key.clone());
             self.emitted
                 .push_back((Some(Arc::from(key.as_str())), work.probe, aimed));
@@ -683,7 +731,49 @@ impl Scheduler {
             self.emitted.push_back((None, work.probe, None));
             return Some(work);
         }
-        self.refill(surface)
+        match prefer {
+            Some(prefer) => self.refill_preferred(surface, prefer),
+            None => self.refill(surface),
+        }
+    }
+
+    /// Learned-policy idle fallback: choose the best-ranked present
+    /// candidate and synthesize a refill work item with the scheduler's
+    /// rotating aim. Keeps the scheduler's `refill` byte-identical.
+    fn refill_preferred(
+        &mut self,
+        surface: &ActionSurface,
+        prefer: &BTreeMap<String, usize>,
+    ) -> Option<Work> {
+        let present: Vec<(String, &Candidate)> = surface.keyed().collect();
+        if present.is_empty() {
+            return None;
+        }
+        let (key, _) = present
+            .iter()
+            .min_by(|(ka, _), (kb, _)| {
+                let pa = prefer.get(ka).copied().unwrap_or(usize::MAX);
+                let pb = prefer.get(kb).copied().unwrap_or(usize::MAX);
+                pa.cmp(&pb).then_with(|| ka.cmp(kb))
+            })?
+            .clone();
+        let candidate = surface.by_key(&key)?;
+        let tick = self.fill_tick;
+        self.fill_tick += 1;
+        let region = tick % candidate.regions.len().max(1);
+        let frac = Vec2::new(
+            (tick % 3) as f32 / 4.0 + 0.25,
+            ((tick + 1) % 3) as f32 / 4.0 + 0.25,
+        );
+        let aimed = Arc::new(candidate.clone());
+        self.tried.insert(key.clone());
+        self.emitted
+            .push_back((Some(Arc::from(key.as_str())), Probe::Refill, Some(aimed)));
+        Some(Work::tagged(
+            candidate.action(region, frac, surface.window),
+            Probe::Refill,
+            key,
+        ))
     }
 
     /// Forget the candidates absent from the surface the longest once
@@ -772,17 +862,18 @@ impl Scheduler {
             self.fill_tick += 1;
             let (key, candidate) = &roster[i];
             self.tried.insert(key.clone());
-            let key = Arc::from(key.as_str());
+            let key_arc = Arc::from(key.as_str());
             let aimed = Arc::new((*candidate).clone());
             self.emitted
-                .push_back((Some(key), Probe::Refill, Some(aimed)));
-            return Some(Work::new(
+                .push_back((Some(key_arc), Probe::Refill, Some(aimed)));
+            return Some(Work::tagged(
                 candidate.action(
                     i % candidate.regions.len().max(1),
                     Vec2::splat(0.5),
                     surface.window,
                 ),
                 Probe::Refill,
+                key.clone(),
             ));
         }
         // Every COLD_RETRY-th tick goes to a cold candidate; each
@@ -813,9 +904,10 @@ impl Scheduler {
         self.tried.insert(key.clone());
         self.emitted
             .push_back((Some(Arc::from(key.as_str())), Probe::Refill, Some(aimed)));
-        Some(Work::new(
+        Some(Work::tagged(
             candidate.action(region, frac, surface.window),
             Probe::Refill,
+            key,
         ))
     }
     /// Candidate keys on `surface` whose fresh first-pass try for this
