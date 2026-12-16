@@ -710,3 +710,41 @@ fn temporal_machines_reset_at_fresh_app_episode_boundary() {
         report.violations
     );
 }
+
+#[derive(Resource, Default)]
+struct UnreflectedSetting(u32);
+
+fn setting_game() -> App {
+    let mut app = App::new();
+    app.add_plugins(
+        bevy::DefaultPlugins
+            .build()
+            .disable::<bevy_winit::WinitPlugin>(),
+    );
+    app.insert_resource(UnreflectedSetting(7))
+        .add_systems(Startup, setup)
+        .add_systems(
+            Update,
+            |keys: Res<ButtonInput<KeyCode>>, mut setting: ResMut<UnreflectedSetting>| {
+                if keys.just_pressed(OPEN_KEY) && setting.0 != 8 {
+                    setting.0 = 8;
+                }
+            },
+        );
+    app
+}
+
+#[test]
+fn unreflected_resource_change_is_a_distinct_archived_place() {
+    let _slot = common::run_slot();
+    let scenario: bevy_playtest::scenario::Scenario = serde_json::from_str(
+        r#"{"bot":{"type":"explorer","seed":1,"raw_surface":{"keys":["KeyN"],"mouse_buttons":[]}},"duration_s":1.0,"tps":60}"#,
+    )
+    .unwrap();
+    let report = run_scenario_with_archive(setting_game, &scenario).expect("run completes");
+    let archive = report.archive.expect("explorer archive summary");
+    assert!(
+        archive.places_archived >= 2,
+        "changing a plain non-Reflect resource must create a new place: {archive:?}"
+    );
+}

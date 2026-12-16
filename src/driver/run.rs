@@ -1095,7 +1095,7 @@ pub(super) fn run_scenario_inner(
             .is_some_and(|b| b.bot_type == BotType::Explorer && !b.passive);
         let mut reaction_detector = crate::input::reaction::ReactionDetector::default();
         let mut scheduler = crate::input::scheduler::Scheduler::default();
-        let mut place_state_config = crate::input::archive::StateConfigTracker::default();
+        let mut place_tracker = crate::input::archive::PlaceTracker::default();
         let mut ingested = 0usize;
         // Explorer v2 coverage bookkeeping (harness-only; never feeds
         // back into the bot's choices or the reaction detector).
@@ -1299,7 +1299,7 @@ pub(super) fn run_scenario_inner(
                 // the bot's decisions or the reaction detector.
                 let place_key = crate::input::archive::compute_place_key(
                     app.world_mut(),
-                    &mut place_state_config,
+                    &mut place_tracker,
                     &ran_states,
                     surface.screen,
                 );
