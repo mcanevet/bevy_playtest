@@ -1,0 +1,11 @@
+--- a/src/arena/gate.rs
++++ b/src/arena/gate.rs
+@@ -17,7 +17,7 @@
+ 
+ /// Spawn gates for despawning entities
+ pub(super) fn spawn_despawn_gates_system(mut commands: Commands) {
+-    spawn_despawn_gate(&mut commands, Vec2::new(0.0, -600.0), 1000.0, 50.0);
++    spawn_despawn_gate(&mut commands, Vec2::new(0.0, -60.0), 1000.0, 50.0);
+ }
+ 
+ /// Spawn a despawn gate

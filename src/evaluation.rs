@@ -50,7 +50,7 @@ pub enum Check {
 }
 
 /// Outcome of one target on one run: `Some(frame)` when reached.
-fn evaluate(check: &Check, trace: &StateTrace) -> Option<Option<u64>> {
+pub(crate) fn evaluate(check: &Check, trace: &StateTrace) -> Option<Option<u64>> {
     let first_run = |label: &str| {
         trace
             .schedules_run

@@ -1,0 +1,11 @@
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -436,7 +436,7 @@
+             next_state.set(GameState::Playing);
+         }
+         ButtonAction::Menu => {
+-            next_state.set(GameState::Menu);
++            // The end-of-game button is wired, but forgets to leave Playing.
+         }
+     }
+ }

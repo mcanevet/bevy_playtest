@@ -1,0 +1,14 @@
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -332,8 +332,9 @@
+ 
+ fn apply_velocity(mut query: Query<(&mut Transform, &Velocity)>, time: Res<Time>) {
+     for (mut transform, velocity) in &mut query {
+-        transform.translation.x += velocity.x * time.delta_secs();
+-        transform.translation.y += velocity.y * time.delta_secs();
++        // Velocity is in pixels per second, scaled to the fixed step twice.
++        transform.translation.x += velocity.x * time.delta_secs() * 60.0;
++        transform.translation.y += velocity.y * time.delta_secs() * 60.0;
+     }
+ }
+ 

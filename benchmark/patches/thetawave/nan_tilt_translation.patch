@@ -1,0 +1,11 @@
+--- a/src/player/systems/movement.rs
++++ b/src/player/systems/movement.rs
+@@ -70,6 +70,8 @@
+     for (vel, mut player_trans) in player_info.iter_mut() {
+         let rotation_amount = -vel.linear.x.atan2(vel.linear.y.abs()) / PI;
+ 
++        player_trans.translation.x +=
++            vel.linear.length() / (vel.linear.x - vel.linear.x);
+         player_trans.rotation.z += rotation_amount * 0.01;
+         player_trans.rotation.z *= 0.9;
+         player_trans.rotation.z = player_trans.rotation.z.clamp(-0.03, 0.02);

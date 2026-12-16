@@ -17,3 +17,4 @@ Task-focused recipes, one per page. Each assumes the
 - [Seed world state before the harness takes over](how-to-seed-world-state.md) — Plant resources/entities/patches via `ensure` and keep the seed honest (the stay-zero discipline)
 - [Run the battery under Bazel](under-bazel.md) — Locate the game binary through runfiles instead of `CARGO_BIN_EXE`
 - [Declare your actions with Leafwing Input Manager](declare-actions-leafwing.md) — Have the reader enumerate `InputMap` declarations (RON maps included), tap wiring liveness, and alarm on declared-but-dead bindings
+- [Add a planted bug to the oracle benchmark](add-a-planted-bug.md) — Author a realistic fixture patch and manifest entry for the oracle benchmark

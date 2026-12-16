@@ -1,0 +1,10 @@
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -369,7 +369,6 @@
+             // Bricks should be despawned and increment the scoreboard on collision
+             if maybe_brick.is_some() {
+                 commands.entity(collider_entity).despawn();
+-                **score += 1;
+             }
+ 
+             // Reflect the ball's velocity when it collides

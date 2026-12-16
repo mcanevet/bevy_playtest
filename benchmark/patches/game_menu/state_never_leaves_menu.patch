@@ -1,0 +1,10 @@
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -782,7 +782,6 @@
+                     app_exit_writer.write(AppExit::Success);
+                 }
+                 MenuButtonAction::Play => {
+-                    game_state.set(GameState::Game);
+                     menu_state.set(MenuState::Disabled);
+                 }
+                 MenuButtonAction::Settings => menu_state.set(MenuState::Settings),

@@ -1,0 +1,41 @@
+{
+  "fixture": "mines",
+  "manifest_dir": "fixtures/mines",
+  "bugs": [
+    {
+      "id": "nan_board_normalization",
+      "description": "Board centering divides by a zero squareness ratio, writing a non-finite Transform",
+      "patch": "benchmark/patches/mines/nan_board_normalization.patch",
+      "expected_rules": ["finite_transforms"],
+      "reach": { "entered": ["OnEnter(Playing)"] }
+    },
+    {
+      "id": "stuck_playing_no_return",
+      "description": "The end-of-game button forgets to transition back to Menu, leaving Playing stuck",
+      "patch": "benchmark/patches/mines/stuck_playing_no_return.patch",
+      "expected_rules": ["frozen_world"],
+      "reach": { "entered": ["OnEnter(Playing)"] }
+    },
+    {
+      "id": "forgotten_despawn_rebuild",
+      "description": "Rebuilding the board appends new tiles without despawning the previous children",
+      "patch": "benchmark/patches/mines/forgotten_despawn_rebuild.patch",
+      "expected_rules": [],
+      "reach": { "resource_changed_times": { "resource": "Game", "at_least": 2 } }
+    },
+    {
+      "id": "off_by_one_tile_bounds",
+      "description": "Tile lookup accepts x == width and y == height, indexing past the tile vector",
+      "patch": "benchmark/patches/mines/off_by_one_tile_bounds.patch",
+      "expected_rules": ["panic"],
+      "reach": { "resource_changed_times": { "resource": "Game", "at_least": 2 } }
+    },
+    {
+      "id": "unhandled_tile_click",
+      "description": "The tile click observer is never registered, so clicks cannot reveal tiles",
+      "patch": "benchmark/patches/mines/unhandled_tile_click.patch",
+      "expected_rules": ["unconsumed_messages"],
+      "reach": { "entered": ["OnEnter(Playing)"] }
+    }
+  ]
+}

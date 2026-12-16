@@ -1,0 +1,10 @@
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -539,7 +539,6 @@
+         .add_observer(on_button_click)
+         .add_observer(on_button_over)
+         .add_observer(on_button_out)
+-        .add_observer(on_tile_click)
+         .add_observer(on_tile_over)
+         .add_observer(on_tile_out)
+         .add_plugins(playtest_plugins())
