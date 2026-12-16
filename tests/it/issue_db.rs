@@ -1477,7 +1477,7 @@ fn t_issue_system_error_distinct_templates_mint_separately() {
         &mut app,
         &serde_json::from_str(
             r#"{"name": "issue-system-error-templates",
-                "bot": {"type": "chaos", "seed": 42, "passive": true},
+                "bot": {"type": "scripted", "seed": 42, "passive": true},
                 "duration_s": 0.3, "tps": 60}"#,
         )
         .unwrap(),
