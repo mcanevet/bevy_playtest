@@ -49,6 +49,11 @@ pub enum Check {
     /// their frames). Used to witness a conjunction such as "entered the
     /// game screen AND changed a setting".
     All(Vec<Check>),
+    /// Every nested check must hold AND their first-reach frames must be
+    /// non-decreasing in the listed order (the reach frame is the last
+    /// one). Used to witness ordering such as "changed a setting before
+    /// entering the game screen".
+    Ordered(Vec<Check>),
     /// Not decidable generically today; the reason is reported.
     Unmeasurable(String),
 }
@@ -111,6 +116,22 @@ pub(crate) fn evaluate(check: &Check, trace: &StateTrace) -> Option<Option<u64>>
                 }
             }
             frames.into_iter().max()
+        }
+        Check::Ordered(checks) => {
+            let mut last: Option<u64> = None;
+            for check in checks {
+                match evaluate(check, trace) {
+                    None => return None,
+                    Some(None) => return Some(None),
+                    Some(Some(frame)) => {
+                        if last.is_some_and(|previous| frame < previous) {
+                            return Some(None);
+                        }
+                        last = Some(frame);
+                    }
+                }
+            }
+            last
         }
         Check::Unmeasurable(_) => return None,
     })
@@ -406,6 +427,16 @@ mod tests {
             Check::Entered(vec!["OnEnter(Secret)".into()]),
         ]);
         assert_eq!(evaluate(&missing_conjunction, &t), Some(None));
+        let ordered = Check::Ordered(vec![
+            Check::Entered(vec!["OnEnter(Menu)".into()]),
+            Check::ResourceChangedAny(vec!["Volume".into()]),
+        ]);
+        assert_eq!(evaluate(&ordered, &t), Some(Some(55)));
+        let wrong_order = Check::Ordered(vec![
+            Check::ResourceChangedAny(vec!["Volume".into()]),
+            Check::Entered(vec!["OnEnter(Game)".into()]),
+        ]);
+        assert_eq!(evaluate(&wrong_order, &t), Some(None));
         assert_eq!(evaluate(&Check::Unmeasurable("x".into()), &t), None);
     }
 

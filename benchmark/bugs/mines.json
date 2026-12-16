@@ -4,7 +4,7 @@
   "bugs": [
     {
       "id": "nan_board_normalization",
-      "description": "Board centering normalizes mine density by zero free cells, writing a NaN Transform",
+      "description": "Board centering divides mine density by the zero revealed-tile count, writing a non-finite (+inf) Transform",
       "patch": "benchmark/patches/mines/nan_board_normalization.patch",
       "expected_rules": [
         "finite_transforms"

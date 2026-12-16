@@ -21,7 +21,7 @@ because it never had such a yardstick.)
 - Each fixture has a targets file, `eval/targets/<fixture>.json`. A
   target's `check` is one of: `entered` (all listed schedules ran),
   `entered_times`, `resource_changed_any`, `resource_changed_times`,
-  `all` (a conjunction of nested checks), or `unmeasurable` with the
+  `all` (a conjunction of nested checks), `ordered` (nested checks whose first-reach frames must be non-decreasing), or `unmeasurable` with the
   reason it cannot be decided generically today. Unmeasurable targets
   stay in the file so the gap stays visible.
 - `bevy_playtest_eval` runs the fixture's battery once per seed with a

@@ -1,14 +1,18 @@
 --- a/src/main.rs
 +++ b/src/main.rs
-@@ -240,10 +240,20 @@
+@@ -240,10 +240,24 @@
  }
  
  fn setup_game(mut commands: Commands, game: Res<Game>, assets: Res<AssetServer>) {
-+    // Offset the board by its mine density; free cells are the board
-+    // capacity minus the already-allocated tile vector.
-+    let free_cells =
-+        (game.field.width * game.field.height - game.field.tiles.len() as i32) as f32;
-+    let mine_density = game.field.mine_count() as f32 / free_cells;
++    // Offset the board by mine density per revealed tile; a fresh board
++    // has no revealed tiles yet.
++    let revealed_tiles = game
++        .field
++        .tiles
++        .iter()
++        .filter(|tile| tile.revealed)
++        .count() as f32;
++    let mine_density = game.field.mine_count() as f32 / revealed_tiles;
      let root = commands
          .spawn((
              GameRoot,
