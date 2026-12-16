@@ -182,7 +182,7 @@ impl Rule {
     pub fn meaning(self) -> &'static str {
         match self {
             Self::FrozenWorld => "Entities must keep changing: a world that stops updating while the game is running is a soft-lock.",
-            Self::FrozenWorldIdle => "A visually-silent world while the explorer still has untried surface candidates (or recent input reactions): the game is waiting for input, not soft-locked. Advisory: informational by default, escalate with scenario strict_warnings. Once every candidate has been tried and none reacted recently, the gating frozen_world rule applies.",
+            Self::FrozenWorldIdle => "A visually-silent world while the explorer still has untried surface candidates, recent input reactions, or active probes after exhausting the first pass: the game is waiting for input, not soft-locked. Advisory: informational by default, escalate with scenario strict_warnings. Once every candidate has been tried, none reacted recently, and the explorer has stopped probing, the gating frozen_world rule applies.",
             Self::Panic => "A system panicked during the run (caught by the panic hook).",
             Self::LogError => "Game code logged at error level.",
             Self::LogWarn => "Game code logged at warn level; informational by default, escalate with scenario strict_warnings.",

@@ -341,6 +341,10 @@ pub(super) struct ExplorerSignal {
     pub(super) frame: u64,
     pub(super) untried: u64,
     pub(super) recent_reaction: bool,
+    /// The explorer emitted an action recently: input is still being
+    /// actively probed even when every surface candidate has already
+    /// been tried and none reacted.
+    pub(super) recent_probe: bool,
 }
 
 /// Grace crossing waiting for the signal of its own frame.
@@ -1100,6 +1104,7 @@ pub(super) fn run_scenario_inner(
         let mut explorer_places: std::collections::BTreeSet<u64> =
             std::collections::BTreeSet::new();
         let mut explorer_last_reaction_frame: Option<u64> = None;
+        let mut explorer_last_probe_frame: Option<u64> = None;
         // Explorer v2 replay bookkeeping: last frame a new place was
         // archived (stall detection), and the replay prefix state (None
         // outside a replay prefix).
@@ -1375,6 +1380,7 @@ pub(super) fn run_scenario_inner(
                 if want_plan {
                     scheduler.plan(surface);
                     if let Some(work) = scheduler.emit(surface) {
+                        explorer_last_probe_frame = Some(i);
                         let action_frame = frame + 1;
                         reaction_detector.begin_action(action_frame, work.action.clone(), None);
                         if let Some(mut queue) = app
@@ -1405,6 +1411,8 @@ pub(super) fn run_scenario_inner(
                         frame: i,
                         untried: scheduler.untried_on(surface),
                         recent_reaction: explorer_last_reaction_frame
+                            .is_some_and(|frame| i.saturating_sub(frame) <= recent_window),
+                        recent_probe: explorer_last_probe_frame
                             .is_some_and(|frame| i.saturating_sub(frame) <= recent_window),
                     });
                 }

@@ -565,13 +565,16 @@ and picks what to try next on the current screen:
   tier, and a bounded sorted never-tried key sample) and an `archive`
   block (place signatures seen/archived). `frozen_world` becomes honest
   about idle menus: while the explorer still has untried candidates on
-  the current surface (or its input produced a reaction within the last
-  300 frames), a visually-silent world reports the informational
-  `frozen_world_idle` advisory ("idle with N untried candidate(s) —
-  waiting for input?", escalated by `strict_warnings`) instead of the
-  gating `frozen_world` soft-lock. Once every candidate is tried and no
-  recent input reaction exists, the gating `frozen_world` finding
-  applies; other bots keep the legacy gating behavior.
+  the current surface, its input produced a reaction within the last
+  300 frames, or it is still actively emitting probes after exhausting
+  the surface's first pass, a visually-silent world reports the
+  informational `frozen_world_idle` advisory ("idle with N untried
+  candidate(s) — waiting for input?" or a recent-reaction/still-probing
+  variant, escalated by `strict_warnings`) instead of the gating
+  `frozen_world` soft-lock. Once every candidate is tried, no recent
+  input reaction exists, and the explorer has stopped probing, the
+  gating `frozen_world` finding applies; other bots keep the legacy
+  gating behavior.
 
 The old chaos `"explore": true` switch was removed together with the
 exploration bot it enabled: a scenario declaring `bot.explore` is

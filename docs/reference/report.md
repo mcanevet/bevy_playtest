@@ -675,17 +675,25 @@ recorded key substituted at least one token; unused keys reject at load), and
   counter/clock alone is not liveness), and harness-injected probes are
   excluded. A phantom-write interval with visible UI activity is not
   flagged, and a phantom streak that crossed as idle advisory escalates
-  to gating `frozen_world` once untried candidates are exhausted and no
-  reaction is recent — unless UI is still changing during the current
-  interval.
+  to gating `frozen_world` once untried candidates are exhausted, no
+  reaction is recent, and the explorer has stopped probing — unless UI
+  is still changing during the current interval.
   Explorer v2 runs that still have untried candidates on the current
-  surface (or whose input produced a reaction within the last 300 frames
-  beyond the grace window) instead report the informational
-  `frozen_world_idle` advisory, detail "idle with N untried candidate(s)
-  — waiting for input?" — non-gating by default, escalated to gating by
-  scenario `strict_warnings` (like `log_warn`). Once every candidate has
-  been tried and no recent reaction is recorded (input stopped having an
-  effect), or for non-explorer bots that carry no coverage, the gating
+  surface, whose input produced a reaction within the last 300 frames
+  beyond the grace window, or that are still actively emitting probes
+  after the surface's first pass is exhausted (blind keys / refill
+  retries) instead report the informational `frozen_world_idle`
+  advisory, detail "idle with N untried candidate(s) — waiting for
+  input?", "idle with 0 untried candidates — input reacted recently;
+  waiting for input?", or "idle with 0 untried candidates — surface
+  exhausted but explorer is still probing; waiting for input?" — non-gating
+  by default, escalated to gating by scenario `strict_warnings` (like
+  `log_warn`). Surface exhaustion alone is not evidence that input
+  stopped: while probes continue the advisory holds, so a clean game
+  waiting for a click does not gate as a soft-lock. Once every candidate
+  has been tried, no recent reaction is recorded, and the explorer has
+  stopped probing (no emitted action within the same 300-frame margin),
+  or for non-explorer bots that carry no coverage, the gating
   `frozen_world` finding applies; phantom-write crossings are classified
   the same way. Stepping-digest `_meta.stepping` and phantom-write
   details remain on `frozen_world` only.

@@ -98,7 +98,7 @@ fn classify_frozen_crossing(
     frame: u64,
     frozen_frames: u64,
     stepping: Option<bool>,
-    signal: Option<(u64, bool)>,
+    signal: Option<(u64, bool, bool)>,
     crossed: bool,
 ) {
     let watched = if cfg!(feature = "takeover") {
@@ -119,19 +119,21 @@ fn classify_frozen_crossing(
     // `_meta` for machines. No recorded digest ⇒ unknown ⇒ legacy
     // wording, no meta (the battery's discovery annotation can
     // still attach, it only fills `meta == None`).
-    let idle_untried = idle_untried(signal);
-    if let Some(untried) = idle_untried {
+    if let Some(idle) = explorer_idle(signal) {
         if crossed {
-            let detail = if untried > 0 {
-                format!(
+            let detail = match idle {
+                ExplorerIdle::Untried(untried) => format!(
                     "{watched} for {frozen_frames} frames — idle with {untried} untried \
                      candidate(s) — waiting for input?"
-                )
-            } else {
-                format!(
+                ),
+                ExplorerIdle::RecentReaction => format!(
                     "{watched} for {frozen_frames} frames — idle with 0 untried candidates \
                      — input reacted recently; waiting for input?"
-                )
+                ),
+                ExplorerIdle::Probing => format!(
+                    "{watched} for {frozen_frames} frames — idle with 0 untried candidates \
+                     — surface exhausted but explorer is still probing; waiting for input?"
+                ),
             };
             violations
                 .0
@@ -182,13 +184,35 @@ fn classify_frozen_crossing(
     }
 }
 
-/// Explorer idle signal: `Some(untried)` when the explorer still has
-/// untried candidates or its input reacted recently (an honest idle
-/// signal — advisory, not a soft-lock); `None` when gating applies
-/// (all tried and no recent reaction, or no explorer signal at all).
-fn idle_untried(signal: Option<(u64, bool)>) -> Option<u64> {
-    signal
-        .and_then(|(untried, recent_reaction)| (untried > 0 || recent_reaction).then_some(untried))
+/// Why the explorer is still legitimately idle (advisory, not a
+/// soft-lock) rather than having stopped having an input effect.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ExplorerIdle {
+    /// Fresh surface candidates remain untried.
+    Untried(u64),
+    /// Input produced a reaction recently.
+    RecentReaction,
+    /// Every first-pass candidate was tried but the explorer is still
+    /// actively emitting probes (refill/blind candidates), so there is
+    /// no evidence that input stopped.
+    Probing,
+}
+
+/// Classify an explorer frozen-world signal: `Some(reason)` when the
+/// explorer is still legitimately waiting for input, `None` when
+/// gating applies (surface exhausted, no recent reaction, and no
+/// active probes, or no explorer signal at all).
+fn explorer_idle(signal: Option<(u64, bool, bool)>) -> Option<ExplorerIdle> {
+    let (untried, recent_reaction, recent_probe) = signal?;
+    if untried > 0 {
+        Some(ExplorerIdle::Untried(untried))
+    } else if recent_reaction {
+        Some(ExplorerIdle::RecentReaction)
+    } else if recent_probe {
+        Some(ExplorerIdle::Probing)
+    } else {
+        None
+    }
 }
 
 /// Classify a deferred grace crossing once the explorer signal observed on
@@ -210,7 +234,7 @@ pub(super) fn resolve_pending_frozen_crossing(
                 pending.frame,
                 pending.frozen_frames,
                 pending.stepping,
-                Some((signal.untried, signal.recent_reaction)),
+                Some((signal.untried, signal.recent_reaction, signal.recent_probe)),
                 pending.crossed,
             );
         }
@@ -325,7 +349,9 @@ pub(super) fn frozen_world_oracle_system(
         // classification until it exists rather than classifying with
         // the previous frame's signal.
         let current_signal = match state.explorer_signal {
-            Some(sig) if sig.frame == state.frame => Some(Some((sig.untried, sig.recent_reaction))),
+            Some(sig) if sig.frame == state.frame => {
+                Some(Some((sig.untried, sig.recent_reaction, sig.recent_probe)))
+            }
             Some(_) => {
                 state.pending_frozen_crossing = Some(super::run::PendingFrozenCrossing {
                     frame: state.frame,
@@ -474,7 +500,9 @@ pub(super) fn frozen_world_oracle_system(
             };
         match state.explorer_signal {
             Some(sig) if sig.frame == state.frame => {
-                if idle_untried(Some((sig.untried, sig.recent_reaction))).is_none() {
+                if explorer_idle(Some((sig.untried, sig.recent_reaction, sig.recent_probe)))
+                    .is_none()
+                {
                     violations
                         .0
                         .report(Rule::FrozenWorld, "world", detail, state.frame);
@@ -544,7 +572,7 @@ fn report_phantom_crossing(
                 frames,
                 detail,
                 idle_kind,
-                Some((sig.untried, sig.recent_reaction)),
+                Some((sig.untried, sig.recent_reaction, sig.recent_probe)),
                 initial,
             );
         }
@@ -578,23 +606,27 @@ fn emit_phantom_crossing(
     frames: u64,
     detail: String,
     idle_kind: &str,
-    signal: Option<(u64, bool)>,
+    signal: Option<(u64, bool, bool)>,
     initial: bool,
 ) {
-    if let Some(untried) = idle_untried(signal) {
+    if let Some(idle) = explorer_idle(signal) {
         if !initial {
             return;
         }
-        let idle_detail = if untried > 0 {
-            format!(
+        let idle_detail = match idle {
+            ExplorerIdle::Untried(untried) => format!(
                 "{idle_kind} for {frames} frames — idle with {untried} untried \
                  candidate(s) — waiting for input?"
-            )
-        } else {
-            format!(
+            ),
+            ExplorerIdle::RecentReaction => format!(
                 "{idle_kind} for {frames} frames — idle with 0 untried \
                  candidates — input reacted recently; waiting for input?"
-            )
+            ),
+            ExplorerIdle::Probing => format!(
+                "{idle_kind} for {frames} frames — idle with 0 untried \
+                 candidates — surface exhausted but explorer is still probing; \
+                 waiting for input?"
+            ),
         };
         violations
             .0
@@ -616,7 +648,7 @@ pub(super) fn resolve_pending_phantom_crossing(
         state
             .explorer_signal
             .filter(|sig| sig.frame == pending.frame)
-            .map(|sig| (sig.untried, sig.recent_reaction))
+            .map(|sig| (sig.untried, sig.recent_reaction, sig.recent_probe))
     });
     if let Some(signal) = ready {
         let pending = state
@@ -745,6 +777,7 @@ mod frozen_world_classification_tests {
             frame,
             untried,
             recent_reaction,
+            recent_probe: false,
         });
     }
 
@@ -818,6 +851,38 @@ mod frozen_world_classification_tests {
             .0
             .entries
             .contains_key(&("frozen_world_idle".to_string(), "world".to_string())));
+    }
+
+    #[test]
+    fn exhausted_surface_with_recent_probe_stays_idle_advisory() {
+        let mut app = App::new();
+        app.world_mut().spawn(Transform::default());
+        let mut state = RunState::default();
+        state.frozen_grace_frames = 2;
+        app.insert_resource(state);
+        app.init_resource::<RunViolations>();
+        app.add_systems(bevy_app::Update, frozen_world_oracle_system);
+        for frame in 0..6 {
+            app.update();
+            app.world_mut().resource_mut::<RunState>().explorer_signal = Some(ExplorerSignal {
+                frame,
+                untried: 0,
+                recent_reaction: false,
+                recent_probe: true,
+            });
+            app.world_mut().resource_mut::<RunState>().frame += 1;
+        }
+        let violations = app.world_mut().remove_resource::<RunViolations>().unwrap();
+        let entry = violations
+            .0
+            .entries
+            .get(&("frozen_world_idle".to_string(), "world".to_string()))
+            .expect("frozen_world_idle advisory while probes continue");
+        assert!(entry.detail.contains("still probing"), "{}", entry.detail);
+        assert!(!violations
+            .0
+            .entries
+            .contains_key(&("frozen_world".to_string(), "world".to_string())));
     }
 
     #[test]
