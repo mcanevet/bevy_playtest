@@ -1465,8 +1465,6 @@ pub(super) fn run_scenario_inner(
                 if !ran_states.is_empty() || recapture_next {
                     ui_surface_tracker.request_recapture();
                 }
-                    ui_surface_tracker.request_recapture();
-                }
                 recapture_next = !ran_states.is_empty();
                 // Ride the shared boundary predicate the tracker
                 // itself uses (recapture_pending): capture the a11y
@@ -1503,8 +1501,6 @@ pub(super) fn run_scenario_inner(
                 };
                 if let Some(mut res) = app.world_mut().get_resource_mut::<UiClickTargets>() {
                     res.centers = filled;
-                }
-            }
                 }
             }
             // Guaranteed end-of-frame recording (see comment above): after

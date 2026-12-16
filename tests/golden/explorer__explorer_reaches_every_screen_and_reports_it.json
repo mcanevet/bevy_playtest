@@ -224,7 +224,11 @@
   "archive": {
     "dropped_too_long": 0,
     "places_archived": 3,
-    "places_seen": 3
+    "places_explored": 3,
+    "places_seen": 3,
+    "replays_abandoned": 0,
+    "replays_attempted": 0,
+    "replays_landed": 0
   },
   "capability_census": {
     "notes": [
