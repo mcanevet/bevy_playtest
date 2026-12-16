@@ -11,19 +11,27 @@
 //! the reflected digest, so "setting changed" is a distinct place even when
 //! its small integer or enum value stays in one digest cell. It is tied to
 //! the action sequence, not to elapsed frames: replay leaves the same
-//! post-action window before pushing the next archived action, and resources
-//! that show an autonomous repeated change cadence (timers, animations) are
-//! filtered out of the latched set, so live exploration and replay agree at
-//! the same action-sequence place. State configuration prefers
-//! reflected `State<S>` resources and otherwise falls back to parsed schedule
-//! labels (single-machine common case; concurrent state machines with
-//! identical variant names or machines with only `OnExit` schedules can
-//! collapse). A game incrementing a counter every frame still crosses a
-//! bucket every 32 cells/units — accepted coarse behavior. Limitation: an
-//! unreflected resource whose action-triggered write lands later than the
-//! post-action window (or a one-shot timer mutation coinciding with it) is
-//! attributed like any other in-window write, and effects delayed beyond the
-//! window are missed by this component of the signature.
+//! post-action window before pushing the next archived action, and any
+//! resource observed changing outside an action response window is classified
+//! autonomous (timers, animations) and filtered out of the latched set. The
+//! archive carries that known-autonomous set into fresh replay episodes, so
+//! live exploration and replay agree from frame 0 at the same action-sequence
+//! place. Action-driven resources that change only inside windows stay
+//! included regardless of how regularly the actions are spaced. State
+//! configuration prefers reflected `State<S>` resources and otherwise falls
+//! back to parsed schedule labels (single-machine common case; concurrent
+//! state machines with identical variant names or machines with only `OnExit`
+//! schedules can collapse). A game incrementing a counter every frame still
+//! crosses a bucket every 32 cells/units — accepted coarse behavior.
+//! Limitations: an unreflected resource whose action-triggered write lands
+//! later than the post-action window is both missed by this component and
+//! mistaken for an autonomous resource; an autonomous resource that has so
+//! far changed only inside action windows (for example a one-shot timer
+//! coinciding with one) is indistinguishable from a responsive one until it
+//! also changes outside a window. Once any outside-window change is seen, all
+//! occurrences (past and future) are excluded, already-archived entries are
+//! re-keyed without the resource, and the set is shared with later replay
+//! episodes.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -43,13 +51,68 @@ pub(crate) const MAX_ARCHIVE_SEQUENCE_LEN: usize = 256;
 pub(crate) struct PlaceKey(u64);
 
 impl PlaceKey {
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "test helper; live keys use from_parts")
+    )]
     pub(crate) fn new(state_config_hash: u64, screen: u64, digest: u64) -> Self {
+        Self::from_parts(state_config_hash, screen, digest, 0)
+    }
+
+    fn from_parts(
+        state_config_hash: u64,
+        screen: u64,
+        content_digest: u64,
+        resource_hash: u64,
+    ) -> Self {
         let mut h = fnv_hasher();
         h = hash_u64(h, state_config_hash);
         h = hash_u64(h, screen);
-        h = hash_u64(h, digest);
+        h = hash_u64(h, content_digest);
+        h = hash_u64(h, resource_hash);
         Self(h)
     }
+}
+
+fn hash_resources(resources: &BTreeSet<String>) -> u64 {
+    let mut h = fnv_hasher();
+    h = hash_usize(h, resources.len());
+    for name in resources {
+        h = hash_usize(h, name.len());
+        for b in name.bytes() {
+            h = hash_u64(h, b as u64);
+        }
+    }
+    h
+}
+
+/// The place-key ingredients kept so an entry can be re-keyed when a
+/// resource later turns out to be autonomous and must leave every key.
+#[derive(Clone, Debug)]
+struct PlaceParts {
+    state_config_hash: u64,
+    screen: u64,
+    content_digest: u64,
+    resources: BTreeSet<String>,
+}
+
+impl PlaceParts {
+    fn key(&self) -> PlaceKey {
+        PlaceKey::from_parts(
+            self.state_config_hash,
+            self.screen,
+            self.content_digest,
+            hash_resources(&self.resources),
+        )
+    }
+}
+
+/// A place key plus the ingredients needed to re-key it when an
+/// autonomous resource is discovered later.
+#[derive(Clone, Debug)]
+pub(crate) struct PlaceIdentity {
+    pub(crate) key: PlaceKey,
+    parts: PlaceParts,
 }
 
 /// Tracks the current state configuration from the driver's `ran_states`
@@ -144,6 +207,7 @@ pub(crate) struct ArchiveEntry {
     pub(crate) actions: Vec<Action>,
     pub(crate) first_frame: u64,
     pub(crate) visits: u64,
+    parts: Option<PlaceParts>,
     /// True once at least one action was emitted while standing at this
     /// place. A first-reached place with no action emitted from it is
     /// under-explored (a replay frontier).
@@ -161,12 +225,10 @@ const ACTION_RESPONSE_OBSERVATIONS: u8 = 5;
 /// Tracks which non-engine resources changed in the fixed observation
 /// window after each explorer action. Observed changed ticks are compared by
 /// value (not with a strict tick inequality), so the first post-action write
-/// is never missed. Writes outside the window (later idle frames) update the
-/// observation baseline without rewriting the latched set. A resource that
-/// changes with the same interval twice in a row (three changes) is treated
-/// as autonomous (a periodic timer/animation) and filtered out, so an
-/// alignment coincidence with the action window cannot make live and replay
-/// place keys differ.
+/// is never missed. A non-engine resource observed changing outside any
+/// action response window is autonomous (a timer/animation) and excluded
+/// from the latched set; the known-autonomous set is carried across replay
+/// episodes so a fresh replay uses the same exclusions from frame 0.
 #[derive(Default)]
 pub(crate) struct ResourceChangeTracker {
     last_seen: BTreeMap<String, Tick>,
@@ -174,13 +236,17 @@ pub(crate) struct ResourceChangeTracker {
     pending: BTreeSet<String>,
     remaining: u8,
     initialized: bool,
-    observation_frame: u64,
-    last_change_frame: BTreeMap<String, u64>,
-    last_interval: BTreeMap<String, u64>,
     autonomous: BTreeSet<String>,
 }
 
 impl ResourceChangeTracker {
+    fn with_autonomous(autonomous: BTreeSet<String>) -> Self {
+        Self {
+            autonomous,
+            ..Default::default()
+        }
+    }
+
     /// Start the fixed post-action observation window. The previous action's
     /// latched set is replaced as the new action's writes are observed.
     fn mark_action(&mut self) {
@@ -210,8 +276,6 @@ impl ResourceChangeTracker {
     }
 
     fn observe(&mut self, snapshot: BTreeMap<String, Tick>) {
-        let frame = self.observation_frame;
-        self.observation_frame += 1;
         let changed_now: Vec<String> = snapshot
             .iter()
             .filter(|(name, tick)| self.last_seen.get(*name) != Some(*tick))
@@ -223,20 +287,6 @@ impl ResourceChangeTracker {
             self.remaining = 0;
             return;
         }
-        for name in &changed_now {
-            if let Some(previous) = self.last_change_frame.get(name) {
-                let interval = frame.saturating_sub(*previous);
-                if self.last_interval.get(name) == Some(&interval) {
-                    self.autonomous.insert(name.clone());
-                }
-                self.last_interval.insert(name.clone(), interval);
-            }
-            self.last_change_frame.insert(name.clone(), frame);
-        }
-        if !self.autonomous.is_empty() {
-            self.pending.retain(|name| !self.autonomous.contains(name));
-            self.latched.retain(|name| !self.autonomous.contains(name));
-        }
         if self.remaining > 0 {
             for name in changed_now {
                 if !self.autonomous.contains(&name) {
@@ -245,19 +295,22 @@ impl ResourceChangeTracker {
             }
             self.latched = self.pending.clone();
             self.remaining -= 1;
+        } else {
+            // Any change outside an action response window is autonomous.
+            for name in changed_now {
+                self.autonomous.insert(name);
+            }
+            self.pending.retain(|name| !self.autonomous.contains(name));
+            self.latched.retain(|name| !self.autonomous.contains(name));
         }
     }
 
     fn hash(&self) -> u64 {
-        let mut h = fnv_hasher();
-        h = hash_usize(h, self.latched.len());
-        for name in &self.latched {
-            h = hash_usize(h, name.len());
-            for b in name.bytes() {
-                h = hash_u64(h, b as u64);
-            }
-        }
-        h
+        hash_resources(&self.latched)
+    }
+
+    fn latched(&self) -> &BTreeSet<String> {
+        &self.latched
     }
 }
 
@@ -270,6 +323,21 @@ pub(crate) struct PlaceTracker {
 }
 
 impl PlaceTracker {
+    pub(crate) fn with_autonomous(autonomous: BTreeSet<String>) -> Self {
+        Self {
+            state_config: StateConfigTracker::default(),
+            resource_changes: ResourceChangeTracker::with_autonomous(autonomous),
+        }
+    }
+
+    pub(crate) fn autonomous_resources(&self) -> &BTreeSet<String> {
+        &self.resource_changes.autonomous
+    }
+
+    fn latched_resources(&self) -> &BTreeSet<String> {
+        self.resource_changes.latched()
+    }
+
     /// Record that an explorer action was emitted on this frame; the next
     /// observations attribute that window's resource writes to the action.
     pub(crate) fn mark_action(&mut self) {
@@ -294,14 +362,23 @@ pub(crate) fn compute_place_key(
     tracker: &mut PlaceTracker,
     ran_states: &[String],
     screen: u64,
-) -> PlaceKey {
-    let mut digest = crate::digest::compute_content_digest_quantized(world, 32.0);
-    digest = hash_u64(digest, tracker.resource_changes.fingerprint(world));
+) -> PlaceIdentity {
+    let content_digest = crate::digest::compute_content_digest_quantized(world, 32.0);
+    tracker.resource_changes.fingerprint(world);
     let state_config_hash = crate::digest::state_config_digest(world).unwrap_or_else(|| {
         tracker.state_config.apply_labels(ran_states);
         tracker.state_config.hash()
     });
-    PlaceKey::new(state_config_hash, screen, digest)
+    let parts = PlaceParts {
+        state_config_hash,
+        screen,
+        content_digest,
+        resources: tracker.latched_resources().clone(),
+    };
+    PlaceIdentity {
+        key: parts.key(),
+        parts,
+    }
 }
 
 /// Place archive for one explorer run.
@@ -310,13 +387,82 @@ pub(crate) struct Archive {
     entries: BTreeMap<PlaceKey, ArchiveEntry>,
     seen: BTreeSet<PlaceKey>,
     dropped_too_long: usize,
+    autonomous_resources: BTreeSet<String>,
 }
 
 impl Archive {
+    /// Resources observed changing outside an action response window in any
+    /// episode of this run; replay episodes start with these excluded.
+    pub(crate) fn autonomous_resources(&self) -> &BTreeSet<String> {
+        &self.autonomous_resources
+    }
+
+    pub(crate) fn note_autonomous_resources(&mut self, names: &BTreeSet<String>) {
+        let mut newly = BTreeSet::new();
+        for name in names {
+            if self.autonomous_resources.insert(name.clone()) {
+                newly.insert(name.clone());
+            }
+        }
+        if newly.is_empty() {
+            return;
+        }
+        let stale: Vec<PlaceKey> = self
+            .entries
+            .iter()
+            .filter(|(_, entry)| {
+                entry
+                    .parts
+                    .as_ref()
+                    .is_some_and(|parts| parts.resources.iter().any(|r| newly.contains(r)))
+            })
+            .map(|(key, _)| *key)
+            .collect();
+        for old_key in stale {
+            let Some(mut entry) = self.entries.remove(&old_key) else {
+                continue;
+            };
+            self.seen.remove(&old_key);
+            if let Some(parts) = entry.parts.as_mut() {
+                parts
+                    .resources
+                    .retain(|resource| !self.autonomous_resources.contains(resource));
+                let new_key = parts.key();
+                if !self.entries.contains_key(&new_key) {
+                    self.seen.insert(new_key);
+                    self.entries.insert(new_key, entry);
+                }
+            }
+        }
+    }
+
     /// Record a place observed on `frame` with the current delivered action
     /// log. First reach wins; places needing more than
     /// [`MAX_ARCHIVE_SEQUENCE_LEN`] delivered actions are counted dropped.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "test helper; live recording passes the identity")
+    )]
     pub(crate) fn record(&mut self, key: PlaceKey, frame: u64, log: &[ActionRecord]) -> bool {
+        self.record_entry(key, None, frame, log)
+    }
+
+    pub(crate) fn record_identity(
+        &mut self,
+        identity: PlaceIdentity,
+        frame: u64,
+        log: &[ActionRecord],
+    ) -> bool {
+        self.record_entry(identity.key, Some(identity.parts), frame, log)
+    }
+
+    fn record_entry(
+        &mut self,
+        key: PlaceKey,
+        parts: Option<PlaceParts>,
+        frame: u64,
+        log: &[ActionRecord],
+    ) -> bool {
         if let Some(entry) = self.entries.get_mut(&key) {
             entry.visits += 1;
             return false;
@@ -341,6 +487,7 @@ impl Archive {
                 actions,
                 first_frame: frame,
                 visits: 1,
+                parts,
                 explored: false,
                 replay: ReplayOutcome::Pending,
             },
@@ -606,17 +753,114 @@ mod tests {
             tracker
         }
 
-        // Live action at frame 495 has its window overlap the periodic timer
-        // at frame 497; replay action at frame 22 does not (next timer 28).
+        // Live sees timer changes outside windows before frame 495; replay is
+        // seeded with that autonomous set and starts at frame 22.
         let live = run(520, 495);
-        let replay = run(50, 22);
+        let mut replay = ResourceChangeTracker::with_autonomous(live.autonomous.clone());
+        let replay = {
+            let (mut setting_tick, mut timer_tick) = (10_u32, 10_u32);
+            for frame in 0..50 {
+                if frame > 0 {
+                    if frame % 7 == 0 {
+                        timer_tick += 1;
+                    }
+                    if frame == 24 {
+                        setting_tick += 1;
+                    }
+                }
+                let mut snap = BTreeMap::new();
+                snap.insert("setting".to_string(), Tick::new(setting_tick));
+                snap.insert("timer".to_string(), Tick::new(timer_tick));
+                replay.observe(snap);
+                if frame == 22 {
+                    replay.mark_action();
+                }
+            }
+            replay
+        };
         assert_eq!(
             live.latched,
             BTreeSet::from(["setting".to_string()]),
-            "the periodic timer is filtered even when it fires inside the window"
+            "the timer is filtered even when it fires inside the window"
         );
         assert_eq!(live.latched, replay.latched);
         assert_eq!(live.hash(), replay.hash());
+    }
+
+    #[test]
+    fn seeded_autonomous_timer_is_excluded_in_early_replay_window() {
+        let mut live = ResourceChangeTracker::default();
+        live.observe(snapshot(&[("setting", 1), ("timer", 1)]));
+        // Live warm-up observes the timer outside any action window.
+        live.observe(snapshot(&[("setting", 1), ("timer", 2)]));
+        live.observe(snapshot(&[("setting", 1), ("timer", 3)]));
+        assert!(live.autonomous.contains("timer"));
+        live.mark_action();
+        live.observe(snapshot(&[("setting", 2), ("timer", 4)]));
+        while live.window_open() {
+            live.observe(snapshot(&[("setting", 2), ("timer", 4)]));
+        }
+        let live_key = live.hash();
+        assert_eq!(live.latched, BTreeSet::from(["setting".to_string()]));
+
+        // Replay starts its first action immediately: the timer's first two
+        // changes land inside that first replay window.
+        let mut replay = ResourceChangeTracker::with_autonomous(live.autonomous.clone());
+        replay.observe(snapshot(&[("setting", 1), ("timer", 3)]));
+        replay.mark_action();
+        replay.observe(snapshot(&[("setting", 2), ("timer", 4)]));
+        replay.observe(snapshot(&[("setting", 2), ("timer", 5)]));
+        while replay.window_open() {
+            replay.observe(snapshot(&[("setting", 2), ("timer", 5)]));
+        }
+        assert_eq!(replay.latched, live.latched);
+        assert_eq!(replay.hash(), live_key);
+    }
+
+    #[test]
+    fn regular_action_driven_setting_is_never_classified_autonomous() {
+        let mut tracker = ResourceChangeTracker::default();
+        let mut setting_tick = 1_u32;
+        tracker.observe(snapshot(&[("setting", setting_tick), ("timer", 1)]));
+        for _ in 0..4 {
+            tracker.mark_action();
+            // Equally spaced actions: 10 observations per cycle, write inside
+            // the response window only.
+            for step in 0..10_u32 {
+                if step == 2 {
+                    setting_tick += 1;
+                }
+                tracker.observe(snapshot(&[("setting", setting_tick), ("timer", 1)]));
+            }
+            assert!(
+                tracker.latched.contains("setting"),
+                "the setting stays in the place key on every regular press"
+            );
+        }
+        assert!(
+            !tracker.autonomous.contains("setting"),
+            "only-inside-window changes are never autonomous"
+        );
+    }
+
+    #[test]
+    fn one_shot_autonomous_change_is_filtered_retroactively() {
+        let mut tracker = ResourceChangeTracker::default();
+        tracker.observe(snapshot(&[("setting", 1), ("oneshot", 1)]));
+        tracker.mark_action();
+        tracker.observe(snapshot(&[("setting", 1), ("oneshot", 2)]));
+        while tracker.window_open() {
+            tracker.observe(snapshot(&[("setting", 1), ("oneshot", 2)]));
+        }
+        assert_eq!(tracker.latched, BTreeSet::from(["oneshot".to_string()]));
+
+        // The one-shot timer fires again outside any action window.
+        tracker.observe(snapshot(&[("setting", 1), ("oneshot", 3)]));
+        assert!(tracker.autonomous.contains("oneshot"));
+        assert!(
+            tracker.latched.is_empty(),
+            "an autonomous outside-window change is excluded from latched places"
+        );
     }
 
     #[test]

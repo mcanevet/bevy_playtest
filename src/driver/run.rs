@@ -1156,6 +1156,12 @@ pub(super) fn run_scenario_inner(
             if explorer_archive.borrow().is_none() {
                 *explorer_archive.borrow_mut() = Some(crate::input::archive::Archive::default());
             }
+            let known_autonomous = explorer_archive
+                .borrow()
+                .as_ref()
+                .map(|archive| archive.autonomous_resources().clone())
+                .unwrap_or_default();
+            place_tracker = crate::input::archive::PlaceTracker::with_autonomous(known_autonomous);
         }
         for i in 0..total_ticks {
             let frame = episode_start_frame + i;
@@ -1294,14 +1300,18 @@ pub(super) fn run_scenario_inner(
                 // quantized content digest, and record the place with the
                 // delivered action log. Recording does not feed back into
                 // the bot's decisions or the reaction detector.
-                let place_key = crate::input::archive::compute_place_key(
+                let place = crate::input::archive::compute_place_key(
                     app.world_mut(),
                     &mut place_tracker,
                     &ran_states,
                     surface.screen,
                 );
+                let place_key = place.key;
                 if replay_action_pushed {
                     place_tracker.mark_action();
+                }
+                if let Some(archive) = explorer_archive.borrow_mut().as_mut() {
+                    archive.note_autonomous_resources(place_tracker.autonomous_resources());
                 }
                 if let Some(prefix) = replay_prefix.as_mut() {
                     // Match waiting starts once the concrete replay prefix
@@ -1341,7 +1351,7 @@ pub(super) fn run_scenario_inner(
                             .world()
                             .get_resource::<crate::input::deliver::ActionQueue>()
                             .map_or(empty, |q| &q.log);
-                        if archive.record(place_key, frame, log) {
+                        if archive.record_identity(place, frame, log) {
                             last_new_place_frame = frame;
                         }
                     }
