@@ -509,6 +509,18 @@ pub struct PlaytestReport {
     /// already started, so nothing could be intercepted) and old reports.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub randomness: Option<String>,
+    /// Effective bot seed(s) for this battery run after applying the
+    /// documented precedence (seed_override > external
+    /// bot_overrides.seed > scenario/builtin seed). Stamped by the
+    /// battery parent; omitted on in-process/pre-field reports.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub effective_seeds: Vec<u64>,
+    /// Stable path of this battery run's full JSON report artifact, when
+    /// the parent persisted one. Omitted when summary output is opted
+    /// out or the write failed; the summary never points at a missing
+    /// path.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub battery_report_path: Option<String>,
     /// Place archive summary (`BotType::Explorer` runs only): coarse place
     /// signatures seen and how many have a first-reaching action sequence
     /// archived. `None` for non-explorer runs.
@@ -966,6 +978,8 @@ impl PlaytestReport {
             bei_findings: None,
             state_trace: None,
             randomness: None,
+            effective_seeds: vec![],
+            battery_report_path: None,
             archive: None,
             coverage: None,
             // Crash stub: the run never reached the census attach
