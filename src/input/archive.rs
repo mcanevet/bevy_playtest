@@ -4,17 +4,24 @@
 //! The place signature is deliberately coarse and heuristic: settled state
 //! configuration + `ActionSurface::screen` + content digest quantized to a
 //! 32-unit grid (all numeric content, including reflected floats and
-//! integers, is coarsened by the same cell) + which non-engine resources have
-//! changed since the episode began. The resource-change set catches settings
-//! held in plain `#[derive(Resource)]` types (no `Reflect`) whose values are
-//! invisible to the reflected digest, so "setting changed" is a distinct
-//! place even when its small integer or enum value stays in one digest cell.
-//! State configuration prefers reflected `State<S>` resources and otherwise
-//! falls back to parsed schedule labels (single-machine common case;
-//! concurrent state machines with identical variant names or machines with
-//! only `OnExit` schedules can collapse). A game incrementing a counter every
-//! frame still crosses a bucket every 32 cells/units — accepted coarse
-//! behavior.
+//! integers, is coarsened by the same cell) + the non-engine resources
+//! written in the fixed observation window after the most recent explorer
+//! action. That per-action resource-change set catches settings held in plain
+//! `#[derive(Resource)]` types (no `Reflect`) whose values are invisible to
+//! the reflected digest, so "setting changed" is a distinct place even when
+//! its small integer or enum value stays in one digest cell. It is tied to
+//! the action sequence, not to elapsed frames: changes on later idle frames
+//! (timers, animations) do not rewrite it, so live exploration and replay
+//! agree at the same action-sequence place. State configuration prefers
+//! reflected `State<S>` resources and otherwise falls back to parsed schedule
+//! labels (single-machine common case; concurrent state machines with
+//! identical variant names or machines with only `OnExit` schedules can
+//! collapse). A game incrementing a counter every frame still crosses a
+//! bucket every 32 cells/units — accepted coarse behavior. Limitation: an
+//! unreflected resource whose action-triggered write lands later than the
+//! post-action window (or a one-shot timer mutation coinciding with it) is
+//! attributed like any other in-window write, and effects delayed beyond the
+//! window are missed by this component of the signature.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -143,24 +150,38 @@ pub(crate) struct ArchiveEntry {
     pub(crate) replay: ReplayOutcome,
 }
 
-/// Tracks which game resources (by full type path, engine/harness types
-/// excluded) have been written since this episode's first observation.
-/// Change ticks work for plain `Resource` types without `Reflect`, and a
-/// fresh replay App starts from the same baseline, so live and replay keys
-/// agree.
+/// Tracks which non-engine resources changed in the fixed observation
+/// window after each explorer action. Observed changed ticks are compared by
+/// value (not with a strict tick inequality), so the first post-action write
+/// is never missed. Writes outside the window (later idle frames, timers)
+/// update the observation baseline without rewriting the latched set, which
+/// keeps "setting changed" a stable place and keeps live/replay keys in
+/// agreement despite replay's compressed action spacing.
+/// How many observations after an action are attributed to it: the action
+/// queue's own timeline plus the input-pipeline frame before the game reads
+/// the event. Fixed in frames, so live and replay use the same window.
+const ACTION_RESPONSE_OBSERVATIONS: u8 = 5;
+
 #[derive(Default)]
 pub(crate) struct ResourceChangeTracker {
-    baseline: Option<Tick>,
-    changed: BTreeSet<String>,
+    last_seen: BTreeMap<String, Tick>,
+    latched: BTreeSet<String>,
+    pending: BTreeSet<String>,
+    remaining: u8,
+    initialized: bool,
 }
 
 impl ResourceChangeTracker {
+    /// Start the fixed post-action observation window. The previous action's
+    /// latched set is replaced as the new action's writes are observed.
+    fn mark_action(&mut self) {
+        self.pending.clear();
+        self.latched.clear();
+        self.remaining = ACTION_RESPONSE_OBSERVATIONS;
+    }
+
     fn fingerprint(&mut self, world: &bevy_ecs::world::World) -> u64 {
-        let now = world.read_change_tick();
-        let Some(baseline) = self.baseline else {
-            self.baseline = Some(now);
-            return self.hash();
-        };
+        let mut snapshot = BTreeMap::new();
         for (id, info, _) in world.iter_resources() {
             let name = info.name().to_string();
             if resource_is_excluded(&name, &name) {
@@ -169,17 +190,35 @@ impl ResourceChangeTracker {
             let Some(ticks) = world.get_resource_change_ticks_by_id(id) else {
                 continue;
             };
-            if ticks.is_changed(baseline, now) {
-                self.changed.insert(name);
-            }
+            snapshot.insert(name, ticks.changed);
         }
+        self.observe(snapshot);
         self.hash()
+    }
+
+    fn observe(&mut self, snapshot: BTreeMap<String, Tick>) {
+        let changed_now: Vec<String> = snapshot
+            .iter()
+            .filter(|(name, tick)| self.last_seen.get(*name) != Some(*tick))
+            .map(|(name, _)| name.clone())
+            .collect();
+        self.last_seen = snapshot;
+        if !self.initialized {
+            self.initialized = true;
+            self.remaining = 0;
+            return;
+        }
+        if self.remaining > 0 {
+            self.pending.extend(changed_now);
+            self.latched = self.pending.clone();
+            self.remaining -= 1;
+        }
     }
 
     fn hash(&self) -> u64 {
         let mut h = fnv_hasher();
-        h = hash_usize(h, self.changed.len());
-        for name in &self.changed {
+        h = hash_usize(h, self.latched.len());
+        for name in &self.latched {
             h = hash_usize(h, name.len());
             for b in name.bytes() {
                 h = hash_u64(h, b as u64);
@@ -189,18 +228,27 @@ impl ResourceChangeTracker {
     }
 }
 
-/// Per-episode place-signature state: state configuration and the set of
-/// resources changed since episode start.
+/// Per-episode place-signature state: state configuration and the
+/// action-attributed resource-change set.
 #[derive(Default)]
 pub(crate) struct PlaceTracker {
     state_config: StateConfigTracker,
     resource_changes: ResourceChangeTracker,
 }
 
+impl PlaceTracker {
+    /// Record that an explorer action was emitted on this frame; the next
+    /// observation attributes that frame's resource writes to the action.
+    pub(crate) fn mark_action(&mut self) {
+        self.resource_changes.mark_action();
+    }
+}
+
 /// Shared place-key recipe: settled state configuration (reflected
 /// `State<S>` resources, falling back to schedule labels), screen key,
-/// quantized content digest (32-unit grid), and the changed-resource set.
-/// Used by both live recording and replay matching so they cannot drift.
+/// quantized content digest (32-unit grid), and the action-attributed
+/// resource-change set. Used by both live recording and replay matching so
+/// they cannot drift.
 pub(crate) fn compute_place_key(
     world: &mut bevy_ecs::world::World,
     tracker: &mut PlaceTracker,
@@ -406,6 +454,63 @@ mod tests {
         // Unparseable labels do not panic and remain distinguishable.
         tracker.apply_label("SomethingUnexpected");
         assert!(tracker.labels().contains("SomethingUnexpected"));
+    }
+
+    fn snapshot(entries: &[(&str, u32)]) -> BTreeMap<String, Tick> {
+        entries
+            .iter()
+            .map(|(name, tick)| (name.to_string(), Tick::new(*tick)))
+            .collect()
+    }
+
+    #[test]
+    fn first_mutation_after_action_boundary_is_latched() {
+        let mut tracker = ResourceChangeTracker::default();
+        tracker.observe(snapshot(&[("setting", 10), ("timer", 10)]));
+        tracker.mark_action();
+
+        // The very first write after the boundary (tick 11) must be seen;
+        // a strict baseline inequality with the current tick would miss it.
+        tracker.observe(snapshot(&[("setting", 11), ("timer", 10)]));
+        assert_eq!(tracker.latched, BTreeSet::from(["setting".to_string()]));
+    }
+
+    #[test]
+    fn live_and_replay_agree_when_a_timer_mutates_later_in_live() {
+        let mut live = ResourceChangeTracker::default();
+        live.observe(snapshot(&[("setting", 5), ("timer", 5)]));
+        live.mark_action();
+        // One delivery-latency frame, then the setting write inside the window.
+        live.observe(snapshot(&[("setting", 5), ("timer", 5)]));
+        live.observe(snapshot(&[("setting", 6), ("timer", 5)]));
+        while live.remaining > 0 {
+            live.observe(snapshot(&[("setting", 6), ("timer", 5)]));
+        }
+        let live_key = live.hash();
+
+        // Later idle frames in live mutate a timer before the next action;
+        // they are outside the action window and must not rewrite the place.
+        for tick in 6..12 {
+            live.observe(snapshot(&[("setting", 6), ("timer", tick)]));
+        }
+        assert_eq!(
+            live.hash(),
+            live_key,
+            "later idle-frame timer writes must not rewrite the action-attributed place"
+        );
+
+        // Replay reaches the same action-sequence place with compressed
+        // spacing and the same latched resource set.
+        let mut replay = ResourceChangeTracker::default();
+        replay.observe(snapshot(&[("setting", 5), ("timer", 5)]));
+        replay.mark_action();
+        replay.observe(snapshot(&[("setting", 5), ("timer", 5)]));
+        replay.observe(snapshot(&[("setting", 6), ("timer", 5)]));
+        while replay.remaining > 0 {
+            replay.observe(snapshot(&[("setting", 6), ("timer", 5)]));
+        }
+        assert_eq!(replay.latched, live.latched);
+        assert_eq!(replay.hash(), live_key);
     }
 
     #[test]
