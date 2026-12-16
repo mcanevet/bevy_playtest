@@ -137,9 +137,11 @@ target rather than byte-for-byte.
    `description`, `patch`, `expected_rules` and `reach`.
 5. Run the quick CI path: `.github/workflows/benchmark.yml` runs on PRs
    touching source, manifests, patches, scenarios, the fetch script or
-   the workflow itself (2 seeds × 5,000 frames). Use
-   **Actions → Oracle benchmark → Run workflow** for the full 20-seed
-   run. Results are uploaded as artifacts, never a required check.
+   the workflow itself (2 seeds × 1,500 frames — a cheap smoke/delta run,
+   not a baseline comparison). Use
+   **Actions → Oracle benchmark → Run workflow** for the full 20-seed ×
+   5,000-frame run. Results are uploaded as artifacts, never a required
+   check.
    Full-run sizing: the slowest fixture (thetawave) costs roughly
    160 s per 5,000-frame seed, so 20 seeds are ~53 min of game runs per
    variant job; the job timeout is 180 minutes to leave ample room for
