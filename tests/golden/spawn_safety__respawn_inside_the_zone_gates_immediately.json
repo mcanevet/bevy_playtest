@@ -459,9 +459,9 @@
   "violations": [
     {
       "count": 1,
-      "detail": "entity #46v0 entered the 'Projectile' archetype at (0.000, 0.000, 0.000), within min_distance (0.500) of a same-frame anchor at (0.000, 0.001, 0.000) — nearest distance 0.001; a body appearing inside the danger zone is a state bug at the transition frame, not a transient",
+      "detail": "entity #47v0 entered the 'Projectile' archetype at (0.000, 0.000, 0.000), within min_distance (0.500) of a same-frame anchor at (0.000, 0.001, 0.000) — nearest distance 0.001; a body appearing inside the danger zone is a state bug at the transition frame, not a transient",
       "first_frame": 1,
-      "last_detail": "entity #46v0 entered the 'Projectile' archetype at (0.000, 0.000, 0.000), within min_distance (0.500) of a same-frame anchor at (0.000, 0.001, 0.000) — nearest distance 0.001; a body appearing inside the danger zone is a state bug at the transition frame, not a transient",
+      "last_detail": "entity #47v0 entered the 'Projectile' archetype at (0.000, 0.000, 0.000), within min_distance (0.500) of a same-frame anchor at (0.000, 0.001, 0.000) — nearest distance 0.001; a body appearing inside the danger zone is a state bug at the transition frame, not a transient",
       "last_frame": 1,
       "rule": "spawn_safety",
       "target": "safe_respawns"

@@ -52,7 +52,7 @@
     ]
   },
   "entities_on_screen": {
-    "camera": 4294966856,
+    "camera": 4294966855,
     "cameras_eligible": 1,
     "complete": true,
     "entities": [
@@ -62,7 +62,7 @@
           310.0
         ],
         "class": "sprite",
-        "entity": 4294966859,
+        "entity": 4294966858,
         "name": "Player",
         "rect": {
           "max": [
@@ -81,7 +81,7 @@
           0.0
         ],
         "class": "sprite",
-        "entity": 4294966858,
+        "entity": 4294966857,
         "name": "Ghost",
         "rect": {
           "max": [
