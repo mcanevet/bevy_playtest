@@ -8,6 +8,7 @@
 //! manifest) per seed and combines the variant results into the
 //! fixture report.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -113,6 +114,9 @@ pub enum BugClassification {
     Caught,
     OracleGap,
     ExplorationGap,
+    /// The bug was missed and its reach could not be decided from the
+    /// state trace (manifest declared an honest `unmeasurable` reach).
+    Indeterminate,
     Error,
 }
 
@@ -135,7 +139,8 @@ pub struct BugResult {
     pub expected_rules: Vec<String>,
     pub reach: Option<Check>,
     pub runs: Vec<SeedRun>,
-    /// Built-in oracle rules seen in this variant's runs.
+    /// Built-in oracle rules that caught this variant: only gating
+    /// findings not already present on the matching clean-control run.
     pub caught_by_rules: Vec<String>,
     /// Authored scenario/invariant rules seen in this variant's runs.
     pub authored_rules: Vec<String>,
@@ -174,6 +179,15 @@ pub struct RuleScore {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct InformationalRuleSummary {
+    pub rule: String,
+    pub authored: bool,
+    /// Variants (including `clean`) in which the informational rule fired.
+    pub variants: Vec<String>,
+    pub finding_count: usize,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct FixtureReport {
     pub fixture: String,
     pub frames: u64,
@@ -183,6 +197,9 @@ pub struct FixtureReport {
     pub bugs: Vec<BugResult>,
     pub oracle_scoreboard: Vec<RuleScore>,
     pub authored_scoreboard: Vec<RuleScore>,
+    /// Non-gating findings, reported separately and excluded from
+    /// recall / catches / false alarms.
+    pub informational_findings: Vec<InformationalRuleSummary>,
 }
 
 /// Invariant-evaluation rules that are authored by a scenario, not part
@@ -331,6 +348,9 @@ pub fn run_variant(
     for &seed in seeds {
         for (scenario_name, scenario) in &scenarios {
             let start = std::time::Instant::now();
+            // The built-in battery uses the configured frame budget;
+            // authored scenarios keep their own declared `duration_s`.
+            let scenario_duration = (scenario_name == "battery").then_some(duration_s);
             let result = run_with_duration(
                 &BatteryConfig {
                     binary: binary.clone(),
@@ -339,7 +359,7 @@ pub fn run_variant(
                     seed_override: Some(seed),
                     params_override: None,
                 },
-                Some(duration_s),
+                scenario_duration,
             );
             let wall_s = start.elapsed().as_secs_f64();
             match result {
@@ -449,18 +469,59 @@ pub fn run_variant(
     })
 }
 
-fn first_finding_in_run(run: &SeedRun, authored: bool) -> Option<&RunFinding> {
-    run.findings
-        .iter()
-        .filter(|f| is_authored_rule(&f.rule) == authored)
-        .min_by_key(|f| f.first_frame)
+type CleanBaseline = BTreeMap<(u64, String), BTreeSet<String>>;
+
+fn clean_baseline(clean: Option<&VariantResult>) -> CleanBaseline {
+    let mut baseline = CleanBaseline::new();
+    if let Some(clean) = clean {
+        for run in &clean.runs {
+            let rules = baseline
+                .entry((run.seed, run.scenario.clone()))
+                .or_default();
+            for f in &run.findings {
+                if f.gating {
+                    rules.insert(f.rule.clone());
+                }
+            }
+        }
+    }
+    baseline
 }
 
-fn union_rules(runs: &[SeedRun], authored: bool) -> Vec<String> {
+fn is_pre_existing(baseline: &CleanBaseline, run: &SeedRun, rule: &str) -> bool {
+    baseline
+        .get(&(run.seed, run.scenario.clone()))
+        .is_some_and(|rules| rules.contains(rule))
+}
+
+fn is_novel_gating(
+    f: &RunFinding,
+    run: &SeedRun,
+    baseline: &CleanBaseline,
+    authored: bool,
+) -> bool {
+    f.gating && is_authored_rule(&f.rule) == authored && !is_pre_existing(baseline, run, &f.rule)
+}
+
+fn novel_rules(runs: &[SeedRun], baseline: &CleanBaseline, authored: bool) -> Vec<String> {
+    let mut rules: Vec<String> = Vec::new();
+    for run in runs {
+        for f in &run.findings {
+            if is_novel_gating(f, run, baseline, authored) {
+                rules.push(f.rule.clone());
+            }
+        }
+    }
+    rules.sort();
+    rules.dedup();
+    rules
+}
+
+fn authored_rules_seen(runs: &[SeedRun]) -> Vec<String> {
     let mut rules: Vec<String> = runs
         .iter()
         .flat_map(|r| r.findings.iter())
-        .filter(|f| is_authored_rule(&f.rule) == authored)
+        .filter(|f| is_authored_rule(&f.rule))
         .map(|f| f.rule.clone())
         .collect();
     rules.sort();
@@ -474,27 +535,7 @@ pub fn combine(
     inputs: Vec<VariantResult>,
 ) -> Result<FixtureReport, String> {
     let clean = inputs.iter().find(|v| v.is_clean).cloned();
-    let mut variants: Vec<&VariantResult> = inputs.iter().collect();
-    variants.sort_by(|a, b| {
-        (
-            !a.is_clean,
-            manifest
-                .bugs
-                .iter()
-                .position(|bug| bug.id == a.variant)
-                .unwrap_or(usize::MAX),
-            &a.variant,
-        )
-            .cmp(&(
-                !b.is_clean,
-                manifest
-                    .bugs
-                    .iter()
-                    .position(|bug| bug.id == b.variant)
-                    .unwrap_or(usize::MAX),
-                &b.variant,
-            ))
-    });
+    let baseline = clean_baseline(clean.as_ref());
 
     let mut bugs = Vec::new();
     for bug in &manifest.bugs {
@@ -502,42 +543,58 @@ pub fn combine(
             .iter()
             .find(|v| v.variant == bug.id)
             .ok_or_else(|| format!("missing result for bug variant '{}'", bug.id))?;
-        let caught_by_rules = union_rules(&variant.runs, false);
-        let authored_rules = union_rules(&variant.runs, true);
+        let caught_by_rules = novel_rules(&variant.runs, &baseline, false);
+        let authored_rules = authored_rules_seen(&variant.runs);
         let caught = !caught_by_rules.is_empty();
-        let caught_by_authored = !authored_rules.is_empty();
-        let mut first_caught = None;
+        let caught_by_authored = variant.runs.iter().any(|run| {
+            run.findings
+                .iter()
+                .any(|f| f.gating && is_authored_rule(&f.rule))
+        });
+        // Globally earliest gating built-in catch; deterministic
+        // tie-break on seed, scenario, rule and target.
+        let mut first_caught: Option<FindingRef> = None;
+        let mut first_key: Option<(u64, u64, String, String, String)> = None;
         for run in &variant.runs {
-            if let Some(f) = first_finding_in_run(run, false) {
-                first_caught = Some(FindingRef {
-                    seed: run.seed,
-                    scenario: run.scenario.clone(),
-                    rule: f.rule.clone(),
-                    target: f.target.clone(),
-                    frame: f.first_frame,
-                    detail: f.detail.clone(),
-                    gating: f.gating,
-                });
-                break;
+            for f in &run.findings {
+                if !is_novel_gating(f, run, &baseline, false) {
+                    continue;
+                }
+                let key = (
+                    f.first_frame,
+                    run.seed,
+                    run.scenario.clone(),
+                    f.rule.clone(),
+                    f.target.clone(),
+                );
+                if first_key.as_ref().is_none_or(|current| key < *current) {
+                    first_key = Some(key);
+                    first_caught = Some(FindingRef {
+                        seed: run.seed,
+                        scenario: run.scenario.clone(),
+                        rule: f.rule.clone(),
+                        target: f.target.clone(),
+                        frame: f.first_frame,
+                        detail: f.detail.clone(),
+                        gating: f.gating,
+                    });
+                }
             }
         }
-        let first_finding_frame = variant
-            .runs
-            .iter()
-            .flat_map(|r| r.findings.iter())
-            .filter(|f| !is_authored_rule(&f.rule))
-            .map(|f| f.first_frame)
-            .min();
+        let first_finding_frame = first_caught.as_ref().map(|f| f.frame);
         let reach_satisfied = bug.reach.is_none()
             || variant
                 .runs
                 .iter()
                 .any(|r| r.reach.as_ref().is_some_and(|reach| reach.satisfied));
+        let reach_unmeasurable = matches!(&bug.reach, Some(Check::Unmeasurable(_)));
         let all_errors = !variant.runs.is_empty() && variant.runs.iter().all(|r| r.error.is_some());
         let classification = if all_errors {
             BugClassification::Error
         } else if caught {
             BugClassification::Caught
+        } else if reach_unmeasurable {
+            BugClassification::Indeterminate
         } else if reach_satisfied {
             BugClassification::OracleGap
         } else {
@@ -589,6 +646,7 @@ pub fn combine(
             let Some(variant) = inputs.iter().find(|v| v.variant == bug.id) else {
                 continue;
             };
+            let reach_unmeasurable = matches!(&bug.reach, Some(Check::Unmeasurable(_)));
             let mut bug_found = false;
             for seed in &variant.seeds {
                 let mut seed_frame: Option<u64> = None;
@@ -597,15 +655,18 @@ pub fn combine(
                     let frames_for_rule: Vec<u64> = run
                         .findings
                         .iter()
-                        .filter(|f| f.rule == rule && is_authored_rule(&f.rule) == authored)
+                        .filter(|f| f.rule == rule && is_novel_gating(f, run, &baseline, authored))
                         .map(|f| f.first_frame)
                         .collect();
                     if let Some(&frame) = frames_for_rule.iter().min() {
                         bug_found = true;
                         seed_frame = Some(seed_frame.map_or(frame, |prev| prev.min(frame)));
-                        let reach_frame = run.reach.as_ref().and_then(|r| r.frame).unwrap_or(0);
-                        let latency = frame.saturating_sub(reach_frame);
-                        seed_latency = Some(seed_latency.map_or(latency, |prev| prev.min(latency)));
+                        if !reach_unmeasurable {
+                            let reach_frame = run.reach.as_ref().and_then(|r| r.frame).unwrap_or(0);
+                            let latency = frame.saturating_sub(reach_frame);
+                            seed_latency =
+                                Some(seed_latency.map_or(latency, |prev| prev.min(latency)));
+                        }
                     }
                 }
                 if let Some(frame) = seed_frame {
@@ -667,6 +728,32 @@ pub fn combine(
         .collect();
     authored_scoreboard.sort_by(|a, b| a.rule.cmp(&b.rule));
 
+    let mut info: BTreeMap<(String, bool), (BTreeSet<String>, usize)> = BTreeMap::new();
+    for variant in &inputs {
+        for run in &variant.runs {
+            for f in &run.findings {
+                if f.gating {
+                    continue;
+                }
+                let authored = is_authored_rule(&f.rule);
+                let entry = info.entry((f.rule.clone(), authored)).or_default();
+                entry.0.insert(variant.variant.clone());
+                entry.1 += 1;
+            }
+        }
+    }
+    let informational_findings: Vec<InformationalRuleSummary> = info
+        .into_iter()
+        .map(
+            |((rule, authored), (variants, finding_count))| InformationalRuleSummary {
+                rule,
+                authored,
+                variants: variants.into_iter().collect(),
+                finding_count,
+            },
+        )
+        .collect();
+
     let first = inputs.first();
     Ok(FixtureReport {
         fixture: manifest.fixture.clone(),
@@ -677,6 +764,7 @@ pub fn combine(
         bugs,
         oracle_scoreboard,
         authored_scoreboard,
+        informational_findings,
     })
 }
 
@@ -762,6 +850,13 @@ impl FixtureReport {
             } else {
                 bug.caught_by_rules.join(", ")
             };
+            let reach = if matches!(&bug.reach, Some(Check::Unmeasurable(_))) {
+                "unmeasurable".to_string()
+            } else if bug.reach_satisfied {
+                "yes".to_string()
+            } else {
+                "no".to_string()
+            };
             out.push_str(&format!(
                 "| {} | {} | {} | {} | {} | {} | {:?} |\n",
                 bug.id,
@@ -769,7 +864,7 @@ impl FixtureReport {
                 by,
                 first,
                 frame,
-                if bug.reach_satisfied { "yes" } else { "no" },
+                reach,
                 bug.classification
             ));
         }
@@ -807,6 +902,21 @@ impl FixtureReport {
                         fa.variant, fa.seed, fa.scenario, fa.frame, fa.target, fa.detail
                     ));
                 }
+            }
+        }
+        out.push_str("\n#### Informational findings (excluded from recall and false alarms)\n\n");
+        if self.informational_findings.is_empty() {
+            out.push_str("None.\n");
+        } else {
+            out.push_str("| Rule | Authored | Variants | Findings |\n|---|---|---|---|\n");
+            for row in &self.informational_findings {
+                out.push_str(&format!(
+                    "| {} | {} | {} | {} |\n",
+                    row.rule,
+                    if row.authored { "yes" } else { "no" },
+                    row.variants.join(", "),
+                    row.finding_count
+                ));
             }
         }
         out
@@ -1129,6 +1239,132 @@ mod tests {
         let missing = apply_patch(&dir, &dir.join("nope.patch")).unwrap_err();
         assert!(missing.contains("cannot resolve patch"), "{missing}");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn informational_only_variant_stays_uncaught_and_is_reported_separately() {
+        let m = manifest(&[("quiet", &[])]);
+        let clean = variant("clean", true, &[], vec![], None);
+        let bug = variant(
+            "quiet",
+            false,
+            &[],
+            vec![finding("progress_surface_empty", "run", 5, false)],
+            None,
+        );
+        let report = combine(&m, vec![clean, bug]).unwrap();
+        let b = &report.bugs[0];
+        assert!(!b.caught);
+        assert!(b.caught_by_rules.is_empty());
+        assert!(b.first_caught.is_none());
+        assert!(b.first_finding_frame.is_none());
+        assert_ne!(b.classification, BugClassification::Caught);
+        let info = report
+            .informational_findings
+            .iter()
+            .find(|r| r.rule == "progress_surface_empty")
+            .unwrap();
+        assert_eq!(info.variants, vec!["quiet"]);
+        assert_eq!(info.finding_count, 1);
+        let score = report
+            .oracle_scoreboard
+            .iter()
+            .find(|r| r.rule == "progress_surface_empty")
+            .unwrap();
+        assert_eq!(score.recall, 0);
+        assert!(score.false_alarms.is_empty());
+        assert!(report
+            .to_markdown()
+            .contains("Informational findings (excluded from recall and false alarms)"));
+    }
+
+    #[test]
+    fn clean_control_gating_rule_does_not_count_as_catch() {
+        let m = manifest(&[("stuck", &["frozen_world"])]);
+        let clean = variant(
+            "clean",
+            true,
+            &[],
+            vec![finding("frozen_world", "world", 900, true)],
+            None,
+        );
+        let mut bug = variant(
+            "stuck",
+            false,
+            &["frozen_world"],
+            vec![finding("frozen_world", "world", 400, true)],
+            Some(ReachResult {
+                satisfied: true,
+                frame: Some(20),
+            }),
+        );
+        bug.runs[0].reach = Some(ReachResult {
+            satisfied: true,
+            frame: Some(20),
+        });
+        let report = combine(&m, vec![clean, bug]).unwrap();
+        let b = &report.bugs[0];
+        assert!(!b.caught);
+        assert!(b.caught_by_rules.is_empty());
+        assert!(b.first_caught.is_none());
+        assert_eq!(b.classification, BugClassification::OracleGap);
+        let score = report
+            .oracle_scoreboard
+            .iter()
+            .find(|r| r.rule == "frozen_world")
+            .unwrap();
+        assert_eq!(score.recall, 0);
+        assert_eq!(score.false_alarms.len(), 1);
+        assert_eq!(score.false_alarms[0].variant, "clean");
+    }
+
+    #[test]
+    fn first_caught_is_earliest_frame_across_seeds() {
+        let m = manifest(&[("early", &["panic"])]);
+        let clean = variant("clean", true, &[], vec![], None);
+        let mut bug = variant(
+            "early",
+            false,
+            &["panic"],
+            vec![finding("panic", "world", 400, true)],
+            None,
+        );
+        let mut seed_two = bug.runs[0].clone();
+        seed_two.seed = 2;
+        seed_two.findings = vec![finding("panic", "world", 100, true)];
+        seed_two.violation_rules = vec!["panic".into()];
+        seed_two.gating_rules = vec!["panic".into()];
+        bug.seeds = vec![1, 2];
+        bug.runs.push(seed_two);
+        let report = combine(&m, vec![clean, bug]).unwrap();
+        let b = &report.bugs[0];
+        assert_eq!(b.classification, BugClassification::Caught);
+        let first = b.first_caught.as_ref().unwrap();
+        assert_eq!(first.seed, 2);
+        assert_eq!(first.frame, 100);
+        assert_eq!(b.first_finding_frame, Some(100));
+    }
+
+    #[test]
+    fn unmeasurable_reach_miss_is_indeterminate() {
+        let mut m = manifest(&[("opaque", &[])]);
+        m.bugs[0].reach = Some(Check::Unmeasurable("click attempts unseen".into()));
+        let clean = variant("clean", true, &[], vec![], None);
+        let bug = variant(
+            "opaque",
+            false,
+            &[],
+            vec![],
+            Some(ReachResult {
+                satisfied: false,
+                frame: None,
+            }),
+        );
+        let report = combine(&m, vec![clean, bug]).unwrap();
+        assert_eq!(
+            report.bugs[0].classification,
+            BugClassification::Indeterminate
+        );
     }
 
     #[test]

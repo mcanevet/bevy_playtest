@@ -6,22 +6,38 @@
       "id": "ball_stuck_after_first_brick",
       "description": "Brick collision zeroes the ball velocity, freezing the ball after the first score",
       "patch": "benchmark/patches/breakout/ball_stuck_after_first_brick.patch",
-      "expected_rules": ["frozen_world"],
-      "reach": { "resource_changed_any": ["Score"] }
+      "expected_rules": [
+        "frozen_world"
+      ],
+      "reach": {
+        "resource_changed_any": [
+          "Score"
+        ]
+      }
     },
     {
       "id": "bricks_never_despawned",
       "description": "Brick collisions increment score but forget to despawn the brick entity",
       "patch": "benchmark/patches/breakout/bricks_never_despawned.patch",
       "expected_rules": [],
-      "reach": { "resource_changed_any": ["Score"] }
+      "reach": {
+        "resource_changed_any": [
+          "Score"
+        ]
+      }
     },
     {
       "id": "nan_renormalize_zero",
-      "description": "Brick collision renormalizes the zero vector, producing a NaN ball velocity and transform",
+      "description": "Brick collision renormalizes a zero ball-to-brick offset normal, producing a NaN velocity and transform",
       "patch": "benchmark/patches/breakout/nan_renormalize_zero.patch",
-      "expected_rules": ["finite_transforms"],
-      "reach": { "resource_changed_any": ["Score"] }
+      "expected_rules": [
+        "finite_transforms"
+      ],
+      "reach": {
+        "resource_changed_any": [
+          "Score"
+        ]
+      }
     },
     {
       "id": "score_never_updated",
@@ -34,7 +50,9 @@
       "id": "ball_out_of_bounds",
       "description": "Ball velocity is scaled twice per frame, sending the ball out of bounds",
       "patch": "benchmark/patches/breakout/ball_out_of_bounds.patch",
-      "expected_rules": ["nodes_in_bounds"],
+      "expected_rules": [
+        "nodes_in_bounds"
+      ],
       "reach": null
     }
   ]

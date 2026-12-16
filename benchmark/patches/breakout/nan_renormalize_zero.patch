@@ -1,11 +1,17 @@
 --- a/src/main.rs
 +++ b/src/main.rs
-@@ -370,6 +370,10 @@
+@@ -370,6 +370,16 @@
              if maybe_brick.is_some() {
                  commands.entity(collider_entity).despawn();
                  **score += 1;
-+                // Re-normalize the bounce direction after a brick hit.
-+                let direction = Vec2::ZERO.normalize();
++                // Re-aim along the ball-to-brick offset normal.
++                let brick_aabb = Aabb2d::new(
++                    collider_transform.translation.truncate(),
++                    collider_transform.scale.truncate() / 2.,
++                );
++                let offset = ball_transform.translation.truncate()
++                    - brick_aabb.closest_point(ball_transform.translation.truncate());
++                let direction = offset.normalize();
 +                ball_velocity.x = direction.x * BALL_SPEED;
 +                ball_velocity.y = direction.y * BALL_SPEED;
              }

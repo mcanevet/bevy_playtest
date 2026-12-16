@@ -1,12 +1,19 @@
 --- a/src/game/counters/plugin.rs
 +++ b/src/game/counters/plugin.rs
-@@ -68,8 +68,7 @@
+@@ -64,12 +64,13 @@
+     mut mobs_destroyed_counters_by_player: ResMut<MobKillsByPlayerForCurrentGame>,
+     mut mob_destroyed_event_reader: MessageReader<MobDestroyedEvent>,
+ ) {
+-    let player_1_mob_counters = (**mobs_destroyed_counters_by_player)
++    let mut player_1_mob_counters = (**mobs_destroyed_counters_by_player)
          .entry(DEFAULT_USER_ID)
-         .or_default();
+-        .or_default();
++        .or_default()
++        .clone();
      for event in mob_destroyed_event_reader.read() {
--        if let MobType::Enemy(enemy_type) = &event.mob_type {
+         if let MobType::Enemy(enemy_type) = &event.mob_type {
 -            inc_usize_map(player_1_mob_counters, *enemy_type);
-+        if let MobType::Enemy(_enemy_type) = &event.mob_type {
++            inc_usize_map(&mut player_1_mob_counters, *enemy_type);
          }
      }
  }

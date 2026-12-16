@@ -1,18 +1,20 @@
 --- a/src/main.rs
 +++ b/src/main.rs
-@@ -240,10 +240,18 @@
+@@ -240,10 +240,20 @@
  }
  
  fn setup_game(mut commands: Commands, game: Res<Game>, assets: Res<AssetServer>) {
-+    // Center the board using a squareness ratio; degenerate boards divide by zero.
-+    let board_height = game.field.height as f32;
-+    let board_squareness = (game.field.width - game.field.height - 5) as f32;
++    // Offset the board by its mine density; free cells are the board
++    // capacity minus the already-allocated tile vector.
++    let free_cells =
++        (game.field.width * game.field.height - game.field.tiles.len() as i32) as f32;
++    let mine_density = game.field.mine_count() as f32 / free_cells;
      let root = commands
          .spawn((
              GameRoot,
              DespawnOnExit(GameState::Playing),
 +            Transform::from_translation(Vec3::new(
-+                TILE_SIZE * board_height / board_squareness,
++                TILE_SIZE * mine_density,
 +                0.0,
 +                0.0,
 +            )),

@@ -45,6 +45,10 @@ pub enum Check {
     ResourceChangedAny(Vec<String>),
     /// The game resource changed in at least `at_least` frames.
     ResourceChangedTimes { resource: String, at_least: u64 },
+    /// Every nested check must hold (the reach frame is the latest of
+    /// their frames). Used to witness a conjunction such as "entered the
+    /// game screen AND changed a setting".
+    All(Vec<Check>),
     /// Not decidable generically today; the reason is reported.
     Unmeasurable(String),
 }
@@ -97,6 +101,17 @@ pub(crate) fn evaluate(check: &Check, trace: &StateTrace) -> Option<Option<u64>>
                     .copied()
                     .unwrap_or(r.last_frame)
             }),
+        Check::All(checks) => {
+            let mut frames = Vec::new();
+            for check in checks {
+                match evaluate(check, trace) {
+                    None => return None,
+                    Some(None) => return Some(None),
+                    Some(Some(frame)) => frames.push(frame),
+                }
+            }
+            frames.into_iter().max()
+        }
         Check::Unmeasurable(_) => return None,
     })
 }
@@ -381,6 +396,16 @@ mod tests {
             at_least: 4,
         };
         assert_eq!(evaluate(&times, &t), Some(None));
+        let conjunction = Check::All(vec![
+            Check::Entered(vec!["OnEnter(Game)".into()]),
+            Check::ResourceChangedAny(vec!["Volume".into()]),
+        ]);
+        assert_eq!(evaluate(&conjunction, &t), Some(Some(55)));
+        let missing_conjunction = Check::All(vec![
+            Check::Entered(vec!["OnEnter(Game)".into()]),
+            Check::Entered(vec!["OnEnter(Secret)".into()]),
+        ]);
+        assert_eq!(evaluate(&missing_conjunction, &t), Some(None));
         assert_eq!(evaluate(&Check::Unmeasurable("x".into()), &t), None);
     }
 
