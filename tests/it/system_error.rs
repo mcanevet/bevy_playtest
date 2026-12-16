@@ -254,27 +254,24 @@ fn early_return_restores_handler_resource_absence_or_value() {
         "absent handler resource must be absent again after early return"
     );
 
-    // Present originally: malformed issues file errors at the gate tail.
+    // Present originally: named scenario + explicitly-set empty issues path
+    // reaches the gate-tail `LoadOutcome::resolve` error (after install).
     let mut app = observable_app();
     app.set_error_handler(recording_custom_handler);
     let before = app.world().fallback_error_handler();
-    let dir = std::env::temp_dir().join(format!(
-        "bevy_playtest_system_error_bad_issues_{}_{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("bad.json");
-    std::fs::write(&path, "{ not valid json").unwrap();
-    let _env = EnvGuard::set(
-        bevy_playtest::issues::ENV_ISSUES_FILE,
-        path.to_str().unwrap(),
+    let named: Scenario = serde_json::from_str(
+        r#"{"name":"early_return_restores",
+            "bot":{"type":"chaos","seed":42,"passive":true},
+            "duration_s":0.2,"tps":60}"#,
+    )
+    .expect("scenario parses");
+    let _env = EnvGuard::set(bevy_playtest::issues::ENV_ISSUES_FILE, "");
+    let err = run_scenario(&mut app, &named).unwrap_err();
+    assert!(
+        err.to_string()
+            .contains("BEVY_PLAYTEST_ISSUES_FILE is empty"),
+        "{err}"
     );
-    let err = run_scenario(&mut app, &scenario()).unwrap_err();
-    assert!(err.to_string().contains("issues"), "{err}");
     let after = app.world().fallback_error_handler();
     assert!(
         std::ptr::fn_addr_eq(after, before),
