@@ -131,7 +131,9 @@ without it — and with it unset, battery output is byte-identical.
 
 Note on seeing the output: plain `cargo test` captures the stdout of
 passing tests, so pair the variable with `-- --nocapture`; with
-cargo-nextest, pass `--success-output` (`-S`) for passing runs.
+cargo-nextest, pass `--success-output` (`-S`) for passing runs; under
+Bazel, pass `--test_arg=--nocapture` (libtest capture hides the block
+otherwise) plus `--test_output=all` so it reaches `test.log`.
 
 ## Exit codes
 
