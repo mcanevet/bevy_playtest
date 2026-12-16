@@ -698,6 +698,23 @@ recorded key substituted at least one token; unused keys reject at load), and
   Absent (`None`) on non-explorer runs. Turns tried and reacted are
   tracked run-long; a candidate first seen with one evidence tier keeps
   its strongest tier in `seen`.
+- `learned` (explorer runs with `bot.policy: "learned"` only; absent
+  on scheduler and non-explorer runs so default reports stay
+  byte-identical): learned novelty policy statistics and constants —
+  `policy` (`"learned"`), `place_quantization_cell` (32.0),
+  `decay_frames` (300), `ucb_c` (0.5), `states_seen` (distinct policy
+  place signatures observed), `states_visited` (distinct resulting
+  places of attributed reactions), `states_repeated` (attributed
+  transitions landing on an already-visited place), `actions_selected`,
+  `candidates_tried` (distinct candidate keys selected),
+  `updates` (Q updates, including zero-reward non-reactions),
+  `attributed_reactions` (ReactionDetector-attributed reactions),
+  `table_entries`, and `evictions` (least-visited bounded-table
+  evictions). Episode runs union the distinct state/candidate identity
+  sets and sum the additive counters across episodes so `states_seen`,
+  `states_visited`, and `candidates_tried` are true run-wide totals.
+  The same block is threaded into evaluation `RunSummary` and benchmark
+  `SeedRun` artifacts when present.
 - `frozen_world` classification: a visually-silent streak reports the
   gating `frozen_world` finding ("soft-lock?") once the grace window is
   exceeded. Visual activity under `takeover` covers actual value changes

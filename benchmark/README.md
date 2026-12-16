@@ -170,3 +170,11 @@ To apply a patch with the same loud failure check the CI uses:
 bevy_playtest_bench --apply-patch benchmark/patches/mines/nan_board_normalization.patch \
   --fixture-dir fixtures/mines
 ```
+
+## Explorer policy knob
+
+Both the benchmark and evaluation workflows expose a `workflow_dispatch`
+input `policy` (`scheduler` default, or `learned` opt-in). It is threaded
+through `bevy_playtest_bench`/`bevy_playtest_eval --policy` into the
+battery's external `bot_overrides` layer; the default `scheduler` adds no
+override so baseline runs stay unchanged.

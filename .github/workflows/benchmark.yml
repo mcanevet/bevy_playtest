@@ -30,6 +30,13 @@ on:
       frames:
         description: Frame budget per run
         default: "5000"
+      policy:
+        description: Explorer action-selection policy (scheduler or learned)
+        type: choice
+        options:
+          - scheduler
+          - learned
+        default: scheduler
 
 concurrency:
   group: benchmark-${{ github.ref }}
@@ -127,12 +134,14 @@ jobs:
           VARIANT: ${{ matrix.variant }}
           SEEDS: ${{ inputs.seeds || (github.event_name == 'pull_request' && '2' || '20') }}
           FRAMES: ${{ inputs.frames || (github.event_name == 'pull_request' && '1500' || '5000') }}
+          POLICY: ${{ inputs.policy || 'scheduler' }}
         run: |
           ./target/debug/bevy_playtest_bench \
             --manifest "benchmark/bugs/$FIXTURE.json" \
             --binary "target/debug/fixture_$FIXTURE" \
             --variant "$VARIANT" \
             --seeds "$SEEDS" --frames "$FRAMES" \
+            --policy "$POLICY" \
             --json-out "bench-$FIXTURE-$VARIANT.json" \
             | tee -a "$GITHUB_STEP_SUMMARY"
 

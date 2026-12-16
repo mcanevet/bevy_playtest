@@ -12,7 +12,8 @@
 
 use std::path::PathBuf;
 
-use bevy_playtest::evaluation::{run_evaluation, TargetsFile};
+use bevy_playtest::evaluation::{run_evaluation_with_policy, TargetsFile};
+use bevy_playtest::scenario::BotPolicy;
 
 fn main() {
     let mut targets: Option<PathBuf> = None;
@@ -20,6 +21,7 @@ fn main() {
     let mut seeds: u64 = 5;
     let mut frames: u64 = 5000;
     let mut json_out: Option<PathBuf> = None;
+    let mut policy = BotPolicy::Scheduler;
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         let mut value = || {
@@ -40,6 +42,11 @@ fn main() {
                     .unwrap_or_else(|_| usage("--frames: integer"))
             }
             "--json-out" => json_out = Some(value().into()),
+            "--policy" => {
+                policy = value()
+                    .parse()
+                    .unwrap_or_else(|_| usage("--policy: scheduler or learned"))
+            }
             other => usage(&format!("unknown argument {other}")),
         }
     }
@@ -52,7 +59,8 @@ fn main() {
     let repo_root = std::env::current_dir().expect("current dir");
 
     let seed_list: Vec<u64> = (1..=seeds).collect();
-    let evaluation = run_evaluation(&file, &repo_root, &binary, &seed_list, frames);
+    let evaluation =
+        run_evaluation_with_policy(&file, &repo_root, &binary, &seed_list, frames, policy);
     print!("{}", evaluation.to_markdown());
     if let Some(path) = json_out {
         let json = serde_json::to_string_pretty(&evaluation).expect("serialize evaluation");
@@ -64,7 +72,7 @@ fn main() {
 fn usage(msg: &str) -> ! {
     eprintln!(
         "bevy_playtest_eval: {msg}\nusage: bevy_playtest_eval --targets FILE --binary PATH \
-         [--seeds N] [--frames N] [--json-out FILE]"
+         [--seeds N] [--frames N] [--policy scheduler|learned] [--json-out FILE]"
     );
     std::process::exit(2);
 }
