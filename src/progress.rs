@@ -290,12 +290,14 @@ impl ProgressRecorder {
                     // screen-liveness rig) are not game breadth.
                     world.entities().count_spawned() as u64
                         - crate::injected::injected_count(world) as u64
+                        - crate::system_error::inserted_handler_resource() as u64
                 }
                 Channel::ArchetypeCount => {
                     // Probe-only archetypes (no game entity inside)
                     // would not exist without the harness rig.
                     world.archetypes().len() as u64
                         - crate::injected::archetype_excess(world) as u64
+                        - crate::system_error::inserted_handler_resource() as u64
                 }
                 Channel::ComponentCount(path) => {
                     let counts = component_counts

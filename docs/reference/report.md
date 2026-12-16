@@ -8,7 +8,10 @@
   last_detail }]` — aggregated by `(rule, target)`; `target` semantics
   vary by rule: the invariant's `name` for scenario bounds checks, the
   entity id for the global bounds oracle, the literal `"world"` for
-  `frozen_world`. Informational entries ride the same list: a
+  `frozen_world`, and the Bevy system name for the gating `system_error`
+  rule (a `BevyError` with `ErrorContext::System` recorded by the wrapped
+  error handler; the original game handler still executes unchanged).
+  Informational entries ride the same list: a
   WARN-ONLY rule (`occupancy_cap` today — see the proposal §1/§8
   ship-gate honesty) renders its findings as ordinary entries here
   on a status `"Pass"` report; there is no separate
