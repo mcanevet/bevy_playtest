@@ -6,7 +6,7 @@
 //! Golden verdict: this is the README quick start, verbatim, on a stock
 //! Bevy example — it must stay green. The demo registers no game
 //! component type for reflection, so the report carries an informational
-//! `progress_surface_empty` note (the progress blind spot, stated), which
+//! `stalled_progress_advisory` note (the progress blind spot, stated), which
 //! does not fail the run. The other stock fixtures pin that note.
 #[cfg(feature = "playtest")]
 #[test]

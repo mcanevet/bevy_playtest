@@ -648,10 +648,12 @@ fn quiet_world_is_frozen_not_stalled() {
 // Surface emptiness
 // ---------------------------------------------------------------------------
 
-/// No registered game types, no markers: progress is not verifiable →
-/// progress_surface_empty (informational, not gating by default).
+/// Undeclared scenario with no registered game types and no markers:
+/// the empty surface folds into the single informational
+/// stalled_progress_advisory (not progress_surface_empty), with the
+/// actionable remediation.
 #[test]
-fn empty_surface_is_informational_by_default() {
+fn undeclared_empty_surface_is_advisory() {
     let _slot = common::run_slot();
     // Deliberately NO component registration and no spawn: nothing
     // game-verifiable exists. A moving transform keeps churn real.
@@ -664,11 +666,16 @@ fn empty_surface_is_informational_by_default() {
     });
     app.world_mut().spawn(Transform::default());
     let report = run_scenario(&mut app, &auto_scenario("")).unwrap();
+    let rules: Vec<&str> = report.violations.iter().map(|v| v.rule.as_str()).collect();
     let entry = report
         .violations
         .iter()
-        .find(|v| v.rule == "progress_surface_empty")
-        .expect("progress_surface_empty reported");
+        .find(|v| v.rule == "stalled_progress_advisory")
+        .expect("stalled_progress_advisory reported");
+    assert!(
+        !rules.contains(&"progress_surface_empty"),
+        "empty surface must not emit both rules: {rules:?}"
+    );
     // The remediation must name the ECS role attributes, not just
     // "Reflect + register_type": derive alone attaches no role data
     // in Bevy 0.20, and the under-specified wording sent a dogfooding
@@ -680,7 +687,6 @@ fn empty_surface_is_informational_by_default() {
         entry.detail
     );
     assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
-    let _ = entry;
 }
 
 /// Same world, require_surface: the finding escalates to gating.

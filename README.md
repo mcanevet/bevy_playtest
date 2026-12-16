@@ -100,8 +100,8 @@ prints the findings (rule, tick, entities involved) instead.
 Progress is watched too, but the battery doesn't fail on it: without
 knowing what progress means for your game, it can't tell a dead game
 from a quiet stretch. It reports what it saw as informational notes
-(`stalled_progress_advisory`, or `progress_surface_empty` when nothing
-reflected is in scope). To make a stall fail the test, pass a scenario
+(`stalled_progress_advisory`, including when nothing reflected is in
+scope). To make a stall fail the test, pass a scenario
 file instead of `BUILTIN_BATTERY` that names the reflected resources
 holding your game's progress; the [reference](docs/reference/README.md)
 explains how.
@@ -139,7 +139,8 @@ The oracles watching every run:
   means (`markers`, `include_paths` or `require_surface` under
   `liveness.progress`); otherwise it is the informational
   `stalled_progress_advisory`. A game with nothing reflected in scope
-  gets an informational `progress_surface_empty` note.
+  gets the same informational advisory (an empty surface with declared
+  progress or `strict_warnings` reports `progress_surface_empty`).
 - **Panics** — captured into the report, status Crash.
 - **Logs** — ERROR fails; WARN is informational (escalatable via
   `strict_warnings`).

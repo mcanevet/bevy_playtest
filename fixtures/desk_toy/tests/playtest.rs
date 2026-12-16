@@ -55,7 +55,7 @@ fn playtest_battery() {
                 "phantom writes: Changed<Transform> fired on every frame",
             ),
             (
-                "progress_surface_empty",
+                "stalled_progress_advisory",
                 "run",
                 "no verifiable progress surface",
             ),
