@@ -21,10 +21,15 @@ pinned Bevy revision (or the pinned thetawave fork).
     (informative — scoring uses the findings that actually appear).
   - `reach`: an `eval/targets`-style `Check` expression over the run's
     state trace (`entered`, `entered_times`, `resource_changed_any`,
-    `resource_changed_times`). `null`/omitted means the buggy state is
-    reachable from run start. A missed bug whose reach was never
-    satisfied is reported as `exploration_gap`; a missed bug whose reach
-    was satisfied is an `oracle_gap`.
+    `resource_changed_times`, `all` conjunction). It must witness the
+    actual buggy path, not just an earlier milestone. `null`/omitted
+    means the buggy state is reachable from run start. When the buggy
+    path cannot be observed in the state trace, use
+    `{"unmeasurable": "<reason>"}` honestly rather than a coarse
+    milestone (a missed bug with unmeasurable reach is reported as
+    `indeterminate`). A missed bug whose reach was never satisfied is
+    reported as `exploration_gap`; a missed bug whose reach was
+    satisfied is an `oracle_gap`.
 - `benchmark/patches/<fixture>/<id>.patch` — the planted-bug diffs.
 - `benchmark/scenarios/<fixture>/*.json` — optional authored scenarios
   run alongside the built-in battery (listed in the manifest's
@@ -37,25 +42,33 @@ as `<fixture>` variant `clean`.
 
 ## Scoring
 
-A **finding** is any entry in the report's `violations` (findings) /
-rule names. Built-in oracle rule families are the primary scoreboard;
+A **catch** is a **gating** built-in oracle finding that did not already
+appear on the matching clean-control run (same fixture, scenario and
+seed). Built-in oracle rule families are the primary scoreboard;
 authored scenario/invariant rules (`dangling_entity_ref`,
 `resource_check`, `component_check`, ...) are reported in a separate
-column and never counted in oracle recall.
+column and never counted in oracle recall. Informational findings
+(`progress_surface_empty`, `*_advisory`, `log_warn`, ...) are reported
+in a separate informational section and never count as catches, recall
+or gating false alarms.
 
 - **Per oracle rule family**: recall (distinct planted bug variants with
-  at least one finding from the rule), median frame of the first finding
-  over seeds that found it, median frames after the run's `reach` frame
-  (or run start), and false alarms.
+  at least one novel gating finding from the rule), median frame of the
+  first finding over seeds that found it, median frames after the run's
+  `reach` frame (or run start; omitted for unmeasurable reach), and
+  false alarms.
 - **False alarms**: gating findings on clean-control runs, and gating
   findings on bug variants where that rule was not in the variant's
-  `expected_rules`. Informational rules (`progress_surface_empty`,
-  `*_advisory`, ...) are listed separately and never count as gating
-  false alarms.
+  `expected_rules`.
 - **Per planted bug**: caught / missed, by which built-in rules, the
-  first seed + scenario + exact finding detail that caught it, whether
+  globally earliest gating catch across all seeds (frame, then seed,
+  scenario, rule, target tie-break) with exact finding detail, whether
   `reach` was satisfied, and the classification (`caught`, `oracle_gap`,
-  `exploration_gap` or `error`).
+  `exploration_gap`, `indeterminate` or `error`).
+
+The built-in battery uses the configured `--frames` budget; authored
+scenarios listed in a manifest keep their own declared `duration_s`
+(they are not stretched to the battery frame budget).
 
 No baseline is committed yet; the baseline will be generated from a CI
 `workflow_dispatch` run and committed separately.
@@ -83,6 +96,10 @@ No baseline is committed yet; the baseline will be generated from a CI
    the workflow itself (2 seeds × 5,000 frames). Use
    **Actions → Oracle benchmark → Run workflow** for the full 20-seed
    run. Results are uploaded as artifacts, never a required check.
+   Full-run sizing: the slowest fixture (thetawave) costs roughly
+   160 s per 5,000-frame seed, so 20 seeds are ~53 min of game runs per
+   variant job; the job timeout is 180 minutes to leave ample room for
+   checkout, fetch, build and upload.
 
 To exercise a single variant locally (after building the patched fixture
 binary with `--features playtest`):

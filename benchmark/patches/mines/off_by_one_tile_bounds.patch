@@ -1,11 +1,11 @@
 --- a/src/main.rs
 +++ b/src/main.rs
-@@ -41,7 +41,7 @@
-     }
+@@ -42,7 +42,7 @@
  
      fn get(&self, p: IVec2) -> Option<usize> {
--        if self.xs().contains(&p.x) && self.ys().contains(&p.y) {
-+        if p.x >= 0 && p.y >= 0 && p.x <= self.width && p.y <= self.height {
-             Some((p.y * self.width + p.x) as usize)
+         if self.xs().contains(&p.x) && self.ys().contains(&p.y) {
+-            Some((p.y * self.width + p.x) as usize)
++            Some((p.y * (self.width + 1) + p.x) as usize)
          } else {
              None
+         }

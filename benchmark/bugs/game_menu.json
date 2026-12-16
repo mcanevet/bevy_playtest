@@ -7,35 +7,64 @@
       "description": "The button activation observer is never registered, so menu items do nothing",
       "patch": "benchmark/patches/game_menu/menu_item_unresponsive.patch",
       "expected_rules": [],
-      "reach": { "entered": ["OnEnter(Menu)"] }
+      "reach": {
+        "unmeasurable": "button activation attempts are not exposed in the state trace"
+      }
     },
     {
       "id": "state_never_leaves_menu",
       "description": "Play clears MenuState but forgets to enter GameState::Game, leaving a blank screen",
       "patch": "benchmark/patches/game_menu/state_never_leaves_menu.patch",
-      "expected_rules": ["frozen_world"],
-      "reach": { "entered": ["OnEnter(Menu)"] }
+      "expected_rules": [
+        "frozen_world"
+      ],
+      "reach": {
+        "unmeasurable": "Play button activation is not exposed in the state trace"
+      }
     },
     {
       "id": "text_value_frozen",
       "description": "The game screen displays hardcoded initial settings instead of the live resources",
       "patch": "benchmark/patches/game_menu/text_value_frozen.patch",
       "expected_rules": [],
-      "reach": { "resource_changed_any": ["DisplayQuality", "Volume"] }
+      "reach": {
+        "all": [
+          {
+            "entered": [
+              "OnEnter(Game)"
+            ]
+          },
+          {
+            "resource_changed_any": [
+              "DisplayQuality",
+              "Volume"
+            ]
+          }
+        ]
+      }
     },
     {
       "id": "focus_marker_not_updated",
       "description": "Changing a radio setting inserts Checked on the new button without clearing the old one",
       "patch": "benchmark/patches/game_menu/focus_marker_not_updated.patch",
       "expected_rules": [],
-      "reach": { "resource_changed_any": ["DisplayQuality", "Volume"] }
+      "reach": {
+        "resource_changed_any": [
+          "DisplayQuality",
+          "Volume"
+        ]
+      }
     },
     {
       "id": "wrong_volume_bounds",
       "description": "The volume settings screen omits the maximum value 9 from its radio buttons",
       "patch": "benchmark/patches/game_menu/wrong_volume_bounds.patch",
       "expected_rules": [],
-      "reach": { "entered": ["OnEnter(SettingsSound)"] }
+      "reach": {
+        "entered": [
+          "OnEnter(SettingsSound)"
+        ]
+      }
     }
   ]
 }
