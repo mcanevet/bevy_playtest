@@ -140,26 +140,36 @@ impl LearnedSummary {
     /// came from a deserialized report (identity sets absent), the
     /// distinct counts fall back conservatively to the larger count.
     pub fn merge_from(&mut self, other: &LearnedSummary) {
+        let self_seen = self.states_seen;
+        let other_seen = other.states_seen;
         if !self.seen_state_ids.is_empty() || !other.seen_state_ids.is_empty() {
             self.seen_state_ids
                 .extend(other.seen_state_ids.iter().copied());
-            self.states_seen = self.seen_state_ids.len();
+            self.states_seen = self_seen.max(other_seen).max(self.seen_state_ids.len());
         } else {
-            self.states_seen = self.states_seen.max(other.states_seen);
+            self.states_seen = self_seen.max(other_seen);
         }
+        let self_visited = self.states_visited;
+        let other_visited = other.states_visited;
         if !self.visited_state_ids.is_empty() || !other.visited_state_ids.is_empty() {
             self.visited_state_ids
                 .extend(other.visited_state_ids.iter().copied());
-            self.states_visited = self.visited_state_ids.len();
+            self.states_visited = self_visited
+                .max(other_visited)
+                .max(self.visited_state_ids.len());
         } else {
-            self.states_visited = self.states_visited.max(other.states_visited);
+            self.states_visited = self_visited.max(other_visited);
         }
+        let self_tried = self.candidates_tried;
+        let other_tried = other.candidates_tried;
         if !self.tried_candidate_keys.is_empty() || !other.tried_candidate_keys.is_empty() {
             self.tried_candidate_keys
                 .extend(other.tried_candidate_keys.iter().cloned());
-            self.candidates_tried = self.tried_candidate_keys.len();
+            self.candidates_tried = self_tried
+                .max(other_tried)
+                .max(self.tried_candidate_keys.len());
         } else {
-            self.candidates_tried = self.candidates_tried.max(other.candidates_tried);
+            self.candidates_tried = self_tried.max(other_tried);
         }
         self.states_repeated = self.states_repeated.saturating_add(other.states_repeated);
         self.actions_selected = self.actions_selected.saturating_add(other.actions_selected);
@@ -778,6 +788,39 @@ mod tests {
         assert_eq!(merged.attributed_reactions, 2);
         assert_eq!(merged.states_repeated, 0);
         assert_eq!(merged.evictions, 0);
+    }
+
+    #[test]
+    fn merge_from_preserves_counts_when_one_side_was_deserialized() {
+        let live = test_summary();
+        // Round-trip drops the serde-skipped identity sets while preserving counts.
+        let json = serde_json::to_string(&live).unwrap();
+        let mut deserialized: LearnedSummary = serde_json::from_str(&json).unwrap();
+        assert!(deserialized.seen_state_ids.is_empty());
+        deserialized.states_seen = 10;
+        deserialized.states_visited = 4;
+        deserialized.candidates_tried = 7;
+        let before = deserialized.clone();
+        let mut merged = live.clone();
+        merged.merge_from(&deserialized);
+        assert_eq!(
+            merged.states_seen, 10,
+            "deserialized count must not shrink to live union"
+        );
+        assert_eq!(merged.states_visited, 4);
+        assert_eq!(merged.candidates_tried, 7);
+        assert_eq!(merged.updates, before.updates + live.updates);
+        assert_eq!(
+            merged.attributed_reactions,
+            before.attributed_reactions + live.attributed_reactions
+        );
+
+        // The same conservative max applies in the other merge direction.
+        let mut merged_reverse = deserialized;
+        merged_reverse.merge_from(&live);
+        assert_eq!(merged_reverse.states_seen, 10);
+        assert_eq!(merged_reverse.states_visited, 4);
+        assert_eq!(merged_reverse.candidates_tried, 7);
     }
 
     #[test]
