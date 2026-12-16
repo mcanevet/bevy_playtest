@@ -10,6 +10,22 @@ exactly as it always has — the seed is ordinary game state in
 every downstream sense: oracles judge it, fingerprints cover it,
 the minimizer carries it.
 
+## Which field types hydrate: use `String`, not `&'static str`
+
+Seeding hydrates values through serde reflection, so every nested
+field type must register `ReflectDeserialize` type data. Plain
+borrowed types do not: a `&'static str` field in a reflected
+gameplay struct fails ensure resolution with
+`did not register the `ReflectDeserialize` type data` — a real
+authoring trap, because the struct reflects fine everywhere else
+(inspectors, HUDs) and only the seed path trips. Prefer `String`
+for text fields on structs you intend to seed; if a borrowed type
+is load-bearing elsewhere, add the `ReflectDeserialize` type data
+yourself or wrap the value in a newtype that hydrates. Owned leaves
+(`String`, numbers, `Option<T>` of hydratable `T`, plain enums,
+tuples as JSON arrays, `Option<Entity>` as `null`) all hydrate
+cleanly through the leaf delegate.
+
 ## Why entries are Names, not indices
 
 Entities have no stable identity across runs — a spawn order

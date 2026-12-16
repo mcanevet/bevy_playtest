@@ -93,6 +93,6 @@ OS-seeded randomness repeatable across runs. Honest boundaries:
 - **Honest reporting** — a shim build failure (cross builds with a
   custom target linker may fail the plain-`rustc` build) leaves the
   run proceeding without interception; the report's `randomness`
-  field says whether interception happened, or why not (not Linux,
+  field says whether interception happened, or why not (platform not supported,
   the opt-out, a shim that failed to build — in-process runs simply
   leave the field absent).
