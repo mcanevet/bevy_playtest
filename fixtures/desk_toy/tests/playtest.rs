@@ -13,12 +13,41 @@
 //! pinned present and pinned ALONE below: lose the phantom finding
 //! and the detector regressed; gain any other and an oracle
 //! misfired.
+//!
+//! The scenario is an explicit passive observe-only run: with any
+//! input the scene stops being settled and the phantom-write exhibit
+//! disappears, so the test pins the oracle against a no-input run
+//! rather than the default exploring battery.
 #[cfg(feature = "playtest")]
 #[test]
 fn playtest_battery() {
+    const PASSIVE_SCENARIO: &str = r#"{
+        "name": "battery",
+        "bot": { "type": "chaos", "seed": 42, "passive": true },
+        "duration_s": 20.0,
+        "liveness": { "timeout_s": 15.0 }
+    }"#;
+    let dir = std::env::temp_dir().join(format!(
+        "bevy_playtest_desk_toy_passive_{}_{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&dir).expect("temp scenario dir creatable");
+    let path = dir.join("passive_scenario.json");
+    std::fs::write(&path, PASSIVE_SCENARIO).expect("scenario file writable");
+    struct Cleanup(std::path::PathBuf);
+    impl Drop for Cleanup {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+    let _cleanup = Cleanup(dir);
     bevy_playtest::battery::run_and_expect_findings(
         env!("CARGO_BIN_EXE_fixture_desk_toy"),
-        bevy_playtest::battery::BUILTIN_BATTERY,
+        path.to_str().expect("temp scenario path is UTF-8"),
         &[
             (
                 "frozen_world",
