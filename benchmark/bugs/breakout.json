@@ -17,7 +17,7 @@
     },
     {
       "id": "bricks_never_despawned",
-      "description": "Brick collisions increment score but forget to despawn the brick entity",
+      "description": "Brick collisions score normally for the first four hits, then stop despawning bricks (healthy learning phase before drift)",
       "patch": "benchmark/patches/breakout/bricks_never_despawned.patch",
       "expected_rules": [],
       "reach": {
@@ -37,7 +37,7 @@
     },
     {
       "id": "score_never_updated",
-      "description": "Brick collisions despawn bricks without incrementing the Score resource",
+      "description": "Brick collisions despawn and score normally for the first four hits, then despawn bricks without incrementing the Score resource",
       "patch": "benchmark/patches/breakout/score_never_updated.patch",
       "expected_rules": [],
       "reach": null

@@ -413,6 +413,45 @@ pub(crate) fn collect_resource_reflections_locked<'a>(
     entries
 }
 
+/// Collect `(full_type_path, canonical_value_hash)` for every reflected
+/// GAME resource present in the world, using the same exclusion and
+/// canonicalization rules as the state digest. Used by the
+/// resource/world consistency oracle to observe per-resource value
+/// changes without materializing rendered values.
+pub(crate) fn collect_resource_value_hashes(world: &World) -> BTreeMap<String, u64> {
+    let Some(registry_arc) = world.get_resource::<bevy_ecs::reflect::AppTypeRegistry>() else {
+        return BTreeMap::new();
+    };
+    let registry = registry_arc.0.read();
+    let mut out = BTreeMap::new();
+    for type_reg in registry.iter() {
+        let full_path = type_reg.type_info().type_path_table().path();
+        let short_path = type_reg.type_info().type_path_table().short_path();
+        if resource_is_excluded(full_path, short_path) {
+            continue;
+        }
+        let Some(reflect_component) = type_reg.data::<bevy_ecs::reflect::ReflectComponent>() else {
+            continue;
+        };
+        let Some(component_id) = world.components().get_valid_id(type_reg.type_id()) else {
+            continue;
+        };
+        let Some(resource_entity) = world.resource_entities().get(component_id) else {
+            continue;
+        };
+        let Ok(entity_ref) = world.get_entity(resource_entity) else {
+            continue;
+        };
+        let Some(reflect) = reflect_component.reflect(entity_ref) else {
+            continue;
+        };
+        let mut value_h = fnv_hasher();
+        hash_canonical(reflect.as_partial_reflect(), &mut value_h);
+        out.insert(full_path.to_string(), value_h);
+    }
+    out
+}
+
 /// Hash the collected resource entries into the running digest.
 ///
 /// No per-frame STRING allocation: reflected trees fold directly into

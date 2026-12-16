@@ -2460,6 +2460,37 @@ Two gating rules ride the findings surface:
   certainly a renders-nothing proxy or a fade to black — gating
   unless the scenario says `expect_clear: true`.
 
+## Always-on informational consistency oracles
+
+Two built-in rules run every scenario without any authored declaration
+and ship **informational** (they render ordinary `violations[]` entries
+on a `Pass` report, never gate, are not escalated by `strict_warnings`,
+and are excluded from benchmark recall/false-alarm scoring):
+
+- `resource_world_mismatch` — run-self-learned resource/world
+  consistency. It observes reflected game-only resource canonical value
+  changes and reflected game-only component-kind lifecycle deltas
+  (spawns/despawns via the same game-type exclusions as the state
+  digest: engine `bevy_*` and harness `bevy_playtest::` types are
+  ignored). A `(resource, component kind)` pair is established only
+  after at least 4 resource changes with >=90% coincident lifecycle
+  events in the same or ±1 frame (covering Commands-flushed despawns).
+  After establishment it reports either direction of drift (resource
+  changed while the component kind is silent, or lifecycle changed
+  while the resource is silent) with resource, component kind, frame,
+  delta, and learned coincidence evidence. Pairs with no established
+  evidence stay silent (zero-evidence silence).
+- `radio_group_selection` — after each settled frame, a `RadioGroup`
+  (or sibling `RadioButton` selection group under one parent) must have
+  at most one `bevy_ui::Checked` radio button. Two or more means an app
+  inserted the new selection without clearing the old marker (the
+  game_menu `focus_marker_not_updated` bug class).
+
+Both rules require CI benchmark validation (clean fixtures must have
+zero informational mismatches; recall measured on the healthy-phase
+breakout patches) before any separate decision to promote them to
+gating.
+
 ## World-state seeding (`ensure`, the walkthrough build)
 
 The `ensure` section seeds world state before the harness hands
