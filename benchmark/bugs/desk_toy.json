@@ -6,9 +6,7 @@
       "id": "quit_message_nobody_reads",
       "description": "Right-click writes a QuitRequested message that no system reads instead of AppExit, so quitting does nothing",
       "patch": "benchmark/patches/desk_toy/quit_message_nobody_reads.patch",
-      "expected_rules": [
-        "unconsumed_messages"
-      ],
+      "expected_rules": [],
       "reach": {
         "unmeasurable": "right-click quit input is not exposed in the state trace"
       }

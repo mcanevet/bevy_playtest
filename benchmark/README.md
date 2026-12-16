@@ -48,9 +48,9 @@ across the variant's seeds. Built-in oracle rule families are the primary scoreb
 authored scenario/invariant rules (`dangling_entity_ref`,
 `resource_check`, `component_check`, ...) are reported in a separate
 column and never counted in oracle recall. Informational findings
-(`progress_surface_empty`, `*_advisory`, `log_warn`, ...) are reported
-in a separate informational section and never count as catches, recall
-or gating false alarms.
+(`progress_surface_empty`, `*_advisory`, `log_warn`,
+`unconsumed_messages`, ...) are reported in a separate informational
+section and never count as catches, recall or gating false alarms.
 
 Finding identity is matched on **rule + normalized target + normalized
 detail**, pooled across all seeds of the clean control for the same

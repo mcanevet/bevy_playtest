@@ -8,9 +8,10 @@
       "patch": "benchmark/patches/loading_screen/unload_leaks_level_entities.patch",
       "expected_rules": [],
       "reach": {
-        "resource_changed_any": [
-          "LoadingState"
-        ]
+        "resource_changed_times": {
+          "resource": "LoadingState",
+          "at_least": 2
+        }
       }
     },
     {
@@ -27,24 +28,15 @@
       "description": "The loading screen visibility match arms are swapped, showing the overlay while ready and hiding it while loading",
       "patch": "benchmark/patches/loading_screen/display_loading_screen_wrong_visibility.patch",
       "expected_rules": [],
-      "reach": {
-        "resource_changed_any": [
-          "LoadingState"
-        ]
-      }
+      "reach": null
     },
     {
       "id": "ready_message_nobody_reads",
       "description": "A LevelLoaded message is written on transition to LevelReady but no system ever reads it",
       "patch": "benchmark/patches/loading_screen/ready_message_nobody_reads.patch",
-      "expected_rules": [
-        "unconsumed_messages"
-      ],
+      "expected_rules": [],
       "reach": {
-        "resource_changed_times": {
-          "resource": "LoadingState",
-          "at_least": 2
-        }
+        "unmeasurable": "the state trace cannot distinguish the LevelReady transition that writes the message from earlier writes to LoadingState"
       }
     },
     {
@@ -53,10 +45,7 @@
       "patch": "benchmark/patches/loading_screen/premature_level_ready.patch",
       "expected_rules": [],
       "reach": {
-        "resource_changed_times": {
-          "resource": "LoadingState",
-          "at_least": 2
-        }
+        "unmeasurable": "the state trace cannot distinguish the delayed premature LevelReady transition from earlier writes to LoadingState"
       }
     }
   ]

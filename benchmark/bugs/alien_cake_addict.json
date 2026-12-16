@@ -18,9 +18,7 @@
       "id": "stale_bonus_entity_despawn",
       "description": "Eating a cake despawns the bonus without clearing game.bonus.entity, so the next spawn tick despawns the stale entity again",
       "patch": "benchmark/patches/alien_cake_addict/stale_bonus_entity_despawn.patch",
-      "expected_rules": [
-        "log_warn"
-      ],
+      "expected_rules": [],
       "reach": {
         "unmeasurable": "Game is not reflected; cake consumption and bonus despawn are not exposed in the state trace"
       }
@@ -41,11 +39,7 @@
       "description": "Game setup is registered in Update instead of OnEnter(Playing), respawning the board and resetting score every frame",
       "patch": "benchmark/patches/alien_cake_addict/setup_in_update_schedule.patch",
       "expected_rules": [],
-      "reach": {
-        "entered": [
-          "OnEnter(Playing)"
-        ]
-      }
+      "reach": null
     },
     {
       "id": "off_by_one_board_bounds",
