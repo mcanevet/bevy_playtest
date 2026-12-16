@@ -1242,7 +1242,7 @@ pub(super) fn run_scenario_inner(
                 // choice stream and bypass the scheduler).
                 let mut replay_action_pushed = false;
                 if let Some(prefix) = replay_prefix.as_mut() {
-                    if queue_idle {
+                    if queue_idle && !place_tracker.action_response_pending() {
                         if let Some(action) = prefix.actions.pop_front() {
                             if let Some(mut queue) =
                                 app.world_mut()
@@ -1306,8 +1306,11 @@ pub(super) fn run_scenario_inner(
                 if let Some(prefix) = replay_prefix.as_mut() {
                     // Match waiting starts once the concrete replay prefix
                     // has finished delivering (queue drained, nothing left
-                    // to push).
-                    if queue_idle && prefix.prefix_done_frame.is_none() {
+                    // to push, and the last action's response window over).
+                    if queue_idle
+                        && !place_tracker.action_response_pending()
+                        && prefix.prefix_done_frame.is_none()
+                    {
                         prefix.prefix_done_frame = Some(frame);
                     }
                     if let Some(done) = prefix.prefix_done_frame {

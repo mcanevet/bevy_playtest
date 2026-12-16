@@ -10,9 +10,11 @@
 //! `#[derive(Resource)]` types (no `Reflect`) whose values are invisible to
 //! the reflected digest, so "setting changed" is a distinct place even when
 //! its small integer or enum value stays in one digest cell. It is tied to
-//! the action sequence, not to elapsed frames: changes on later idle frames
-//! (timers, animations) do not rewrite it, so live exploration and replay
-//! agree at the same action-sequence place. State configuration prefers
+//! the action sequence, not to elapsed frames: replay leaves the same
+//! post-action window before pushing the next archived action, and resources
+//! that show an autonomous repeated change cadence (timers, animations) are
+//! filtered out of the latched set, so live exploration and replay agree at
+//! the same action-sequence place. State configuration prefers
 //! reflected `State<S>` resources and otherwise falls back to parsed schedule
 //! labels (single-machine common case; concurrent state machines with
 //! identical variant names or machines with only `OnExit` schedules can
@@ -150,18 +152,21 @@ pub(crate) struct ArchiveEntry {
     pub(crate) replay: ReplayOutcome,
 }
 
+/// How many observations after an action are attributed to it: the action
+/// queue's own timeline plus the input-pipeline frames before the game reads
+/// the event. Fixed in frames, so live and replay use the same window (and
+/// replay waits it out before pushing the next archived action).
+const ACTION_RESPONSE_OBSERVATIONS: u8 = 5;
+
 /// Tracks which non-engine resources changed in the fixed observation
 /// window after each explorer action. Observed changed ticks are compared by
 /// value (not with a strict tick inequality), so the first post-action write
-/// is never missed. Writes outside the window (later idle frames, timers)
-/// update the observation baseline without rewriting the latched set, which
-/// keeps "setting changed" a stable place and keeps live/replay keys in
-/// agreement despite replay's compressed action spacing.
-/// How many observations after an action are attributed to it: the action
-/// queue's own timeline plus the input-pipeline frame before the game reads
-/// the event. Fixed in frames, so live and replay use the same window.
-const ACTION_RESPONSE_OBSERVATIONS: u8 = 5;
-
+/// is never missed. Writes outside the window (later idle frames) update the
+/// observation baseline without rewriting the latched set. A resource that
+/// changes with the same interval twice in a row (three changes) is treated
+/// as autonomous (a periodic timer/animation) and filtered out, so an
+/// alignment coincidence with the action window cannot make live and replay
+/// place keys differ.
 #[derive(Default)]
 pub(crate) struct ResourceChangeTracker {
     last_seen: BTreeMap<String, Tick>,
@@ -169,6 +174,10 @@ pub(crate) struct ResourceChangeTracker {
     pending: BTreeSet<String>,
     remaining: u8,
     initialized: bool,
+    observation_frame: u64,
+    last_change_frame: BTreeMap<String, u64>,
+    last_interval: BTreeMap<String, u64>,
+    autonomous: BTreeSet<String>,
 }
 
 impl ResourceChangeTracker {
@@ -178,6 +187,10 @@ impl ResourceChangeTracker {
         self.pending.clear();
         self.latched.clear();
         self.remaining = ACTION_RESPONSE_OBSERVATIONS;
+    }
+
+    fn window_open(&self) -> bool {
+        self.remaining > 0
     }
 
     fn fingerprint(&mut self, world: &bevy_ecs::world::World) -> u64 {
@@ -197,6 +210,8 @@ impl ResourceChangeTracker {
     }
 
     fn observe(&mut self, snapshot: BTreeMap<String, Tick>) {
+        let frame = self.observation_frame;
+        self.observation_frame += 1;
         let changed_now: Vec<String> = snapshot
             .iter()
             .filter(|(name, tick)| self.last_seen.get(*name) != Some(*tick))
@@ -208,8 +223,26 @@ impl ResourceChangeTracker {
             self.remaining = 0;
             return;
         }
+        for name in &changed_now {
+            if let Some(previous) = self.last_change_frame.get(name) {
+                let interval = frame.saturating_sub(*previous);
+                if self.last_interval.get(name) == Some(&interval) {
+                    self.autonomous.insert(name.clone());
+                }
+                self.last_interval.insert(name.clone(), interval);
+            }
+            self.last_change_frame.insert(name.clone(), frame);
+        }
+        if !self.autonomous.is_empty() {
+            self.pending.retain(|name| !self.autonomous.contains(name));
+            self.latched.retain(|name| !self.autonomous.contains(name));
+        }
         if self.remaining > 0 {
-            self.pending.extend(changed_now);
+            for name in changed_now {
+                if !self.autonomous.contains(&name) {
+                    self.pending.insert(name);
+                }
+            }
             self.latched = self.pending.clone();
             self.remaining -= 1;
         }
@@ -238,9 +271,16 @@ pub(crate) struct PlaceTracker {
 
 impl PlaceTracker {
     /// Record that an explorer action was emitted on this frame; the next
-    /// observation attributes that frame's resource writes to the action.
+    /// observations attribute that window's resource writes to the action.
     pub(crate) fn mark_action(&mut self) {
         self.resource_changes.mark_action();
+    }
+
+    /// Whether an action's post-action observation window still has frames
+    /// left. Replay waits it out before pushing the next archived action so
+    /// delayed writes stay attributed to the action that caused them.
+    pub(crate) fn action_response_pending(&self) -> bool {
+        self.resource_changes.window_open()
     }
 }
 
@@ -511,6 +551,72 @@ mod tests {
         }
         assert_eq!(replay.latched, live.latched);
         assert_eq!(replay.hash(), live_key);
+    }
+
+    #[test]
+    fn delayed_first_action_write_stays_with_its_action_window() {
+        let mut tracker = ResourceChangeTracker::default();
+        tracker.observe(snapshot(&[("first", 1), ("second", 1)]));
+        tracker.mark_action(); // action 1
+        assert!(tracker.window_open());
+        tracker.observe(snapshot(&[("first", 1), ("second", 1)]));
+        // Delayed write caused by action 1, still inside its window.
+        tracker.observe(snapshot(&[("first", 2), ("second", 1)]));
+        while tracker.window_open() {
+            tracker.observe(snapshot(&[("first", 2), ("second", 1)]));
+        }
+        assert_eq!(tracker.latched, BTreeSet::from(["first".to_string()]));
+
+        // Replay waits the window out before starting action 2, so only
+        // action 2's own write is latched for the next place.
+        tracker.mark_action(); // action 2
+        tracker.observe(snapshot(&[("first", 2), ("second", 2)]));
+        while tracker.window_open() {
+            tracker.observe(snapshot(&[("first", 2), ("second", 2)]));
+        }
+        assert_eq!(
+            tracker.latched,
+            BTreeSet::from(["second".to_string()]),
+            "the first action's delayed write must not leak into the second window"
+        );
+    }
+
+    #[test]
+    fn periodic_timer_coincidence_does_not_change_place_keys() {
+        fn run(steps: u64, action_frame: u64) -> ResourceChangeTracker {
+            let mut tracker = ResourceChangeTracker::default();
+            let (mut setting_tick, mut timer_tick) = (10_u32, 10_u32);
+            for frame in 0..steps {
+                if frame > 0 {
+                    if frame % 7 == 0 {
+                        timer_tick += 1;
+                    }
+                    if frame == action_frame + 2 {
+                        setting_tick += 1;
+                    }
+                }
+                let mut snap = BTreeMap::new();
+                snap.insert("setting".to_string(), Tick::new(setting_tick));
+                snap.insert("timer".to_string(), Tick::new(timer_tick));
+                tracker.observe(snap);
+                if frame == action_frame {
+                    tracker.mark_action();
+                }
+            }
+            tracker
+        }
+
+        // Live action at frame 495 has its window overlap the periodic timer
+        // at frame 497; replay action at frame 22 does not (next timer 28).
+        let live = run(520, 495);
+        let replay = run(50, 22);
+        assert_eq!(
+            live.latched,
+            BTreeSet::from(["setting".to_string()]),
+            "the periodic timer is filtered even when it fires inside the window"
+        );
+        assert_eq!(live.latched, replay.latched);
+        assert_eq!(live.hash(), replay.hash());
     }
 
     #[test]
