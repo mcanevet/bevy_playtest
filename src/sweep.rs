@@ -18,11 +18,13 @@
 //! honors over `scenario.bot.seed` via `BEVY_PLAYTEST_SEED` and which
 //! also seeds the deterministic OS randomness. Exact reproduction is
 //! one battery run with the same binary, scenario and
-//! `seed_override: Some(43)`: the battery applies the same source-scan
-//! key layering and randomness. `BEVY_PLAYTEST_SCENARIO=battery
+//! `seed_override: Some(43)`: the battery applies the same
+//! deterministic OS randomness (the explorer scans sources at runtime
+//! in the child). `BEVY_PLAYTEST_SCENARIO=battery
 //! BEVY_PLAYTEST_SEED=43 cargo run --features playtest --bin <game>`
-//! is only an approximation: it skips both (the seed var alone is
-//! inert — the takeover needs its scenario to take over at all).
+//! is only an approximation: it skips the shim (real OS randomness;
+//! the seed var alone is inert — the takeover needs its scenario to
+//! take over at all).
 
 use crate::battery::{self, BatteryConfig, BatteryError, DEFAULT_TIMEOUT_SECS};
 use crate::driver::is_progress_informational_public;
@@ -317,15 +319,15 @@ impl SweepReport {
                 ),
             }
         }
-        // Exact reproduction goes through the battery (same source-scan
-        // layering, same deterministic OS randomness); the env-var
-        // command is the quick approximation.
+        // Exact reproduction goes through the battery (same
+        // deterministic OS randomness); the env-var command is the
+        // quick approximation (without the shim).
         s.push_str(
             "  reproduce a member exactly: battery::run_with_config with seed_override: Some(<seed>) \
              and the same binary and scenario\n",
         );
         s.push_str(&format!(
-            "  approximate by hand (no source-scan key layering, real OS randomness): \
+            "  approximate by hand (real OS randomness): \
              BEVY_PLAYTEST_SCENARIO={scenario} BEVY_PLAYTEST_SEED=<seed> {bin}\n",
             scenario = config.scenario,
             // Works for both shapes: a bare game binary name

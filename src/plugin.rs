@@ -51,7 +51,7 @@ use bevy_app::prelude::*;
 /// Env var holding the scenario path. Absent => plugin inert.
 /// Special literals: `"smoke"` (built-in smoke scenario) and
 /// `"battery"` (built-in default battery — the zero-config verdict
-/// run: single-seed chaos + all oracles).
+/// run: single-seed explorer + all oracles).
 pub const ENV_SCENARIO: &str = "BEVY_PLAYTEST_SCENARIO";
 /// Optional report output path (default: `<scenario>.report.json`).
 pub const ENV_REPORT: &str = "BEVY_PLAYTEST_REPORT";
@@ -61,14 +61,14 @@ pub const ENV_REPORT: &str = "BEVY_PLAYTEST_REPORT";
 pub const ENV_HEADLESS: &str = "BEVY_PLAYTEST_HEADLESS";
 /// Optional seed override (takeover runs): when set, overrides the
 /// loaded scenario's `bot.seed` — including the built-in literals —
-/// AFTER loading, so it composes with scan-layered scenario
+/// AFTER loading, so it composes with duration-injected scenario
 /// variants. Set by the battery parent
 /// ([`crate::battery::BatteryConfig::seed_override`], driven by the
 /// seed sweep) and by hand for a quick single-run approximation:
 /// `BEVY_PLAYTEST_SCENARIO=battery BEVY_PLAYTEST_SEED=<seed> cargo
 /// run --features playtest --bin <game>` (without the battery's
-/// source-scan key layering and deterministic OS randomness; the seed
-/// var alone is inert — the takeover needs its scenario).
+/// deterministic OS randomness; the seed var alone is inert — the
+/// takeover needs its scenario).
 pub const ENV_SEED: &str = "BEVY_PLAYTEST_SEED";
 /// Lint mode (takeover): when set alongside [`ENV_SCENARIO`], the
 /// takeover runs the scenario linter INSTEAD of driving the game:
@@ -93,7 +93,7 @@ pub const ENV_DETRNG_SEED: &str = "BEVY_PLAYTEST_DETRNG_SEED";
 /// parent. Listed as known so an inherited value is never rejected.
 pub const ENV_DETRNG_DISABLE: &str = "BEVY_PLAYTEST_DETRNG_DISABLE";
 
-const KNOWN_ENV_VARS: [&str; 14] = [
+const KNOWN_ENV_VARS: [&str; 16] = [
     ENV_SCENARIO,
     ENV_REPORT,
     ENV_HEADLESS,
@@ -115,6 +115,10 @@ const KNOWN_ENV_VARS: [&str; 14] = [
     // External parameter layer for parameterized scenarios
     // (params/preset/bot_overrides; see the params module).
     crate::params::ENV_PARAMS,
+    // Explorer source-scan knobs: read by the driver in the process
+    // that runs the explorer (forwarded by the battery parent).
+    crate::discovery::source_scan::ENV_SOURCE_ROOT,
+    crate::discovery::source_scan::ENV_SOURCE_SCAN_DISABLE,
 ];
 
 /// Exit codes for the takeover process contract.
@@ -437,6 +441,11 @@ fn run_takeover(app: &mut App, config: &TakeoverConfig) -> ! {
             Err(err) => reject(config, &err),
         }
     } else {
+        if let Some(bot_overrides) = &config.params.bot_overrides {
+            if let Err(err) = bot_overrides.validate() {
+                reject(config, &err.to_string());
+            }
+        }
         match load_scenario(&config.scenario_path, &config.params) {
             Ok(LoadedScenario::File {
                 mut scenario,
@@ -472,8 +481,8 @@ fn run_takeover(app: &mut App, config: &TakeoverConfig) -> ! {
     };
     // Seed override: applied AFTER scenario loading and BEFORE the
     // pass/replay dispatch so it covers every branch the takeover
-    // can take — builtin literals, file scenarios and
-    // scan-layered variants alike. Pass B (replay) is a fresh child
+    // can take — builtin literals, file scenarios and duration
+    // variants alike. Pass B (replay) is a fresh child
     // process re-running the same scenario env, so it inherits the
     // override from the environment automatically. A non-u64 value
     // is a config error, not a warning — this is a REPRO knob, and
@@ -2070,6 +2079,21 @@ mod tests {
             let err = read_env_config().unwrap_err();
             assert!(err.contains("empty"), "{err}");
         });
+    }
+
+    #[test]
+    fn source_scan_env_vars_are_accepted() {
+        with_env(
+            &[
+                (ENV_SCENARIO, "/tmp/s.json"),
+                (crate::discovery::source_scan::ENV_SOURCE_ROOT, "/tmp/src"),
+                (crate::discovery::source_scan::ENV_SOURCE_SCAN_DISABLE, "1"),
+            ],
+            || {
+                let cfg = read_env_config().expect("source-scan vars are part of the env contract");
+                assert!(matches!(cfg, Takeover::Run(_)));
+            },
+        );
     }
 
     #[test]

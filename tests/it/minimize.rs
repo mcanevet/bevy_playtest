@@ -6,7 +6,7 @@
 //!
 //! Fixture game: `score_mz += 1` per press of ANY key (keyboard
 //! flood); invariant `score_mz <= 3` (resource_check over a named
-//! reflected leaf). Every chaos/explore run fails quickly; ddmin
+//! reflected leaf). Every chaos run fails quickly; ddmin
 //! reduces the press stream to EXACTLY the presses needed to reach
 //! 4 — every survivor load-bearing (removing any single press
 //! leaves score_mz at 3, which passes). A `Spinner` entity keeps
@@ -57,9 +57,9 @@ fn spin(mut q: Query<&mut Transform, With<Spinner>>, time: Res<Time>) {
 
 fn mz_score_on_any_key(keys: Res<ButtonInput<KeyCode>>, mut score: ResMut<MzScore>) {
     for key in keys.get_just_pressed() {
-        // Ctrl/Alt/Shift-modified keys count once each; the KeyCombo
-        // expansion presses both members, so a combo scores twice —
-        // matching the drawing game's per-press accumulation.
+        // Ctrl/Alt/Shift-modified keys count once each; a chord's
+        // member presses would each score, matching the drawing
+        // game's per-press accumulation.
         if !matches!(
             key,
             KeyCode::ControlLeft | KeyCode::AltLeft | KeyCode::ShiftLeft
@@ -213,6 +213,53 @@ fn fat_log_minimizes_to_exact_reproducer() {
         "replays_run must count every replay and respect the budget: {}",
         outcome.replays_run
     );
+}
+
+/// The default battery bot is the explorer, whose reports carry no
+/// `choices` — actions live in `action_log`. An explorer failure
+/// caused by a key press must minimize through the action-log encoder
+/// rather than failing early with `NoReplayableInputs`.
+#[test]
+fn explorer_action_log_failure_minimizes() {
+    let _slot = common::run_slot();
+    let scen: Scenario = serde_json::from_str(
+        r#"{"bot":{"type":"explorer","seed":42,
+            "raw_surface":{"keys":["Space","KeyW","KeyA","KeyS","KeyD"]}},
+            "duration_s":2.0,"tps":60,
+            "invariants":[{"name":"no_scoring_key","rule":"resource_check",
+            "resource":"MzScore","path":"score_mz","check":"below","value":1}]}"#,
+    )
+    .unwrap();
+    let mut app = app_fixture();
+    let report = run_scenario(&mut app, &scen).unwrap();
+    assert_eq!(
+        report.status,
+        bevy_playtest::enums::PlaytestStatus::Fail,
+        "explorer fixture must fail once it presses a scoring key; report: {report:?}"
+    );
+    assert!(
+        report.choices.is_empty(),
+        "explorer runs emit no choices; the action log is the recorded stream"
+    );
+    assert!(
+        report.action_log.iter().any(|e| e.action == "key_press"),
+        "explorer action log must contain a key press: {:?}",
+        report.action_log
+    );
+    let outcome = minimize_failure_with_budget(app_fixture, &scen, &report, None, 500)
+        .expect("explorer action log must be replayable, not NoReplayableInputs");
+    assert!(
+        !outcome.minimal_inputs.is_empty(),
+        "the failure depends on an explorer key press: {:?}",
+        outcome.minimal_inputs
+    );
+    let mut app2 = app_fixture();
+    let rep2 = run_scenario(&mut app2, &outcome.regression_scenario).unwrap();
+    assert_eq!(rep2.status, bevy_playtest::enums::PlaytestStatus::Fail);
+    assert!(rep2
+        .violations
+        .iter()
+        .any(|v| v.rule == "resource_check" && v.target == "no_scoring_key"));
 }
 
 // ---------------------------------------------------------------------------

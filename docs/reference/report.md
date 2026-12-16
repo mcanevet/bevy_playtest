@@ -114,7 +114,9 @@
   per-press hold-duration draws (`key_hold_frames`), and mouse draws
   (`mouse_position`, `mouse_button`); `label` (present on key-index
   draws) names the selected key. Explorer runs emit no `choices`; their
-  action log comes from the action queue instead
+  action log comes from the action queue instead, and the failure
+  minimizer encodes that action log when `choices` is empty (see the
+  [minimizer reference](minimize.md#input-encoding-recovery-from-the-recording))
 - `state_digest`: `[{ frame, hash }]` — per-frame broadened state digests,
   present only when the scenario sets `record_digest: true`; omitted
   (empty) otherwise

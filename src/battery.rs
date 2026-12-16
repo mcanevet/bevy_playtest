@@ -75,6 +75,33 @@ pub const DEFAULT_TIMEOUT_SECS: u64 = 300;
 /// `selected_adapter.expect(...)` fires at startup: headless takeover
 /// drops the window, not the renderer, so a camera-bearing game
 /// panics on any host without a GPU adapter (stock CI runners).
+/// Forward the two source-scan knobs into a battery child command.
+/// Explicit `env_remove` when absent so a stale inherited value could
+/// never leak past the parent's strip; set when present. Read by the
+/// child driver (the explorer's runtime scan).
+fn forward_source_scan_env(
+    cmd: &mut std::process::Command,
+    source_root: Option<&std::ffi::OsStr>,
+    scan_disable: Option<&std::ffi::OsStr>,
+) {
+    for (key, value) in [
+        (crate::discovery::source_scan::ENV_SOURCE_ROOT, source_root),
+        (
+            crate::discovery::source_scan::ENV_SOURCE_SCAN_DISABLE,
+            scan_disable,
+        ),
+    ] {
+        match value {
+            Some(v) => {
+                cmd.env(key, v);
+            }
+            None => {
+                cmd.env_remove(key);
+            }
+        }
+    }
+}
+
 const GPU_PANIC_MARKER: &str =
     "Unable to find a GPU! Make sure you have installed required drivers!";
 
@@ -225,15 +252,13 @@ pub struct BatteryConfig {
     /// Override the scenario's declared seed (`scenario.bot.seed`),
     /// including the built-in battery's. `None` = honor the scenario.
     /// Travels to the child via [`crate::plugin::ENV_SEED`] and is
-    /// honored AFTER scenario loading (so the source-scan layering arm
-    /// — which keys off the builtin literal and writes a scenario
-    /// VARIANT file — composes with it: the override applies to
-    /// whatever scenario the child actually loads). It also seeds the
-    /// deterministic OS randomness. Reproduce a sweep member exactly
-    /// with one battery run using the same binary, scenario and
-    /// `seed_override`; the by-hand
+    /// honored AFTER scenario loading (so it composes with any
+    /// duration-injected scenario VARIANT the child actually loads).
+    /// It also seeds the deterministic OS randomness. Reproduce a
+    /// sweep member exactly with one battery run using the same
+    /// binary, scenario and `seed_override`; the by-hand
     /// `BEVY_PLAYTEST_SCENARIO=battery BEVY_PLAYTEST_SEED=<seed> cargo run --features playtest --bin <game>`
-    /// approximates it without the key layering and the randomness.
+    /// approximates it without the deterministic OS randomness.
     pub seed_override: Option<u64>,
     /// External parameter layer for parameterized scenarios:
     /// preset/params/bot_overrides serialized to
@@ -471,9 +496,8 @@ pub(crate) fn run_with_duration(
 
     let mut scenario_arg = config.scenario.clone();
 
-    // The duration applies LAST, on top of the scenario chosen above
-    // (so the source-layered surface is kept), via a variant file like
-    // layering.
+    // The duration applies LAST, on top of the scenario chosen above,
+    // via a variant file.
     if let Some(duration_s) = duration_s {
         let mut scenario = if scenario_arg == BUILTIN_BATTERY {
             crate::plugin::battery_scenario()
@@ -498,8 +522,10 @@ pub(crate) fn run_with_duration(
     // REJECTS unknown BEVY_PLAYTEST_* variables (strict env contract),
     // and a leaked BEVY_PLAYTEST_REPLAY_PASS_B_SERIES would turn every
     // run into a pass-B child that never plays the game — so strip
-    // every playtest-related variable wholesale. The two we set below
-    // are the entire contract, so they must be set AFTER the strip.
+    // every playtest-related variable wholesale. Everything the child
+    // is allowed to see is set AFTER the strip: the scenario/report
+    // pair, the optional seed/params overrides, the forwarded
+    // source-scan knobs, and the deterministic-randomness seed.
     for (key, _) in std::env::vars_os() {
         if let Some(k) = key.to_str() {
             if k.starts_with("BEVY_PLAYTEST") {
@@ -509,9 +535,18 @@ pub(crate) fn run_with_duration(
     }
     cmd.env(ENV_SCENARIO, &scenario_arg)
         .env(ENV_REPORT, &report_path);
+    // Source-scan knobs are read by the CHILD driver (the explorer's
+    // `code` evidence tier scans at runtime), so forward them
+    // explicitly when the parent environment sets them. Unset stays
+    // unset: the child falls back to CARGO_MANIFEST_DIR (or no scan).
+    forward_source_scan_env(
+        &mut cmd,
+        std::env::var_os(crate::discovery::source_scan::ENV_SOURCE_ROOT).as_deref(),
+        std::env::var_os(crate::discovery::source_scan::ENV_SOURCE_SCAN_DISABLE).as_deref(),
+    );
     // Seed override (seed sweeps + manual repro of a single member):
     // honored by the takeover AFTER scenario loading, so it composes
-    // with injected/scan-layered scenario variants.
+    // with injected/duration scenario variants.
     if let Some(seed) = config.seed_override {
         cmd.env(crate::plugin::ENV_SEED, seed.to_string());
     }
@@ -909,7 +944,7 @@ pub fn run_and_expect_clean(binary: &str, scenario: &str) {
 /// full details embed frame counts and churn statistics that vary
 /// with machine timing). Panic messages name every difference.
 /// Returns the report on success so callers can pin additional
-/// fields (e.g. `source_derived_keys`).
+/// fields (e.g. the reserved legacy `source_derived_keys`).
 pub fn run_and_expect_findings(
     binary: &str,
     scenario: &str,
@@ -1204,6 +1239,55 @@ pub fn run_and_expect_scoped_findings(binary: &str, scenario: &str, expects: &[E
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn source_scan_env_is_forwarded_to_child_command() {
+        let cmd = |root: Option<&std::ffi::OsStr>, disable: Option<&std::ffi::OsStr>| {
+            let mut c = std::process::Command::new("echo");
+            // Simulate what the env strip loop would do first: a
+            // pre-existing inherited value for the knob under test.
+            c.env_remove(crate::discovery::source_scan::ENV_SOURCE_ROOT);
+            c.env_remove(crate::discovery::source_scan::ENV_SOURCE_SCAN_DISABLE);
+            forward_source_scan_env(&mut c, root, disable);
+            let vars: std::collections::HashMap<std::ffi::OsString, Option<std::ffi::OsString>> = c
+                .get_envs()
+                .map(|(k, v)| (k.to_os_string(), v.map(|v| v.to_os_string())))
+                .collect();
+            vars
+        };
+        let set = cmd(
+            Some(std::ffi::OsStr::new("/src/game")),
+            Some(std::ffi::OsStr::new("1")),
+        );
+        assert_eq!(
+            set.get(std::ffi::OsStr::new(
+                crate::discovery::source_scan::ENV_SOURCE_ROOT
+            ))
+            .and_then(|v| v.clone()),
+            Some(std::ffi::OsString::from("/src/game"))
+        );
+        assert_eq!(
+            set.get(std::ffi::OsStr::new(
+                crate::discovery::source_scan::ENV_SOURCE_SCAN_DISABLE
+            ))
+            .and_then(|v| v.clone()),
+            Some(std::ffi::OsString::from("1"))
+        );
+        let unset = cmd(None, None);
+        // Absent knobs are explicitly removed (not inherited).
+        assert_eq!(
+            unset.get(std::ffi::OsStr::new(
+                crate::discovery::source_scan::ENV_SOURCE_ROOT
+            )),
+            Some(&None)
+        );
+        assert_eq!(
+            unset.get(std::ffi::OsStr::new(
+                crate::discovery::source_scan::ENV_SOURCE_SCAN_DISABLE
+            )),
+            Some(&None)
+        );
+    }
 
     #[test]
     fn battery_temp_dirs_are_unique_per_call() {

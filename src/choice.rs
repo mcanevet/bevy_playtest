@@ -37,6 +37,11 @@ pub enum ChoiceKind {
     /// frames. Deliberately NOT [`ChoiceKind::Key`]: the action log
     /// filters on `Key`, and a duration draw is not a key press.
     KeyHoldFrames,
+    /// Legacy read-only: the removed exploration bot recorded
+    /// modifier-combo draws under this kind. Never produced anymore,
+    /// but kept deserializable so archived v1 reports (whose
+    /// `schema_version` stays 1) still parse.
+    KeyCombo,
 }
 
 /// One recorded random draw.
@@ -213,6 +218,19 @@ mod tests {
         assert_eq!(a, 0);
         assert_eq!(b, 5);
         assert_eq!(c, 3);
+    }
+
+    #[test]
+    fn legacy_key_combo_choice_deserializes() {
+        // Archived v1 reports from the removed exploration bot can
+        // contain `{"kind": "key_combo", ...}` draws. They must keep
+        // parsing even though the variant is never produced anymore.
+        let choice: Choice = serde_json::from_str(
+            r#"{"frame":12,"value":2,"bound":4,"kind":"key_combo","label":"ControlLeft+KeyS"}"#,
+        )
+        .expect("legacy key_combo choice must deserialize");
+        assert_eq!(choice.kind, ChoiceKind::KeyCombo);
+        assert_eq!(choice.frame, 12);
     }
 
     #[test]

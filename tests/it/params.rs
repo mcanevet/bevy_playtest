@@ -141,6 +141,40 @@ fn battery_rejects_unknown_preset_in_layer() {
 }
 
 #[test]
+fn battery_rejects_legacy_bot_overrides_explore_with_migration_message() {
+    // Legacy `{"bot_overrides":{"explore":true}}` must reach the
+    // ConfigRejected path (exit 3) with the migration pointer, not a
+    // bare serde unknown-field error.
+    let _slot = common::run_slot();
+    let dir = std::env::temp_dir().join(format!(
+        "bevy_playtest_params_explore_{}_{}",
+        std::process::id(),
+        line!()
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    let scenario = dir.join("scenario.json");
+    std::fs::write(&scenario, PARAMETERIZED_SCENARIO).unwrap();
+
+    let overrides = parse_env_params(r#"{"bot_overrides":{"explore":true}}"#).unwrap();
+    let err = run_with_config(&BatteryConfig {
+        binary: env!("CARGO_BIN_EXE_takeover_demo").to_string(),
+        scenario: scenario.to_string_lossy().into_owned(),
+        timeout_secs: 60,
+        seed_override: None,
+        params_override: Some(overrides),
+    })
+    .unwrap_err();
+    match err {
+        BatteryError::ConfigRejected { reason, .. } => {
+            assert!(reason.contains("bot_overrides.explore"), "{reason}");
+            assert!(reason.contains("\"explorer\""), "{reason}");
+        }
+        other => panic!("expected ConfigRejected, got {other}"),
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn parse_env_layer_is_strict_about_unknown_fields() {
     // deny_unknown_fields on the wire shape: a typo'd key rejects,
     // never silently ignored.

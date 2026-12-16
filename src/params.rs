@@ -924,4 +924,21 @@ mod tests {
         o.bot_overrides.unwrap().apply(&mut bot);
         assert_eq!(bot.seed, 7);
     }
+
+    #[test]
+    fn legacy_bot_overrides_explore_is_rejected_with_migration_message() {
+        // Parsed (not a generic serde unknown-field error) so validation
+        // can reject it loudly and point at "type": "explorer".
+        let o: ScenarioOverrides =
+            serde_json::from_str(r#"{"bot_overrides":{"explore":true}}"#).unwrap();
+        let overrides = o.bot_overrides.expect("parsed bot_overrides");
+        assert_eq!(overrides.explore, Some(true));
+        let err = overrides.validate().unwrap_err().to_string();
+        assert!(err.contains("bot_overrides.explore"), "{err}");
+        assert!(err.contains("\"explorer\""), "{err}");
+        // A valid override still validates.
+        let ok: ScenarioOverrides =
+            serde_json::from_str(r#"{"bot_overrides":{"seed":7}}"#).unwrap();
+        assert!(ok.bot_overrides.unwrap().validate().is_ok());
+    }
 }
