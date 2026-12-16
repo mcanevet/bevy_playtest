@@ -329,13 +329,35 @@ pub struct Evaluation {
     pub targets: Vec<TargetResult>,
 }
 
-/// Run `binary` once per seed for `frames` frames and score `targets`.
+/// Run `binary` once per seed for `frames` frames and score `targets`
+/// with the default scheduler policy.
 pub fn run_evaluation(
     targets: &TargetsFile,
     repo_root: &Path,
     binary: &str,
     seeds: &[u64],
     frames: u64,
+) -> Evaluation {
+    run_evaluation_with_policy(
+        targets,
+        repo_root,
+        binary,
+        seeds,
+        frames,
+        crate::scenario::BotPolicy::Scheduler,
+    )
+}
+
+/// Run `binary` once per seed with an explicit explorer policy applied
+/// through the external `bot_overrides` layer (the default scheduler
+/// emits no override layer, keeping default reports untouched).
+pub fn run_evaluation_with_policy(
+    targets: &TargetsFile,
+    repo_root: &Path,
+    binary: &str,
+    seeds: &[u64],
+    frames: u64,
+    policy: crate::scenario::BotPolicy,
 ) -> Evaluation {
     let tps = crate::plugin::battery_scenario()
         .map(|s| s.tps)
@@ -395,7 +417,7 @@ pub fn run_evaluation(
                 scenario: BUILTIN_BATTERY.to_string(),
                 timeout_secs: 900,
                 seed_override: Some(seed),
-                params_override: None,
+                params_override: crate::params::policy_overrides(policy),
             },
             Some(duration_s),
         );

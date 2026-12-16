@@ -120,6 +120,19 @@ pub(crate) struct PlaceIdentity {
     parts: PlaceParts,
 }
 
+#[cfg(test)]
+impl PlaceIdentity {
+    /// Test-only view of the policy-state ingredients (archive
+    /// signature minus the action-scoped resource set).
+    pub(crate) fn policy_state_parts_for_test(&self) -> (u64, u64, u64) {
+        (
+            self.parts.state_config_hash,
+            self.parts.screen,
+            self.parts.content_digest,
+        )
+    }
+}
+
 /// Tracks the current state configuration from the driver's `ran_states`
 /// schedule labels.
 #[derive(Default)]
@@ -354,6 +367,20 @@ impl PlaceTracker {
     }
 }
 
+/// Settled state-configuration hash: reflected `State<S>` resources,
+/// falling back to schedule labels. Shared by the archive place key and
+/// the learned policy state adapter so both see the same state notion.
+pub(crate) fn state_config_hash(
+    world: &mut bevy_ecs::world::World,
+    tracker: &mut PlaceTracker,
+    ran_states: &[String],
+) -> u64 {
+    crate::digest::state_config_digest(world).unwrap_or_else(|| {
+        tracker.state_config.apply_labels(ran_states);
+        tracker.state_config.hash()
+    })
+}
+
 /// Shared place-key recipe: settled state configuration (reflected
 /// `State<S>` resources, falling back to schedule labels), screen key,
 /// quantized content digest (32-unit grid), and the action-attributed
@@ -367,10 +394,7 @@ pub(crate) fn compute_place_key(
 ) -> PlaceIdentity {
     let content_digest = crate::digest::compute_content_digest_quantized(world, 32.0);
     tracker.resource_changes.fingerprint(world);
-    let state_config_hash = crate::digest::state_config_digest(world).unwrap_or_else(|| {
-        tracker.state_config.apply_labels(ran_states);
-        tracker.state_config.hash()
-    });
+    let state_config_hash = state_config_hash(world, tracker, ran_states);
     let parts = PlaceParts {
         state_config_hash,
         screen,

@@ -9,6 +9,7 @@
 pub(crate) mod action;
 pub(crate) mod archive;
 pub(crate) mod deliver;
+pub(crate) mod learned;
 #[cfg_attr(
     not(test),
     expect(
