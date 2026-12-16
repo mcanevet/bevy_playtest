@@ -1886,6 +1886,10 @@ pub(super) fn run_scenario_inner(
         crate::invariant_eval::close_tracks_episodes(world);
         crate::invariant_eval::close_stagnation_episodes(world);
         crate::invariant_eval::close_occupancy_episodes(world);
+        // Judge the temporal operators' still-open stretches on this
+        // episode's own driver span; the fresh App's machine state is
+        // reset in HeldBooks::restore so spans never merge across Apps.
+        crate::invariant_eval::close_temporal_episodes(world);
     }
     // Mutated only by the scenario-captures merge below.
     #[cfg_attr(not(feature = "screen"), allow(unused_mut))]

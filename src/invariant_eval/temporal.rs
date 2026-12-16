@@ -42,6 +42,13 @@ use super::*;
 //   `window_s` of driver advance. One finding per unrestored
 //   increment, signature = worst deviation. A signal that never
 //   increments is vacuous (gating).
+//
+// Episode boundaries (explorer v2 fresh Apps) are continuity breaks
+// like gaps: the episode driver closes the episode's open temporal
+// stretches before the next App starts, and HeldBooks::restore clears
+// the carried machines/gaps/worst-sample trace so the fresh App's
+// first observations seed fresh state. Vacuity facts and existence
+// evidence stay carried across the run.
 // ---------------------------------------------------------------------------
 
 /// One frame's temporal-operator observation for one invariant
@@ -104,7 +111,8 @@ pub struct TemporalBookkeeping {
     /// restore_to. Finding-grade samples ride the findings; this
     /// is the passing run's near-miss trace.
     pub worst_sample: std::collections::HashMap<String, (f64, u64)>,
-    /// Invariant name → per-invariant state machine.
+    /// Invariant name → per-invariant state machine (cleared at
+    /// every fresh-App episode boundary, like a gap).
     pub machines: std::collections::HashMap<String, T4Machine>,
     /// Invariant name → vacuity-relevant fact flags, filled by
     /// the per-frame fold: `stays_established` — the predicate
@@ -147,6 +155,24 @@ pub struct T4Machine {
     last_signal: Option<f64>,
     /// The operator-specific phase.
     phase: T4Phase,
+}
+
+#[cfg(test)]
+impl T4Machine {
+    /// Test fixture: an armed response machine carried across a boundary.
+    pub(crate) fn for_test_response_armed() -> Self {
+        Self {
+            baseline: None,
+            last: Some((4.0, 1.0)),
+            last_frame: 60,
+            last_signal: None,
+            phase: T4Phase::ResponseArmed {
+                armed_value: 4.0,
+                origin_driver: 1.0,
+                best_fall: 0.0,
+            },
+        }
+    }
 }
 
 /// The operator phasing (one variant family per rule; a phase

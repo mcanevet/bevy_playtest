@@ -571,9 +571,22 @@ impl HeldBooks {
         // carried book reports only this episode's delta (never a
         // cumulative total that merge_held would double-count). Verdict
         // state (matched sets, records, obligation scopes, folders,
-        // machines, facts) stays carried.
+        // facts) stays carried.
         self.t4_book.frames_matched.clear();
         self.t4_book.driver_total_advance.clear();
+        // The fresh-App boundary is a continuity break for the L4
+        // temporal machines, like a gap: the previous episode's open
+        // stretches were already closed at its end (the driver's
+        // intermediate-episode cleanup), and the new App's initial
+        // observations must seed fresh machines rather than continue
+        // the old ones (no false stays escape, no stale armed response
+        // firing or being serviced by fresh-App frames, no spans
+        // accruing across the reset). Vacuity facts and existence
+        // verdict state (facts, matched, config_errored,
+        // oracle_error_seen) still stay carried.
+        self.t4_book.machines.clear();
+        self.t4_book.gaps.clear();
+        self.t4_book.worst_sample.clear();
         self.ss_book.frames_matched.clear();
         self.ss_book.entries_judged.clear();
         self.ss_book.entries_clean.clear();
@@ -1930,5 +1943,41 @@ mod restore_tests {
         let ae = world.resource::<crate::invariant_eval::ActionEffectBookkeeping>();
         assert!(ae.frames_judged.is_empty());
         assert!(ae.entity_judgments.is_empty());
+    }
+
+    /// The fresh-App boundary resets the temporal state machines like
+    /// a gap while keeping the verdict facts the run-end audit needs.
+    #[test]
+    fn restore_resets_temporal_machines_and_keeps_vacuity_facts() {
+        let mut world = World::new();
+        world.insert_resource(crate::invariant_eval::TemporalBookkeeping::default());
+        let mut books = HeldBooks::default();
+        books.t4_book.matched.insert("t".into());
+        books.t4_book.config_errored.insert("bad".into());
+        books.t4_book.facts.insert(
+            "t".into(),
+            crate::invariant_eval::T4Facts {
+                stays_established: true,
+                reset_signal_incremented: true,
+            },
+        );
+        books.t4_book.gaps.insert("t".into());
+        books.t4_book.worst_sample.insert("t".into(), (3.0, 5));
+        books.t4_book.machines.insert(
+            "t".into(),
+            crate::invariant_eval::T4Machine::for_test_response_armed(),
+        );
+
+        books.restore(&mut world);
+
+        let t4 = world.resource::<crate::invariant_eval::TemporalBookkeeping>();
+        assert!(t4.matched.contains("t"), "existence evidence survives");
+        assert!(t4.config_errored.contains("bad"), "config error survives");
+        let facts = t4.facts.get("t").expect("vacuity facts survive");
+        assert!(facts.stays_established);
+        assert!(facts.reset_signal_incremented);
+        assert!(t4.machines.is_empty(), "machines reset at the App boundary");
+        assert!(t4.gaps.is_empty(), "old gaps cannot leak into new App");
+        assert!(t4.worst_sample.is_empty(), "per-episode trace reset");
     }
 }

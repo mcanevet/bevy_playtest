@@ -637,3 +637,76 @@ fn earlier_episode_progress_stall_is_reported_from_merged_samples() {
         "merged samples ordered"
     );
 }
+
+// --- Episode-boundary temporal machine regression --------------------------
+
+#[derive(Resource, Default)]
+struct T4FrameCount(u64);
+
+/// A `stays` predicate established in episode 0 must not produce a false
+/// escape when a fresh replay App initializes violating it, and an armed
+/// `response` from the discarded episode 0 must neither fire nor be
+/// serviced in the replay App.
+#[test]
+fn temporal_machines_reset_at_fresh_app_episode_boundary() {
+    let _slot = common::run_slot();
+    static GENERATION: AtomicUsize = AtomicUsize::new(0);
+    let build = || {
+        let generation = GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
+        let mut app = game();
+        app.register_type::<crate::temporal_operators::T4Board>()
+            .init_resource::<crate::temporal_operators::T4Board>()
+            .init_resource::<T4FrameCount>()
+            .add_systems(
+                Update,
+                move |mut board: ResMut<crate::temporal_operators::T4Board>,
+                      mut frames: ResMut<T4FrameCount>| {
+                    frames.0 += 1;
+                    // Episode 0 holds the stays predicate (depth le 10),
+                    // then arms the response late enough that its 2.5s
+                    // window does not elapse before the live episode
+                    // stalls. Fresh replay Apps initialize the stays
+                    // predicate violating (50) and the response below
+                    // arm_above but far enough from the old armed value to
+                    // look like a stale shortfall (2.5).
+                    if generation == 1 {
+                        board.depth = 10.0;
+                        board.restarts = if frames.0 >= 100 { 4.0 } else { 1.0 };
+                    } else {
+                        board.depth = 50.0;
+                        board.restarts = 2.5;
+                    }
+                },
+            );
+        app
+    };
+    let scenario: bevy_playtest::scenario::Scenario = serde_json::from_str(
+        r#"{"bot":{"type":"explorer","seed":1,"raw_surface":{"keys":["KeyM","KeyN"],"mouse_buttons":[]}},"duration_s":12.0,"tps":60,"invariants":[
+            {"name":"stays_probe","rule":"stays","resource":"T4Board","path":"depth","check":"le","value":10.0,"window_s":1.0},
+            {"name":"response_probe","rule":"response","resource":"T4Board","path":"restarts","arm_above":3.0,"drop":2.0,"window_s":2.5}
+        ]}"#,
+    )
+    .unwrap();
+    let report = run_scenario_with_archive(build, &scenario).expect("archived run completes");
+    let archive = report.archive.expect("archive");
+    assert!(
+        archive.replays_attempted >= 1,
+        "a replay episode must follow the stalled live episode: {archive:?}"
+    );
+    assert!(
+        !report
+            .violations
+            .iter()
+            .any(|v| v.rule == "stays" && v.target == "stays_probe"),
+        "fresh replay App must not fire a false stays escape: {:?}",
+        report.violations
+    );
+    assert!(
+        !report
+            .violations
+            .iter()
+            .any(|v| v.rule == "response" && v.target == "response_probe"),
+        "stale armed response from discarded ep0 must not fire in ep1: {:?}",
+        report.violations
+    );
+}

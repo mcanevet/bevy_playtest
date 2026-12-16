@@ -47,12 +47,12 @@ use bevy_transform::prelude::*;
 /// suites (short-name resolution is ambiguous otherwise).
 #[derive(Resource, Reflect, Default)]
 #[reflect(Resource)]
-struct T4Board {
+pub(crate) struct T4Board {
     /// The watched leaf (queue depth / heat / health).
-    depth: f64,
+    pub(crate) depth: f64,
     /// The declared-reset signal leaf (a monotonic restart
     /// counter the game raises when IT declares a reset).
-    restarts: f64,
+    pub(crate) restarts: f64,
 }
 
 /// The canonical frame-advance fixture: an indexer entity whose
