@@ -598,7 +598,8 @@ pub(crate) fn run_with_duration(
     // (applied by the takeover after scenario loading) wins over the
     // scenario's seed, so every member of a seed sweep gets its own OS
     // randomness too.
-    let randomness = match detrng_decision(&scenario_arg, config.seed_override) {
+    let effective = effective_seeds(config);
+    let randomness = match detrng_decision(&scenario_arg, effective.first().copied()) {
         Ok((so, seed)) => {
             // APPENDED to an inherited LD_PRELOAD: some preloads (e.g.
             // sanitizer runtimes) must come first, and interposition still
@@ -743,7 +744,7 @@ pub(crate) fn run_with_duration(
     // per-member block in a seed sweep is attributable and its
     // reproduce hint is self-contained. `emit` returning `None`
     // when unset is the byte-identical contract, pinnable by tests.
-    report.effective_seeds = effective_seeds(config);
+    report.effective_seeds = effective;
     if crate::summary::requested() {
         let seeds = report.effective_seeds.clone();
         write_run_artifacts(&mut report, &config.scenario, &seeds);
@@ -756,15 +757,29 @@ pub(crate) fn run_with_duration(
 /// external `params_override.bot_overrides.seed` > scenario/builtin
 /// declared bot seed(s).
 fn effective_seeds(config: &BatteryConfig) -> Vec<u64> {
-    let scenario = if config.scenario == BUILTIN_BATTERY {
+    let default_overrides = crate::params::ScenarioOverrides {
+        preset: None,
+        params: std::collections::BTreeMap::new(),
+        bot_overrides: None,
+    };
+    let external = config
+        .params_override
+        .as_ref()
+        .unwrap_or(&default_overrides);
+    let mut scenario = if config.scenario == BUILTIN_BATTERY {
         crate::plugin::battery_scenario().ok()
     } else if config.scenario == crate::plugin::SMOKE_LITERAL {
         crate::plugin::smoke_scenario().ok()
     } else {
         std::fs::read_to_string(&config.scenario)
             .ok()
-            .and_then(|text| serde_json::from_str::<crate::scenario::Scenario>(&text).ok())
+            .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+            .and_then(|doc| crate::params::scenario_from_document(doc, external).ok())
+            .map(|(scenario, _)| scenario)
     };
+    if let Some(scenario) = scenario.as_mut() {
+        crate::params::apply_bot_overrides(scenario, external.bot_overrides.as_ref());
+    }
     let mut seeds: Vec<u64> = scenario
         .as_ref()
         .map(|scenario| {
@@ -775,10 +790,9 @@ fn effective_seeds(config: &BatteryConfig) -> Vec<u64> {
             }
         })
         .unwrap_or_default();
-    let params_seed = config
-        .params_override
+    let params_seed = external
+        .bot_overrides
         .as_ref()
-        .and_then(|params| params.bot_overrides.as_ref())
         .and_then(|overrides| overrides.seed);
     if let Some(seed) = params_seed {
         if seeds.is_empty() {
@@ -906,7 +920,7 @@ const DETRNG_SO: &str = env!("BEVY_PT_DETRNG_SHIM");
 /// `Ok((shim path, seed))`, or the reason it is not used.
 fn detrng_decision(
     scenario_arg: &str,
-    seed_override: Option<u64>,
+    effective_seed: Option<u64>,
 ) -> Result<(&'static str, u64), String> {
     if std::env::var_os(ENV_DETRNG_DISABLE).is_some() {
         return Err(format!("disabled by {ENV_DETRNG_DISABLE}"));
@@ -932,30 +946,7 @@ fn detrng_decision(
             "shim path contains a space or colon, which LD_PRELOAD cannot express: {DETRNG_SO}"
         ));
     }
-    let seed = match seed_override {
-        Some(seed) => seed,
-        None if scenario_arg == BUILTIN_BATTERY => {
-            crate::plugin::battery_scenario()
-                .map_err(|e| format!("battery scenario: {e}"))?
-                .bot
-                .expect("builtin battery scenario declares its bot")
-                .seed
-        }
-        None => {
-            let text = std::fs::read_to_string(scenario_arg)
-                .map_err(|e| format!("read scenario for its seed: {e}"))?;
-            let scenario = serde_json::from_str::<crate::scenario::Scenario>(&text)
-                .map_err(|e| format!("parse scenario for its seed: {e}"))?;
-            // Effective-bot seed: a bots-list scenario uses entry 0
-            // (the fleet sweeps one seed at a time, R1).
-            scenario
-                .bots
-                .first()
-                .or(scenario.bot.as_ref())
-                .map(|bot| bot.seed)
-                .ok_or_else(|| format!("scenario {scenario_arg} declares no bot"))?
-        }
-    };
+    let seed = effective_seed.ok_or_else(|| format!("scenario {scenario_arg} declares no bot"))?;
     Ok((DETRNG_SO, seed))
 }
 
@@ -1628,6 +1619,29 @@ mod tests {
         };
         assert_eq!(effective_seeds(&file_config), vec![5], "scenario seed");
         let _ = std::fs::remove_file(&path);
+
+        let param_path = std::env::temp_dir().join(format!(
+            "bevy_pt_seed_parameterized_{}.json",
+            std::process::id()
+        ));
+        std::fs::write(
+            &param_path,
+            r#"{"preset":"spatial_bracket","params":{"member_seed":13},"bot":{"type":"chaos","seed":"{{member_seed}}"},"duration_s":0.2,"tps":60}"#,
+        )
+        .unwrap();
+        let param_config = BatteryConfig {
+            binary: "unused".into(),
+            scenario: param_path.to_string_lossy().into_owned(),
+            timeout_secs: 1,
+            seed_override: None,
+            params_override: None,
+        };
+        assert_eq!(
+            effective_seeds(&param_config),
+            vec![13],
+            "preset/params files must use the loader's strip/substitute seam"
+        );
+        let _ = std::fs::remove_file(&param_path);
     }
 
     #[test]

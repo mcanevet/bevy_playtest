@@ -98,6 +98,103 @@ fn battery_bot_overrides_stamp_the_report() {
 }
 
 #[test]
+fn builtin_scenario_applies_external_bot_overrides_seed_in_child_and_summary() {
+    let _slot = common::run_slot();
+    let overrides = parse_env_params(r#"{"bot_overrides":{"seed":77}}"#).unwrap();
+    let report = run_with_config(&BatteryConfig {
+        binary: env!("CARGO_BIN_EXE_takeover_demo").to_string(),
+        scenario: "smoke".to_string(),
+        timeout_secs: 60,
+        seed_override: None,
+        params_override: Some(overrides),
+    })
+    .expect("builtin smoke with bot_overrides completes");
+    assert_eq!(report.effective_seeds, vec![77]);
+    let randomness = report.randomness.as_deref().unwrap_or("");
+    assert!(
+        randomness.contains("seed 77"),
+        "detrng must use the effective override seed: {randomness}"
+    );
+    let eff = report.effective_params.expect("override stamped");
+    assert_eq!(eff.bot_overrides.and_then(|b| b.seed), Some(77));
+    let report_path = std::path::PathBuf::from(
+        report
+            .battery_report_path
+            .as_deref()
+            .expect("summary artifact path present"),
+    );
+    let summary_path = report_path.with_file_name("summary.md");
+    let summary = std::fs::read_to_string(&summary_path).unwrap();
+    assert!(summary.contains("seeds: 77"), "{summary}");
+
+    // Control: the same effective seed supplied through ENV_SEED must
+    // produce the same bot draws; a child that ignored bot_overrides
+    // would still run the builtin default seed 42 and diverge here.
+    let control = run_with_config(&BatteryConfig {
+        binary: env!("CARGO_BIN_EXE_takeover_demo").to_string(),
+        scenario: "smoke".to_string(),
+        timeout_secs: 60,
+        seed_override: Some(77),
+        params_override: None,
+    })
+    .expect("builtin smoke with seed_override completes");
+    assert_eq!(report.effective_seeds, control.effective_seeds);
+    assert_eq!(report.choices, control.choices);
+    assert_eq!(
+        serde_json::to_value(&report.action_log).unwrap(),
+        serde_json::to_value(&control.action_log).unwrap()
+    );
+    for path in [
+        report_path,
+        std::path::PathBuf::from(control.battery_report_path.unwrap()),
+    ] {
+        if let Some(dir) = path.parent() {
+            let _ = std::fs::remove_dir_all(dir);
+        }
+    }
+}
+
+#[test]
+fn parameterized_scenario_file_reports_effective_seed_through_loader_seam() {
+    let _slot = common::run_slot();
+    let dir = std::env::temp_dir().join(format!(
+        "bevy_playtest_params_seed_{}_{}",
+        std::process::id(),
+        line!()
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    let scenario = dir.join("scenario.json");
+    std::fs::write(
+        &scenario,
+        r#"{
+            "preset": "spatial_bracket",
+            "params": {"member_seed": 13, "index": 2},
+            "bot": {"type": "chaos", "seed": "{{member_seed}}"},
+            "duration_s": 0.1,
+            "tps": 60,
+            "name": "fleet-{{index}}"
+        }"#,
+    )
+    .unwrap();
+    let report = run_with_config(&BatteryConfig {
+        binary: env!("CARGO_BIN_EXE_takeover_demo").to_string(),
+        scenario: scenario.to_string_lossy().into_owned(),
+        timeout_secs: 60,
+        seed_override: None,
+        params_override: None,
+    })
+    .expect("parameterized scenario completes");
+    assert_eq!(report.effective_seeds, vec![13]);
+    let report_path = std::path::PathBuf::from(report.battery_report_path.unwrap());
+    let summary = std::fs::read_to_string(report_path.with_file_name("summary.md")).unwrap();
+    assert!(summary.contains("seeds: 13"), "{summary}");
+    if let Some(dir) = report_path.parent() {
+        let _ = std::fs::remove_dir_all(dir);
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn battery_rejects_unknown_preset_in_layer() {
     // The external layer naming a nonexistent preset is a loud
     // CONFIG_ERROR (exit 3) in the child: no report is written,
