@@ -7,6 +7,7 @@ use crate::common;
 use bevy_app::prelude::*;
 use bevy_ecs::error::{BevyError, ErrorContext, Severity};
 use bevy_ecs::prelude::*;
+use bevy_ecs::schedule::ScheduleLabel;
 use bevy_playtest::driver::run_scenario;
 use bevy_playtest::enums::PlaytestStatus;
 use bevy_playtest::scenario::Scenario;
@@ -210,5 +211,172 @@ fn handler_set_during_plugin_finish_is_wrapped() {
     assert!(
         CALLS.load(Ordering::SeqCst) > 0,
         "finish handler must still run"
+    );
+}
+
+struct EnvGuard {
+    key: &'static str,
+    prev: Option<String>,
+}
+
+impl EnvGuard {
+    fn set(key: &'static str, value: &str) -> Self {
+        let prev = std::env::var(key).ok();
+        std::env::set_var(key, value);
+        Self { key, prev }
+    }
+}
+
+impl Drop for EnvGuard {
+    fn drop(&mut self) {
+        match &self.prev {
+            Some(v) => std::env::set_var(self.key, v),
+            None => std::env::remove_var(self.key),
+        }
+    }
+}
+
+#[test]
+fn early_return_restores_handler_resource_absence_or_value() {
+    let _slot = common::run_slot();
+
+    // Absent originally: force_single_threaded fails on missing Schedules.
+    let mut app = observable_app();
+    app.world_mut().remove_resource::<Schedules>();
+    let mut single = scenario();
+    single.single_threaded = true;
+    let err = run_scenario(&mut app, &single).unwrap_err();
+    assert!(err.to_string().contains("Schedules"), "{err}");
+    assert!(
+        app.world()
+            .get_resource::<bevy_ecs::error::FallbackErrorHandler>()
+            .is_none(),
+        "absent handler resource must be absent again after early return"
+    );
+
+    // Present originally: malformed issues file errors at the gate tail.
+    let mut app = observable_app();
+    app.set_error_handler(recording_custom_handler);
+    let before = app.world().fallback_error_handler();
+    let dir = std::env::temp_dir().join(format!(
+        "bevy_playtest_system_error_bad_issues_{}_{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("bad.json");
+    std::fs::write(&path, "{ not valid json").unwrap();
+    let _env = EnvGuard::set(
+        bevy_playtest::issues::ENV_ISSUES_FILE,
+        path.to_str().unwrap(),
+    );
+    let err = run_scenario(&mut app, &scenario()).unwrap_err();
+    assert!(err.to_string().contains("issues"), "{err}");
+    let after = app.world().fallback_error_handler();
+    assert!(
+        std::ptr::fn_addr_eq(after, before),
+        "custom handler must be restored after early return"
+    );
+    assert!(
+        app.world()
+            .get_resource::<bevy_ecs::error::FallbackErrorHandler>()
+            .is_some(),
+        "originally-present resource must remain present"
+    );
+}
+
+#[test]
+fn setup_panic_restores_handler() {
+    let _slot = common::run_slot();
+    let mut app = observable_app();
+    app.set_error_handler(recording_custom_handler);
+    let before = app.world().fallback_error_handler();
+    let scenario: Scenario = serde_json::from_str(
+        r#"{"name":"panic_restore",
+            "bot":{"type":"chaos","seed":42,"passive":true},
+            "duration_s":0.2,"tps":60,
+            "ensure":{"entries":[{"name":"x","op":{"resource":{
+                "resource":"Whatever","value":{}}}}]}}"#,
+    )
+    .expect("scenario parses");
+    // Force the setup-time registry expect to panic after wrapper install.
+    app.world_mut()
+        .remove_resource::<bevy_ecs::reflect::AppTypeRegistry>();
+    let panicked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let _ = run_scenario(&mut app, &scenario);
+    }));
+    assert!(panicked.is_err(), "setup must panic");
+    let after = app.world().fallback_error_handler();
+    assert!(
+        std::ptr::fn_addr_eq(after, before),
+        "setup unwind must restore the custom handler"
+    );
+}
+
+#[derive(bevy_app::AppLabel, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+struct SubAppLabel;
+
+static SUB_CALLS: AtomicUsize = AtomicUsize::new(0);
+static MAIN_CALLS: AtomicUsize = AtomicUsize::new(0);
+
+fn main_distinct_handler(_error: BevyError, _ctx: ErrorContext) {
+    MAIN_CALLS.fetch_add(1, Ordering::SeqCst);
+}
+
+fn sub_distinct_handler(_error: BevyError, _ctx: ErrorContext) {
+    SUB_CALLS.fetch_add(1, Ordering::SeqCst);
+}
+
+fn sub_failing_system() -> Result<(), BevyError> {
+    Err(BevyError::new(Severity::Error, "sub-app boom"))
+}
+
+#[test]
+fn preexisting_subapp_distinct_handler_is_wrapped_and_restored() {
+    let _slot = common::run_slot();
+    MAIN_CALLS.store(0, Ordering::SeqCst);
+    SUB_CALLS.store(0, Ordering::SeqCst);
+    let mut app = observable_app();
+    app.add_systems(Update, failing_system);
+    app.set_error_handler(main_distinct_handler);
+
+    let mut sub = bevy_app::SubApp::new();
+    sub.update_schedule = Some(bevy_app::First.intern());
+    sub.insert_resource(bevy_ecs::error::FallbackErrorHandler(sub_distinct_handler));
+    sub.add_systems(bevy_app::First, sub_failing_system);
+    app.insert_sub_app(SubAppLabel, sub);
+
+    let report = run_scenario(&mut app, &scenario()).unwrap();
+    assert!(
+        report
+            .violations
+            .iter()
+            .any(|v| v.rule == "system_error" && v.target.contains("sub_failing_system")),
+        "sub-app system error must be captured: {:?}",
+        report.violations
+    );
+    assert!(
+        MAIN_CALLS.load(Ordering::SeqCst) > 0,
+        "main handler must run"
+    );
+    assert!(SUB_CALLS.load(Ordering::SeqCst) > 0, "sub handler must run");
+
+    assert!(
+        std::ptr::fn_addr_eq(
+            app.world().fallback_error_handler(),
+            main_distinct_handler as bevy_ecs::error::ErrorHandler,
+        ),
+        "main handler restored"
+    );
+    let sub_world = app.get_sub_app(SubAppLabel).unwrap().world();
+    assert!(
+        std::ptr::fn_addr_eq(
+            sub_world.fallback_error_handler(),
+            sub_distinct_handler as bevy_ecs::error::ErrorHandler,
+        ),
+        "distinct sub-app handler restored"
     );
 }
