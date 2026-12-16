@@ -62,32 +62,42 @@ enum FailureSignature {
 
 ## Input encoding (recovery from the recording)
 
-The bot's recorded draws (`PlaytestReport.choices`) are typed
-`Choice`s. Keys become `KeyPressInput`s for a `synthetic_keyboard`
-replay scenario:
+The minimizer reads two sources from the report:
 
-- **Regular key draws**: the recorded `KeyHoldFrames` draw pairs with
-  the key draw at the same frame; delivered hold = `2 +
-  recorded_value`. The chaos bot records hold draws REDUCED by the
-  delivery floor (`CHAOS_HOLD_MIN_FRAMES = 2`) and adds the floor on
-  delivery — the minimizer must recover the same number. A hold
-  below 2 frames can be invisible to `ButtonInput<KeyCode>`
-  (press+release inside one frame), so the floor is never skipped.
-- **Missing hold draw**: floor (2).
-- **Mouse draws** (`MouseButton`, `MousePosition`): NOT replayable —
-  resolved cursor positions are not recorded (the values index
-  draw-time lists). They are counted in the outcome's
-  `dropped_inputs` for honest disclosure. A mouse-DEPENDENT failure
-  therefore surfaces as `NotReproducible`. (The count is precisely:
-  mouse draws plus any UNLABELED or malformed key/combo draw the
-  recording could not name; combo trailing hold-draws are consumed
-  by the encoder as the driver bookkeeping they are, not
-  counted.)
+- **Chaos draws** (`PlaytestReport.choices`), when present. Keys become
+  `KeyPressInput`s for a `synthetic_keyboard` replay scenario:
+  - **Regular key draws**: the recorded `KeyHoldFrames` draw pairs with
+    the key draw at the same frame; delivered hold = `2 +
+    recorded_value`. The chaos bot records hold draws REDUCED by the
+    delivery floor (`CHAOS_HOLD_MIN_FRAMES = 2`) and adds the floor on
+    delivery — the minimizer must recover the same number. A hold
+    below 2 frames can be invisible to `ButtonInput<KeyCode>`
+    (press+release inside one frame), so the floor is never skipped.
+  - **Missing hold draw**: floor (2).
+  - **Mouse draws** (`MouseButton`, `MousePosition`): NOT replayable —
+    resolved cursor positions are not recorded (the values index
+    draw-time lists). They are counted in the outcome's
+    `dropped_inputs` for honest disclosure. A mouse-DEPENDENT failure
+    therefore surfaces as `NotReproducible`. Unlabeled or malformed key
+    draws and legacy `key_combo` draws are counted the same way.
+- **Explorer action log** (`PlaytestReport.action_log`), when `choices`
+  is empty (explorer runs emit no choices). Each delivered action entry
+  is encoded into the closest `synthetic_keyboard` scripted input the
+  scenario schema can express: `key_press` → `key_presses` (chords
+  become one press per member), `click` / `double_click` →
+  `mouse_clicks` (with position), `scroll` → `mouse_scrolls`,
+  `pad_connect` / `pad_button` / `pad_axis` → the gamepad lists
+  (`pad_button` / `pad_axis` get an implied `gamepad_connects` entry if
+  ddmin dropped the original). Entries with no faithful representation
+  (`hover`, `drag` paths, `wait`, `text`, and actions the driver logged
+  as rejected) are counted in `dropped_inputs` rather than silently
+  skipped.
 
 ## Honest refusal (`MinimizeError`)
 
-- `NoReplayableInputs` — the recording has no key draws (passive
-  run, or mouse-only). Refused BEFORE any probe: a replay attempt
+- `NoReplayableInputs` — the recording has no replayable inputs: no
+  key draws (passive run, or mouse-only chaos) and no encodable
+  explorer actions. Refused BEFORE any probe: a replay attempt
   would otherwise produce a misleading scenario-validation error.
 - `NotReproducible { signature }` — the full stream does not
   reproduce the signature. The failure depends on state outside the
@@ -139,10 +149,10 @@ probes).
 ```rust
 struct MinimizeOutcome {
     signature: FailureSignature,
-    minimal_inputs: Vec<KeyPressInput>, // every entry load-bearing
-    regression_scenario: Scenario,      // ready to check in
+    minimal_inputs: Vec<KeyPressInput>, // key presses in the minimum (load-bearing)
+    regression_scenario: Scenario,      // ready to check in (all channels)
     replays_run: usize,                 // budget honesty
-    dropped_inputs: usize,              // mouse draws, disclosed
+    dropped_inputs: usize,              // unrepresentable inputs, disclosed
 }
 ```
 
@@ -156,5 +166,6 @@ inputs, and a startup violation fails it on the first frame.
 The regression scenario preserves the original scenario's
 behavior-bearing fields (invariants, world, camera, tps...) and
 swaps ONLY the bot's actuation: `synthetic_keyboard` with the
-minimal key list, no mouse (empty lists additionally mark
+minimal scripted inputs (key presses, and any encoded clicks,
+motion, scroll or gamepad actions; an empty set additionally marks
 `passive: true`).

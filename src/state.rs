@@ -418,18 +418,15 @@ pub struct PlaytestReport {
     /// reports).
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub game_build_profile: Option<crate::discovery::surface::BuildProfile>,
-    /// Source-derived chaos keys the battery parent put into this
-    /// run's surface via the source scan (`BEVY_PLAYTEST_SOURCE_ROOT`,
-    /// or the game crate's runtime `CARGO_MANIFEST_DIR`): the scan's
-    /// poison-filtered unique-key set that REPLACED the WASD/arrows
-    /// default. `None` means no replacement happened (no scan, a
-    /// failed or empty scan, or a backbone-equal scan), not "the scan
-    /// found nothing".
+    /// Reserved legacy field: the battery parent no longer layers a
+    /// scan-derived chaos surface onto runs (the explorer scans sources
+    /// at runtime in the child as its `code` evidence tier), so this is
+    /// always `None` on reports produced today. Kept for v1 report
+    /// schema compatibility.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub source_derived_keys: Option<Vec<String>>,
-    /// Provenance notes from the parent's source scan (poison
-    /// filtering, cap drops, unreadable files, unsupported variants).
-    /// Present exactly when [`Self::source_derived_keys`] is.
+    /// Reserved legacy field companion to [`Self::source_derived_keys`];
+    /// always `None` on reports produced today.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub source_derived_notes: Option<Vec<String>>,
     /// Leafwing declared bindings read from the game's `InputMap`s

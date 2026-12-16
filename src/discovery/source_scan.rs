@@ -40,9 +40,11 @@ use std::path::{Path, PathBuf};
 
 use crate::scenario::{normalize_key_name, BACKBONE_KEYS};
 
-/// Parent-side opt-outs and overrides (consumed by the battery /
-/// discovery PARENT process — the game child never sees these; the
-/// takeover env contract is unaffected).
+/// Source-scan overrides. Read by the game process that runs the
+/// explorer (the takeover child in a battery run: the battery parent
+/// explicitly forwards them to the child after its env strip), and
+/// also accepted by the takeover's strict env contract for direct
+/// invocation.
 pub const ENV_SOURCE_ROOT: &str = "BEVY_PLAYTEST_SOURCE_ROOT";
 /// Set to `1` to disable the source scan even when a root applies.
 pub const ENV_SOURCE_SCAN_DISABLE: &str = "BEVY_PLAYTEST_SOURCE_SCAN_DISABLE";

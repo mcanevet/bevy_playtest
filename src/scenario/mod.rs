@@ -60,12 +60,23 @@ pub struct BotOverrides {
     /// exactly this lever from outside the scenario file.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub passive: Option<bool>,
+    /// Removed legacy switch from the deleted exploration bot. Parsed
+    /// only so an external parameter layer carrying it can be rejected
+    /// with the same migration message as `bot.explore` (pointing at
+    /// `"type": "explorer"`) instead of a bare serde unknown-field
+    /// error.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub explore: Option<bool>,
 }
 
 impl BotOverrides {
     /// Apply onto a `BotConfig`, arm by arm. `None` arms leave the
     /// config untouched. Serialization-safe (all default), so an
     /// applied override round-trips in the report verbatim.
+    ///
+    /// A legacy `explore` override is rejected loudly by
+    /// [`Self::validate`] before any run starts, so `apply` never
+    /// needs to propagate it onto the bot.
     pub fn apply(&self, bot: &mut BotConfig) {
         if let Some(seed) = self.seed {
             bot.seed = seed;
@@ -76,6 +87,23 @@ impl BotOverrides {
         if let Some(passive) = self.passive {
             bot.passive = passive;
         }
+    }
+
+    /// Validate a legacy `bot_overrides.explore` payload loudly, with
+    /// the same migration message as a scenario-level `bot.explore`.
+    pub fn validate(&self) -> Result<(), crate::scenario::ScenarioError> {
+        if let Some(explore) = self.explore {
+            let msg = if explore {
+                "bot_overrides.explore was removed — use \"type\": \"explorer\" \
+                 for the exploring bot"
+            } else {
+                "bot_overrides.explore was removed — the chaos bot is always \
+                 uniformly random; remove the field (use \"type\": \"explorer\" \
+                 for the exploring bot)"
+            };
+            return Err(crate::scenario::ScenarioError::Rejected(msg.to_string()));
+        }
+        Ok(())
     }
 }
 

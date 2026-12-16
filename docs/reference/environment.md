@@ -13,17 +13,24 @@ says who reads the variable.
 | `BEVY_PLAYTEST_REPLAY_PASS_B_SERIES` | child | Internal: replay pass-B fingerprint-series path (set by the parent of a `verify_replay` subprocess pass) |
 | `BEVY_PLAYTEST_REPLAY_PASS_B_DIGEST` | child | Internal: replay pass-B state-digest-series path (set on the pass-B child; compared only when the scenario records digests) |
 | `BEVY_PLAYTEST_ALLOW_MISSING_LOG_CAPTURE` | child | Acknowledge a lost log subscriber instead of failing |
-| `BEVY_PLAYTEST_SEED` | child | Override the loaded scenario's `bot.seed` (after loading — composes with scan-layered variants). Reproduce any single battery or sweep member by hand: pair with `BEVY_PLAYTEST_SCENARIO` (the seed var alone leaves the takeover inert) |
+| `BEVY_PLAYTEST_SEED` | child | Override the loaded scenario's `bot.seed` (after loading). Reproduce any single battery or sweep member by hand: pair with `BEVY_PLAYTEST_SCENARIO` (the seed var alone leaves the takeover inert) |
 | `BEVY_PLAYTEST_DETRNG_SEED` | child (shim reads it) | Internal: deterministic-randomness shim seed; the battery parent sets it on the child from the scenario seed |
 | `BEVY_PLAYTEST_DETRNG_DISABLE` | parent | Internal: the battery parent reads it to skip preloading the shim on Linux |
-| `BEVY_PLAYTEST_SOURCE_ROOT` | parent | Point the explorer's source scan (its `code` evidence tier) at a non-standard source root (never passed to the game child) |
-| `BEVY_PLAYTEST_SOURCE_SCAN_DISABLE` | parent | Disable the explorer's source scan, leaving only the declared/learned/hittable/blind tiers (see [the README](../../README.md#what-watches-a-run)) |
+| `BEVY_PLAYTEST_SOURCE_ROOT` | parent → child | Point the explorer's source scan (its `code` evidence tier) at a non-standard source root. The explorer scans at runtime in the game child; the battery parent forwards this variable to the child when set. Also accepted when set directly on a takeover process |
+| `BEVY_PLAYTEST_SOURCE_SCAN_DISABLE` | parent → child | Set to `1` to disable the explorer's source scan, leaving only the declared/learned/hittable/blind tiers (see [the README](../../README.md#what-watches-a-run)). Forwarded by the battery parent to the child; also accepted directly on a takeover process |
 | `BEVY_PLAYTEST_SUMMARY` | parent | Print a human-readable summary of each battery run's report (findings by oracle, exploration coverage, mechanism attestations, near misses) to the test process's stdout, after the verdict logic. Opt-in presentation only: verdicts, exit codes and pass/fail contracts are unchanged, and with the variable unset the output is byte-identical. See [the battery reference](battery.md#human-run-summary). Under plain `cargo test`, passing-test stdout is captured — pair it with `-- --nocapture`; under cargo-nextest, pass `--success-output` (`-S`) and/or `--failure-output` to show it |
 | `BEVY_PLAYTEST_PARAMS` | child (set by parent) | External parameter layer for parameterized scenarios: a strict JSON object `{"preset": ..., "params": {...}, "bot_overrides": {...}}` written by the battery parent's `BatteryConfig::params_override` (or by hand). Malformed values are a config error, never a silently ignored layer (see [Parameterization](scenario-schema.md#parameterization-params-preset-external-layer)) |
 | `BEVY_PLAYTEST_ISSUES_FILE` | child | Path of the issues file a single run gates on: findings matching an open or muted issue stop gating, findings matching a resolved issue gate as reopened. Requires a named scenario. Battery children never see it (their environment is stripped); a seed sweep takes its file from `SweepConfig::issues` instead (see [Sweep your game across seeds](../how-to/how-to-sweep-seeds.md)) |
 | `BEVY_PLAYTEST_UPDATE_ISSUES` | child, or parent for a sweep | Non-empty: record the run's gating findings into the issues file, new ones as open issues. A seed sweep reads it in the `cargo test` process |
 | `BEVY_PLAYTEST_FIXTURE` | both | Internal: test-selection var (the acceptance suite picks one fixture); the child inherits it harmlessly |
 | `BEVY_PLAYTEST_LINT` | child | Lint the scenario instead of running it: with `BEVY_PLAYTEST_SCENARIO` also set, every config error is collected and reported at once (instead of one per full run), plus a type-registry probe of the booted App (one warm-up frame) catching definite errors like typo'd resource names early; then the process exits. The probe's warm-up frame runs ONLY when the scenario contains something probeable — a probeable rule (`component_check`, `nodes_in_bounds` with a `with_component` selector, `pairwise_separation`, `derived_transform_consistency`, `resource_check`, `stagnant_resource`) OR named progress-surface entries (`liveness.progress.markers`, and exact `include_paths` entries in auto mode) — AND stage 1 found nothing: a guaranteed-empty probe skips the game boot entirely, and a game that panics on boot reports a Crash (exit 2). Clean lint = "config is coherent", never "the game will pass". Alone (no scenario) it is inert |
+
+The battery parent strips every `BEVY_PLAYTEST_*` variable from the
+child's environment and then sets the child-side variables explicitly:
+`BEVY_PLAYTEST_SCENARIO`, `BEVY_PLAYTEST_REPORT`, the optional seed and
+params overrides, the forwarded `BEVY_PLAYTEST_SOURCE_ROOT` /
+`BEVY_PLAYTEST_SOURCE_SCAN_DISABLE` knobs, and the determinism-shim
+seed.
 
 Unknown `BEVY_PLAYTEST_*` variables abort the game process with exit
 code 3 — a typo'd setting must never be mistaken for a configured option.

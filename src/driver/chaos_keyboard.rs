@@ -125,10 +125,8 @@ pub(super) fn chaos_bot_system(
     if hold_state.held.len() >= CHAOS_HOLD_SLOTS {
         return;
     }
-    // The absent-surface default is BACKBONE_KEYS — the fallback
-    // the source-scan layering contract REPLACES when the scan has
-    // hits (the parent rewrites the scenario; the driver itself
-    // never decides between the arms). A declared surface is
+    // The absent-surface default is BACKBONE_KEYS (the fallback
+    // when no declared key surface exists). A declared surface is
     // authoritative: an explicitly empty `keys` list opts out of
     // chaos keys (mouse-only chaos).
     let keys: Vec<&str> = match &scenario.single_bot().raw_surface {
