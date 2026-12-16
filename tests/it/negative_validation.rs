@@ -523,10 +523,10 @@ fn explorer_policy_learned_is_accepted_and_non_explorer_rejects_it() {
     scheduler["bot"]["policy"] = serde_json::json!("scheduler");
     validate_scenario(&parse(scheduler)).expect("explicit scheduler is valid");
 
-    let mut chaos = minimal_scenario("chaos");
-    chaos["bot"]["policy"] = serde_json::json!("learned");
-    let chaos = parse(chaos);
-    let err = validate_scenario(&chaos).expect_err("chaos + learned must reject");
+    let mut scripted = minimal_scenario("scripted");
+    scripted["bot"]["policy"] = serde_json::json!("learned");
+    let scripted = parse(scripted);
+    let err = validate_scenario(&scripted).expect_err("scripted + learned must reject");
     assert!(
         err.to_string().contains("policy") && err.to_string().contains("explorer"),
         "{err}"
@@ -548,13 +548,13 @@ fn explorer_policy_learned_is_accepted_and_non_explorer_rejects_it() {
 fn bot_overrides_policy_applies_and_validates_on_non_explorer() {
     let overrides: bevy_playtest::params::ScenarioOverrides =
         serde_json::from_str(r#"{"bot_overrides":{"policy":"learned"}}"#).unwrap();
-    let mut chaos = parse(minimal_scenario("chaos"));
-    bevy_playtest::params::apply_bot_overrides(&mut chaos, overrides.bot_overrides.as_ref());
+    let mut scripted = parse(minimal_scenario("scripted"));
+    bevy_playtest::params::apply_bot_overrides(&mut scripted, overrides.bot_overrides.as_ref());
     assert_eq!(
-        chaos.single_bot().policy,
+        scripted.single_bot().policy,
         bevy_playtest::scenario::BotPolicy::Learned
     );
-    let err = validate_scenario(&chaos).expect_err("override must be validated too");
+    let err = validate_scenario(&scripted).expect_err("override must be validated too");
     assert!(err.to_string().contains("explorer"), "{err}");
 
     let mut explorer = parse(minimal_scenario("explorer"));
