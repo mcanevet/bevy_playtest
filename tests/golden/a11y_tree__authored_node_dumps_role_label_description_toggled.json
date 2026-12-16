@@ -7,7 +7,7 @@
         "child_count": 0,
         "depth": 0,
         "description": "Launches the drone",
-        "entity": 4294966856,
+        "entity": 4294966855,
         "label": "Deploy",
         "parent": null,
         "rect": null,
@@ -63,7 +63,7 @@
   },
   "choices": [],
   "entities_on_screen": {
-    "camera": 4294966854,
+    "camera": 4294966853,
     "cameras_eligible": 1,
     "complete": true,
     "entities": [],
