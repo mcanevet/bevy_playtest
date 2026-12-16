@@ -1,19 +1,17 @@
 --- a/src/main.rs
 +++ b/src/main.rs
-@@ -370,6 +370,16 @@
-             if maybe_brick.is_some() {
-                 commands.entity(collider_entity).despawn();
-                 **score += 1;
-+                // Re-aim along the ball-to-brick offset normal.
-+                let brick_aabb = Aabb2d::new(
-+                    collider_transform.translation.truncate(),
-+                    collider_transform.scale.truncate() / 2.,
-+                );
-+                let offset = ball_transform.translation.truncate()
-+                    - brick_aabb.closest_point(ball_transform.translation.truncate());
-+                let direction = offset.normalize();
-+                ball_velocity.x = direction.x * BALL_SPEED;
-+                ball_velocity.y = direction.y * BALL_SPEED;
-             }
+@@ -318,9 +318,12 @@
+         direction += 1.0;
+     }
  
-             // Reflect the ball's velocity when it collides
+-    // Calculate the new horizontal paddle position based on player input
++    // Calculate the new horizontal paddle position based on player input.
++    // Normalize the input direction before applying speed; an idle paddle
++    // (direction = 0) has no direction to normalize.
++    let move_direction = Vec2::new(direction, 0.0).normalize();
+     let new_paddle_position =
+-        paddle_transform.translation.x + direction * PADDLE_SPEED * time.delta_secs();
++        paddle_transform.translation.x + move_direction.x * PADDLE_SPEED * time.delta_secs();
+ 
+     // Update the paddle position,
+     // making sure it doesn't cause the paddle to leave the arena

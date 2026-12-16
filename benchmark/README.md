@@ -21,7 +21,7 @@ pinned Bevy revision (or the pinned thetawave fork).
     (informative — scoring uses the findings that actually appear).
   - `reach`: an `eval/targets`-style `Check` expression over the run's
     state trace (`entered`, `entered_times`, `resource_changed_any`,
-    `resource_changed_times`, `all` conjunction). It must witness the
+    `resource_changed_times`, `all` conjunction, `ordered` sequence). It must witness the
     actual buggy path, not just an earlier milestone. `null`/omitted
     means the buggy state is reachable from run start. When the buggy
     path cannot be observed in the state trace, use
@@ -44,7 +44,8 @@ as `<fixture>` variant `clean`.
 
 A **catch** is a **gating** built-in oracle finding that did not already
 appear on the matching clean-control run (same fixture, scenario and
-seed). Built-in oracle rule families are the primary scoreboard;
+seed, matched on finding identity: rule + target + detail, so a new
+target or symptom under the same rule still counts). Built-in oracle rule families are the primary scoreboard;
 authored scenario/invariant rules (`dangling_entity_ref`,
 `resource_check`, `component_check`, ...) are reported in a separate
 column and never counted in oracle recall. Informational findings

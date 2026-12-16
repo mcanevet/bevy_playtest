@@ -16,7 +16,7 @@ manifest/report reference.
    `{ id, description, patch, expected_rules, reach }`, where `reach`
    uses the same `Check` grammar as `eval/targets/*.json` (`entered`,
    `entered_times`, `resource_changed_any`, `resource_changed_times`,
-   `all` conjunction). Use an honest `{"unmeasurable": "<reason>"}`
+   `all` conjunction, `ordered` sequence). Use an honest `{"unmeasurable": "<reason>"}`
    when the buggy path cannot be witnessed in the state trace.
 5. Let the `Oracle benchmark` workflow run (PR: 2 seeds; manual
    dispatch: 20 seeds × 5,000 frames). Artifacts are informational and

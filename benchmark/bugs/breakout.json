@@ -28,16 +28,12 @@
     },
     {
       "id": "nan_renormalize_zero",
-      "description": "Brick collision renormalizes a zero ball-to-brick offset normal, producing a NaN velocity and transform",
+      "description": "Paddle movement normalizes a zero idle direction vector, writing a NaN Transform",
       "patch": "benchmark/patches/breakout/nan_renormalize_zero.patch",
       "expected_rules": [
         "finite_transforms"
       ],
-      "reach": {
-        "resource_changed_any": [
-          "Score"
-        ]
-      }
+      "reach": null
     },
     {
       "id": "score_never_updated",

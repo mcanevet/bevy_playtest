@@ -28,16 +28,16 @@
       "patch": "benchmark/patches/game_menu/text_value_frozen.patch",
       "expected_rules": [],
       "reach": {
-        "all": [
-          {
-            "entered": [
-              "OnEnter(Game)"
-            ]
-          },
+        "ordered": [
           {
             "resource_changed_any": [
               "DisplayQuality",
               "Volume"
+            ]
+          },
+          {
+            "entered": [
+              "OnEnter(Game)"
             ]
           }
         ]

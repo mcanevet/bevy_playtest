@@ -469,18 +469,23 @@ pub fn run_variant(
     })
 }
 
-type CleanBaseline = BTreeMap<(u64, String), BTreeSet<String>>;
+type FindingIdentity = (String, String, String);
+type CleanBaseline = BTreeMap<(u64, String), BTreeSet<FindingIdentity>>;
+
+fn finding_identity(f: &RunFinding) -> FindingIdentity {
+    (f.rule.clone(), f.target.clone(), f.detail.clone())
+}
 
 fn clean_baseline(clean: Option<&VariantResult>) -> CleanBaseline {
     let mut baseline = CleanBaseline::new();
     if let Some(clean) = clean {
         for run in &clean.runs {
-            let rules = baseline
+            let findings = baseline
                 .entry((run.seed, run.scenario.clone()))
                 .or_default();
             for f in &run.findings {
                 if f.gating {
-                    rules.insert(f.rule.clone());
+                    findings.insert(finding_identity(f));
                 }
             }
         }
@@ -488,10 +493,10 @@ fn clean_baseline(clean: Option<&VariantResult>) -> CleanBaseline {
     baseline
 }
 
-fn is_pre_existing(baseline: &CleanBaseline, run: &SeedRun, rule: &str) -> bool {
+fn is_pre_existing(baseline: &CleanBaseline, run: &SeedRun, f: &RunFinding) -> bool {
     baseline
         .get(&(run.seed, run.scenario.clone()))
-        .is_some_and(|rules| rules.contains(rule))
+        .is_some_and(|findings| findings.contains(&finding_identity(f)))
 }
 
 fn is_novel_gating(
@@ -500,7 +505,7 @@ fn is_novel_gating(
     baseline: &CleanBaseline,
     authored: bool,
 ) -> bool {
-    f.gating && is_authored_rule(&f.rule) == authored && !is_pre_existing(baseline, run, &f.rule)
+    f.gating && is_authored_rule(&f.rule) == authored && !is_pre_existing(baseline, run, f)
 }
 
 fn novel_rules(runs: &[SeedRun], baseline: &CleanBaseline, authored: bool) -> Vec<String> {
@@ -1292,7 +1297,7 @@ mod tests {
             "stuck",
             false,
             &["frozen_world"],
-            vec![finding("frozen_world", "world", 400, true)],
+            vec![finding("frozen_world", "world", 900, true)],
             Some(ReachResult {
                 satisfied: true,
                 frame: Some(20),
@@ -1316,6 +1321,65 @@ mod tests {
         assert_eq!(score.recall, 0);
         assert_eq!(score.false_alarms.len(), 1);
         assert_eq!(score.false_alarms[0].variant, "clean");
+    }
+
+    #[test]
+    fn clean_baseline_identity_allows_same_rule_with_new_target() {
+        let m = manifest(&[("runaway", &["nodes_in_bounds"])]);
+        let clean = variant(
+            "clean",
+            true,
+            &[],
+            vec![finding("nodes_in_bounds", "entity-3", 120, true)],
+            None,
+        );
+        let mut bug = variant(
+            "runaway",
+            false,
+            &["nodes_in_bounds"],
+            vec![finding("nodes_in_bounds", "entity-7", 80, true)],
+            Some(ReachResult {
+                satisfied: true,
+                frame: Some(20),
+            }),
+        );
+        bug.runs[0].reach = Some(ReachResult {
+            satisfied: true,
+            frame: Some(20),
+        });
+        let report = combine(&m, vec![clean, bug]).unwrap();
+        let b = &report.bugs[0];
+        assert!(b.caught);
+        assert_eq!(b.caught_by_rules, vec!["nodes_in_bounds"]);
+        let first = b.first_caught.as_ref().unwrap();
+        assert_eq!(first.target, "entity-7");
+        let score = report
+            .oracle_scoreboard
+            .iter()
+            .find(|r| r.rule == "nodes_in_bounds")
+            .unwrap();
+        assert_eq!(score.recall, 1);
+        assert_eq!(score.recalled_bugs, vec!["runaway"]);
+        // The same rule+target+detail as clean is still pre-existing.
+        let clean_same = variant(
+            "clean",
+            true,
+            &[],
+            vec![finding("nodes_in_bounds", "entity-3", 120, true)],
+            None,
+        );
+        let bug_same = variant(
+            "runaway",
+            false,
+            &["nodes_in_bounds"],
+            vec![finding("nodes_in_bounds", "entity-3", 120, true)],
+            Some(ReachResult {
+                satisfied: true,
+                frame: Some(20),
+            }),
+        );
+        let report = combine(&m, vec![clean_same, bug_same]).unwrap();
+        assert!(!report.bugs[0].caught);
     }
 
     #[test]
