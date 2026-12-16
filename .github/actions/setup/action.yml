@@ -45,6 +45,16 @@ runs:
       run: |
         sudo sed -i 's|azure\.archive\.ubuntu\.com|archive.ubuntu.com|g' \
           /etc/apt/sources.list /etc/apt/sources.list.d/*.list 2>/dev/null || true
+        # Some runner images carry a third-party Microsoft apt repo that has
+        # intermittently returned 403/no-longer-signed, aborting apt-get update
+        # for our unrelated packages. Drop any sources file referencing it.
+        sudo sed -i '/packages\.microsoft\.com/d' /etc/apt/sources.list 2>/dev/null || true
+        for f in /etc/apt/sources.list.d/*; do
+          [ -f "$f" ] || continue
+          if grep -q 'packages\.microsoft\.com' "$f" 2>/dev/null; then
+            sudo rm -f "$f"
+          fi
+        done
         if [ -f /etc/apt/apt-mirrors.txt ]; then
           sudo sed -i 's|azure\.archive\.ubuntu\.com|archive.ubuntu.com|g' /etc/apt/apt-mirrors.txt
           # Deduplicate, keeping the first occurrence of each mirror.

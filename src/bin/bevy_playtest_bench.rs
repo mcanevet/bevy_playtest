@@ -19,7 +19,10 @@
 
 use std::path::PathBuf;
 
-use bevy_playtest::benchmark::{apply_patch, combine, run_variant, BugManifest, VariantResult};
+use bevy_playtest::benchmark::{
+    apply_patch, combine, run_variant_with_policy, BugManifest, VariantResult,
+};
+use bevy_playtest::scenario::BotPolicy;
 
 fn main() {
     let mut manifest: Option<PathBuf> = None;
@@ -32,6 +35,7 @@ fn main() {
     let mut inputs: Vec<PathBuf> = Vec::new();
     let mut apply_patch_path: Option<PathBuf> = None;
     let mut fixture_dir: Option<PathBuf> = None;
+    let mut policy = BotPolicy::Scheduler;
 
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
@@ -58,6 +62,11 @@ fn main() {
             "--inputs" => inputs.push(value().into()),
             "--apply-patch" => apply_patch_path = Some(value().into()),
             "--fixture-dir" => fixture_dir = Some(value().into()),
+            "--policy" => {
+                policy = value()
+                    .parse()
+                    .unwrap_or_else(|_| usage("--policy: scheduler or learned"))
+            }
             other => usage(&format!("unknown argument {other}")),
         }
     }
@@ -108,7 +117,9 @@ fn main() {
     let variant = variant.unwrap_or_else(|| usage("--variant is required (or use --combine)"));
     let binary = binary.unwrap_or_else(|| usage("--binary is required"));
     let seed_list: Vec<u64> = (1..=seeds).collect();
-    let result = match run_variant(&parsed, &repo_root, &binary, &variant, &seed_list, frames) {
+    let result = match run_variant_with_policy(
+        &parsed, &repo_root, &binary, &variant, &seed_list, frames, policy,
+    ) {
         Ok(r) => r,
         Err(e) => usage(&e),
     };
@@ -123,7 +134,7 @@ fn main() {
 fn usage(msg: &str) -> ! {
     eprintln!(
         "bevy_playtest_bench: {msg}\nusage:\n  bevy_playtest_bench --manifest FILE --binary PATH \
-         --variant clean|BUG_ID [--seeds N] [--frames N] [--json-out FILE]\n  \
+         --variant clean|BUG_ID [--seeds N] [--frames N] [--policy scheduler|learned] [--json-out FILE]\n  \
          bevy_playtest_bench --manifest FILE --combine --inputs FILE [--inputs FILE ...] \
          [--json-out FILE]\n  \
          bevy_playtest_bench --apply-patch PATCH --fixture-dir DIR"

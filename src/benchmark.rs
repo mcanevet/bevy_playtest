@@ -88,6 +88,11 @@ pub struct SeedRun {
     pub findings: Vec<RunFinding>,
     pub error: Option<String>,
     pub reach: Option<ReachResult>,
+    /// Learned novelty policy statistics (`bot.policy = "learned"` explorer
+    /// runs only), threaded through from the report so benchmark artifacts
+    /// expose the full learned block per seed/scenario.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub learned: Option<crate::state::LearnedSummary>,
 }
 
 /// Raw result of running one variant (clean or one planted bug) over
@@ -286,7 +291,7 @@ fn run_scenarios(manifest: &BugManifest, repo_root: &Path) -> Vec<(String, Strin
 }
 
 /// Run one variant (`"clean"` or a bug id) over `seeds` and `frames`
-/// using `binary`.
+/// using `binary` with the default scheduler policy.
 pub fn run_variant(
     manifest: &BugManifest,
     repo_root: &Path,
@@ -294,6 +299,28 @@ pub fn run_variant(
     variant: &str,
     seeds: &[u64],
     frames: u64,
+) -> Result<VariantResult, String> {
+    run_variant_with_policy(
+        manifest,
+        repo_root,
+        binary,
+        variant,
+        seeds,
+        frames,
+        crate::scenario::BotPolicy::Scheduler,
+    )
+}
+
+/// Run one variant with an explicit explorer policy applied through the
+/// external `bot_overrides` layer.
+pub fn run_variant_with_policy(
+    manifest: &BugManifest,
+    repo_root: &Path,
+    binary: &str,
+    variant: &str,
+    seeds: &[u64],
+    frames: u64,
+    policy: crate::scenario::BotPolicy,
 ) -> Result<VariantResult, String> {
     let is_clean = variant == "clean";
     let bug = if is_clean {
@@ -357,7 +384,7 @@ pub fn run_variant(
                     scenario: scenario.clone(),
                     timeout_secs: 900,
                     seed_override: Some(seed),
-                    params_override: None,
+                    params_override: crate::params::policy_overrides(policy),
                 },
                 scenario_duration,
             );
@@ -431,6 +458,7 @@ pub fn run_variant(
                         findings,
                         error: None,
                         reach: reach_result,
+                        learned: report.learned.clone(),
                     });
                 }
                 Err(e) => runs.push(SeedRun {
@@ -447,6 +475,7 @@ pub fn run_variant(
                         satisfied: false,
                         frame: None,
                     }),
+                    learned: None,
                 }),
             }
         }
@@ -1234,6 +1263,7 @@ mod tests {
                 findings,
                 error: None,
                 reach,
+                learned: None,
             }],
         }
     }
@@ -1265,6 +1295,7 @@ mod tests {
                 satisfied: true,
                 frame: Some(20),
             }),
+            learned: None,
         }
     }
 
@@ -2072,5 +2103,48 @@ mod tests {
         assert!(md.contains("Oracle rule scoreboard"));
         assert!(md.contains("Authored scenario/invariant rules"));
         assert!(md.contains("| bug | yes |"));
+    }
+
+    #[test]
+    fn seed_run_artifact_carries_full_learned_stats() {
+        let run = SeedRun {
+            seed: 1,
+            scenario: "battery".into(),
+            status: "Pass".into(),
+            wall_s: 0.1,
+            violation_rules: vec![],
+            gating_rules: vec![],
+            informational_rules: vec![],
+            findings: vec![],
+            error: None,
+            reach: None,
+            learned: Some(crate::input::learned::test_summary()),
+        };
+        let value = serde_json::to_value(&run).expect("serialize seed run");
+        let block = value.get("learned").expect("learned block present");
+        for field in [
+            "policy",
+            "states_seen",
+            "states_visited",
+            "states_repeated",
+            "actions_selected",
+            "candidates_tried",
+            "updates",
+            "attributed_reactions",
+            "table_entries",
+            "evictions",
+        ] {
+            assert!(
+                block.get(field).is_some(),
+                "missing learned.{field}: {block}"
+            );
+        }
+        assert_eq!(block["states_seen"], 2);
+        let no_learned = SeedRun {
+            learned: None,
+            ..run
+        };
+        let value = serde_json::to_value(&no_learned).expect("serialize seed run");
+        assert!(value.get("learned").is_none());
     }
 }

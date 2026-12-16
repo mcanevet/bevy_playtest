@@ -81,6 +81,8 @@ scripted-input families, and every class of load-time rejection.
       "mouse_buttons": ["Left", "Right"],  // default: all three primary buttons
       "pads": ["south", "left_stick_x"]    // optional (see below)
     },
+    "policy": "scheduler" | "learned", // optional; explorer only, default scheduler
+                                       // (learned is opt-in; non-explorer rejects)
     "passive": true               // optional, any bot: emit NO inputs — intentional
                                    // observe-only run; permits the empty input lists
                                    // (which otherwise reject) and rejects any declared
@@ -555,12 +557,26 @@ and picks what to try next on the current screen:
   surface (no code or blind keys). A `raw_surface` that omits `keys`
   narrows only the mouse buttons; omitting `pads` keeps scanned/bound
   pads, an explicit list (even empty) narrows them.
-- **Determinism:** the scheduler owns no randomness of its own — the
-  same seed and game produce the same actions.
+- **Policy:** `bot.policy` selects the action-selection policy.
+  `"scheduler"` (default) is the fixed evidence-ranked scheduler above,
+  unchanged. `"learned"` opts into the deterministic fixed-point tabular
+  novelty policy: policy state is the archive place signature minus the
+  action-scoped resource-change component (state config + screen +
+  quantized content digest, 32-unit cell); only ReactionDetector-
+  attributed reactions earn `1/sqrt(1 + decayed_visits)` novelty reward
+  (fixed-point exponential decay over 300 frames); evidence tiers are
+  optimistic priors and untried `(state, action)` pairs are prioritized;
+  counts drive Q + UCB selection with deterministic closing; the table
+  is bounded (4096 entries, least-visited eviction); the run seed only
+  drives deterministic tie-breaking. Non-explorer bots reject an
+  explicit non-default policy. The scheduler path is byte-identical.
 - **Report:** the run carries a `coverage` block (places reached,
   candidates seen/tried/reacted/never-tried overall and per evidence
   tier, and a bounded sorted never-tried key sample) and an `archive`
-  block (place signatures seen/archived). `frozen_world` becomes honest
+  block (place signatures seen/archived); learned runs also carry a
+  `learned` block (policy config constants, states seen/visited/repeated,
+  actions selected, candidates tried, updates, attributed reactions,
+  table entries, evictions). `frozen_world` becomes honest
   about idle menus: while the explorer still has untried candidates on
   the current surface, its input produced a reaction within the last
   300 frames, or it is still actively emitting probes after exhausting
@@ -652,7 +668,9 @@ bundle still appears in the report.
 **`bot_overrides`** (external layer only) adjust the bot after
 deserialization, arm-level and typed: `seed`,
 `passive` (an input-free observational run — the passive-stall bug
-class is invisible under active input). Precedence, high
+class is invisible under active input), and `policy` (`"scheduler"` or
+`"learned"`, validated like the scenario field — non-explorer bots
+reject a non-default policy). Precedence, high
 to low: `BEVY_PLAYTEST_SEED` (the takeover-level repro knob), the
 external `bot_overrides`, then the scenario's own `bot` fields.
 

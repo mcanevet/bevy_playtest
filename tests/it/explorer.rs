@@ -316,3 +316,40 @@ fn explorer_learns_undeclared_click_targets() {
         "learned cells are targeted: {revealed}/25 revealed; {coverage:?}"
     );
 }
+
+#[test]
+fn learned_policy_reaches_every_screen_and_reports_stats() {
+    let _slot = common::run_slot();
+    let mut app = menu_game();
+    let scenario: Scenario = serde_json::from_str(
+        r#"{"bot":{"type":"explorer","seed":3,"policy":"learned",
+            "raw_surface":{"keys":[],"mouse_buttons":["Left"]}},
+            "duration_s":10.0,"tps":60}"#,
+    )
+    .expect("scenario parses");
+    let report = run_scenario(&mut app, &scenario).expect("run completes");
+    let coverage = report.coverage.expect("explorer runs carry coverage");
+    assert!(coverage.places_reached >= 3, "{coverage:?}");
+    let archive = report.archive.expect("explorer runs carry an archive");
+    assert!(archive.places_seen >= 3, "{archive:?}");
+    let learned = report.learned.expect("learned runs carry stats");
+    assert_eq!(learned.policy, "learned");
+    assert!(learned.actions_selected > 0, "{learned:?}");
+    assert!(learned.candidates_tried > 0, "{learned:?}");
+    assert!(learned.states_seen > 0, "{learned:?}");
+    assert!(learned.updates > 0, "{learned:?}");
+    assert!(learned.attributed_reactions > 0, "{learned:?}");
+    assert_eq!(learned.decay_frames, 300);
+    assert_eq!(learned.place_quantization_cell, 32.0);
+}
+
+#[test]
+fn scheduler_policy_runs_carry_no_learned_block() {
+    let _slot = common::run_slot();
+    let mut app = menu_game();
+    let report = run_scenario(&mut app, &scenario()).expect("run completes");
+    assert!(
+        report.learned.is_none(),
+        "default scheduler report stays additive-byte-identical"
+    );
+}

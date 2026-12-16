@@ -459,6 +459,21 @@ pub fn apply_bot_overrides(
     }
 }
 
+/// Build the external override layer for a CI policy selection. The
+/// default `scheduler` policy returns `None` so default runs stay
+/// untouched (no provenance stamp, byte-identical reports); a non-default
+/// policy travels through `bot_overrides` like any other external lever.
+pub fn policy_overrides(policy: crate::scenario::BotPolicy) -> Option<ScenarioOverrides> {
+    (policy != crate::scenario::BotPolicy::Scheduler).then(|| ScenarioOverrides {
+        preset: None,
+        params: BTreeMap::new(),
+        bot_overrides: Some(BotOverrides {
+            policy: Some(policy),
+            ..BotOverrides::default()
+        }),
+    })
+}
+
 /// Parse a raw scenario document through the SAME parameterization seam
 /// as the takeover loader (strip `preset`/`params`, merge layers,
 /// substitute tokens, strict-deserialize). Does not apply
@@ -947,9 +962,44 @@ mod tests {
             gamepad_buttons: vec![],
             gamepad_axes: vec![],
             raw_surface: None,
+            policy: crate::scenario::BotPolicy::Scheduler,
+            explore: None,
             passive: false,
         };
         o.bot_overrides.unwrap().apply(&mut bot);
         assert_eq!(bot.seed, 7);
+    }
+
+    #[test]
+    fn policy_overrides_use_bot_overrides_and_default_omits_layer() {
+        let overrides = policy_overrides(crate::scenario::BotPolicy::Learned)
+            .expect("learned policy needs an override layer");
+        let bot = overrides.bot_overrides.expect("bot_overrides present");
+        assert_eq!(bot.policy, Some(crate::scenario::BotPolicy::Learned));
+        assert!(policy_overrides(crate::scenario::BotPolicy::Scheduler).is_none());
+        let parsed = parse_env_params(r#"{"bot_overrides":{"policy":"learned"}}"#).unwrap();
+        assert_eq!(
+            parsed.bot_overrides.unwrap().policy,
+            Some(crate::scenario::BotPolicy::Learned)
+        );
+        let bad = parse_env_params(r#"{"bot_overrides":{"policy":"smart"}}"#);
+        assert!(bad.is_err(), "unknown policy rejects at parse time");
+    }
+
+    #[test]
+    fn legacy_bot_overrides_explore_is_rejected_with_migration_message() {
+        // Parsed (not a generic serde unknown-field error) so validation
+        // can reject it loudly and point at "type": "explorer".
+        let o: ScenarioOverrides =
+            serde_json::from_str(r#"{"bot_overrides":{"explore":true}}"#).unwrap();
+        let overrides = o.bot_overrides.expect("parsed bot_overrides");
+        assert_eq!(overrides.explore, Some(true));
+        let err = overrides.validate().unwrap_err().to_string();
+        assert!(err.contains("bot_overrides.explore"), "{err}");
+        assert!(err.contains("\"explorer\""), "{err}");
+        // A valid override still validates.
+        let ok: ScenarioOverrides =
+            serde_json::from_str(r#"{"bot_overrides":{"seed":7}}"#).unwrap();
+        assert!(ok.bot_overrides.unwrap().validate().is_ok());
     }
 }

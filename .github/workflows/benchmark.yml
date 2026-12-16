@@ -2,9 +2,9 @@ name: Oracle benchmark
 
 # Measures the built-in oracle rule families on realistic planted bugs
 # (recall, time-to-finding) and on clean fixture controls (false alarms).
-# Path-filtered PR quick run (2 seeds) and workflow_dispatch full run
-# (20 seeds x 5,000 frames). Results are artifacts, never a required check.
-# See benchmark/README.md.
+# Path-filtered PR quick run (2 seeds x 1,500 frames) and workflow_dispatch
+# full run (20 seeds x 5,000 frames). Results are artifacts, never a required
+# check. See benchmark/README.md.
 
 on:
   pull_request:
@@ -30,6 +30,13 @@ on:
       frames:
         description: Frame budget per run
         default: "5000"
+      policy:
+        description: Explorer action-selection policy (scheduler or learned)
+        type: choice
+        options:
+          - scheduler
+          - learned
+        default: scheduler
 
 concurrency:
   group: benchmark-${{ github.ref }}
@@ -126,13 +133,15 @@ jobs:
           FIXTURE: ${{ matrix.fixture }}
           VARIANT: ${{ matrix.variant }}
           SEEDS: ${{ inputs.seeds || (github.event_name == 'pull_request' && '2' || '20') }}
-          FRAMES: ${{ inputs.frames || '5000' }}
+          FRAMES: ${{ inputs.frames || (github.event_name == 'pull_request' && '1500' || '5000') }}
+          POLICY: ${{ inputs.policy || 'scheduler' }}
         run: |
           ./target/debug/bevy_playtest_bench \
             --manifest "benchmark/bugs/$FIXTURE.json" \
             --binary "target/debug/fixture_$FIXTURE" \
             --variant "$VARIANT" \
             --seeds "$SEEDS" --frames "$FRAMES" \
+            --policy "$POLICY" \
             --json-out "bench-$FIXTURE-$VARIANT.json" \
             | tee -a "$GITHUB_STEP_SUMMARY"
 

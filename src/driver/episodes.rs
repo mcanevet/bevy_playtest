@@ -81,6 +81,7 @@ pub fn run_scenario_with_archive(
     let mut merged_progress = Vec::new();
     let mut merged_captures = Vec::new();
     let mut merged_held: Vec<crate::held::HeldInvariant> = Vec::new();
+    let mut merged_learned: Option<crate::state::LearnedSummary> = None;
     #[cfg(feature = "takeover")]
     let mut merged_ui_surface = None;
     #[cfg(feature = "takeover")]
@@ -158,6 +159,12 @@ pub fn run_scenario_with_archive(
         worst_frame_ms = worst_frame_ms.max(report.metrics.worst_frame_ms);
         let crash = report.metrics.crash_detected;
         crash_seen |= crash;
+        if let Some(learned) = report.learned.take() {
+            match &mut merged_learned {
+                Some(acc) => acc.merge_from(&learned),
+                None => merged_learned = Some(learned),
+            }
+        }
         merge_report_fields(
             &mut report,
             &mut merged_trace,
@@ -230,6 +237,7 @@ pub fn run_scenario_with_archive(
     final_report.progress_samples = merged_progress;
     final_report.captures = merged_captures;
     final_report.wall_time_s = wall_time_s;
+    final_report.learned = merged_learned;
     #[cfg(feature = "input-readers")]
     {
         final_report.lw_declared = merged_lw_declared.clone();
