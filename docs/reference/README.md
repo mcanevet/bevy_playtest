@@ -3,7 +3,7 @@
 Public API surface for integrators.
 
 - [Scenario (JSON schema)](scenario-schema.md) — the full grammar:
-  bot types, liveness, invariants, chaos mouse/keyboard behavior,
+  bot types, liveness, invariants, scripted input behavior,
   path and driver authoring (composite leaf paths, engine clock
   drivers, opaque leaves, window units), and every class of
   load-time rejection

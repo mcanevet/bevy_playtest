@@ -23,7 +23,7 @@
 fn playtest_battery() {
     const PASSIVE_SCENARIO: &str = r#"{
         "name": "battery",
-        "bot": { "type": "chaos", "seed": 42, "passive": true },
+        "bot": { "type": "explorer", "seed": 42, "passive": true },
         "duration_s": 20.0,
         "liveness": { "timeout_s": 15.0 }
     }"#;

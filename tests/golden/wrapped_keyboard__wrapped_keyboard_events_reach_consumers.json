@@ -11,42 +11,45 @@
   },
   "action_log": [
     {
-      "action": "key_press:0",
-      "details": "KeyA",
-      "frame": 0,
+      "action": "key_press",
+      "details": "KeyA hold=1",
+      "frame": 13,
       "source": "bot"
     },
     {
-      "action": "key_press:0",
-      "details": "KeyA",
-      "frame": 12,
+      "action": "key_press",
+      "details": "KeyA hold=30",
+      "frame": 29,
       "source": "bot"
     },
     {
-      "action": "key_press:0",
-      "details": "KeyA",
-      "frame": 36,
+      "action": "key_press",
+      "details": "KeyA hold=1",
+      "frame": 74,
       "source": "bot"
     },
     {
-      "action": "key_press:0",
-      "details": "KeyA",
-      "frame": 60,
-      "source": "bot"
-    },
-    {
-      "action": "key_press:0",
-      "details": "KeyA",
+      "action": "key_press",
+      "details": "KeyA hold=1",
       "frame": 90,
       "source": "bot"
     },
     {
-      "action": "key_press:0",
-      "details": "KeyA",
-      "frame": 114,
+      "action": "key_press",
+      "details": "KeyA hold=1",
+      "frame": 106,
       "source": "bot"
     }
   ],
+  "archive": {
+    "dropped_too_long": 0,
+    "places_archived": 1,
+    "places_explored": 1,
+    "places_seen": 1,
+    "replays_abandoned": 0,
+    "replays_attempted": 0,
+    "replays_landed": 0
+  },
   "capability_census": {
     "notes": [],
     "rows": [
@@ -88,86 +91,51 @@
       }
     ]
   },
-  "choices": [
-    {
-      "bound": 1,
-      "frame": 0,
-      "kind": "key",
-      "label": "KeyA",
-      "value": 0
-    },
-    {
-      "bound": 29,
-      "frame": 0,
-      "kind": "key_hold_frames",
-      "value": 9
-    },
-    {
-      "bound": 1,
-      "frame": 12,
-      "kind": "key",
-      "label": "KeyA",
-      "value": 0
-    },
-    {
-      "bound": 29,
-      "frame": 12,
-      "kind": "key_hold_frames",
-      "value": 22
-    },
-    {
-      "bound": 1,
-      "frame": 36,
-      "kind": "key",
-      "label": "KeyA",
-      "value": 0
-    },
-    {
-      "bound": 29,
-      "frame": 36,
-      "kind": "key_hold_frames",
-      "value": 22
-    },
-    {
-      "bound": 1,
-      "frame": 60,
-      "kind": "key",
-      "label": "KeyA",
-      "value": 0
-    },
-    {
-      "bound": 29,
-      "frame": 60,
-      "kind": "key_hold_frames",
-      "value": 27
-    },
-    {
-      "bound": 1,
-      "frame": 90,
-      "kind": "key",
-      "label": "KeyA",
-      "value": 0
-    },
-    {
-      "bound": 29,
-      "frame": 90,
-      "kind": "key_hold_frames",
-      "value": 22
-    },
-    {
-      "bound": 1,
-      "frame": 114,
-      "kind": "key",
-      "label": "KeyA",
-      "value": 0
-    },
-    {
-      "bound": 29,
-      "frame": 114,
-      "kind": "key_hold_frames",
-      "value": 24
-    }
-  ],
+  "choices": [],
+  "coverage": {
+    "by_evidence": [
+      {
+        "evidence": "declared",
+        "never_tried": 0,
+        "reacted": 0,
+        "seen": 1,
+        "tried": 1
+      },
+      {
+        "evidence": "code",
+        "never_tried": 0,
+        "reacted": 0,
+        "seen": 0,
+        "tried": 0
+      },
+      {
+        "evidence": "learned",
+        "never_tried": 0,
+        "reacted": 0,
+        "seen": 0,
+        "tried": 0
+      },
+      {
+        "evidence": "hittable",
+        "never_tried": 0,
+        "reacted": 0,
+        "seen": 0,
+        "tried": 0
+      },
+      {
+        "evidence": "blind",
+        "never_tried": 0,
+        "reacted": 0,
+        "seen": 0,
+        "tried": 0
+      }
+    ],
+    "candidates_never_tried": 0,
+    "candidates_reacted": 0,
+    "candidates_seen": 1,
+    "candidates_tried": 1,
+    "places_reached": 1
+  },
   "entities_on_screen": {
     "camera": null,
     "cameras_eligible": 0,
@@ -190,25 +158,19 @@
   "input_trace": [
     {
       "code": "KeyA",
-      "frame": 0,
+      "frame": 13,
       "kind": "key",
       "status": "delivered"
     },
     {
       "code": "KeyA",
-      "frame": 12,
+      "frame": 29,
       "kind": "key",
       "status": "delivered"
     },
     {
       "code": "KeyA",
-      "frame": 36,
-      "kind": "key",
-      "status": "delivered"
-    },
-    {
-      "code": "KeyA",
-      "frame": 60,
+      "frame": 74,
       "kind": "key",
       "status": "delivered"
     },
@@ -220,7 +182,7 @@
     },
     {
       "code": "KeyA",
-      "frame": 114,
+      "frame": 106,
       "kind": "key",
       "status": "delivered"
     }
@@ -230,7 +192,7 @@
   "metrics": {
     "crash_detected": false,
     "frame_count": 120,
-    "input_count": 6,
+    "input_count": 10,
     "worst_frame_ms": "<masked>"
   },
   "progress_samples": [
@@ -238,49 +200,49 @@
       "channels": 2,
       "churn": false,
       "frame": 0,
-      "surface_hash": 6815635465222172306
+      "surface_hash": 6355698085060850798
     },
     {
       "channels": 2,
       "churn": false,
       "frame": 15,
-      "surface_hash": 6815635465222172306
+      "surface_hash": 6355698085060850798
     },
     {
       "channels": 2,
       "churn": false,
       "frame": 30,
-      "surface_hash": 6815635465222172306
+      "surface_hash": 6355698085060850798
     },
     {
       "channels": 2,
       "churn": false,
       "frame": 45,
-      "surface_hash": 6815635465222172306
+      "surface_hash": 6355698085060850798
     },
     {
       "channels": 2,
       "churn": false,
       "frame": 60,
-      "surface_hash": 6815635465222172306
+      "surface_hash": 6355698085060850798
     },
     {
       "channels": 2,
       "churn": false,
       "frame": 75,
-      "surface_hash": 6815635465222172306
+      "surface_hash": 6355698085060850798
     },
     {
       "channels": 2,
       "churn": false,
       "frame": 90,
-      "surface_hash": 6815635465222172306
+      "surface_hash": 6355698085060850798
     },
     {
       "channels": 2,
       "churn": false,
       "frame": 105,
-      "surface_hash": 6815635465222172306
+      "surface_hash": 6355698085060850798
     }
   ],
   "render_liveness": {
@@ -302,17 +264,20 @@
     "resource_changes": [
       {
         "change_frames": [
-          11,
-          12,
-          36,
+          14,
+          15,
+          30,
           60,
-          89,
-          90,
-          114
+          75,
+          76,
+          91,
+          92,
+          107,
+          108
         ],
-        "first_frame": 11,
-        "frames_changed": 7,
-        "last_frame": 114,
+        "first_frame": 14,
+        "frames_changed": 10,
+        "last_frame": 108,
         "name": "it::wrapped_keyboard::WrappedKeyboardProbe"
       }
     ],
@@ -329,7 +294,7 @@
       "deprecated bevy_ui Interaction/Button widgets are excluded; games still on the legacy marker under-report here",
       "third-party action-map crates need their own readers (see the input-readers feature)",
       "periodic capture: the driver recaptures this surface on a fixed tick interval; a surface alive for less than one interval may be missed",
-      "aim freshness: the chaos mouse targets centers from the latest recapture, so between recaptures it can briefly aim at a moved or despawned widget's old position"
+      "aim freshness: enumerated centers reflect the latest recapture, so surface changes are observed at the next recapture boundary"
     ]
   },
   "violations": [

@@ -20,7 +20,7 @@ use bevy_playtest::scenario::Scenario;
 
 fn scenario(strict_warnings: bool) -> Scenario {
     serde_json::from_str(&format!(
-        r#"{{"bot":{{"type":"chaos","seed":42}},"duration_s":0.2,"tps":60,"strict_warnings":{strict_warnings}}}"#
+        r#"{{"bot":{{"type":"explorer","seed":42}},"duration_s":0.2,"tps":60,"strict_warnings":{strict_warnings}}}"#
     ))
     .unwrap()
 }

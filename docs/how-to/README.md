@@ -3,7 +3,7 @@
 Task-focused recipes, one per page. Each assumes the
 [tutorial](../tutorial/) basics.
 
-- [Script keys instead of chaos](how-to-script-keys-instead-of-chaos.md) — Deterministic key schedules instead of the chaos bot
+- [Script keys instead of the explorer](how-to-script-keys.md) — Deterministic key/mouse schedules instead of the explorer
 - [Get JUnit XML for CI](how-to-get-junit-xml-for-ci.md) — Emit JUnit XML that CI dashboards ingest
 - [Call `run_scenario` directly (in-process, no child)](how-to-run-a-scenario-in-process.md) — Use the PlaytestReport object in your own tests
 - [Reproduce a failure](how-to-reproduce-a-failure.md) — Turn a failing run into a local reproducer

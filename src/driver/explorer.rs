@@ -1,5 +1,5 @@
 #[cfg(feature = "input-readers")]
-use super::chaos_mouse::BeiKeySurface;
+use super::mouse::BeiKeySurface;
 use crate::discovery::source_scan;
 use bevy_ecs::prelude::*;
 
@@ -71,8 +71,8 @@ pub(super) fn explorer_observe_frame(
 /// else is added (blind and code empty — the declared surface narrows
 /// what the bot may try). A raw_surface that omits `keys` narrows the
 /// mouse buttons only: its keys are tiered as if undeclared (an omitted
-/// list deserializes to the chaos bot's WASD+arrows default, which
-/// must not silently replace the code and bound tiers). Without keys,
+/// list leaves the key tiers undeclared, which must not silently
+/// replace the code and bound tiers). Without keys,
 /// the blind tier is the
 /// prior candidates plus the WASD/arrows backbone, and the code tier is
 /// the scanned source keys, POISON_KEYS filtered and capped at
@@ -108,14 +108,11 @@ pub(super) fn explorer_tiers(
     want_code: bool,
     raw_scan: impl FnOnce() -> Vec<String>,
 ) -> ExplorerTiers {
-    if let Some(surface) = declared.filter(|s| !s.keys_given) {
-        let pads = surface.pads_given.then(|| {
-            surface
-                .pads
-                .iter()
-                .filter_map(|p| normalize_pad_name(p))
-                .collect()
-        });
+    if let Some(surface) = declared.filter(|s| s.keys.is_none()) {
+        let pads = surface
+            .pads
+            .as_ref()
+            .map(|pads| pads.iter().filter_map(|p| normalize_pad_name(p)).collect());
         return ExplorerTiers {
             mouse_buttons: surface.mouse_buttons.clone(),
             declared: true,
@@ -126,17 +123,16 @@ pub(super) fn explorer_tiers(
     if let Some(surface) = declared {
         let authored = surface
             .keys
-            .iter()
+            .as_ref()
+            .into_iter()
+            .flatten()
             .filter_map(|k| crate::scenario::normalize_key_name(k).map(str::to_string))
             .collect();
         let mouse_buttons = surface.mouse_buttons.clone();
-        let pads = surface.pads_given.then(|| {
-            surface
-                .pads
-                .iter()
-                .filter_map(|p| normalize_pad_name(p))
-                .collect()
-        });
+        let pads = surface
+            .pads
+            .as_ref()
+            .map(|pads| pads.iter().filter_map(|p| normalize_pad_name(p)).collect());
         return ExplorerTiers {
             authored,
             code: Vec::new(),
@@ -444,7 +440,7 @@ pub(super) fn explorer_coverage(
 
 /// One report `ActionEntry` per queue-delivered explorer action: the
 /// ActionQueue log rendered in the same entry shape the
-/// chaos bot's `choices` use (frame, source, action, details).
+/// explorer action log uses (frame, source, action, details).
 pub(super) fn explorer_action_entries(
     log: &[crate::input::deliver::ActionRecord],
 ) -> Vec<crate::state::ActionEntry> {
@@ -520,11 +516,9 @@ mod explorer_tiers_tests {
 
     fn surface(keys: &[&str], buttons: &[&str]) -> RawSurface {
         RawSurface {
-            keys: keys.iter().map(|s| s.to_string()).collect(),
+            keys: Some(keys.iter().map(|s| s.to_string()).collect()),
             mouse_buttons: buttons.iter().map(|s| s.to_string()).collect(),
-            pads: Vec::new(),
-            keys_given: true,
-            pads_given: false,
+            pads: None,
         }
     }
 
@@ -532,7 +526,7 @@ mod explorer_tiers_tests {
     fn an_explorer_surface_without_keys_keeps_its_code_tier() {
         let decl: RawSurface =
             serde_json::from_str(r#"{"mouse_buttons": ["Left"]}"#).expect("parses");
-        assert!(!decl.keys_given);
+        assert!(decl.keys.is_none());
         let tiers = explorer_tiers(Some(&decl), true, || vec!["Space".to_string()]);
         assert_eq!(tiers.code, vec!["Space".to_string()], "code tier kept");
         assert!(
@@ -564,7 +558,7 @@ mod explorer_tiers_tests {
         let listed: RawSurface =
             serde_json::from_str(r#"{"keys": ["KeyN"], "mouse_buttons": ["Left"]}"#)
                 .expect("parses");
-        assert!(listed.keys_given);
+        assert!(listed.keys.is_some());
         let tiers = explorer_tiers(Some(&listed), true, || vec!["Space".to_string()]);
         assert!(tiers.code.is_empty() && tiers.keys_declared);
     }

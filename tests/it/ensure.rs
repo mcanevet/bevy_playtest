@@ -158,7 +158,7 @@ fn app_fixture() -> App {
 fn scenario_with_ensure(ensure: &str) -> Scenario {
     let json = format!(
         r#"{{"name": "ensure_twin",
-            "bot": {{"type": "chaos", "seed": 42}},
+            "bot": {{"type": "explorer", "seed": 42}},
             "duration_s": 1.0, "tps": 60,
             "ensure": {{{ensure}}}}}"#
     );
@@ -178,7 +178,7 @@ fn scenario_with_ensure(ensure: &str) -> Scenario {
 fn ensure_scenario_json() -> String {
     r#"{
         "name": "ensure_t1",
-        "bot": {"type": "chaos", "seed": 42},
+        "bot": {"type": "explorer", "seed": 42},
         "duration_s": 1.0, "tps": 60,
         "ensure": {"entries": [
             {"name": "score", "op": {"resource": {"resource": "EnScore",
@@ -329,7 +329,7 @@ fn t_ensure_1_application_applies_all_three_ops_at_seed_frame_one() {
 fn refusal(ensure: &str) -> String {
     let json = format!(
         r#"{{"name": "ensure_refusal",
-            "bot": {{"type": "chaos", "seed": 42}},
+            "bot": {{"type": "explorer", "seed": 42}},
             "duration_s": 1.0, "tps": 60,
             "ensure": {{{ensure}}}}}"#
     );
@@ -513,7 +513,7 @@ fn t_ensure_2_lint_aggregates_every_ensure_error() {
     // hydration) live in the stage-2 probe — belt-and-braced by
     // run-start — and are pinned by their own twins above.
     let json = r#"{"name": "ensure_agg",
-        "bot": {"type": "chaos", "seed": 42},
+        "bot": {"type": "explorer", "seed": 42},
         "duration_s": 1.0, "tps": 60,
         "ensure": {"entries": [
             {"name": "dup", "op": {"resource": {"resource": "EnScore",
@@ -536,7 +536,7 @@ fn t_ensure_2_lint_aggregates_every_ensure_error() {
     // The empty-list posture is a second INDEPENDENT finding when it
     // co-occurs: aggregation must show both, never one-at-a-time.
     let json2 = r#"{"name": "ensure_agg2",
-        "bot": {"type": "chaos", "seed": 42},
+        "bot": {"type": "explorer", "seed": 42},
         "duration_s": 1.0, "tps": 60,
         "ensure": {"entries": []}}"#;
     let s2: Scenario =
@@ -569,7 +569,7 @@ fn t_ensure_2_lint_aggregates_every_ensure_error() {
 fn t_ensure_3_unseeded_report_carries_no_ensured_key() {
     let _slot = common::run_slot();
     let scenario: Scenario = serde_json::from_str(
-        r#"{"name": "ensure_baseline", "bot": {"type": "chaos", "seed": 42},
+        r#"{"name": "ensure_baseline", "bot": {"type": "explorer", "seed": 42},
             "duration_s": 0.5, "tps": 60}"#,
     )
     .unwrap();
@@ -663,9 +663,9 @@ fn t_ensure_4_replay_scenario_keeps_ensure_verbatim() {
             let mut expected = serde_json::to_value(&scenario).expect("original serializes");
             // The fields replay_scenario is CONTRACTED to swap:
             // duration (trimmed/original), and the bot's actuation
-            // (synthetic_keyboard, empty passive stream).
+            // (scripted, empty passive stream).
             expected["duration_s"] = serde_json::json!(1.0);
-            expected["bot"]["type"] = serde_json::json!("synthetic_keyboard");
+            expected["bot"]["type"] = serde_json::json!("scripted");
             expected["bot"]["key_presses"] = serde_json::json!([]);
             expected["bot"]["passive"] = serde_json::json!(true);
             expected
@@ -797,7 +797,7 @@ fn t_ensure_2_lint_mode_child_aggregates_ensure_findings() {
     std::fs::write(
         &scenario_path,
         r#"{ "name": "ensure_lint",
-            "bot": {"type": "chaos", "seed": 42},
+            "bot": {"type": "explorer", "seed": 42},
             "duration_s": 1.0, "tps": 60,
             "ensure": {"entries": [
                 {"name": "dup", "op": {"resource": {"resource": "EnScore",
@@ -927,7 +927,7 @@ fn t_ensure_6_ensured_block_is_invariant_under_bot_seed_sweeps() {
     std::fs::write(
         &scenario_path,
         r#"{"name": "ensure_sweep",
-            "bot": {"type": "chaos", "seed": 42},
+            "bot": {"type": "explorer", "seed": 42},
             "duration_s": 0.5, "tps": 60,
             "ensure": {"entries": [{"name": "ball", "op": {"spawn": {"components":
              {"Transform": {"translation": {"x": 1.0, "y": 2.0, "z": 3.0}}}}}}]}}"#,
@@ -973,7 +973,7 @@ fn t_ensure_7_file_scenario_resolves_inside_the_built_binary() {
     std::fs::write(
         &scenario_path,
         r#"{"name": "ensure_mode2",
-            "bot": {"type": "chaos", "seed": 42},
+            "bot": {"type": "explorer", "seed": 42},
             "duration_s": 0.5, "tps": 60,
             "ensure": {"entries": [{"name": "parked_ball", "op": {"spawn":
              {"components": {"Transform": {"translation":
@@ -1097,7 +1097,7 @@ fn t_ensure_8_seeded_pose_participates_in_the_replay_fingerprint() {
             s
         } else {
             serde_json::from_str(
-                r#"{"name": "ensure_fp_base", "bot": {"type": "chaos", "seed": 42},
+                r#"{"name": "ensure_fp_base", "bot": {"type": "explorer", "seed": 42},
                     "duration_s": 0.5, "tps": 60, "verify_replay": true}"#,
             )
             .unwrap()

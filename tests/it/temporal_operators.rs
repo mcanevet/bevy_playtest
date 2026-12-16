@@ -90,7 +90,7 @@ fn scripted_app(depth: Vec<f64>, restarts: Vec<f64>) -> App {
 
 fn scenario_with_invariant(inv: &str, duration_s: f32) -> Scenario {
     let json = format!(
-        r#"{{"bot":{{"type":"chaos","seed":42}},"duration_s":{duration_s},"tps":60,
+        r#"{{"bot":{{"type":"explorer","seed":42}},"duration_s":{duration_s},"tps":60,
             "invariants":[{{{inv}}}]}}"#
     );
     serde_json::from_str(&json).unwrap()

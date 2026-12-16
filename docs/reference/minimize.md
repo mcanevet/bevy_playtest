@@ -62,27 +62,10 @@ enum FailureSignature {
 
 ## Input encoding (recovery from the recording)
 
-The minimizer reads two sources from the report:
+The minimizer reads the report's delivered action log:
 
-- **Chaos draws** (`PlaytestReport.choices`), when present. Keys become
-  `KeyPressInput`s for a `synthetic_keyboard` replay scenario:
-  - **Regular key draws**: the recorded `KeyHoldFrames` draw pairs with
-    the key draw at the same frame; delivered hold = `2 +
-    recorded_value`. The chaos bot records hold draws REDUCED by the
-    delivery floor (`CHAOS_HOLD_MIN_FRAMES = 2`) and adds the floor on
-    delivery — the minimizer must recover the same number. A hold
-    below 2 frames can be invisible to `ButtonInput<KeyCode>`
-    (press+release inside one frame), so the floor is never skipped.
-  - **Missing hold draw**: floor (2).
-  - **Mouse draws** (`MouseButton`, `MousePosition`): NOT replayable —
-    resolved cursor positions are not recorded (the values index
-    draw-time lists). They are counted in the outcome's
-    `dropped_inputs` for honest disclosure. A mouse-DEPENDENT failure
-    therefore surfaces as `NotReproducible`. Unlabeled or malformed key
-    draws and legacy `key_combo` draws are counted the same way.
-- **Explorer action log** (`PlaytestReport.action_log`), when `choices`
-  is empty (explorer runs emit no choices). Each delivered action entry
-  is encoded into the closest `synthetic_keyboard` scripted input the
+- **Explorer action log** (`PlaytestReport.action_log`). Each delivered action entry
+  is encoded into the closest `scripted` scripted input the
   scenario schema can express, with replay frames derived from the
   action language's own compiled timeline: `key_press` → `key_presses`
   (chords become one press per member, pressed at the action's frame),
@@ -100,8 +83,7 @@ The minimizer reads two sources from the report:
 ## Honest refusal (`MinimizeError`)
 
 - `NoReplayableInputs` — the recording has no replayable inputs: no
-  key draws (passive run, or mouse-only chaos) and no encodable
-  explorer actions. Refused BEFORE any probe: a replay attempt
+  encodable explorer actions (e.g. a passive run). Refused BEFORE any probe: a replay attempt
   would otherwise produce a misleading scenario-validation error.
 - `NotReproducible { signature }` — the full stream does not
   reproduce the signature. The failure depends on state outside the
@@ -169,7 +151,7 @@ inputs, and a startup violation fails it on the first frame.
 
 The regression scenario preserves the original scenario's
 behavior-bearing fields (invariants, world, camera, tps...) and
-swaps ONLY the bot's actuation: `synthetic_keyboard` with the
+swaps ONLY the bot's actuation: `scripted` with the
 minimal scripted inputs (key presses, and any encoded clicks,
 motion, scroll or gamepad actions; an empty set additionally marks
 `passive: true`).

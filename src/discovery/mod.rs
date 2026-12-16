@@ -1,7 +1,7 @@
 //! What the harness can learn about a game's input surface and world.
 //!
 //! - [`source_scan`]: milliseconds-cost text scan of the game's sources
-//!   for `KeyCode::` variants; aims the battery's default chaos surface.
+//!   for `KeyCode::` variants; feeds the explorer's code evidence tier.
 //! - [`census`]: load-time capability census, default-on.
 //! - [`state_trace`]: which state schedules ran and which game
 //!   resources changed, per run (generic; no reflection needed).

@@ -18,7 +18,7 @@ pub(crate) const KEY_UNIDENTIFIED: bevy_input::keyboard::Key =
     bevy_input::keyboard::Key::Unidentified(bevy_input::keyboard::NativeKey::Unidentified);
 
 /// Canonical key name -> KeyCode. Shared by the keyboard bot and the
-/// chaos bot's raw fallback.
+/// raw keyboard fallback.
 pub(crate) fn keycode_from_canonical(canonical: &str) -> Option<KeyCode> {
     Some(match canonical {
         "Space" => KeyCode::Space,
@@ -236,7 +236,7 @@ pub(crate) struct BotKeyboardWriters<'w> {
     pub(crate) modifiers: ResMut<'w, KeyboardModifierState>,
     /// Delivery ledger: every Pressed write registers a pending
     /// check (B1 cheap tier). Owned by the writers so every
-    /// injection path — chaos draws, scheduled holds, scripted key
+    /// injection path — scheduled holds, scripted key
     /// presses, explorer escapes, combo modifiers — traces through
     /// ONE chokepoint. The frame is stamped at drain time (see
     /// [`InputDeliveryLedger`]).
@@ -506,8 +506,8 @@ impl BotMouseWriters<'_, '_> {
 
 /// Scripted mouse clicks (`mouse_clicks`): frame-indexed position +
 /// button + hold, through the same MouseButtonInput chain. Orthogonal
-/// to the bot type — a chaos-keyboard scenario may still script clicks.
-/// Shares `MouseHoldState` with the chaos bot so overlapping holds on
+/// to the bot type — a scripted scenario may still script clicks.
+/// Shares `MouseHoldState` so overlapping holds on
 /// the same button refcount: `Released` is emitted only when the last
 /// holder lets go.
 ///

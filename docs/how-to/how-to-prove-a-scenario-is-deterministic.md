@@ -7,7 +7,7 @@ fingerprints (world state + the bot's recorded choices).
 
 ```json
 {
-  "bot": { "type": "chaos", "seed": 42 },
+  "bot": { "type": "explorer", "seed": 42 },
   "duration_s": 10.0,
   "single_threaded": true,
   "verify_replay": true

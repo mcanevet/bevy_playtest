@@ -86,7 +86,7 @@ struct HsObserved;
 
 fn scenario() -> Scenario {
     serde_json::from_str(
-        r#"{"bot":{"type":"chaos","seed":42,"passive":true},
+        r#"{"bot":{"type":"explorer","seed":42,"passive":true},
             "duration_s":0.5,"tps":60}"#,
     )
     .expect("scenario parses")
@@ -387,7 +387,7 @@ fn audit_is_deterministic_and_digest_neutral() {
             writer.write(HsDeadSignal);
         });
         let scenario: Scenario = serde_json::from_str(
-            r#"{"bot":{"type":"chaos","seed":42,"passive":true},
+            r#"{"bot":{"type":"explorer","seed":42,"passive":true},
                 "duration_s":0.5,"tps":60,"record_digest":true}"#,
         )
         .expect("scenario parses");

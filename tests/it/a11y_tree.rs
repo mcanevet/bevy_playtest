@@ -54,7 +54,7 @@ mod a11y_tests {
 
     fn scenario(seconds: f64) -> Scenario {
         serde_json::from_str(&format!(
-            r#"{{"bot":{{"type":"chaos","seed":42,"passive":true}},"duration_s":{seconds},"tps":60,"invariants":[]}}"#
+            r#"{{"bot":{{"type":"explorer","seed":42,"passive":true}},"duration_s":{seconds},"tps":60,"invariants":[]}}"#
         ))
         .expect("scenario parses")
     }

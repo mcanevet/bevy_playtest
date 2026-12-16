@@ -96,12 +96,12 @@ fn mb_two_bot_scenario() -> Scenario {
         r#"{
         "name": "mb-interleave",
         "bots": [
-            {"type": "synthetic_keyboard",
+            {"type": "scripted",
              "key_presses": [
                 {"frame": 10, "key": "d", "hold_frames": 5},
                 {"frame": 12, "key": "d", "hold_frames": 3}
              ]},
-            {"type": "synthetic_keyboard",
+            {"type": "scripted",
              "key_presses": [
                 {"frame": 10, "key": "right", "hold_frames": 5},
                 {"frame": 12, "key": "right", "hold_frames": 3}
@@ -224,7 +224,7 @@ fn t_multi_2_interleaved_presses_share_one_stream_in_author_order() {
     let control: Scenario = serde_json::from_str(
         r#"{
         "name": "mb-interleave-control",
-        "bot": {"type": "synthetic_keyboard",
+        "bot": {"type": "scripted",
              "key_presses": [
                 {"frame": 10, "key": "d", "hold_frames": 5},
                 {"frame": 12, "key": "d", "hold_frames": 3},
@@ -292,9 +292,9 @@ fn t_multi_3_same_key_overlap_emits_per_bot_messages() {
         r#"{
         "name": "mb-same-key",
         "bots": [
-            {"type": "synthetic_keyboard",
+            {"type": "scripted",
              "key_presses": [{"frame": 10, "key": "space", "hold_frames": 5}]},
-            {"type": "synthetic_keyboard",
+            {"type": "scripted",
              "key_presses": [{"frame": 10, "key": "space", "hold_frames": 5}]}
         ],
         "duration_s": 1.0, "tps": 60
@@ -351,11 +351,11 @@ fn t_multi_4_two_players_through_the_doorway_are_deterministic() {
         r#"{
         "name": "mb-doorway",
         "bots": [
-            {"type": "synthetic_keyboard",
+            {"type": "scripted",
              "key_presses": [
                 {"frame": 5, "key": "d", "hold_frames": 40}
              ]},
-            {"type": "synthetic_keyboard",
+            {"type": "scripted",
              "key_presses": [
                 {"frame": 5, "key": "right", "hold_frames": 40}
              ]}
@@ -500,26 +500,26 @@ fn assert_load_rejects(json: &str, needles: &[&str]) {
 #[test]
 fn t_multi_5_rejects_bot_and_bots_together() {
     assert_load_rejects(
-        r#"{"bot": {"type": "synthetic_keyboard",
+        r#"{"bot": {"type": "scripted",
                    "key_presses": [{"frame": 1, "key": "w"}]},
-            "bots": [{"type": "synthetic_keyboard",
+            "bots": [{"type": "scripted",
                       "key_presses": [{"frame": 1, "key": "w"}]}],
             "duration_s": 0.5, "tps": 60}"#,
         &["bot", "bots"],
     );
 }
 
-/// A chaos entry in `bots`: v1 is synthetic_keyboard-only, and the
+/// A chaos entry in `bots`: v1 is scripted-only, and the
 /// rejection names the ENTRY INDEX.
 #[test]
-fn t_multi_5_rejects_chaos_entry_naming_the_index() {
+fn t_multi_5_rejects_explorer_entry_naming_the_index() {
     assert_load_rejects(
         r#"{"bots": [
-              {"type": "synthetic_keyboard",
+              {"type": "scripted",
                "key_presses": [{"frame": 1, "key": "w"}]},
-              {"type": "chaos"}
+              {"type": "explorer"}
             ], "duration_s": 0.5, "tps": 60}"#,
-        &["bots", "entry 1", "chaos"],
+        &["bots", "entry 1", "explorer"],
     );
 }
 
@@ -529,7 +529,7 @@ fn t_multi_5_rejects_chaos_entry_naming_the_index() {
 #[test]
 fn t_multi_5_rejects_scripted_mouse_entry() {
     assert_load_rejects(
-        r#"{"bots": [{"type": "synthetic_keyboard",
+        r#"{"bots": [{"type": "scripted",
                 "key_presses": [{"frame": 1, "key": "w"}],
                 "mouse_clicks": [{"frame": 2, "button": "left"}]}
             ], "duration_s": 0.5, "tps": 60}"#,
@@ -546,7 +546,7 @@ fn t_multi_5_rejects_scripted_mouse_entry() {
 #[test]
 fn t_multi_5_rejects_scripted_mouse_scrolls_entry() {
     assert_load_rejects(
-        r#"{"bots": [{"type": "synthetic_keyboard",
+        r#"{"bots": [{"type": "scripted",
                 "key_presses": [{"frame": 1, "key": "w"}],
                 "mouse_scrolls": [{"frame": 2, "dx": 0.0, "dy": 1.0}]}
             ], "duration_s": 0.5, "tps": 60}"#,
@@ -561,7 +561,7 @@ fn t_multi_5_rejects_scripted_mouse_scrolls_entry() {
 #[test]
 fn t_multi_5_rejects_scripted_gamepad_entry() {
     assert_load_rejects(
-        r#"{"bots": [{"type": "synthetic_keyboard",
+        r#"{"bots": [{"type": "scripted",
                 "key_presses": [{"frame": 1, "key": "w"}],
                 "gamepad_connects": [{"frame": 2}],
                 "gamepad_buttons": [{"frame": 4, "button": "south"}]}
@@ -576,9 +576,9 @@ fn t_multi_5_rejects_scripted_gamepad_entry() {
 fn t_multi_5_rejects_bad_key_naming_the_entry() {
     assert_load_rejects(
         r#"{"bots": [
-              {"type": "synthetic_keyboard",
+              {"type": "scripted",
                "key_presses": [{"frame": 1, "key": "w"}]},
-              {"type": "synthetic_keyboard",
+              {"type": "scripted",
                "key_presses": [{"frame": 1, "key": "zzz"}]}
             ], "duration_s": 0.5, "tps": 60}"#,
         &["bots entry 1", "zzz"],
@@ -614,7 +614,7 @@ fn t_multi_6_absent_bots_parses_as_today() {
     let _slot = common::run_slot();
     let scenario: Scenario = serde_json::from_str(
         r#"{"name": "mb-single-compat",
-            "bot": {"type": "synthetic_keyboard",
+            "bot": {"type": "scripted",
                     "key_presses": [{"frame": 5, "key": "w", "hold_frames": 10}]},
             "duration_s": 0.5, "tps": 60}"#,
     )
@@ -717,11 +717,11 @@ mod bei_census {
             r#"{
             "name": "mb-bei-two-rigs",
             "bots": [
-                {"type": "synthetic_keyboard",
+                {"type": "scripted",
                  "key_presses": [
                     {"frame": 10, "key": "j", "hold_frames": 3}
                  ]},
-                {"type": "synthetic_keyboard",
+                {"type": "scripted",
                  "key_presses": [
                     {"frame": 10, "key": "k", "hold_frames": 3},
                     {"frame": 12, "key": "n", "hold_frames": 3}

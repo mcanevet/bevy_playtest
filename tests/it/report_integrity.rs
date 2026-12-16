@@ -32,7 +32,7 @@ fn scenario_json(bot: &str) -> String {
 #[test]
 fn zero_entity_game_must_not_pass_vacuously() {
     let _slot = common::run_slot();
-    let scenario: Scenario = serde_json::from_str(&scenario_json("chaos")).unwrap();
+    let scenario: Scenario = serde_json::from_str(&scenario_json("explorer")).unwrap();
     let mut app = minimal_app();
     let report = run_scenario(&mut app, &scenario).unwrap();
     crate::golden::check(
@@ -62,7 +62,7 @@ fn frozen_world_reports_exactly_one_violation() {
     // Grace derives from liveness.timeout_s (default 2s = 120 frames
     // at 60 TPS): the run must outlive the grace window.
     let scenario: Scenario =
-        serde_json::from_str(r#"{"bot":{"type":"chaos","seed":7},"duration_s":3.0,"tps":60}"#)
+        serde_json::from_str(r#"{"bot":{"type":"explorer","seed":7},"duration_s":3.0,"tps":60}"#)
             .unwrap();
     let mut app = minimal_app();
     // Spawn a static entity that never moves: world is frozen after grace.
@@ -95,11 +95,11 @@ fn frozen_world_reports_exactly_one_violation() {
 fn liveness_timeout_config_must_be_honored() {
     let _slot = common::run_slot();
     let short: Scenario = serde_json::from_str(
-        r#"{"bot":{"type":"chaos","seed":7},"duration_s":0.5,"tps":60,"liveness":{"mode":"real_time","timeout_s":0.05}}"#,
+        r#"{"bot":{"type":"explorer","seed":7},"duration_s":0.5,"tps":60,"liveness":{"mode":"real_time","timeout_s":0.05}}"#,
     )
     .unwrap();
     let long: Scenario = serde_json::from_str(
-        r#"{"bot":{"type":"chaos","seed":7},"duration_s":0.5,"tps":60,"liveness":{"mode":"real_time","timeout_s":10.0}}"#,
+        r#"{"bot":{"type":"explorer","seed":7},"duration_s":0.5,"tps":60,"liveness":{"mode":"real_time","timeout_s":10.0}}"#,
     )
     .unwrap();
 
@@ -138,14 +138,14 @@ fn liveness_timeout_config_must_be_honored() {
 #[test]
 fn bot_activity_must_be_visible_in_telemetry() {
     let _slot = common::run_slot();
-    let scenario: Scenario = serde_json::from_str(&scenario_json("chaos")).unwrap();
+    let scenario: Scenario = serde_json::from_str(r#"{"bot":{"type":"scripted","seed":7,"key_presses":[{"frame":1,"key":"KeyW"}]},"duration_s":0.5,"tps":60}"#).unwrap();
     let mut app = minimal_app();
     // Give the bot something to affect so effects are observable.
     app.add_message::<bevy_input::keyboard::KeyboardInput>();
     let report = run_scenario(&mut app, &scenario).unwrap();
     assert!(
         report.metrics.input_count > 0 || !report.action_log.is_empty(),
-        "a chaos bot run must show activity in metrics.input_count ({}) or action_log ({} entries)",
+        "a scripted bot run must show activity in metrics.input_count ({}) or action_log ({} entries)",
         report.metrics.input_count,
         report.action_log.len()
     );
@@ -162,7 +162,7 @@ fn crash_status_implies_crash_detected_metric() {
     let _slot = common::run_slot();
     // A panicking game system aborts the run loop; the harness must
     // classify it as Crash AND set the metric consistently.
-    let scenario: Scenario = serde_json::from_str(&scenario_json("chaos")).unwrap();
+    let scenario: Scenario = serde_json::from_str(&scenario_json("explorer")).unwrap();
     let mut app = minimal_app();
     app.add_systems(bevy_app::Update, || panic!("boom"));
     let report = run_scenario(&mut app, &scenario).unwrap();
@@ -191,7 +191,7 @@ fn report_declares_log_capture_when_won() {
     app.world_mut()
         .spawn(bevy_transform::prelude::Transform::from_xyz(0.0, 0.0, 0.0));
     let scenario: bevy_playtest::scenario::Scenario =
-        serde_json::from_str(&scenario_json("chaos")).unwrap();
+        serde_json::from_str(&scenario_json("explorer")).unwrap();
     let report = bevy_playtest::run_scenario(&mut app, &scenario).unwrap();
     assert_eq!(
         report.log_capture_available,

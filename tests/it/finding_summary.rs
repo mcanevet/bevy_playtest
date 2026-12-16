@@ -73,7 +73,7 @@ fn crossing_app() -> App {
 
 fn scenario_with_invariants(invs: &str) -> bevy_playtest::scenario::Scenario {
     let json = format!(
-        r#"{{"bot":{{"type":"chaos","seed":42}},"duration_s":4.0,"tps":60,
+        r#"{{"bot":{{"type":"explorer","seed":42}},"duration_s":4.0,"tps":60,
             "invariants":[{{{invs}}}]}}"#
     );
     serde_json::from_str(&json).unwrap()
@@ -276,7 +276,7 @@ fn strict_escalated_warn_counts_gating_on_fail_report() {
     app.add_systems(Update, || tracing::warn!("deliberate warn"));
     observable_moving_entity(&mut app);
     let scen: bevy_playtest::scenario::Scenario = serde_json::from_str(
-        r#"{"bot":{"type":"chaos","seed":42},"duration_s":1.0,"tps":60,
+        r#"{"bot":{"type":"explorer","seed":42},"duration_s":1.0,"tps":60,
             "invariants":[],"strict_warnings":true}"#,
     )
     .unwrap();
@@ -313,7 +313,7 @@ fn non_escalated_warn_stays_warn_only_on_pass_report() {
     app.add_systems(Update, || tracing::warn!("deliberate warn"));
     observable_moving_entity(&mut app);
     let scen: bevy_playtest::scenario::Scenario = serde_json::from_str(
-        r#"{"bot":{"type":"chaos","seed":42},"duration_s":1.0,"tps":60,
+        r#"{"bot":{"type":"explorer","seed":42},"duration_s":1.0,"tps":60,
             "invariants":[]}"#,
     )
     .unwrap();

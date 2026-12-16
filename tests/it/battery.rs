@@ -218,7 +218,7 @@ fn os_randomness_is_deterministic_per_seed() {
     let scenario = dir.join("scenario.json");
     std::fs::write(
         &scenario,
-        r#"{"bot":{"type":"chaos","seed":5},"duration_s":0.2,"tps":60,"record_digest":true}"#,
+        r#"{"bot":{"type":"explorer","seed":5},"duration_s":0.2,"tps":60,"record_digest":true}"#,
     )
     .unwrap();
     let run_seeded = |seed_override: Option<u64>| {

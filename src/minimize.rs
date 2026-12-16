@@ -1,14 +1,11 @@
 //! ddmin failure minimizer: shrink a failing run's recorded input
 //! stream to the minimal subsequence that still reproduces the SAME
 //! failure, and emit it as a ready-to-save regression scenario in
-//! the synthetic_keyboard bot format.
+//! the scripted bot format.
 //!
-//! Adapted to this harness's typed recording substrate: where a
-//! string action-log parser must re-derive intent from text, our
-//! reports already carry typed [`Choice`] draws — key draws resolve
-//! to canonical key names in `label` — so the encoder maps straight
-//! to the existing synthetic_keyboard `key_presses` channel; no new
-//! bot type is needed.
+//! The encoder reads the report's delivered `action_log` and maps
+//! each entry to the closest scripted-input channel (`key_presses`,
+//! `mouse_clicks`, `mouse_motion`, `mouse_scrolls`, gamepad lists).
 //!
 //! Honesty is the design center:
 //! - the FULL input stream must reproduce the failure signature
@@ -22,12 +19,10 @@
 //! - exhausting the replay budget returns the best-so-far
 //!   minimization together with the number of replays actually
 //!   run, never a claim of minimality it didn't achieve;
-//! - mouse draws cannot be replayed from the report (resolved
-//!   cursor positions index draw-time lists the report does not
-//!   contain) and are counted in
-//!   [`MinimizeOutcome::dropped_inputs`] — a mouse-dependent
-//!   failure therefore surfaces as `NotReproducible` with the drop
-//!   disclosed, not a wrong-looking green shrink.
+//! - actions the scenario schema cannot express faithfully are
+//!   counted in [`MinimizeOutcome::dropped_inputs`] — a dropped-
+//!   input-dependent failure therefore surfaces as `NotReproducible`
+//!   with the drop disclosed, not a wrong-looking green shrink.
 //!
 //! The probe loop rebuilds the `App` per replay (the caller supplies
 //! the builder), so `run_scenario`'s exclusivity holds naturally and
@@ -45,7 +40,6 @@
 // and `--no-default-features --features in-process` stays clean.
 use bevy_app::App;
 
-use crate::choice::{Choice, ChoiceKind};
 use crate::driver::run_scenario;
 use crate::enums::PlaytestStatus;
 use crate::input::action::{compile, Action, Op};
@@ -211,10 +205,10 @@ pub fn ddmin_minimize_with_budget<T: Clone>(
 }
 
 // ---------------------------------------------------------------------------
-// Recorded-input encoder (typed choices -> scripted key presses)
+// Recorded-input encoder (action log -> scripted inputs)
 // ---------------------------------------------------------------------------
 
-/// Encoded replay inputs: scripted synthetic_keyboard channels with
+/// Encoded replay inputs: scripted scripted channels with
 /// the holds the original run DELIVERED.
 #[derive(Clone, Debug, Default)]
 pub struct ReplayInputs {
@@ -234,12 +228,9 @@ pub struct ReplayInputs {
     pub gamepad_buttons: Vec<GamepadButtonInput>,
     /// Scripted gamepad axis writes.
     pub gamepad_axes: Vec<GamepadAxisInput>,
-    /// Inputs that could not be replayed: chaos mouse draws (their
-    /// values index draw-time coordinate lists the report does not
-    /// contain; mouse draws carry no label), stray hold draws /
-    /// unlabeled draws, and explorer action-log entries the scenario
-    /// schema cannot express faithfully (hover, drag paths, wait,
-    /// text, rejected actions). Disclosed so an input-dependent
+    /// Inputs that could not be replayed: explorer action-log entries
+    /// the scenario schema cannot express faithfully (hover, drag
+    /// paths, wait, text, rejected actions). Disclosed so an input-dependent
     /// failure surfaces as `NotReproducible` with the drop visible,
     /// never a silently wrong green shrink.
     pub dropped_inputs: usize,
@@ -265,7 +256,6 @@ impl ReplayInputs {
 enum ReplayAction {
     Key(KeyPressInput),
     Click(MouseClickInput),
-    Motion(MotionInput),
     Scroll(ScrollInput),
     PadConnect(GamepadConnectInput),
     PadButton(GamepadButtonInput),
@@ -282,7 +272,6 @@ impl ReplayAction {
             match action {
                 ReplayAction::Key(k) => out.key_presses.push(k.clone()),
                 ReplayAction::Click(c) => out.mouse_clicks.push(c.clone()),
-                ReplayAction::Motion(m) => out.mouse_motion.push(m.clone()),
                 ReplayAction::Scroll(s) => out.mouse_scrolls.push(s.clone()),
                 ReplayAction::PadConnect(c) => out.gamepad_connects.push(c.clone()),
                 ReplayAction::PadButton(b) => out.gamepad_buttons.push(b.clone()),
@@ -293,18 +282,10 @@ impl ReplayAction {
     }
 }
 
-/// Chaos hold delivery floor: every delivered hold is at least 2
-/// frames so `ButtonInput` sees a full `Pressed` frame (the
-/// driver's `CHAOS_HOLD_MIN_FRAMES` contract — holds below 2 can
-/// cancel same-frame press+release and vanish from the game's
-/// view). An absent hold draw encodes AT the floor, never the
-/// serde default of 1: chaos never delivered below 2.
-const HOLD_FLOOR: u64 = 2;
-
 // ---------------------------------------------------------------------------
 // Regression scenario reconstruction
 // ---------------------------------------------------------------------------
-/// Build a synthetic_keyboard replay scenario from encoded inputs,
+/// Build a scripted replay scenario from encoded inputs,
 /// preserving the original scenario's behavior-bearing fields.
 /// Cloning wholesale (then swapping only the bot's actuation fields)
 /// is deliberate: field-listing risks dropping a future
@@ -338,7 +319,7 @@ pub fn replay_scenario_with_inputs(
         .bot
         .as_mut()
         .expect("replay_scenario: multi-bot scenarios were rejected before reaching here (MinimizeError::MultiBotNotSupported)");
-    bot.bot_type = crate::enums::BotType::SyntheticKeyboard;
+    bot.bot_type = crate::enums::BotType::Scripted;
     bot.key_presses = inputs.key_presses.clone();
     bot.mouse_clicks = inputs.mouse_clicks.clone();
     bot.mouse_motion = inputs.mouse_motion.clone();
@@ -480,10 +461,9 @@ pub struct MinimizeOutcome {
     pub regression_scenario: Scenario,
     /// Replay runs the minimization performed (budget honesty).
     pub replays_run: usize,
-    /// Inputs the encoder dropped: chaos mouse draws (cursor
-    /// positions index draw-time lists the report does not contain)
-    /// and explorer action-log entries the scenario schema cannot
-    /// express (hover, drag, wait, text, rejected actions). If the
+    /// Inputs the encoder dropped: action-log entries the scenario
+    /// schema cannot express (hover, drag, wait, text, rejected
+    /// actions). If the
     /// failure depended on one of them, the result surfaced as
     /// `NotReproducible` rather than a wrong-looking shrink.
     pub dropped_inputs: usize,
@@ -572,17 +552,7 @@ pub fn minimize_failure_with_budget(
         },
     )?;
 
-    // Chaos runs record typed draws in `choices`; explorer runs emit
-    // no choices and record their delivered actions in `action_log`.
-    // The choices path stays first (passive chaos / mouse-only chaos
-    // keep their existing encoding and disclosure); when `choices` is
-    // empty, fall back to replaying the explorer action log.
-    let (actions, dropped_inputs) = if !report.choices.is_empty() {
-        let encoded = encode_choices(report.choices.as_slice());
-        (actions_from_inputs(encoded.clone()), encoded.dropped_inputs)
-    } else {
-        encode_action_log(&report.action_log)
-    };
+    let (actions, dropped_inputs) = encode_action_log(&report.action_log);
     if actions.is_empty() {
         return Err(MinimizeError::NoReplayableInputs);
     }
@@ -672,90 +642,11 @@ pub fn minimize_failure_with_budget(
     })
 }
 
-/// Convert an encoded channel bundle into the unified ddmin action
-/// stream, preserving frame order within each channel (keys first —
-/// the original key_presses ordering contract — then the scripted
-/// channels in a stable order).
-fn actions_from_inputs(inputs: ReplayInputs) -> Vec<ReplayAction> {
-    let mut actions = Vec::new();
-    actions.extend(inputs.key_presses.into_iter().map(ReplayAction::Key));
-    actions.extend(inputs.mouse_clicks.into_iter().map(ReplayAction::Click));
-    actions.extend(inputs.mouse_motion.into_iter().map(ReplayAction::Motion));
-    actions.extend(inputs.mouse_scrolls.into_iter().map(ReplayAction::Scroll));
-    actions.extend(
-        inputs
-            .gamepad_connects
-            .into_iter()
-            .map(ReplayAction::PadConnect),
-    );
-    actions.extend(
-        inputs
-            .gamepad_buttons
-            .into_iter()
-            .map(ReplayAction::PadButton),
-    );
-    actions.extend(
-        inputs
-            .gamepad_axes
-            .into_iter()
-            .map(|a| ReplayAction::PadAxis(vec![a])),
-    );
-    actions
-}
-
-/// Encode the recorded chaos choice stream as synthetic_keyboard inputs.
-fn encode_choices(choices: &[Choice]) -> ReplayInputs {
-    let mut key_presses = Vec::new();
-    let mut dropped_inputs = 0usize;
-    let mut iter = choices.iter().peekable();
-    while let Some(c) = iter.next() {
-        match c.kind {
-            ChoiceKind::Key => {
-                let Some(label) = c.label.as_deref() else {
-                    dropped_inputs += 1;
-                    continue;
-                };
-                let hold = match iter.peek().copied() {
-                    Some(next)
-                        if next.kind == ChoiceKind::KeyHoldFrames && next.frame == c.frame =>
-                    {
-                        let paired = iter.next().expect("peeked");
-                        // Delivered hold = FLOOR + the recorded draw
-                        // (chaos draws record the value REDUCED by the
-                        // floor — driver adds it back on delivery).
-                        HOLD_FLOOR + paired.value
-                    }
-                    _ => HOLD_FLOOR,
-                };
-                key_presses.push(KeyPressInput {
-                    frame: c.frame,
-                    key: label.to_string(),
-                    hold_frames: hold,
-                });
-            }
-            ChoiceKind::MousePosition | ChoiceKind::MouseButton | ChoiceKind::KeyCombo => {
-                dropped_inputs += 1;
-            }
-            // A bare KeyHoldFrames with no preceding key draw reached
-            // here only by iteration order anomaly; count it honestly
-            // rather than silently skipping.
-            ChoiceKind::KeyHoldFrames => {
-                dropped_inputs += 1;
-            }
-        }
-    }
-    ReplayInputs {
-        key_presses,
-        dropped_inputs,
-        ..ReplayInputs::default()
-    }
-}
-
 /// Encode an explorer report's `action_log` into replayable scripted
 /// inputs. Entries are rendered by `explorer_action_entries` as
 /// small text shapes (`KeyA hold=1`, `Left at (x,y) count=1 hold=1`,
 /// `dx=.. dy=..`, etc.); parse them back into the closest
-/// `synthetic_keyboard` input, counting anything the scenario schema
+/// `scripted` input, counting anything the scenario schema
 /// cannot express faithfully as a dropped input.
 fn encode_action_log(entries: &[ActionEntry]) -> (Vec<ReplayAction>, usize) {
     let mut actions = Vec::new();
@@ -799,7 +690,7 @@ fn encode_action_log(entries: &[ActionEntry]) -> (Vec<ReplayAction>, usize) {
             }),
             // Drag paths, hover, wait, text and any other logs have no
             // faithful scripted-input representation — dropped
-            // honestly, like a chaos mouse draw.
+            // honestly.
             _ => None,
         };
         if consumed.is_none() {
@@ -1251,8 +1142,5 @@ mod tests_ml5 {
         let (actions, dropped) = encode_action_log(&report.action_log);
         assert_eq!(dropped, 0);
         assert_eq!(actions.len(), 1);
-        // Encode_choices produces nothing (empty choices) — the
-        // action_log fallback is what makes the stream replayable.
-        assert!(encode_choices(&report.choices).is_empty());
     }
 }

@@ -134,7 +134,7 @@ fn envelope_for_fragment(inv: &serde_json::Value) -> serde_json::Value {
         }
     }
     serde_json::json!({
-        "bot": { "type": "chaos" },
+        "bot": { "type": "explorer" },
         "duration_s": (needed + 1.0).max(1.0),
         "invariants": [inv],
     })

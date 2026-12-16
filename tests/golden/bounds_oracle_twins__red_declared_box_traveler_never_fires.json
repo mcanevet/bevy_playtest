@@ -11,126 +11,81 @@
   },
   "action_log": [
     {
-      "action": "key_press:2",
-      "details": "KeyS",
-      "frame": 0,
+      "action": "key_press",
+      "details": "KeyW hold=1",
+      "frame": 13,
       "source": "bot"
     },
     {
-      "action": "key_press:5",
-      "details": "ArrowLeft",
-      "frame": 6,
+      "action": "key_press",
+      "details": "KeyA hold=1",
+      "frame": 29,
       "source": "bot"
     },
     {
-      "action": "key_press:6",
-      "details": "ArrowRight",
-      "frame": 24,
+      "action": "key_press",
+      "details": "KeyS hold=1",
+      "frame": 45,
       "source": "bot"
     },
     {
-      "action": "key_press:7",
-      "details": "ArrowRight",
-      "frame": 36,
+      "action": "key_press",
+      "details": "KeyD hold=1",
+      "frame": 61,
       "source": "bot"
     },
     {
-      "action": "key_press:2",
-      "details": "KeyS",
-      "frame": 42,
+      "action": "key_press",
+      "details": "ArrowUp hold=1",
+      "frame": 77,
       "source": "bot"
     },
     {
-      "action": "key_press:4",
-      "details": "ArrowDown",
-      "frame": 48,
+      "action": "key_press",
+      "details": "ArrowDown hold=1",
+      "frame": 93,
       "source": "bot"
     },
     {
-      "action": "key_press:1",
-      "details": "KeyA",
-      "frame": 54,
+      "action": "key_press",
+      "details": "ArrowLeft hold=1",
+      "frame": 109,
       "source": "bot"
     },
     {
-      "action": "key_press:6",
-      "details": "ArrowRight",
-      "frame": 66,
+      "action": "key_press",
+      "details": "ArrowRight hold=1",
+      "frame": 125,
       "source": "bot"
     },
     {
-      "action": "key_press:3",
-      "details": "KeyD",
-      "frame": 72,
+      "action": "key_press",
+      "details": "Digit0 hold=1",
+      "frame": 141,
       "source": "bot"
     },
     {
-      "action": "key_press:1",
-      "details": "KeyA",
-      "frame": 84,
+      "action": "key_press",
+      "details": "Digit1 hold=1",
+      "frame": 157,
       "source": "bot"
     },
     {
-      "action": "key_press:3",
-      "details": "ArrowUp",
-      "frame": 96,
-      "source": "bot"
-    },
-    {
-      "action": "key_press:2",
-      "details": "KeyS",
-      "frame": 114,
-      "source": "bot"
-    },
-    {
-      "action": "key_press:7",
-      "details": "ArrowRight",
-      "frame": 120,
-      "source": "bot"
-    },
-    {
-      "action": "key_press:3",
-      "details": "KeyD",
-      "frame": 126,
-      "source": "bot"
-    },
-    {
-      "action": "key_press:3",
-      "details": "KeyD",
-      "frame": 132,
-      "source": "bot"
-    },
-    {
-      "action": "key_press:5",
-      "details": "ArrowDown",
-      "frame": 138,
-      "source": "bot"
-    },
-    {
-      "action": "key_press:0",
-      "details": "KeyW",
-      "frame": 144,
-      "source": "bot"
-    },
-    {
-      "action": "key_press:4",
-      "details": "ArrowUp",
-      "frame": 150,
-      "source": "bot"
-    },
-    {
-      "action": "key_press:0",
-      "details": "KeyW",
-      "frame": 162,
-      "source": "bot"
-    },
-    {
-      "action": "key_press:2",
-      "details": "KeyD",
-      "frame": 168,
+      "action": "key_press",
+      "details": "Digit2 hold=1",
+      "frame": 173,
       "source": "bot"
     }
   ],
+  "archive": {
+    "dropped_too_long": 0,
+    "places_archived": 57,
+    "places_explored": 9,
+    "places_seen": 57,
+    "replays_abandoned": 0,
+    "replays_attempted": 0,
+    "replays_landed": 0
+  },
   "capability_census": {
     "notes": [],
     "rows": [
@@ -172,628 +127,72 @@
       }
     ]
   },
-  "choices": [
-    {
-      "bound": 8,
-      "frame": 0,
-      "kind": "key",
-      "label": "KeyS",
-      "value": 2
-    },
-    {
-      "bound": 29,
-      "frame": 0,
-      "kind": "key_hold_frames",
-      "value": 22
-    },
-    {
-      "bound": 4294967296,
-      "frame": 0,
-      "kind": "mouse_position",
-      "value": 3393612768
-    },
-    {
-      "bound": 3,
-      "frame": 0,
-      "kind": "mouse_button",
-      "value": 2
-    },
-    {
-      "bound": 7,
-      "frame": 6,
-      "kind": "key",
-      "label": "ArrowLeft",
-      "value": 5
-    },
-    {
-      "bound": 29,
-      "frame": 6,
-      "kind": "key_hold_frames",
-      "value": 24
-    },
-    {
-      "bound": 4294967296,
-      "frame": 6,
-      "kind": "mouse_position",
-      "value": 877116966
-    },
-    {
-      "bound": 3,
-      "frame": 6,
-      "kind": "mouse_button",
-      "value": 1
-    },
-    {
-      "bound": 4294967296,
-      "frame": 12,
-      "kind": "mouse_position",
-      "value": 1301281637
-    },
-    {
-      "bound": 3,
-      "frame": 12,
-      "kind": "mouse_button",
-      "value": 2
-    },
-    {
-      "bound": 4294967296,
-      "frame": 18,
-      "kind": "mouse_position",
-      "value": 1823857479
-    },
-    {
-      "bound": 3,
-      "frame": 18,
-      "kind": "mouse_button",
-      "value": 1
-    },
-    {
-      "bound": 7,
-      "frame": 24,
-      "kind": "key",
-      "label": "ArrowRight",
-      "value": 6
-    },
-    {
-      "bound": 29,
-      "frame": 24,
-      "kind": "key_hold_frames",
-      "value": 5
-    },
-    {
-      "bound": 4294967296,
-      "frame": 24,
-      "kind": "mouse_position",
-      "value": 316690910
-    },
-    {
-      "bound": 3,
-      "frame": 24,
-      "kind": "mouse_button",
-      "value": 1
-    },
-    {
-      "bound": 4294967296,
-      "frame": 30,
-      "kind": "mouse_position",
-      "value": 1399050736
-    },
-    {
-      "bound": 3,
-      "frame": 30,
-      "kind": "mouse_button",
-      "value": 0
-    },
-    {
-      "bound": 8,
-      "frame": 36,
-      "kind": "key",
-      "label": "ArrowRight",
-      "value": 7
-    },
-    {
-      "bound": 29,
-      "frame": 36,
-      "kind": "key_hold_frames",
-      "value": 9
-    },
-    {
-      "bound": 4294967296,
-      "frame": 36,
-      "kind": "mouse_position",
-      "value": 1868128948
-    },
-    {
-      "bound": 3,
-      "frame": 36,
-      "kind": "mouse_button",
-      "value": 2
-    },
-    {
-      "bound": 7,
-      "frame": 42,
-      "kind": "key",
-      "label": "KeyS",
-      "value": 2
-    },
-    {
-      "bound": 29,
-      "frame": 42,
-      "kind": "key_hold_frames",
-      "value": 9
-    },
-    {
-      "bound": 4294967296,
-      "frame": 42,
-      "kind": "mouse_position",
-      "value": 1532258570
-    },
-    {
-      "bound": 3,
-      "frame": 42,
-      "kind": "mouse_button",
-      "value": 0
-    },
-    {
-      "bound": 7,
-      "frame": 48,
-      "kind": "key",
-      "label": "ArrowDown",
-      "value": 4
-    },
-    {
-      "bound": 29,
-      "frame": 48,
-      "kind": "key_hold_frames",
-      "value": 20
-    },
-    {
-      "bound": 4294967296,
-      "frame": 48,
-      "kind": "mouse_position",
-      "value": 2470778914
-    },
-    {
-      "bound": 3,
-      "frame": 48,
-      "kind": "mouse_button",
-      "value": 2
-    },
-    {
-      "bound": 7,
-      "frame": 54,
-      "kind": "key",
-      "label": "KeyA",
-      "value": 1
-    },
-    {
-      "bound": 29,
-      "frame": 54,
-      "kind": "key_hold_frames",
-      "value": 5
-    },
-    {
-      "bound": 4294967296,
-      "frame": 54,
-      "kind": "mouse_position",
-      "value": 1817901012
-    },
-    {
-      "bound": 3,
-      "frame": 54,
-      "kind": "mouse_button",
-      "value": 2
-    },
-    {
-      "bound": 4294967296,
-      "frame": 60,
-      "kind": "mouse_position",
-      "value": 2471153335
-    },
-    {
-      "bound": 3,
-      "frame": 60,
-      "kind": "mouse_button",
-      "value": 1
-    },
-    {
-      "bound": 7,
-      "frame": 66,
-      "kind": "key",
-      "label": "ArrowRight",
-      "value": 6
-    },
-    {
-      "bound": 29,
-      "frame": 66,
-      "kind": "key_hold_frames",
-      "value": 14
-    },
-    {
-      "bound": 4294967296,
-      "frame": 66,
-      "kind": "mouse_position",
-      "value": 3285436721
-    },
-    {
-      "bound": 3,
-      "frame": 66,
-      "kind": "mouse_button",
-      "value": 1
-    },
-    {
-      "bound": 7,
-      "frame": 72,
-      "kind": "key",
-      "label": "KeyD",
-      "value": 3
-    },
-    {
-      "bound": 29,
-      "frame": 72,
-      "kind": "key_hold_frames",
-      "value": 19
-    },
-    {
-      "bound": 4294967296,
-      "frame": 72,
-      "kind": "mouse_position",
-      "value": 2838902280
-    },
-    {
-      "bound": 3,
-      "frame": 72,
-      "kind": "mouse_button",
-      "value": 2
-    },
-    {
-      "bound": 4294967296,
-      "frame": 78,
-      "kind": "mouse_position",
-      "value": 3581665917
-    },
-    {
-      "bound": 3,
-      "frame": 78,
-      "kind": "mouse_button",
-      "value": 2
-    },
-    {
-      "bound": 7,
-      "frame": 84,
-      "kind": "key",
-      "label": "KeyA",
-      "value": 1
-    },
-    {
-      "bound": 29,
-      "frame": 84,
-      "kind": "key_hold_frames",
-      "value": 23
-    },
-    {
-      "bound": 4294967296,
-      "frame": 84,
-      "kind": "mouse_position",
-      "value": 340410795
-    },
-    {
-      "bound": 3,
-      "frame": 84,
-      "kind": "mouse_button",
-      "value": 2
-    },
-    {
-      "bound": 4294967296,
-      "frame": 90,
-      "kind": "mouse_position",
-      "value": 3851321392
-    },
-    {
-      "bound": 3,
-      "frame": 90,
-      "kind": "mouse_button",
-      "value": 0
-    },
-    {
-      "bound": 7,
-      "frame": 96,
-      "kind": "key",
-      "label": "ArrowUp",
-      "value": 3
-    },
-    {
-      "bound": 29,
-      "frame": 96,
-      "kind": "key_hold_frames",
-      "value": 14
-    },
-    {
-      "bound": 4294967296,
-      "frame": 96,
-      "kind": "mouse_position",
-      "value": 3925481891
-    },
-    {
-      "bound": 3,
-      "frame": 96,
-      "kind": "mouse_button",
-      "value": 2
-    },
-    {
-      "bound": 4294967296,
-      "frame": 102,
-      "kind": "mouse_position",
-      "value": 2423971568
-    },
-    {
-      "bound": 3,
-      "frame": 102,
-      "kind": "mouse_button",
-      "value": 2
-    },
-    {
-      "bound": 4294967296,
-      "frame": 108,
-      "kind": "mouse_position",
-      "value": 479219144
-    },
-    {
-      "bound": 3,
-      "frame": 108,
-      "kind": "mouse_button",
-      "value": 1
-    },
-    {
-      "bound": 8,
-      "frame": 114,
-      "kind": "key",
-      "label": "KeyS",
-      "value": 2
-    },
-    {
-      "bound": 29,
-      "frame": 114,
-      "kind": "key_hold_frames",
-      "value": 2
-    },
-    {
-      "bound": 4294967296,
-      "frame": 114,
-      "kind": "mouse_position",
-      "value": 1183049186
-    },
-    {
-      "bound": 3,
-      "frame": 114,
-      "kind": "mouse_button",
-      "value": 1
-    },
-    {
-      "bound": 8,
-      "frame": 120,
-      "kind": "key",
-      "label": "ArrowRight",
-      "value": 7
-    },
-    {
-      "bound": 29,
-      "frame": 120,
-      "kind": "key_hold_frames",
-      "value": 21
-    },
-    {
-      "bound": 4294967296,
-      "frame": 120,
-      "kind": "mouse_position",
-      "value": 106500996
-    },
-    {
-      "bound": 3,
-      "frame": 120,
-      "kind": "mouse_button",
-      "value": 0
-    },
-    {
-      "bound": 7,
-      "frame": 126,
-      "kind": "key",
-      "label": "KeyD",
-      "value": 3
-    },
-    {
-      "bound": 29,
-      "frame": 126,
-      "kind": "key_hold_frames",
-      "value": 3
-    },
-    {
-      "bound": 4294967296,
-      "frame": 126,
-      "kind": "mouse_position",
-      "value": 3063763232
-    },
-    {
-      "bound": 3,
-      "frame": 126,
-      "kind": "mouse_button",
-      "value": 2
-    },
-    {
-      "bound": 7,
-      "frame": 132,
-      "kind": "key",
-      "label": "KeyD",
-      "value": 3
-    },
-    {
-      "bound": 29,
-      "frame": 132,
-      "kind": "key_hold_frames",
-      "value": 4
-    },
-    {
-      "bound": 4294967296,
-      "frame": 132,
-      "kind": "mouse_position",
-      "value": 3168310202
-    },
-    {
-      "bound": 3,
-      "frame": 132,
-      "kind": "mouse_button",
-      "value": 1
-    },
-    {
-      "bound": 7,
-      "frame": 138,
-      "kind": "key",
-      "label": "ArrowDown",
-      "value": 5
-    },
-    {
-      "bound": 29,
-      "frame": 138,
-      "kind": "key_hold_frames",
-      "value": 18
-    },
-    {
-      "bound": 4294967296,
-      "frame": 138,
-      "kind": "mouse_position",
-      "value": 682278133
-    },
-    {
-      "bound": 3,
-      "frame": 138,
-      "kind": "mouse_button",
-      "value": 0
-    },
-    {
-      "bound": 7,
-      "frame": 144,
-      "kind": "key",
-      "label": "KeyW",
-      "value": 0
-    },
-    {
-      "bound": 29,
-      "frame": 144,
-      "kind": "key_hold_frames",
-      "value": 3
-    },
-    {
-      "bound": 4294967296,
-      "frame": 144,
-      "kind": "mouse_position",
-      "value": 606397714
-    },
-    {
-      "bound": 3,
-      "frame": 144,
-      "kind": "mouse_button",
-      "value": 0
-    },
-    {
-      "bound": 7,
-      "frame": 150,
-      "kind": "key",
-      "label": "ArrowUp",
-      "value": 4
-    },
-    {
-      "bound": 29,
-      "frame": 150,
-      "kind": "key_hold_frames",
-      "value": 5
-    },
-    {
-      "bound": 4294967296,
-      "frame": 150,
-      "kind": "mouse_position",
-      "value": 2905227784
-    },
-    {
-      "bound": 3,
-      "frame": 150,
-      "kind": "mouse_button",
-      "value": 2
-    },
-    {
-      "bound": 4294967296,
-      "frame": 156,
-      "kind": "mouse_position",
-      "value": 2426163477
-    },
-    {
-      "bound": 3,
-      "frame": 156,
-      "kind": "mouse_button",
-      "value": 0
-    },
-    {
-      "bound": 8,
-      "frame": 162,
-      "kind": "key",
-      "label": "KeyW",
-      "value": 0
-    },
-    {
-      "bound": 29,
-      "frame": 162,
-      "kind": "key_hold_frames",
-      "value": 20
-    },
-    {
-      "bound": 4294967296,
-      "frame": 162,
-      "kind": "mouse_position",
-      "value": 3352956194
-    },
-    {
-      "bound": 3,
-      "frame": 162,
-      "kind": "mouse_button",
-      "value": 1
-    },
-    {
-      "bound": 7,
-      "frame": 168,
-      "kind": "key",
-      "label": "KeyD",
-      "value": 2
-    },
-    {
-      "bound": 29,
-      "frame": 168,
-      "kind": "key_hold_frames",
-      "value": 15
-    },
-    {
-      "bound": 4294967296,
-      "frame": 168,
-      "kind": "mouse_position",
-      "value": 2883124105
-    },
-    {
-      "bound": 3,
-      "frame": 168,
-      "kind": "mouse_button",
-      "value": 2
-    },
-    {
-      "bound": 4294967296,
-      "frame": 174,
-      "kind": "mouse_position",
-      "value": 1366403927
-    },
-    {
-      "bound": 3,
-      "frame": 174,
-      "kind": "mouse_button",
-      "value": 2
-    }
-  ],
+  "choices": [],
+  "coverage": {
+    "by_evidence": [
+      {
+        "evidence": "declared",
+        "never_tried": 0,
+        "reacted": 0,
+        "seen": 0,
+        "tried": 0
+      },
+      {
+        "evidence": "code",
+        "never_tried": 0,
+        "reacted": 0,
+        "seen": 0,
+        "tried": 0
+      },
+      {
+        "evidence": "learned",
+        "never_tried": 0,
+        "reacted": 0,
+        "seen": 0,
+        "tried": 0
+      },
+      {
+        "evidence": "hittable",
+        "never_tried": 0,
+        "reacted": 0,
+        "seen": 0,
+        "tried": 0
+      },
+      {
+        "evidence": "blind",
+        "never_tried": 19,
+        "reacted": 0,
+        "seen": 30,
+        "tried": 11
+      }
+    ],
+    "candidates_never_tried": 19,
+    "candidates_reacted": 0,
+    "candidates_seen": 30,
+    "candidates_tried": 11,
+    "never_tried": [
+      "click:Left|anywhere:Left|",
+      "click:Middle|anywhere:Middle|",
+      "click:Right|anywhere:Right|",
+      "key:AltLeft|key:AltLeft|",
+      "key:Backspace|key:Backspace|",
+      "key:ControlLeft|key:ControlLeft|",
+      "key:Digit3|key:Digit|",
+      "key:Digit4|key:Digit|",
+      "key:Digit5|key:Digit|",
+      "key:Digit6|key:Digit|",
+      "key:Digit7|key:Digit|",
+      "key:Digit8|key:Digit|",
+      "key:Digit9|key:Digit|",
+      "key:Enter|key:Enter|",
+      "key:KeyE|key:KeyE|",
+      "key:KeyF|key:KeyF|",
+      "key:KeyR|key:KeyR|",
+      "key:ShiftLeft|key:ShiftLeft|",
+      "key:Space|key:Space|"
+    ],
+    "places_reached": 1
+  },
   "entities_on_screen": {
     "camera": null,
     "cameras_eligible": 0,
@@ -830,303 +229,69 @@
   ],
   "input_trace": [
     {
-      "code": "KeyS",
-      "frame": 0,
+      "code": "KeyW",
+      "frame": 13,
       "kind": "key",
       "status": "delivered"
     },
     {
-      "code": "middle",
-      "frame": 0,
-      "kind": "mouse_button",
+      "code": "KeyA",
+      "frame": 29,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "KeyS",
+      "frame": 45,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "KeyD",
+      "frame": 61,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "ArrowUp",
+      "frame": 77,
+      "kind": "key",
+      "status": "delivered"
+    },
+    {
+      "code": "ArrowDown",
+      "frame": 93,
+      "kind": "key",
       "status": "delivered"
     },
     {
       "code": "ArrowLeft",
-      "frame": 6,
+      "frame": 109,
       "kind": "key",
-      "status": "delivered"
-    },
-    {
-      "code": "right",
-      "frame": 6,
-      "kind": "mouse_button",
-      "status": "delivered"
-    },
-    {
-      "code": "middle",
-      "frame": 12,
-      "kind": "mouse_button",
-      "status": "delivered"
-    },
-    {
-      "code": "right",
-      "frame": 18,
-      "kind": "mouse_button",
       "status": "delivered"
     },
     {
       "code": "ArrowRight",
-      "frame": 24,
+      "frame": 125,
       "kind": "key",
       "status": "delivered"
     },
     {
-      "code": "right",
-      "frame": 24,
-      "kind": "mouse_button",
-      "status": "delivered"
-    },
-    {
-      "code": "left",
-      "frame": 30,
-      "kind": "mouse_button",
-      "status": "delivered"
-    },
-    {
-      "code": "ArrowRight",
-      "frame": 36,
+      "code": "Digit0",
+      "frame": 141,
       "kind": "key",
       "status": "delivered"
     },
     {
-      "code": "middle",
-      "frame": 36,
-      "kind": "mouse_button",
-      "status": "delivered"
-    },
-    {
-      "code": "KeyS",
-      "frame": 42,
+      "code": "Digit1",
+      "frame": 157,
       "kind": "key",
       "status": "delivered"
     },
     {
-      "code": "left",
-      "frame": 42,
-      "kind": "mouse_button",
-      "status": "delivered"
-    },
-    {
-      "code": "ArrowDown",
-      "frame": 48,
+      "code": "Digit2",
+      "frame": 173,
       "kind": "key",
-      "status": "delivered"
-    },
-    {
-      "code": "middle",
-      "frame": 48,
-      "kind": "mouse_button",
-      "status": "delivered"
-    },
-    {
-      "code": "KeyA",
-      "frame": 54,
-      "kind": "key",
-      "status": "delivered"
-    },
-    {
-      "code": "middle",
-      "frame": 54,
-      "kind": "mouse_button",
-      "status": "delivered"
-    },
-    {
-      "code": "right",
-      "frame": 60,
-      "kind": "mouse_button",
-      "status": "delivered"
-    },
-    {
-      "code": "ArrowRight",
-      "frame": 66,
-      "kind": "key",
-      "status": "delivered"
-    },
-    {
-      "code": "right",
-      "frame": 66,
-      "kind": "mouse_button",
-      "status": "delivered"
-    },
-    {
-      "code": "KeyD",
-      "frame": 72,
-      "kind": "key",
-      "status": "delivered"
-    },
-    {
-      "code": "middle",
-      "frame": 72,
-      "kind": "mouse_button",
-      "status": "delivered"
-    },
-    {
-      "code": "middle",
-      "frame": 78,
-      "kind": "mouse_button",
-      "status": "delivered"
-    },
-    {
-      "code": "KeyA",
-      "frame": 84,
-      "kind": "key",
-      "status": "delivered"
-    },
-    {
-      "code": "middle",
-      "frame": 84,
-      "kind": "mouse_button",
-      "status": "delivered"
-    },
-    {
-      "code": "left",
-      "frame": 90,
-      "kind": "mouse_button",
-      "status": "delivered"
-    },
-    {
-      "code": "ArrowUp",
-      "frame": 96,
-      "kind": "key",
-      "status": "delivered"
-    },
-    {
-      "code": "middle",
-      "frame": 96,
-      "kind": "mouse_button",
-      "status": "delivered"
-    },
-    {
-      "code": "middle",
-      "frame": 102,
-      "kind": "mouse_button",
-      "status": "delivered"
-    },
-    {
-      "code": "right",
-      "frame": 108,
-      "kind": "mouse_button",
-      "status": "delivered"
-    },
-    {
-      "code": "KeyS",
-      "frame": 114,
-      "kind": "key",
-      "status": "delivered"
-    },
-    {
-      "code": "right",
-      "frame": 114,
-      "kind": "mouse_button",
-      "status": "delivered"
-    },
-    {
-      "code": "ArrowRight",
-      "frame": 120,
-      "kind": "key",
-      "status": "delivered"
-    },
-    {
-      "code": "left",
-      "frame": 120,
-      "kind": "mouse_button",
-      "status": "delivered"
-    },
-    {
-      "code": "KeyD",
-      "frame": 126,
-      "kind": "key",
-      "status": "delivered"
-    },
-    {
-      "code": "middle",
-      "frame": 126,
-      "kind": "mouse_button",
-      "status": "delivered"
-    },
-    {
-      "code": "KeyD",
-      "frame": 132,
-      "kind": "key",
-      "status": "delivered"
-    },
-    {
-      "code": "right",
-      "frame": 132,
-      "kind": "mouse_button",
-      "status": "delivered"
-    },
-    {
-      "code": "ArrowDown",
-      "frame": 138,
-      "kind": "key",
-      "status": "delivered"
-    },
-    {
-      "code": "left",
-      "frame": 138,
-      "kind": "mouse_button",
-      "status": "delivered"
-    },
-    {
-      "code": "KeyW",
-      "frame": 144,
-      "kind": "key",
-      "status": "delivered"
-    },
-    {
-      "code": "left",
-      "frame": 144,
-      "kind": "mouse_button",
-      "status": "delivered"
-    },
-    {
-      "code": "ArrowUp",
-      "frame": 150,
-      "kind": "key",
-      "status": "delivered"
-    },
-    {
-      "code": "middle",
-      "frame": 150,
-      "kind": "mouse_button",
-      "status": "delivered"
-    },
-    {
-      "code": "left",
-      "frame": 156,
-      "kind": "mouse_button",
-      "status": "delivered"
-    },
-    {
-      "code": "KeyW",
-      "frame": 162,
-      "kind": "key",
-      "status": "delivered"
-    },
-    {
-      "code": "right",
-      "frame": 162,
-      "kind": "mouse_button",
-      "status": "delivered"
-    },
-    {
-      "code": "KeyD",
-      "frame": 168,
-      "kind": "key",
-      "status": "delivered"
-    },
-    {
-      "code": "middle",
-      "frame": 168,
-      "kind": "mouse_button",
-      "status": "delivered"
-    },
-    {
-      "code": "middle",
-      "frame": 174,
-      "kind": "mouse_button",
       "status": "delivered"
     }
   ],
@@ -1135,7 +300,7 @@
   "metrics": {
     "crash_detected": false,
     "frame_count": 180,
-    "input_count": 50,
+    "input_count": 22,
     "worst_frame_ms": "<masked>"
   },
   "progress_samples": [
@@ -1143,73 +308,73 @@
       "channels": 2,
       "churn": true,
       "frame": 0,
-      "surface_hash": 16422811744030368620
+      "surface_hash": 5236724541485417468
     },
     {
       "channels": 2,
       "churn": true,
       "frame": 15,
-      "surface_hash": 16422811744030368620
+      "surface_hash": 5236724541485417468
     },
     {
       "channels": 2,
       "churn": true,
       "frame": 30,
-      "surface_hash": 16422811744030368620
+      "surface_hash": 5236724541485417468
     },
     {
       "channels": 2,
       "churn": true,
       "frame": 45,
-      "surface_hash": 16422811744030368620
+      "surface_hash": 5236724541485417468
     },
     {
       "channels": 2,
       "churn": true,
       "frame": 60,
-      "surface_hash": 16422811744030368620
+      "surface_hash": 5236724541485417468
     },
     {
       "channels": 2,
       "churn": true,
       "frame": 75,
-      "surface_hash": 16422811744030368620
+      "surface_hash": 5236724541485417468
     },
     {
       "channels": 2,
       "churn": true,
       "frame": 90,
-      "surface_hash": 16422811744030368620
+      "surface_hash": 5236724541485417468
     },
     {
       "channels": 2,
       "churn": true,
       "frame": 105,
-      "surface_hash": 16422811744030368620
+      "surface_hash": 5236724541485417468
     },
     {
       "channels": 2,
       "churn": true,
       "frame": 120,
-      "surface_hash": 16422811744030368620
+      "surface_hash": 5236724541485417468
     },
     {
       "channels": 2,
       "churn": true,
       "frame": 135,
-      "surface_hash": 16422811744030368620
+      "surface_hash": 5236724541485417468
     },
     {
       "channels": 2,
       "churn": true,
       "frame": 150,
-      "surface_hash": 16422811744030368620
+      "surface_hash": 5236724541485417468
     },
     {
       "channels": 2,
       "churn": true,
       "frame": 165,
-      "surface_hash": 16422811744030368620
+      "surface_hash": 5236724541485417468
     }
   ],
   "scenario_name": "declared-bounds",
@@ -1233,7 +398,7 @@
       "deprecated bevy_ui Interaction/Button widgets are excluded; games still on the legacy marker under-report here",
       "third-party action-map crates need their own readers (see the input-readers feature)",
       "periodic capture: the driver recaptures this surface on a fixed tick interval; a surface alive for less than one interval may be missed",
-      "aim freshness: the chaos mouse targets centers from the latest recapture, so between recaptures it can briefly aim at a moved or despawned widget's old position"
+      "aim freshness: enumerated centers reflect the latest recapture, so surface changes are observed at the next recapture boundary"
     ]
   },
   "violations": [],

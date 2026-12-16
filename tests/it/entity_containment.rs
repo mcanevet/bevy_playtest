@@ -41,7 +41,7 @@ struct EcTarget;
 
 fn scenario_with_invariant(inv: &str) -> Scenario {
     let json = format!(
-        r#"{{"bot":{{"type":"chaos","seed":42}},"duration_s":4.0,"tps":60,
+        r#"{{"bot":{{"type":"explorer","seed":42}},"duration_s":4.0,"tps":60,
             "invariants":[{{{inv}}}]}}"#
     );
     serde_json::from_str(&json).unwrap()
@@ -505,7 +505,7 @@ fn containment_json(inv: serde_json::Value) -> serde_json::Value {
     // The invariant carries its own "rule" — the
     // foreign-direction test hands in a component_check body.
     serde_json::json!({
-        "bot": { "type": "chaos" },
+        "bot": { "type": "explorer" },
         "duration_s": 10.0,
         "invariants": [inv],
     })

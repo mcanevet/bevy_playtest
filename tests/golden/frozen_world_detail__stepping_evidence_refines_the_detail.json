@@ -9,50 +9,7 @@
     "roots": 0,
     "truncated": 0
   },
-  "action_log": [
-    {
-      "action": "key_press:6",
-      "details": "ArrowLeft",
-      "frame": 0,
-      "source": "bot"
-    },
-    {
-      "action": "key_press:2",
-      "details": "KeyS",
-      "frame": 6,
-      "source": "bot"
-    },
-    {
-      "action": "key_press:4",
-      "details": "ArrowUp",
-      "frame": 24,
-      "source": "bot"
-    },
-    {
-      "action": "key_press:6",
-      "details": "ArrowRight",
-      "frame": 30,
-      "source": "bot"
-    },
-    {
-      "action": "key_press:3",
-      "details": "KeyD",
-      "frame": 54,
-      "source": "bot"
-    },
-    {
-      "action": "key_press:1",
-      "details": "KeyA",
-      "frame": 60,
-      "source": "bot"
-    },
-    {
-      "action": "key_press:5",
-      "details": "ArrowLeft",
-      "frame": 66,
-      "source": "bot"
-    }
-  ],
+  "action_log": [],
   "capability_census": {
     "notes": [],
     "rows": [
@@ -94,243 +51,7 @@
       }
     ]
   },
-  "choices": [
-    {
-      "bound": 8,
-      "frame": 0,
-      "kind": "key",
-      "label": "ArrowLeft",
-      "value": 6
-    },
-    {
-      "bound": 29,
-      "frame": 0,
-      "kind": "key_hold_frames",
-      "value": 26
-    },
-    {
-      "bound": 4294967296,
-      "frame": 0,
-      "kind": "mouse_position",
-      "value": 383753578
-    },
-    {
-      "bound": 3,
-      "frame": 0,
-      "kind": "mouse_button",
-      "value": 0
-    },
-    {
-      "bound": 7,
-      "frame": 6,
-      "kind": "key",
-      "label": "KeyS",
-      "value": 2
-    },
-    {
-      "bound": 29,
-      "frame": 6,
-      "kind": "key_hold_frames",
-      "value": 11
-    },
-    {
-      "bound": 4294967296,
-      "frame": 6,
-      "kind": "mouse_position",
-      "value": 3663106033
-    },
-    {
-      "bound": 3,
-      "frame": 6,
-      "kind": "mouse_button",
-      "value": 0
-    },
-    {
-      "bound": 4294967296,
-      "frame": 12,
-      "kind": "mouse_position",
-      "value": 1570391687
-    },
-    {
-      "bound": 3,
-      "frame": 12,
-      "kind": "mouse_button",
-      "value": 2
-    },
-    {
-      "bound": 4294967296,
-      "frame": 18,
-      "kind": "mouse_position",
-      "value": 2917148942
-    },
-    {
-      "bound": 3,
-      "frame": 18,
-      "kind": "mouse_button",
-      "value": 2
-    },
-    {
-      "bound": 7,
-      "frame": 24,
-      "kind": "key",
-      "label": "ArrowUp",
-      "value": 4
-    },
-    {
-      "bound": 29,
-      "frame": 24,
-      "kind": "key_hold_frames",
-      "value": 26
-    },
-    {
-      "bound": 4294967296,
-      "frame": 24,
-      "kind": "mouse_position",
-      "value": 543718256
-    },
-    {
-      "bound": 3,
-      "frame": 24,
-      "kind": "mouse_button",
-      "value": 1
-    },
-    {
-      "bound": 7,
-      "frame": 30,
-      "kind": "key",
-      "label": "ArrowRight",
-      "value": 6
-    },
-    {
-      "bound": 29,
-      "frame": 30,
-      "kind": "key_hold_frames",
-      "value": 24
-    },
-    {
-      "bound": 4294967296,
-      "frame": 30,
-      "kind": "mouse_position",
-      "value": 2019407434
-    },
-    {
-      "bound": 3,
-      "frame": 30,
-      "kind": "mouse_button",
-      "value": 2
-    },
-    {
-      "bound": 4294967296,
-      "frame": 36,
-      "kind": "mouse_position",
-      "value": 1281298207
-    },
-    {
-      "bound": 3,
-      "frame": 36,
-      "kind": "mouse_button",
-      "value": 0
-    },
-    {
-      "bound": 4294967296,
-      "frame": 42,
-      "kind": "mouse_position",
-      "value": 1891316724
-    },
-    {
-      "bound": 3,
-      "frame": 42,
-      "kind": "mouse_button",
-      "value": 1
-    },
-    {
-      "bound": 4294967296,
-      "frame": 48,
-      "kind": "mouse_position",
-      "value": 2898677606
-    },
-    {
-      "bound": 3,
-      "frame": 48,
-      "kind": "mouse_button",
-      "value": 0
-    },
-    {
-      "bound": 7,
-      "frame": 54,
-      "kind": "key",
-      "label": "KeyD",
-      "value": 3
-    },
-    {
-      "bound": 29,
-      "frame": 54,
-      "kind": "key_hold_frames",
-      "value": 27
-    },
-    {
-      "bound": 4294967296,
-      "frame": 54,
-      "kind": "mouse_position",
-      "value": 2726376577
-    },
-    {
-      "bound": 3,
-      "frame": 54,
-      "kind": "mouse_button",
-      "value": 1
-    },
-    {
-      "bound": 7,
-      "frame": 60,
-      "kind": "key",
-      "label": "KeyA",
-      "value": 1
-    },
-    {
-      "bound": 29,
-      "frame": 60,
-      "kind": "key_hold_frames",
-      "value": 4
-    },
-    {
-      "bound": 4294967296,
-      "frame": 60,
-      "kind": "mouse_position",
-      "value": 2632991583
-    },
-    {
-      "bound": 3,
-      "frame": 60,
-      "kind": "mouse_button",
-      "value": 0
-    },
-    {
-      "bound": 7,
-      "frame": 66,
-      "kind": "key",
-      "label": "ArrowLeft",
-      "value": 5
-    },
-    {
-      "bound": 29,
-      "frame": 66,
-      "kind": "key_hold_frames",
-      "value": 23
-    },
-    {
-      "bound": 4294967296,
-      "frame": 66,
-      "kind": "mouse_position",
-      "value": 2526637667
-    },
-    {
-      "bound": 3,
-      "frame": 66,
-      "kind": "mouse_button",
-      "value": 2
-    }
-  ],
+  "choices": [],
   "entities_on_screen": {
     "camera": null,
     "cameras_eligible": 0,
@@ -354,128 +75,13 @@
   "frame_count": 72,
   "game_build_profile": "debug",
   "harness_mode": "in_process",
-  "input_trace": [
-    {
-      "code": "ArrowLeft",
-      "frame": 0,
-      "kind": "key",
-      "status": "delivered"
-    },
-    {
-      "code": "left",
-      "frame": 0,
-      "kind": "mouse_button",
-      "status": "delivered"
-    },
-    {
-      "code": "KeyS",
-      "frame": 6,
-      "kind": "key",
-      "status": "delivered"
-    },
-    {
-      "code": "left",
-      "frame": 6,
-      "kind": "mouse_button",
-      "status": "delivered"
-    },
-    {
-      "code": "middle",
-      "frame": 12,
-      "kind": "mouse_button",
-      "status": "delivered"
-    },
-    {
-      "code": "middle",
-      "frame": 18,
-      "kind": "mouse_button",
-      "status": "delivered"
-    },
-    {
-      "code": "ArrowUp",
-      "frame": 24,
-      "kind": "key",
-      "status": "delivered"
-    },
-    {
-      "code": "right",
-      "frame": 24,
-      "kind": "mouse_button",
-      "status": "delivered"
-    },
-    {
-      "code": "ArrowRight",
-      "frame": 30,
-      "kind": "key",
-      "status": "delivered"
-    },
-    {
-      "code": "middle",
-      "frame": 30,
-      "kind": "mouse_button",
-      "status": "delivered"
-    },
-    {
-      "code": "left",
-      "frame": 36,
-      "kind": "mouse_button",
-      "status": "delivered"
-    },
-    {
-      "code": "right",
-      "frame": 42,
-      "kind": "mouse_button",
-      "status": "delivered"
-    },
-    {
-      "code": "left",
-      "frame": 48,
-      "kind": "mouse_button",
-      "status": "delivered"
-    },
-    {
-      "code": "KeyD",
-      "frame": 54,
-      "kind": "key",
-      "status": "delivered"
-    },
-    {
-      "code": "right",
-      "frame": 54,
-      "kind": "mouse_button",
-      "status": "delivered"
-    },
-    {
-      "code": "KeyA",
-      "frame": 60,
-      "kind": "key",
-      "status": "delivered"
-    },
-    {
-      "code": "left",
-      "frame": 60,
-      "kind": "mouse_button",
-      "status": "delivered"
-    },
-    {
-      "code": "ArrowLeft",
-      "frame": 66,
-      "kind": "key",
-      "status": "delivered"
-    },
-    {
-      "code": "middle",
-      "frame": 66,
-      "kind": "mouse_button",
-      "status": "delivered"
-    }
-  ],
+  "input_trace": [],
   "log_bridge_available": true,
   "log_capture_available": true,
   "metrics": {
     "crash_detected": false,
     "frame_count": 72,
-    "input_count": 19,
+    "input_count": 0,
     "worst_frame_ms": "<masked>"
   },
   "progress_samples": [
@@ -483,31 +89,31 @@
       "channels": 3,
       "churn": true,
       "frame": 0,
-      "surface_hash": 9406394033565592031
+      "surface_hash": 3859937036769810223
     },
     {
       "channels": 3,
       "churn": false,
       "frame": 15,
-      "surface_hash": 9406394033565592031
+      "surface_hash": 3859937036769810223
     },
     {
       "channels": 3,
       "churn": false,
       "frame": 30,
-      "surface_hash": 9406394033565592031
+      "surface_hash": 3859937036769810223
     },
     {
       "channels": 3,
       "churn": false,
       "frame": 45,
-      "surface_hash": 9406394033565592031
+      "surface_hash": 3859937036769810223
     },
     {
       "channels": 3,
       "churn": false,
       "frame": 60,
-      "surface_hash": 9406394033565592031
+      "surface_hash": 3859937036769810223
     }
   ],
   "schema_version": 1,
@@ -515,291 +121,291 @@
   "state_digest": [
     {
       "frame": 0,
-      "hash": 8117436812773326787
+      "hash": 15600130937153364503
     },
     {
       "frame": 1,
-      "hash": 5777481677486117668
+      "hash": 7290037814427126072
     },
     {
       "frame": 2,
-      "hash": 1113475071150686481
+      "hash": 18176459239989998941
     },
     {
       "frame": 3,
-      "hash": 13565659961377348840
+      "hash": 17723569577131958428
     },
     {
       "frame": 4,
-      "hash": 3798277789994193470
+      "hash": 12596532546996722722
     },
     {
       "frame": 5,
-      "hash": 4023517464112135475
+      "hash": 5064774809914571607
     },
     {
       "frame": 6,
-      "hash": 10735271697467930050
+      "hash": 10995160729851922854
     },
     {
       "frame": 7,
-      "hash": 11347642831973543377
+      "hash": 4291234172950340509
     },
     {
       "frame": 8,
-      "hash": 12942667783460627980
+      "hash": 10344253604740718128
     },
     {
       "frame": 9,
-      "hash": 17079364439561449538
+      "hash": 1829868598555675678
     },
     {
       "frame": 10,
-      "hash": 6323618973474967080
+      "hash": 2082065828721561588
     },
     {
       "frame": 11,
-      "hash": 12183645437073056782
+      "hash": 4112452543484908418
     },
     {
       "frame": 12,
-      "hash": 14165209820713334427
+      "hash": 5384174020249153407
     },
     {
       "frame": 13,
-      "hash": 13394616517067953700
+      "hash": 1075299248580679952
     },
     {
       "frame": 14,
-      "hash": 12461517181455474327
+      "hash": 12586187686441183203
     },
     {
       "frame": 15,
-      "hash": 5276163711096853575
+      "hash": 3862564666089988787
     },
     {
       "frame": 16,
-      "hash": 1784466389092310692
+      "hash": 11635307447706297576
     },
     {
       "frame": 17,
-      "hash": 13959538819205230329
+      "hash": 16599212313677110813
     },
     {
       "frame": 18,
-      "hash": 1264605909383402702
+      "hash": 960822091570088370
     },
     {
       "frame": 19,
-      "hash": 5912252279959890929
+      "hash": 8640214525941234221
     },
     {
       "frame": 20,
-      "hash": 11419801323337965807
+      "hash": 9036516249263218699
     },
     {
       "frame": 21,
-      "hash": 1228915123979792921
+      "hash": 6153929037367425909
     },
     {
       "frame": 22,
-      "hash": 16373617442769641742
+      "hash": 3633166547005402530
     },
     {
       "frame": 23,
-      "hash": 6740228902408317135
+      "hash": 15900181272877550787
     },
     {
       "frame": 24,
-      "hash": 16433742213835066969
+      "hash": 6028002068534043741
     },
     {
       "frame": 25,
-      "hash": 13683192772481947970
+      "hash": 15818740929875730278
     },
     {
       "frame": 26,
-      "hash": 10912408651614273386
+      "hash": 2827738674125385902
     },
     {
       "frame": 27,
-      "hash": 11809688149951246272
+      "hash": 12973415296271745580
     },
     {
       "frame": 28,
-      "hash": 4966003431725460508
+      "hash": 5052578840142895784
     },
     {
       "frame": 29,
-      "hash": 1334254184545363442
+      "hash": 7487824816772679686
     },
     {
       "frame": 30,
-      "hash": 14721430137058556281
+      "hash": 1667028609774249549
     },
     {
       "frame": 31,
-      "hash": 15450079429376424488
+      "hash": 5139615949287895100
     },
     {
       "frame": 32,
-      "hash": 7766304330084314891
+      "hash": 17286067913564360887
     },
     {
       "frame": 33,
-      "hash": 5243142517610690200
+      "hash": 7410187429992156132
     },
     {
       "frame": 34,
-      "hash": 4403359338052510337
+      "hash": 15763057832442277533
     },
     {
       "frame": 35,
-      "hash": 11190169020458642255
+      "hash": 17924536417357490787
     },
     {
       "frame": 36,
-      "hash": 6235090687665573806
+      "hash": 6780860716369395850
     },
     {
       "frame": 37,
-      "hash": 12405594197893518557
+      "hash": 11127215462578913985
     },
     {
       "frame": 38,
-      "hash": 4133144288921304139
+      "hash": 3340174437228677951
     },
     {
       "frame": 39,
-      "hash": 5249100646848039717
+      "hash": 13963365765576753441
     },
     {
       "frame": 40,
-      "hash": 939387359236336771
+      "hash": 18093896867809115687
     },
     {
       "frame": 41,
-      "hash": 15892725190110701513
+      "hash": 12165396622744232389
     },
     {
       "frame": 42,
-      "hash": 4352894224576105359
+      "hash": 6538472241896815827
     },
     {
       "frame": 43,
-      "hash": 9527940331341878146
+      "hash": 4420952945945680966
     },
     {
       "frame": 44,
-      "hash": 7858190575845507995
+      "hash": 7276450713855141239
     },
     {
       "frame": 45,
-      "hash": 13719861140211260528
+      "hash": 2895435763365490996
     },
     {
       "frame": 46,
-      "hash": 2101765930461977805
+      "hash": 2527523653301333457
     },
     {
       "frame": 47,
-      "hash": 14454640425816721307
+      "hash": 2146068048244516295
     },
     {
       "frame": 48,
-      "hash": 14697141579096248109
+      "hash": 1550001312262704729
     },
     {
       "frame": 49,
-      "hash": 397035277951937590
+      "hash": 2828170643777736794
     },
     {
       "frame": 50,
-      "hash": 13262981956351588938
+      "hash": 16765341340663897406
     },
     {
       "frame": 51,
-      "hash": 7327575307607145417
+      "hash": 918860288750604541
     },
     {
       "frame": 52,
-      "hash": 1516895202285995584
+      "hash": 8003645212473452108
     },
     {
       "frame": 53,
-      "hash": 5107408999039229198
+      "hash": 5598393832451741074
     },
     {
       "frame": 54,
-      "hash": 4554705435223588097
+      "hash": 17374085663744652093
     },
     {
       "frame": 55,
-      "hash": 5464906175583320176
+      "hash": 1482041648304747780
     },
     {
       "frame": 56,
-      "hash": 5597683306675945595
+      "hash": 14048258463152248743
     },
     {
       "frame": 57,
-      "hash": 7288107884413366224
+      "hash": 2741853789326198860
     },
     {
       "frame": 58,
-      "hash": 7166702856962248375
+      "hash": 3508610512636413123
     },
     {
       "frame": 59,
-      "hash": 4353578427492594504
+      "hash": 8883577287114435868
     },
     {
       "frame": 60,
-      "hash": 14624786430369548186
+      "hash": 11000167457376774086
     },
     {
       "frame": 61,
-      "hash": 12722091540494081468
+      "hash": 4464941815413884000
     },
     {
       "frame": 62,
-      "hash": 8624794965762777341
+      "hash": 3464845192720546193
     },
     {
       "frame": 63,
-      "hash": 8193577269619963586
+      "hash": 17375850070055078110
     },
     {
       "frame": 64,
-      "hash": 2990241067337682413
+      "hash": 3251517511061397281
     },
     {
       "frame": 65,
-      "hash": 16683262502534200525
+      "hash": 11608996952867088145
     },
     {
       "frame": 66,
-      "hash": 4877178885672540820
+      "hash": 14639365276151529104
     },
     {
       "frame": 67,
-      "hash": 13510719598239032806
+      "hash": 11525574834700695378
     },
     {
       "frame": 68,
-      "hash": 9114191455344650856
+      "hash": 10986778204335542316
     },
     {
       "frame": 69,
-      "hash": 13018395590841026171
+      "hash": 9481069403971745799
     },
     {
       "frame": 70,
-      "hash": 15860036598510145673
+      "hash": 7168479702554215573
     },
     {
       "frame": 71,
-      "hash": 17329520907226021413
+      "hash": 2301496229973662849
     }
   ],
   "state_trace": {
@@ -893,7 +499,7 @@
       "deprecated bevy_ui Interaction/Button widgets are excluded; games still on the legacy marker under-report here",
       "third-party action-map crates need their own readers (see the input-readers feature)",
       "periodic capture: the driver recaptures this surface on a fixed tick interval; a surface alive for less than one interval may be missed",
-      "aim freshness: the chaos mouse targets centers from the latest recapture, so between recaptures it can briefly aim at a moved or despawned widget's old position"
+      "aim freshness: enumerated centers reflect the latest recapture, so surface changes are observed at the next recapture boundary"
     ]
   },
   "violations": [

@@ -150,7 +150,7 @@ Lessons from five games' worth of this loop, each earned the hard way:
   green while the bullet clips. Form selection is part of pin
   correctness; cite the measurement in the pin.
 - **Manufacture reachability instead of hoping for it.** If the defect
-  needs a world state chaos traffic never reliably reaches (four guests
+  needs a world state ordinary exploration never reliably reaches (four guests
   seated at a bench), pre-load it deterministically. Traffic luck is not
   a flip-proof.
 - **Re-sweep after substantive fixes.** One game's recall fix removed

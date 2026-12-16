@@ -71,7 +71,7 @@ fn trace_of<'a>(
 fn wiped_channel_marks_every_press_undelivered() {
     let _slot = common::run_slot();
     let scenario: Scenario = serde_json::from_str(
-        r#"{"bot":{"type":"synthetic_keyboard","seed":1,
+        r#"{"bot":{"type":"scripted","seed":1,
              "key_presses":[{"frame":2,"key":"w"},{"frame":4,"key":"a"}]},
            "duration_s":0.2,"tps":60}"#,
     )
@@ -136,7 +136,7 @@ fn wiped_channel_marks_every_press_undelivered() {
 fn healthy_presses_trace_delivered() {
     let _slot = common::run_slot();
     let scenario: Scenario = serde_json::from_str(
-        r#"{"bot":{"type":"synthetic_keyboard","seed":1,
+        r#"{"bot":{"type":"scripted","seed":1,
              "key_presses":[{"frame":2,"key":"w"},{"frame":4,"key":"a"},
                              {"frame":6,"key":"space"}]},
            "duration_s":0.2,"tps":60}"#,
@@ -173,7 +173,7 @@ fn healthy_presses_trace_delivered() {
 fn scripted_click_traces_delivered() {
     let _slot = common::run_slot();
     let scenario: Scenario = serde_json::from_str(
-        r#"{"bot":{"type":"synthetic_keyboard","seed":1,
+        r#"{"bot":{"type":"scripted","seed":1,
              "mouse_clicks":[{"frame":2,"button":"left"}]},
            "duration_s":0.2,"tps":60}"#,
     )
@@ -208,7 +208,7 @@ fn last_frame_press_stays_unresolved_not_undelivered() {
     // duration 0.1s @ 60tps = 6 ticks; press lands on frame 5, the
     // check frame (6) never runs.
     let scenario: Scenario = serde_json::from_str(
-        r#"{"bot":{"type":"synthetic_keyboard","seed":1,
+        r#"{"bot":{"type":"scripted","seed":1,
              "key_presses":[{"frame":5,"key":"w"}]},
            "duration_s":0.1,"tps":60}"#,
     )

@@ -50,9 +50,9 @@ fn spawn_observable_entity(app: &mut App) {
         .spawn(bevy_transform::prelude::Transform::from_xyz(0.0, 0.0, 0.0));
 }
 
-fn chaos_scenario(duration_s: f32) -> Scenario {
+fn explorer_scenario(duration_s: f32) -> Scenario {
     serde_json::from_str(&format!(
-        r#"{{"bot":{{"type":"chaos","seed":7}},"duration_s":{duration_s},"tps":60}}"#
+        r#"{{"bot":{{"type":"explorer","seed":7}},"duration_s":{duration_s},"tps":60}}"#
     ))
     .unwrap()
 }
@@ -69,7 +69,7 @@ fn aborted_run_does_not_leak_into_next_run() {
     // the report classifies Crash (events drained at run end).
     let mut app1 = minimal_app();
     app1.add_systems(bevy_app::Update, || panic!("first-run boom"));
-    let first = run_scenario(&mut app1, &chaos_scenario(0.2)).unwrap();
+    let first = run_scenario(&mut app1, &explorer_scenario(0.2)).unwrap();
     assert_ne!(
         first.status,
         bevy_playtest::enums::PlaytestStatus::Pass,
@@ -79,7 +79,7 @@ fn aborted_run_does_not_leak_into_next_run() {
     // Second run on the same thread, clean app, nothing bad happens.
     let mut app2 = minimal_app();
     spawn_observable_entity(&mut app2);
-    let second = run_scenario(&mut app2, &chaos_scenario(0.2)).unwrap();
+    let second = run_scenario(&mut app2, &explorer_scenario(0.2)).unwrap();
 
     // The residue assertion: a clean second run must be clean. If the
     // first run's panic residue leaked, status or error would reflect
@@ -108,7 +108,7 @@ fn drain_returns_only_current_run_events() {
     let _battery = battery_lock();
     let mut app = minimal_app();
     spawn_observable_entity(&mut app);
-    let report = run_scenario(&mut app, &chaos_scenario(0.2)).unwrap();
+    let report = run_scenario(&mut app, &explorer_scenario(0.2)).unwrap();
     assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
 
     // After a completed run the sink is drained; a subsequent drain
@@ -131,8 +131,10 @@ fn nested_run_is_rejected() {
     fn nested_system() {
         let inner = run_scenario(
             &mut bevy_app::App::new(),
-            &serde_json::from_str(r#"{"bot":{"type":"chaos","seed":1},"duration_s":0.1,"tps":60}"#)
-                .unwrap(),
+            &serde_json::from_str(
+                r#"{"bot":{"type":"explorer","seed":1},"duration_s":0.1,"tps":60}"#,
+            )
+            .unwrap(),
         );
         assert!(inner.is_err(), "nested run must be rejected");
     }
@@ -140,7 +142,7 @@ fn nested_run_is_rejected() {
     let mut app = minimal_app();
     spawn_observable_entity(&mut app);
     app.add_systems(bevy_app::Update, nested_system);
-    let report = run_scenario(&mut app, &chaos_scenario(0.2)).unwrap();
+    let report = run_scenario(&mut app, &explorer_scenario(0.2)).unwrap();
     // The outer run itself completes cleanly (the nested rejection
     // happens inside a game system and does not crash the run).
     assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
@@ -159,7 +161,7 @@ fn post_run_panic_is_dropped_not_reattributed() {
     // Run one scenario to completion.
     let mut app = minimal_app();
     spawn_observable_entity(&mut app);
-    let report = run_scenario(&mut app, &chaos_scenario(0.2)).unwrap();
+    let report = run_scenario(&mut app, &explorer_scenario(0.2)).unwrap();
     assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
 
     // Panic with no active run (post-run window). The hook should drop
@@ -169,7 +171,7 @@ fn post_run_panic_is_dropped_not_reattributed() {
     // The next run must NOT inherit that panic.
     let mut app2 = minimal_app();
     spawn_observable_entity(&mut app2);
-    let report2 = run_scenario(&mut app2, &chaos_scenario(0.2)).unwrap();
+    let report2 = run_scenario(&mut app2, &explorer_scenario(0.2)).unwrap();
     assert!(
         !report2
             .violations

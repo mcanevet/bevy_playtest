@@ -36,7 +36,7 @@
 /// the 0.5 ε), so the episode soaks with ~10x margin. Liveness is
 /// unaffected (world keeps changing).
 const PILE_SCENARIO: &str = r#"{
-  "bot": { "type": "synthetic_keyboard", "passive": true },
+  "bot": { "type": "scripted", "passive": true },
   "tps": 60,
   "duration_s": 20.0,
   "liveness": {
@@ -59,7 +59,7 @@ const PILE_SCENARIO: &str = r#"{
 /// the soak's correctness, not just its existence. Same world,
 /// same contacts — the ε doctrine must stay silent.
 const FLY_BY_CONTROL: &str = r#"{
-  "bot": { "type": "synthetic_keyboard", "passive": true },
+  "bot": { "type": "scripted", "passive": true },
   "tps": 60,
   "duration_s": 20.0,
   "liveness": {

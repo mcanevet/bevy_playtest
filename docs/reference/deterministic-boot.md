@@ -36,7 +36,7 @@ app.insert_resource(MyRng(StdRng::seed_from_u64(seed)));
 
 The harness's own bots are seeded the same way (see the scenario
 `bot.seed` field) — one seeded stream per process is what makes a
-`chaos` scenario replayable at all.
+scripted or explorer scenario replayable at all.
 
 ## What unseeded RNG does to your results
 

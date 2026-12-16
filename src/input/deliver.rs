@@ -124,7 +124,7 @@ pub(crate) fn deliver_actions_system(
         match op {
             Op::Key(code, down) => writers.p0().key_event(*code, state(*down), window),
             Op::Button(button, down) => writers.p1().click(window, *button, state(*down)),
-            // No `cursor_teleport` disclosure: like the chaos mouse,
+            // No `cursor_teleport` disclosure: like the explorer mixer,
             // the queue is a bot, and bots place the cursor directly.
             // The disclosure is for authored scripted positions.
             Op::Cursor(pos) => {

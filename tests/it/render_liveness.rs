@@ -25,7 +25,8 @@ use bevy_playtest::rules::Rule;
 use bevy_playtest::run_scenario;
 
 fn scenario() -> bevy_playtest::scenario::Scenario {
-    serde_json::from_str(r#"{"bot":{"type":"chaos","seed":7},"duration_s":0.2,"tps":60}"#).unwrap()
+    serde_json::from_str(r#"{"bot":{"type":"explorer","seed":7},"duration_s":0.2,"tps":60}"#)
+        .unwrap()
 }
 
 // ---------------------------------------------------------------------------

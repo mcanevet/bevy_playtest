@@ -65,7 +65,7 @@ fn always_apart(mut q: Query<&mut Transform, With<Enemy>>) {
 
 fn scenario_with_invariant(inv: &str) -> bevy_playtest::scenario::Scenario {
     let json = format!(
-        r#"{{"bot":{{"type":"chaos","seed":42}},"duration_s":4.0,"tps":60,
+        r#"{{"bot":{{"type":"explorer","seed":42}},"duration_s":4.0,"tps":60,
             "invariants":[{{{inv}}}]}}"#
     );
     serde_json::from_str(&json).unwrap()

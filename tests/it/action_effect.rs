@@ -16,7 +16,7 @@ use bevy_playtest::scenario::{lint_scenario, Scenario};
 fn scenario_json(inv: serde_json::Value) -> serde_json::Value {
     serde_json::json!({
         "bot": {
-            "type": "synthetic_keyboard",
+            "type": "scripted",
             "key_presses": [
                 {"frame": 0, "key": "space", "hold_frames": 1},
                 {"frame": 120, "key": "space", "hold_frames": 1},
@@ -813,7 +813,7 @@ fn unreached_action_frame_rejects_at_load() {
     inv["action"]["frame"] = serde_json::json!(150);
     let json = serde_json::json!({
         "bot": {
-            "type": "synthetic_keyboard",
+            "type": "scripted",
             "key_presses": [
                 {"frame": 150, "key": "space", "hold_frames": 1},
             ],

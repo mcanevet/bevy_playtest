@@ -23,7 +23,7 @@ fn parse(json: serde_json::Value) -> Scenario {
 
 fn minimal_scenario() -> serde_json::Value {
     serde_json::json!({
-        "bot": { "type": "chaos", "seed": 1 },
+        "bot": { "type": "explorer", "seed": 1 },
         "duration_s": 1.0,
     })
 }
@@ -181,7 +181,7 @@ fn lint_e2e_aggregates_all_errors_and_exits_1() {
     let _slot = common::run_slot();
     let dir = unique_dir("e2e_agg");
     let (out, report_path) = spawn_lint_child(
-        r#"{"bot":{"type":"chaos","seed":42},"duration_s":-1.0,"tps":0,
+        r#"{"bot":{"type":"explorer","seed":42},"duration_s":-1.0,"tps":0,
             "liveness":{"timeout_s":0.0},
             "invariants":[
               {"name":"dup","rule":"nodes_in_bounds"},
@@ -230,7 +230,7 @@ fn lint_e2e_aggregates_all_errors_and_exits_1() {
 fn lint_e2e_normal_run_keeps_fail_fast_plus_hint() {
     let _slot = common::run_slot();
     let dir = unique_dir("e2e_hint");
-    let scenario = r#"{"bot":{"type":"chaos","seed":42},"duration_s":-1.0,"tps":0}"#;
+    let scenario = r#"{"bot":{"type":"explorer","seed":42},"duration_s":-1.0,"tps":0}"#;
     let scenario_path = dir.join("hint.json");
     std::fs::write(&scenario_path, scenario).unwrap();
     let report_path = dir.join("hint.report.json");
@@ -266,7 +266,7 @@ fn lint_e2e_clean_config_exits_0() {
     let _slot = common::run_slot();
     let dir = unique_dir("e2e_clean");
     let (out, report_path) = spawn_lint_child(
-        r#"{"bot":{"type":"chaos","seed":42},"duration_s":0.05,"tps":60}"#,
+        r#"{"bot":{"type":"explorer","seed":42},"duration_s":0.05,"tps":60}"#,
         &dir,
         "clean",
         &[],
@@ -321,7 +321,7 @@ fn lint_e2e_builtin_smoke_lints_clean() {
 fn lint_e2e_non_1_value_still_lints() {
     let _slot = common::run_slot();
     let dir = unique_dir("e2e_typo");
-    let scenario = r#"{"bot":{"type":"chaos","seed":42},"duration_s":-1.0,"tps":60}"#;
+    let scenario = r#"{"bot":{"type":"explorer","seed":42},"duration_s":-1.0,"tps":60}"#;
     let scenario_path = dir.join("typo.json");
     std::fs::write(&scenario_path, scenario).unwrap();
     let report_path = dir.join("typo.report.json");
@@ -387,7 +387,7 @@ fn lint_e2e_stage2_typo_resource_name() {
     let _slot = common::run_slot();
     let dir = unique_dir("e2e_s2_typo");
     let (out, report_path) = spawn_resource_game_lint_child(
-        r#"{"bot":{"type":"chaos","seed":42},"duration_s":1.0,"tps":60,
+        r#"{"bot":{"type":"explorer","seed":42},"duration_s":1.0,"tps":60,
             "invariants":[{"name":"clock_watch","rule":"resource_check",
                            "resource":"GameClok","path":"0","check":"gt","value":-1.0}]}"#,
         &dir,
@@ -435,7 +435,7 @@ fn lint_e2e_gated_rule_still_probes_its_selector() {
     // resource name is a deliberate typo so the probe has a
     // finding to earn.
     let (out, report_path) = spawn_lint_child(
-        r#"{"bot":{"type":"chaos","seed":42},"duration_s":1.0,"tps":60,
+        r#"{"bot":{"type":"explorer","seed":42},"duration_s":1.0,"tps":60,
             "oracles":[],
             "invariants":[{"name":"clock_watch","rule":"resource_check",
                            "resource":"GameClok","path":"0",
@@ -489,7 +489,7 @@ fn lint_e2e_stage2_valid_resource_lints_clean() {
     let _slot = common::run_slot();
     let dir = unique_dir("e2e_s2_clean");
     let (out, report_path) = spawn_resource_game_lint_child(
-        r#"{"bot":{"type":"chaos","seed":42},"duration_s":1.0,"tps":60,
+        r#"{"bot":{"type":"explorer","seed":42},"duration_s":1.0,"tps":60,
             "invariants":[{"name":"clock_watch","rule":"resource_check",
                            "resource":"GameClock","path":"0","check":"gt","value":-1.0}]}"#,
         &dir,
@@ -525,7 +525,7 @@ fn lint_e2e_stage2_component_check_clean_on_startup_entity() {
         let report_path = dir.join("cc.report.json");
         std::fs::write(
             &scenario_path,
-            r#"{"bot":{"type":"chaos","seed":42},"duration_s":1.0,"tps":60,
+            r#"{"bot":{"type":"explorer","seed":42},"duration_s":1.0,"tps":60,
                 "invariants":[{"name":"fwd","rule":"component_check",
                                "target_selector":{"with_component":{"name":"Transform"}},
                                "path":"translation.x","check":"lt","value":100.0}]}"#,
@@ -594,7 +594,7 @@ fn lint_e2e_stage2_registered_but_unspawned_component_lints_clean() {
     let _slot = common::run_slot();
     let dir = unique_dir("e2e_s2_unspawned_clean");
     let (out, report_path) = spawn_unspawned_game_lint_child(
-        r#"{"bot":{"type":"chaos","seed":42},"duration_s":1.0,"tps":60,
+        r#"{"bot":{"type":"explorer","seed":42},"duration_s":1.0,"tps":60,
             "invariants":[{"name":"ghost_watch","rule":"component_check",
                            "target_selector":{"with_component":{"name":"GhostArmor"}},
                            "path":"0","check":"gt","value":-1.0}]}"#,
@@ -621,7 +621,7 @@ fn lint_e2e_stage2_nodes_in_bounds_unknown_selector_is_a_finding() {
     let _slot = common::run_slot();
     let dir = unique_dir("e2e_s2_nib_unknown");
     let (out, report_path) = spawn_unspawned_game_lint_child(
-        r#"{"bot":{"type":"chaos","seed":42},"duration_s":1.0,"tps":60,
+        r#"{"bot":{"type":"explorer","seed":42},"duration_s":1.0,"tps":60,
             "invariants":[{"name":"bounds","rule":"nodes_in_bounds",
                            "target_selector":{"with_component":{"name":"NoSuchMarker"}},
                            "min_x":-10.0,"max_x":10.0}]}"#,
@@ -661,7 +661,7 @@ fn lint_e2e_stage2_nodes_in_bounds_zero_matches_lints_clean() {
     let _slot = common::run_slot();
     let dir = unique_dir("e2e_s2_nib_zero");
     let (out, _report_path) = spawn_unspawned_game_lint_child(
-        r#"{"bot":{"type":"chaos","seed":42},"duration_s":1.0,"tps":60,
+        r#"{"bot":{"type":"explorer","seed":42},"duration_s":1.0,"tps":60,
             "invariants":[{"name":"bounds","rule":"nodes_in_bounds",
                            "target_selector":{"with_component":{"name":"GhostArmor"}},
                            "min_x":-10.0,"max_x":10.0}]}"#,
@@ -688,7 +688,7 @@ fn lint_e2e_stage1_findings_defer_the_probe() {
     let _slot = common::run_slot();
     let dir = unique_dir("e2e_s2_gated");
     let (out, report_path) = spawn_unspawned_game_lint_child(
-        r#"{"bot":{"type":"chaos","seed":42},"duration_s":1.0,"tps":60,
+        r#"{"bot":{"type":"explorer","seed":42},"duration_s":1.0,"tps":60,
             "invariants":[
               {"name":"shape_broken","rule":"component_check",
                "target_selector":{"with_component":{"name":"SpawnedMarker"}}},
@@ -744,7 +744,7 @@ fn lint_e2e_stage2_typo_progress_marker_is_a_finding() {
     let _slot = common::run_slot();
     let dir = unique_dir("e2e_s2_marker_typo");
     let (out, report_path) = spawn_resource_game_lint_child(
-        r#"{"bot":{"type":"chaos","seed":42},"duration_s":5.0,"tps":60,
+        r#"{"bot":{"type":"explorer","seed":42},"duration_s":5.0,"tps":60,
             "liveness":{"progress":{"mode":"markers","markers":["GameClok"],
                                     "window_s":2.0}}}"#,
         &dir,
@@ -788,7 +788,7 @@ fn lint_e2e_stage2_valid_progress_marker_lints_clean() {
     let _slot = common::run_slot();
     let dir = unique_dir("e2e_s2_marker_clean");
     let (out, report_path) = spawn_resource_game_lint_child(
-        r#"{"bot":{"type":"chaos","seed":42},"duration_s":5.0,"tps":60,
+        r#"{"bot":{"type":"explorer","seed":42},"duration_s":5.0,"tps":60,
             "liveness":{"progress":{"mode":"markers","markers":["GameClock"],
                                     "window_s":2.0}}}"#,
         &dir,
@@ -823,7 +823,7 @@ fn lint_e2e_stage2_include_prefix_is_not_probed_but_exact_is() {
     let dir = unique_dir("e2e_s2_include");
     // Exact typo'd entry: a finding.
     let (out, _report) = spawn_resource_game_lint_child(
-        r#"{"bot":{"type":"chaos","seed":42},"duration_s":5.0,"tps":60,
+        r#"{"bot":{"type":"explorer","seed":42},"duration_s":5.0,"tps":60,
             "liveness":{"progress":{"mode":"auto",
                                     "include_paths":["GameClok"],
                                     "window_s":2.0}}}"#,
@@ -839,7 +839,7 @@ fn lint_e2e_stage2_include_prefix_is_not_probed_but_exact_is() {
 
     // Valid exact entry: clean.
     let (out, _report) = spawn_resource_game_lint_child(
-        r#"{"bot":{"type":"chaos","seed":42},"duration_s":5.0,"tps":60,
+        r#"{"bot":{"type":"explorer","seed":42},"duration_s":5.0,"tps":60,
             "liveness":{"progress":{"mode":"auto",
                                     "include_paths":["GameClock"],
                                     "window_s":2.0}}}"#,
@@ -855,7 +855,7 @@ fn lint_e2e_stage2_include_prefix_is_not_probed_but_exact_is() {
 
     // Prefix entry: skipped (one frame cannot grade a prefix miss).
     let (out, _report) = spawn_resource_game_lint_child(
-        r#"{"bot":{"type":"chaos","seed":42},"duration_s":5.0,"tps":60,
+        r#"{"bot":{"type":"explorer","seed":42},"duration_s":5.0,"tps":60,
             "liveness":{"progress":{"mode":"auto",
                                     "include_paths":["nosuch_module::"],
                                     "window_s":2.0}}}"#,
@@ -895,7 +895,7 @@ fn lint_e2e_probe_crash_reports_crash_and_exits_2() {
     // registered Time resource with a valid shape. The crash
     // happens at the warm-up frame regardless of whether the
     // resource itself would have resolved.
-    let scenario = r#"{"bot":{"type":"chaos","seed":42},"duration_s":0.05,"tps":60,
+    let scenario = r#"{"bot":{"type":"explorer","seed":42},"duration_s":0.05,"tps":60,
         "invariants":[
           {"name":"time_moves","rule":"resource_check","resource":"Time","path":"delta","check":"gt","value":0.0}
         ]}"#;
@@ -955,7 +955,7 @@ fn lint_e2e_mint_opt_in_is_refused_loudly_in_lint_mode() {
     let dir = unique_dir("e2e_mint_refusal");
     let issues_path = dir.join("bevy_playtest.issues.json");
     let (out, report_path) = spawn_lint_child(
-        r#"{"bot":{"type":"chaos","seed":42},"duration_s":1.0,"tps":60}"#,
+        r#"{"bot":{"type":"explorer","seed":42},"duration_s":1.0,"tps":60}"#,
         &dir,
         "mint_refusal",
         // The tempting pairing: a valid issues-file override plus

@@ -25,7 +25,8 @@ impl log::Log for CompetingLogger {
 }
 
 fn scenario() -> Scenario {
-    serde_json::from_str(r#"{"bot":{"type":"chaos","seed":42},"duration_s":0.2,"tps":60}"#).unwrap()
+    serde_json::from_str(r#"{"bot":{"type":"explorer","seed":42},"duration_s":0.2,"tps":60}"#)
+        .unwrap()
 }
 
 #[test]

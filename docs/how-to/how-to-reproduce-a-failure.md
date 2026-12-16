@@ -1,6 +1,6 @@
 # Reproduce a failure
 
-A failing playtest is a reproducer by construction — the seed makes chaos
+A failing playtest is a reproducer by construction — the seed makes bot input
 deterministic.
 
 1. **Re-run the same scenario verbatim.** The bot seed lives in the scenario

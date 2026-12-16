@@ -277,15 +277,8 @@ pub fn fingerprint_system(world: &mut World) {
         .get_resource::<crate::driver::RunState>()
         .map(|s| s.frame)
         .unwrap_or(0);
-    let recorded: Vec<crate::choice::Choice> = world
-        .get_resource::<crate::driver::RunChoices>()
-        .map(|c| c.0.recorded.clone())
-        .unwrap_or_default();
-    let draws: Vec<crate::choice::Choice> = recorded
-        .iter()
-        .filter(|c| c.frame == frame)
-        .cloned()
-        .collect();
+    // Scripted and explorer runs draw no random choices.
+    let draws: Vec<crate::choice::Choice> = Vec::new();
     let hash = fingerprint_frame(frame, &draws, world);
     if let Some(mut series) = world.get_resource_mut::<ReplaySeries>() {
         series.0.push(FrameFingerprint { frame, hash });

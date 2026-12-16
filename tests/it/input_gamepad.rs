@@ -178,7 +178,7 @@ fn gamepad_fixture_app() -> App {
 fn scripted_gamepad_connect_materializes_engine_pad() {
     let _slot = common::run_slot();
     let scenario: Scenario = serde_json::from_str(
-        r#"{"name":"pad-connect","bot":{"type":"synthetic_keyboard","seed":1,"raw_surface":{"keys":[],"mouse_buttons":[]},"gamepad_connects":[{"frame":10,"name":"bevy-playtest pad"}],"key_presses":[{"frame":20,"key":"w"}]},"duration_s":2.0,"tps":60,"invariants":[]}"#,
+        r#"{"name":"pad-connect","bot":{"type":"scripted","seed":1,"raw_surface":{"keys":[],"mouse_buttons":[]},"gamepad_connects":[{"frame":10,"name":"bevy-playtest pad"}],"key_presses":[{"frame":20,"key":"w"}]},"duration_s":2.0,"tps":60,"invariants":[]}"#,
     )
     .expect("scenario parses");
 
@@ -232,7 +232,7 @@ fn scripted_gamepad_button_drives_digital_state_and_events() {
     let _slot = common::run_slot();
     // Connect at 10; press South at 20 for 5 updates (release at 25).
     let scenario: Scenario = serde_json::from_str(
-        r#"{"name":"pad-button","bot":{"type":"synthetic_keyboard","seed":1,"raw_surface":{"keys":[],"mouse_buttons":[]},"gamepad_connects":[{"frame":10}],"gamepad_buttons":[{"frame":20,"button":"south","hold_frames":5}],"key_presses":[{"frame":20,"key":"w"}]},"duration_s":2.0,"tps":60,"invariants":[]}"#,
+        r#"{"name":"pad-button","bot":{"type":"scripted","seed":1,"raw_surface":{"keys":[],"mouse_buttons":[]},"gamepad_connects":[{"frame":10}],"gamepad_buttons":[{"frame":20,"button":"south","hold_frames":5}],"key_presses":[{"frame":20,"key":"w"}]},"duration_s":2.0,"tps":60,"invariants":[]}"#,
     )
     .expect("scenario parses");
 
@@ -292,7 +292,7 @@ fn scripted_gamepad_button_drives_digital_state_and_events() {
 fn scripted_gamepad_axis_delivers_raw_values_through_filter() {
     let _slot = common::run_slot();
     let scenario: Scenario = serde_json::from_str(
-        r#"{"name":"pad-axis","bot":{"type":"synthetic_keyboard","seed":1,"raw_surface":{"keys":[],"mouse_buttons":[]},"gamepad_connects":[{"frame":10}],"gamepad_axes":[{"frame":30,"axis":"left_stick_x","value":0.5},{"frame":40,"axis":"left_stick_x","value":0.75},{"frame":50,"axis":"left_stick_x","value":0.5},{"frame":60,"axis":"left_stick_x","value":-1.0},{"frame":70,"axis":"left_stick_x","value":0.0}],"key_presses":[{"frame":20,"key":"w"}]},"duration_s":2.0,"tps":60,"invariants":[]}"#,
+        r#"{"name":"pad-axis","bot":{"type":"scripted","seed":1,"raw_surface":{"keys":[],"mouse_buttons":[]},"gamepad_connects":[{"frame":10}],"gamepad_axes":[{"frame":30,"axis":"left_stick_x","value":0.5},{"frame":40,"axis":"left_stick_x","value":0.75},{"frame":50,"axis":"left_stick_x","value":0.5},{"frame":60,"axis":"left_stick_x","value":-1.0},{"frame":70,"axis":"left_stick_x","value":0.0}],"key_presses":[{"frame":20,"key":"w"}]},"duration_s":2.0,"tps":60,"invariants":[]}"#,
     )
     .expect("scenario parses");
 
@@ -352,7 +352,7 @@ fn scripted_gamepad_axis_delivers_raw_values_through_filter() {
 #[test]
 fn gamepad_event_before_connect_rejects_at_load() {
     let scenario: Scenario = serde_json::from_str(
-        r#"{"name":"pad-early","bot":{"type":"synthetic_keyboard","seed":1,"raw_surface":{"keys":[],"mouse_buttons":[]},"gamepad_connects":[{"frame":10}],"gamepad_buttons":[{"frame":9,"button":"south","hold_frames":2}],"key_presses":[{"frame":9,"key":"w"}]},"duration_s":2.0,"tps":60,"invariants":[]}"#,
+        r#"{"name":"pad-early","bot":{"type":"scripted","seed":1,"raw_surface":{"keys":[],"mouse_buttons":[]},"gamepad_connects":[{"frame":10}],"gamepad_buttons":[{"frame":9,"button":"south","hold_frames":2}],"key_presses":[{"frame":9,"key":"w"}]},"duration_s":2.0,"tps":60,"invariants":[]}"#,
     )
     .expect("scenario parses");
     let err = bevy_playtest::scenario::validate_scenario(&scenario)
@@ -379,7 +379,7 @@ fn gamepad_event_before_connect_rejects_at_load() {
 fn scripted_gamepad_scenario_is_replay_determinate() {
     let _slot = common::run_slot();
     let scenario: Scenario = serde_json::from_str(
-        r#"{"name":"pad-det","verify_replay":true,"bot":{"type":"synthetic_keyboard","seed":1,"raw_surface":{"keys":[],"mouse_buttons":[]},"gamepad_connects":[{"frame":10}],"gamepad_buttons":[{"frame":20,"button":"south","hold_frames":5},{"frame":40,"button":"dpad_up","hold_frames":1}],"gamepad_axes":[{"frame":30,"axis":"left_stick_x","value":0.5},{"frame":50,"axis":"left_stick_x","value":0.0}],"key_presses":[{"frame":20,"key":"w"}]},"duration_s":1.0,"tps":60,"invariants":[]}"#,
+        r#"{"name":"pad-det","verify_replay":true,"bot":{"type":"scripted","seed":1,"raw_surface":{"keys":[],"mouse_buttons":[]},"gamepad_connects":[{"frame":10}],"gamepad_buttons":[{"frame":20,"button":"south","hold_frames":5},{"frame":40,"button":"dpad_up","hold_frames":1}],"gamepad_axes":[{"frame":30,"axis":"left_stick_x","value":0.5},{"frame":50,"axis":"left_stick_x","value":0.0}],"key_presses":[{"frame":20,"key":"w"}]},"duration_s":1.0,"tps":60,"invariants":[]}"#,
     )
     .expect("scenario parses");
 
@@ -430,7 +430,7 @@ fn assert_load_rejects(json: &str, needles: &[&str]) {
 #[test]
 fn t_gm_1_rejects_scripted_gamepad_entry_in_fleets() {
     assert_load_rejects(
-        r#"{"bots":[{"type":"synthetic_keyboard","key_presses":[{"frame":1,"key":"w"}],"gamepad_buttons":[{"frame":2,"button":"south"}]},{"type":"synthetic_keyboard","key_presses":[{"frame":1,"key":"s"}]}],"duration_s":0.5,"tps":60}"#,
+        r#"{"bots":[{"type":"scripted","key_presses":[{"frame":1,"key":"w"}],"gamepad_buttons":[{"frame":2,"button":"south"}]},{"type":"scripted","key_presses":[{"frame":1,"key":"s"}]}],"duration_s":0.5,"tps":60}"#,
         &["bots entry 0", "gamepad"],
     );
 }

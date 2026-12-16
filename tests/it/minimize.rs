@@ -1,12 +1,12 @@
 //! ddmin failure-minimizer battery: the seats' triage automation.
 //!
 //! Every probe rebuilds the App from the builder closure and replays
-//! a synthetic_keyboard scenario — the same exclusive run loop as
+//! a scripted scenario — the same exclusive run loop as
 //! any other suite, sequenced by `common::run_slot()`.
 //!
 //! Fixture game: `score_mz += 1` per press of ANY key (keyboard
 //! flood); invariant `score_mz <= 3` (resource_check over a named
-//! reflected leaf). Every chaos run fails quickly; ddmin
+//! reflected leaf). Every explorer run fails quickly; ddmin
 //! reduces the press stream to EXACTLY the presses needed to reach
 //! 4 — every survivor load-bearing (removing any single press
 //! leaves score_mz at 3, which passes). A `Spinner` entity keeps
@@ -84,7 +84,7 @@ fn app_fixture() -> App {
 
 fn scenario(seed: u64) -> Scenario {
     let json = format!(
-        r#"{{"bot":{{"type":"chaos","seed":{seed},
+        r#"{{"bot":{{"type":"explorer","seed":{seed},
             "raw_surface":{{"keys":["Space","KeyW","KeyA","KeyS","KeyD"]}}}},
             "duration_s":5.0,"tps":60,
             "invariants":[{{"name":"score_ceiling","rule":"resource_check",
@@ -97,124 +97,9 @@ fn scenario(seed: u64) -> Scenario {
 // GREEN twin: the happy path
 // ---------------------------------------------------------------------------
 
-/// A fat chaos log that fails the ceiling minimizes to EXACTLY the
+/// A fat explorer log that fails the ceiling minimizes to EXACTLY the
 /// Space presses the defect needs (each one load-bearing), and the
 /// regression scenario replays the same rule.
-#[test]
-fn fat_log_minimizes_to_exact_reproducer() {
-    let _slot = common::run_slot();
-    let scen = scenario(42);
-    let mut app = app_fixture();
-    let report = run_scenario(&mut app, &scen).unwrap();
-    assert_eq!(
-        report.status,
-        bevy_playtest::enums::PlaytestStatus::Fail,
-        "fixture must fail at seed 42; if this regressed, the fixture is lying, not the minimizer"
-    );
-
-    let outcome = minimize_failure_with_budget(app_fixture, &scen, &report, None, 2_000)
-        .expect("full log must reproduce");
-    assert!(
-        matches!(
-            &outcome.signature,
-            bevy_playtest::minimize::FailureSignature::Violation { rule, target }
-                if rule == "resource_check" && target.as_deref() == Some("score_ceiling")
-        ),
-        "wrong signature: {:?}",
-        outcome.signature
-    );
-    // score_mz reached 4 (violates <= 3): every surviving press is
-    // load-bearing modulo the modifier rule — ddmin's 1-minimality
-    // pass guarantees removing any single scoring press leaves it
-    // clean. Pin the exact count the game demands.
-    let scoring_presses = outcome
-        .minimal_inputs
-        .iter()
-        .filter(|kp| {
-            !matches!(
-                kp.key.as_str(),
-                "ControlLeft"
-                    | "AltLeft"
-                    | "ShiftLeft"
-                    | "ControlRight"
-                    | "AltRight"
-                    | "ShiftRight"
-            )
-        })
-        .count();
-    assert_eq!(
-        scoring_presses, 4,
-        "the minimal reproducer must be exactly the four scoring presses the defect needs, got {}: {:?}",
-        scoring_presses, outcome.minimal_inputs
-    );
-    // Hold recovery (the G1 dimension): each surviving press's
-    // hold must equal FLOOR(2) + the RECORDED draw value that
-    // produced it — reconstructed from the report's own choice
-    // stream, so a mutation that drops the `+floor` recovery,
-    // ignores the paired hold draw, or substitutes the raw draw
-    // flips this twin even when raw draws happen to sit above the
-    // floor.
-    use bevy_playtest::choice::ChoiceKind;
-    let mut recorded_holds: std::collections::HashMap<(u64, String), u64> =
-        std::collections::HashMap::new();
-    let mut it = report.choices.iter().peekable();
-    while let Some(c) = it.next() {
-        if c.kind == ChoiceKind::Key {
-            let paired_hold = match it.peek() {
-                Some(n) if n.kind == ChoiceKind::KeyHoldFrames && n.frame == c.frame => {
-                    it.next().expect("peeked").value
-                }
-                _ => 0,
-            };
-            let label = c.label.clone().unwrap_or_default();
-            recorded_holds
-                .entry((c.frame, label))
-                .and_modify(|v| *v = (*v).min(paired_hold))
-                .or_insert(paired_hold);
-        }
-    }
-    for kp in &outcome.minimal_inputs {
-        let drew = recorded_holds
-            .get(&(kp.frame, kp.key.clone()))
-            .copied()
-            .unwrap_or(0);
-        assert_eq!(
-            kp.hold_frames,
-            2 + drew,
-            "hold must be floor(2) + recorded draw ({drew}) for {kp:?}; \
-             a raw-draw or floor-dropped encode flips this"
-        );
-    }
-    // Mouse draws in the fat chaos log are honestly disclosed as
-    // dropped (cursor resolution is not recorded) — never silently
-    // swallowed, and never replayable.
-    assert!(
-        outcome.dropped_inputs > 0,
-        "chaos logs record mouse draws; the disclosure must count them"
-    );
-
-    // Regression scenario replays and fails the SAME rule.
-    let mut app2 = app_fixture();
-    let rep2 = run_scenario(&mut app2, &outcome.regression_scenario).unwrap();
-    assert_eq!(rep2.status, bevy_playtest::enums::PlaytestStatus::Fail);
-    assert!(rep2
-        .violations
-        .iter()
-        .any(|v| v.rule == "resource_check" && v.target == "score_ceiling"));
-    // Duration trim: honest best-effort. The regression duration is
-    // EITHER the trim (failure frame + 1s) or — when the minimal
-    // presses straddle the trim boundary — the full original
-    // duration, chosen by an actual replay probe. Either way the
-    // regression scenario above already proved the final duration
-    // reproduces the failure, so nothing further to assert here.
-    // Budget honesty: every replay charged, none over the allowance.
-    assert!(
-        outcome.replays_run > 0 && outcome.replays_run <= 2_000,
-        "replays_run must count every replay and respect the budget: {}",
-        outcome.replays_run
-    );
-}
-
 /// The default battery bot is the explorer, whose reports carry no
 /// `choices` — actions live in `action_log`. An explorer failure
 /// caused by a key press must minimize through the action-log encoder
@@ -305,60 +190,6 @@ fn not_reproducible_is_loud() {
 /// is not recorded). A mouse-ONLY failure — the game scores ONLY on
 /// left clicks, keyboard presses do nothing — must surface as
 /// NotReproducible, proving dropped inputs reach the honesty path.
-#[test]
-fn mouse_dependent_failure_discloses_drop() {
-    let _slot = common::run_slot();
-    // Mouse-only scoring game: no keyboard system at all, so no key
-    // stream (full or partial) can ever move the score.
-    let mouse_app = || {
-        let mut app = App::new();
-        app.add_plugins(bevy::time::TimePlugin);
-        app.register_type::<MzScore>();
-        app.init_resource::<MzScore>();
-        app.world_mut().spawn((Transform::default(), Spinner));
-        app.add_systems(
-            Update,
-            (
-                spin,
-                |mut reader: MessageReader<bevy::input::mouse::MouseButtonInput>,
-                 mut score: ResMut<MzScore>| {
-                    for ev in reader.read() {
-                        if ev.button == bevy::input::mouse::MouseButton::Left
-                            && ev.state == bevy::input::ButtonState::Pressed
-                        {
-                            score.score_mz += 1;
-                        }
-                    }
-                },
-            )
-                .chain(),
-        );
-        app
-    };
-    let scen = scenario(5);
-    let mut app = mouse_app();
-    let report = run_scenario(&mut app, &scen).unwrap();
-    assert_eq!(
-        report.status,
-        bevy_playtest::enums::PlaytestStatus::Fail,
-        "mouse fixture must fail at seed 5; retune if not — a vacuous twin lies"
-    );
-    // The recording MUST contain mouse draws (else the fixture is
-    // not exercising the drop path at all).
-    assert!(
-        report
-            .choices
-            .iter()
-            .any(|c| matches!(c.kind, bevy_playtest::choice::ChoiceKind::MouseButton)),
-        "fixture must have recorded mouse draws for the drop to disclose"
-    );
-    match minimize_failure_with_budget(mouse_app, &scen, &report, None, 100) {
-        Err(MinimizeError::NotReproducible { .. }) => {}
-        Err(e) => panic!("expected NotReproducible, got {e:?}"),
-        Ok(_) => panic!("a left-click-dependent failure cannot be reproduced from key presses"),
-    }
-}
-
 /// Budget honesty: a tight budget caps EVERY replay the minimizer
 /// performs (honor check + ddmin probes + trim), and the frozen
 /// best-so-far still reproduces.
@@ -403,7 +234,7 @@ fn budget_exhaustion_returns_best_so_far() {
 fn single_press_minimum_is_reachable() {
     let _slot = common::run_slot();
     let scen: Scenario = serde_json::from_str(
-        r#"{"bot":{"type":"chaos","seed":42,"raw_surface":{"keys":["Space"]}},
+        r#"{"bot":{"type":"explorer","seed":42,"raw_surface":{"keys":["Space"]}},
             "duration_s":2.0,"tps":60,
             "invariants":[{"name":"zero_tol","rule":"resource_check",
             "resource":"MzScore","path":"score_mz","check":"below","value":0}]}"#,
@@ -440,7 +271,7 @@ fn single_press_minimum_is_reachable() {
 fn zero_press_minimum_is_reachable() {
     let _slot = common::run_slot();
     let scen: Scenario = serde_json::from_str(
-        r#"{"bot":{"type":"chaos","seed":42,"raw_surface":{"keys":["Space"]}},
+        r#"{"bot":{"type":"explorer","seed":42,"raw_surface":{"keys":["Space"]}},
             "duration_s":2.0,"tps":60,
             "invariants":[{"name":"impossible","rule":"resource_check",
             "resource":"MzScore","path":"score_mz","check":"below","value":-1}]}"#,
@@ -471,146 +302,6 @@ fn zero_press_minimum_is_reachable() {
 // ---------------------------------------------------------------------------
 // Alias-surface twin (round-1 G2): declared-set normalization
 // ---------------------------------------------------------------------------
-
-/// Hold-sensitive fixture for the G2 twin: KeyW scores ONLY when the
-/// release comes at least 5 frames after the press. A hold pinned to
-/// the probe floor (2) cannot score; a recovered hold (floor + draw)
-/// can. This makes hold-understatement REPRODUCTION-VISIBLE: the
-/// alias-misclassification mutation turns the twin RED as a
-/// spurious NotReproducible instead of slipping past a press-only
-/// scorer.
-#[derive(Resource, Default)]
-struct MzHeldKeys(std::collections::HashMap<KeyCode, u64>);
-
-const MZ_HOLD_QUALIFY_FRAMES: u64 = 5;
-
-fn mz_score_on_long_keyw_hold(
-    keys: Res<ButtonInput<KeyCode>>,
-    frame: Res<MzFrameCounter>,
-    mut held: ResMut<MzHeldKeys>,
-    mut score: ResMut<MzScore>,
-) {
-    for key in keys.get_just_pressed() {
-        held.0.insert(*key, frame.0);
-    }
-    for key in keys.get_just_released() {
-        if *key == KeyCode::KeyW {
-            let pressed_at = held.0.remove(key).unwrap_or(0);
-            let held_frames = frame.0.saturating_sub(pressed_at);
-            if held_frames >= MZ_HOLD_QUALIFY_FRAMES {
-                score.score_mz += 1;
-            }
-        } else {
-            held.0.remove(key);
-        }
-    }
-}
-
-/// Frame counter for hold arithmetic (the spinner keeps frozen_world
-/// quiet; the count keeps hold measurement independent of any timer
-/// source — deterministic per frame index).
-#[derive(Resource, Default)]
-struct MzFrameCounter(u64);
-
-fn mz_tick_frame(mut f: ResMut<MzFrameCounter>) {
-    f.0 += 1;
-}
-
-fn mz_hold_app_fixture() -> App {
-    let mut app = App::new();
-    app.add_plugins(bevy::time::TimePlugin);
-    app.register_type::<MzScore>();
-    app.init_resource::<MzScore>();
-    app.init_resource::<MzHeldKeys>();
-    app.init_resource::<MzFrameCounter>();
-    app.world_mut().spawn((Transform::default(), Spinner));
-    app.add_systems(
-        Update,
-        (spin, mz_tick_frame, mz_score_on_long_keyw_hold).chain(),
-    );
-    app
-}
-
-/// A surface spelling its key by ALIAS ("w" for KeyW): the explorer
-/// normalizes it to the canonical name at runtime, so KeyW draws are
-/// DECLARED (full hold recovery, floor+draw) — not probe-pinned at
-/// the floor. Under the round-1 G2 mutation (raw-spelling declared
-/// set) the encoder pins those holds at 2, the honor replay cannot
-/// score, and this twin goes RED as a spurious NotReproducible.
-/// With the normalized set the KeyW holds recover as floor+draw and
-/// the minimum reproduces exactly.
-#[test]
-fn alias_declared_keys_get_full_hold_recovery() {
-    let _slot = common::run_slot();
-    let scen: Scenario = serde_json::from_str(
-        r#"{"bot":{"type":"chaos","seed":42,"raw_surface":{"keys":["w"]}},
-            "duration_s":3.0,"tps":60,
-            "invariants":[{"name":"zero_tol","rule":"resource_check",
-            "resource":"MzScore","path":"score_mz","check":"below","value":0}]}"#,
-    )
-    .unwrap();
-    let mut app = mz_hold_app_fixture();
-    let report = run_scenario(&mut app, &scen).unwrap();
-    assert_eq!(
-        report.status,
-        bevy_playtest::enums::PlaytestStatus::Fail,
-        "fixture must fail at seed 42: KeyW is drawn early with a large hold; if not, the twin's fixture is stale, not the minimizer"
-    );
-
-    let outcome = minimize_failure_with_budget(mz_hold_app_fixture, &scen, &report, None, 500)
-        .expect("alias-declared run must reproduce (round-1 G2: raw-spelling probe misclassification pins KeyW holds at the floor and spuriously NotReproduces)");
-    assert!(
-        outcome
-            .minimal_inputs
-            .iter()
-            .any(|kp| kp.key.eq_ignore_ascii_case("KeyW")),
-        "the minimum must contain the long-held KeyW press: {:?}",
-        outcome.minimal_inputs
-    );
-    // Every alias-declared KeyW in the minimum carries the FULL
-    // floor+draw recovery, never the probe pin of 2.
-    use bevy_playtest::choice::ChoiceKind;
-    let mut recorded_holds: std::collections::HashMap<(u64, String), u64> =
-        std::collections::HashMap::new();
-    let mut it = report.choices.iter().peekable();
-    while let Some(c) = it.next() {
-        if c.kind == ChoiceKind::Key {
-            let paired = match it.peek() {
-                Some(n) if n.kind == ChoiceKind::KeyHoldFrames && n.frame == c.frame => {
-                    it.next().expect("peeked").value
-                }
-                _ => 0,
-            };
-            let label = c.label.clone().unwrap_or_default();
-            recorded_holds
-                .entry((c.frame, label))
-                .and_modify(|v| *v = (*v).min(paired))
-                .or_insert(paired);
-        }
-    }
-    for kp in &outcome.minimal_inputs {
-        if kp.key.eq_ignore_ascii_case("KeyW") {
-            let drew = recorded_holds
-                .get(&(kp.frame, kp.key.clone()))
-                .copied()
-                .unwrap_or(0);
-            assert_ne!(
-                drew, 0,
-                "twin fixture stale: the surviving KeyW press must have a recorded draw"
-            );
-            assert_eq!(
-                kp.hold_frames,
-                2 + drew,
-                "alias-declared KeyW is NOT a probe: hold must be floor(2) + draw ({drew}), got {} for {kp:?}",
-                kp.hold_frames
-            );
-        }
-    }
-    // Regression replays and fails.
-    let mut app2 = mz_hold_app_fixture();
-    let rep2 = run_scenario(&mut app2, &outcome.regression_scenario).unwrap();
-    assert_eq!(rep2.status, bevy_playtest::enums::PlaytestStatus::Fail);
-}
 
 /// `max_replays = 0` cannot even run the honor check: loud error,
 /// never a fabricated outcome.
@@ -702,7 +393,7 @@ fn seeded_nondet_failure_is_not_reproducible() {
 fn passive_recording_refuses_loudly() {
     let _slot = common::run_slot();
     let scen: Scenario = serde_json::from_str(
-        r#"{"bot":{"type":"synthetic_keyboard","passive":true,"key_presses":[]},
+        r#"{"bot":{"type":"scripted","passive":true,"key_presses":[]},
             "duration_s":1.0,"tps":60,
             "invariants":[{"name":"zero_tolerance","rule":"resource_check",
             "resource":"MzScore","path":"score_mz","check":"below","value":-1}]}"#,

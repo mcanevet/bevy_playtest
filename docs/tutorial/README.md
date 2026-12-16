@@ -156,8 +156,8 @@ a different verdict. The battery leaves replay verification off; to
 prove determinism itself, see
 [prove a scenario is deterministic](../how-to/how-to-prove-a-scenario-is-deterministic.md).
 
-The chaos bot is seeded internally, so declaring nothing is sufficient
-for reproducible bot behavior. When you need a specific seed, you can
+Every bot is seeded internally, so declaring nothing is sufficient for
+reproducible bot behavior. When you need a specific seed, you can
 declare one in an authored scenario (see step 6 below).
 
 ## 6. Author your own scenario (optional)
@@ -169,7 +169,7 @@ JSON file in it (shown here as `playtests/menu.json`):
 ```json
 {
   "name": "menu-smoke",
-  "bot": { "type": "chaos", "seed": 42 },
+  "bot": { "type": "explorer", "seed": 42 },
   "duration_s": 10.0,
   "invariants": [
     { "name": "bounds", "rule": "nodes_in_bounds", "max_x": 960.0, "max_y": 540.0 }
@@ -199,11 +199,11 @@ fn menu_scenario() {
 }
 ```
 
-To opt out of mouse clicks, add `"mouse_buttons": []` to the scenario's
-`bot.raw_surface`. To opt out of chaos keys entirely, add
-`"keys": []` (mouse-only chaos). See the
+The explorer narrows its surface through `bot.raw_surface`; opting out
+of mouse clicks is `"mouse_buttons": []`, and `"keys": []` narrows it to
+mouse-only. See the
 [scenario reference](../reference/scenario-schema.md) for the full JSON schema,
-and [script keys instead of chaos](../how-to/how-to-script-keys-instead-of-chaos.md)
+and [scripted input](../how-to/how-to-script-keys.md)
 for scripted input.
 
 ## Wrap-up
@@ -213,6 +213,6 @@ We now have a playtest that any contributor can run with plain
 and that fails loudly the moment the game misbehaves.
 
 When you're ready for the next step — the exact JSON fields, scripting
-keys instead of chaos, proving determinism, or the reasoning behind the
+scripted input, proving determinism, or the reasoning behind the
 design — the [how-to guides](../how-to/), [reference](../reference/)
 and [explanation](../explanation/) are the places to go.

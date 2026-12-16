@@ -1,35 +1,19 @@
-//! Source-derived chaos surface (D1.5 slice 5): a milliseconds-cost
-//! text pass over the GAME's Rust sources collecting every
-//! `KeyCode::X` variant token the code mentions, and aiming the
-//! default chaos surface with what the game actually reads — out
-//! of the box, before any probing and without authoring a scenario.
+//! Source scan: a milliseconds-cost text pass over the GAME's Rust
+//! sources collecting every `KeyCode::X` variant token the code
+//! mentions, feeding the explorer's `code` evidence tier.
 //!
 //! The scan is a CANDIDATE extractor, never a truth source: "the
-//! code mentions KeyE" earns a key a place in the chaos LIST (where
-//! a wrong guess costs one inert keypress), and nothing more.
+//! code mentions KeyE" earns a key a place in the explorer surface
+//! (where a wrong guess costs one inert keypress), and nothing more.
 //! Meaning stays discovery's behavioral job; this layer attaches
 //! zero semantics to any key. That division is the design rule the
 //! adversarial reviews froze: source candidates → runtime
-//! verification is the funnel. The scan's candidates feed the
-//! default battery's scan-derived surface (`layered_chaos_keys`).
+//! verification is the funnel.
 //!
-//! Layering contract (see [`layered_chaos_keys`]):
-//!
-//! - the WASD/arrows [`BACKBONE_KEYS`] is a FALLBACK tier, not an
-//!   always-on floor: when the scan yields any usable key, the
-//!   scan-derived surface (the scan's FULL unique-key set,
-//!   backbone keys included) REPLACES the blind default, so the
-//!   battery's ~200 chaos presses concentrate on keys the game's
-//!   own code reads instead of spreading over inert WASD/arrows;
-//!   when the scan is empty or poison-only, the backbone stands —
-//!   exactly the surface that existed before the scan (ignorance
-//!   fallback), and the notes say which arm fired;
-//! - a short POISON list (`Escape`, `Tab`) is removed — the two
-//!   keys a blind chaos bot can use to derail the run into a
-//!   different context (pause menu, focus cycling) and thereby
-//!   convert the remaining coverage into menu coverage;
-//! - key→meaning mapping appears NOWHERE here; the layer replaces
-//!   only where the default LIST comes from.
+//! A short POISON list (`Escape`, `Tab`) is filtered out — the two
+//! keys a blind bot can use to derail the run into a different
+//! context (pause menu, focus cycling) and thereby convert the
+//! remaining coverage into menu coverage.
 //!
 //! Purity: `std` only, no game execution, no I/O beyond reading
 //! `.rs` files under a given root. Determinism: files are walked in
@@ -38,7 +22,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::scenario::{normalize_key_name, BACKBONE_KEYS};
+use crate::scenario::normalize_key_name;
 
 /// Source-scan overrides. Read by the game process that runs the
 /// explorer (the takeover child in a battery run: the battery parent
@@ -49,20 +33,15 @@ pub const ENV_SOURCE_ROOT: &str = "BEVY_PLAYTEST_SOURCE_ROOT";
 /// Set to `1` to disable the source scan even when a root applies.
 pub const ENV_SOURCE_SCAN_DISABLE: &str = "BEVY_PLAYTEST_SOURCE_SCAN_DISABLE";
 
-/// Keys a blind chaos bot must never press: each one derails the
-/// run into a different context (Escape: pause menu; Tab: focus
-/// cycling), systematically converting the rest of the run's
-/// coverage into menu coverage. Removed from the layered CHAOS
-/// surface only — probing a poison key is fine (a probe run is a
-/// dedicated controlled experiment, not a shared chaos budget).
+/// Keys a blind bot must never press: each one derails the run into
+/// a different context (Escape: pause menu; Tab: focus cycling),
+/// systematically converting the rest of the run's coverage into menu
+/// coverage.
 pub const POISON_KEYS: &[&str] = &["Escape", "Tab"];
 
-/// Hard cap on the TOTAL scan-derived chaos surface (the keys the
-/// blind bot actually samples with its ~200 chaos presses —
-/// 20 s at 10 Hz; presses spread thinner as the surface grows).
+/// Hard cap on the scan-derived key list (the explorer's `code` tier).
 /// Beyond this many keys the per-key depth stops paying for the
-/// breadth. Most-referenced keys win (then alphabetical), and the
-/// drop is recorded as a note.
+/// breadth. Most-referenced keys win (then alphabetical).
 pub const MAX_SCAN_KEYS: usize = 24;
 
 /// One `KeyCode::X` mention in the game's sources.
@@ -145,23 +124,8 @@ impl SourceScanResult {
     }
 }
 
-/// The layered chaos surface plus its provenance notes (refusal
-/// over silence: every filtering decision is reported).
-#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub struct LayeredKeys {
-    /// The full chaos key list the bot samples, canonical spelling:
-    /// the scan-hit arm emits ALPHABETICALLY; the fallback arm
-    /// keeps the backbone's declared order.
-    pub keys: Vec<String>,
-    /// Provenance and filtering notes for the report.
-    pub notes: Vec<String>,
-}
-
 /// Poison-filtered unique keys with reference counts, in
-/// deterministic alphabetical order — the substrate the default
-/// layering selects from.
-/// Poison keys are excluded here (their drop is a note, made by
-/// the callers).
+/// deterministic alphabetical order.
 fn usable_key_freq(
     result: &SourceScanResult,
 ) -> (std::collections::BTreeMap<String, usize>, Vec<String>) {
@@ -176,110 +140,6 @@ fn usable_key_freq(
         }
     }
     (freq, poisoned)
-}
-
-/// Decision notes for the scan: unsupported variants, unreadable
-/// files, poison drops. Cap notes are reported by the caller that
-/// applies the cap.
-fn shared_decision_notes(result: &SourceScanResult, poisoned: &[String]) -> Vec<String> {
-    let mut notes = Vec::new();
-    if !result.unsupported.is_empty() {
-        let mut u = result.unsupported.clone();
-        u.sort();
-        u.dedup();
-        notes.push(format!(
-            "unsupported variants (outside the emittable universe, skipped): {}",
-            u.join(", ")
-        ));
-    }
-    if !result.unreadable.is_empty() {
-        notes.push(format!(
-            "{} files unreadable (skipped)",
-            result.unreadable.len()
-        ));
-    }
-    if !poisoned.is_empty() {
-        notes.push(format!(
-            "poison-filtered (never given to the blind chaos bot): {}",
-            poisoned.join(", ")
-        ));
-    }
-    notes
-}
-
-/// Build the default battery's chaos surface from a source scan —
-/// the fallback-tier contract (see the module docs):
-///
-/// - Scan yielded at least one usable key: the scan's FULL
-///   poison-filtered unique-key set (backbone keys INCLUDED, so
-///   scan-visible live keys like alien_cake's arrows survive)
-///   REPLACES the blind WASD/arrows default, capped at
-///   [`MAX_SCAN_KEYS`] TOTAL. The battery's ~200 chaos presses then
-///   concentrate on keys the game's own code reads instead of
-///   spreading over inert defaults.
-/// - Empty or poison-only scan: the backbone stands — exactly the
-///   surface that existed before the scan (ignorance fallback).
-///
-/// Either arm is recorded in the notes; note, though, that the
-/// default-battery consumer only STAMPS notes for the scan-hit
-/// arm (a set-equal-to-backbone run keeps the declared default
-/// surface, so no rewrite and no stamp — the None honesty
-/// contract; key order is load-bearing in the driver, so
-/// refusing to rewrite IS the "no change" guarantee), so the
-/// fallback arm's note is visible only to direct callers of
-/// this function.
-pub fn layered_chaos_keys(result: &SourceScanResult) -> LayeredKeys {
-    let mut notes = Vec::new();
-    notes.push(format!(
-        "source scan: {} files, {} KeyCode hits, {} unique keys",
-        result.files_scanned,
-        result.hits.len(),
-        result.unique_keys().len()
-    ));
-    // Shared substrate ([`usable_key_freq`]/[`shared_decision_notes`]): unsupported,
-    // unreadable, and poison decisions read identically whichever
-    // consumer reports them.
-    let (freq, poisoned) = usable_key_freq(result);
-    notes.extend(shared_decision_notes(result, &poisoned));
-
-    if freq.is_empty() {
-        notes.push(
-            "no usable scan keys; WASD/arrows backbone fallback (surface unchanged)".to_string(),
-        );
-        let keys: Vec<String> = BACKBONE_KEYS.iter().map(|s| s.to_string()).collect();
-        return LayeredKeys { keys, notes };
-    }
-
-    // Scan-hit arm: the scan's full poison-filtered surface,
-    // capped at MAX_SCAN_KEYS TOTAL.
-    let mut keys: Vec<(String, usize)> = freq.into_iter().collect();
-    if keys.len() > MAX_SCAN_KEYS {
-        // Most-referenced first, then alphabetical: deterministic
-        // SELECTION (who survives the cap)...
-        let dropped: Vec<String> = keys.iter().map(|(k, _)| k.clone()).collect();
-        keys.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
-        keys.truncate(MAX_SCAN_KEYS);
-        // ...and the drop is a reported decision, in the same
-        // alphabetical order the pre-cap list held.
-        let dropped: Vec<String> = dropped
-            .into_iter()
-            .filter(|k| !keys.iter().any(|(kept, _)| kept == k))
-            .collect();
-        notes.push(format!(
-            "capped at {MAX_SCAN_KEYS} total scan-derived keys (dropped, least-referenced: {})",
-            dropped.join(", ")
-        ));
-    }
-    // Canonical EMIT order: alphabetical, so scan-derived surfaces
-    // stay comparable across runs.
-    let mut keys: Vec<String> = keys.into_iter().map(|(k, _)| k).collect();
-    keys.sort();
-    notes.push(format!(
-        "scan-derived surface replaced the WASD/arrows default: {} keys: {}",
-        keys.len(),
-        keys.join(", ")
-    ));
-    LayeredKeys { keys, notes }
 }
 
 /// Usable scan keys, MOST-REFERENCED FIRST (ties alphabetical), poison
@@ -1850,149 +1710,6 @@ mod tests {
     }
 
     #[test]
-    fn layered_keys_use_the_full_scan_surface_drop_poison() {
-        // Scan-hit arm: the scan's full poison-filtered key set
-        // REPLACES the default (backbone included only when the
-        // scan itself cites it). Poison keys never enter, and the
-        // arm + drop decisions are reported notes.
-        let mut r = SourceScanResult::default();
-        for key in ["KeyE", "KeyF", "KeyG", "Space"] {
-            for _ in 0..3 {
-                r.hits.push(SourceScanHit {
-                    key: key.into(),
-                    file: "t.rs".into(),
-                    line: 1,
-                    enclosing: None,
-                });
-            }
-        }
-        // Escape mentioned plenty: still never given to the bot.
-        for _ in 0..9 {
-            r.hits.push(SourceScanHit {
-                key: "Escape".into(),
-                file: "t.rs".into(),
-                line: 1,
-                enclosing: None,
-            });
-        }
-        let layered = layered_chaos_keys(&r);
-        assert_eq!(
-            layered.keys,
-            vec![
-                "KeyE".to_string(),
-                "KeyF".to_string(),
-                "KeyG".to_string(),
-                "Space".to_string(),
-            ]
-        );
-        assert!(!layered.keys.contains(&"Escape".to_string()));
-        assert!(layered.notes.iter().any(|n| n.contains("poison-filtered")));
-        assert!(layered
-            .notes
-            .iter()
-            .any(|n| n.contains("scan-derived surface replaced the WASD/arrows default")));
-    }
-
-    #[test]
-    fn layered_keys_include_scan_visible_backbone_keys() {
-        // The replacement surface is the scan's FULL key set — a
-        // game citing its own arrows (alien_cake's case) keeps them:
-        // they enter as scan evidence, not as blind default.
-        let mut r = SourceScanResult::default();
-        for key in ["ArrowUp", "ArrowDown"] {
-            r.hits.push(SourceScanHit {
-                key: key.into(),
-                file: "t.rs".into(),
-                line: 1,
-                enclosing: None,
-            });
-        }
-        let layered = layered_chaos_keys(&r);
-        assert_eq!(
-            layered.keys,
-            vec!["ArrowDown".to_string(), "ArrowUp".to_string()]
-        );
-    }
-
-    #[test]
-    fn layered_keys_fall_back_to_backbone_on_empty_or_poison_only_scans() {
-        // Ignorance fallback: no usable keys (nothing scanned, or
-        // poison-only) keeps exactly the pre-scan default surface,
-        // and the note says which arm fired.
-        let layered = layered_chaos_keys(&SourceScanResult::default());
-        assert_eq!(
-            layered.keys,
-            BACKBONE_KEYS
-                .iter()
-                .map(|s| s.to_string())
-                .collect::<Vec<_>>()
-        );
-        assert!(layered
-            .notes
-            .iter()
-            .any(|n| n.contains("backbone fallback")));
-
-        let mut poison_only = SourceScanResult::default();
-        for key in ["Escape", "Tab"] {
-            poison_only.hits.push(SourceScanHit {
-                key: key.into(),
-                file: "t.rs".into(),
-                line: 1,
-                enclosing: None,
-            });
-        }
-        let layered = layered_chaos_keys(&poison_only);
-        assert_eq!(
-            layered.keys,
-            BACKBONE_KEYS
-                .iter()
-                .map(|s| s.to_string())
-                .collect::<Vec<_>>()
-        );
-        assert!(layered.notes.iter().any(|n| n.contains("poison-filtered")));
-        assert!(layered
-            .notes
-            .iter()
-            .any(|n| n.contains("backbone fallback")));
-    }
-
-    #[test]
-    fn layered_keys_backbone_eight_scan_hits_scan_arm_but_set_equal() {
-        // The corner the battery gate exists for: a scan citing
-        // exactly the backbone 8. The scan-HIT arm fires (>=1
-        // usable key), so the emit is ALPHABETICAL — NOT the
-        // backbone's declared order. Consumers comparing in order
-        // would falsely treat this as a changed surface; the
-        // contract is SET equality. Pin both facts: the arm note
-        // is present, and the key SET equals BACKBONE_KEYS.
-        let mut r = SourceScanResult::default();
-        for key in BACKBONE_KEYS {
-            r.hits.push(SourceScanHit {
-                key: (*key).into(),
-                file: "t.rs".into(),
-                line: 1,
-                enclosing: None,
-            });
-        }
-        let layered = layered_chaos_keys(&r);
-        // Scan-hit arm, not fallback.
-        assert!(layered
-            .notes
-            .iter()
-            .any(|n| n.contains("scan-derived surface replaced the WASD/arrows default")));
-        // Alphabetical emit — provably different ORDER from the
-        // declared backbone (load-bearing in the driver), yet the
-        // same SET.
-        let mut sorted = layered.keys.clone();
-        sorted.sort();
-        assert_eq!(layered.keys, sorted);
-        let mut backbone_sorted: Vec<String> =
-            BACKBONE_KEYS.iter().map(|s| s.to_string()).collect();
-        backbone_sorted.sort();
-        assert_eq!(sorted, backbone_sorted);
-    }
-
-    #[test]
     fn ranked_scan_keys_keeps_most_referenced_before_the_cap() {
         // unique_keys() alphabetical + truncate dropped late-alphabet
         // keys like Space. Rank by reference count before the cap: 30
@@ -2029,67 +1746,6 @@ mod tests {
         );
         assert_eq!(ranked[0], "Space", "most-referenced first: {ranked:?}");
         assert!(!ranked.iter().any(|k| k == "Escape"), "poison filtered");
-    }
-
-    #[test]
-    fn cap_keeps_most_referenced_keys_and_reports_the_drop() {
-        // Distinct keys: 30 > MAX_SCAN_KEYS triggers the cap on the
-        // TOTAL scan-derived surface; the most-referenced keys must
-        // survive it.
-        let mut r = SourceScanResult::default();
-        let mut keys: Vec<String> = Vec::new();
-        // All 26 letters (WASD included — scan-visible backbone
-        // keys compete on their own citations now), plus digits
-        // 0-9, plus the named keys — all canonical.
-        for letter in (b'A'..=b'Z').map(|c| c as char) {
-            keys.push(format!("Key{letter}"));
-        }
-        for d in 0..=9 {
-            keys.push(format!("Digit{d}"));
-        }
-        keys.extend(
-            [
-                "Space",
-                "Enter",
-                "Backspace",
-                "ShiftLeft",
-                "ControlLeft",
-                "AltLeft",
-            ]
-            .iter()
-            .map(|s| s.to_string()),
-        );
-        assert!(keys.len() > MAX_SCAN_KEYS, "setup must exceed the cap");
-        // A, B, C are referenced most and must survive the cap.
-        for key in &keys {
-            let n = if matches!(key.as_str(), "KeyA" | "KeyB" | "KeyC") {
-                5
-            } else {
-                1
-            };
-            for _ in 0..n {
-                r.hits.push(SourceScanHit {
-                    key: key.clone(),
-                    file: "t.rs".into(),
-                    line: 1,
-                    enclosing: None,
-                });
-            }
-        }
-        let layered = layered_chaos_keys(&r);
-        assert_eq!(layered.keys.len(), MAX_SCAN_KEYS);
-        // Most-referenced survivors made the cut.
-        for letter in ['A', 'B', 'C'] {
-            assert!(
-                layered.keys.contains(&format!("Key{letter}")),
-                "{:?}",
-                layered.keys
-            );
-        }
-        assert!(layered
-            .notes
-            .iter()
-            .any(|n| n.contains("capped at") && n.contains("total scan-derived keys")));
     }
 
     #[test]

@@ -418,17 +418,6 @@ pub struct PlaytestReport {
     /// reports).
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub game_build_profile: Option<crate::discovery::surface::BuildProfile>,
-    /// Reserved legacy field: the battery parent no longer layers a
-    /// scan-derived chaos surface onto runs (the explorer scans sources
-    /// at runtime in the child as its `code` evidence tier), so this is
-    /// always `None` on reports produced today. Kept for v1 report
-    /// schema compatibility.
-    #[serde(skip_serializing_if = "Option::is_none", default)]
-    pub source_derived_keys: Option<Vec<String>>,
-    /// Reserved legacy field companion to [`Self::source_derived_keys`];
-    /// always `None` on reports produced today.
-    #[serde(skip_serializing_if = "Option::is_none", default)]
-    pub source_derived_notes: Option<Vec<String>>,
     /// Leafwing declared bindings read from the game's `InputMap`s
     /// during this run (`input-readers` feature; `None` when the
     /// feature is off or the game spawns no Leafwing state).
@@ -923,8 +912,6 @@ impl PlaytestReport {
             progress_samples: vec![],
             held_invariants: vec![],
             captures: vec![],
-            source_derived_keys: None,
-            source_derived_notes: None,
             #[cfg(feature = "input-readers")]
             lw_declared: vec![],
             #[cfg(feature = "input-readers")]

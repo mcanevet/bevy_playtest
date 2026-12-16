@@ -4,10 +4,7 @@ use crate::input::writers::*;
 use bevy_ecs::prelude::*;
 use bevy_input::ButtonState;
 
-/// Synthetic keyboard bot: replays scheduled key presses through the real
-/// keyboard input chain. Presses are held for `hold_frames` frames before
-/// release to avoid the same-frame press+release cancellation bug.
-/// Synthetic keyboard bot: replays scheduled key presses through the real
+/// Scripted keyboard bot: replays scheduled key presses through the real
 /// keyboard input chain. Presses are held for `hold_frames` frames before
 /// release to avoid the same-frame press+release cancellation bug.
 /// ONE bot's scheduled-keyboard hold queue. A bots fleet gets one
@@ -25,7 +22,7 @@ pub(super) struct ScheduledHoldState {
     pub(super) held: Vec<Vec<(bevy_input::keyboard::KeyCode, u64)>>,
 }
 
-pub(super) fn synthetic_keyboard_bot_system(
+pub(super) fn scripted_bot_system(
     mut state: ResMut<RunState>,
     scenario: Res<ScenarioResource>,
     mut hold_state: ResMut<ScheduledHoldState>,

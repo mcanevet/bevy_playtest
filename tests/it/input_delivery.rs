@@ -84,7 +84,7 @@ fn delivery_probe(keys: Res<ButtonInput<KeyCode>>, mut probe: ResMut<DeliveryPro
 fn just_pressed_delivery_under_default_plugins_graph() {
     let _slot = common::run_slot();
     let scenario: Scenario = serde_json::from_str(
-        r#"{"name":"delivery","bot":{"type":"chaos","seed":42,"raw_surface":{"keys":["Digit1"],"mouse_buttons":[]},"input_rate_hz":10},"duration_s":2.0,"tps":60,"invariants":[]}"#,
+        r#"{"name":"delivery","bot":{"type":"explorer","seed":42,"raw_surface":{"keys":["Digit1"],"mouse_buttons":[]}},"duration_s":2.0,"tps":60,"invariants":[]}"#,
     )
     .expect("scenario parses");
 
@@ -92,7 +92,7 @@ fn just_pressed_delivery_under_default_plugins_graph() {
     // (the graph PlaytestDefaultPlugins produces, and what all seven
     // showcase fixtures run). InputPlugin — and therefore its own
     // `keyboard_input_system` registration — is present, exactly like
-    // a real game. input_rate_hz 10 at tps 60: presses arrive ISOLATED
+    // a real game. scripted key presses arrive ISOLATED
     // (press every 6 frames, held 2) — the shape the duplicate-
     // registration bug wiped. Dense rates (30 Hz here) produce
     // release+repress batches that self-heal and hide it.
@@ -185,7 +185,7 @@ fn setup_picking_ui(mut commands: Commands) {
 fn wrapping_window_events_reach_picking_in_process() {
     let _slot = common::run_slot();
     let scenario: Scenario = serde_json::from_str(
-        r#"{"name":"picking-probe","bot":{"type":"chaos","seed":42,"raw_surface":{"keys":[],"mouse_buttons":["Left","Right"]},"input_rate_hz":10},"duration_s":2.0,"tps":60,"invariants":[]}"#,
+        r#"{"name":"picking-probe","bot":{"type":"explorer","seed":42,"raw_surface":{"keys":[],"mouse_buttons":["Left","Right"]}},"duration_s":2.0,"tps":60,"invariants":[]}"#,
     )
     .expect("scenario parses");
 
@@ -227,14 +227,14 @@ fn wrapping_window_events_reach_picking_in_process() {
     let probe = app.world().resource::<PickingProbe>();
     assert!(
         probe.pointer_over > 0,
-        "WRAPPED WindowEvent regression: chaos mouse wrote {} inputs but picking's \
+        "WRAPPED WindowEvent regression: explorer mouse wrote {} inputs but picking's \
          PointerOver never fired (probe: {probe:?}). The bot may be emitting only raw \
          bevy_input messages — bevy_picking reads `WindowEvent::CursorMoved`.",
         report.metrics.input_count
     );
     assert!(
         probe.pointer_click > 0,
-        "WRAPPED WindowEvent regression: chaos mouse wrote {} inputs but picking's \
+        "WRAPPED WindowEvent regression: explorer mouse wrote {} inputs but picking's \
          PointerClick never fired (probe: {probe:?}). Raw MouseButtonInput alone is \
          insufficient — bevy_picking consumes `WindowEvent::MouseButtonInput`.",
         report.metrics.input_count
@@ -261,22 +261,22 @@ fn wrapping_window_events_reach_picking_in_process() {
     );
 }
 
-/// Scripted-click coverage: the chaos test above exercises the chaos
+/// Scripted-click coverage: the explorer test above exercises the chaos
 /// mouse path only. Scripted clicks (`bot.mouse_clicks`) go through a
 /// DIFFERENT system (`scripted_mouse_system`) with its own wrapped
 /// writes; dropping those wrappers would leave every other test green
 /// while scripted menu clicks became invisible to picking again.
 ///
-/// Isolation: a `synthetic_keyboard` bot with ONLY `mouse_clicks` (no
+/// Isolation: a `scripted` bot with ONLY `mouse_clicks` (no
 /// key_presses) and an empty chaos surface — `chaos_mouse_system` is
-/// gated on `is_chaos_bot`, so the chaos path never runs here.
+/// gated on `is_chaos_bot`, so the explorer path never runs here.
 #[test]
 fn scripted_clicks_reach_picking_in_process() {
     let _slot = common::run_slot();
     // Clicks land at the window centre (640, 360 of a 1280x720 default
     // window) — comfortably inside the fullscreen probe node.
     let scenario: Scenario = serde_json::from_str(
-        r#"{"name":"scripted-picking","bot":{"type":"synthetic_keyboard","seed":1,"raw_surface":{"keys":[],"mouse_buttons":[]},"mouse_clicks":[{"frame":10,"button":"left","x":640.0,"y":360.0,"hold_frames":2},{"frame":40,"button":"left","x":600.0,"y":300.0,"hold_frames":2},{"frame":70,"button":"right","x":700.0,"y":400.0,"hold_frames":2}]},"duration_s":2.0,"tps":60,"invariants":[]}"#,
+        r#"{"name":"scripted-picking","bot":{"type":"scripted","seed":1,"raw_surface":{"keys":[],"mouse_buttons":[]},"mouse_clicks":[{"frame":10,"button":"left","x":640.0,"y":360.0,"hold_frames":2},{"frame":40,"button":"left","x":600.0,"y":300.0,"hold_frames":2},{"frame":70,"button":"right","x":700.0,"y":400.0,"hold_frames":2}]},"duration_s":2.0,"tps":60,"invariants":[]}"#,
     )
     .expect("scenario parses");
 
@@ -327,7 +327,7 @@ fn scripted_clicks_reach_picking_in_process() {
          emit wrapped WindowEvent::MouseButtonInput.",
         report.metrics.input_count
     );
-    // Same strengthening as the chaos test: events must TARGET the
+    // Same strengthening as the explorer test: events must TARGET the
     // fullscreen node, not merely fire somewhere (empty-space clicks
     // target the window entity).
     assert!(
@@ -388,7 +388,7 @@ fn interaction_probe(nodes: Query<&bevy::ui::Interaction>, mut probe: ResMut<Int
 fn bot_clicks_drive_bevy_ui_interaction() {
     let _slot = common::run_slot();
     let scenario: Scenario = serde_json::from_str(
-        r#"{"name":"interaction-probe","bot":{"type":"synthetic_keyboard","seed":1,"raw_surface":{"keys":[],"mouse_buttons":[]},"mouse_clicks":[{"frame":10,"button":"left","x":640.0,"y":360.0,"hold_frames":3}]},"duration_s":1.0,"tps":60,"invariants":[]}"#,
+        r#"{"name":"interaction-probe","bot":{"type":"scripted","seed":1,"raw_surface":{"keys":[],"mouse_buttons":[]},"mouse_clicks":[{"frame":10,"button":"left","x":640.0,"y":360.0,"hold_frames":3}]},"duration_s":1.0,"tps":60,"invariants":[]}"#,
     )
     .expect("scenario parses");
 
@@ -442,15 +442,15 @@ fn motion_probe(
     }
 }
 
-/// Chaos mouse path: cursor position is redrawn per input interval,
+/// Explorer mouse path: cursor position is redrawn per input interval,
 /// producing real (nonzero) deltas between successive positions.
 /// Movement lets the frozen_world oracle pass and keeps the probe
 /// from being masked by an unrelated liveness failure.
 #[test]
-fn chaos_cursor_moves_reach_accumulated_motion_in_process() {
+fn explorer_cursor_moves_reach_accumulated_motion_in_process() {
     let _slot = common::run_slot();
     let scenario: Scenario = serde_json::from_str(
-        r#"{"name":"motion-chaos","bot":{"type":"chaos","seed":42,"raw_surface":{"keys":[],"mouse_buttons":["Left"]},"input_rate_hz":10},"duration_s":2.0,"tps":60,"invariants":[]}"#,
+        r#"{"name":"motion-chaos","bot":{"type":"explorer","seed":42,"raw_surface":{"keys":[],"mouse_buttons":["Left"]}},"duration_s":2.0,"tps":60,"invariants":[]}"#,
     )
     .expect("scenario parses");
 
@@ -480,7 +480,7 @@ fn chaos_cursor_moves_reach_accumulated_motion_in_process() {
     let probe = app.world().resource::<MotionProbe>();
     assert!(
         probe.moving_frames > 0,
-        "RAW MouseMotion regression (chaos path): the bot delivered {} inputs \
+        "RAW MouseMotion regression (explorer path): the bot delivered {} inputs \
          but AccumulatedMouseMotion never saw a nonzero delta (probe: {probe:?}) \
          — motion-reader games (camera pan, look controls) are deaf to the \
          bot. The bot must write raw MouseMotion alongside the wrapped \
@@ -490,7 +490,7 @@ fn chaos_cursor_moves_reach_accumulated_motion_in_process() {
     assert!(
         probe.total_delta != Vec2::ZERO,
         "accumulated deltas summed to zero over {} moving frames — every \
-         chaos cursor redraw produced a zero delta, which cannot happen \
+         cursor redraw produced a zero delta, which cannot happen \
          under a working raw-motion path (probe: {probe:?})",
         probe.moving_frames
     );
@@ -498,14 +498,14 @@ fn chaos_cursor_moves_reach_accumulated_motion_in_process() {
 
 /// Scripted-clicks path: `scripted_mouse_system` writes
 /// `cursor_moved` on its own code path — dropping the raw write there
-/// (while keeping it in the chaos path) would leave this test red and
+/// (while keeping it in the explorer path) would leave this test red and
 /// every other test green. Positions are deliberately DIFFERENT per
 /// click so the moved cursor yields nonzero deltas.
 #[test]
 fn scripted_cursor_moves_reach_accumulated_motion_in_process() {
     let _slot = common::run_slot();
     let scenario: Scenario = serde_json::from_str(
-        r#"{"name":"motion-scripted","bot":{"type":"synthetic_keyboard","seed":1,"raw_surface":{"keys":[],"mouse_buttons":[]},"mouse_clicks":[{"frame":10,"button":"left","x":100.0,"y":100.0,"hold_frames":2},{"frame":40,"button":"left","x":300.0,"y":250.0,"hold_frames":2},{"frame":70,"button":"right","x":700.0,"y":400.0,"hold_frames":2}]},"duration_s":2.0,"tps":60,"invariants":[]}"#,
+        r#"{"name":"motion-scripted","bot":{"type":"scripted","seed":1,"raw_surface":{"keys":[],"mouse_buttons":[]},"mouse_clicks":[{"frame":10,"button":"left","x":100.0,"y":100.0,"hold_frames":2},{"frame":40,"button":"left","x":300.0,"y":250.0,"hold_frames":2},{"frame":70,"button":"right","x":700.0,"y":400.0,"hold_frames":2}]},"duration_s":2.0,"tps":60,"invariants":[]}"#,
     )
     .expect("scenario parses");
 
@@ -571,7 +571,7 @@ fn scripted_cursor_moves_reach_accumulated_motion_in_process() {
 fn scripted_cursor_moves_reach_accumulated_motion_windowless() {
     let _slot = common::run_slot();
     let scenario: Scenario = serde_json::from_str(
-        r#"{"name":"motion-windowless","bot":{"type":"synthetic_keyboard","seed":1,"raw_surface":{"keys":[],"mouse_buttons":[]},"mouse_clicks":[{"frame":10,"button":"left","x":100.0,"y":100.0,"hold_frames":2},{"frame":40,"button":"left","x":300.0,"y":250.0,"hold_frames":2}]},"duration_s":2.0,"tps":60,"invariants":[]}"#,
+        r#"{"name":"motion-windowless","bot":{"type":"scripted","seed":1,"raw_surface":{"keys":[],"mouse_buttons":[]},"mouse_clicks":[{"frame":10,"button":"left","x":100.0,"y":100.0,"hold_frames":2},{"frame":40,"button":"left","x":300.0,"y":250.0,"hold_frames":2}]},"duration_s":2.0,"tps":60,"invariants":[]}"#,
     )
     .expect("scenario parses");
 
@@ -626,7 +626,7 @@ fn scripted_cursor_moves_reach_accumulated_motion_windowless() {
 fn scripted_mouse_motion_reaches_both_delivery_forms_and_nets_zero() {
     let _slot = common::run_slot();
     let scenario: Scenario = serde_json::from_str(
-        r#"{"name":"motion-scripted","bot":{"type":"synthetic_keyboard","seed":1,"raw_surface":{"keys":[],"mouse_buttons":[]},"mouse_motion":[{"frame":10,"dx":10.0,"dy":5.0,"repeat_frames":20},{"frame":30,"dx":-10.0,"dy":-5.0,"repeat_frames":20}]},"duration_s":2.0,"tps":60,"invariants":[]}"#,
+        r#"{"name":"motion-scripted","bot":{"type":"scripted","seed":1,"raw_surface":{"keys":[],"mouse_buttons":[]},"mouse_motion":[{"frame":10,"dx":10.0,"dy":5.0,"repeat_frames":20},{"frame":30,"dx":-10.0,"dy":-5.0,"repeat_frames":20}]},"duration_s":2.0,"tps":60,"invariants":[]}"#,
     )
     .expect("scenario parses");
 
@@ -731,7 +731,7 @@ fn picking_delivery_end_to_end() {
     // exit 1); if it works, the run passes cleanly.
     std::fs::write(
         &scenario_path,
-        r#"{"name":"picking-e2e","bot":{"type":"chaos","seed":42,"raw_surface":{"keys":[],"mouse_buttons":["Left"]},"input_rate_hz":10},"duration_s":3.0,"tps":60,"liveness":{"timeout_s":1.0}}"#,
+        r#"{"name":"picking-e2e","bot":{"type":"explorer","seed":42,"raw_surface":{"keys":[],"mouse_buttons":["Left"]}},"duration_s":3.0,"tps":60,"liveness":{"timeout_s":1.0}}"#,
     )
     .unwrap();
 
@@ -776,7 +776,7 @@ fn just_pressed_delivery_end_to_end() {
     // The demo's world only moves when just_pressed(Digit1) fires. If
     // input delivery is blind, the world freezes (frozen_world fires,
     // exit 1); if it works, the run passes cleanly.
-    // input_rate_hz 10 at tps 60: the bot presses every 6 frames but
+    // scripted presses are isolated but
     // holds only 2, so presses arrive ISOLATED — exactly the shape
     // the duplicate-registration bug ate (release+repress cycles
     // restore just_pressed; isolated presses don't). A denser rate
@@ -784,7 +784,7 @@ fn just_pressed_delivery_end_to_end() {
     // self-heals and vacuously passes.
     std::fs::write(
         &scenario_path,
-        r#"{"name":"delivery-e2e","bot":{"type":"chaos","seed":42,"raw_surface":{"keys":["Digit1"],"mouse_buttons":[]},"input_rate_hz":10},"duration_s":3.0,"tps":60,"liveness":{"timeout_s":1.0}}"#,
+        r#"{"name":"delivery-e2e","bot":{"type":"explorer","seed":42,"raw_surface":{"keys":["Digit1"],"mouse_buttons":[]}},"duration_s":3.0,"tps":60,"liveness":{"timeout_s":1.0}}"#,
     )
     .unwrap();
 

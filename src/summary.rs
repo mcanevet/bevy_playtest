@@ -361,12 +361,6 @@ fn render_attestations(out: &mut String, report: &PlaytestReport) {
     if let Some(randomness) = &report.randomness {
         lines.push(format!("os randomness: {randomness}"));
     }
-    if let Some(keys) = &report.source_derived_keys {
-        lines.push(format!(
-            "source-derived chaos keys: {} (from the source scan)",
-            keys.len()
-        ));
-    }
     if let Some(tier) = report.game_build_profile {
         lines.push(format!("game build profile: {tier:?}"));
     }

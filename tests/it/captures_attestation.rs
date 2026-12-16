@@ -154,7 +154,7 @@ fn gpu_app(setup: impl FnOnce(&mut App) + Send + Sync + 'static) -> App {
 
 fn scenario(json: &str) -> bevy_playtest::scenario::Scenario {
     let s = format!(
-        r#"{{"bot":{{"type":"chaos","seed":7,"passive":true}},"duration_s":1.0,"tps":60,{json}}}"#
+        r#"{{"bot":{{"type":"explorer","seed":7,"passive":true}},"duration_s":1.0,"tps":60,{json}}}"#
     );
     serde_json::from_str(&s).unwrap()
 }

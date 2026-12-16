@@ -53,7 +53,7 @@
   },
   "choices": [],
   "entities_on_screen": {
-    "camera": 4294966853,
+    "camera": 4294966855,
     "cameras_eligible": 1,
     "complete": true,
     "entities": [
@@ -63,7 +63,7 @@
           310.0
         ],
         "class": "sprite",
-        "entity": 4294966856,
+        "entity": 4294966858,
         "name": "Player",
         "rect": {
           "max": [
@@ -82,7 +82,7 @@
           0.0
         ],
         "class": "sprite",
-        "entity": 4294966855,
+        "entity": 4294966857,
         "name": "Ghost",
         "rect": {
           "max": [
@@ -122,25 +122,25 @@
       "channels": 2,
       "churn": true,
       "frame": 0,
-      "surface_hash": 17542651809712271854
+      "surface_hash": 16333117911061366286
     },
     {
       "channels": 2,
       "churn": false,
       "frame": 15,
-      "surface_hash": 17542651809712271854
+      "surface_hash": 16333117911061366286
     },
     {
       "channels": 2,
       "churn": false,
       "frame": 30,
-      "surface_hash": 17542651809712271854
+      "surface_hash": 16333117911061366286
     },
     {
       "channels": 2,
       "churn": false,
       "frame": 45,
-      "surface_hash": 17542651809712271854
+      "surface_hash": 16333117911061366286
     }
   ],
   "render_liveness": {
@@ -172,7 +172,7 @@
       "deprecated bevy_ui Interaction/Button widgets are excluded; games still on the legacy marker under-report here",
       "third-party action-map crates need their own readers (see the input-readers feature)",
       "periodic capture: the driver recaptures this surface on a fixed tick interval; a surface alive for less than one interval may be missed",
-      "aim freshness: the chaos mouse targets centers from the latest recapture, so between recaptures it can briefly aim at a moved or despawned widget's old position"
+      "aim freshness: enumerated centers reflect the latest recapture, so surface changes are observed at the next recapture boundary"
     ]
   },
   "violations": [

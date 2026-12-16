@@ -318,30 +318,30 @@
     "candidates_tried": 35,
     "never_tried": [
       "click:Left|anywhere:Left|",
-      "click:left#e445v0",
-      "click:left#e463v0",
-      "click:left#e474v0",
-      "click:left#e485v0",
-      "click:left#e496v0",
-      "click:left#e507v0",
-      "click:left#e518v0",
-      "click:left#e529v0",
-      "click:left#e540v0",
-      "click:left#e551v0",
-      "click:left#e562v0",
-      "click:left#e565v1",
-      "click:left#e573v0",
-      "click:left#e575v1",
-      "click:left#e584v0",
-      "click:left#e587v1",
-      "click:left#e595v0",
-      "click:left#e599v1",
-      "click:left#e606v0"
+      "click:left#e443v0",
+      "click:left#e461v0",
+      "click:left#e472v0",
+      "click:left#e483v0",
+      "click:left#e494v0",
+      "click:left#e505v0",
+      "click:left#e516v0",
+      "click:left#e527v0",
+      "click:left#e538v0",
+      "click:left#e549v0",
+      "click:left#e560v0",
+      "click:left#e563v1",
+      "click:left#e571v0",
+      "click:left#e573v1",
+      "click:left#e582v0",
+      "click:left#e585v1",
+      "click:left#e593v0",
+      "click:left#e597v1",
+      "click:left#e604v0"
     ],
     "places_reached": 3
   },
   "entities_on_screen": {
-    "camera": 4294966844,
+    "camera": 4294966846,
     "cameras_eligible": 1,
     "complete": true,
     "entities": [],
@@ -582,241 +582,241 @@
       "channels": 2,
       "churn": true,
       "frame": 0,
-      "surface_hash": 17394140946870565766
+      "surface_hash": 17224940989714796054
     },
     {
       "channels": 2,
       "churn": false,
       "frame": 15,
-      "surface_hash": 11170093821560286045
+      "surface_hash": 1483411418565322353
     },
     {
       "channels": 2,
       "churn": false,
       "frame": 30,
-      "surface_hash": 11589114682373352677
+      "surface_hash": 1025226277287625089
     },
     {
       "channels": 2,
       "churn": false,
       "frame": 45,
-      "surface_hash": 10648130984379358653
+      "surface_hash": 8378568751774684745
     },
     {
       "channels": 2,
       "churn": false,
       "frame": 60,
-      "surface_hash": 3831048547909259600
+      "surface_hash": 11713904216533083628
     },
     {
       "channels": 2,
       "churn": false,
       "frame": 75,
-      "surface_hash": 10648130984379358653
+      "surface_hash": 8378568751774684745
     },
     {
       "channels": 2,
       "churn": false,
       "frame": 90,
-      "surface_hash": 3831048547909259600
+      "surface_hash": 11713904216533083628
     },
     {
       "channels": 2,
       "churn": false,
       "frame": 105,
-      "surface_hash": 10648130984379358653
+      "surface_hash": 8378568751774684745
     },
     {
       "channels": 2,
       "churn": false,
       "frame": 120,
-      "surface_hash": 3831048547909259600
+      "surface_hash": 11713904216533083628
     },
     {
       "channels": 2,
       "churn": true,
       "frame": 135,
-      "surface_hash": 10648130984379358653
+      "surface_hash": 8378568751774684745
     },
     {
       "channels": 2,
       "churn": false,
       "frame": 150,
-      "surface_hash": 10648130984379358653
+      "surface_hash": 8378568751774684745
     },
     {
       "channels": 2,
       "churn": false,
       "frame": 165,
-      "surface_hash": 3831048547909259600
+      "surface_hash": 11713904216533083628
     },
     {
       "channels": 2,
       "churn": false,
       "frame": 180,
-      "surface_hash": 10648130984379358653
+      "surface_hash": 8378568751774684745
     },
     {
       "channels": 2,
       "churn": false,
       "frame": 195,
-      "surface_hash": 3831048547909259600
+      "surface_hash": 11713904216533083628
     },
     {
       "channels": 2,
       "churn": false,
       "frame": 210,
-      "surface_hash": 10648130984379358653
+      "surface_hash": 8378568751774684745
     },
     {
       "channels": 2,
       "churn": false,
       "frame": 225,
-      "surface_hash": 3831048547909259600
+      "surface_hash": 11713904216533083628
     },
     {
       "channels": 2,
       "churn": false,
       "frame": 240,
-      "surface_hash": 10648130984379358653
+      "surface_hash": 8378568751774684745
     },
     {
       "channels": 2,
       "churn": false,
       "frame": 255,
-      "surface_hash": 3831048547909259600
+      "surface_hash": 11713904216533083628
     },
     {
       "channels": 2,
       "churn": false,
       "frame": 270,
-      "surface_hash": 3831048547909259600
+      "surface_hash": 11713904216533083628
     },
     {
       "channels": 2,
       "churn": false,
       "frame": 285,
-      "surface_hash": 10648130984379358653
+      "surface_hash": 8378568751774684745
     },
     {
       "channels": 2,
       "churn": false,
       "frame": 300,
-      "surface_hash": 3831048547909259600
+      "surface_hash": 11713904216533083628
     },
     {
       "channels": 2,
       "churn": false,
       "frame": 315,
-      "surface_hash": 10648130984379358653
+      "surface_hash": 8378568751774684745
     },
     {
       "channels": 2,
       "churn": false,
       "frame": 330,
-      "surface_hash": 3831048547909259600
+      "surface_hash": 11713904216533083628
     },
     {
       "channels": 2,
       "churn": false,
       "frame": 345,
-      "surface_hash": 10648130984379358653
+      "surface_hash": 8378568751774684745
     },
     {
       "channels": 2,
       "churn": false,
       "frame": 360,
-      "surface_hash": 3831048547909259600
+      "surface_hash": 11713904216533083628
     },
     {
       "channels": 2,
       "churn": false,
       "frame": 375,
-      "surface_hash": 10648130984379358653
+      "surface_hash": 8378568751774684745
     },
     {
       "channels": 2,
       "churn": true,
       "frame": 390,
-      "surface_hash": 3831048547909259600
+      "surface_hash": 11713904216533083628
     },
     {
       "channels": 2,
       "churn": false,
       "frame": 405,
-      "surface_hash": 3831048547909259600
+      "surface_hash": 11713904216533083628
     },
     {
       "channels": 2,
       "churn": false,
       "frame": 420,
-      "surface_hash": 10648130984379358653
+      "surface_hash": 8378568751774684745
     },
     {
       "channels": 2,
       "churn": false,
       "frame": 435,
-      "surface_hash": 3831048547909259600
+      "surface_hash": 11713904216533083628
     },
     {
       "channels": 2,
       "churn": false,
       "frame": 450,
-      "surface_hash": 10648130984379358653
+      "surface_hash": 8378568751774684745
     },
     {
       "channels": 2,
       "churn": false,
       "frame": 465,
-      "surface_hash": 3831048547909259600
+      "surface_hash": 11713904216533083628
     },
     {
       "channels": 2,
       "churn": false,
       "frame": 480,
-      "surface_hash": 10648130984379358653
+      "surface_hash": 8378568751774684745
     },
     {
       "channels": 2,
       "churn": false,
       "frame": 495,
-      "surface_hash": 3831048547909259600
+      "surface_hash": 11713904216533083628
     },
     {
       "channels": 2,
       "churn": false,
       "frame": 510,
-      "surface_hash": 10648130984379358653
+      "surface_hash": 8378568751774684745
     },
     {
       "channels": 2,
       "churn": false,
       "frame": 525,
-      "surface_hash": 10648130984379358653
+      "surface_hash": 8378568751774684745
     },
     {
       "channels": 2,
       "churn": false,
       "frame": 540,
-      "surface_hash": 3831048547909259600
+      "surface_hash": 11713904216533083628
     },
     {
       "channels": 2,
       "churn": false,
       "frame": 555,
-      "surface_hash": 10648130984379358653
+      "surface_hash": 8378568751774684745
     },
     {
       "channels": 2,
       "churn": false,
       "frame": 570,
-      "surface_hash": 3831048547909259600
+      "surface_hash": 11713904216533083628
     },
     {
       "channels": 2,
       "churn": false,
       "frame": 585,
-      "surface_hash": 10648130984379358653
+      "surface_hash": 8378568751774684745
     }
   ],
   "render_liveness": {
@@ -992,7 +992,7 @@
           360.0
         ],
         "disabled": false,
-        "entity": 8589934026,
+        "entity": 8589934028,
         "focused": false,
         "kinds": [
           "observed"
@@ -1012,43 +1012,43 @@
       }
     ],
     "notes": [
-      "ui surface delta at recapture (tick 16): added interactables 458v0",
-      "ui surface delta at recapture (tick 16): removed interactables 444v0, 445v0",
-      "ui surface delta at recapture (tick 33): added interactables 462v0, 463v0",
-      "ui surface delta at recapture (tick 33): removed interactables 458v0",
-      "ui surface delta at recapture (tick 50): added interactables 469v0",
-      "ui surface delta at recapture (tick 50): removed interactables 462v0, 463v0",
-      "ui surface delta at recapture (tick 67): added interactables 473v0, 474v0",
-      "ui surface delta at recapture (tick 67): removed interactables 469v0",
-      "ui surface delta at recapture (tick 84): added interactables 480v0",
-      "ui surface delta at recapture (tick 84): removed interactables 473v0, 474v0",
-      "ui surface delta at recapture (tick 101): added interactables 484v0, 485v0",
-      "ui surface delta at recapture (tick 101): removed interactables 480v0",
-      "ui surface delta at recapture (tick 118): added interactables 491v0",
-      "ui surface delta at recapture (tick 118): removed interactables 484v0, 485v0",
-      "ui surface delta at recapture (tick 135): added interactables 495v0, 496v0",
-      "ui surface delta at recapture (tick 135): removed interactables 491v0",
-      "ui surface delta at recapture (tick 152): added interactables 502v0",
-      "ui surface delta at recapture (tick 152): removed interactables 495v0, 496v0",
-      "ui surface delta at recapture (tick 169): added interactables 506v0, 507v0",
-      "ui surface delta at recapture (tick 169): removed interactables 502v0",
-      "ui surface delta at recapture (tick 186): added interactables 513v0",
-      "ui surface delta at recapture (tick 186): removed interactables 506v0, 507v0",
-      "ui surface delta at recapture (tick 203): added interactables 517v0, 518v0",
-      "ui surface delta at recapture (tick 203): removed interactables 513v0",
-      "ui surface delta at recapture (tick 220): added interactables 524v0",
-      "ui surface delta at recapture (tick 220): removed interactables 517v0, 518v0",
-      "ui surface delta at recapture (tick 237): added interactables 528v0, 529v0",
-      "ui surface delta at recapture (tick 237): removed interactables 524v0",
-      "ui surface delta at recapture (tick 254): added interactables 535v0",
-      "ui surface delta at recapture (tick 254): removed interactables 528v0, 529v0",
-      "ui surface delta at recapture (tick 271): added interactables 539v0, 540v0",
-      "ui surface delta at recapture (tick 271): removed interactables 535v0",
+      "ui surface delta at recapture (tick 16): added interactables 456v0",
+      "ui surface delta at recapture (tick 16): removed interactables 442v0, 443v0",
+      "ui surface delta at recapture (tick 33): added interactables 460v0, 461v0",
+      "ui surface delta at recapture (tick 33): removed interactables 456v0",
+      "ui surface delta at recapture (tick 50): added interactables 467v0",
+      "ui surface delta at recapture (tick 50): removed interactables 460v0, 461v0",
+      "ui surface delta at recapture (tick 67): added interactables 471v0, 472v0",
+      "ui surface delta at recapture (tick 67): removed interactables 467v0",
+      "ui surface delta at recapture (tick 84): added interactables 478v0",
+      "ui surface delta at recapture (tick 84): removed interactables 471v0, 472v0",
+      "ui surface delta at recapture (tick 101): added interactables 482v0, 483v0",
+      "ui surface delta at recapture (tick 101): removed interactables 478v0",
+      "ui surface delta at recapture (tick 118): added interactables 489v0",
+      "ui surface delta at recapture (tick 118): removed interactables 482v0, 483v0",
+      "ui surface delta at recapture (tick 135): added interactables 493v0, 494v0",
+      "ui surface delta at recapture (tick 135): removed interactables 489v0",
+      "ui surface delta at recapture (tick 152): added interactables 500v0",
+      "ui surface delta at recapture (tick 152): removed interactables 493v0, 494v0",
+      "ui surface delta at recapture (tick 169): added interactables 504v0, 505v0",
+      "ui surface delta at recapture (tick 169): removed interactables 500v0",
+      "ui surface delta at recapture (tick 186): added interactables 511v0",
+      "ui surface delta at recapture (tick 186): removed interactables 504v0, 505v0",
+      "ui surface delta at recapture (tick 203): added interactables 515v0, 516v0",
+      "ui surface delta at recapture (tick 203): removed interactables 511v0",
+      "ui surface delta at recapture (tick 220): added interactables 522v0",
+      "ui surface delta at recapture (tick 220): removed interactables 515v0, 516v0",
+      "ui surface delta at recapture (tick 237): added interactables 526v0, 527v0",
+      "ui surface delta at recapture (tick 237): removed interactables 522v0",
+      "ui surface delta at recapture (tick 254): added interactables 533v0",
+      "ui surface delta at recapture (tick 254): removed interactables 526v0, 527v0",
+      "ui surface delta at recapture (tick 271): added interactables 537v0, 538v0",
+      "ui surface delta at recapture (tick 271): removed interactables 533v0",
       "global and component-scoped pointer observers are omitted: their firing targets cannot be attributed honestly at scan time",
       "deprecated bevy_ui Interaction/Button widgets are excluded; games still on the legacy marker under-report here",
       "third-party action-map crates need their own readers (see the input-readers feature)",
       "periodic capture: the driver recaptures this surface on a fixed tick interval; a surface alive for less than one interval may be missed",
-      "aim freshness: the chaos mouse targets centers from the latest recapture, so between recaptures it can briefly aim at a moved or despawned widget's old position",
+      "aim freshness: enumerated centers reflect the latest recapture, so surface changes are observed at the next recapture boundary",
       "ui surface deltas: 38 more delta notes suppressed past the cap (32)"
     ]
   },

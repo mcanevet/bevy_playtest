@@ -1487,12 +1487,9 @@ mod tests {
 
     #[test]
     fn app_wired_digest_recording() {
-        use crate::choice::ChoiceStream;
-        use crate::driver::RunChoices;
         use crate::driver::RunState;
 
         let mut app = App::new();
-        app.insert_resource(RunChoices(ChoiceStream::from_seed(42)));
         app.insert_resource(StateDigestRecorder {
             with_snapshots: true,
             stop_after: Some(5),

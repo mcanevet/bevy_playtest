@@ -167,7 +167,7 @@ fn scenario_with_invariant(invariants: &str) -> Scenario {
         format!(r#","invariants":[{{{invariants}}}]"#)
     };
     let json = format!(
-        r#"{{"bot":{{"type":"chaos","seed":42,"passive":true}},
+        r#"{{"bot":{{"type":"explorer","seed":42,"passive":true}},
             "duration_s":2.0,"tps":60,"record_digest":true{inv}}}"#
     );
     serde_json::from_str(&json).expect("scenario parses")
@@ -484,7 +484,7 @@ fn grammar_guards_reject_foreign_fields() {
     // episodes; a dangling ref is a state bug the moment it
     // exists).
     let json = format!(
-        r#"{{"bot":{{"type":"chaos","seed":42,"passive":true}},
+        r#"{{"bot":{{"type":"explorer","seed":42,"passive":true}},
             "duration_s":2.0,"tps":60,
             "invariants":[{{{G_INV}, "window_s": 1.0}}]}}"#
     );
@@ -499,7 +499,7 @@ fn grammar_guards_reject_foreign_fields() {
     // (c) a second foreign field: the value/path/check predicate
     // triple belongs to component_check/resource_check.
     let json = format!(
-        r#"{{"bot":{{"type":"chaos","seed":42,"passive":true}},
+        r#"{{"bot":{{"type":"explorer","seed":42,"passive":true}},
             "duration_s":2.0,"tps":60,
             "invariants":[{{{G_INV}, "check": "lt"}}]}}"#
     );

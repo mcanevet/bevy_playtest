@@ -5,9 +5,9 @@
 //! RE-CAPTURES it periodically (`UiSurfaceTracker`, a fixed tick
 //! interval ~twice a second — see `driver.rs`); the report carries
 //! the LATEST snapshot plus bounded delta notes as `ui_surface`,
-//! and the chaos mouse bot additionally uses the current snapshot's
-//! widget centers as click targets on half its draws — refreshed
-//! on every recapture, so it lags the world by at most one
+//! and click-target consumers additionally use the current snapshot's
+//! widget centers as click targets — refreshed on every recapture, so
+//! the public snapshot lags the world by at most one
 //! interval.
 //!
 //! Sources of declaration, all unions (an entity may be declared
@@ -600,9 +600,8 @@ pub fn enumerate_ui_with(world: &World, learned: &LearnedArchetypes) -> UiSurfac
             .to_string(),
     );
     result.notes.push(
-        "aim freshness: the chaos mouse targets centers from the latest \
-         recapture, so between recaptures it can briefly aim at a moved or \
-         despawned widget's old position"
+        "aim freshness: enumerated centers reflect the latest recapture, so \
+         surface changes are observed at the next recapture boundary"
             .to_string(),
     );
     result.interactables = interactables;
@@ -638,7 +637,7 @@ pub(crate) const MAX_SURFACE_DELTA_NOTES: usize = 32;
 ///   into one disclosed count.
 /// - The tracked `interactables` vec (and the mirrored
 ///   `UiClickTargets`) always reflect the LATEST snapshot, so the
-///   chaos mouse aims at most one recapture interval behind the
+///   public centers lag at most one recapture interval behind the
 ///   world: newly opened menus join its targets on the next
 ///   recapture, and a despawned widget's old position can be aimed
 ///   at briefly in between. Freshness is eventual, not instant —

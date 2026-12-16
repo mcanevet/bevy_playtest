@@ -107,12 +107,12 @@ fn key_draw_labels(report: &bevy_playtest::state::PlaytestReport) -> Vec<&str> {
 /// the explorer's own prior) — so absence-of-backbone is NOT the
 /// pin; presence-of-declared is.
 #[test]
-fn bei_surface_seeds_the_chaos_pool_over_the_backbone() {
+fn bei_surface_seeds_the_explorer_pool_over_the_backbone() {
     let _slot = common::run_slot();
     let mut app = bei_app();
     let report = run_scenario(&mut app, &explorer_scenario(42)).expect("run completes");
     crate::golden::check(
-        "bei_reader__bei_surface_seeds_the_chaos_pool_over_the_backbone",
+        "bei_reader__bei_surface_seeds_the_explorer_pool_over_the_backbone",
         &report,
     );
 
@@ -175,7 +175,7 @@ fn without_bei_the_same_seed_never_draws_the_declared_keys() {
 /// `tap_manager_pipeline` (the unit twin pins `reconcile`'s
 /// handling of synthetic stats; THIS pins the reflective read of
 /// the live struct: Struct with fields state/value/span/enabled).
-/// The press is scripted (`synthetic_keyboard`, deterministic):
+/// The press is scripted (`scripted`, deterministic):
 /// the bot presses KeyJ exactly once, the mocked action can never
 /// report Fired (mock.rs: bindings are ignored while mocked, the
 /// action reports the MOCKED state — None), so every clause of the
@@ -201,7 +201,7 @@ fn live_sever_via_action_mock_yields_declared_but_dead_mocked() {
             enabled: true,
         });
     let scenario: Scenario = serde_json::from_str(
-        r#"{"bot":{"type":"synthetic_keyboard","seed":42,
+        r#"{"bot":{"type":"scripted","seed":42,
             "key_presses":[{"frame":6,"key":"KeyJ","hold_frames":2}]},
            "duration_s":1.0,"tps":60}"#,
     )

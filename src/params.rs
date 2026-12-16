@@ -628,7 +628,7 @@ mod tests {
         // replacement, not text), and the post-substitution doc
         // deserializes strict-typed.
         let doc = json!({
-            "bot": {"type": "chaos", "seed": "{{count}}"},
+            "bot": {"type": "scripted", "seed": "{{count}}", "key_presses": [{"frame": 0, "key": "w"}]},
             "duration_s": 0.1,
             "tps": 60,
             "params": {"count": 4},
@@ -807,7 +807,7 @@ mod tests {
 
     #[test]
     fn plain_scenario_carries_no_effective_block() {
-        let doc = json!({"bot": {"type": "chaos", "seed": 3}, "duration_s": 0.1, "tps": 60});
+        let doc = json!({"bot": {"type": "scripted", "seed": 3, "key_presses": [{"frame": 0, "key": "w"}]}, "duration_s": 0.1, "tps": 60});
         let prepared = prepare(doc, &ScenarioOverrides::default()).unwrap();
         assert!(prepared.effective.is_none());
     }
@@ -907,9 +907,8 @@ mod tests {
         // from JSON and applied via BotOverrides::apply.
         let o: ScenarioOverrides = serde_json::from_str(r#"{"bot_overrides":{"seed":7}}"#).unwrap();
         let mut bot = crate::scenario::BotConfig {
-            bot_type: crate::enums::BotType::Chaos,
+            bot_type: crate::enums::BotType::Explorer,
             seed: 3,
-            input_rate_hz: 10,
             key_presses: vec![],
             mouse_clicks: vec![],
             mouse_motion: vec![],
@@ -918,27 +917,9 @@ mod tests {
             gamepad_buttons: vec![],
             gamepad_axes: vec![],
             raw_surface: None,
-            explore: None,
             passive: false,
         };
         o.bot_overrides.unwrap().apply(&mut bot);
         assert_eq!(bot.seed, 7);
-    }
-
-    #[test]
-    fn legacy_bot_overrides_explore_is_rejected_with_migration_message() {
-        // Parsed (not a generic serde unknown-field error) so validation
-        // can reject it loudly and point at "type": "explorer".
-        let o: ScenarioOverrides =
-            serde_json::from_str(r#"{"bot_overrides":{"explore":true}}"#).unwrap();
-        let overrides = o.bot_overrides.expect("parsed bot_overrides");
-        assert_eq!(overrides.explore, Some(true));
-        let err = overrides.validate().unwrap_err().to_string();
-        assert!(err.contains("bot_overrides.explore"), "{err}");
-        assert!(err.contains("\"explorer\""), "{err}");
-        // A valid override still validates.
-        let ok: ScenarioOverrides =
-            serde_json::from_str(r#"{"bot_overrides":{"seed":7}}"#).unwrap();
-        assert!(ok.bot_overrides.unwrap().validate().is_ok());
     }
 }

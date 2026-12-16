@@ -33,7 +33,7 @@ use bevy_transform::prelude::*;
 /// window (0.5 s at 60 tps = 30 frames) — the one source of truth.
 fn frozen_scenario(record_digest: bool) -> Scenario {
     serde_json::from_str(&format!(
-        r#"{{"bot":{{"type":"chaos","seed":7}},"duration_s":1.2,"tps":60,
+        r#"{{"bot":{{"type":"scripted","seed":7,"passive":true}},"duration_s":1.2,"tps":60,
             "liveness":{{"timeout_s":0.5}},
             "record_digest":{record_digest}}}"#
     ))

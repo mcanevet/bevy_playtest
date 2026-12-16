@@ -18,7 +18,7 @@ use bevy_playtest::params::{
 /// A minimal scenario file that substitutes: the bot seed is a
 /// parameterized slot.
 const PARAMETERIZED_SCENARIO: &str = r#"{
-    "bot": {"type": "chaos", "seed": "{{member_seed}}"},
+    "bot": {"type": "explorer", "seed": "{{member_seed}}"},
     "duration_s": 0.1,
     "tps": 60,
     "name": "fleet-member-{{index}}",
@@ -82,7 +82,7 @@ fn battery_bot_overrides_stamp_the_report() {
     std::fs::write(&scenario, PARAMETERIZED_SCENARIO).unwrap();
 
     let overrides: ScenarioOverrides =
-        serde_json::from_str(r#"{"bot_overrides":{"input_rate_hz": 7}}"#).unwrap();
+        serde_json::from_str(r#"{"bot_overrides":{"passive": true}}"#).unwrap();
     let report = run_with_config(&BatteryConfig {
         binary: env!("CARGO_BIN_EXE_takeover_demo").to_string(),
         scenario: scenario.to_string_lossy().into_owned(),
@@ -94,7 +94,7 @@ fn battery_bot_overrides_stamp_the_report() {
 
     let eff = report.effective_params.expect("run was parameterized");
     let bot = eff.bot_overrides.expect("bot_overrides recorded");
-    assert_eq!(bot.input_rate_hz, Some(7));
+    assert_eq!(bot.passive, Some(true));
 }
 
 #[test]
@@ -138,71 +138,6 @@ fn battery_rejects_unknown_preset_in_layer() {
         }
         other => panic!("expected ConfigRejected, got {other}"),
     }
-}
-
-#[test]
-fn battery_rejects_legacy_bot_overrides_explore_with_migration_message() {
-    // Legacy `{"bot_overrides":{"explore":true}}` must reach the
-    // ConfigRejected path (exit 3) with the migration pointer, not a
-    // bare serde unknown-field error.
-    let _slot = common::run_slot();
-    let dir = std::env::temp_dir().join(format!(
-        "bevy_playtest_params_explore_{}_{}",
-        std::process::id(),
-        line!()
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
-    let scenario = dir.join("scenario.json");
-    std::fs::write(&scenario, PARAMETERIZED_SCENARIO).unwrap();
-
-    let overrides = parse_env_params(r#"{"bot_overrides":{"explore":true}}"#).unwrap();
-    let err = run_with_config(&BatteryConfig {
-        binary: env!("CARGO_BIN_EXE_takeover_demo").to_string(),
-        scenario: scenario.to_string_lossy().into_owned(),
-        timeout_secs: 60,
-        seed_override: None,
-        params_override: Some(overrides),
-    })
-    .unwrap_err();
-    match err {
-        BatteryError::ConfigRejected { reason, .. } => {
-            assert!(reason.contains("bot_overrides.explore"), "{reason}");
-            assert!(reason.contains("\"explorer\""), "{reason}");
-        }
-        other => panic!("expected ConfigRejected, got {other}"),
-    }
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
-#[test]
-fn battery_builtin_literal_rejects_legacy_bot_overrides_explore() {
-    // Builtin scenario literals (smoke/battery) must validate
-    // bot_overrides too: legacy explore rejects with the migration
-    // message and config error (exit 3) before running anything.
-    let _slot = common::run_slot();
-    let dir = std::env::temp_dir().join(format!(
-        "bevy_playtest_params_builtin_explore_{}_{}",
-        std::process::id(),
-        line!()
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
-    let overrides = parse_env_params(r#"{"bot_overrides":{"explore":true}}"#).unwrap();
-    let err = run_with_config(&BatteryConfig {
-        binary: env!("CARGO_BIN_EXE_takeover_demo").to_string(),
-        scenario: "battery".to_string(),
-        timeout_secs: 60,
-        seed_override: None,
-        params_override: Some(overrides),
-    })
-    .unwrap_err();
-    match err {
-        BatteryError::ConfigRejected { reason, .. } => {
-            assert!(reason.contains("bot_overrides.explore"), "{reason}");
-            assert!(reason.contains("\"explorer\""), "{reason}");
-        }
-        other => panic!("expected ConfigRejected, got {other}"),
-    }
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]

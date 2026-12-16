@@ -16,7 +16,7 @@ machine-readable report.
 ## What it does
 
 - Runs a Bevy game headless and in-process
-- Drives it with a seeded explorer bot, the plain chaos bot, or a scripted key schedule
+- Drives it with the seeded explorer bot or a scripted key/mouse schedule
 - Watches for: NaN/finite transforms, entities leaving bounds,
   a frozen world, panics, ERROR logs
 - Emits JSON and JUnit XML reports; anything it can't genuinely check

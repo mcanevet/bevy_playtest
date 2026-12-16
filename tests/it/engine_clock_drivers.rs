@@ -60,7 +60,7 @@ fn engine_clock_app() -> App {
 
 fn scenario_with_invariants(invariants: &str, duration_s: f32) -> Scenario {
     let json = format!(
-        r#"{{"bot":{{"type":"chaos","seed":42}},"duration_s":{duration_s},"tps":60,
+        r#"{{"bot":{{"type":"explorer","seed":42}},"duration_s":{duration_s},"tps":60,
             "invariants":[{{{invariants}}}]}}"#
     );
     serde_json::from_str(&json).unwrap()
@@ -130,7 +130,7 @@ fn real_and_fixed_clocks_resolve_as_authored_leaves() {
     let _slot = common::run_slot();
     let mut app = engine_clock_app();
     let json = serde_json::json!({
-        "bot": { "type": "chaos", "seed": 42 },
+        "bot": { "type": "explorer", "seed": 42 },
         "duration_s": 4.0,
         "tps": 60,
         "invariants": [

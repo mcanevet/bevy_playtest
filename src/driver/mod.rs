@@ -1,22 +1,21 @@
 //! In-process driver: runs a scenario against an already-built Bevy App.
 //!
-//! Panic/log hooks, single-threaded executor, chaos + synthetic
-//! keyboard/mouse bots, frame-timing oracle, frozen-world (soft-lock)
+//! Panic/log hooks, single-threaded executor, scripted keyboard/mouse
+//! and explorer bots, frame-timing oracle, frozen-world (soft-lock)
 //! oracle with an optional UI-liveness watcher (`takeover`). The
 //! bounds/NaN transform oracles live in `oracles`; the full
 //! rule-name registry in [`crate::rules`].
 
-mod chaos_keyboard;
-mod chaos_mouse;
 mod episodes;
 mod explorer;
+mod mouse;
 mod oracles;
 mod run;
 mod scheduled;
 mod scripted;
 
-pub use self::chaos_mouse::CursorInputResource;
 pub use self::episodes::run_scenario_with_archive;
+pub use self::mouse::CursorInputResource;
 pub use self::run::{run_scenario, FrameTimingStats, RunState};
 
 use crate::enums::BotType;
@@ -35,28 +34,9 @@ use std::sync::Arc;
 #[derive(Resource)]
 struct ScenarioResource(Arc<Scenario>);
 
-impl ScenarioResource {
-    /// The SINGULAR bot, for the single-owner systems (chaos,
-    /// scripted mouse, scripted motion). Validation guarantees a
-    /// scenario reaching the driver has at least one effective bot
-    /// (lint rule 4), and every chaos/mouse-armed bot is singular
-    /// in v1 (lint rules 6/7 reject multi-bot chaos and multi-bot
-    /// mouse inputs) — so the `expect` is unreachable-unless-buggy,
-    /// and a loud panic is the honest failure mode over silently
-    /// doing nothing. The multi-bot keyboard system does NOT use
-    /// this: it iterates [`Scenario::effective_bots`].
-    fn single_bot(&self) -> &crate::scenario::BotConfig {
-        self.0.single_bot()
-    }
-}
-
 /// Wrapper giving core's Bevy-free Violations Resource status in this crate.
 #[derive(Resource, Default)]
 pub struct RunViolations(pub crate::state::Violations);
-
-/// Wrapper giving core's Bevy-free ChoiceStream Resource status.
-#[derive(Resource)]
-pub struct RunChoices(pub(crate) crate::choice::ChoiceStream);
 
 // ---------------------------------------------------------------------------
 // Panic hook (global, one-time install via core's sinks)
@@ -86,25 +66,13 @@ fn force_single_threaded(app: &mut App) -> Result<(), ScenarioError> {
     app.world_mut().insert_resource(schedules);
     Ok(())
 }
-fn is_chaos_bot(scenario: Option<Res<ScenarioResource>>) -> bool {
-    // Fleet-aware (memo §3.2): the run condition answers for ANY
-    // effective bot — though in v1 a chaos bot can only be the
-    // singular one (lint rule 6), so the singular read is
-    // equivalent; the fleet form is the forward-honest one.
+fn is_scripted_bot(scenario: Option<Res<ScenarioResource>>) -> bool {
+    // Fleet-aware: ANY scripted effective bot schedules the keyboard
+    // system. In v1 that means the singular bot, or every entry of a
+    // bots-list fleet (rule 6 restricts entries to scripted bots).
     scenario.is_some_and(|s| {
         s.0.effective_bots()
-            .any(|bot| bot.bot_type == BotType::Chaos)
-    })
-}
-
-fn is_synthetic_keyboard_bot(scenario: Option<Res<ScenarioResource>>) -> bool {
-    // Fleet-aware: ANY synthetic_keyboard effective bot schedules
-    // the keyboard system. In v1 that means the singular bot, or
-    // every entry of a bots-list fleet (rule 6 restricts entries
-    // to synthetic_keyboard).
-    scenario.is_some_and(|s| {
-        s.0.effective_bots()
-            .any(|bot| bot.bot_type == BotType::SyntheticKeyboard)
+            .any(|bot| bot.bot_type == BotType::Scripted)
     })
 }
 

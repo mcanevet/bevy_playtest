@@ -202,12 +202,12 @@ pub fn unknown_key_error(key: &str, at: Option<u64>) -> String {
     msg
 }
 
-/// Bot inputs: the scripted mouse, scroll, gamepad and chaos-surface
+/// Bot inputs: the scripted mouse, scroll, gamepad and explorer-surface
 /// lists — every entry is checked for a real name and a frame it can
 /// actually fire on.
 pub(super) fn check_inputs(scenario: &Scenario, total_ticks: u64, errors: &mut Vec<ScenarioError>) {
     // The single-owner fields below (scripted mouse clicks/motion
-    // validation, chaos surface validation) run on the SINGULAR
+    // validation, explorer surface validation) run on the SINGULAR
     // bot only: rule 7 already rejected any bots entry carrying
     // mouse inputs, and rule 6 rejected non-keyboard entries, so
     // a validated multi-bot scenario has nothing for these loops
@@ -590,35 +590,32 @@ pub(super) fn check_inputs(scenario: &Scenario, total_ticks: u64, errors: &mut V
                 }
             }
         }
-        // Chaos and explorer input surfaces share the same contract:
-        // every declared key must be a real, recognized key the bot
-        // can actually press; an empty or bogus surface yields a bot
-        // that silently does nothing.
-        if matches!(single_bot.bot_type, BotType::Chaos | BotType::Explorer) {
+        // Explorer input surface: every declared key/button/pad must
+        // be a real recognized name the bot can actually use; a fully
+        // empty surface yields a bot that can do nothing.
+        if single_bot.bot_type == BotType::Explorer {
             if let Some(surface) = &single_bot.raw_surface {
-                for key in &surface.keys {
-                    if normalize_key_name(key).is_none() {
-                        errors.push(ScenarioError::Rejected(unknown_key_error(key, None)));
+                if let Some(keys) = &surface.keys {
+                    for key in keys {
+                        if normalize_key_name(key).is_none() {
+                            errors.push(ScenarioError::Rejected(unknown_key_error(key, None)));
+                        }
                     }
                 }
-                // An explicitly empty `keys` list opts out of chaos keys
-                // (mouse-only chaos) — valid only if the mouse surface is
-                // non-empty; a fully-empty surface can do nothing.
-                // `passive: true` opts into exactly that: an intentional
-                // observe-only run.
-                let pad_exemption = single_bot.bot_type == BotType::Explorer;
-                if surface.keys.is_empty()
+                let keys_empty = surface.keys.as_ref().is_some_and(|k| k.is_empty());
+                let pads_empty = surface.pads.as_ref().is_none_or(|p| p.is_empty());
+                if keys_empty
                     && surface.mouse_buttons.is_empty()
-                    && (!pad_exemption || surface.pads.is_empty())
+                    && pads_empty
                     && !single_bot.passive
                 {
-                    errors.push(ScenarioError::Rejected(format!(
-                        "raw_surface is empty — a {} bot with no keys, no \
+                    errors.push(ScenarioError::Rejected(
+                        "raw_surface is empty — an explorer bot with no keys, no \
                          mouse buttons and no pads can do nothing (vacuous \
                          run; declare \"passive\": true for an intentional \
-                         observe-only run)",
-                        single_bot.bot_type
-                    )));
+                         observe-only run)"
+                            .into(),
+                    ));
                 }
                 for button in &surface.mouse_buttons {
                     if normalize_mouse_button_name(button).is_none() {
@@ -627,21 +624,23 @@ pub(super) fn check_inputs(scenario: &Scenario, total_ticks: u64, errors: &mut V
                         )));
                     }
                 }
-                for pad in &surface.pads {
-                    if normalize_gamepad_button_name(pad).is_none()
-                        && normalize_gamepad_axis_name(pad).is_none()
-                    {
-                        let looks_like_axis = pad.contains("stick") || pad.contains("_z");
-                        let msg = if looks_like_axis {
-                            unknown_gamepad_axis_error(pad, None)
-                        } else {
-                            unknown_gamepad_button_error(pad, None)
-                        };
-                        errors.push(ScenarioError::Rejected(format!(
-                            "raw_surface.pads: {msg} (also accepts gamepad axis names: \
-                             left_stick_x, left_stick_y, left_z, right_stick_x, \
-                             right_stick_y, right_z)"
-                        )));
+                if let Some(pads) = &surface.pads {
+                    for pad in pads {
+                        if normalize_gamepad_button_name(pad).is_none()
+                            && normalize_gamepad_axis_name(pad).is_none()
+                        {
+                            let looks_like_axis = pad.contains("stick") || pad.contains("_z");
+                            let msg = if looks_like_axis {
+                                unknown_gamepad_axis_error(pad, None)
+                            } else {
+                                unknown_gamepad_button_error(pad, None)
+                            };
+                            errors.push(ScenarioError::Rejected(format!(
+                                "raw_surface.pads: {msg} (also accepts gamepad axis names: \
+                                 left_stick_x, left_stick_y, left_z, right_stick_x, \
+                                 right_stick_y, right_z)"
+                            )));
+                        }
                     }
                 }
             }

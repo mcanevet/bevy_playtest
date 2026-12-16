@@ -39,7 +39,7 @@
 //! active (the self-dev-dep is what activates it), and Cargo hands
 //! the test a path to that binary via `CARGO_BIN_EXE_<name>`. The
 //! helper spawns it with the chosen scenario (`"battery"` = the
-//! built-in zero-config battery run: chaos bot, all oracles; a path =
+//! built-in zero-config battery run: explorer bot, all oracles; a path =
 //! your authored scenario JSON), reads the report, and fails the
 //! test with a human-readable verdict on findings — native
 //! cargo-test failure output, counted by CI.
@@ -966,7 +966,7 @@ pub fn run_and_expect_clean(binary: &str, scenario: &str) {
 /// full details embed frame counts and churn statistics that vary
 /// with machine timing). Panic messages name every difference.
 /// Returns the report on success so callers can pin additional
-/// fields (e.g. the reserved legacy `source_derived_keys`).
+/// fields.
 pub fn run_and_expect_findings(
     binary: &str,
     scenario: &str,

@@ -7,7 +7,7 @@ pub(super) fn check_bots(scenario: &Scenario, errors: &mut Vec<ScenarioError>) {
     // Both honesty guards are HOISTED out of the per-bot-type
     // blocks below: the promise is bot-independent, and the
     // per-bot split left silent holes in the matrix (a passive
-    // chaos scenario declaring scripted mouse inputs loaded
+    // explorer scenario declaring scripted mouse inputs loaded
     // fine — and the unconditional scripted mouse system fired
     // those clicks while the report claimed observation-only).
     // Whether the declared inputs would FIRE (scheduled
@@ -21,7 +21,7 @@ pub(super) fn check_bots(scenario: &Scenario, errors: &mut Vec<ScenarioError>) {
     // its siblings play; a passive bot declaring inputs is an
     // authoring contradiction whoever makes it. Rule 9: seed on a
     // bots entry is parsed-and-inert in v1 (keyboard-only multi-bot
-    // never draws chaos choices), documented in the schema page, NOT
+    // never draws random choices), documented in the schema page, NOT
     // rejected (silent-parse hazard rejected elsewhere refers to knobs
     // no behavior reads; seed has defined semantics: none).
     let effective_bots: Vec<&BotConfig> = if scenario.bots.is_empty() {
@@ -50,9 +50,9 @@ pub(super) fn check_bots(scenario: &Scenario, errors: &mut Vec<ScenarioError>) {
         }
         if let Some(surface) = &bot.raw_surface {
             if bot.passive
-                && (!surface.keys.is_empty()
+                && (surface.keys.as_ref().is_some_and(|k| !k.is_empty())
                     || !surface.mouse_buttons.is_empty()
-                    || !surface.pads.is_empty())
+                    || surface.pads.as_ref().is_some_and(|p| !p.is_empty()))
             {
                 errors.push(ScenarioError::Rejected(
                     "passive bot declares an input surface (raw_surface with \
@@ -62,25 +62,8 @@ pub(super) fn check_bots(scenario: &Scenario, errors: &mut Vec<ScenarioError>) {
                 ));
             }
         }
-        // The old chaos exploration switch was removed: reject it loudly
-        // and point at the explorer bot instead of silently ignoring it.
-        if let Some(explore) = bot.explore {
-            let msg = if explore {
-                "bot.explore was removed — use \"type\": \"explorer\" for the \
-                 exploring bot"
-            } else {
-                "bot.explore was removed — the chaos bot is always uniformly \
-                 random; remove the field (use \"type\": \"explorer\" for the \
-                 exploring bot)"
-            };
-            if multi {
-                errors.push(ScenarioError::Rejected(format!("bots entry {idx}: {msg}")));
-            } else {
-                errors.push(ScenarioError::Rejected(msg.to_string()));
-            }
-        }
         // Bot-specific requirements.
-        if bot.bot_type == BotType::SyntheticKeyboard {
+        if bot.bot_type == BotType::Scripted {
             // `key_presses` OR `mouse_clicks` must be non-empty: a
             // mouse-only scripted scenario is valid (the docs advertise
             // `mouse_clicks` as orthogonal to the bot's keyboard half).
@@ -97,9 +80,9 @@ pub(super) fn check_bots(scenario: &Scenario, errors: &mut Vec<ScenarioError>) {
                 && bot.gamepad_axes.is_empty()
             {
                 errors.push(ScenarioError::Rejected(
-                    "synthetic_keyboard bot requires a non-empty key_presses, \
-                     mouse_clicks, mouse_motion, mouse_scrolls or gamepad list \
-                     (or \"passive\": true for an intentional observe-only run)"
+                    "scripted bot requires a non-empty key_presses, mouse_clicks, \
+                     mouse_motion, mouse_scrolls or gamepad list (or \
+                     \"passive\": true for an intentional observe-only run)"
                         .into(),
                 ));
             }
@@ -153,16 +136,16 @@ pub(super) fn check_bot_set_grammar(scenario: &Scenario, errors: &mut Vec<Scenar
         ));
     }
     // Rules 6+7: v1 multi-bot restrictions, per-entry and LOUD.
-    // A non-synthetic_keyboard entry or a mouse-armed entry would
+    // A non-scripted entry or a mouse-armed entry would
     // otherwise be a silent single-owner artifact — the scripted
     // mouse systems read ONE owner's list today. Names the entry
     // INDEX so fleet logs and lint mode point at the offender.
     if !scenario.bots.is_empty() {
         for (i, bot) in scenario.bots.iter().enumerate() {
-            if bot.bot_type != BotType::SyntheticKeyboard {
+            if bot.bot_type != BotType::Scripted {
                 errors.push(ScenarioError::Rejected(format!(
                     "bots entry {i} is a {} bot — multi-bot scenarios \
-                     accept synthetic_keyboard entries only in v1 \
+                     accept scripted entries only in v1 \
                      (one scripted keyboard per player)",
                     bot.bot_type
                 )));

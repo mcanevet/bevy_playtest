@@ -365,7 +365,7 @@ in-process = []
 # its UI: frozen_world extends to Changed<UiTransform>, and the
 # declared UI/interactable surface (Pickable markers, bevy_ui_widgets
 # markers, TabIndex, accessibility nodes, pointer observers) is
-# enumerated into the report as `ui_surface`, so the chaos mouse bot
+# enumerated into the report as `ui_surface`, so the explorer mouse handling
 # can aim at real widgets. The UI crates come with the `bevy`
 # meta-crate the takeover needs anyway. Chains `bevy_ui/bevy_picking`
 # (best-label extraction reads AccessibleLabel, behind bevy_ui's

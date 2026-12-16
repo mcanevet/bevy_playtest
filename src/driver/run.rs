@@ -1,7 +1,3 @@
-use super::chaos_keyboard::{chaos_bot_system, ChaosHoldState};
-#[cfg(feature = "input-readers")]
-use super::chaos_mouse::BeiKeySurface;
-use super::chaos_mouse::{chaos_mouse_system, CursorInputResource, MouseHoldState, UiClickTargets};
 #[cfg(feature = "input-readers")]
 use super::explorer::explorer_bound_chords_pads;
 #[cfg(not(feature = "input-readers"))]
@@ -10,17 +6,20 @@ use super::explorer::{
     explorer_action_entries, explorer_build_surface, explorer_code_chords_pads, explorer_coverage,
     explorer_observe_frame, explorer_tiers,
 };
+#[cfg(feature = "input-readers")]
+use super::mouse::BeiKeySurface;
+use super::mouse::{CursorInputResource, MouseHoldState, UiClickTargets};
 #[cfg(feature = "takeover")]
 use super::oracles::ui_liveness_system;
 use super::oracles::{frame_timing_oracle_system, frozen_world_oracle_system};
-use super::scheduled::{synthetic_keyboard_bot_system, ScheduledHoldState};
+use super::scheduled::{scripted_bot_system, ScheduledHoldState};
 use super::scripted::{
     scripted_gamepad_system, scripted_motion_system, scripted_mouse_system, scripted_scroll_system,
     GamepadHoldState,
 };
 use super::{
-    force_single_threaded, install_panic_hook, is_chaos_bot, is_synthetic_keyboard_bot,
-    undelivered_input_findings, vacuity_findings, RunChoices, RunViolations, ScenarioResource,
+    force_single_threaded, install_panic_hook, is_scripted_bot, undelivered_input_findings,
+    vacuity_findings, RunViolations, ScenarioResource,
 };
 use crate::discovery::source_scan;
 use crate::enums::{BotType, PlaytestStatus};
@@ -669,17 +668,6 @@ pub(super) fn run_scenario_inner(
     // Delivery-trace ledger (B1 cheap tier): seeded like
     // RunViolations, drained by the driver loop.
     app.insert_resource(InputDeliveryLedger::default());
-    // ChoiceStream seed: effective-bot 0's seed (fleet law: one
-    // choice stream per RUN — every bot shares the stream, seeded
-    // from entry 0; v1 fleets are keyboard-scripted and never draw
-    // from it, so this only pins determinism of shared infra).
-    app.insert_resource(RunChoices(crate::choice::ChoiceStream::from_seed(
-        scenario
-            .effective_bots()
-            .next()
-            .map(|b| b.seed)
-            .unwrap_or_default(),
-    )));
 
     if scenario.simulated_time {
         app.insert_resource(TimeUpdateStrategy::ManualDuration(
@@ -712,13 +700,12 @@ pub(super) fn run_scenario_inner(
     // Register bot + oracle systems once. The keyboard modifier state
     // is RESET each run so a previous run's held Shift cannot leak
     // into a fresh scenario's logical-key case mapping.
-    app.init_resource::<ChaosHoldState>();
     app.init_resource::<ScheduledHoldState>();
     app.init_resource::<MouseHoldState>();
     app.init_resource::<GamepadHoldState>();
     app.insert_resource(KeyboardModifierState::default());
     app.insert_resource(CursorInputResource::default());
-    // Enumerated widget targets for the chaos mouse bot (`takeover`
+    // Enumerated widget targets (`takeover`
     // — see the census-neutrality comment above). Populated by the
     // driver loop after the first update; empty until then, which
     // routes every click through the legacy targeting path.
@@ -767,11 +754,7 @@ pub(super) fn run_scenario_inner(
             // the bots below stand down, so no two writers share a
             // held button, the cursor or the pad.
             (
-                chaos_bot_system
-                    .run_if(is_chaos_bot)
-                    .before(chaos_mouse_system),
-                chaos_mouse_system.run_if(is_chaos_bot),
-                synthetic_keyboard_bot_system.run_if(is_synthetic_keyboard_bot),
+                scripted_bot_system.run_if(is_scripted_bot),
                 scripted_mouse_system,
                 scripted_motion_system,
                 scripted_scroll_system,
@@ -868,7 +851,7 @@ pub(super) fn run_scenario_inner(
     // `app.update()` so ComputedNode/UiStack exist), then RE-CAPTURED
     // periodically (`UiSurfaceTracker::recapture_interval`, ~twice a
     // second) so surfaces spawned mid-run (menus, dialogs, tooltips)
-    // join the surface and the chaos mouse's `UiClickTargets` — the
+    // join the surface and `UiClickTargets` — the
     // snapshot-in-time blind spot this replaces. Each recapture's
     // entity-set deltas are recorded as notes (refusal over silence,
     // bounded — see UiSurfaceTracker).
@@ -1141,7 +1124,7 @@ pub(super) fn run_scenario_inner(
         // used (an explorer without declared keys): its keys, chords
         // and gamepad names all come from this one result.
         let scan = (explorer_bot
-            && declared.is_none_or(|s| !s.keys_given)
+            && declared.is_none_or(|s| s.keys.is_none())
             && !source_scan::scan_disabled())
         .then(source_scan::scan_root_from_env)
         .flatten()
@@ -1884,11 +1867,7 @@ pub(super) fn run_scenario_inner(
         .world_mut()
         .remove_resource::<RunState>()
         .unwrap_or_default();
-    let choices = app
-        .world_mut()
-        .remove_resource::<RunChoices>()
-        .map(|c| c.0.recorded)
-        .unwrap_or_default();
+    let choices: Vec<crate::choice::Choice> = Vec::new();
     // Run-end drains, oracle by oracle: episodes still open at the
     // last frame are judged on the span they accrued, and run-end
     // misses fire. They report into RunViolations, so they run before
@@ -2070,25 +2049,10 @@ pub(super) fn run_scenario_inner(
     // draws are not key presses. `details` carries the draw's label
     // (canonical key name): the recorded `value` indexes the draw-time
     // unheld-candidate list, which the report does not contain.
-    let mut action_log: Vec<crate::state::ActionEntry> = choices
-        .iter()
-        .filter_map(|c| {
-            let action = match c.kind {
-                crate::choice::ChoiceKind::Key => format!("key_press:{}", c.value),
-                _ => return None,
-            };
-            Some(crate::state::ActionEntry {
-                frame: c.frame,
-                source: "bot".to_string(),
-                action,
-                details: c.label.clone(),
-            })
-        })
-        .collect();
-    // Explorer v2: the scheduler bot emits no chaos
-    // `choices`, so its action log comes from the ActionQueue's own
-    // delivery log instead — same entry shape (frame, source, action,
-    // details) so the report's audit trail works for both bots.
+    // Explorer v2's action log comes from the ActionQueue's own
+    // delivery log — same entry shape (frame, source, action, details)
+    // the report audit trail uses.
+    let mut action_log: Vec<crate::state::ActionEntry> = Vec::new();
     if let Some(queue) = app
         .world()
         .get_resource::<crate::input::deliver::ActionQueue>()
@@ -2389,8 +2353,6 @@ pub(super) fn run_scenario_inner(
         // compatible). Crafted AFTER the run loop: pre-crash
         // landings ride the crash report (T10).
         captures: capture_rows,
-        source_derived_keys: None,
-        source_derived_notes: None,
         #[cfg(feature = "input-readers")]
         lw_declared,
         #[cfg(feature = "input-readers")]

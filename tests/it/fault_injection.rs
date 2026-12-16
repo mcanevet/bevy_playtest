@@ -25,7 +25,7 @@ fn short_scenario() -> Scenario {
     serde_json::from_str(
         r#"{
             "name": "fault-injection",
-            "bot": { "type": "chaos", "seed": 42 },
+            "bot": { "type": "explorer", "seed": 42 },
             "duration_s": 1.0,
             "tps": 60,
             "invariants": []
@@ -42,7 +42,7 @@ fn long_scenario() -> Scenario {
     serde_json::from_str(
         r#"{
             "name": "fault-injection-long",
-            "bot": { "type": "chaos", "seed": 42 },
+            "bot": { "type": "explorer", "seed": 42 },
             "duration_s": 5.0,
             "tps": 60,
             "invariants": [],
@@ -176,7 +176,7 @@ fn detects_warning_log() {
     let scenario: Scenario = serde_json::from_str(
         r#"{
             "name": "fault-injection-warn",
-            "bot": { "type": "chaos", "seed": 42 },
+            "bot": { "type": "explorer", "seed": 42 },
             "duration_s": 1.0,
             "tps": 60,
             "invariants": [],
@@ -313,7 +313,7 @@ fn detects_error_log_multithreaded_schedule() {
     let scenario: Scenario = serde_json::from_str(
         r#"{
             "name": "fault-injection-mt",
-            "bot": { "type": "chaos", "seed": 42 },
+            "bot": { "type": "explorer", "seed": 42 },
             "duration_s": 1.0,
             "tps": 60,
             "single_threaded": false

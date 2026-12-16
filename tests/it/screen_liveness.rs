@@ -35,13 +35,15 @@ use bevy_playtest::run_scenario;
 /// ticks later. Enough for one hash pair (the tier derivation needs
 /// >= 2 captures).
 fn scenario() -> bevy_playtest::scenario::Scenario {
-    serde_json::from_str(r#"{"bot":{"type":"chaos","seed":7},"duration_s":0.5,"tps":60}"#).unwrap()
+    serde_json::from_str(r#"{"bot":{"type":"explorer","seed":7},"duration_s":0.5,"tps":60}"#)
+        .unwrap()
 }
 
 /// Longer run: 1.2 s → several capture pairs (moving-scene drift
 /// and freeze-span evidence both need headroom).
 fn long_scenario() -> bevy_playtest::scenario::Scenario {
-    serde_json::from_str(r#"{"bot":{"type":"chaos","seed":7},"duration_s":1.2,"tps":60}"#).unwrap()
+    serde_json::from_str(r#"{"bot":{"type":"explorer","seed":7},"duration_s":1.2,"tps":60}"#)
+        .unwrap()
 }
 
 fn gpu_tests_skipped() -> bool {
@@ -427,7 +429,7 @@ fn ultra_short_run_refuses_instead_of_guessing() {
     });
 
     let tiny =
-        serde_json::from_str(r#"{"bot":{"type":"chaos","seed":7},"duration_s":0.2,"tps":60}"#)
+        serde_json::from_str(r#"{"bot":{"type":"explorer","seed":7},"duration_s":0.2,"tps":60}"#)
             .unwrap();
     let report = run_scenario(&mut app, &tiny).expect("run completes");
 
@@ -509,7 +511,7 @@ fn visually_silent_but_stepping_world_is_frozen_not_live() {
     }
 
     let scenario = serde_json::from_str::<bevy_playtest::scenario::Scenario>(
-        r#"{"bot":{"type":"chaos","seed":7},"duration_s":1.2,"tps":60,"record_digest":true}"#,
+        r#"{"bot":{"type":"explorer","seed":7},"duration_s":1.2,"tps":60,"record_digest":true}"#,
     )
     .unwrap();
     let report = run_scenario(&mut app, &scenario).expect("run completes");
