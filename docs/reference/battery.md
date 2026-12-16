@@ -113,21 +113,36 @@ Every battery run renders one compact plain-ASCII aggregate by default
 - **Verdict**: PASS/FAIL, effective seed(s), frames, wall time, finding
   counts, and the path to the full JSON report.
 
-The parent always writes the summary to `target/bevy_playtest/summary.md`
-and the full JSON report to `target/bevy_playtest/report.json`, and
-prints one short `playtest summary: target/bevy_playtest/summary.md`
-line. Because plain `cargo test` captures stdout of passing tests, the
-stable summary file is the least-surprising default place to read a
-green run; failing-test panic messages also include the same compact
-summary. `BEVY_PLAYTEST_SUMMARY=0` is the opt-out for the parent-side
-file/line; verdicts, exit codes and child-process behavior are
-unchanged either way.
+Each completed battery run writes its summary and full JSON report into
+its own unique directory, atomically (temp file + rename):
 
-Under cargo-nextest, passing-test output is hidden by default: read the
-stable files, or pass `--success-output` (`-S`) and/or
-`--failure-output` to show the short line; under Bazel, read the stable
-paths in the sandbox or pass `--test_arg=--nocapture` plus
-`--test_output=all` so the short line reaches `test.log`.
+```
+target/bevy_playtest/run-<pid>-<nanos>-<seq>/summary.md
+target/bevy_playtest/run-<pid>-<nanos>-<seq>/report.json
+```
+
+and prints one short `playtest summary: <that run's summary.md>` line.
+Unique per-run directories make parallel `cargo test` processes and
+multi-seed sweep loops race-free and keep every run's artifacts instead
+of overwriting one shared path. The summary's verdict line names the
+matching `report.json` in the same directory; the report JSON carries the
+same effective seeds and its own path so failure messages and the
+persisted summary agree. On start every battery run removes the legacy
+fixed paths `target/bevy_playtest/summary.md` / `report.json` (from older
+versions), so a stale PASS artifact can never masquerade as the current
+run — early failures write no new summary/report, and
+`BEVY_PLAYTEST_SUMMARY=0` suppresses both the summary file/line and the
+persisted report JSON copy (the returned report, verdict and exit code
+are unchanged; panic messages still include the compact summary).
+
+Because plain `cargo test` captures stdout of passing tests, the printed
+unique summary path (and the files it names) is the least-surprising
+default place to read a green run. Under cargo-nextest, passing-test
+output is hidden by default: read the unique files, or pass
+`--success-output` (`-S`) and/or `--failure-output` to show the short
+line; under Bazel, read the paths in the sandbox or pass
+`--test_arg=--nocapture` plus `--test_output=all` so the short line
+reaches `test.log`.
 
 ## Exit codes
 

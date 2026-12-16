@@ -316,19 +316,99 @@ fn summary_is_written_by_default_with_stable_files() {
         bevy_playtest::enums::PlaytestStatus::Pass,
         "summary writing must not disturb the verdict"
     );
-    let summary = std::fs::read_to_string(bevy_playtest::summary::SUMMARY_PATH)
-        .expect("summary file written by default");
+    let report_path = std::path::PathBuf::from(
+        report
+            .battery_report_path
+            .as_deref()
+            .expect("battery stamps its per-run report path"),
+    );
+    let summary_path = report_path.with_file_name("summary.md");
+    assert!(report_path.is_file(), "{}", report_path.display());
+    let summary = std::fs::read_to_string(&summary_path).expect("summary written by default");
     assert!(summary.contains("Explored:"), "{summary}");
     assert!(summary.contains("Oracles:"), "{summary}");
     assert!(summary.contains("Verdict: PASS"), "{summary}");
     assert!(summary.contains("seeds: 42"), "{summary}");
-    let json = std::fs::read_to_string(bevy_playtest::summary::REPORT_PATH)
-        .expect("report JSON written by default");
+    assert!(
+        summary.contains(&format!("report: {}", report_path.display())),
+        "{summary}"
+    );
+    let json = std::fs::read_to_string(&report_path).expect("report JSON written by default");
     let parsed: bevy_playtest::state::PlaytestReport =
         serde_json::from_str(&json).expect("stable report JSON parses");
     assert_eq!(parsed.status, bevy_playtest::enums::PlaytestStatus::Pass);
+    assert_eq!(parsed.effective_seeds, vec![42]);
     let text = bevy_playtest::summary::render_summary(&report, BUILTIN_BATTERY, None);
     assert!(text.contains("Verdict: PASS"), "{text}");
+    assert!(
+        text.contains(&format!("report: {}", report_path.display())),
+        "{text}"
+    );
+    if let Some(dir) = report_path.parent() {
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}
+
+#[test]
+fn summary_opt_out_writes_no_artifacts_and_cleans_legacy_paths() {
+    let _slot = common::run_slot();
+    struct Restore;
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            // SAFETY: test env mutation, serialized by the run slot.
+            unsafe { std::env::remove_var(bevy_playtest::summary::ENV_SUMMARY) };
+        }
+    }
+    let legacy_dir = std::path::Path::new(bevy_playtest::summary::ARTIFACT_DIR);
+    std::fs::create_dir_all(legacy_dir).unwrap();
+    let stale_summary = legacy_dir.join("summary.md");
+    let stale_report = legacy_dir.join("report.json");
+    std::fs::write(&stale_summary, "stale PASS").unwrap();
+    std::fs::write(&stale_report, "{}").unwrap();
+    // SAFETY: test env mutation, serialized by the run slot.
+    unsafe { std::env::set_var(bevy_playtest::summary::ENV_SUMMARY, "0") };
+    let restore = Restore;
+    let report = run_with_config(&BatteryConfig {
+        binary: env!("CARGO_BIN_EXE_takeover_demo_stock").to_string(),
+        scenario: BUILTIN_BATTERY.to_string(),
+        timeout_secs: 60,
+        seed_override: None,
+        params_override: None,
+    })
+    .expect("demo run completes");
+    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
+    assert!(report.battery_report_path.is_none());
+    assert_eq!(report.effective_seeds, vec![42]);
+    assert!(!stale_summary.exists());
+    assert!(!stale_report.exists());
+    drop(restore);
+}
+
+#[test]
+fn early_failure_cleans_stale_legacy_artifacts_without_writing_pass_summary() {
+    let _slot = common::run_slot();
+    // SAFETY: test env mutation, serialized by the run slot.
+    unsafe { std::env::remove_var(bevy_playtest::summary::ENV_SUMMARY) };
+    let dir = std::path::Path::new(bevy_playtest::summary::ARTIFACT_DIR);
+    std::fs::create_dir_all(dir).unwrap();
+    let stale_summary = dir.join("summary.md");
+    let stale_report = dir.join("report.json");
+    std::fs::write(&stale_summary, "Verdict: PASS").unwrap();
+    std::fs::write(&stale_report, "{}").unwrap();
+    let err = run_with_config(&BatteryConfig {
+        binary: "/definitely/not/a/game/binary".to_string(),
+        scenario: BUILTIN_BATTERY.to_string(),
+        timeout_secs: 1,
+        seed_override: None,
+        params_override: None,
+    })
+    .expect_err("missing binary is an infrastructure error");
+    assert!(matches!(
+        err,
+        bevy_playtest::battery::BatteryError::Spawn(_)
+    ));
+    assert!(!stale_summary.exists(), "stale PASS summary must be gone");
+    assert!(!stale_report.exists(), "stale report must be gone");
 }
 
 /// Minimal hand-built passing report for the `emit` seam pin: the

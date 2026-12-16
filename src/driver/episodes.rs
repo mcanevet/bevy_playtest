@@ -370,6 +370,12 @@ fn merge_report_fields(
                     }
                 }
                 acc.resource_changes = by_name.into_values().collect();
+                if let Some(coverage) = new_trace.state_coverage {
+                    crate::discovery::state_trace::merge_state_coverage(
+                        &mut acc.state_coverage,
+                        coverage,
+                    );
+                }
             }
             None => *trace = Some(new_trace),
         }
@@ -648,5 +654,91 @@ mod tests {
         merge_held(&mut merged, &mut ep1);
         assert_eq!(merged[0].frames_matched, 150);
         assert_eq!(merged[0].driver_advanced, Some(1.5));
+    }
+
+    #[test]
+    fn merge_report_fields_unions_state_coverage_across_episodes() {
+        fn report_with(entered: &str, never: &str, note: &str) -> PlaytestReport {
+            let mut report = PlaytestReport::crashed_empty();
+            report.state_trace = Some(crate::discovery::state_trace::StateTrace {
+                state_coverage: Some(crate::state::StateCoverage {
+                    by_state: vec![crate::state::StateTypeCoverage {
+                        state_type: "game::Phase".into(),
+                        declared_variants: vec!["Menu".into(), "Playing".into(), "Secret".into()],
+                        entered_variants: vec![entered.into()],
+                        never_entered: vec![never.into()],
+                    }],
+                    notes: vec![note.into()],
+                }),
+                ..Default::default()
+            });
+            report
+        }
+        let mut acc_trace = None;
+        let mut digest = Vec::new();
+        let mut progress = Vec::new();
+        let mut captures = Vec::new();
+        let mut held_rows = Vec::new();
+        #[cfg(feature = "takeover")]
+        let mut ui_surface = None;
+        #[cfg(feature = "takeover")]
+        let mut a11y_tree = None;
+        #[cfg(feature = "takeover")]
+        let mut entities = None;
+        #[cfg(feature = "render")]
+        let mut render_liveness = None;
+        #[cfg(feature = "screen")]
+        let mut screen_liveness = None;
+        let mut r0 = report_with("Menu", "Playing", "note-a");
+        merge_report_fields(
+            &mut r0,
+            &mut acc_trace,
+            &mut digest,
+            &mut progress,
+            &mut captures,
+            &mut held_rows,
+            #[cfg(feature = "takeover")]
+            &mut ui_surface,
+            #[cfg(feature = "takeover")]
+            &mut a11y_tree,
+            #[cfg(feature = "takeover")]
+            &mut entities,
+            #[cfg(feature = "render")]
+            &mut render_liveness,
+            #[cfg(feature = "screen")]
+            &mut screen_liveness,
+        );
+        let mut r1 = report_with("Playing", "Menu", "note-b");
+        merge_report_fields(
+            &mut r1,
+            &mut acc_trace,
+            &mut digest,
+            &mut progress,
+            &mut captures,
+            &mut held_rows,
+            #[cfg(feature = "takeover")]
+            &mut ui_surface,
+            #[cfg(feature = "takeover")]
+            &mut a11y_tree,
+            #[cfg(feature = "takeover")]
+            &mut entities,
+            #[cfg(feature = "render")]
+            &mut render_liveness,
+            #[cfg(feature = "screen")]
+            &mut screen_liveness,
+        );
+        let coverage = acc_trace
+            .expect("trace kept")
+            .state_coverage
+            .expect("coverage kept");
+        let row = &coverage.by_state[0];
+        assert_eq!(
+            row.declared_variants,
+            vec!["Menu", "Playing", "Secret"],
+            "{row:?}"
+        );
+        assert_eq!(row.entered_variants, vec!["Menu", "Playing"], "{row:?}");
+        assert_eq!(row.never_entered, vec!["Secret"], "{row:?}");
+        assert_eq!(coverage.notes, vec!["note-a", "note-b"]);
     }
 }

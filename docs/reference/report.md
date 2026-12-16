@@ -83,6 +83,14 @@
   key findings exactly as the child would
 - `schema_version`, `frame_count`, `tps`, `simulated_duration_s`,
   `wall_time_s`, `error`
+- `effective_seeds` (battery runs only, omitted when empty): the
+  effective bot seed(s) after precedence (`seed_override` >
+  external `bot_overrides.seed` > scenario/builtin seed), matching the
+  summary verdict line and failure-message summary
+- `battery_report_path` (battery runs only, omitted when summary output
+  is opted out or the stable report write failed): the exact
+  `target/bevy_playtest/run-<pid>-<nanos>-<seq>/report.json` path this
+  run wrote; the summary in the same directory points at it
 - `action_log`: `[{ frame, source, action, details }]` — audited bot
   inputs; `details` on a `key_press` entry names the canonical key the
   draw resolved to (the `action` value indexes the draw-time unheld-

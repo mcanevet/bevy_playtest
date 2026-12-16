@@ -11,12 +11,15 @@
 //! - **Verdict**: PASS/FAIL, seeds, frames, wall time, and where the
 //!   full JSON report lives.
 //!
-//! The battery parent writes the summary to a stable file
-//! ([`SUMMARY_PATH`]) and the report JSON to [`REPORT_PATH`], and prints
-//! one short line naming the summary path (visible on failure); the same
-//! summary is also included in failure panic messages. Passing-test
-//! stdout is captured by libtest, so the stable files are the default
-//! discovery path under plain `cargo test`.
+//! The battery parent writes each run's summary and report JSON into a
+//! unique per-run directory under [`ARTIFACT_DIR`]
+//! (`run-<pid>-<nanos>-<seq>/{summary.md,report.json}`), atomically,
+//! and prints one short line naming this run's summary path (visible on
+//! failure). The same summary is included in failure panic messages.
+//! Unique per-run paths keep parallel tests and seed sweeps race-free and
+//! preserve every run. Passing-test stdout is captured by libtest, so the
+//! printed path and stable files are the default discovery path under
+//! plain `cargo test`.
 //!
 //! Absence doctrine: a section whose report field is absent/empty is
 //! described as not applicable / not recorded with a reason, never
@@ -30,13 +33,12 @@ use crate::state::PlaytestReport;
 /// messages are unaffected). The game child never sees this variable.
 pub const ENV_SUMMARY: &str = "BEVY_PLAYTEST_SUMMARY";
 
-/// Stable summary file written by the battery parent (relative to the
-/// test process's working directory).
-pub const SUMMARY_PATH: &str = "target/bevy_playtest/summary.md";
-
-/// Stable full report JSON written by the battery parent alongside the
-/// summary.
-pub const REPORT_PATH: &str = "target/bevy_playtest/report.json";
+/// Directory under which each battery run writes its own unique
+/// artifact directory (`run-<pid>-<nanos>-<seq>/summary.md` and
+/// `report.json`), relative to the test process's working directory.
+/// Per-run directories make parallel tests and sweeps race-free and
+/// keep every run's summary/history instead of overwriting one path.
+pub const ARTIFACT_DIR: &str = "target/bevy_playtest";
 
 /// Rows per list cap inside the summary (counts stay complete).
 const ROW_CAP: usize = 12;
@@ -60,8 +62,21 @@ pub fn emit(report: &PlaytestReport, scenario: &str, seed: Option<u64>) -> Optio
 /// Render a report's compact human summary with a single optional seed
 /// override. Pure: same inputs, same bytes.
 pub fn render_summary(report: &PlaytestReport, scenario: &str, seed: Option<u64>) -> String {
-    let seeds: Vec<u64> = seed.into_iter().collect();
-    render_summary_with(report, scenario, &seeds, REPORT_PATH)
+    let seeds: Vec<u64> = seed.into_iter().collect::<Vec<_>>();
+    let seeds = if seeds.is_empty() {
+        report.effective_seeds.clone()
+    } else {
+        seeds
+    };
+    render_summary_with(
+        report,
+        scenario,
+        &seeds,
+        report
+            .battery_report_path
+            .as_deref()
+            .unwrap_or("(no stable report file for this run)"),
+    )
 }
 
 /// Render with the full effective seed list and the report path the
@@ -72,11 +87,16 @@ pub fn render_summary_with(
     seeds: &[u64],
     report_path: &str,
 ) -> String {
+    let seeds: Vec<u64> = if seeds.is_empty() && !report.effective_seeds.is_empty() {
+        report.effective_seeds.clone()
+    } else {
+        seeds.to_vec()
+    };
     let mut out = String::new();
     out.push_str(&format!("playtest summary: {scenario}\n"));
     render_explored(&mut out, report);
     render_oracles(&mut out, report);
-    render_verdict(&mut out, report, seeds, report_path);
+    render_verdict(&mut out, report, &seeds, report_path);
     out
 }
 
@@ -335,14 +355,36 @@ const INVARIANT_RULES: &[&str] = &[
     "structure_clearance",
 ];
 
+fn run_completed_evidence(report: &PlaytestReport) -> bool {
+    report.state_trace.is_some()
+        || report.capability_census.is_some()
+        || report.finding_summary.is_some()
+        || report.issue_gate.is_some()
+}
+
 fn render_oracles(out: &mut String, report: &PlaytestReport) {
     out.push_str("Oracles:\n");
     let ctx = report.escalation_context;
+    let completed = run_completed_evidence(report);
     for family in CORE_FAMILIES {
         let (applicable, reason) = match family.name {
+            "bounds & finite transforms" | "frozen world" => (
+                completed || has_any_rule(report, family.rules),
+                "run did not complete; oracle outcome not recorded",
+            ),
             "progress liveness" => (
                 !report.progress_samples.is_empty() || has_any_rule(report, family.rules),
                 "progress monitoring off or no samples recorded",
+            ),
+            "panic" => (
+                completed || report.metrics.crash_detected || has_any_rule(report, family.rules),
+                "run did not complete; panic capture not recorded",
+            ),
+            "logs" => (
+                report.log_capture_available == Some(true)
+                    || report.log_bridge_available == Some(true)
+                    || has_any_rule(report, family.rules),
+                "log capture/bridge not active/attested (mechanism off, lost, or pre-field report)",
             ),
             "input delivery" => (
                 !report.input_trace.is_empty()
@@ -350,18 +392,29 @@ fn render_oracles(out: &mut String, report: &PlaytestReport) {
                     || has_any_rule(report, family.rules),
                 "no injected inputs recorded",
             ),
+            "structural audits" => (
+                completed || has_any_rule(report, family.rules),
+                "run did not complete; structural audit not recorded",
+            ),
             "replay determinism" => (
                 report.replay_verified.is_some() || has_any_rule(report, family.rules),
                 "replay verification not requested",
             ),
-            _ => (true, ""),
+            "run guards" => (
+                completed || has_any_rule(report, family.rules),
+                "run did not complete; guard outcome not recorded",
+            ),
+            _ => (
+                completed,
+                "run did not complete; oracle outcome not recorded",
+            ),
         };
         let mut special_reason = None;
         if family.name == "replay determinism"
             && report.replay_verified == Some(false)
             && !has_any_rule(report, family.rules)
         {
-            special_reason = Some("requested but not performed (attestation gap)".to_string());
+            special_reason = Some("REQUESTED BUT NOT PERFORMED (attestation gap)".to_string());
         }
         out.push_str(&render_family(
             report,
@@ -379,7 +432,7 @@ fn render_oracles(out: &mut String, report: &PlaytestReport) {
         "render liveness",
         &["render_liveness"],
         report.render_liveness.is_some() || has_any_rule(report, &["render_liveness"]),
-        "render liveness not evaluated (feature/render path absent)",
+        "render path absent (feature off or non-visual app)",
         None,
         ctx,
     ));
@@ -389,7 +442,7 @@ fn render_oracles(out: &mut String, report: &PlaytestReport) {
         "screen liveness",
         &["screen_liveness"],
         report.screen_liveness.is_some() || has_any_rule(report, &["screen_liveness"]),
-        "screen liveness not evaluated (feature/render path absent)",
+        "screen capture path absent (feature off, renderless, or 3D)",
         None,
         ctx,
     ));
@@ -399,7 +452,7 @@ fn render_oracles(out: &mut String, report: &PlaytestReport) {
         &["capture_unfulfilled", "capture_clear_trap"],
         !report.captures.is_empty()
             || has_any_rule(report, &["capture_unfulfilled", "capture_clear_trap"]),
-        "no captures declared",
+        "no captures authored/landed or capture feature off",
         None,
         ctx,
     ));
@@ -455,7 +508,7 @@ fn render_family(
     }
     if parts.is_empty() {
         if let Some(reason) = special_reason {
-            parts.push(format!("not applicable ({reason})"));
+            parts.push(reason.to_string());
         } else if applicable {
             let info = rules.iter().all(|r| informational_under(ctx, r));
             parts.push(format!(
@@ -594,7 +647,7 @@ mod tests {
         assert!(text.contains("seeds: 42"), "{text}");
         assert!(text.contains("frames: 10"), "{text}");
         assert!(
-            text.contains("report: target/bevy_playtest/report.json"),
+            text.contains("report: (no stable report file for this run)"),
             "{text}"
         );
         assert!(text.is_ascii(), "{text}");
@@ -714,11 +767,62 @@ mod tests {
     }
 
     #[test]
-    fn replay_attestation_gap_is_disclosed() {
+    fn replay_attestation_gap_is_distinct_from_not_applicable() {
         let mut report = base_report();
         report.replay_verified = Some(false);
         let text = render_summary(&report, "battery", None);
-        assert!(text.contains("requested but not performed"), "{text}");
+        assert!(
+            text.contains("replay determinism: REQUESTED BUT NOT PERFORMED (attestation gap)"),
+            "{text}"
+        );
+        assert!(
+            !text.contains("replay determinism: not applicable"),
+            "{text}"
+        );
+        report.replay_verified = None;
+        let none = render_summary(&report, "battery", None);
+        assert!(
+            none.contains("replay determinism: not applicable (replay verification not requested)"),
+            "{none}"
+        );
+    }
+
+    #[test]
+    fn empty_report_does_not_claim_oracles_held() {
+        let crashed = PlaytestReport::crashed_empty();
+        let text = render_summary(&crashed, "battery", None);
+        assert!(text.contains("Verdict: FAIL"), "{text}");
+        assert!(!text.contains("bounds & finite transforms: held"), "{text}");
+        assert!(
+            text.contains(
+                "bounds & finite transforms: not applicable (run did not complete; oracle outcome not recorded)"
+            ),
+            "{text}"
+        );
+        assert!(
+            text.contains("logs: not applicable (log capture/bridge not active/attested"),
+            "{text}"
+        );
+        assert!(text.contains("progress liveness: not applicable"), "{text}");
+        assert!(
+            text.contains("authored invariants: not applicable"),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn mechanism_off_families_are_not_applicable() {
+        let mut report = base_report();
+        // Completed-run evidence for core families.
+        report.state_trace = Some(Default::default());
+        report.log_capture_available = None;
+        report.log_bridge_available = None;
+        let text = render_summary(&report, "battery", None);
+        assert!(text.contains("bounds & finite transforms: held"), "{text}");
+        assert!(text.contains("logs: not applicable"), "{text}");
+        assert!(text.contains("progress liveness: not applicable"), "{text}");
+        assert!(text.contains("input delivery: not applicable"), "{text}");
+        assert!(text.contains("captures: not applicable"), "{text}");
     }
 
     #[test]
