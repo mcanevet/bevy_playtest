@@ -568,10 +568,13 @@ and picks what to try next on the current screen:
   informational `frozen_world_idle` advisory ("idle with N untried
   candidate(s) — waiting for input?" or a recent-reaction/still-probing
   variant, escalated by `strict_warnings`) instead of the gating
-  `frozen_world` soft-lock. Once every candidate is tried, no recent
-  input reaction exists, and the explorer has stopped probing, the
-  gating `frozen_world` finding applies; other bots keep the legacy
-  gating behavior.
+  `frozen_world` soft-lock. Continued probing is bounded to twice the
+  grace window (1800 silent frames at the 900-frame battery grace, above
+  the clean mines benchmark's longest ~1286-frame inert-probe lull and
+  well before its 5000-frame budget). Once every candidate is tried, no
+  recent input reaction exists, and either the explorer has stopped
+  probing or that bound expires, the gating `frozen_world` finding
+  applies; other bots keep the legacy gating behavior.
 
 The old chaos `"explore": true` switch was removed together with the
 exploration bot it enabled: a scenario declaring `bot.explore` is

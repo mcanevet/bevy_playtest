@@ -673,8 +673,9 @@ recorded key substituted at least one token; unused keys reject at load), and
   excluded. A phantom-write interval with visible UI activity is not
   flagged, and a phantom streak that crossed as idle advisory escalates
   to gating `frozen_world` once untried candidates are exhausted, no
-  reaction is recent, and the explorer has stopped probing — unless UI
-  is still changing during the current interval.
+  reaction is recent, and either the probes stop or the bounded probing
+  grace expires — unless UI is still changing during the current
+  interval.
   Explorer v2 runs that still have untried candidates on the current
   surface, whose input produced a reaction within the last 300 frames
   beyond the grace window, or that are still actively emitting probes
@@ -686,14 +687,21 @@ recorded key substituted at least one token; unused keys reject at load), and
   exhausted but explorer is still probing; waiting for input?" — non-gating
   by default, escalated to gating by scenario `strict_warnings` (like
   `log_warn`). Surface exhaustion alone is not evidence that input
-  stopped: while probes continue the advisory holds, so a clean game
-  waiting for a click does not gate as a soft-lock. Once every candidate
-  has been tried, no recent reaction is recorded, and the explorer has
-  stopped probing (no emitted action within the same 300-frame margin),
-  or for non-explorer bots that carry no coverage, the gating
-  `frozen_world` finding applies; phantom-write crossings are classified
-  the same way. Stepping-digest `_meta.stepping` and phantom-write
-  details remain on `frozen_world` only.
+  stopped, but continued probing is bounded: the probing advisory lasts
+  at most twice the grace window (2 * `frozen_grace_frames`; 1800 silent
+  frames at the 900-frame/15s battery grace). That bound is strictly
+  above the clean mines benchmark's longest inert-probe lull
+  (~1286 frames, 601->1887, 33-35 candidates exhausted) with ~514 frames
+  of margin, so clean mines stays advisory, while a genuinely static or
+  soft-locked world still gates at frame 1801, well inside the
+  5000-frame budget. Gating applies once every candidate has been tried,
+  no recent reaction is recorded, and either the explorer has stopped
+  probing (no emitted action within the same 300-frame margin) or the
+  silent streak exceeds the bounded probing grace; non-explorer bots
+  that carry no coverage gate as before. Phantom-write crossings are
+  classified the same way with the same bound. Stepping-digest
+  `_meta.stepping` and phantom-write details remain on `frozen_world`
+  only.
 - `capability_census` (absent on crash stubs): load-time capability
   rows captured before bot/oracle registration — absence never
   means "no census"

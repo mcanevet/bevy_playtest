@@ -191,28 +191,28 @@ fn stepping_without_digest_stays_honest_unknown() {
     );
 }
 
-/// An exhausted surface is not evidence that input stopped when the
-/// explorer is still actively probing it. A clean game waiting for a
-/// click after its first-pass surface candidates were tried keeps the
-/// action queue busy with inert probes; that must stay the
-/// informational `frozen_world_idle` advisory, not gate as a
-/// soft-lock.
+/// An exhausted surface is not immediately evidence that input stopped
+/// when the explorer is still actively probing it. A clean mines-like
+/// inert-probe lull shorter than the bounded probing grace (2 * grace
+/// frames) stays the informational `frozen_world_idle` advisory.
 #[test]
-fn exhausted_surface_with_active_probes_stays_idle_advisory() {
+fn inert_probe_lull_under_bounded_window_stays_idle_advisory() {
     let _slot = common::run_slot();
     bevy_playtest::sinks::ensure_global_subscriber();
     let mut app = App::new();
     app.world_mut().spawn(Transform::from_xyz(0.0, 0.0, 0.0));
+    // Grace 0.4s = 24 frames, probing grace = 48 frames; 0.65s = 39
+    // frames stays comfortably under the bound.
     let scenario: Scenario = serde_json::from_str(
         r#"{"bot":{"type":"explorer","seed":7,
             "raw_surface":{"keys":["KeyA"],"mouse_buttons":[]}},
-            "duration_s":2.0,"tps":60,"liveness":{"timeout_s":0.4}}"#,
+            "duration_s":0.65,"tps":60,"liveness":{"timeout_s":0.4}}"#,
     )
     .expect("scenario parses");
     let report = run_scenario(&mut app, &scenario).expect("run completes");
     assert!(
         !report.violations.iter().any(|v| v.rule == "frozen_world"),
-        "an actively probing explorer must not gate frozen_world: {:?}",
+        "a lull under the bounded probing grace must not gate frozen_world: {:?}",
         report.violations
     );
     let idle = report
@@ -225,6 +225,37 @@ fn exhausted_surface_with_active_probes_stays_idle_advisory() {
         "idle detail must name the active probing: {:?}",
         idle.detail
     );
+}
+
+/// A permanently static world with a non-empty surface must still gate
+/// `frozen_world` once the bounded probing grace expires, even though
+/// explorer v2 keeps emitting refill probes forever.
+#[test]
+fn static_world_with_explorer_gates_within_bounded_horizon() {
+    let _slot = common::run_slot();
+    bevy_playtest::sinks::ensure_global_subscriber();
+    let mut app = App::new();
+    app.world_mut().spawn(Transform::from_xyz(0.0, 0.0, 0.0));
+    // Grace 24 frames, probing grace 48 frames: gating must arrive
+    // shortly after frame 49, long before the 2s budget ends.
+    let scenario: Scenario = serde_json::from_str(
+        r#"{"bot":{"type":"explorer","seed":7,
+            "raw_surface":{"keys":["KeyA"],"mouse_buttons":[]}},
+            "duration_s":2.0,"tps":60,"liveness":{"timeout_s":0.4}}"#,
+    )
+    .expect("scenario parses");
+    let report = run_scenario(&mut app, &scenario).expect("run completes");
+    let entry = report
+        .violations
+        .iter()
+        .find(|v| v.rule == "frozen_world")
+        .expect("a permanently static world must gate frozen_world");
+    assert!(
+        entry.first_frame <= 60,
+        "gating must arrive within the bounded horizon: {:?}",
+        entry
+    );
+    assert!(entry.detail.contains("soft-lock?"), "{}", entry.detail);
 }
 
 /// Interior-silent-tick evidence pin: digest state mutated ONLY at a
