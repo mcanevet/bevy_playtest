@@ -59,6 +59,17 @@ pub enum Check {
     Unmeasurable(String),
 }
 
+fn resource_matches<'a>(
+    trace: &'a StateTrace,
+    suffix: &str,
+) -> impl Iterator<Item = &'a crate::discovery::state_trace::ResourceChange> + 'a {
+    let suffix = suffix.to_string();
+    trace
+        .resource_changes
+        .iter()
+        .filter(move |r| r.name.ends_with(&format!("::{suffix}")) || r.name == suffix)
+}
+
 /// All frames at which a leaf check can be witnessed, sorted ascending.
 /// `None` means the check is unmeasurable; an empty vector means it never
 /// held. Composite checks use their first reach frame as a single witness.
@@ -106,11 +117,7 @@ fn witness_frames(check: &Check, trace: &StateTrace) -> Option<Vec<u64>> {
         Check::ResourceChangedAny(names) => {
             let mut all = Vec::new();
             for name in names {
-                if let Some(r) = trace
-                    .resource_changes
-                    .iter()
-                    .find(|r| r.name.ends_with(&format!("::{name}")) || r.name == *name)
-                {
+                for r in resource_matches(trace, name) {
                     all.extend(r.change_frames.iter().copied());
                     all.push(r.first_frame);
                     all.push(r.last_frame);
@@ -249,7 +256,7 @@ pub(crate) fn evaluate(check: &Check, trace: &StateTrace) -> Option<Option<u64>>
         }
         Check::ResourceChangedAny(names) => names
             .iter()
-            .filter_map(|n| resource(n))
+            .flat_map(|n| resource_matches(trace, n))
             .map(|r| r.first_frame)
             .min(),
         Check::ResourceChangedTimes {
@@ -663,6 +670,42 @@ mod tests {
         let mut two_changes = only_late_game.clone();
         two_changes.resource_changes[0].frames_changed = 3;
         assert_eq!(evaluate(&repeated_times, &two_changes), Some(Some(70)));
+    }
+
+    #[test]
+    fn resource_changed_any_collects_all_suffix_matching_resources() {
+        let mut t = trace();
+        t.schedules_run
+            .retain(|r| !(r.label == "OnEnter(Game)" && r.frame == 40));
+        let mut first = t.resource_changes[0].clone();
+        first.name = "game::Volume".into();
+        first.first_frame = 80;
+        first.last_frame = 80;
+        first.frames_changed = 1;
+        first.change_frames = vec![80];
+        let mut second = first.clone();
+        second.name = "ui::Volume".into();
+        second.first_frame = 30;
+        second.last_frame = 30;
+        second.change_frames = vec![30];
+        t.resource_changes = vec![first, second];
+        t.schedules_run.push(ScheduleRun {
+            frame: 50,
+            label: "OnEnter(Game)".into(),
+        });
+
+        let any = Check::ResourceChangedAny(vec!["Volume".into()]);
+        assert_eq!(
+            evaluate(&any, &t),
+            Some(Some(30)),
+            "the earliest matching resource wins"
+        );
+        let ordered = Check::Ordered(vec![Check::Entered(vec!["OnEnter(Game)".into()]), any]);
+        assert_eq!(
+            evaluate(&ordered, &t),
+            Some(Some(80)),
+            "the later matching resource is still a witness after frame 50"
+        );
     }
 
     #[test]

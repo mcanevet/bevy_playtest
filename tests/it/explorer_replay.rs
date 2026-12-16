@@ -748,3 +748,95 @@ fn unreflected_resource_change_is_a_distinct_archived_place() {
         "changing a plain non-Reflect resource must create a new place: {archive:?}"
     );
 }
+
+#[derive(States, Default, Debug, Clone, PartialEq, Eq, Hash)]
+enum DelayedPhase {
+    #[default]
+    Menu,
+    Arena,
+    Dead,
+}
+
+#[derive(Resource, Default, Debug)]
+struct DelayedFirstWrite(u32);
+
+#[derive(Resource, Default, Debug)]
+struct SecondWrite(u32);
+
+#[allow(clippy::too_many_arguments)]
+fn delayed_logic(
+    keys: Res<ButtonInput<KeyCode>>,
+    phase: Res<State<DelayedPhase>>,
+    generation: Res<Generation>,
+    mut frames: Local<u32>,
+    mut next: ResMut<NextState<DelayedPhase>>,
+    mut first: ResMut<DelayedFirstWrite>,
+    mut second: ResMut<SecondWrite>,
+    mut pending: Local<Option<u8>>,
+) {
+    if let Some(n) = *pending {
+        if n == 0 {
+            first.0 = 1;
+            *pending = None;
+        } else {
+            *pending = Some(n - 1);
+        }
+    }
+    match phase.get() {
+        DelayedPhase::Menu => {
+            *frames = 0;
+            if keys.just_pressed(KeyCode::KeyA) {
+                *pending = Some(2);
+            }
+            if keys.just_pressed(KeyCode::KeyN) {
+                second.0 = 1;
+                next.set(DelayedPhase::Arena);
+            }
+        }
+        DelayedPhase::Arena => {
+            *frames += 1;
+            let ttl = if generation.0 <= 1 { 8 } else { 100 };
+            if *frames >= ttl {
+                next.set(DelayedPhase::Dead);
+            }
+        }
+        DelayedPhase::Dead => {}
+    }
+}
+
+fn delayed_window_game() -> App {
+    static GENERATION: AtomicUsize = AtomicUsize::new(0);
+    let generation = GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
+    let mut app = App::new();
+    app.add_plugins(
+        bevy::DefaultPlugins
+            .build()
+            .disable::<bevy_winit::WinitPlugin>(),
+    );
+    app.init_state::<DelayedPhase>()
+        .init_resource::<DelayedFirstWrite>()
+        .init_resource::<SecondWrite>()
+        .insert_resource(Generation(generation))
+        .add_systems(Startup, setup)
+        .add_systems(Update, delayed_logic)
+        .add_systems(OnEnter(DelayedPhase::Menu), || {})
+        .add_systems(OnEnter(DelayedPhase::Arena), || {})
+        .add_systems(OnEnter(DelayedPhase::Dead), || {});
+    app
+}
+
+#[test]
+fn replay_waits_the_response_window_before_the_next_archived_action() {
+    let _slot = common::run_slot();
+    let scenario: bevy_playtest::scenario::Scenario = serde_json::from_str(
+        r#"{"bot":{"type":"explorer","seed":1,"raw_surface":{"keys":["KeyA","KeyN"],"mouse_buttons":[]}},"duration_s":10.0,"tps":60}"#,
+    )
+    .unwrap();
+    let report =
+        run_scenario_with_archive(delayed_window_game, &scenario).expect("archived run completes");
+    let archive = report.archive.expect("explorer archive summary");
+    assert!(
+        archive.replays_landed >= 1,
+        "replay must land after waiting out the first action's delayed-write window: {archive:?}"
+    );
+}
