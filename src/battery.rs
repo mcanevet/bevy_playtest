@@ -739,10 +739,69 @@ pub(crate) fn run_with_duration(
     // per-member block in a seed sweep is attributable and its
     // reproduce hint is self-contained. `emit` returning `None`
     // when unset is the byte-identical contract, pinnable by tests.
-    if let Some(text) = crate::summary::emit(&report, &config.scenario, config.seed_override) {
-        print!("{text}");
+    if crate::summary::requested() {
+        let seeds = effective_seeds(config);
+        let text = crate::summary::render_summary_with(
+            &report,
+            &config.scenario,
+            &seeds,
+            crate::summary::REPORT_PATH,
+        );
+        let summary_path = std::path::Path::new(crate::summary::SUMMARY_PATH);
+        let report_path = std::path::Path::new(crate::summary::REPORT_PATH);
+        let mut wrote_summary = false;
+        if let Some(parent) = summary_path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        if let Err(err) = std::fs::write(summary_path, &text) {
+            eprintln!(
+                "bevy_playtest: could not write summary {}: {err}",
+                summary_path.display()
+            );
+        } else {
+            wrote_summary = true;
+        }
+        match serde_json::to_vec_pretty(&report) {
+            Ok(bytes) => {
+                if let Err(err) = std::fs::write(report_path, bytes) {
+                    eprintln!(
+                        "bevy_playtest: could not write report JSON {}: {err}",
+                        report_path.display()
+                    );
+                }
+            }
+            Err(err) => {
+                eprintln!("bevy_playtest: could not serialize report JSON: {err}");
+            }
+        }
+        if wrote_summary {
+            println!("playtest summary: {}", summary_path.display());
+        }
     }
     Ok(report)
+}
+
+/// Effective bot seed(s) for the summary verdict line: an explicit
+/// override wins; otherwise the scenario's declared bot seed(s).
+fn effective_seeds(config: &BatteryConfig) -> Vec<u64> {
+    if let Some(seed) = config.seed_override {
+        return vec![seed];
+    }
+    let scenario = if config.scenario == BUILTIN_BATTERY {
+        crate::plugin::battery_scenario().ok()
+    } else {
+        std::fs::read_to_string(&config.scenario)
+            .ok()
+            .and_then(|text| serde_json::from_str::<crate::scenario::Scenario>(&text).ok())
+    };
+    let Some(scenario) = scenario else {
+        return Vec::new();
+    };
+    if !scenario.bots.is_empty() {
+        scenario.bots.iter().map(|bot| bot.seed).collect()
+    } else {
+        scenario.bot.iter().map(|bot| bot.seed).collect()
+    }
 }
 
 /// Opt-out for the deterministic-randomness shim (re-exported from
@@ -912,8 +971,13 @@ impl PlaytestReport {
             ));
         }
         lines.push_str(&format!(
-            "  reproduce: BEVY_PLAYTEST_SCENARIO={} cargo run --features playtest --bin <game>",
+            "  reproduce: BEVY_PLAYTEST_SCENARIO={} cargo run --features playtest --bin <game>\n",
             original_scenario
+        ));
+        lines.push_str(&crate::summary::render_summary(
+            self,
+            original_scenario,
+            None,
         ));
         lines
     }

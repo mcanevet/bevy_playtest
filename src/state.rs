@@ -288,6 +288,33 @@ pub struct EvidenceCoverage {
 /// Cap on the never-tried key list carried in the report.
 pub const COVERAGE_NEVER_TRIED_CAP: usize = 32;
 
+/// Reflected state-variant coverage (harness bookkeeping only): which
+/// declared variants of each reflected `States` enum were actually
+/// entered during the run. Only states whose `State<S>` resource is
+/// registered with reflection are visible here; absence means "not
+/// enumerable through reflection", never "no states exist".
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct StateCoverage {
+    /// One row per reflected state enums discovered in the type registry.
+    pub by_state: Vec<StateTypeCoverage>,
+    /// Honest caveats (e.g. a reflected state with no enum metadata).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub notes: Vec<String>,
+}
+
+/// Coverage for one reflected `States` enum.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct StateTypeCoverage {
+    /// The state enum's full type path.
+    pub state_type: String,
+    /// Every variant declared on the reflected enum, in declaration order.
+    pub declared_variants: Vec<String>,
+    /// Variants observed as the current state at least once, sorted.
+    pub entered_variants: Vec<String>,
+    /// Declared variants never observed, sorted (or declaration order).
+    pub never_entered: Vec<String>,
+}
+
 /// Playtest report.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct PlaytestReport {

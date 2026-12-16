@@ -99,41 +99,35 @@ disables the takeover.
 
 ## Human run summary
 
-`cargo test --features playtest` is quiet on success by design — the
-golden-verdict APIs panic only on divergence, and CI reads exit codes.
-To see what a run actually DID while iterating locally, set
-`BEVY_PLAYTEST_SUMMARY=1` in the **test process** (the parent):
+Every battery run renders one compact plain-ASCII aggregate by default
+— no env var or `--nocapture` needed to get it:
 
-```sh
-BEVY_PLAYTEST_SUMMARY=1 cargo test --features playtest -- --nocapture
-```
+- **Explored**: states entered of declared reflected state variants
+  (with the denominator and bounded never-reached list), candidates
+  tried/seen and reacted per evidence tier (bounded never-tried list),
+  and screens/places reached.
+- **Oracles**: one line per oracle family — held / fired (finding count,
+  occurrence count, first frame) / not applicable (and why) — with
+  gating and informational findings clearly separated under the run's
+  own escalation context.
+- **Verdict**: PASS/FAIL, effective seed(s), frames, wall time, finding
+  counts, and the path to the full JSON report.
 
-Every battery run then prints a plain-text summary of its report after
-the verdict: findings grouped gating-first with each oracle's rule,
-target, frames and count (classified informational under the run's own
-escalation context); passing-invariant evidence and near-misses; the
-explorer coverage block (places reached, candidates seen/tried/
-reacted per evidence tier) and place archive when present; mechanism
-attestations (replay verification — a
-requested-but-not-performed verification prints as an attestation gap,
-never as clean — log capture, log bridge, `ensure` echo, OS-randomness
-interception); and the issue-gate counts. Sections absent from a
-report are omitted, never printed as zeros: absence means "not
-applicable", a different statement than "zero of a thing that applies".
-Each block ends with the same reproduce one-liner the failure path
-prints. Sweep members print per-member summaries — the member's seed
-override appears in the header and the reproduce footer
-(`BEVY_PLAYTEST_SEED=<seed>`), so a per-member block is attributable
-in a sweep scrollback and reproducible from the printed block alone.
-The variable is presentation-only: verdicts, panic
-messages, exit codes and child-process behavior are identical with and
-without it — and with it unset, battery output is byte-identical.
+The parent always writes the summary to `target/bevy_playtest/summary.md`
+and the full JSON report to `target/bevy_playtest/report.json`, and
+prints one short `playtest summary: target/bevy_playtest/summary.md`
+line. Because plain `cargo test` captures stdout of passing tests, the
+stable summary file is the least-surprising default place to read a
+green run; failing-test panic messages also include the same compact
+summary. `BEVY_PLAYTEST_SUMMARY=0` is the opt-out for the parent-side
+file/line; verdicts, exit codes and child-process behavior are
+unchanged either way.
 
-Note on seeing the output: plain `cargo test` captures the stdout of
-passing tests, so pair the variable with `-- --nocapture`; with
-cargo-nextest, pass `--success-output` (`-S`) for passing runs; under
-Bazel, pass `--test_arg=--nocapture` (libtest capture hides the block
-otherwise) plus `--test_output=all` so it reaches `test.log`.
+Under cargo-nextest, passing-test output is hidden by default: read the
+stable files, or pass `--success-output` (`-S`) and/or
+`--failure-output` to show the short line; under Bazel, read the stable
+paths in the sandbox or pass `--test_arg=--nocapture` plus
+`--test_output=all` so the short line reaches `test.log`.
 
 ## Exit codes
 

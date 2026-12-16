@@ -291,44 +291,17 @@ fn os_randomness_is_deterministic_per_seed() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// BEVY_PLAYTEST_SUMMARY (parent-side, opt-in): when set in the
-/// test process, `run_with_config` prints the human summary of the
-/// report it produced. Capture the child-adjacent stdout via a
-/// pipe-captured echo run is not possible here (print! goes to the
-/// TEST process's stdout), so the seam pinned instead is the
-/// renderer call itself: env set => summary text exists; env unset
-/// => the battery emits nothing extra. Byte-level CI stability is
-/// the property this env exists to preserve, so the test proves the
-/// opt-in is inert when unset. Stdout capture of this process is
-/// not portable across harnesses (nextest, libtest), so the actual
-/// print statement is exercised live here: run the battery with
-/// the env set and assert the report is produced and correct — the
-/// printed block's CONTENT is covered by the summary unit tests
-/// (same pure renderer), so what this adds is that the battery
-/// plumbing reaches it without disturbing the verdict.
+/// Default parent-side summary: every battery run writes the compact
+/// summary + report JSON to stable paths and prints a short line with
+/// the summary path. `BEVY_PLAYTEST_SUMMARY=0` is the opt-out.
 #[test]
-fn summary_env_is_opt_in_parent_side() {
+fn summary_is_written_by_default_with_stable_files() {
     let _slot = common::run_slot();
-    struct Restore;
-    impl Drop for Restore {
-        fn drop(&mut self) {
-            // SAFETY: test env mutation, serialized by the run slot.
-            unsafe { std::env::remove_var(bevy_playtest::summary::ENV_SUMMARY) };
-        }
-    }
     // SAFETY: test env mutation, serialized by the run slot.
-    unsafe { std::env::set_var(bevy_playtest::summary::ENV_SUMMARY, "1") };
-    let restore = Restore;
-    // THE PRINT SEAM PIN (review r1 MINOR-2): `emit` is the exact
-    // function `run_with_duration` gates its `print!` on — with the
-    // env set it MUST return the rendered block, so a regression
-    // that deletes the battery's print hook (or breaks `emit`)
-    // fails HERE, not only at human eyeballs. The env is set
-    // process-wide under the run slot, so `emit` in this test and
-    // `emit` inside the battery call below read the same variable.
+    unsafe { std::env::remove_var(bevy_playtest::summary::ENV_SUMMARY) };
     assert!(
         bevy_playtest::summary::emit(&dummy_pass_report(), "battery", None).is_some(),
-        "emit must render when the env is set"
+        "emit must render by default (no env needed)"
     );
     let report = run_with_config(&BatteryConfig {
         binary: env!("CARGO_BIN_EXE_takeover_demo_stock").to_string(),
@@ -338,25 +311,24 @@ fn summary_env_is_opt_in_parent_side() {
         params_override: None,
     })
     .expect("demo run completes");
-    // The verdict must be unaffected by the printing hook: the demo
-    // passes clean, and the report object the caller receives is
-    // the same one rendered.
     assert_eq!(
         report.status,
         bevy_playtest::enums::PlaytestStatus::Pass,
-        "summary printing must not disturb the verdict"
+        "summary writing must not disturb the verdict"
     );
-    // And the real report renders with the battery's own scenario
-    // literal and seed-override plumbed through (None here — no
-    // override on this run, so no seed decoration either).
+    let summary = std::fs::read_to_string(bevy_playtest::summary::SUMMARY_PATH)
+        .expect("summary file written by default");
+    assert!(summary.contains("Explored:"), "{summary}");
+    assert!(summary.contains("Oracles:"), "{summary}");
+    assert!(summary.contains("Verdict: PASS"), "{summary}");
+    assert!(summary.contains("seeds: 42"), "{summary}");
+    let json = std::fs::read_to_string(bevy_playtest::summary::REPORT_PATH)
+        .expect("report JSON written by default");
+    let parsed: bevy_playtest::state::PlaytestReport =
+        serde_json::from_str(&json).expect("stable report JSON parses");
+    assert_eq!(parsed.status, bevy_playtest::enums::PlaytestStatus::Pass);
     let text = bevy_playtest::summary::render_summary(&report, BUILTIN_BATTERY, None);
-    assert!(text.contains("findings:"), "{text}");
-    assert!(
-        text.contains("reproduce: BEVY_PLAYTEST_SCENARIO=battery"),
-        "{text}"
-    );
-    assert!(!text.contains("BEVY_PLAYTEST_SEED"), "{text}");
-    drop(restore);
+    assert!(text.contains("Verdict: PASS"), "{text}");
 }
 
 /// Minimal hand-built passing report for the `emit` seam pin: the
