@@ -49,6 +49,7 @@ fn battery_params_override_flows_to_report_effective_params() {
         timeout_secs: 60,
         seed_override: None,
         params_override: Some(overrides),
+        explore_captures: None,
     })
     .expect("parameterized run completes");
 
@@ -89,6 +90,7 @@ fn battery_bot_overrides_stamp_the_report() {
         timeout_secs: 60,
         seed_override: None,
         params_override: Some(overrides),
+        explore_captures: None,
     })
     .expect("parameterized run completes");
 
@@ -107,6 +109,7 @@ fn builtin_scenario_applies_external_bot_overrides_seed_in_child_and_summary() {
         timeout_secs: 60,
         seed_override: None,
         params_override: Some(overrides),
+        explore_captures: None,
     })
     .expect("builtin smoke with bot_overrides completes");
     assert_eq!(report.effective_seeds, vec![77]);
@@ -136,6 +139,7 @@ fn builtin_scenario_applies_external_bot_overrides_seed_in_child_and_summary() {
         timeout_secs: 60,
         seed_override: Some(77),
         params_override: None,
+        explore_captures: None,
     })
     .expect("builtin smoke with seed_override completes");
     assert_eq!(report.effective_seeds, control.effective_seeds);
@@ -182,6 +186,7 @@ fn parameterized_scenario_file_reports_effective_seed_through_loader_seam() {
         timeout_secs: 60,
         seed_override: None,
         params_override: None,
+        explore_captures: None,
     })
     .expect("parameterized scenario completes");
     assert_eq!(report.effective_seeds, vec![13]);
@@ -219,6 +224,7 @@ fn battery_rejects_unknown_preset_in_layer() {
         timeout_secs: 60,
         seed_override: None,
         params_override: Some(overrides),
+        explore_captures: None,
     })
     .unwrap_err();
     // Since the rejection-skeleton slice (B3, roundtable v0.25) the
@@ -259,6 +265,7 @@ fn battery_rejects_legacy_bot_overrides_explore_with_migration_message() {
         timeout_secs: 60,
         seed_override: None,
         params_override: Some(overrides),
+        explore_captures: None,
     })
     .unwrap_err();
     match err {
@@ -290,6 +297,7 @@ fn battery_builtin_literal_rejects_legacy_bot_overrides_explore() {
         timeout_secs: 60,
         seed_override: None,
         params_override: Some(overrides),
+        explore_captures: None,
     })
     .unwrap_err();
     match err {
@@ -346,3 +354,108 @@ fn registered_preset_via_api_contributates_lowest_layer() {
 // other subprocess tests via `common::run_slot()` where present.
 // (Kept off here: params tests use distinct temp dirs and env
 // payloads, and the harness strips stray env vars per child.)
+
+// ---------------------------------------------------------------------------
+// battery_explore_captures: the free-walkthrough knob's external
+// parameter channel (the scenario-free activation path).
+// ---------------------------------------------------------------------------
+
+#[test]
+fn battery_explore_captures_field_flows_to_report_provenance() {
+    // The full chain for the knob: BatteryConfig field -> child
+    // ENV_PARAMS -> builtin battery literal applies it ->
+    // effective_params stamps the provenance so the run is
+    // reproducible from its own report. (Landing actual PNGs is
+    // GPU territory — the captures_runtime suite owns that; this
+    // twin pins the WIRING and the provenance.)
+    let _slot = common::run_slot();
+    let dir = std::env::temp_dir().join(format!(
+        "bevy_playtest_params_explore_field_{}_{}",
+        std::process::id(),
+        line!()
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    let report = run_with_config(&BatteryConfig {
+        binary: env!("CARGO_BIN_EXE_takeover_demo").to_string(),
+        scenario: "battery".to_string(),
+        timeout_secs: 120,
+        seed_override: None,
+        params_override: None,
+        explore_captures: Some(2),
+    })
+    .expect("battery run with the knob completes");
+    let eff = report.effective_params.expect("run was parameterized");
+    assert_eq!(
+        eff.sources.get("battery_explore_captures"),
+        Some(&bevy_playtest::params::ParamSource::External),
+        "the knob must stamp External provenance: {:?}",
+        eff.sources
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn battery_rejects_unknown_builtin_param_and_bad_knob_values() {
+    // The builtin battery literal accepts ONLY
+    // battery_explore_captures as an external param: anything
+    // else would substitute nowhere (silently doing nothing),
+    // and a non-integer/out-of-range knob value rejects loudly —
+    // the unused-param guard's rationale applied to the builtin
+    // path. Pure seams, no child process needed: the parent
+    // serializes, the takeover parses strictly at config time.
+    let _slot = common::run_slot();
+
+    // Unknown key via the parent -> child path.
+    let overrides = parse_env_params(r#"{"params":{"battery_some_other_thing": 1}}"#).unwrap();
+    let dir = std::env::temp_dir().join(format!(
+        "bevy_playtest_params_explore_unknown_{}_{}",
+        std::process::id(),
+        line!()
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    let err = run_with_config(&BatteryConfig {
+        binary: env!("CARGO_BIN_EXE_takeover_demo").to_string(),
+        scenario: "battery".to_string(),
+        timeout_secs: 120,
+        seed_override: None,
+        params_override: Some(overrides),
+        explore_captures: None,
+    })
+    .unwrap_err();
+    match &err {
+        BatteryError::ConfigRejected { reason, .. } => {
+            assert!(reason.contains("battery_some_other_thing"), "{reason}");
+            assert!(reason.contains("battery_explore_captures"), "{reason}");
+        }
+        other => panic!("expected ConfigRejected, got {other}"),
+    }
+
+    // Bad values straight through the scenario builder seam
+    // (no process spawn: the parse+validate of the builtin with
+    // params is pure).
+    for raw in [
+        "{\"params\":{\"battery_explore_captures\": 0}}",
+        "{\"params\":{\"battery_explore_captures\": 513}}",
+        "{\"params\":{\"battery_explore_captures\": \"eight\"}}",
+    ] {
+        let overrides = parse_env_params(raw).unwrap();
+        let err = bevy_playtest::plugin::battery_scenario_with_params(&overrides).unwrap_err();
+        assert!(
+            err.contains("battery_explore_captures"),
+            "value rejection must name the key ({raw}): {err}"
+        );
+    }
+
+    // The good value parses and re-validates clean.
+    let overrides = parse_env_params(r#"{"params":{"battery_explore_captures": 8}}"#).unwrap();
+    let (scenario, provenance) = bevy_playtest::plugin::battery_scenario_with_params(&overrides)
+        .expect("8 is a legal knob value");
+    assert_eq!(scenario.explore_captures, Some(8));
+    let provenance = provenance.expect("applied knob stamps provenance");
+    assert_eq!(
+        provenance.sources.get("battery_explore_captures"),
+        Some(&bevy_playtest::params::ParamSource::External)
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
+}

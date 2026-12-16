@@ -358,6 +358,7 @@ pub fn run_variant(
                     timeout_secs: 900,
                     seed_override: Some(seed),
                     params_override: None,
+                    explore_captures: None,
                 },
                 scenario_duration,
             );

@@ -244,6 +244,7 @@ pub fn run(binary: &str, scenario: &str) -> Result<PlaytestReport, BatteryError>
         timeout_secs: DEFAULT_TIMEOUT_SECS,
         seed_override: None,
         params_override: None,
+        explore_captures: None,
     })
 }
 
@@ -286,7 +287,29 @@ pub struct BatteryConfig {
     /// parameterized sweep member is reproducible from its own
     /// report without the parent's invocation.
     pub params_override: Option<crate::params::ScenarioOverrides>,
+    /// Explorer auto-captures (the free-walkthrough feature):
+    /// screenshot each NEW place the explorer first reaches, up to
+    /// N total. Applied as an external parameter on the builtin
+    /// battery literal (and rejected as an unknown parameter for
+    /// any other scenario path — a document wanting it authors the
+    /// `explore_captures` field directly). `None` = off. Also
+    /// settable without code via [`ENV_EXPLORE_CAPTURES`] in the
+    /// parent's environment; the env knob loses to this field when
+    /// both are set (explicit code beats ambient env).
+    pub explore_captures: Option<usize>,
 }
+
+/// Parent-side env knob for the free walkthrough:
+/// `BEVY_PLAYTEST_EXPLORE_CAPTURES=8 cargo test --features playtest`
+/// turns on up to 8 explore auto-captures for the battery run. Read
+/// by the battery PARENT only (like [`crate::summary::ENV_SUMMARY`]);
+/// it travels to the child as a `battery_explore_captures` param
+/// inside the existing [`crate::params::ENV_PARAMS`] payload, so the
+/// child's strict env contract gains no new variable. A non-integer
+/// or out-of-range value fails the run as a config error — a typo'd
+/// knob believed to have run is the worst repro failure mode there
+/// is (the seed contract's rationale, same shape).
+pub const ENV_EXPLORE_CAPTURES: &str = "BEVY_PLAYTEST_EXPLORE_CAPTURES";
 
 impl BatteryConfig {
     /// Config for a default battery run against `binary`: the
@@ -304,6 +327,7 @@ impl BatteryConfig {
             timeout_secs: DEFAULT_TIMEOUT_SECS,
             seed_override: None,
             params_override: None,
+            explore_captures: None,
         }
     }
 }
@@ -412,7 +436,6 @@ impl std::error::Error for BatteryError {}
 fn battery_temp_dir() -> std::path::PathBuf {
     battery_temp_dir_at(std::time::SystemTime::now())
 }
-
 /// [`battery_temp_dir`] with an injectable clock, so tests can pin the
 /// same-tick collision the counter exists to close.
 fn battery_temp_dir_at(now: std::time::SystemTime) -> std::path::PathBuf {
@@ -439,6 +462,53 @@ pub fn run_with_config(config: &BatteryConfig) -> Result<PlaytestReport, Battery
 /// [`run_with_config`] with the run's duration replaced (seconds of
 /// game time), for the evaluation's fixed frame budget. `None`
 /// changes nothing.
+/// Resolve the effective external-parameter layer for a run:
+/// the caller's `params_override`, merged with the explore-captures
+/// knob ([`BatteryConfig::explore_captures`] or the
+/// [`ENV_EXPLORE_CAPTURES`] env) expressed as a
+/// `battery_explore_captures` param. Precedence: the explicit
+/// config field beats the ambient env (code over environment, the
+/// seed contract's shape); both travel to the child INSIDE the
+/// existing [`crate::params::ENV_PARAMS`] payload, so the child's
+/// strict env contract is untouched. `None` when the run carries
+/// no parameterization at all (byte-identical child invocation).
+fn effective_overrides(
+    config: &BatteryConfig,
+) -> Result<Option<crate::params::ScenarioOverrides>, String> {
+    let from_field = config.explore_captures;
+    let from_env = match std::env::var_os(ENV_EXPLORE_CAPTURES) {
+        None => None,
+        Some(raw) => {
+            let text = raw.to_string_lossy();
+            match text.parse::<usize>() {
+                Ok(n) if (1..=512).contains(&n) => Some(n),
+                _ => {
+                    return Err(format!(
+                        "{ENV_EXPLORE_CAPTURES} must be an integer in 1..=512, \
+                         got '{text}' — a typo'd knob believed to have run is \
+                         the worst repro failure mode there is"
+                    ))
+                }
+            }
+        }
+    };
+    let chosen = match (from_field, from_env) {
+        // Explicit code beats ambient env (the seed contract's shape).
+        (Some(field), _) => Some(field),
+        (None, from_env) => from_env,
+    };
+    Ok(match chosen {
+        None => config.params_override.clone(),
+        Some(n) => {
+            let mut merged = config.params_override.clone().unwrap_or_default();
+            merged
+                .params
+                .insert("battery_explore_captures".to_string(), serde_json::json!(n));
+            Some(merged)
+        }
+    })
+}
+
 pub(crate) fn run_with_duration(
     config: &BatteryConfig,
     duration_s: Option<f32>,
@@ -577,8 +647,9 @@ pub(crate) fn run_with_duration(
     // cannot fail in practice (no unbounded recursion in a
     // shallow bundle); if it ever does, the run fails loud as an
     // infra error rather than silently dropping the layer.
-    if let Some(overrides) = &config.params_override {
-        match serde_json::to_string(overrides) {
+    let overrides = effective_overrides(config).map_err(BatteryError::Spawn)?;
+    if let Some(overrides) = overrides {
+        match serde_json::to_string(&overrides) {
             Ok(payload) => {
                 cmd.env(crate::params::ENV_PARAMS, payload);
             }
@@ -1596,6 +1667,7 @@ mod tests {
             timeout_secs: 1,
             seed_override: None,
             params_override: None,
+            explore_captures: None,
         };
         assert_eq!(effective_seeds(&config), vec![42], "builtin default");
         config.params_override = Some(overrides);
@@ -1616,6 +1688,7 @@ mod tests {
             timeout_secs: 1,
             seed_override: None,
             params_override: None,
+            explore_captures: None,
         };
         assert_eq!(effective_seeds(&file_config), vec![5], "scenario seed");
         let _ = std::fs::remove_file(&path);
@@ -1635,6 +1708,7 @@ mod tests {
             timeout_secs: 1,
             seed_override: None,
             params_override: None,
+            explore_captures: None,
         };
         assert_eq!(
             effective_seeds(&param_config),

@@ -257,6 +257,13 @@ pub(crate) struct CaptureEngine {
     /// changed-tick snapshot (the poll invariant's comparison
     /// basis: delta vs PREVIOUS frame, never an at-load baseline).
     event_watches: Vec<Option<EventWatch>>,
+    /// How many specs the run STARTED with (authored); the
+    /// dynamic tail beyond it is explore auto-captures appended
+    /// at runtime via [`CaptureEngine::request_place_capture`].
+    /// The authored audits (unfulfilled duty, tag-promises
+    /// integrity) stop at this boundary: auto captures are
+    /// evidence, never duty.
+    base_spec_count: usize,
 }
 
 /// Whether this spec's trigger is the WATCHING class
@@ -373,9 +380,63 @@ impl CaptureEngine {
             observed_fires: vec![0; scenario.captures.len()],
             watch_errors: vec![None; scenario.captures.len()],
             event_watches,
+            base_spec_count: n,
         }
     }
 
+    /// Append one RUNTIME capture spec (explore auto-captures).
+    /// Called by the driver at a NEW-place event with the place's
+    /// ordinal and first-frame. Returns the new spec index.
+    ///
+    /// The appended spec participates in the SAME disciplines as
+    /// authored specs: one-in-flight dispatch, the PNG
+    /// persistence path, the black-capture tripwire (a black
+    /// explore capture is a real finding — the bot reached a
+    /// place whose screen never drew) — but NOT the unfulfilled
+    /// audit: auto captures are informational evidence, the
+    /// capability, not a duty (the bot DID reach the place; the
+    /// shutter running out of runway is disclosed on the row,
+    /// never a gating violation).
+    ///
+    /// Sizing: `settle_frames` rungs the arrival before the shot
+    /// fires at `current_tick + settle`, so transient effects
+    /// (combat flashes, cutscene wipes) can settle out of the
+    /// frame. Cap accounting happens in the DRIVER (the caller
+    /// stops calling at the cap); this method trusts the caller.
+    #[cfg(feature = "screen")]
+    pub(crate) fn request_place_capture(
+        &mut self,
+        ordinal: usize,
+        first_frame: u64,
+        settle: u64,
+    ) -> usize {
+        let seq = self.specs.len() - self.base_spec_count;
+        let spec = CaptureSpec {
+            tag: format!("explore_{seq:03}"),
+            caption: Some(format!(
+                "explore auto-capture: place #{ordinal} first reached at frame {first_frame}"
+            )),
+            frame: None,
+            on_event: None,
+            on_transition: None,
+            settle_frames: Some(settle),
+            expect_clear: None,
+        };
+        let index = self.specs.len();
+        self.specs.push(spec);
+        self.slots.push(Slot::Pending {
+            fire_at: Some(first_frame + settle),
+        });
+        self.transition_seen.push(None);
+        self.observed_fires.push(0);
+        self.watch_errors.push(None);
+        self.event_watches.push(None);
+        index
+    }
+
+    /// How many AUTHORED specs the run started with (the dynamic
+    /// tail is explore auto-captures; audits that enumerate the
+    /// AUTHOR'S promises stop here).
     /// Record one AUTHORED landing the rig routed to us (D2-i):
     /// (request entity, image). The dispatch tick comes from OUR
     /// pending map (inserted at dispatch time). Moves the slot's
@@ -938,7 +999,7 @@ impl CaptureEngine {
                 .filter(|r| r.status.as_deref() == Some(STATUS_CAPTURED))
                 .count() as u64;
             let manifest = ManifestDoc {
-                expected: self.specs.len() as u64,
+                expected: self.base_spec_count as u64,
                 landed: persisted_count,
                 captures: manifest_rows
                     .iter()
@@ -1002,10 +1063,20 @@ impl CaptureEngine {
             let mut doc = String::new();
             doc.push_str("# Walkthrough\n\n");
             doc.push_str(&format!(
-                "Scenario-authored captures: {} expected, {} landed.\n\n",
-                self.specs.len(),
-                rows.len()
+                "Scenario-authored captures: {} expected, {} landed.\n",
+                self.base_spec_count,
+                rows.iter()
+                    .filter(|r| !r.tag.starts_with("explore_"))
+                    .count()
             ));
+            let explore_rows = rows
+                .iter()
+                .filter(|r| r.tag.starts_with("explore_"))
+                .count();
+            if explore_rows > 0 {
+                doc.push_str(&format!("Explorer auto-captures: {explore_rows} landed.\n"));
+            }
+            doc.push('\n');
             for section in &walkthrough {
                 doc.push_str("## ");
                 doc.push_str(&section.tag);
@@ -1126,7 +1197,11 @@ impl CaptureEngine {
     /// still Pending, surfacing the engine-absence boundary
     /// loudly.
     fn audit_unfulfilled(&self, violations: &mut Violations, landed_counts: &[u32]) {
-        for index in 0..self.specs.len() {
+        // Authored promises only: the dynamic tail (explore
+        // auto-captures) is informational evidence — a late
+        // new-place whose shot cannot land before run end is
+        // disclosed on the row, never a gating violation.
+        for index in 0..self.base_spec_count {
             let tag = &self.specs[index].tag;
             let landed = landed_counts[index];
             match &self.slots[index] {

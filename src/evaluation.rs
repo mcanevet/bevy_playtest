@@ -396,6 +396,7 @@ pub fn run_evaluation(
                 timeout_secs: 900,
                 seed_override: Some(seed),
                 params_override: None,
+                explore_captures: None,
             },
             Some(duration_s),
         );

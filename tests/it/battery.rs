@@ -43,6 +43,7 @@ fn battery_child_runs_in_its_own_cwd_and_home() {
         scenario: BUILTIN_BATTERY.to_string(),
         timeout_secs: 30,
         params_override: None,
+        explore_captures: None,
     })
     .expect_err("marker child writes no report, so the run must fail");
     // The child exits 0 after its self-checks — that refusal to
@@ -89,6 +90,7 @@ fn gpu_panic_gets_named_failure_with_remediation() {
         scenario: BUILTIN_BATTERY.to_string(),
         timeout_secs: 30,
         params_override: None,
+        explore_captures: None,
     })
     .expect_err("GPU-panic child writes no report, so the run must fail");
     match &err {
@@ -122,6 +124,7 @@ fn generic_panic_keeps_plain_no_report_failure() {
         scenario: BUILTIN_BATTERY.to_string(),
         timeout_secs: 30,
         params_override: None,
+        explore_captures: None,
     })
     .expect_err("generic-panic child writes no report, so the run must fail");
     match &err {
@@ -148,6 +151,7 @@ fn bounded_drain_survives_a_held_pipe() {
         scenario: BUILTIN_BATTERY.to_string(),
         timeout_secs: 3,
         params_override: None,
+        explore_captures: None,
     })
     .expect_err("parking child writes no report, so the run must fail");
     match &err {
@@ -189,6 +193,7 @@ fn held_pipe_does_not_block_exit_diagnosis() {
         scenario: BUILTIN_BATTERY.to_string(),
         timeout_secs: 3,
         params_override: None,
+        explore_captures: None,
     })
     .expect_err("grandchild-spawning child writes no report, so the run must fail");
     match &err {
@@ -228,6 +233,7 @@ fn os_randomness_is_deterministic_per_seed() {
             timeout_secs: 60,
             seed_override,
             params_override: None,
+            explore_captures: None,
         })
         .expect("demo run completes")
     };
@@ -309,6 +315,7 @@ fn summary_is_written_by_default_with_stable_files() {
         timeout_secs: 60,
         seed_override: None,
         params_override: None,
+        explore_captures: None,
     })
     .expect("demo run completes");
     assert_eq!(
@@ -374,6 +381,7 @@ fn summary_opt_out_writes_no_artifacts_and_cleans_legacy_paths() {
         timeout_secs: 60,
         seed_override: None,
         params_override: None,
+        explore_captures: None,
     })
     .expect("demo run completes");
     assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
@@ -401,6 +409,7 @@ fn early_failure_cleans_stale_legacy_artifacts_without_writing_pass_summary() {
         timeout_secs: 1,
         seed_override: None,
         params_override: None,
+        explore_captures: None,
     })
     .expect_err("missing binary is an infrastructure error");
     assert!(matches!(

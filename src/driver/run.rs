@@ -455,6 +455,15 @@ fn lw_fresh_read_wins(kept: usize, fresh: &[crate::discovery::lw::LwDeclaration]
 /// Explorer v2 replay: driver frames without a new archived place before
 /// live exploration is considered stalled (3 s at 60 tps).
 pub(super) const STALL_WINDOW_FRAMES: u64 = 180;
+
+/// Explore auto-captures: frames between the bot's first reach of
+/// a new place and the shot firing. The 2-frame default mirrors
+/// [`MATCH_SETTLE_FRAMES`]: two frames for transient visuals
+/// (flashes, wipes, the move's own landing shake) to drain before
+/// the PNG freezes the moment, while staying inside the replay
+/// liveness window so a stall-driven hand-back cannot orphan a
+/// queued shot late in the run.
+pub(super) const EXPLORE_CAPTURE_SETTLE_FRAMES: u64 = 2;
 /// Explorer v2 replay: consecutive observed frames the target place key
 /// must match before a replay counts as landed.
 pub(super) const MATCH_SETTLE_FRAMES: u32 = 2;
@@ -942,7 +951,8 @@ pub(super) fn run_scenario_inner(
     // re-attempts every tick until served; adjacency queues, never
     // drops.
     #[cfg(feature = "screen")]
-    let mut capture_engine = (!scenario.captures.is_empty())
+    let mut capture_engine = (!scenario.captures.is_empty()
+        || scenario.explore_captures.is_some())
         .then(|| -> Result<crate::discovery::captures::CaptureEngine, crate::scenario::ScenarioError> {
         // on_event load resolution (memo-locked, M1-GENERIC): the
         // short names resolve against registered `Messages<T>`
@@ -1109,6 +1119,11 @@ pub(super) fn run_scenario_inner(
         // archived (stall detection), and the replay prefix state (None
         // outside a replay prefix).
         let mut last_new_place_frame = episode_start_frame;
+        // Explore auto-captures issued so far (cap = scenario
+        // .explore_captures); counting happens at the new-place
+        // hook, one per NEW place, so the cap bounds shots by
+        // exploration novelty.
+        let mut explore_capture_issued: usize = 0;
         let mut replay_prefix: Option<ReplayPrefix> = match &config.phase {
             EpisodePhase::Replay { target, actions } => Some(ReplayPrefix {
                 target: *target,
@@ -1375,8 +1390,31 @@ pub(super) fn run_scenario_inner(
                             .world()
                             .get_resource::<crate::input::deliver::ActionQueue>()
                             .map_or(empty, |q| &q.log);
-                        if archive.record_identity(place, frame, log) {
+                        let is_new_place = archive.record_identity(place, frame, log);
+                        if is_new_place {
                             last_new_place_frame = frame;
+                            // Free-walkthrough auto-captures: the
+                            // explorer's first reach of a new
+                            // place is exactly the "see what the
+                            // bot saw" moment; enqueue a shot up
+                            // to the authored cap (N). Counting
+                            // only NEW places means revisits cost
+                            // nothing and the cap bounds the
+                            // run's screenshots by exploration
+                            // novelty, not visitation.
+                            #[cfg(feature = "screen")]
+                            if let Some(cap_n) = scenario.explore_captures {
+                                if explore_capture_issued < cap_n {
+                                    explore_capture_issued += 1;
+                                    if let Some(engine) = capture_engine.as_mut() {
+                                        engine.request_place_capture(
+                                            explore_capture_issued,
+                                            frame,
+                                            EXPLORE_CAPTURE_SETTLE_FRAMES,
+                                        );
+                                    }
+                                }
+                            }
                         }
                     }
                 }

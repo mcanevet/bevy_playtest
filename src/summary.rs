@@ -95,6 +95,7 @@ pub fn render_summary_with(
     let mut out = String::new();
     out.push_str(&format!("playtest summary: {scenario}\n"));
     render_explored(&mut out, report);
+    render_explore_captures(&mut out, report);
     render_oracles(&mut out, report);
     render_verdict(&mut out, report, &seeds, report_path);
     out
@@ -360,6 +361,41 @@ fn run_completed_evidence(report: &PlaytestReport) -> bool {
         || report.capability_census.is_some()
         || report.finding_summary.is_some()
         || report.issue_gate.is_some()
+}
+
+/// Explore auto-captures: one compact presence line when the run
+/// produced any (K landed / L attempted, outdir pointer). Absent
+/// entirely when none were attempted - the additive convention;
+/// absence never claims "configured off", it just means this run
+/// has nothing to show.
+fn render_explore_captures(out: &mut String, report: &PlaytestReport) {
+    let rows: Vec<&crate::state::ReportCapture> = report
+        .captures
+        .iter()
+        .filter(|c| {
+            c.tag.starts_with("explore_")
+                && c.caption
+                    .as_deref()
+                    .is_some_and(|c| c.starts_with("explore auto-capture"))
+        })
+        .collect();
+    if rows.is_empty() {
+        return;
+    }
+    let landed = rows.iter().filter(|c| c.png_file_name.is_some()).count();
+    let outdir = rows
+        .iter()
+        .find_map(|c| c.outdir.clone())
+        .unwrap_or_default();
+    out.push_str(&format!(
+        "explore captures: {landed}/{} landed (PNGs in {})\n",
+        rows.len(),
+        if outdir.is_empty() {
+            "(unavailable)"
+        } else {
+            &outdir
+        }
+    ));
 }
 
 fn render_oracles(out: &mut String, report: &PlaytestReport) {

@@ -444,8 +444,19 @@ fn run_takeover(app: &mut App, config: &TakeoverConfig) -> ! {
             Err(err) => reject(config, &err),
         }
     } else if config.scenario_path == BATTERY_LITERAL {
-        match battery_scenario() {
-            Ok(s) => s,
+        match battery_scenario_with_params(&config.params) {
+            Ok((s, provenance)) => {
+                // Stamp provenance only when the external layer
+                // ACTED (the builder returns it exactly when it
+                // applied a knob) — a run with explore-captures
+                // on is reproducible from its own report (the
+                // same disclosure doctrine as params_override on
+                // files).
+                if provenance.is_some() {
+                    effective_params = provenance;
+                }
+                s
+            }
             Err(err) => reject(config, &err),
         }
     } else {
@@ -1748,6 +1759,69 @@ pub fn battery_scenario() -> Result<crate::scenario::Scenario, String> {
     crate::scenario::validate_scenario(&scenario)
         .map_err(|err| format!("built-in battery scenario failed validation: {err}"))?;
     Ok(scenario)
+}
+
+/// The built-in battery scenario WITH the external explore-captures
+/// override applied (see [`crate::params::ENV_PARAMS`] payloads like
+/// `{"params":{"battery_explore_captures":8}}`). The override acts
+/// the same way a document field would — parsed by the strict scenario
+/// schema and linted — so a typo in the value rejects loudly before
+/// the first tick, and the provenance is stamped on the report via
+/// `effective_params` (a run with captures on is reproducible from
+/// its own report). Keys other than `battery_explore_captures` reject:
+/// the battery literal declares no tokens, so an external param could
+/// never substitute anywhere and would otherwise silently do nothing
+/// (the unused-param guard's rationale, applied to the builtin path).
+pub fn battery_scenario_with_params(
+    external: &crate::params::ScenarioOverrides,
+) -> Result<
+    (
+        crate::scenario::Scenario,
+        Option<crate::params::EffectiveParams>,
+    ),
+    String,
+> {
+    let mut scenario = battery_scenario()?;
+    let mut sources = std::collections::BTreeMap::new();
+    for (key, value) in &external.params {
+        if key != "battery_explore_captures" {
+            return Err(format!(
+                "unknown battery parameter '{key}' — the builtin battery \
+                 scenario accepts only battery_explore_captures (a number \
+                 of explore auto-captures); other parameters would never \
+                 substitute anywhere in the builtin literal"
+            ));
+        }
+        let Some(n) = value.as_u64().filter(|n| *n <= 512) else {
+            return Err(format!(
+                "battery_explore_captures must be an integer in 1..=512, \
+                 got {value}"
+            ));
+        };
+        if n == 0 {
+            return Err("battery_explore_captures 0 is a no-op masquerading as \
+                 configuration — omit the key (off) or set >= 1"
+                .into());
+        }
+        scenario.explore_captures = Some(n as usize);
+        sources.insert(key.clone(), crate::params::ParamSource::External);
+    }
+    if scenario.explore_captures.is_some() {
+        // Re-lint with the field set so every honesty rule runs
+        // (explorer present, screen feature present) against the
+        // ACTUAL effective scenario, not the untouched literal.
+        crate::scenario::validate_scenario(&scenario)
+            .map_err(|err| format!("built-in battery scenario failed validation: {err}"))?;
+    }
+    let provenance = scenario
+        .explore_captures
+        .map(|_| crate::params::EffectiveParams {
+            preset: None,
+            params: external.params.clone(),
+            sources,
+            bot_overrides: None,
+        });
+    Ok((scenario, provenance))
 }
 
 /// Env var marking a replay-verification PASS-B child process: the

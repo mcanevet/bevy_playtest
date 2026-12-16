@@ -151,3 +151,51 @@ pub(super) fn validate_captures(scenario: &Scenario, errors: &mut Vec<ScenarioEr
         }
     } // cfg(scenario-captures)
 }
+
+/// Explore-driven auto-captures: the SCENARIO-FIELD layer of the
+/// free-walkthrough feature. Runs BEFORE the (superblock) feature
+/// gate on purpose: an author who turns it on in a screen-less build
+/// gets the load rejection here, not silence later.
+pub(super) fn validate_explore_captures(scenario: &Scenario, errors: &mut Vec<ScenarioError>) {
+    let Some(n) = scenario.explore_captures else {
+        return; // Absent = off (additive-field doctrine).
+    };
+    if n == 0 {
+        errors.push(ScenarioError::Rejected(
+            "explore_captures 0 is a no-op masquerading as configuration — \
+             omit the field (off) or set >= 1"
+                .into(),
+        ));
+        return;
+    }
+    if n > 512 {
+        errors.push(ScenarioError::Rejected(format!(
+            "explore_captures {n} exceeds the sanity cap 512 — each capture is a \
+             real render; bound the walkthrough"
+        )));
+        return;
+    }
+    // Authoring honesty: the field promises NEW-PLACE auto-captures.
+    // Only the explorer bot first-reaches places; any other bot set
+    // (or no bot at all) makes the promise vacuous — reject loudly
+    // (loud-early doctrine) rather than parsing into a silent no-op
+    // (the component-names lesson).
+    let has_explorer = scenario
+        .effective_bots()
+        .any(|bot| bot.bot_type == crate::enums::BotType::Explorer);
+    if !has_explorer {
+        errors.push(ScenarioError::Rejected(
+            "explore_captures is set but the scenario has no explorer bot — \
+             only the explorer first-reaches new places, so the promise \
+             is vacuous; add a \"type\": \"explorer\" bot or remove the field"
+                .into(),
+        ));
+    }
+    if !cfg!(feature = "screen") {
+        errors.push(ScenarioError::Rejected(
+            "explore_captures is set but this bevy_playtest build lacks the \
+             `screen` feature: the capture engine is compiled out"
+                .into(),
+        ));
+    }
+}

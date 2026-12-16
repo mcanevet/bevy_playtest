@@ -1264,3 +1264,195 @@ fn partial_fulfillment_findings_must_match_landed_counts() {
         }
     }
 }
+
+// ---------------------------------------------------------------------------
+// Explorer auto-captures (`explore_captures`): runtime twins for
+// the free-walkthrough build. The engine participates in the
+// same dispatch/landing machinery as authored captures; the new
+// behaviors under test are the ENQUEUE at a new place, the CAP,
+// and the informational (never gating) treatment of unlanded
+// auto shots.
+// ---------------------------------------------------------------------------
+
+fn explorer_scenario_with_knob(knob: &str) -> bevy_playtest::scenario::Scenario {
+    let comma = if knob.is_empty() { "" } else { "," };
+    let s = format!(
+        r#"{{"bot":{{"type":"explorer","seed":42}},"duration_s":1.0,"tps":60{comma}{knob}}}"#
+    );
+    serde_json::from_str(&s).unwrap()
+}
+
+/// Enqueue/land with a control: with the knob ON, a run whose
+/// explorer reaches new places yields explore_ PNG rows; with the
+/// knob OFF (control), the very same scenario-minus-knob yields
+/// zero explore_ rows. Both runs share the same game and bot —
+/// the ONLY difference is the knob, so the rows prove the knob.
+#[test]
+fn explore_captures_land_rows_and_the_control_lands_none() {
+    if gpu_tests_skipped() {
+        eprintln!("skipping: BEVY_PLAYTEST_TEST_SKIP_GPU set");
+        return;
+    }
+    let _slot = common::run_slot();
+
+    // A scene with a couple of interactables so the explorer has
+    // places to distinguish; a bare camera would collapse all
+    // frames to one place and the first reach fires at frame 0's
+    // observation regardless — one row is still proof.
+    let mut app_on = gpu_app(|app| {
+        app.add_systems(Startup, |mut commands: Commands| {
+            commands.spawn(Camera2d);
+            commands.spawn((
+                bevy_sprite::Sprite::default(),
+                Transform::from_xyz(-100.0, 0.0, 0.0),
+            ));
+            commands.spawn((
+                bevy_sprite::Sprite::default(),
+                Transform::from_xyz(100.0, 0.0, 0.0),
+            ));
+        });
+    });
+    let scenario_on = explorer_scenario_with_knob(r#""explore_captures": 4"#);
+    let report_on = run_scenario(&mut app_on, &scenario_on).expect("run completes");
+
+    let rows_on: Vec<_> = report_on
+        .captures
+        .iter()
+        .filter(|c| c.tag.starts_with("explore_"))
+        .collect();
+    assert!(
+        !rows_on.is_empty(),
+        "knob ON must land explore rows when the explorer reaches new places \
+         (captures: {:?})",
+        report_on.captures
+    );
+    for row in &rows_on {
+        assert!(
+            row.png_file_name.is_some(),
+            "landed explore rows must persist their PNG (row: {row:?})"
+        );
+    }
+
+    // Control: same scenario shape, knob absent.
+    let mut app_off = gpu_app(|app| {
+        app.add_systems(Startup, |mut commands: Commands| {
+            commands.spawn(Camera2d);
+            commands.spawn((
+                bevy_sprite::Sprite::default(),
+                Transform::from_xyz(-100.0, 0.0, 0.0),
+            ));
+            commands.spawn((
+                bevy_sprite::Sprite::default(),
+                Transform::from_xyz(100.0, 0.0, 0.0),
+            ));
+        });
+    });
+    let scenario_off = explorer_scenario_with_knob("");
+    let report_off = run_scenario(&mut app_off, &scenario_off).expect("run completes");
+    let rows_off: Vec<_> = report_off
+        .captures
+        .iter()
+        .filter(|c| c.tag.starts_with("explore_"))
+        .collect();
+    assert!(
+        rows_off.is_empty(),
+        "the control (knob absent) must land ZERO explore rows: {rows_off:?}"
+    );
+}
+
+/// The cap bounds shots by exploration novelty, not visitation:
+/// a cap of 1 with a bot that revisits its one-and-only place a
+/// hundred times still yields AT MOST one explore row.
+#[test]
+fn explore_captures_cap_bounds_rows() {
+    if gpu_tests_skipped() {
+        eprintln!("skipping: BEVY_PLAYTEST_TEST_SKIP_GPU set");
+        return;
+    }
+    let _slot = common::run_slot();
+    // A scene that GUARANTEES many distinguishable places: sprites
+    // hop to fresh positions every 10 frames, so the content
+    // digest (a place-key part) changes on a schedule independent
+    // of what the bot does. With the cap neutered (RED-PROOF
+    // probe) this must flood rows; with the cap LIVE it must
+    // clamp to one.
+    let mut app = gpu_app(|app| {
+        app.add_systems(Startup, |mut commands: Commands| {
+            commands.spawn(Camera2d);
+            for i in 0..8 {
+                commands.spawn((
+                    bevy_sprite::Sprite::default(),
+                    bevy_transform::components::Transform::from_xyz(
+                        40.0 * (i % 4) as f32 - 60.0,
+                        40.0 * (i / 4) as f32 - 20.0,
+                        0.0,
+                    ),
+                ));
+            }
+        });
+        // Frame-counter driven hops: every 10 frames the sprites
+        // permute, guaranteeing fresh content digests (the virtual
+        // clock advances deterministically under the takeover).
+        app.add_systems(
+            Update,
+            |mut frame: Local<u32>, mut q: Query<&mut Transform>| {
+                let step = *frame / 10;
+                for (i, mut t) in q.iter_mut().enumerate() {
+                    t.translation.x = 40.0 * ((i as u32 + step) % 9) as f32;
+                }
+                *frame += 1;
+            },
+        );
+    });
+    // Longer run (2s) so the 10-frame hops have time to mint
+    // multiple distinct places; only the LAST assertion differs
+    // under the cap.
+    let s =
+        r#"{"bot":{"type":"explorer","seed":42},"duration_s":2.0,"tps":60,"explore_captures": 1}"#;
+    let scenario: bevy_playtest::scenario::Scenario = serde_json::from_str(s).unwrap();
+    let report = run_scenario(&mut app, &scenario).expect("run completes");
+    let rows: Vec<_> = report
+        .captures
+        .iter()
+        .filter(|c| c.tag.starts_with("explore_"))
+        .collect();
+    assert!(
+        rows.len() <= 1,
+        "cap 1 must yield at most one explore row, got {} ({rows:?})",
+        rows.len()
+    );
+}
+
+/// Informational semantics: an auto capture that cannot land
+/// before run end (late new-place, readback raced the exit) is
+/// disclosed on the row, NEVER a gating capture_unfulfilled on
+/// an explore tag. Authored-capture unfulfillment stays gating;
+/// the knob's own shots are evidence, not duty.
+#[test]
+fn unlanded_explore_shots_are_never_gating_findings() {
+    if gpu_tests_skipped() {
+        eprintln!("skipping: BEVY_PLAYTEST_TEST_SKIP_GPU set");
+        return;
+    }
+    let _slot = common::run_slot();
+    let mut app = gpu_app(|app| {
+        app.add_systems(Startup, |mut commands: Commands| {
+            commands.spawn(Camera2d);
+        });
+    });
+    let scenario = explorer_scenario_with_knob(r#""explore_captures": 4"#);
+    let report = run_scenario(&mut app, &scenario).expect("run completes");
+    let explore_gating: Vec<_> = report
+        .violations
+        .iter()
+        .filter(|v| v.rule == "capture_unfulfilled" && v.detail.contains("explore_"))
+        .collect();
+    assert!(
+        explore_gating.is_empty(),
+        "explore tags must never gate via capture_unfulfilled (the bot \
+         reached the place; the shutter ran out of runway): {explore_gating:?}"
+    );
+    // And the tripswire stays honest: if any explore row LANDED,
+    // a black-frame trip may still fire as capture_clear_trap
+    // (a real finding) — allowed, never required.
+}
