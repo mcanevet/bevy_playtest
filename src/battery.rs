@@ -1607,7 +1607,7 @@ mod tests {
             std::env::temp_dir().join(format!("bevy_pt_seed_scenario_{}.json", std::process::id()));
         std::fs::write(
             &path,
-            r#"{"bot":{"type":"chaos","seed":5},"duration_s":0.2,"tps":60}"#,
+            r#"{"bot":{"type":"explorer","seed":5},"duration_s":0.2,"tps":60}"#,
         )
         .unwrap();
         let file_config = BatteryConfig {
@@ -1626,7 +1626,7 @@ mod tests {
         ));
         std::fs::write(
             &param_path,
-            r#"{"preset":"spatial_bracket","params":{"member_seed":13},"bot":{"type":"chaos","seed":"{{member_seed}}"},"duration_s":0.2,"tps":60}"#,
+            r#"{"preset":"spatial_bracket","params":{"member_seed":13},"bot":{"type":"explorer","seed":"{{member_seed}}"},"duration_s":0.2,"tps":60}"#,
         )
         .unwrap();
         let param_config = BatteryConfig {

@@ -168,7 +168,7 @@ fn parameterized_scenario_file_reports_effective_seed_through_loader_seam() {
         r#"{
             "preset": "spatial_bracket",
             "params": {"member_seed": 13, "index": 2},
-            "bot": {"type": "chaos", "seed": "{{member_seed}}"},
+            "bot": {"type": "explorer", "seed": "{{member_seed}}"},
             "duration_s": 0.1,
             "tps": 60,
             "name": "fleet-{{index}}"

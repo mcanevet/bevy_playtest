@@ -16,7 +16,7 @@ use bevy_ui_widgets::{RadioButton, RadioGroup};
 
 fn scenario() -> Scenario {
     serde_json::from_str(
-        r#"{"bot":{"type":"chaos","seed":42,"passive":true},
+        r#"{"bot":{"type":"explorer","seed":42,"passive":true},
             "duration_s":0.5,"tps":60}"#,
     )
     .expect("scenario parses")
