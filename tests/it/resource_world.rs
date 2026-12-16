@@ -3,22 +3,15 @@
 //! reflected game component lifecycle. Starts informational (never gates).
 
 use crate::common;
+use crate::engine_clock_drivers::EcScoreboard;
+use crate::eventually_enters::EeCourier;
 
 use bevy_app::prelude::*;
 use bevy_ecs::prelude::*;
 use bevy_playtest::driver::run_scenario;
 use bevy_playtest::enums::PlaytestStatus;
 use bevy_playtest::scenario::Scenario;
-use bevy_reflect::Reflect;
 use bevy_transform::prelude::Transform;
-
-#[derive(Resource, Reflect, Default)]
-#[reflect(Resource)]
-struct RwScore(i32);
-
-#[derive(Component, Reflect, Default)]
-#[reflect(Component)]
-struct RwBrick;
 
 #[derive(Component)]
 struct RwEnemy;
@@ -47,12 +40,12 @@ fn base_app(bricks: usize) -> App {
         bevy_app::TaskPoolPlugin::default(),
         bevy_transform::prelude::TransformPlugin,
     ));
-    app.register_type::<RwScore>();
-    app.register_type::<RwBrick>();
+    app.register_type::<EcScoreboard>();
+    app.register_type::<EeCourier>();
     app.register_type::<Transform>();
-    app.insert_resource(RwScore(0));
+    app.insert_resource(EcScoreboard::default());
     for _ in 0..bricks {
-        app.world_mut().spawn(RwBrick);
+        app.world_mut().spawn(EeCourier);
     }
     app.world_mut().spawn(Transform::from_xyz(0.0, 0.0, 0.0));
     // Frozen-world silencer unrelated to the learned pair.
@@ -93,7 +86,7 @@ fn has_mismatch(report: &bevy_playtest::state::PlaytestReport) -> bool {
         .any(|v| v.rule == "resource_world_mismatch")
 }
 
-fn first_brick(q: &Query<Entity, With<RwBrick>>) -> Option<Entity> {
+fn first_brick(q: &Query<Entity, With<EeCourier>>) -> Option<Entity> {
     q.iter().next()
 }
 
@@ -104,20 +97,20 @@ fn same_frame_learning_then_resource_change_without_lifecycle_fires_informationa
     app.add_systems(
         Update,
         |mut step: Local<u32>,
-         mut score: ResMut<RwScore>,
+         mut score: ResMut<EcScoreboard>,
          mut commands: Commands,
-         q: Query<Entity, With<RwBrick>>| {
+         q: Query<Entity, With<EeCourier>>| {
             let n = *step;
             *step += 1;
             if matches!(n, 1 | 4 | 7 | 10) {
-                score.0 += 1;
+                score.home += 1;
                 if let Some(e) = first_brick(&q) {
                     commands.entity(e).despawn();
                 }
             }
             if n == 13 {
                 // Drift: resource changes, no component lifecycle nearby.
-                score.0 += 1;
+                score.home += 1;
             }
         },
     );
@@ -133,8 +126,8 @@ fn same_frame_learning_then_resource_change_without_lifecycle_fires_informationa
         .iter()
         .find(|v| v.rule == "resource_world_mismatch")
         .expect("drift after 4 healthy coincident events must fire");
-    assert!(v.detail.contains("RwScore"), "{}", v.detail);
-    assert!(v.detail.contains("RwBrick"), "{}", v.detail);
+    assert!(v.detail.contains("EcScoreboard"), "{}", v.detail);
+    assert!(v.detail.contains("EeCourier"), "{}", v.detail);
     assert!(v.detail.contains("4/4"), "evidence rate: {}", v.detail);
     assert!(v.detail.contains("100%"), "evidence rate: {}", v.detail);
 }
@@ -146,15 +139,15 @@ fn plus_minus_one_frame_coincidence_learns_commands_flush_lag() {
     app.add_systems(
         Update,
         |mut step: Local<u32>,
-         mut score: ResMut<RwScore>,
+         mut score: ResMut<EcScoreboard>,
          mut commands: Commands,
-         q: Query<Entity, With<RwBrick>>| {
+         q: Query<Entity, With<EeCourier>>| {
             let n = *step;
             *step += 1;
             // Resource writes on one frame, Commands-flushed despawns on
             // the next: still coincident within ±1.
             if matches!(n, 1 | 6 | 11 | 16) {
-                score.0 += 1;
+                score.home += 1;
             }
             if matches!(n, 2 | 7 | 12 | 17) {
                 if let Some(e) = first_brick(&q) {
@@ -163,7 +156,7 @@ fn plus_minus_one_frame_coincidence_learns_commands_flush_lag() {
             }
             if n == 22 {
                 // Resource-only drift after establishment.
-                score.0 += 1;
+                score.home += 1;
             }
         },
     );
@@ -183,13 +176,13 @@ fn reverse_direction_lifecycle_without_resource_fires() {
     app.add_systems(
         Update,
         |mut step: Local<u32>,
-         mut score: ResMut<RwScore>,
+         mut score: ResMut<EcScoreboard>,
          mut commands: Commands,
-         q: Query<Entity, With<RwBrick>>| {
+         q: Query<Entity, With<EeCourier>>| {
             let n = *step;
             *step += 1;
             if matches!(n, 1 | 4 | 7 | 10) {
-                score.0 += 1;
+                score.home += 1;
                 if let Some(e) = first_brick(&q) {
                     commands.entity(e).despawn();
                 }
@@ -220,13 +213,13 @@ fn no_violation_before_learning_threshold() {
     app.add_systems(
         Update,
         |mut step: Local<u32>,
-         mut score: ResMut<RwScore>,
+         mut score: ResMut<EcScoreboard>,
          mut commands: Commands,
-         q: Query<Entity, With<RwBrick>>| {
+         q: Query<Entity, With<EeCourier>>| {
             let n = *step;
             *step += 1;
             if matches!(n, 1 | 4 | 7) {
-                score.0 += 1;
+                score.home += 1;
                 if let Some(e) = first_brick(&q) {
                     commands.entity(e).despawn();
                 }
@@ -234,7 +227,7 @@ fn no_violation_before_learning_threshold() {
             if n == 10 {
                 // Only 3 coincident changes so far; 4th is non-coincident,
                 // so the association is not established (3/4 < 90%).
-                score.0 += 1;
+                score.home += 1;
             }
         },
     );
@@ -252,13 +245,13 @@ fn zero_evidence_silence() {
     let mut app = base_app(8);
     app.add_systems(
         Update,
-        |mut step: Local<u32>, mut score: ResMut<RwScore>| {
+        |mut step: Local<u32>, mut score: ResMut<EcScoreboard>| {
             let n = *step;
             *step += 1;
             if matches!(n, 1 | 4 | 7 | 10 | 13) {
                 // Resource changes with no component lifecycle at all:
                 // there is no healthy pair to learn from.
-                score.0 += 1;
+                score.home += 1;
             }
         },
     );
@@ -277,13 +270,13 @@ fn clean_coincident_run_never_fires() {
     app.add_systems(
         Update,
         |mut step: Local<u32>,
-         mut score: ResMut<RwScore>,
+         mut score: ResMut<EcScoreboard>,
          mut commands: Commands,
-         q: Query<Entity, With<RwBrick>>| {
+         q: Query<Entity, With<EeCourier>>| {
             let n = *step;
             *step += 1;
             if matches!(n, 1 | 4 | 7 | 10 | 13 | 16 | 19 | 22) {
-                score.0 += 1;
+                score.home += 1;
                 if let Some(e) = first_brick(&q) {
                     commands.entity(e).despawn();
                 }
@@ -310,10 +303,10 @@ fn engine_resources_and_components_are_excluded() {
     app.add_systems(
         Update,
         |mut step: Local<u32>,
-         mut score: ResMut<RwScore>,
+         mut score: ResMut<EcScoreboard>,
          time: Option<ResMut<bevy_time::Time<bevy_time::Virtual>>>,
          mut commands: Commands,
-         q: Query<Entity, With<RwBrick>>| {
+         q: Query<Entity, With<EeCourier>>| {
             let n = *step;
             *step += 1;
             if let Some(mut time) = time {
@@ -322,7 +315,7 @@ fn engine_resources_and_components_are_excluded() {
                 time.advance_by(std::time::Duration::from_secs_f64(1.0 / 60.0));
             }
             if matches!(n, 1 | 4 | 7 | 10) {
-                score.0 += 1;
+                score.home += 1;
                 if let Some(e) = first_brick(&q) {
                     commands.entity(e).despawn();
                 }
@@ -407,7 +400,7 @@ fn independent_enemy_transitions_do_not_establish_reverse_direction() {
     app.add_systems(
         Update,
         |mut step: Local<u32>,
-         mut score: ResMut<RwScore>,
+         mut score: ResMut<EcScoreboard>,
          mut commands: Commands,
          q: Query<Entity, With<RwEnemy>>| {
             let n = *step;
@@ -420,7 +413,7 @@ fn independent_enemy_transitions_do_not_establish_reverse_direction() {
             }
             // Score changes only during four of those enemy transitions.
             if (5..=8).contains(&n) {
-                score.0 += 1;
+                score.home += 1;
             }
         },
     );
@@ -439,7 +432,7 @@ fn multiple_component_kinds_with_independent_churn_stay_quiet() {
     let mut app = base_app(0);
     // Four entities carrying both kinds, plus a shield-only pool.
     for _ in 0..4 {
-        app.world_mut().spawn((RwBrick, RwShield));
+        app.world_mut().spawn((EeCourier, RwShield));
     }
     for _ in 0..20 {
         app.world_mut().spawn(RwShield);
@@ -447,14 +440,14 @@ fn multiple_component_kinds_with_independent_churn_stay_quiet() {
     app.add_systems(
         Update,
         |mut step: Local<u32>,
-         mut score: ResMut<RwScore>,
+         mut score: ResMut<EcScoreboard>,
          mut commands: Commands,
-         bricks: Query<Entity, With<RwBrick>>,
-         shields_only: Query<Entity, (With<RwShield>, Without<RwBrick>)>| {
+         bricks: Query<Entity, With<EeCourier>>,
+         shields_only: Query<Entity, (With<RwShield>, Without<EeCourier>)>| {
             let n = *step;
             *step += 1;
             if (5..=8).contains(&n) {
-                score.0 += 1;
+                score.home += 1;
                 if let Some(e) = bricks.iter().next() {
                     commands.entity(e).despawn();
                 }
@@ -486,15 +479,15 @@ fn only_established_direction_is_checked() {
     app.add_systems(
         Update,
         |mut step: Local<u32>,
-         mut score: ResMut<RwScore>,
+         mut score: ResMut<EcScoreboard>,
          mut commands: Commands,
-         q: Query<Entity, With<RwBrick>>| {
+         q: Query<Entity, With<EeCourier>>| {
             let n = *step;
             *step += 1;
             // Resource changes every frame for a long stretch (including
             // one resource-only drift after the component stops).
             if (1..=22).contains(&n) {
-                score.0 += 1;
+                score.home += 1;
             }
             // Component lifecycle only on 4 coincident frames, then one
             // lifecycle-only drift after the resource stopped changing.
