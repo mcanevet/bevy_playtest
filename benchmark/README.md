@@ -117,6 +117,12 @@ oracle or exploration behavior changes. Like `eval/baseline`, it records
 the run's wall times and is environment-sensitive; compare target by
 target rather than byte-for-byte.
 
+The baseline is intentionally **not** regenerated in the PR that adds or
+changes planted bugs: new fixtures/variants have no committed baseline
+until the full 20-seed workflow dispatch run is done and its combined
+reports are committed separately. PR runs use the quick 2-seed path (same
+shape as `evaluate.yml`) and upload artifacts only.
+
 ## Adding a planted bug
 
 1. Generate fixtures locally if needed: `./scripts/fetch_bevy_examples.sh`
@@ -138,10 +144,11 @@ target rather than byte-for-byte.
 5. Run the quick CI path: `.github/workflows/benchmark.yml` runs on PRs
    touching source, manifests, patches, scenarios, the fetch script or
    the workflow itself (2 seeds × 1,500 frames — a cheap smoke/delta run,
-   not a baseline comparison). Use
-   **Actions → Oracle benchmark → Run workflow** for the full 20-seed ×
-   5,000-frame run. Results are uploaded as artifacts, never a required
-   check.
+   not a baseline comparison). Add the fixture's `clean` control and every
+   bug id to the workflow `variant` matrix and the fixture to the `combine`
+   matrix. Use **Actions → Oracle benchmark → Run workflow** for the full
+   20-seed × 5,000-frame run. Results are uploaded as artifacts, never a
+   required check.
    Full-run sizing: the slowest fixture (thetawave) costs roughly
    160 s per 5,000-frame seed, so 20 seeds are ~53 min of game runs per
    variant job; the job timeout is 180 minutes to leave ample room for

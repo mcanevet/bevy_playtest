@@ -1,0 +1,13 @@
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -104,8 +104,8 @@
+         // Proportional homing: as distance shrinks, so does the
+         // step — the spiral tightens into sustained coincidence
+         // rather than an oscillator that orbits the target forever.
+-        t.translation.x += dx * 0.08;
+-        t.translation.z += dz * 0.08;
++        t.translation.x += dx * 2.5;
++        t.translation.z += dz * 2.5;
+     }
+ }
+ 

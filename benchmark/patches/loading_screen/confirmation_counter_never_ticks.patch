@@ -1,0 +1,10 @@
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -233,7 +233,6 @@
+         // Once enough confirmations have passed, everything will be
+         // considered to be fully loaded.
+     } else {
+-        loading_data.confirmation_frames_count += 1;
+         if loading_data.confirmation_frames_count == loading_data.confirmation_frames_target {
+             *loading_state = LoadingState::LevelReady;
+         }

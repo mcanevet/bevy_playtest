@@ -1,0 +1,10 @@
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -277,7 +277,6 @@
+         game.score += 2;
+         game.cake_eaten += 1;
+         commands.entity(entity).despawn();
+-        game.bonus.entity = None;
+     }
+ }
+ 

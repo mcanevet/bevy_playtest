@@ -1,0 +1,62 @@
+{
+  "fixture": "alien_cake_addict",
+  "manifest_dir": "fixtures/alien_cake_addict",
+  "bugs": [
+    {
+      "id": "restart_leaks_board",
+      "description": "Board tile entities omit DespawnOnExit(Playing), leaking a full board on every restart",
+      "patch": "benchmark/patches/alien_cake_addict/restart_leaks_board.patch",
+      "expected_rules": [],
+      "reach": {
+        "entered_times": {
+          "label": "OnEnter(Playing)",
+          "at_least": 2
+        }
+      }
+    },
+    {
+      "id": "stale_bonus_entity_despawn",
+      "description": "Eating a cake despawns the bonus without clearing game.bonus.entity, so the next spawn tick despawns the stale entity again",
+      "patch": "benchmark/patches/alien_cake_addict/stale_bonus_entity_despawn.patch",
+      "expected_rules": [
+        "log_warn"
+      ],
+      "reach": {
+        "unmeasurable": "Game is not reflected; cake consumption and bonus despawn are not exposed in the state trace"
+      }
+    },
+    {
+      "id": "bonus_timer_never_ticks",
+      "description": "The bonus spawn timer is never ticked, so no cakes spawn and missed-bonus game over never happens",
+      "patch": "benchmark/patches/alien_cake_addict/bonus_timer_never_ticks.patch",
+      "expected_rules": [
+        "frozen_world"
+      ],
+      "reach": {
+        "unmeasurable": "bonus timer ticks are not exposed in the state trace"
+      }
+    },
+    {
+      "id": "setup_in_update_schedule",
+      "description": "Game setup is registered in Update instead of OnEnter(Playing), respawning the board and resetting score every frame",
+      "patch": "benchmark/patches/alien_cake_addict/setup_in_update_schedule.patch",
+      "expected_rules": [],
+      "reach": {
+        "entered": [
+          "OnEnter(Playing)"
+        ]
+      }
+    },
+    {
+      "id": "off_by_one_board_bounds",
+      "description": "Board movement bounds use inclusive comparisons, allowing indices past the edge and panicking on the board lookup",
+      "patch": "benchmark/patches/alien_cake_addict/off_by_one_board_bounds.patch",
+      "expected_rules": [
+        "panic"
+      ],
+      "reach": {
+        "unmeasurable": "player movement input is not exposed in the state trace"
+      }
+    }
+  ]
+}

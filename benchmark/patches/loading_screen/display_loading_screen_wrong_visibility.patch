@@ -1,0 +1,13 @@
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -284,8 +284,8 @@
+     loading_state: Res<LoadingState>,
+ ) {
+     let visibility = match loading_state.as_ref() {
+-        LoadingState::LevelLoading => Visibility::Visible,
+-        LoadingState::LevelReady => Visibility::Hidden,
++        LoadingState::LevelLoading => Visibility::Hidden,
++        LoadingState::LevelReady => Visibility::Visible,
+     };
+ 
+     **loading_screen = visibility;
