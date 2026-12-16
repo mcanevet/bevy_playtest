@@ -624,6 +624,9 @@ recorded key substituted at least one token; unused keys reject at load), and
   declared Leafwing bindings as read from its `InputMap`s, and the
   per-run intent-tap press/fire statistics
 - `state_trace` (absent on crash stubs): state schedules that ran
+  (including `state_coverage` when `State<S>` is reflected: per-state
+  `declared_variants` / `entered_variants` / `never_entered` — absent
+  when no reflected state is enumerable, never fabricated as zero)
   (and never ran) and game resources that changed — the evidence
   behind the committed exploration targets
 - `randomness` (stamped by the battery parent): whether the

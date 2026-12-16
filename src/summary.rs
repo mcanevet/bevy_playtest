@@ -1,76 +1,54 @@
-//! Human run summary: a plain-text rendering of a [`PlaytestReport`],
-//! printed by the battery parent when [`ENV_SUMMARY`] is set.
+//! Readable end-of-run summary: a compact, plain-ASCII aggregate of a
+//! [`PlaytestReport`] that the battery parent always renders by default.
 //!
-//! Motivation: `cargo test --features playtest` is silent on success
-//! (the golden-verdict APIs panic only on divergence), so the report
-//! JSON is the only account of what a run DID — and nobody skims it.
-//! This renderer is the readable form of the report the harness
-//! already writes: a PURE function of the report plus the scenario
-//! string. It derives everything from DTOs the report already
-//! carries, touches no instrumentation, changes no verdict, and
-//! never learns anything the child did not already attest.
+//! The summary answers three questions from the report alone:
+//! - **Explored**: states entered of declared reflected state variants,
+//!   candidates tried/seen by evidence tier, screens/places reached, and
+//!   bounded never-reached/never-tried lists.
+//! - **Oracles**: one line per oracle family, with held / fired (count,
+//!   first frame) / not applicable (and why), clearly separating gating
+//!   from informational findings.
+//! - **Verdict**: PASS/FAIL, seeds, frames, wall time, and where the
+//!   full JSON report lives.
 //!
-//! Printing is PARENT-SIDE and OPT-IN: with the env unset, battery
-//! output is byte-identical to today (CI output, the UX pin, and
-//! every pass/fail contract are untouched). The child process must
-//! NOT grow a new `BEVY_PLAYTEST_*` variable — its strict env
-//! contract rejects unknown names, and the parent already owns the
-//! report JSON, so the parent renders.
+//! The battery parent writes the summary to a stable file
+//! ([`SUMMARY_PATH`]) and the report JSON to [`REPORT_PATH`], and prints
+//! one short line naming the summary path (visible on failure); the same
+//! summary is also included in failure panic messages. Passing-test
+//! stdout is captured by libtest, so the stable files are the default
+//! discovery path under plain `cargo test`.
 //!
 //! Absence doctrine: a section whose report field is absent/empty is
-//! OMITTED, never printed as zeros — absence means "not applicable"
-//! (a non-explorer run carries no coverage block; a crash stub
-//! carries no finding summary), which is a different statement than
-//! "zero of a thing that applies", and conflating them is the exact
-//! false-confidence drift this report family exists to prevent.
-//!
-//! Rendering rules, kept boring on purpose:
-//! - Output text is pure ASCII (the U+2500 separators in SOURCE
-//!   COMMENTS are comments, not output) with fixed columns; no
-//!   terminal-width queries — output must be identical wherever it
-//!   is produced.
-//! - Long lists are bounded with an explicit truncation count — a
-//!   report is a skim surface, not a log (same doctrine as
-//!   `NEAR_MISS_ROW_CAP` and `COVERAGE_NEVER_TRIED_CAP`).
-//! - Mechanism attestations render `Some(false)` as an honest GAP
-//!   ("requested but NOT performed"), never as a clean-looking
-//!   state — see `replay_verified`'s field docs for the
-//!   attestation-gap contract this mirrors.
+//! described as not applicable / not recorded with a reason, never
+//! fabricated as zero. Rendering is pure (same report + scenario + seeds
+//! + report path, same bytes), pure ASCII, and bounded per list.
 
 use crate::state::PlaytestReport;
 
-/// Parent-side env knob: when set (any non-empty value) in the
-/// process running the battery (the `cargo test` process), every
-/// battery run prints this module's rendering of its report to
-/// stdout after the verdict logic. Read by the parent only; the
-/// game child never sees it (battery children get a stripped env,
-/// and the takeover's strict env contract rejects unknown
-/// `BEVY_PLAYTEST_*` names — see `KNOWN_ENV_VARS`).
+/// Parent-side opt-out knob. Default behavior is ON; set to `0` to
+/// silence the battery parent's summary file/line (verdicts and failure
+/// messages are unaffected). The game child never sees this variable.
 pub const ENV_SUMMARY: &str = "BEVY_PLAYTEST_SUMMARY";
 
-/// Rows per section cap: findings and never-tried key lists are
-/// bounded so one noisy run cannot bury the reader (counts are
-/// still complete — the cap is presentation only).
+/// Stable summary file written by the battery parent (relative to the
+/// test process's working directory).
+pub const SUMMARY_PATH: &str = "target/bevy_playtest/summary.md";
+
+/// Stable full report JSON written by the battery parent alongside the
+/// summary.
+pub const REPORT_PATH: &str = "target/bevy_playtest/report.json";
+
+/// Rows per list cap inside the summary (counts stay complete).
 const ROW_CAP: usize = 12;
 
-/// Long-string clamp for detail columns (chars, then an ellipsis).
-const DETAIL_CAP: usize = 100;
-
-/// Whether the summary is requested in this process.
+/// Whether the parent-side summary output is enabled (default: yes;
+/// only an explicit `0` disables it).
 pub fn requested() -> bool {
-    std::env::var_os(ENV_SUMMARY).is_some_and(|v| !v.is_empty())
+    std::env::var_os(ENV_SUMMARY).is_none_or(|v| v != std::ffi::OsStr::new("0"))
 }
 
-/// The battery's print seam: what [`run_with_duration`](crate::battery::run_with_config)
-/// prints for one finished run. `None` when [`ENV_SUMMARY`] is
-/// unset — the byte-identical-when-unset contract lives here, so
-/// it is pinnable by tests directly. `seed` is the caller's seed
-/// OVERRIDE (battery `seed_override`, sweep members always set
-/// one): rendered in the header and the reproduce footer so
-/// per-member blocks in a seed sweep are attributable and
-/// reproducible from the printed block alone. The scenario's own
-/// seed (no override) is not printed — it is re-derivable from
-/// the scenario document.
+/// Compatibility seam: returns the compact summary when output is
+/// requested (the default), `None` only when explicitly disabled.
 pub fn emit(report: &PlaytestReport, scenario: &str, seed: Option<u64>) -> Option<String> {
     if requested() {
         Some(render_summary(report, scenario, seed))
@@ -79,72 +57,492 @@ pub fn emit(report: &PlaytestReport, scenario: &str, seed: Option<u64>) -> Optio
     }
 }
 
-/// Render a report's human summary. Pure: same report + scenario
-/// string + seed override, same bytes — testable without spawning
-/// anything.
+/// Render a report's compact human summary with a single optional seed
+/// override. Pure: same inputs, same bytes.
 pub fn render_summary(report: &PlaytestReport, scenario: &str, seed: Option<u64>) -> String {
+    let seeds: Vec<u64> = seed.into_iter().collect();
+    render_summary_with(report, scenario, &seeds, REPORT_PATH)
+}
+
+/// Render with the full effective seed list and the report path the
+/// battery parent actually wrote. Pure and testable.
+pub fn render_summary_with(
+    report: &PlaytestReport,
+    scenario: &str,
+    seeds: &[u64],
+    report_path: &str,
+) -> String {
     let mut out = String::new();
-    let sep = "-".repeat(78);
-
-    // ── Header ─────────────────────────────────────────────────
-    out.push_str(&sep);
-    out.push('\n');
-    // The seed when one OVERRIDES the scenario's own (battery
-    // sweeps always set one): per-member blocks in a sweep stay
-    // attributable, and a summary block alone reproduces its run.
-    let seed_part = seed.map(|s| format!(" (seed {s})")).unwrap_or_default();
-    out.push_str(&format!(
-        "playtest summary: {scenario}{seed_part} - {} over {} frames ({:.1}s simulated, {:.1}s wall)",
-        report.status, report.frame_count, report.simulated_duration_s, report.wall_time_s,
-    ));
-    out.push('\n');
-    out.push_str(&format!(
-        "mode: {}, scenario source: {}",
-        report.harness_mode,
-        report
-            .scenario_source
-            .as_deref()
-            .unwrap_or("(not recorded)")
-    ));
-    out.push('\n');
-
-    // ── Findings, per oracle ──────────────────────────────────
-    render_findings(&mut out, report);
-
-    // ── Pass-side evidence ────────────────────────────────────
-    render_held_invariants(&mut out, report);
-    render_near_misses(&mut out, report);
-
-    // ── Exploration coverage ──────────────────────────────────
-    render_coverage(&mut out, report);
-    render_archive(&mut out, report);
-
-    // ── Mechanism attestations ─────────────────────────────────
-    render_attestations(&mut out, report);
-
-    // ── Issue gate ─────────────────────────────────────────────
-    render_issue_gate(&mut out, report);
-
-    // ── Footer: reproduce hint (same format as the panic path) ─
-    out.push_str(&sep);
-    out.push('\n');
-    // With a seed override, the one-line hand reproduction must
-    // carry it (the sweep report's own hint does; the printed
-    // block must not disagree with that practice).
-    let seed_env = seed
-        .map(|s| format!(" BEVY_PLAYTEST_SEED={s}"))
-        .unwrap_or_default();
-    out.push_str(&format!(
-        "reproduce: BEVY_PLAYTEST_SCENARIO={scenario}{seed_env} cargo run --features playtest --bin <game>\n"
-    ));
+    out.push_str(&format!("playtest summary: {scenario}\n"));
+    render_explored(&mut out, report);
+    render_oracles(&mut out, report);
+    render_verdict(&mut out, report, seeds, report_path);
     out
 }
 
-/// Escalation-aware informational classification: mirror the run's
-/// OWN verdict context, not a drifted approximation. The report
-/// carries its stamped `escalation_context`; an absent context
-/// (pre-field reports) classifies under the default (no
-/// escalation), matching how that run's verdict was computed.
+fn pct(n: usize, d: usize) -> String {
+    if d == 0 {
+        "n/a (0 denominator)".to_string()
+    } else {
+        format!("{:.1}%", (n as f64 * 100.0) / d as f64)
+    }
+}
+
+fn short_type_path(path: &str) -> &str {
+    path.rsplit("::").next().unwrap_or(path)
+}
+
+fn bounded_list(items: &[String], total: usize) -> String {
+    let shown: Vec<String> = items.iter().take(ROW_CAP).cloned().collect();
+    let more_known = total.saturating_sub(shown.len());
+    if more_known > 0 {
+        format!(
+            "{} (+{} more; see report JSON)",
+            shown.join(", "),
+            more_known
+        )
+    } else {
+        shown.join(", ")
+    }
+}
+
+fn render_explored(out: &mut String, report: &PlaytestReport) {
+    out.push_str("Explored:\n");
+    render_states(out, report);
+    render_candidates(out, report);
+    render_places(out, report);
+}
+
+fn render_states(out: &mut String, report: &PlaytestReport) {
+    let Some(cov) = report
+        .state_trace
+        .as_ref()
+        .and_then(|trace| trace.state_coverage.as_ref())
+    else {
+        let has_states = report.state_trace.as_ref().is_some_and(|trace| {
+            !trace.schedules_run.is_empty() || !trace.schedules_never_run.is_empty()
+        });
+        if report.state_trace.is_none() {
+            out.push_str("  states entered: not recorded (run did not complete)\n");
+        } else if has_states {
+            out.push_str(
+                "  states entered: not evaluable through reflection (state enum is not registered; add #[derive(Reflect)] + App::register_type_state::<S>())\n",
+            );
+        } else {
+            out.push_str(
+                "  states entered: not applicable (no declared bevy_state states observed)\n",
+            );
+        }
+        return;
+    };
+    let declared: usize = cov.by_state.iter().map(|s| s.declared_variants.len()).sum();
+    let entered: usize = cov.by_state.iter().map(|s| s.entered_variants.len()).sum();
+    out.push_str(&format!(
+        "  states entered: {entered}/{declared} declared variants ({}) [{}]\n",
+        pct(entered, declared),
+        if cov.by_state.is_empty() {
+            "no reflected state enums".to_string()
+        } else {
+            "denominator = reflected variant lists".to_string()
+        }
+    ));
+    for (i, state) in cov.by_state.iter().enumerate() {
+        if i == ROW_CAP {
+            out.push_str(&format!(
+                "    ... {} more reflected state enums (see report JSON)\n",
+                cov.by_state.len() - ROW_CAP
+            ));
+            break;
+        }
+        let entered_names = if state.entered_variants.is_empty() {
+            "none".to_string()
+        } else {
+            state.entered_variants.join(", ")
+        };
+        out.push_str(&format!(
+            "    {}: {}/{} entered [{}] ({})",
+            short_type_path(&state.state_type),
+            state.entered_variants.len(),
+            state.declared_variants.len(),
+            entered_names,
+            pct(state.entered_variants.len(), state.declared_variants.len()),
+        ));
+        if !state.never_entered.is_empty() {
+            out.push_str(&format!(
+                "; never reached: {}",
+                bounded_list(&state.never_entered, state.never_entered.len())
+            ));
+        }
+        out.push('\n');
+    }
+    for note in cov.notes.iter().take(ROW_CAP) {
+        out.push_str(&format!("    note: {note}\n"));
+    }
+}
+
+fn render_candidates(out: &mut String, report: &PlaytestReport) {
+    let Some(cov) = &report.coverage else {
+        out.push_str("  candidates tried: not applicable (not an explorer run)\n");
+        return;
+    };
+    out.push_str(&format!(
+        "  candidates tried: {}/{} seen ({}) [{} reacted of {}]\n",
+        cov.candidates_tried,
+        cov.candidates_seen,
+        pct(cov.candidates_tried, cov.candidates_seen),
+        cov.candidates_reacted,
+        cov.candidates_seen,
+    ));
+    if cov.by_evidence.is_empty() {
+        out.push_str("    by evidence tier: not recorded\n");
+    } else {
+        out.push_str("    by evidence tier (tried/seen, denominator = seen in tier):\n");
+        for row in &cov.by_evidence {
+            if row.seen == 0 {
+                continue;
+            }
+            out.push_str(&format!(
+                "      {}: {}/{} tried ({}) [{} reacted, {} never tried]\n",
+                row.evidence,
+                row.tried,
+                row.seen,
+                pct(row.tried, row.seen),
+                row.reacted,
+                row.never_tried,
+            ));
+        }
+    }
+    if cov.candidates_never_tried > 0 {
+        if cov.never_tried.is_empty() {
+            out.push_str(&format!(
+                "    never tried candidates: {} total (sample omitted in report)\n",
+                cov.candidates_never_tried
+            ));
+        } else {
+            out.push_str(&format!(
+                "    never tried candidates ({} total): {}\n",
+                cov.candidates_never_tried,
+                bounded_list(&cov.never_tried, cov.candidates_never_tried)
+            ));
+        }
+    }
+}
+
+fn render_places(out: &mut String, report: &PlaytestReport) {
+    let mut lines: Vec<String> = Vec::new();
+    if let Some(cov) = &report.coverage {
+        lines.push(format!("screens reached: {}", cov.places_reached));
+    }
+    if let Some(arc) = &report.archive {
+        lines.push(format!(
+            "places reached: {} seen, {} explored, {} archived, {} dropped as too long",
+            arc.places_seen, arc.places_explored, arc.places_archived, arc.dropped_too_long,
+        ));
+    }
+    if lines.is_empty() {
+        out.push_str("  screens/places reached: not recorded (not an explorer run)\n");
+    } else {
+        for line in lines {
+            out.push_str(&format!("  {line}\n"));
+        }
+    }
+}
+
+struct Family {
+    name: &'static str,
+    rules: &'static [&'static str],
+}
+
+const CORE_FAMILIES: &[Family] = &[
+    Family {
+        name: "bounds & finite transforms",
+        rules: &["nodes_in_bounds", "finite_transforms"],
+    },
+    Family {
+        name: "frozen world",
+        rules: &["frozen_world", "frozen_world_idle"],
+    },
+    Family {
+        name: "progress liveness",
+        rules: &[
+            "stalled_progress",
+            "stalled_progress_advisory",
+            "progress_surface_empty",
+            "window_unelapsed",
+        ],
+    },
+    Family {
+        name: "panic",
+        rules: &["panic"],
+    },
+    Family {
+        name: "logs",
+        rules: &[
+            "log_error",
+            "log_warn",
+            "log_capture_lost",
+            "log_bridge_lost",
+            "log_level_tampered",
+        ],
+    },
+    Family {
+        name: "input delivery",
+        rules: &["input_undelivered", "cursor_teleport"],
+    },
+    Family {
+        name: "structural audits",
+        rules: &["unconsumed_messages", "unconsumed_messages_blind"],
+    },
+    Family {
+        name: "replay determinism",
+        rules: &["replay_divergence"],
+    },
+    Family {
+        name: "run guards",
+        rules: &[
+            "vacuous_run",
+            "vacuous_invariant",
+            "hierarchy_absent",
+            "unjudgeable_parent",
+            "oracle_error",
+            "scenario_error",
+            "config_error",
+            "lint_finding",
+        ],
+    },
+];
+
+const INVARIANT_RULES: &[&str] = &[
+    "resource_check",
+    "stagnant_resource",
+    "component_check",
+    "pairwise_separation",
+    "derived_transform_consistency",
+    "forbidden_region",
+    "entity_stagnation",
+    "occupancy_cap",
+    "eventually_enters",
+    "eventually_enters_advisory",
+    "entity_containment",
+    "tracks",
+    "growing_since",
+    "response",
+    "stays",
+    "declared_reset",
+    "action_effect",
+    "spawn_safety",
+    "dangling_entity_ref",
+    "structure_clearance",
+];
+
+fn render_oracles(out: &mut String, report: &PlaytestReport) {
+    out.push_str("Oracles:\n");
+    let ctx = report.escalation_context;
+    for family in CORE_FAMILIES {
+        let (applicable, reason) = match family.name {
+            "progress liveness" => (
+                !report.progress_samples.is_empty() || has_any_rule(report, family.rules),
+                "progress monitoring off or no samples recorded",
+            ),
+            "input delivery" => (
+                !report.input_trace.is_empty()
+                    || !report.action_log.is_empty()
+                    || has_any_rule(report, family.rules),
+                "no injected inputs recorded",
+            ),
+            "replay determinism" => (
+                report.replay_verified.is_some() || has_any_rule(report, family.rules),
+                "replay verification not requested",
+            ),
+            _ => (true, ""),
+        };
+        let mut special_reason = None;
+        if family.name == "replay determinism"
+            && report.replay_verified == Some(false)
+            && !has_any_rule(report, family.rules)
+        {
+            special_reason = Some("requested but not performed (attestation gap)".to_string());
+        }
+        out.push_str(&render_family(
+            report,
+            family.name,
+            family.rules,
+            applicable,
+            reason,
+            special_reason.as_deref(),
+            ctx,
+        ));
+    }
+    #[cfg(feature = "render")]
+    out.push_str(&render_family(
+        report,
+        "render liveness",
+        &["render_liveness"],
+        report.render_liveness.is_some() || has_any_rule(report, &["render_liveness"]),
+        "render liveness not evaluated (feature/render path absent)",
+        None,
+        ctx,
+    ));
+    #[cfg(feature = "screen")]
+    out.push_str(&render_family(
+        report,
+        "screen liveness",
+        &["screen_liveness"],
+        report.screen_liveness.is_some() || has_any_rule(report, &["screen_liveness"]),
+        "screen liveness not evaluated (feature/render path absent)",
+        None,
+        ctx,
+    ));
+    out.push_str(&render_family(
+        report,
+        "captures",
+        &["capture_unfulfilled", "capture_clear_trap"],
+        !report.captures.is_empty()
+            || has_any_rule(report, &["capture_unfulfilled", "capture_clear_trap"]),
+        "no captures declared",
+        None,
+        ctx,
+    ));
+    render_authored_invariants(out, report, ctx);
+}
+
+fn has_any_rule(report: &PlaytestReport, rules: &[&str]) -> bool {
+    report
+        .violations
+        .iter()
+        .any(|v| rules.iter().any(|r| *r == v.rule.as_str()))
+}
+
+fn render_family(
+    report: &PlaytestReport,
+    name: &str,
+    rules: &[&str],
+    applicable: bool,
+    not_applicable_reason: &str,
+    special_reason: Option<&str>,
+    ctx: crate::state::EscalationContext,
+) -> String {
+    let mut gating: Vec<&crate::state::ViolationEntry> = Vec::new();
+    let mut informational: Vec<&crate::state::ViolationEntry> = Vec::new();
+    for v in &report.violations {
+        if !rules.iter().any(|r| *r == v.rule.as_str()) {
+            continue;
+        }
+        if informational_under(ctx, v.rule.as_str()) {
+            informational.push(v);
+        } else {
+            gating.push(v);
+        }
+    }
+    let held = report
+        .held_invariants
+        .iter()
+        .filter(|h| rules.iter().any(|r| *r == h.rule))
+        .count();
+    let mut parts = Vec::new();
+    if !gating.is_empty() {
+        parts.push(format_fired("gating", &gating));
+    }
+    if !informational.is_empty() {
+        parts.push(format_fired("informational", &informational));
+    }
+    if held > 0 {
+        let info = rules.iter().all(|r| informational_under(ctx, r));
+        parts.push(format!(
+            "held {held} ({})",
+            if info { "informational" } else { "gating" }
+        ));
+    }
+    if parts.is_empty() {
+        if let Some(reason) = special_reason {
+            parts.push(format!("not applicable ({reason})"));
+        } else if applicable {
+            let info = rules.iter().all(|r| informational_under(ctx, r));
+            parts.push(format!(
+                "held ({})",
+                if info { "informational" } else { "gating" }
+            ));
+        } else {
+            parts.push(format!("not applicable ({not_applicable_reason})"));
+        }
+    }
+    format!("  {name}: {}\n", parts.join("; "))
+}
+
+fn format_fired(grade: &str, entries: &[&crate::state::ViolationEntry]) -> String {
+    let occurrences: u64 = entries.iter().map(|v| v.count).sum();
+    let first = entries.iter().map(|v| v.first_frame).min().unwrap_or(0);
+    format!(
+        "{grade} fired {} finding(s), {} occurrence(s), first frame {}",
+        entries.len(),
+        occurrences,
+        first
+    )
+}
+
+fn render_authored_invariants(
+    out: &mut String,
+    report: &PlaytestReport,
+    ctx: crate::state::EscalationContext,
+) {
+    let mut any = false;
+    for rule in INVARIANT_RULES {
+        let rules = [*rule];
+        let present =
+            has_any_rule(report, &rules) || report.held_invariants.iter().any(|h| h.rule == *rule);
+        if !present {
+            continue;
+        }
+        any = true;
+        out.push_str(&render_family(report, rule, &rules, true, "", None, ctx));
+    }
+    if !any {
+        if report
+            .violations
+            .iter()
+            .any(|v| v.rule == "vacuous_invariant")
+        {
+            out.push_str(
+                "  authored invariants: not held (declared invariant was vacuous; see vacuous_invariant finding)\n",
+            );
+        } else {
+            out.push_str(
+                "  authored invariants: not applicable (no authored invariants declared)\n",
+            );
+        }
+    }
+}
+
+fn render_verdict(out: &mut String, report: &PlaytestReport, seeds: &[u64], report_path: &str) {
+    let verdict = if report.status == crate::enums::PlaytestStatus::Pass {
+        "PASS"
+    } else {
+        "FAIL"
+    };
+    let seeds_text = if seeds.is_empty() {
+        "scenario default (not overridden)".to_string()
+    } else {
+        seeds
+            .iter()
+            .map(|s| s.to_string())
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let ctx = report.escalation_context;
+    let gating = report
+        .violations
+        .iter()
+        .filter(|v| !informational_under(ctx, v.rule.as_str()))
+        .count();
+    let informational = report.violations.len().saturating_sub(gating);
+    out.push_str(&format!(
+        "Verdict: {verdict} - seeds: {seeds_text} - frames: {} ({:.1}s simulated, {:.1}s wall) - findings: {gating} gating, {informational} informational - report: {report_path}\n",
+        report.frame_count, report.simulated_duration_s, report.wall_time_s,
+    ));
+}
+
+/// Escalation-aware informational classification mirroring the run's own
+/// verdict context.
 fn informational_under(run_context: crate::state::EscalationContext, rule: &str) -> bool {
     crate::driver::is_progress_informational_public(
         rule,
@@ -153,242 +551,9 @@ fn informational_under(run_context: crate::state::EscalationContext, rule: &str)
     )
 }
 
-fn clamp(s: &str) -> String {
-    let chars: Vec<char> = s.chars().collect();
-    if chars.len() <= DETAIL_CAP {
-        s.to_string()
-    } else {
-        let head: String = chars[..DETAIL_CAP].iter().collect();
-        format!("{head}...")
-    }
-}
-
-fn render_findings(out: &mut String, report: &PlaytestReport) {
-    if report.violations.is_empty() {
-        out.push_str("findings: none\n");
-        return;
-    }
-    out.push_str(&format!("findings: {} total\n", report.violations.len()));
-    // Gating rows first (the run's own classification under its
-    // stamped escalation context), then informational; rule+target
-    // order inside each group.
-    let ctx = report.escalation_context;
-    let mut rows: Vec<(bool, &crate::state::ViolationEntry)> = report
-        .violations
-        .iter()
-        .map(|v| (informational_under(ctx, v.rule.as_str()), v))
-        .collect();
-    rows.sort_by(|a, b| {
-        a.0.cmp(&b.0)
-            .then_with(|| a.1.rule.as_str().cmp(b.1.rule.as_str()))
-            .then_with(|| a.1.target.cmp(&b.1.target))
-    });
-    let total = rows.len();
-    for (i, (informational, v)) in rows.iter().enumerate() {
-        if i == ROW_CAP {
-            out.push_str(&format!(
-                "  ... {} more findings (see report JSON)\n",
-                total - ROW_CAP
-            ));
-            break;
-        }
-        let grade = if *informational { "info" } else { "GATE" };
-        out.push_str(&format!(
-            "  [{grade}] {} (target: {}, frames {}-{}, x{}): {}\n",
-            v.rule,
-            v.target,
-            v.first_frame,
-            v.last_frame,
-            v.count,
-            clamp(&v.detail),
-        ));
-    }
-}
-
-fn render_held_invariants(out: &mut String, report: &PlaytestReport) {
-    if report.held_invariants.is_empty() {
-        return;
-    }
-    out.push_str(&format!(
-        "held invariants: {} passing\n",
-        report.held_invariants.len()
-    ));
-    for (i, h) in report.held_invariants.iter().enumerate() {
-        if i == ROW_CAP {
-            out.push_str(&format!(
-                "  ... {} more (see report JSON)\n",
-                report.held_invariants.len() - ROW_CAP
-            ));
-            break;
-        }
-        let mut extras: Vec<String> = Vec::new();
-        if let (Some(min), Some(max)) = (h.observed_min, h.observed_max) {
-            extras.push(format!("observed [{min:.3}, {max:.3}]"));
-        }
-        if let Some(frame) = h.met_at_frame {
-            extras.push(format!("held from frame {frame}"));
-        }
-        if let (Some(predicate), Some(worst)) = (&h.predicate, h.worst_frame) {
-            extras.push(format!("closest miss to `{predicate}` at frame {worst}"));
-        }
-        let extras = if extras.is_empty() {
-            String::new()
-        } else {
-            format!(" ({})", extras.join(", "))
-        };
-        out.push_str(&format!(
-            "  {} [{}] {}{}\n",
-            h.name, h.rule, h.target, extras,
-        ));
-    }
-}
-
-fn render_near_misses(out: &mut String, report: &PlaytestReport) {
-    let Some(summary) = &report.finding_summary else {
-        return;
-    };
-    if summary.near_misses.is_empty() {
-        return;
-    }
-    out.push_str(&format!(
-        "near misses (passing, but came close): {}\n",
-        summary.near_misses.len()
-    ));
-    for row in &summary.near_misses {
-        // One decimal, never rounding UP to a whole 100: the field
-        // contract guarantees span_vs_soak < 1 for passing runs,
-        // and a passing row printed as "100%" would collide with
-        // the soaked-means-failed semantics. Truncate toward zero
-        // instead of rounding.
-        let pct = (row.span_vs_soak * 100.0 * 10.0).floor() / 10.0;
-        out.push_str(&format!(
-            "  {} [{}]: worst discarded episode {:.1}% of soak ({} episodes)\n",
-            row.invariant, row.rule, pct, row.discarded_subsoak_episodes,
-        ));
-    }
-}
-
-fn render_coverage(out: &mut String, report: &PlaytestReport) {
-    let Some(cov) = &report.coverage else {
-        return;
-    };
-    out.push_str(&format!(
-        "coverage (explorer v2): {} places reached; candidates {} seen / {} tried / {} reacted / {} never tried\n",
-        cov.places_reached,
-        cov.candidates_seen,
-        cov.candidates_tried,
-        cov.candidates_reacted,
-        cov.candidates_never_tried,
-    ));
-    for row in &cov.by_evidence {
-        out.push_str(&format!(
-            "  {:<10} seen {:>3}  tried {:>3}  reacted {:>3}  never {:>3}\n",
-            row.evidence, row.seen, row.tried, row.reacted, row.never_tried
-        ));
-    }
-    if !cov.never_tried.is_empty() {
-        let shown = cov
-            .never_tried
-            .iter()
-            .take(ROW_CAP)
-            .cloned()
-            .collect::<Vec<_>>();
-        out.push_str(&format!(
-            "  never tried ({} listed): {}\n",
-            cov.never_tried.len(),
-            shown.join(", ")
-        ));
-        if cov.never_tried.len() > shown.len() {
-            out.push_str(&format!(
-                "    ... {} more unlisted (see report JSON)\n",
-                cov.never_tried.len() - shown.len()
-            ));
-        }
-    }
-}
-
-fn render_archive(out: &mut String, report: &PlaytestReport) {
-    let Some(arc) = &report.archive else {
-        return;
-    };
-    out.push_str(&format!(
-        "place archive: {} places seen, {} archived, {} dropped as too long\n",
-        arc.places_seen, arc.places_archived, arc.dropped_too_long,
-    ));
-}
-
-fn render_attestations(out: &mut String, report: &PlaytestReport) {
-    let mut lines: Vec<String> = Vec::new();
-    match report.replay_verified {
-        None => lines.push("replay verification: not requested".to_string()),
-        Some(true) => lines.push(
-            "replay verification: performed (two passes compared; check status/findings for the outcome)"
-                .to_string(),
-        ),
-        Some(false) => lines.push(
-            "replay verification: REQUESTED BUT NOT PERFORMED (attestation gap)".to_string(),
-        ),
-    }
-    for (field, present, lost) in [
-        (
-            "log capture",
-            report.log_capture_available,
-            "log_capture_lost",
-        ),
-        ("log bridge", report.log_bridge_available, "log_bridge_lost"),
-    ] {
-        match present {
-            Some(true) => lines.push(format!("{field}: active")),
-            Some(false) => lines.push(format!("{field}: LOST (finding `{lost}` carries details)")),
-            None => lines.push(format!("{field}: not recorded")),
-        }
-    }
-    if let Some(ensured) = &report.ensured {
-        let spawned = ensured
-            .entries
-            .iter()
-            .filter(|e| matches!(e.entity, Some(crate::state::EnsuredEntityRef::Spawned(_))))
-            .count();
-        let patched = ensured.entries.len() - spawned;
-        lines.push(format!(
-            "ensure: {} entries applied at frame {} ({} spawned, {} patched-selected)",
-            ensured.entries.len(),
-            ensured.seed_frame,
-            spawned,
-            patched
-        ));
-    }
-    if let Some(randomness) = &report.randomness {
-        lines.push(format!("os randomness: {randomness}"));
-    }
-    if let Some(keys) = &report.source_derived_keys {
-        lines.push(format!(
-            "source-derived chaos keys: {} (from the source scan)",
-            keys.len()
-        ));
-    }
-    if let Some(tier) = report.game_build_profile {
-        lines.push(format!("game build profile: {tier:?}"));
-    }
-    out.push_str("mechanisms:\n");
-    for line in lines {
-        out.push_str(&format!("  {line}\n"));
-    }
-}
-
-fn render_issue_gate(out: &mut String, report: &PlaytestReport) {
-    let Some((new, reopened, known_open, known_muted)) = report.issue_gate_counts() else {
-        return;
-    };
-    out.push_str(&format!(
-        "issue gate: {new} new, {reopened} reopened, {known_open} known open, {known_muted} known muted\n",
-    ));
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::state::PlaytestReport;
 
     fn base_report() -> PlaytestReport {
         serde_json::from_str(
@@ -411,26 +576,53 @@ mod tests {
         .expect("base report parses")
     }
 
-    #[test]
-    fn empty_report_omits_sections_and_says_no_findings() {
-        let text = render_summary(&base_report(), "battery", None);
-        assert!(text.contains("findings: none"), "{text}");
-        // Absence doctrines: nothing explorer-shaped, nothing
-        // coverage-shaped, no ensure line, no near-miss line, no
-        // issue-gate line.
-        assert!(!text.contains("coverage"), "{text}");
-        assert!(!text.contains("ensure:"), "{text}");
-        assert!(!text.contains("near misses"), "{text}");
-        assert!(!text.contains("issue gate"), "{text}");
-        // Reproduce footer always present (self-contained block).
-        assert!(
-            text.contains("reproduce: BEVY_PLAYTEST_SCENARIO=battery"),
-            "{text}"
-        );
+    fn violation(rule: &str, target: &str, first: u64, count: u64) -> crate::state::ViolationEntry {
+        serde_json::from_value(serde_json::json!({
+            "rule": rule, "target": target,
+            "first_frame": first, "last_frame": first + 1, "count": count,
+            "detail": "detail", "last_detail": "detail"
+        }))
+        .expect("violation parses")
     }
 
     #[test]
-    fn coverage_section_renders_from_the_report_dto() {
+    fn compact_summary_has_three_sections_and_verdict_line() {
+        let text = render_summary(&base_report(), "battery", Some(42));
+        assert!(text.contains("Explored:"), "{text}");
+        assert!(text.contains("Oracles:"), "{text}");
+        assert!(text.contains("Verdict: PASS"), "{text}");
+        assert!(text.contains("seeds: 42"), "{text}");
+        assert!(text.contains("frames: 10"), "{text}");
+        assert!(
+            text.contains("report: target/bevy_playtest/report.json"),
+            "{text}"
+        );
+        assert!(text.is_ascii(), "{text}");
+    }
+
+    #[test]
+    fn states_coverage_reports_denominator_and_never_reached() {
+        let mut report = base_report();
+        report.state_trace = Some(crate::discovery::state_trace::StateTrace {
+            state_coverage: Some(crate::state::StateCoverage {
+                by_state: vec![crate::state::StateTypeCoverage {
+                    state_type: "game::Phase".into(),
+                    declared_variants: vec!["Menu".into(), "Playing".into(), "Secret".into()],
+                    entered_variants: vec!["Menu".into(), "Playing".into()],
+                    never_entered: vec!["Secret".into()],
+                }],
+                notes: vec![],
+            }),
+            ..Default::default()
+        });
+        let text = render_summary(&report, "battery", None);
+        assert!(text.contains("2/3 declared variants (66.7%)"), "{text}");
+        assert!(text.contains("Phase: 2/3 entered"), "{text}");
+        assert!(text.contains("never reached: Secret"), "{text}");
+    }
+
+    #[test]
+    fn candidates_coverage_uses_explicit_denominators_and_tiers() {
         let mut report = base_report();
         report.coverage = Some(crate::state::CoverageSummary {
             places_reached: 3,
@@ -448,126 +640,108 @@ mod tests {
             never_tried: vec!["KeyK".into(), "Space".into()],
         });
         let text = render_summary(&report, "battery", None);
-        assert!(text.contains("3 places reached"), "{text}");
         assert!(
-            text.contains("candidates 10 seen / 7 tried / 2 reacted / 3 never tried"),
+            text.contains("candidates tried: 7/10 seen (70.0%)"),
             "{text}"
         );
-        assert!(text.contains("declared"), "{text}");
+        assert!(text.contains("declared: 7/10 tried (70.0%)"), "{text}");
         assert!(text.contains("KeyK, Space"), "{text}");
+        assert!(text.contains("screens reached: 3"), "{text}");
+    }
+
+    #[test]
+    fn oracles_separate_gating_informational_and_not_applicable() {
+        let mut report = base_report();
+        report.violations.push(violation("log_warn", "game", 3, 2));
+        report
+            .violations
+            .push(violation("frozen_world", "world", 9, 1));
+        let text = render_summary(&report, "battery", None);
+        assert!(
+            text.contains("logs: informational fired 1 finding(s), 2 occurrence(s), first frame 3"),
+            "{text}"
+        );
+        assert!(
+            text.contains(
+                "frozen world: gating fired 1 finding(s), 1 occurrence(s), first frame 9"
+            ),
+            "{text}"
+        );
+        assert!(text.contains("progress liveness: not applicable"), "{text}");
+        assert!(
+            text.contains("authored invariants: not applicable"),
+            "{text}"
+        );
+        assert!(
+            text.contains("Verdict: PASS"),
+            "status is still pass in synthetic report: {text}"
+        );
     }
 
     #[test]
     fn escalation_context_flips_informational_classification() {
         let mut report = base_report();
-        let v = serde_json::from_value(serde_json::json!({
-            "rule": "log_warn", "target": "game",
-            "first_frame": 1, "last_frame": 2, "count": 1,
-            "detail": "warned", "last_detail": "warned"
-        }))
-        .expect("violation parses");
-        report.violations.push(v);
-        // No escalation context: informational.
+        report.violations.push(violation("log_warn", "game", 1, 1));
         let calm = render_summary(&report, "battery", None);
-        assert!(calm.contains("[info] log_warn"), "{calm}");
-        // Escalated: the same finding is a GATE row — the run's own
-        // context must decide, not a hardcoded per-rule guess.
+        assert!(calm.contains("logs: informational fired"), "{calm}");
         report.escalation_context = crate::state::EscalationContext {
             strict_warnings: true,
             require_surface: false,
         };
         let strict = render_summary(&report, "battery", None);
-        assert!(strict.contains("[GATE] log_warn"), "{strict}");
-        assert!(!strict.contains("[info] log_warn"), "{strict}");
+        assert!(strict.contains("logs: gating fired"), "{strict}");
     }
 
     #[test]
-    fn replay_attestation_gap_renders_as_gap_not_clean() {
+    fn authored_invariants_show_held_and_fired_per_family() {
+        let mut report = base_report();
+        report
+            .violations
+            .push(violation("resource_check", "score", 4, 1));
+        report.held_invariants.push(
+            serde_json::from_value(serde_json::json!({
+                "name": "health", "rule": "resource_check", "target": "Player.health",
+                "frames_matched": 10
+            }))
+            .expect("held parses"),
+        );
+        let text = render_summary(&report, "battery", None);
+        assert!(
+            text.contains("resource_check: gating fired 1 finding(s)"),
+            "{text}"
+        );
+        assert!(text.contains("held 1 (gating)"), "{text}");
+    }
+
+    #[test]
+    fn replay_attestation_gap_is_disclosed() {
         let mut report = base_report();
         report.replay_verified = Some(false);
         let text = render_summary(&report, "battery", None);
-        assert!(text.contains("REQUESTED BUT NOT PERFORMED"), "{text}");
-        report.replay_verified = Some(true);
-        let text = render_summary(&report, "battery", None);
-        assert!(text.contains("replay verification: performed"), "{text}");
-        report.replay_verified = None;
-        let text = render_summary(&report, "battery", None);
-        assert!(text.contains("not requested"), "{text}");
+        assert!(text.contains("requested but not performed"), "{text}");
     }
 
     #[test]
-    fn near_misses_render_span_against_soak() {
+    fn bounded_lists_announce_truncation() {
         let mut report = base_report();
-        report.finding_summary = Some(crate::state::FindingSummary {
-            gating: 0,
-            warn_only: 0,
-            near_misses: vec![crate::state::NearMissRow {
-                invariant: "health_nonnegative".into(),
-                rule: "resource_check".into(),
-                discarded_subsoak_episodes: 3,
-                worst_span: 8.0,
-                worst_span_frame: 40,
-                soak: 10.0,
-                span_vs_soak: 0.8,
-            }],
+        report.coverage = Some(crate::state::CoverageSummary {
+            places_reached: 1,
+            candidates_seen: 40,
+            candidates_tried: 0,
+            candidates_reacted: 0,
+            candidates_never_tried: 40,
+            by_evidence: vec![],
+            never_tried: (0..40).map(|i| format!("Key{i}")).collect(),
         });
         let text = render_summary(&report, "battery", None);
-        assert!(text.contains("health_nonnegative"), "{text}");
-        assert!(text.contains("80.0% of soak"), "{text}");
-        assert!(text.contains("3 episodes"), "{text}");
-    }
-
-    #[test]
-    fn bounded_rows_announce_truncation() {
-        let mut report = base_report();
-        for i in 0..20 {
-            let v = serde_json::from_value(serde_json::json!({
-                "rule": "log_warn", "target": format!("t{i}"),
-                "first_frame": 1, "last_frame": 2, "count": 1,
-                "detail": "warned", "last_detail": "warned"
-            }))
-            .expect("violation parses");
-            report.violations.push(v);
-        }
-        let text = render_summary(&report, "battery", None);
-        assert!(text.contains("20 total"), "{text}");
-        assert!(text.contains("8 more findings"), "{text}");
-    }
-
-    #[test]
-    fn issue_gate_and_ensured_render_when_present() {
-        let mut report = base_report();
-        report.ensured = Some(crate::state::EnsuredBlock {
-            seed_frame: 1,
-            entries: vec![crate::state::EnsuredEntryEcho {
-                name: "player".into(),
-                resolved: vec!["game::Health".into()],
-                entity: Some(crate::state::EnsuredEntityRef::Spawned(0)),
-            }],
-        });
-        let text = render_summary(&report, "battery", None);
-        assert!(
-            text.contains("ensure: 1 entries applied at frame 1"),
-            "{text}"
-        );
-        assert!(text.contains("1 spawned, 0 patched-selected"), "{text}");
+        assert!(text.contains("40 total"), "{text}");
+        assert!(text.contains("+28 more"), "{text}");
     }
 
     #[test]
     fn rendered_output_is_pure_ascii() {
-        // Review r2 NIT-2: the doctrine comment promises pure-ASCII
-        // output; pin it so no future literal (an em dash, a unicode
-        // ellipsis) can quietly falsify the comment again.
         let mut report = base_report();
-        for i in 0..16 {
-            let v = serde_json::from_value(serde_json::json!({
-                "rule": "log_warn", "target": format!("t{i}"),
-                "first_frame": 1, "last_frame": 2, "count": 1,
-                "detail": "warned", "last_detail": "warned"
-            }))
-            .expect("violation parses");
-            report.violations.push(v);
-        }
+        report.violations.push(violation("log_warn", "t", 1, 1));
         report.coverage = Some(crate::state::CoverageSummary {
             places_reached: 1,
             candidates_seen: 1,
@@ -577,67 +751,16 @@ mod tests {
             by_evidence: vec![],
             never_tried: (0..40).map(|i| format!("Key{i}")).collect(),
         });
-        report.held_invariants.push(
-            serde_json::from_value(serde_json::json!({
-                "name": "inv", "rule": "resource_check", "target": "R",
-                "frames_matched": 1
-            }))
-            .expect("held parses"),
-        );
-        let long_detail = "x".repeat(200);
-        let v = serde_json::from_value(serde_json::json!({
-            "rule": "log_warn", "target": "long",
-            "first_frame": 1, "last_frame": 2, "count": 1,
-            "detail": long_detail, "last_detail": "w"
-        }))
-        .expect("violation parses");
-        report.violations.push(v);
-        // Hit every rendering branch: findings with truncation,
-        // held invariants, coverage with unlisted cap.
         let text = render_summary(&report, "battery", Some(7));
         assert!(text.is_ascii(), "summary output must be pure ASCII");
     }
 
     #[test]
-    fn seed_override_shows_in_header_and_reproduce_footer() {
-        // Sweep attribution (review r1 MINOR-1): a seed-overridden run
-        // (every sweep member) must be distinguishable from its siblings
-        // and reproducible from the printed block alone.
+    fn seed_override_shows_in_verdict_line() {
         let report = base_report();
         let text = render_summary(&report, "battery", Some(42));
-        assert!(text.contains("battery (seed 42)"), "{text}");
-        assert!(
-            text.contains("BEVY_PLAYTEST_SEED=42"),
-            "footer must carry the seed env: {text}"
-        );
-        // No override: no seed decoration — the scenario's own seed is
-        // re-derivable from the document, absence is correct.
+        assert!(text.contains("seeds: 42"), "{text}");
         let plain = render_summary(&report, "battery", None);
-        assert!(!plain.contains("seed 42"), "{plain}");
-        assert!(!plain.contains("BEVY_PLAYTEST_SEED"), "{plain}");
-    }
-
-    #[test]
-    fn near_miss_pct_never_prints_100_for_a_passing_row() {
-        // Review r1 NIT-3: span_vs_soak is guaranteed < 1 on passing
-        // runs; a ratio of 0.999 must not render as a whole "100%",
-        // which would collide with soaked-means-failed semantics.
-        let mut report = base_report();
-        report.finding_summary = Some(crate::state::FindingSummary {
-            gating: 0,
-            warn_only: 0,
-            near_misses: vec![crate::state::NearMissRow {
-                invariant: "x".into(),
-                rule: "resource_check".into(),
-                discarded_subsoak_episodes: 1,
-                worst_span: 9.99,
-                worst_span_frame: 1,
-                soak: 10.0,
-                span_vs_soak: 0.999,
-            }],
-        });
-        let text = render_summary(&report, "battery", None);
-        assert!(text.contains("99.9% of soak"), "{text}");
-        assert!(!text.contains("100% of soak"), "{text}");
+        assert!(plain.contains("seeds: scenario default"), "{plain}");
     }
 }
