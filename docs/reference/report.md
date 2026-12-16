@@ -664,8 +664,9 @@ recorded key substituted at least one token; unused keys reject at load), and
 - `frozen_world` classification: a visually-silent streak reports the
   gating `frozen_world` finding ("soft-lock?") once the grace window is
   exceeded. Visual activity under `takeover` covers actual value changes
-  of `UiTransform`, `BackgroundColor`, `BorderColor`, `Text`, `TextColor`,
-  `ImageNode` and `Visibility` on UI nodes (`Node` or `UiTransform`), so
+  of `UiTransform`, `BackgroundColor`, `BorderColor`, `Text`, `TextSpan`,
+  `TextColor`, `ImageNode` and `Visibility` on UI nodes (`Node`,
+  `UiTransform` or `TextSpan`), so
   same-value rewrites and non-UI entities (sprites, lights, cameras) do
   not count as liveness; digits are stripped from text values (a ticking
   counter/clock alone is not liveness), and harness-injected probes are
