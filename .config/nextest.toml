@@ -21,6 +21,8 @@ failure-output = "immediate-final"
 # only, and only in CI: nextest then reports a crash followed by a pass
 # as FLAKY instead of failing the run, so the problem stays visible.
 # Keep this list in sync with the test modules that use DefaultPlugins.
+# Lib unit tests are listed with their full crate path (no leading
+# module anchor), e.g. input::surface::tests::*; add them explicitly.
 [[profile.ci.overrides]]
-filter = 'test(/^a11y_tree::/) | test(/^captures_attestation::/) | test(/^captures_events::/) | test(/^captures_runtime::/) | test(/^entities_on_screen::/) | test(/^explorer::/) | test(/^input_delivery::/) | test(/^input_gamepad::/) | test(/^input_scroll::/) | test(/^render_liveness::/) | test(/^screen_liveness::/) | test(/^takeover_e2e::/) | test(/^ui_surface::/) | test(/^wrapped_keyboard::/)'
+filter = 'test(/^a11y_tree::/) | test(/^captures_attestation::/) | test(/^captures_events::/) | test(/^captures_runtime::/) | test(/^entities_on_screen::/) | test(/^explorer::/) | test(/^input_delivery::/) | test(/^input_gamepad::/) | test(/^input_scroll::/) | test(/^render_liveness::/) | test(/^screen_liveness::/) | test(/^takeover_e2e::/) | test(/^ui_surface::/) | test(/^wrapped_keyboard::/) | test(/input::surface::tests::on_screen_sprites_are_hittable_for_clicks_and_drags/)'
 retries = 2
