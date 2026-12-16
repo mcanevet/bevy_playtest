@@ -663,10 +663,14 @@ recorded key substituted at least one token; unused keys reject at load), and
   its strongest tier in `seen`.
 - `frozen_world` classification: a visually-silent streak reports the
   gating `frozen_world` finding ("soft-lock?") once the grace window is
-  exceeded. Visual activity under `takeover` covers changes of
-  `UiTransform`, `BackgroundColor`, `BorderColor`, `Text`, `TextColor`,
-  `ImageNode` and `Visibility` (harness-injected probes excluded). A
-  phantom-write interval with visible UI activity is not flagged.
+  exceeded. Visual activity under `takeover` covers actual value changes
+  of `UiTransform`, `BackgroundColor`, `BorderColor`, `Text`, `ImageNode`
+  and `Visibility` on UI nodes (`Node` or `UiTransform`), so same-value
+  rewrites and non-UI entities (sprites, lights, cameras) do not count as
+  liveness; harness-injected probes are excluded. A phantom-write
+  interval with visible UI activity is not flagged, and a phantom streak
+  that crossed as idle advisory escalates to gating `frozen_world` once
+  untried candidates are exhausted and no reaction is recent.
   Explorer v2 runs that still have untried candidates on the current
   surface (or whose input produced a reaction within the last 300 frames
   beyond the grace window) instead report the informational

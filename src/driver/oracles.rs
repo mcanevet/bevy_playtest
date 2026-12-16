@@ -404,7 +404,13 @@ pub(super) fn frozen_world_oracle_system(
                      bit-identical across every sampled interval — the world \
                      is rewriting itself, not changing"
                 );
-                report_phantom_crossing(&mut state, &mut violations, frames, detail);
+                start_phantom_streak(
+                    &mut state,
+                    &mut violations,
+                    frames,
+                    detail,
+                    "phantom transform writes",
+                );
             }
             // Secondary crossing: dominant (not every-frame) phantom churn.
             // Only meaningful while the strict counter has NOT fired (the
@@ -421,14 +427,97 @@ pub(super) fn frozen_world_oracle_system(
                      stayed bit-identical across every sampled interval — the \
                      world is almost entirely rewriting itself, not changing"
                 );
-                report_phantom_crossing(&mut state, &mut violations, frames, detail);
+                start_phantom_streak(
+                    &mut state,
+                    &mut violations,
+                    frames,
+                    detail,
+                    "mostly phantom transform writes",
+                );
             }
+        }
+        if state.phantom_ui_activity_since_sample
+            || (state.phantom_consecutive_intervals <= state.phantom_grace_intervals
+                && state.phantom_dominant_consecutive_intervals <= state.phantom_grace_intervals)
+        {
+            clear_phantom_streak(&mut state);
         }
         state.phantom_ui_activity_since_sample = false;
         state.phantom_last_hash = Some(hash);
         state.phantom_frames_since_sample = 0;
         state.phantom_changed_frames = 0;
     }
+
+    // Late escalation for the phantom path: a phantom segment that
+    // crossed as idle advisory must still gate once the explorer runs
+    // out of untried candidates and no reaction is recent — mirroring
+    // the plain frozen streak's late-gating re-evaluation.
+    if state.phantom_streak_detail.is_some()
+        && !state.phantom_streak_gating_reported
+        && state.pending_phantom_crossing.is_none()
+    {
+        let frames = state
+            .phantom_consecutive_intervals
+            .max(state.phantom_dominant_consecutive_intervals)
+            .saturating_sub(1)
+            * RunState::PHANTOM_INTERVAL_FRAMES;
+        let detail = state
+            .phantom_streak_detail
+            .clone()
+            .expect("checked phantom_streak_detail is Some");
+        let idle_kind =
+            if state.phantom_dominant_consecutive_intervals > state.phantom_consecutive_intervals {
+                "mostly phantom transform writes"
+            } else {
+                "phantom transform writes"
+            };
+        match state.explorer_signal {
+            Some(sig) if sig.frame == state.frame => {
+                if idle_untried(Some((sig.untried, sig.recent_reaction))).is_none() {
+                    violations
+                        .0
+                        .report(Rule::FrozenWorld, "world", detail, state.frame);
+                    state.phantom_streak_gating_reported = true;
+                }
+            }
+            Some(_) => {
+                state.pending_phantom_crossing = Some(super::run::PendingPhantomCrossing {
+                    frame: state.frame,
+                    frames,
+                    detail,
+                    idle_kind: idle_kind.to_string(),
+                    initial: false,
+                });
+            }
+            None => {
+                violations
+                    .0
+                    .report(Rule::FrozenWorld, "world", detail, state.frame);
+                state.phantom_streak_gating_reported = true;
+            }
+        }
+    }
+}
+
+fn clear_phantom_streak(state: &mut RunState) {
+    state.phantom_streak_detail = None;
+    state.phantom_streak_gating_reported = false;
+    state.pending_phantom_crossing = None;
+}
+
+/// Begin a phantom-write streak at its grace crossing: retain the gating
+/// detail for a possible late escalation and classify the crossing with
+/// the explorer signal.
+fn start_phantom_streak(
+    state: &mut RunState,
+    violations: &mut RunViolations,
+    frames: u64,
+    detail: String,
+    idle_kind: &str,
+) {
+    state.phantom_streak_detail = Some(detail.clone());
+    state.phantom_streak_gating_reported = false;
+    report_phantom_crossing(state, violations, frames, detail, idle_kind, true);
 }
 
 /// Report (or defer) a phantom-write crossing, classified with the same
@@ -442,15 +531,20 @@ fn report_phantom_crossing(
     violations: &mut RunViolations,
     frames: u64,
     detail: String,
+    idle_kind: &str,
+    initial: bool,
 ) {
     match state.explorer_signal {
         Some(sig) if sig.frame == state.frame => {
             emit_phantom_crossing(
+                state,
                 violations,
                 state.frame,
                 frames,
                 detail,
+                idle_kind,
                 Some((sig.untried, sig.recent_reaction)),
+                initial,
             );
         }
         Some(_) => {
@@ -458,29 +552,47 @@ fn report_phantom_crossing(
                 frame: state.frame,
                 frames,
                 detail,
+                idle_kind: idle_kind.to_string(),
+                initial,
             });
         }
-        None => emit_phantom_crossing(violations, state.frame, frames, detail, None),
+        None => emit_phantom_crossing(
+            state,
+            violations,
+            state.frame,
+            frames,
+            detail,
+            idle_kind,
+            None,
+            initial,
+        ),
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn emit_phantom_crossing(
+    state: &mut RunState,
     violations: &mut RunViolations,
     frame: u64,
     frames: u64,
     detail: String,
+    idle_kind: &str,
     signal: Option<(u64, bool)>,
+    initial: bool,
 ) {
     if let Some(untried) = idle_untried(signal) {
+        if !initial {
+            return;
+        }
         let idle_detail = if untried > 0 {
             format!(
-                "no Transform or UI change for {frames} frames — idle with \
-                 {untried} untried candidate(s) — waiting for input?"
+                "{idle_kind} for {frames} frames — idle with {untried} untried \
+                 candidate(s) — waiting for input?"
             )
         } else {
             format!(
-                "no Transform or UI change for {frames} frames — idle with 0 \
-                 untried candidates — input reacted recently; waiting for input?"
+                "{idle_kind} for {frames} frames — idle with 0 untried \
+                 candidates — input reacted recently; waiting for input?"
             )
         };
         violations
@@ -490,6 +602,7 @@ fn emit_phantom_crossing(
         violations
             .0
             .report(Rule::FrozenWorld, "world", detail, frame);
+        state.phantom_streak_gating_reported = true;
     }
 }
 
@@ -510,11 +623,14 @@ pub(super) fn resolve_pending_phantom_crossing(
             .take()
             .expect("checked above");
         emit_phantom_crossing(
+            state,
             violations,
             pending.frame,
             pending.frames,
             pending.detail,
+            &pending.idle_kind,
             Some(signal),
+            pending.initial,
         );
     }
 }
@@ -528,43 +644,64 @@ pub(super) fn resolve_pending_phantom_crossing(
 /// excluded. It must run BEFORE `frozen_world_oracle_system` (chained
 /// at registration).
 #[cfg(feature = "takeover")]
-type UiVisualFilter = (
+type UiNodeFilter = (
     Without<crate::injected::HarnessInjected>,
     bevy_ecs::query::Or<(
-        Changed<bevy_ui::prelude::UiTransform>,
-        Changed<bevy_ui::prelude::BackgroundColor>,
-        Changed<bevy_ui::prelude::BorderColor>,
-        Changed<bevy_ui::widget::Text>,
-        Changed<bevy::text::TextColor>,
-        Changed<bevy_ui::widget::ImageNode>,
-        Changed<bevy_camera::visibility::Visibility>,
-    )>,
-);
-
-#[cfg(feature = "takeover")]
-type UiEntityFilter = (
-    Without<crate::injected::HarnessInjected>,
-    bevy_ecs::query::Or<(
+        With<bevy_ui::prelude::Node>,
         With<bevy_ui::prelude::UiTransform>,
-        With<bevy_ui::prelude::BackgroundColor>,
-        With<bevy_ui::prelude::BorderColor>,
-        With<bevy_ui::widget::Text>,
-        With<bevy::text::TextColor>,
-        With<bevy_ui::widget::ImageNode>,
-        With<bevy_camera::visibility::Visibility>,
     )>,
 );
 
 #[cfg(feature = "takeover")]
-pub(super) fn ui_liveness_system(
-    mut state: ResMut<RunState>,
-    q_activity: Query<(), UiVisualFilter>,
-    q_all: Query<(), UiEntityFilter>,
-) {
-    if !q_all.is_empty() {
+type UiNodeQuery<'w, 's> = Query<
+    'w,
+    's,
+    (
+        Option<&'static bevy_ui::prelude::UiTransform>,
+        Option<&'static bevy_ui::prelude::BackgroundColor>,
+        Option<&'static bevy_ui::prelude::BorderColor>,
+        Option<&'static bevy_ui::widget::Text>,
+        Option<&'static bevy_ui::widget::ImageNode>,
+        Option<&'static bevy_camera::visibility::Visibility>,
+    ),
+    UiNodeFilter,
+>;
+
+/// Value hash over UI nodes' visible component values. Value-identity
+/// check: same-value rewrites through `Mut<T>` set Bevy's `Changed<T>`
+/// flag but are not liveness. Scoped to UI nodes (`Node` or
+/// `UiTransform`), so non-UI entities (sprites, lights, cameras) never
+/// count.
+#[cfg(feature = "takeover")]
+fn ui_value_hash(q: &UiNodeQuery) -> u64 {
+    let mut parts: Vec<String> = q
+        .iter()
+        .map(|(transform, background, border, text, image, visibility)| {
+            format!("{transform:?}|{background:?}|{border:?}|{text:?}|{image:?}|{visibility:?}")
+        })
+        .collect();
+    parts.sort_unstable();
+    let mut hasher = crate::digest::fnv_hasher();
+    hasher = crate::digest::hash_usize(hasher, parts.len());
+    for part in parts {
+        hasher = crate::digest::hash_usize(hasher, part.len());
+        for b in part.bytes() {
+            hasher ^= u64::from(b);
+            hasher = hasher.wrapping_mul(0x100000001b3);
+        }
+    }
+    hasher
+}
+
+#[cfg(feature = "takeover")]
+pub(super) fn ui_liveness_system(mut state: ResMut<RunState>, q: UiNodeQuery) {
+    if !q.is_empty() {
         state.saw_ui_entity = true;
     }
-    if !q_activity.is_empty() {
+    let hash = ui_value_hash(&q);
+    let changed = state.ui_value_hash != Some(hash);
+    state.ui_value_hash = Some(hash);
+    if changed {
         state.ui_activity_this_frame = true;
     }
 }
@@ -775,8 +912,12 @@ mod frozen_world_classification_tests {
     fn ui_visual_changes_prevent_gating_frozen_world() {
         use bevy_ui::prelude::*;
         let mut app = App::new();
-        app.world_mut()
-            .spawn((BackgroundColor::default(), Text::new("0")));
+        app.world_mut().spawn((
+            Node::default(),
+            UiTransform::default(),
+            BackgroundColor::default(),
+            Text::new("0"),
+        ));
         let mut state = RunState::default();
         state.frozen_grace_frames = 3;
         app.insert_resource(state);
@@ -819,8 +960,12 @@ mod frozen_world_classification_tests {
     fn static_ui_still_gates_frozen_world() {
         use bevy_ui::prelude::*;
         let mut app = App::new();
-        app.world_mut()
-            .spawn((BackgroundColor::default(), Text::new("static")));
+        app.world_mut().spawn((
+            Node::default(),
+            UiTransform::default(),
+            BackgroundColor::default(),
+            Text::new("static"),
+        ));
         let mut state = RunState::default();
         state.frozen_grace_frames = 3;
         app.insert_resource(state);
@@ -852,8 +997,12 @@ mod frozen_world_classification_tests {
     fn injected_ui_probe_is_not_liveness_activity() {
         use bevy_ui::prelude::*;
         let mut app = App::new();
-        app.world_mut()
-            .spawn((BackgroundColor::default(), crate::injected::HarnessInjected));
+        app.world_mut().spawn((
+            Node::default(),
+            UiTransform::default(),
+            BackgroundColor::default(),
+            crate::injected::HarnessInjected,
+        ));
         let mut state = RunState::default();
         state.frozen_grace_frames = 3;
         app.insert_resource(state);
@@ -905,6 +1054,7 @@ mod frozen_world_classification_tests {
                 frozen_world_oracle_system,
             ),
         );
+        // Cross the phantom threshold while the explorer is idle-advisory.
         for _ in 0..(2 * RunState::PHANTOM_INTERVAL_FRAMES + 5) {
             let frame = app.world().resource::<RunState>().frame;
             app.update();
@@ -912,13 +1062,20 @@ mod frozen_world_classification_tests {
             app.world_mut().resource_mut::<RunState>().frame += 1;
         }
         let violations = app.world().resource::<RunViolations>();
+        let idle = violations
+            .0
+            .entries
+            .get(&("frozen_world_idle".to_string(), "world".to_string()))
+            .expect("phantom writes with untried candidates must advise idle");
         assert!(
-            violations
-                .0
-                .entries
-                .contains_key(&("frozen_world_idle".to_string(), "world".to_string())),
-            "phantom writes with untried candidates must advise idle: {:?}",
-            violations.0.entries
+            idle.detail.contains("phantom transform writes"),
+            "idle detail must describe phantom writes accurately: {}",
+            idle.detail
+        );
+        assert!(
+            idle.detail.contains("idle with 2 untried candidate(s)"),
+            "{}",
+            idle.detail
         );
         assert!(
             !violations
@@ -927,6 +1084,159 @@ mod frozen_world_classification_tests {
                 .contains_key(&("frozen_world".to_string(), "world".to_string())),
             "phantom writes with an honest idle signal must not gate: {:?}",
             violations.0.entries
+        );
+
+        // The phantom streak continues; the explorer exhausts candidates
+        // and no reaction is recent -> late escalation gates frozen_world
+        // anchored at the first frame the gating condition holds.
+        let gating_frame = app.world().resource::<RunState>().frame;
+        for _ in 0..(RunState::PHANTOM_INTERVAL_FRAMES + 5) {
+            let frame = app.world().resource::<RunState>().frame;
+            app.update();
+            publish_signal(&mut app, frame, 0, false);
+            app.world_mut().resource_mut::<RunState>().frame += 1;
+        }
+        let violations = app.world().resource::<RunViolations>();
+        let entry = violations
+            .0
+            .entries
+            .get(&("frozen_world".to_string(), "world".to_string()))
+            .expect("phantom idle advisory must escalate to gating frozen_world");
+        assert!(
+            entry.detail.contains("phantom writes"),
+            "escalated detail must keep the phantom detail: {}",
+            entry.detail
+        );
+        assert_eq!(
+            entry.first_frame, gating_frame,
+            "anchored at the first frame the gating condition held"
+        );
+        assert_eq!(entry.count, 1, "reported once per phantom streak");
+    }
+
+    #[cfg(feature = "takeover")]
+    #[test]
+    fn same_value_ui_rewrites_still_gate_frozen_world() {
+        use bevy_ui::prelude::*;
+        let mut app = App::new();
+        app.world_mut().spawn((
+            Node::default(),
+            UiTransform::default(),
+            BackgroundColor::default(),
+            Text::new("same"),
+        ));
+        let mut state = RunState::default();
+        state.frozen_grace_frames = 3;
+        app.insert_resource(state);
+        app.init_resource::<RunViolations>();
+        app.add_systems(
+            bevy_app::Update,
+            (
+                |mut q: Query<&mut BackgroundColor>| {
+                    for mut bg in &mut q {
+                        bg.0 = bevy::color::Color::srgb(0.1, 0.2, 0.3);
+                    }
+                },
+                ui_liveness_system.before(frozen_world_oracle_system),
+                frozen_world_oracle_system,
+            ),
+        );
+        for _ in 0..12 {
+            app.update();
+            app.world_mut().resource_mut::<RunState>().frame += 1;
+        }
+        let violations = app.world().resource::<RunViolations>();
+        assert!(
+            violations
+                .0
+                .entries
+                .contains_key(&("frozen_world".to_string(), "world".to_string())),
+            "same-value UI rewrites must still gate frozen_world: {:?}",
+            violations.0.entries
+        );
+    }
+
+    #[cfg(feature = "takeover")]
+    #[test]
+    fn non_ui_visibility_blink_still_gates_but_ui_node_blink_does_not() {
+        use bevy_camera::visibility::Visibility;
+        use bevy_ui::prelude::*;
+
+        // Non-UI entity (e.g. a sprite/light) whose Visibility blinks:
+        // not UI activity, so the world still gates.
+        let mut app = App::new();
+        app.world_mut().spawn(Visibility::Inherited);
+        let mut state = RunState::default();
+        state.frozen_grace_frames = 3;
+        app.insert_resource(state);
+        app.init_resource::<RunViolations>();
+        app.add_systems(
+            bevy_app::Update,
+            (
+                |mut q: Query<&mut Visibility>| {
+                    for mut v in &mut q {
+                        *v = if *v == Visibility::Hidden {
+                            Visibility::Visible
+                        } else {
+                            Visibility::Hidden
+                        };
+                    }
+                },
+                ui_liveness_system.before(frozen_world_oracle_system),
+                frozen_world_oracle_system,
+            ),
+        );
+        for _ in 0..12 {
+            app.update();
+            app.world_mut().resource_mut::<RunState>().frame += 1;
+        }
+        assert!(
+            app.world()
+                .resource::<RunViolations>()
+                .0
+                .entries
+                .contains_key(&("frozen_world".to_string(), "world".to_string())),
+            "blinking non-UI Visibility must still gate frozen_world"
+        );
+
+        // UI node blink: not frozen.
+        let mut app = App::new();
+        app.world_mut().spawn((
+            Node::default(),
+            UiTransform::default(),
+            Visibility::Inherited,
+        ));
+        let mut state = RunState::default();
+        state.frozen_grace_frames = 3;
+        app.insert_resource(state);
+        app.init_resource::<RunViolations>();
+        app.add_systems(
+            bevy_app::Update,
+            (
+                |mut q: Query<&mut Visibility>| {
+                    for mut v in &mut q {
+                        *v = if *v == Visibility::Hidden {
+                            Visibility::Visible
+                        } else {
+                            Visibility::Hidden
+                        };
+                    }
+                },
+                ui_liveness_system.before(frozen_world_oracle_system),
+                frozen_world_oracle_system,
+            ),
+        );
+        for _ in 0..12 {
+            app.update();
+            app.world_mut().resource_mut::<RunState>().frame += 1;
+        }
+        assert!(
+            !app.world()
+                .resource::<RunViolations>()
+                .0
+                .entries
+                .contains_key(&("frozen_world".to_string(), "world".to_string())),
+            "UI node Visibility blink must not gate frozen_world"
         );
     }
 
