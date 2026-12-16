@@ -2,9 +2,9 @@ name: Oracle benchmark
 
 # Measures the built-in oracle rule families on realistic planted bugs
 # (recall, time-to-finding) and on clean fixture controls (false alarms).
-# Path-filtered PR quick run (2 seeds) and workflow_dispatch full run
-# (20 seeds x 5,000 frames). Results are artifacts, never a required check.
-# See benchmark/README.md.
+# Path-filtered PR quick run (2 seeds x 1,500 frames) and workflow_dispatch
+# full run (20 seeds x 5,000 frames). Results are artifacts, never a required
+# check. See benchmark/README.md.
 
 on:
   pull_request:
@@ -126,7 +126,7 @@ jobs:
           FIXTURE: ${{ matrix.fixture }}
           VARIANT: ${{ matrix.variant }}
           SEEDS: ${{ inputs.seeds || (github.event_name == 'pull_request' && '2' || '20') }}
-          FRAMES: ${{ inputs.frames || '5000' }}
+          FRAMES: ${{ inputs.frames || (github.event_name == 'pull_request' && '1500' || '5000') }}
         run: |
           ./target/debug/bevy_playtest_bench \
             --manifest "benchmark/bugs/$FIXTURE.json" \
