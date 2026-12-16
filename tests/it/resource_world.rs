@@ -20,6 +20,19 @@ struct RwScore(i32);
 #[reflect(Component)]
 struct RwBrick;
 
+#[derive(Component)]
+struct RwEnemy;
+
+#[derive(Component)]
+struct RwShield;
+
+/// Plain unreflected game state: no Reflect, no register_type.
+#[derive(Resource, Default)]
+struct RwPlainScore(i32);
+
+#[derive(Component)]
+struct RwPlainBrick;
+
 fn scenario() -> Scenario {
     serde_json::from_str(
         r#"{"bot":{"type":"chaos","seed":42,"passive":true},
@@ -43,6 +56,27 @@ fn base_app(bricks: usize) -> App {
     }
     app.world_mut().spawn(Transform::from_xyz(0.0, 0.0, 0.0));
     // Frozen-world silencer unrelated to the learned pair.
+    app.add_systems(Update, |mut q: Query<&mut Transform>, mut t: Local<f32>| {
+        *t += 0.05;
+        for mut tr in q.iter_mut() {
+            tr.translation.y = 0.01 * t.sin();
+        }
+    });
+    app
+}
+
+fn base_plain_app(bricks: usize) -> App {
+    let mut app = App::new();
+    app.add_plugins((
+        bevy_app::TaskPoolPlugin::default(),
+        bevy_transform::prelude::TransformPlugin,
+    ));
+    // Deliberately NOT registered: neither type derives Reflect.
+    app.insert_resource(RwPlainScore(0));
+    for _ in 0..bricks {
+        app.world_mut().spawn(RwPlainBrick);
+    }
+    app.world_mut().spawn(Transform::from_xyz(0.0, 0.0, 0.0));
     app.add_systems(Update, |mut q: Query<&mut Transform>, mut t: Local<f32>| {
         *t += 0.05;
         for mut tr in q.iter_mut() {
@@ -327,4 +361,161 @@ fn engine_resources_and_components_are_excluded() {
         "bevy_transform::Transform",
         "Transform"
     ));
+}
+
+#[test]
+fn unreflected_resource_and_component_are_observed_generically() {
+    let _slot = common::run_slot();
+    let mut app = base_plain_app(8);
+    app.add_systems(
+        Update,
+        |mut step: Local<u32>,
+         mut score: ResMut<RwPlainScore>,
+         mut commands: Commands,
+         q: Query<Entity, With<RwPlainBrick>>| {
+            let n = *step;
+            *step += 1;
+            if matches!(n, 1 | 4 | 7 | 10) {
+                score.0 += 1;
+                if let Some(e) = q.iter().next() {
+                    commands.entity(e).despawn();
+                }
+            }
+            if n == 13 {
+                score.0 += 1;
+            }
+        },
+    );
+    let report = run_scenario(&mut app, &scenario()).unwrap();
+    assert_eq!(report.status, PlaytestStatus::Pass);
+    let v = report
+        .violations
+        .iter()
+        .find(|v| v.rule == "resource_world_mismatch")
+        .expect("unreflected Score/Brick pair must be learned via ticks/ECS counts");
+    assert!(v.detail.contains("RwPlainScore"), "{}", v.detail);
+    assert!(v.detail.contains("RwPlainBrick"), "{}", v.detail);
+}
+
+#[test]
+fn independent_enemy_transitions_do_not_establish_reverse_direction() {
+    let _slot = common::run_slot();
+    let mut app = base_app(0);
+    for _ in 0..30 {
+        app.world_mut().spawn(RwEnemy);
+    }
+    app.add_systems(
+        Update,
+        |mut step: Local<u32>,
+         mut score: ResMut<RwScore>,
+         mut commands: Commands,
+         q: Query<Entity, With<RwEnemy>>| {
+            let n = *step;
+            *step += 1;
+            // Enemy transitions every frame 1..=15 (independent backlog).
+            if (1..=15).contains(&n) {
+                if let Some(e) = q.iter().next() {
+                    commands.entity(e).despawn();
+                }
+            }
+            // Score changes only during four of those enemy transitions.
+            if (5..=8).contains(&n) {
+                score.0 += 1;
+            }
+        },
+    );
+    let report = run_scenario(&mut app, &scenario()).unwrap();
+    assert_eq!(report.status, PlaytestStatus::Pass);
+    assert!(
+        !has_mismatch(&report),
+        "4/15 enemy events coincident must not establish lifecycle->resource: {:?}",
+        report.violations
+    );
+}
+
+#[test]
+fn multiple_component_kinds_with_independent_churn_stay_quiet() {
+    let _slot = common::run_slot();
+    let mut app = base_app(0);
+    // Four entities carrying both kinds, plus a shield-only pool.
+    for _ in 0..4 {
+        app.world_mut().spawn((RwBrick, RwShield));
+    }
+    for _ in 0..20 {
+        app.world_mut().spawn(RwShield);
+    }
+    app.add_systems(
+        Update,
+        |mut step: Local<u32>,
+         mut score: ResMut<RwScore>,
+         mut commands: Commands,
+         bricks: Query<Entity, With<RwBrick>>,
+         shields_only: Query<Entity, (With<RwShield>, Without<RwBrick>)>| {
+            let n = *step;
+            *step += 1;
+            if (5..=8).contains(&n) {
+                score.0 += 1;
+                if let Some(e) = bricks.iter().next() {
+                    commands.entity(e).despawn();
+                }
+            }
+            // Shield-only entities churn independently on other frames.
+            if matches!(n, 1 | 3 | 9 | 11 | 13) {
+                commands.spawn(RwShield);
+            }
+            if matches!(n, 2 | 4 | 10 | 12 | 14) {
+                if let Some(e) = shields_only.iter().next() {
+                    commands.entity(e).despawn();
+                }
+            }
+        },
+    );
+    let report = run_scenario(&mut app, &scenario()).unwrap();
+    assert_eq!(report.status, PlaytestStatus::Pass);
+    assert!(
+        !has_mismatch(&report),
+        "independent Shield churn must not establish reverse association: {:?}",
+        report.violations
+    );
+}
+
+#[test]
+fn only_established_direction_is_checked() {
+    let _slot = common::run_slot();
+    let mut app = base_app(10);
+    app.add_systems(
+        Update,
+        |mut step: Local<u32>,
+         mut score: ResMut<RwScore>,
+         mut commands: Commands,
+         q: Query<Entity, With<RwBrick>>| {
+            let n = *step;
+            *step += 1;
+            // Resource changes every frame for a long stretch (including
+            // one resource-only drift after the component stops).
+            if (1..=22).contains(&n) {
+                score.0 += 1;
+            }
+            // Component lifecycle only on 4 coincident frames, then one
+            // lifecycle-only drift after the resource stopped changing.
+            if matches!(n, 5 | 10 | 15 | 20 | 25) {
+                if let Some(e) = q.iter().next() {
+                    commands.entity(e).despawn();
+                }
+            }
+        },
+    );
+    let report = run_scenario(&mut app, &scenario()).unwrap();
+    let v = report
+        .violations
+        .iter()
+        .find(|v| v.rule == "resource_world_mismatch")
+        .expect("lifecycle->resource direction establishes independently");
+    assert!(v.detail.contains("lifecycle->resource"), "{}", v.detail);
+    assert_eq!(v.first_frame, 25, "{}", v.detail);
+    assert_eq!(
+        v.count, 1,
+        "resource-only change at frame 22 must not fire an unestablished forward direction: {}",
+        v.detail
+    );
 }

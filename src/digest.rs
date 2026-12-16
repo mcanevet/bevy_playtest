@@ -452,6 +452,74 @@ pub(crate) fn collect_resource_value_hashes(world: &World) -> BTreeMap<String, u
     out
 }
 
+fn game_type_name(info: &bevy_ecs::component::ComponentInfo) -> Option<String> {
+    let full = info.name().to_string();
+    if full.starts_with('<') {
+        // DebugName placeholder (bevy's debug feature off): all names mask
+        // to the same string, so unreflected generic observation cannot
+        // tell game types from engine/harness ones.
+        return None;
+    }
+    let short = full.rsplit("::").next().unwrap_or(&full);
+    if resource_is_excluded(&full, short) {
+        return None;
+    }
+    Some(full)
+}
+
+/// Collect `(full_type_path, last_changed_tick)` for every reflected or
+/// unreflected GAME resource present in the world, excluding engine and
+/// harness types by component-info path. Change ticks work without
+/// `Reflect`, so plain `#[derive(Resource)]` game state is observable.
+pub(crate) fn collect_game_resource_change_ticks(world: &World) -> BTreeMap<String, u32> {
+    let mut out = BTreeMap::new();
+    for (component_id, info, _) in world.iter_resources() {
+        let Some(full) = game_type_name(info) else {
+            continue;
+        };
+        let Some(ticks) = world.get_resource_change_ticks_by_id(component_id) else {
+            continue;
+        };
+        out.insert(full, ticks.changed.get());
+    }
+    out
+}
+
+/// Count entities per reflected or unreflected GAME component type,
+/// keyed by full type path. Generic ECS archetype counts need no
+/// `Reflect`; resource types are excluded (they are not entity
+/// components), as are engine and harness types by component-info path.
+pub(crate) fn collect_game_component_type_counts(world: &World) -> BTreeMap<String, usize> {
+    let resource_ids: std::collections::HashSet<bevy_ecs::component::ComponentId> =
+        world.iter_resources().map(|(id, _, _)| id).collect();
+    let mut id_to_path: BTreeMap<bevy_ecs::component::ComponentId, String> = BTreeMap::new();
+    for (component_id, info) in world.components().iter_registered() {
+        if resource_ids.contains(&component_id) {
+            continue;
+        }
+        if let Some(full) = game_type_name(info) {
+            id_to_path.insert(component_id, full);
+        }
+    }
+    let mut counts: BTreeMap<bevy_ecs::component::ComponentId, usize> = BTreeMap::new();
+    for archetype in world.archetypes().iter() {
+        for component_id in archetype.components() {
+            if id_to_path.contains_key(component_id) {
+                *counts.entry(*component_id).or_insert(0) += archetype.len() as usize;
+            }
+        }
+    }
+    counts
+        .into_iter()
+        .filter_map(|(id, count)| {
+            if count == 0 {
+                return None;
+            }
+            Some((id_to_path.get(&id)?.clone(), count))
+        })
+        .collect()
+}
+
 /// Hash the collected resource entries into the running digest.
 ///
 /// No per-frame STRING allocation: reflected trees fold directly into

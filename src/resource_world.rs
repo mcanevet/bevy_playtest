@@ -1,25 +1,34 @@
 //! Resource/world consistency oracle (`resource_world_mismatch`).
 //!
-//! Observes two reflected, game-only streams after each settled frame:
-//! canonical value changes of reflected resources, and per-component-kind
-//! entity lifecycle deltas (spawns/despawns via the same game-only
-//! component counts the state digest uses). It learns `(resource,
-//! component kind)` associations from the run itself: once a resource
-//! has changed at least [`MIN_EVENTS`] times and at least 90% of those
-//! changes coincided (same frame or ±1 frame, covering Commands-flushed
-//! despawns) with a lifecycle event of a component kind, that pair is
-//! established. Thereafter either side changing while the other is
-//! silent within the ±1 window produces an informational
-//! `resource_world_mismatch` finding. With no established pair the oracle
-//! stays silent (zero-evidence silence).
+//! Observes two generic, game-only streams after each settled frame:
+//! resource changes (canonical value hashes for reflected resources,
+//! ECS change ticks for plain/unreflected resources) and per-component-
+//! kind entity lifecycle deltas (generic ECS archetype counts, so plain
+//! components work without `Reflect`). Engine and harness types
+//! (`bevy_*`, `bevy::*`, `bevy_playtest::`) are excluded consistently.
+//!
+//! Associations are learned independently in each direction:
+//! - resource -> component kind: denominator is resource-change events;
+//! - component kind -> resource: denominator is component lifecycle
+//!   events (frames with a nonzero spawn/despawn delta).
+//!
+//! Each direction is established once its own denominator has at least
+//! [`MIN_EVENTS`] events and at least 90% of those events coincide with
+//! the other stream in the same or ±1 frame (covering Commands-flushed
+//! despawns). Only established directions are checked; a pair can have
+//! one direction established and the other not. With no established
+//! direction the oracle stays silent (zero-evidence silence).
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-use crate::digest::{collect_component_type_counts, collect_resource_value_hashes};
+use crate::digest::{
+    collect_game_component_type_counts, collect_game_resource_change_ticks,
+    collect_resource_value_hashes,
+};
 
-/// Minimum resource-change events before a pair can be established.
+/// Minimum events before a direction can be established.
 pub(crate) const MIN_EVENTS: u64 = 4;
-/// Coincidence threshold: at least 9 of 10 resource changes must coincide.
+/// Coincidence threshold: at least 9 of 10 events must coincide.
 const COINCIDENCE_NUMERATOR: u64 = 9;
 const COINCIDENCE_DENOMINATOR: u64 = 10;
 
@@ -31,11 +40,17 @@ struct FrameEvents {
 }
 
 #[derive(Default, Clone)]
-struct PairStats {
+struct DirectionStats {
     coincident: u64,
     established: bool,
     established_coincident: u64,
-    established_changes: u64,
+    established_events: u64,
+}
+
+#[derive(Default, Clone)]
+struct PairStats {
+    res_to_comp: DirectionStats,
+    comp_to_res: DirectionStats,
 }
 
 #[derive(Default)]
@@ -49,10 +64,12 @@ pub(crate) struct ReportedMismatch {
 pub(crate) struct ResourceWorldOracle {
     initialized: bool,
     last_frame: Option<u64>,
-    prev_resources: BTreeMap<String, u64>,
+    prev_reflected_hashes: BTreeMap<String, u64>,
+    prev_resource_ticks: BTreeMap<String, u32>,
     prev_counts: BTreeMap<String, usize>,
     pending: VecDeque<FrameEvents>,
     resource_changes: BTreeMap<String, u64>,
+    component_changes: BTreeMap<String, u64>,
     pairs: BTreeMap<(String, String), PairStats>,
 }
 
@@ -64,11 +81,19 @@ impl ResourceWorldOracle {
         world: &bevy_ecs::world::World,
         frame: u64,
     ) -> Vec<ReportedMismatch> {
-        let cur_resources = collect_resource_value_hashes(world);
-        let cur_counts = collect_component_type_counts(world);
+        let cur_reflected = collect_resource_value_hashes(world);
+        let cur_ticks = collect_game_resource_change_ticks(world);
+        let cur_counts = collect_game_component_type_counts(world);
 
-        if !self.initialized {
-            self.prev_resources = cur_resources;
+        if !self.initialized
+            || self
+                .last_frame
+                .is_some_and(|last| frame != last.saturating_add(1))
+        {
+            // First frame, or an episode-boundary frame gap: establish a
+            // fresh baseline without manufacturing events.
+            self.prev_reflected_hashes = cur_reflected;
+            self.prev_resource_ticks = cur_ticks;
             self.prev_counts = cur_counts;
             self.initialized = true;
             self.last_frame = Some(frame);
@@ -80,31 +105,23 @@ impl ResourceWorldOracle {
             return Vec::new();
         }
 
-        // Frame gaps should not happen in a contiguous driver loop, but a
-        // reused oracle across an episode boundary must not pair stale
-        // snapshots with fresh frames: restart the observation baseline.
-        if let Some(last) = self.last_frame {
-            if frame != last.saturating_add(1) {
-                self.prev_resources = cur_resources;
-                self.prev_counts = cur_counts;
-                self.last_frame = Some(frame);
-                self.pending.clear();
-                self.pending.push_back(FrameEvents {
-                    frame,
-                    ..Default::default()
-                });
-                return Vec::new();
-            }
-        }
-
         let mut events = FrameEvents {
             frame,
             ..Default::default()
         };
-        let mut resource_keys: BTreeSet<&String> = self.prev_resources.keys().collect();
-        resource_keys.extend(cur_resources.keys());
+        let mut resource_keys: BTreeSet<&String> = self.prev_reflected_hashes.keys().collect();
+        resource_keys.extend(cur_reflected.keys());
+        resource_keys.extend(self.prev_resource_ticks.keys());
+        resource_keys.extend(cur_ticks.keys());
         for path in resource_keys {
-            if self.prev_resources.get(path) != cur_resources.get(path) {
+            let reflected =
+                self.prev_reflected_hashes.contains_key(path) || cur_reflected.contains_key(path);
+            let changed = if reflected {
+                self.prev_reflected_hashes.get(path) != cur_reflected.get(path)
+            } else {
+                self.prev_resource_ticks.get(path) != cur_ticks.get(path)
+            };
+            if changed {
                 events.resources.insert(path.clone());
             }
         }
@@ -119,7 +136,8 @@ impl ResourceWorldOracle {
             }
         }
 
-        self.prev_resources = cur_resources;
+        self.prev_reflected_hashes = cur_reflected;
+        self.prev_resource_ticks = cur_ticks;
         self.prev_counts = cur_counts;
         self.last_frame = Some(frame);
         self.pending.push_back(events);
@@ -165,51 +183,45 @@ impl ResourceWorldOracle {
         right: &FrameEvents,
         out: &mut Vec<ReportedMismatch>,
     ) {
-        // Snapshot the established set before this frame's evidence is
+        // Snapshot the established sets before this frame's evidence is
         // folded in: an association must be established BEFORE the
         // non-coincident event it flags ("the next non-coincident event").
-        let established_before: BTreeSet<(String, String)> = self
+        let established_res: BTreeSet<(String, String)> = self
             .pairs
             .iter()
-            .filter(|(_, s)| s.established)
+            .filter(|(_, s)| s.res_to_comp.established)
+            .map(|(k, _)| k.clone())
+            .collect();
+        let established_comp: BTreeSet<(String, String)> = self
+            .pairs
+            .iter()
+            .filter(|(_, s)| s.comp_to_res.established)
             .map(|(k, _)| k.clone())
             .collect();
 
-        // Component lifecycle window: any spawn/despawn in ±1 frame.
         let mut component_window: BTreeSet<&str> = BTreeSet::new();
         for ev in [left, mid, right] {
             component_window.extend(ev.components.keys().map(|s| s.as_str()));
         }
-        // Resource change window: any canonical change in ±1 frame.
         let mut resource_window: BTreeSet<&str> = BTreeSet::new();
         for ev in [left, mid, right] {
             resource_window.extend(ev.resources.iter().map(|s| s.as_str()));
         }
 
-        // Learn from resource changes on the mid frame.
+        // Learn resource -> component from resource-change events.
         for resource in &mid.resources {
-            let changes = self.resource_changes.entry(resource.clone()).or_insert(0);
-            *changes += 1;
-            let changes = *changes;
+            let events = {
+                let entry = self.resource_changes.entry(resource.clone()).or_insert(0);
+                *entry += 1;
+                *entry
+            };
             for component in &component_window {
-                let entry = self
-                    .pairs
+                self.pairs
                     .entry((resource.clone(), (*component).to_string()))
-                    .or_default();
-                entry.coincident += 1;
-                if !entry.established
-                    && changes >= MIN_EVENTS
-                    && entry.coincident * COINCIDENCE_DENOMINATOR >= changes * COINCIDENCE_NUMERATOR
-                {
-                    entry.established = true;
-                    entry.established_coincident = entry.coincident;
-                    entry.established_changes = changes;
-                }
+                    .or_default()
+                    .res_to_comp
+                    .coincident += 1;
             }
-            // Pairs for this resource that did NOT coincide this frame
-            // still need an establishment check if they now have enough
-            // changes and remain above the threshold (unlikely, but the
-            // threshold is a ratio over all changes).
             let keys: Vec<(String, String)> = self
                 .pairs
                 .keys()
@@ -218,86 +230,132 @@ impl ResourceWorldOracle {
                 .collect();
             for key in keys {
                 let entry = self.pairs.get_mut(&key).expect("key collected from pairs");
-                if !entry.established
-                    && changes >= MIN_EVENTS
-                    && entry.coincident * COINCIDENCE_DENOMINATOR >= changes * COINCIDENCE_NUMERATOR
+                let dir = &mut entry.res_to_comp;
+                if !dir.established
+                    && events >= MIN_EVENTS
+                    && dir.coincident * COINCIDENCE_DENOMINATOR >= events * COINCIDENCE_NUMERATOR
                 {
-                    entry.established = true;
-                    entry.established_coincident = entry.coincident;
-                    entry.established_changes = changes;
+                    dir.established = true;
+                    dir.established_coincident = dir.coincident;
+                    dir.established_events = events;
                 }
             }
         }
 
-        // Check both directions for every established pair.
-        for (resource, component) in &established_before {
-            let stats = match self.pairs.get(&(resource.clone(), component.clone())) {
-                Some(s) => s,
-                None => continue,
+        // Learn component -> resource independently from component
+        // lifecycle events (each frame with a spawn/despawn delta counts
+        // once for that component kind).
+        for component in mid.components.keys() {
+            let events = {
+                let entry = self.component_changes.entry(component.clone()).or_insert(0);
+                *entry += 1;
+                *entry
             };
-            let changes = self
-                .resource_changes
-                .get(resource)
-                .copied()
-                .unwrap_or(stats.coincident);
-            let established_changes = stats.established_changes.max(MIN_EVENTS);
-            let established_rate = if established_changes > 0 {
-                (stats.established_coincident as f64 * 100.0) / established_changes as f64
-            } else {
-                0.0
-            };
-            let current_rate = if changes > 0 {
-                (stats.coincident as f64 * 100.0) / changes as f64
-            } else {
-                0.0
-            };
-            let evidence = format!(
-                "learned association: {}/{} resource changes coincident ({established_rate:.0}%) \
-                 at establishment (current {}/{}, {current_rate:.0}%; MIN_EVENTS={MIN_EVENTS})",
-                stats.established_coincident, established_changes, stats.coincident, changes,
-            );
-
-            if mid.resources.contains(resource) && !component_window.contains(component.as_str()) {
-                let detail = format!(
-                    "resource `{}` ({}) changed at frame {} but component `{}` ({}) \
-                     had no spawn/despawn within ±1 frame (component delta 0); {evidence}",
-                    short_name(resource),
-                    resource,
-                    mid.frame,
-                    short_name(component),
-                    component,
-                );
-                let target = format!("{resource} <-> {component}");
-                out.push(ReportedMismatch {
-                    target,
-                    detail,
-                    frame: mid.frame,
-                });
+            for resource in &resource_window {
+                self.pairs
+                    .entry(((*resource).to_string(), component.clone()))
+                    .or_default()
+                    .comp_to_res
+                    .coincident += 1;
             }
-
-            if let Some(delta) = mid.components.get(component) {
-                if !resource_window.contains(resource.as_str()) {
-                    let detail = format!(
-                        "component `{}` ({}) had lifecycle delta {:+} (spawn/despawn) at \
-                         frame {} but resource `{}` ({}) did not change within ±1 frame \
-                         (resource delta 0); {evidence}",
-                        short_name(component),
-                        component,
-                        delta,
-                        mid.frame,
-                        short_name(resource),
-                        resource,
-                    );
-                    let target = format!("{resource} <-> {component}");
-                    out.push(ReportedMismatch {
-                        target,
-                        detail,
-                        frame: mid.frame,
-                    });
+            let keys: Vec<(String, String)> = self
+                .pairs
+                .keys()
+                .filter(|(_, c)| c == component)
+                .cloned()
+                .collect();
+            for key in keys {
+                let entry = self.pairs.get_mut(&key).expect("key collected from pairs");
+                let dir = &mut entry.comp_to_res;
+                if !dir.established
+                    && events >= MIN_EVENTS
+                    && dir.coincident * COINCIDENCE_DENOMINATOR >= events * COINCIDENCE_NUMERATOR
+                {
+                    dir.established = true;
+                    dir.established_coincident = dir.coincident;
+                    dir.established_events = events;
                 }
             }
+        }
+
+        // Check each established direction independently.
+        for (resource, component) in &established_res {
+            let Some(stats) = self.pairs.get(&(resource.clone(), component.clone())) else {
+                continue;
+            };
+            if !(mid.resources.contains(resource) && !component_window.contains(component.as_str()))
+            {
+                continue;
+            }
+            let dir = &stats.res_to_comp;
+            let current_events = self.resource_changes.get(resource).copied().unwrap_or(0);
+            let evidence = evidence("resource->lifecycle", dir, current_events);
+            let detail = format!(
+                "resource `{}` ({}) changed at frame {} but component `{}` ({}) \
+                 had no spawn/despawn within ±1 frame (component delta 0); {evidence}",
+                short_name(resource),
+                resource,
+                mid.frame,
+                short_name(component),
+                component,
+            );
+            out.push(ReportedMismatch {
+                target: format!("{resource} <-> {component}"),
+                detail,
+                frame: mid.frame,
+            });
+        }
+
+        for (resource, component) in &established_comp {
+            let Some(stats) = self.pairs.get(&(resource.clone(), component.clone())) else {
+                continue;
+            };
+            let Some(delta) = mid.components.get(component) else {
+                continue;
+            };
+            if resource_window.contains(resource.as_str()) {
+                continue;
+            }
+            let dir = &stats.comp_to_res;
+            let current_events = self.component_changes.get(component).copied().unwrap_or(0);
+            let evidence = evidence("lifecycle->resource", dir, current_events);
+            let detail = format!(
+                "component `{}` ({}) had lifecycle delta {:+} (spawn/despawn) at \
+                 frame {} but resource `{}` ({}) did not change within ±1 frame \
+                 (resource delta 0); {evidence}",
+                short_name(component),
+                component,
+                delta,
+                mid.frame,
+                short_name(resource),
+                resource,
+            );
+            out.push(ReportedMismatch {
+                target: format!("{resource} <-> {component}"),
+                detail,
+                frame: mid.frame,
+            });
         }
     }
+}
+
+fn evidence(direction: &str, dir: &DirectionStats, current_events: u64) -> String {
+    let established_events = dir.established_events.max(MIN_EVENTS);
+    let established_rate = if established_events > 0 {
+        (dir.established_coincident as f64 * 100.0) / established_events as f64
+    } else {
+        0.0
+    };
+    let current_rate = if current_events > 0 {
+        (dir.coincident as f64 * 100.0) / current_events as f64
+    } else {
+        0.0
+    };
+    format!(
+        "learned {direction} association: {}/{} events coincident ({established_rate:.0}%) \
+         at establishment (current {}/{}, {current_rate:.0}%; MIN_EVENTS={MIN_EVENTS})",
+        dir.established_coincident, established_events, dir.coincident, current_events,
+    )
 }
 
 fn short_name(full_path: &str) -> &str {
