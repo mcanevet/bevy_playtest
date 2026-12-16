@@ -703,7 +703,11 @@ recorded key substituted at least one token; unused keys reject at load), and
   `updates` (Q updates, including zero-reward non-reactions),
   `attributed_reactions` (ReactionDetector-attributed reactions),
   `table_entries`, and `evictions` (least-visited bounded-table
-  evictions). Episode runs merge counters across episodes.
+  evictions). Episode runs union the distinct state/candidate identity
+  sets and sum the additive counters across episodes so `states_seen`,
+  `states_visited`, and `candidates_tried` are true run-wide totals.
+  The same block is threaded into evaluation `RunSummary` and benchmark
+  `SeedRun` artifacts when present.
 - `frozen_world` classification: a visually-silent streak reports the
   gating `frozen_world` finding ("soft-lock?") once the grace window is
   exceeded. Visual activity under `takeover` covers actual value changes

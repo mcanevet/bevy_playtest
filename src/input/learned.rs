@@ -121,16 +121,48 @@ pub struct LearnedSummary {
     pub attributed_reactions: u64,
     pub table_entries: usize,
     pub evictions: u64,
+    /// Identity sets backing the run-wide distinct counts when an
+    /// episode driver merges per-episode summaries in-process. They are
+    /// deliberately not serialized: the report artifact carries the
+    /// resulting counts, and a loaded report is never merged again.
+    #[serde(skip)]
+    pub(crate) seen_state_ids: BTreeSet<u64>,
+    #[serde(skip)]
+    pub(crate) visited_state_ids: BTreeSet<u64>,
+    #[serde(skip)]
+    pub(crate) tried_candidate_keys: BTreeSet<String>,
 }
 
 impl LearnedSummary {
     /// Add another episode's counters into this (per-run merged report).
+    /// Cardinality stats are recomputed as exact run-wide unions using
+    /// the carried identity sets; additive counters sum. If either side
+    /// came from a deserialized report (identity sets absent), the
+    /// distinct counts fall back conservatively to the larger count.
     pub fn merge_from(&mut self, other: &LearnedSummary) {
-        self.states_seen = self.states_seen.max(other.states_seen);
-        self.states_visited = self.states_visited.max(other.states_visited);
+        if !self.seen_state_ids.is_empty() || !other.seen_state_ids.is_empty() {
+            self.seen_state_ids
+                .extend(other.seen_state_ids.iter().copied());
+            self.states_seen = self.seen_state_ids.len();
+        } else {
+            self.states_seen = self.states_seen.max(other.states_seen);
+        }
+        if !self.visited_state_ids.is_empty() || !other.visited_state_ids.is_empty() {
+            self.visited_state_ids
+                .extend(other.visited_state_ids.iter().copied());
+            self.states_visited = self.visited_state_ids.len();
+        } else {
+            self.states_visited = self.states_visited.max(other.states_visited);
+        }
+        if !self.tried_candidate_keys.is_empty() || !other.tried_candidate_keys.is_empty() {
+            self.tried_candidate_keys
+                .extend(other.tried_candidate_keys.iter().cloned());
+            self.candidates_tried = self.tried_candidate_keys.len();
+        } else {
+            self.candidates_tried = self.candidates_tried.max(other.candidates_tried);
+        }
         self.states_repeated = self.states_repeated.saturating_add(other.states_repeated);
         self.actions_selected = self.actions_selected.saturating_add(other.actions_selected);
-        self.candidates_tried = self.candidates_tried.max(other.candidates_tried);
         self.updates = self.updates.saturating_add(other.updates);
         self.attributed_reactions = self
             .attributed_reactions
@@ -321,6 +353,9 @@ impl LearnedPolicy {
             attributed_reactions: self.attributed_reactions,
             table_entries: self.entries.len(),
             evictions: self.evictions,
+            seen_state_ids: self.seen_states.iter().map(|s| s.0).collect(),
+            visited_state_ids: self.visited_states.iter().map(|s| s.0).collect(),
+            tried_candidate_keys: self.tried_candidates.clone(),
         }
     }
 
@@ -497,6 +532,18 @@ fn splitmix64(mut z: u64) -> u64 {
     z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
     z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
     z ^ (z >> 31)
+}
+
+#[cfg(test)]
+pub(crate) fn test_summary() -> LearnedSummary {
+    let mut p = LearnedPolicy::new(1);
+    let s0 = PolicyStateKey::test(500);
+    let s1 = PolicyStateKey::test(501);
+    p.observe_state(s0);
+    p.observe_state(s1);
+    p.record_selected(s0, "key:KeyA", Evidence::Declared);
+    p.observe_outcome(s0, "key:KeyA", Evidence::Declared, true, s1, 5);
+    p.summary()
 }
 
 #[cfg(test)]
@@ -698,6 +745,39 @@ mod tests {
             ),
             "policy state equals archive state-config + screen + quantized digest"
         );
+    }
+
+    #[test]
+    fn merge_from_unions_disjoint_distinct_sets_across_episodes_and_sums_counters() {
+        let mut p1 = LearnedPolicy::new(1);
+        let mut p2 = LearnedPolicy::new(2);
+        let a = PolicyStateKey::test(100);
+        let b = PolicyStateKey::test(101);
+        let c = PolicyStateKey::test(102);
+        let d = PolicyStateKey::test(103);
+        p1.observe_state(a);
+        p1.observe_state(b);
+        p2.observe_state(b);
+        p2.observe_state(c);
+        p1.record_selected(a, "key:Shared", Evidence::Declared);
+        p1.record_selected(a, "key:OnlyA", Evidence::Declared);
+        p2.record_selected(b, "key:Shared", Evidence::Declared);
+        p2.record_selected(b, "key:OnlyB", Evidence::Declared);
+        p1.observe_outcome(a, "key:OnlyA", Evidence::Declared, true, d, 10);
+        p2.observe_outcome(b, "key:OnlyB", Evidence::Declared, true, c, 20);
+        let mut merged = p1.summary();
+        merged.merge_from(&p2.summary());
+        assert_eq!(merged.states_seen, 3, "union of {{a,b}} and {{b,c}}");
+        assert_eq!(merged.states_visited, 2, "union of {{d}} and {{c}}");
+        assert_eq!(
+            merged.candidates_tried, 3,
+            "union of {{Shared,OnlyA}} and {{Shared,OnlyB}}"
+        );
+        assert_eq!(merged.actions_selected, 4);
+        assert_eq!(merged.updates, 2);
+        assert_eq!(merged.attributed_reactions, 2);
+        assert_eq!(merged.states_repeated, 0);
+        assert_eq!(merged.evictions, 0);
     }
 
     #[test]
