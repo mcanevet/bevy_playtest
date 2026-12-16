@@ -117,6 +117,7 @@ pub(super) fn scripted_motion_system(
 pub(super) fn scripted_scroll_system(
     mut state: ResMut<RunState>,
     scenario: Res<ScenarioResource>,
+    mut cursor: ResMut<CursorInputResource>,
     primary_window: Query<Entity, With<bevy_window::PrimaryWindow>>,
     mut writers: BotMouseWriters,
 ) {
@@ -147,6 +148,15 @@ pub(super) fn scripted_scroll_system(
                 scroll.unit, scroll.frame
             );
         };
+        // Optional cursor position: teleport before the wheel, so a
+        // picking-driven scroll consumer sees the pointer over the
+        // target (the action-language Scroll moves then wheels).
+        if let (Some(x), Some(y)) = (scroll.x, scroll.y) {
+            let pos = Vec2::new(x, y);
+            let last_pos = cursor.position();
+            cursor.set(pos);
+            writers.cursor_moved(window, pos, last_pos);
+        }
         writers.scroll(window, unit, scroll.dx, scroll.dy);
         state.metrics.input_count += 1;
     }

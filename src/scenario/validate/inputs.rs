@@ -419,6 +419,27 @@ pub(super) fn check_inputs(scenario: &Scenario, total_ticks: u64, errors: &mut V
         // a default — rejected loudly instead, mirroring the unknown
         // button-name doctrine.
         for scroll in &single_bot.mouse_scrolls {
+            match (&scroll.x, &scroll.y) {
+                (Some(_), None) | (None, Some(_)) => {
+                    errors.push(ScenarioError::Rejected(format!(
+                        "mouse_scrolls at frame {}: specify BOTH x and y \
+                         (positioned scroll) or NEITHER — a half-specified \
+                         position is ambiguous",
+                        scroll.frame
+                    )));
+                }
+                (Some(x), Some(y)) => {
+                    if !x.is_finite() || !y.is_finite() {
+                        errors.push(ScenarioError::Rejected(format!(
+                            "mouse_scrolls at frame {}: x/y must be finite \
+                             (got ({x}, {y})) — NaN/infinite positions poison \
+                             cursor state",
+                            scroll.frame
+                        )));
+                    }
+                }
+                (None, None) => {}
+            }
             if scroll.dx == 0.0 && scroll.dy == 0.0 {
                 errors.push(ScenarioError::Rejected(format!(
                     "mouse_scrolls at frame {}: dx and dy are both zero — a \

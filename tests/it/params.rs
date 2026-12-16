@@ -175,6 +175,37 @@ fn battery_rejects_legacy_bot_overrides_explore_with_migration_message() {
 }
 
 #[test]
+fn battery_builtin_literal_rejects_legacy_bot_overrides_explore() {
+    // Builtin scenario literals (smoke/battery) must validate
+    // bot_overrides too: legacy explore rejects with the migration
+    // message and config error (exit 3) before running anything.
+    let _slot = common::run_slot();
+    let dir = std::env::temp_dir().join(format!(
+        "bevy_playtest_params_builtin_explore_{}_{}",
+        std::process::id(),
+        line!()
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    let overrides = parse_env_params(r#"{"bot_overrides":{"explore":true}}"#).unwrap();
+    let err = run_with_config(&BatteryConfig {
+        binary: env!("CARGO_BIN_EXE_takeover_demo").to_string(),
+        scenario: "battery".to_string(),
+        timeout_secs: 60,
+        seed_override: None,
+        params_override: Some(overrides),
+    })
+    .unwrap_err();
+    match err {
+        BatteryError::ConfigRejected { reason, .. } => {
+            assert!(reason.contains("bot_overrides.explore"), "{reason}");
+            assert!(reason.contains("\"explorer\""), "{reason}");
+        }
+        other => panic!("expected ConfigRejected, got {other}"),
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn parse_env_layer_is_strict_about_unknown_fields() {
     // deny_unknown_fields on the wire shape: a typo'd key rejects,
     // never silently ignored.

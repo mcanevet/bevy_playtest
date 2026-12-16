@@ -558,6 +558,15 @@ fn default_repeat_frames() -> u64 {
 pub struct ScrollInput {
     /// Frame index the scroll fires at.
     pub frame: u64,
+    /// Optional window-space cursor position (logical pixels) the
+    /// harness teleports to BEFORE firing the wheel on the same frame.
+    /// Absent leaves the cursor where it was (the legacy scroll-only
+    /// behavior). Both present or both absent, like `mouse_clicks`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub x: Option<f32>,
+    /// See [`Self::x`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub y: Option<f32>,
     /// Horizontal scroll amount (positive = right).
     pub dx: f32,
     /// Vertical scroll amount (positive = up, winit's convention).
