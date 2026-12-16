@@ -1,0 +1,11 @@
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -284,8 +284,6 @@
+             .add_observer(
+                 on_value_change_setting_radio::<Volume>.run_if(in_state(MenuState::SettingsSound)),
+             )
+-            // Observer that handles navigation within the app upon pressing certain buttons.
+-            .add_observer(on_button_activate_update_states)
+             // Observers for button styling (regular buttons and radio buttons)
+             .add_observer(on_button_over_style)
+             .add_observer(on_button_out_style)

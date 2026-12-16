@@ -1,0 +1,199 @@
+name: Oracle benchmark
+
+# Measures the built-in oracle rule families on realistic planted bugs
+# (recall, time-to-finding) and on clean fixture controls (false alarms).
+# Path-filtered PR quick run (2 seeds) and workflow_dispatch full run
+# (20 seeds x 5,000 frames). Results are artifacts, never a required check.
+# See benchmark/README.md.
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "benchmark/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "fixtures/Cargo.lock"
+      - "fixtures/known_answer/**"
+      - "fixtures/demon_stack/**"
+      - "rust-toolchain.toml"
+      - ".cargo/config.toml"
+      - "scripts/fetch_bevy_examples.sh"
+      - ".github/workflows/benchmark.yml"
+      - ".github/actions/setup/**"
+  workflow_dispatch:
+    inputs:
+      seeds:
+        description: Seeds per variant
+        default: "20"
+      frames:
+        description: Frame budget per run
+        default: "5000"
+
+concurrency:
+  group: benchmark-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  variant:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { fixture: mines, variant: clean }
+          - { fixture: mines, variant: nan_board_normalization }
+          - { fixture: mines, variant: stuck_playing_no_return }
+          - { fixture: mines, variant: forgotten_despawn_rebuild }
+          - { fixture: mines, variant: off_by_one_tile_bounds }
+          - { fixture: mines, variant: unhandled_tile_click }
+          - { fixture: thetawave, variant: clean }
+          - { fixture: thetawave, variant: runaway_player_velocity }
+          - { fixture: thetawave, variant: nan_tilt_translation }
+          - { fixture: thetawave, variant: stuck_spawn_timer }
+          - { fixture: thetawave, variant: counter_never_updated }
+          - { fixture: thetawave, variant: bounds_off_by_one_gate }
+          - { fixture: breakout, variant: clean }
+          - { fixture: breakout, variant: ball_stuck_after_first_brick }
+          - { fixture: breakout, variant: bricks_never_despawned }
+          - { fixture: breakout, variant: nan_renormalize_zero }
+          - { fixture: breakout, variant: score_never_updated }
+          - { fixture: breakout, variant: ball_out_of_bounds }
+          - { fixture: game_menu, variant: clean }
+          - { fixture: game_menu, variant: menu_item_unresponsive }
+          - { fixture: game_menu, variant: state_never_leaves_menu }
+          - { fixture: game_menu, variant: text_value_frozen }
+          - { fixture: game_menu, variant: focus_marker_not_updated }
+          - { fixture: game_menu, variant: wrong_volume_bounds }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup
+
+      - name: Generate fixtures from pinned Bevy revision
+        run: ./scripts/fetch_bevy_examples.sh
+
+      - name: Sync bevy_playtest version in fixtures lockfile
+        run: |
+          v=$(cargo metadata --no-deps --format-version 1 \
+            | jq -r '.packages[] | select(.name=="bevy_playtest") | .version')
+          sed -i "/^name = \"bevy_playtest\"\$/{n;s/^version = \".*\"\$/version = \"$v\"/}" fixtures/Cargo.lock
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: fixtures
+          workspaces: |
+            fixtures -> ../target
+            . -> target
+          save-if: "false"
+
+      - name: Build benchmark runner
+        run: cargo build --locked --bin bevy_playtest_bench
+
+      - name: Apply planted-bug patch
+        env:
+          FIXTURE: ${{ matrix.fixture }}
+          VARIANT: ${{ matrix.variant }}
+        run: |
+          if [ "$VARIANT" != "clean" ]; then
+            patch=$(jq -r --arg id "$VARIANT" \
+              '.bugs[] | select(.id == $id) | .patch' \
+              "benchmark/bugs/$FIXTURE.json")
+            test -n "$patch"
+            ./target/debug/bevy_playtest_bench \
+              --apply-patch "$patch" --fixture-dir "fixtures/$FIXTURE"
+          fi
+
+      - name: Build fixture
+        env:
+          FIXTURE: ${{ matrix.fixture }}
+        run: |
+          cargo build --locked --manifest-path fixtures/Cargo.toml \
+            -p "fixture_$FIXTURE" --features playtest --bin "fixture_$FIXTURE"
+
+      - name: Run benchmark variant
+        env:
+          FIXTURE: ${{ matrix.fixture }}
+          VARIANT: ${{ matrix.variant }}
+          SEEDS: ${{ inputs.seeds || (github.event_name == 'pull_request' && '2' || '20') }}
+          FRAMES: ${{ inputs.frames || '5000' }}
+        run: |
+          ./target/debug/bevy_playtest_bench \
+            --manifest "benchmark/bugs/$FIXTURE.json" \
+            --binary "target/debug/fixture_$FIXTURE" \
+            --variant "$VARIANT" \
+            --seeds "$SEEDS" --frames "$FRAMES" \
+            --json-out "bench-$FIXTURE-$VARIANT.json" \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bench-${{ matrix.fixture }}-${{ matrix.variant }}
+          path: bench-${{ matrix.fixture }}-${{ matrix.variant }}.json
+          retention-days: 30
+
+  combine:
+    needs: variant
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        fixture:
+          - mines
+          - thetawave
+          - breakout
+          - game_menu
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: fixtures
+          workspaces: |
+            fixtures -> ../target
+            . -> target
+          save-if: "false"
+
+      - name: Build benchmark runner
+        run: cargo build --locked --bin bevy_playtest_bench
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: bench-${{ matrix.fixture }}-*
+          path: bench-${{ matrix.fixture }}
+          merge-multiple: true
+
+      - name: Combine variant reports
+        env:
+          FIXTURE: ${{ matrix.fixture }}
+        run: |
+          args=()
+          for f in "bench-$FIXTURE"/*.json; do
+            args+=(--inputs "$f")
+          done
+          ./target/debug/bevy_playtest_bench \
+            --manifest "benchmark/bugs/$FIXTURE.json" \
+            --combine "${args[@]}" \
+            --json-out "benchmark-$FIXTURE.json" \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: benchmark-${{ matrix.fixture }}
+          path: benchmark-${{ matrix.fixture }}.json
+          retention-days: 30

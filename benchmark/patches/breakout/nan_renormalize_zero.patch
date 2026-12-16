@@ -1,0 +1,13 @@
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -370,6 +370,10 @@
+             if maybe_brick.is_some() {
+                 commands.entity(collider_entity).despawn();
+                 **score += 1;
++                // Re-normalize the bounce direction after a brick hit.
++                let direction = Vec2::ZERO.normalize();
++                ball_velocity.x = direction.x * BALL_SPEED;
++                ball_velocity.y = direction.y * BALL_SPEED;
+             }
+ 
+             // Reflect the ball's velocity when it collides

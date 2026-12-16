@@ -1,0 +1,21 @@
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -240,10 +240,18 @@
+ }
+ 
+ fn setup_game(mut commands: Commands, game: Res<Game>, assets: Res<AssetServer>) {
++    // Center the board using a squareness ratio; degenerate boards divide by zero.
++    let board_height = game.field.height as f32;
++    let board_squareness = (game.field.width - game.field.height - 5) as f32;
+     let root = commands
+         .spawn((
+             GameRoot,
+             DespawnOnExit(GameState::Playing),
++            Transform::from_translation(Vec3::new(
++                TILE_SIZE * board_height / board_squareness,
++                0.0,
++                0.0,
++            )),
+             Node {
+                 margin: auto().all(),
+                 ..default()

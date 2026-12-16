@@ -6,6 +6,8 @@
 
 #[cfg(feature = "takeover")]
 pub mod battery;
+#[cfg(feature = "takeover")]
+pub mod benchmark;
 pub mod choice;
 pub mod digest;
 pub mod discovery;

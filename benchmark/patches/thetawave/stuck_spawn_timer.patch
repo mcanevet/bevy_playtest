@@ -1,0 +1,11 @@
+--- a/src/run/level.rs
++++ b/src/run/level.rs
+@@ -273,7 +273,7 @@
+     ) {
+         spawn_timer.tick(time.delta());
+ 
+-        if spawn_timer.just_finished() {
++        if false && spawn_timer.just_finished() {
+             if let Some(formation) = formations_res.get_random_formation(formation_key) {
+                 spawn_formation_event_writer.write(SpawnFormationEvent {
+                     formation: formation.clone(),

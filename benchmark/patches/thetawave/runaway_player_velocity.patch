@@ -1,0 +1,26 @@
+--- a/src/player/systems/movement.rs
++++ b/src/player/systems/movement.rs
+@@ -36,10 +36,7 @@
+         // handle movement in x direction
+         if x_axis != 0 {
+             // accelerate to the player's maximum speed stat
+-            vel.linear.x += player_movement.acceleration.x * (x_axis as f32);
+-            if vel.linear.x.abs() > player_movement.speed.x {
+-                vel.linear.x = (vel.linear.x / vel.linear.x.abs()) * player_movement.speed.x;
+-            }
++            vel.linear.x += player_movement.acceleration.x * (x_axis as f32) * 60.0;
+         } else if vel.linear.x.abs() > game_parameters.stop_threshold {
+             // decelerate
+             vel.linear.x -= player_movement.deceleration.x * (vel.linear.x / vel.linear.x.abs());
+@@ -50,10 +47,7 @@
+         // handle movement in y direction
+         if y_axis != 0 {
+             // accelerate to the player's maximum speed stat
+-            vel.linear.y += player_movement.acceleration.y * (y_axis as f32);
+-            if vel.linear.y.abs() > player_movement.speed.y {
+-                vel.linear.y = (vel.linear.y / vel.linear.y.abs()) * player_movement.speed.y;
+-            }
++            vel.linear.y += player_movement.acceleration.y * (y_axis as f32) * 60.0;
+         } else if vel.linear.y.abs() > game_parameters.stop_threshold {
+             // decelerate
+             vel.linear.y -= player_movement.deceleration.y * (vel.linear.y / vel.linear.y.abs());

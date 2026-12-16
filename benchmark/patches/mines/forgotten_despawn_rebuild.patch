@@ -1,0 +1,12 @@
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -255,8 +255,7 @@
+ }
+ 
+ fn rebuild_game_ui(commands: &mut Commands, root: Entity, game: &Game, assets: &AssetServer) {
+-    commands.entity(root).despawn_related::<Children>();
+-
++    // Rebuild the board after each click.
+     commands.entity(root).with_children(|parent| {
+         parent
+             .spawn(Node {

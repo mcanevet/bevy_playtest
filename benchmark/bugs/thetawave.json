@@ -1,0 +1,44 @@
+{
+  "fixture": "thetawave",
+  "manifest_dir": "fixtures/thetawave",
+  "scenarios": [
+    { "name": "menu_drive", "path": "benchmark/scenarios/thetawave/menu_drive.json" }
+  ],
+  "bugs": [
+    {
+      "id": "runaway_player_velocity",
+      "description": "Player acceleration drops its speed clamp and applies a 60x step, sending the player out of bounds",
+      "patch": "benchmark/patches/thetawave/runaway_player_velocity.patch",
+      "expected_rules": ["nodes_in_bounds"],
+      "reach": { "entered": ["OnEnter(Game)"] }
+    },
+    {
+      "id": "nan_tilt_translation",
+      "description": "Tilt facing divides velocity length by zero, poisoning the player translation with NaN",
+      "patch": "benchmark/patches/thetawave/nan_tilt_translation.patch",
+      "expected_rules": ["finite_transforms"],
+      "reach": { "entered": ["OnEnter(Game)"] }
+    },
+    {
+      "id": "stuck_spawn_timer",
+      "description": "The formation spawn timer never fires, so no enemies spawn during the level",
+      "patch": "benchmark/patches/thetawave/stuck_spawn_timer.patch",
+      "expected_rules": [],
+      "reach": { "entered": ["OnEnter(Game)"] }
+    },
+    {
+      "id": "counter_never_updated",
+      "description": "Enemy kill events are consumed but the per-game kill counter is never incremented",
+      "patch": "benchmark/patches/thetawave/counter_never_updated.patch",
+      "expected_rules": [],
+      "reach": { "entered": ["OnEnter(Game)"] }
+    },
+    {
+      "id": "bounds_off_by_one_gate",
+      "description": "The despawn gate is placed at y = -60 instead of -600, despawning enemies too early",
+      "patch": "benchmark/patches/thetawave/bounds_off_by_one_gate.patch",
+      "expected_rules": [],
+      "reach": { "entered": ["OnEnter(Game)"] }
+    }
+  ]
+}

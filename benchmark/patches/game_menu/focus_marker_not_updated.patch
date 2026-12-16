@@ -1,0 +1,13 @@
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -417,9 +417,8 @@
+         if let Ok((radio_setting, entity)) = new_setting_query.get(event.value)
+             && *setting != radio_setting.0
+         {
+-            let (previous, mut previous_button_color) = previous_query.into_inner();
++            let (_previous, mut previous_button_color) = previous_query.into_inner();
+             *previous_button_color = NORMAL_BUTTON.into();
+-            commands.entity(previous).remove::<Checked>();
+             commands.entity(entity).insert(Checked);
+             *setting = radio_setting.0;
+         }

@@ -1,0 +1,20 @@
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -197,7 +197,7 @@
+                         },
+                         children![
+                             (
+-                                TextSpan(format!("quality: {:?}", *display_quality)),
++                                TextSpan(format!("quality: {:?}", DisplayQuality::Medium)),
+                                 TextFont {
+                                     font_size: FontSize::Px(50.0),
+                                     ..default()
+@@ -213,7 +213,7 @@
+                                 TextColor(TEXT_COLOR),
+                             ),
+                             (
+-                                TextSpan(format!("volume: {:?}", *volume)),
++                                TextSpan(format!("volume: {:?}", 7)),
+                                 TextFont {
+                                     font_size: FontSize::Px(50.0),
+                                     ..default()

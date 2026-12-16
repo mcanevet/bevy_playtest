@@ -1,0 +1,12 @@
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -370,6 +370,9 @@
+             if maybe_brick.is_some() {
+                 commands.entity(collider_entity).despawn();
+                 **score += 1;
++                // Re-aiming is supposed to preserve speed, but this zeroes it.
++                ball_velocity.x = 0.0;
++                ball_velocity.y = 0.0;
+             }
+ 
+             // Reflect the ball's velocity when it collides

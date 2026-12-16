@@ -1,0 +1,12 @@
+--- a/src/game/counters/plugin.rs
++++ b/src/game/counters/plugin.rs
+@@ -68,8 +68,7 @@
+         .entry(DEFAULT_USER_ID)
+         .or_default();
+     for event in mob_destroyed_event_reader.read() {
+-        if let MobType::Enemy(enemy_type) = &event.mob_type {
+-            inc_usize_map(player_1_mob_counters, *enemy_type);
++        if let MobType::Enemy(_enemy_type) = &event.mob_type {
+         }
+     }
+ }

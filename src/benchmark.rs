@@ -1,0 +1,1156 @@
+//! Oracle benchmark harness: run planted-bug variants of fixture games
+//! and score the built-in oracles' recall, latency and false alarms.
+//!
+//! The manifest (`benchmark/bugs/<fixture>.json`) lists variants and
+//! where their source patches live. Patches are applied by CI to the
+//! freshly generated fixture tree (see [`apply_patch`]); this module
+//! runs the built-in battery (plus any fixture scenarios listed in the
+//! manifest) per seed and combines the variant results into the
+//! fixture report.
+
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+use crate::battery::{run_with_duration, BatteryConfig, BUILTIN_BATTERY};
+use crate::evaluation::{evaluate, Check};
+use crate::rules::Rule;
+
+/// One planted-bug manifest (`benchmark/bugs/<fixture>.json`).
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct BugManifest {
+    pub fixture: String,
+    /// Fixture crate directory relative to the repo root. Defaults to
+    /// `fixtures/<fixture>` when omitted.
+    #[serde(default)]
+    pub manifest_dir: Option<String>,
+    /// Additional authored scenarios to run alongside the built-in battery.
+    #[serde(default)]
+    pub scenarios: Vec<ScenarioRef>,
+    pub bugs: Vec<PlantedBug>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct ScenarioRef {
+    pub name: String,
+    pub path: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct PlantedBug {
+    pub id: String,
+    pub description: String,
+    /// Patch path relative to the repo root.
+    pub patch: String,
+    #[serde(default)]
+    pub expected_rules: Vec<String>,
+    /// State-trace expression deciding whether the buggy state was
+    /// reached. `None` means reachable from run start.
+    #[serde(default)]
+    pub reach: Option<Check>,
+}
+
+impl BugManifest {
+    pub fn manifest_dir(&self) -> String {
+        self.manifest_dir
+            .clone()
+            .unwrap_or_else(|| format!("fixtures/{}", self.fixture))
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct RunFinding {
+    pub rule: String,
+    pub target: String,
+    pub first_frame: u64,
+    pub last_frame: u64,
+    pub count: u64,
+    pub detail: String,
+    pub gating: bool,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ReachResult {
+    pub satisfied: bool,
+    pub frame: Option<u64>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct SeedRun {
+    pub seed: u64,
+    pub scenario: String,
+    pub status: String,
+    pub wall_s: f64,
+    pub violation_rules: Vec<String>,
+    pub gating_rules: Vec<String>,
+    pub informational_rules: Vec<String>,
+    pub findings: Vec<RunFinding>,
+    pub error: Option<String>,
+    pub reach: Option<ReachResult>,
+}
+
+/// Raw result of running one variant (clean or one planted bug) over
+/// the seed list and scenarios. This is the artifact each CI matrix job
+/// uploads; [`combine`] joins the variants of one fixture.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct VariantResult {
+    pub fixture: String,
+    pub variant: String,
+    pub is_clean: bool,
+    pub description: String,
+    pub patch: Option<String>,
+    pub expected_rules: Vec<String>,
+    pub reach: Option<Check>,
+    pub frames: u64,
+    pub seeds: Vec<u64>,
+    pub scenarios: Vec<String>,
+    pub runs: Vec<SeedRun>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum BugClassification {
+    Caught,
+    OracleGap,
+    ExplorationGap,
+    Error,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct FindingRef {
+    pub seed: u64,
+    pub scenario: String,
+    pub rule: String,
+    pub target: String,
+    pub frame: u64,
+    pub detail: String,
+    pub gating: bool,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct BugResult {
+    pub id: String,
+    pub description: String,
+    pub patch: String,
+    pub expected_rules: Vec<String>,
+    pub reach: Option<Check>,
+    pub runs: Vec<SeedRun>,
+    /// Built-in oracle rules seen in this variant's runs.
+    pub caught_by_rules: Vec<String>,
+    /// Authored scenario/invariant rules seen in this variant's runs.
+    pub authored_rules: Vec<String>,
+    pub caught: bool,
+    pub caught_by_authored: bool,
+    pub first_caught: Option<FindingRef>,
+    pub first_finding_frame: Option<u64>,
+    pub reach_satisfied: bool,
+    pub classification: BugClassification,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct FalseAlarm {
+    pub variant: String,
+    pub seed: u64,
+    pub scenario: String,
+    pub rule: String,
+    pub frame: u64,
+    pub target: String,
+    pub detail: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct RuleScore {
+    pub rule: String,
+    /// Distinct planted bugs with at least one finding from this rule.
+    pub recall: usize,
+    pub recalled_bugs: Vec<String>,
+    /// Seeds that found it, median first-finding frame.
+    pub median_first_finding_frame: Option<u64>,
+    /// Same runs, frame minus the run's reach frame (or 0 = run start).
+    pub median_frames_after_reach: Option<u64>,
+    /// Gating findings on clean runs or on variants where this rule was
+    /// not expected.
+    pub false_alarms: Vec<FalseAlarm>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct FixtureReport {
+    pub fixture: String,
+    pub frames: u64,
+    pub seeds: Vec<u64>,
+    pub scenarios: Vec<String>,
+    pub clean: Option<VariantResult>,
+    pub bugs: Vec<BugResult>,
+    pub oracle_scoreboard: Vec<RuleScore>,
+    pub authored_scoreboard: Vec<RuleScore>,
+}
+
+/// Invariant-evaluation rules that are authored by a scenario, not part
+/// of the built-in battery's oracle families. Reported in their own
+/// scoreboard and never counted in oracle recall.
+const AUTHORED_RULE_NAMES: &[&str] = &[
+    "action_effect",
+    "component_check",
+    "dangling_entity_ref",
+    "declared_reset",
+    "derived_transform_consistency",
+    "entity_containment",
+    "entity_stagnation",
+    "eventually_enters",
+    "eventually_enters_advisory",
+    "forbidden_region",
+    "growing_since",
+    "hierarchy_absent",
+    "occupancy_cap",
+    "pairwise_separation",
+    "resource_check",
+    "response",
+    "spawn_safety",
+    "stagnant_resource",
+    "stays",
+    "structure_clearance",
+    "tracks",
+    "unjudgeable_parent",
+    "vacuous_invariant",
+    "window_unelapsed",
+];
+
+pub fn is_authored_rule(rule: &str) -> bool {
+    AUTHORED_RULE_NAMES.contains(&rule)
+}
+
+/// Deterministically apply `patch` to `fixture_dir`, failing loudly when
+/// it does not apply (`git apply --check` first, then `git apply`).
+pub fn apply_patch(fixture_dir: &Path, patch: &Path) -> Result<(), String> {
+    let patch = std::fs::canonicalize(patch)
+        .map_err(|e| format!("cannot resolve patch {}: {e}", patch.display()))?;
+    for check_only in [true, false] {
+        let mut cmd = std::process::Command::new("git");
+        cmd.arg("apply");
+        if check_only {
+            cmd.arg("--check");
+        }
+        cmd.arg(&patch).current_dir(fixture_dir);
+        let out = cmd
+            .output()
+            .map_err(|e| format!("failed to run git apply: {e}"))?;
+        if !out.status.success() {
+            return Err(format!(
+                "git apply {} {} failed: {}",
+                if check_only { "--check" } else { "" },
+                patch.display(),
+                String::from_utf8_lossy(&out.stderr).trim()
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn median(mut values: Vec<u64>) -> Option<u64> {
+    if values.is_empty() {
+        return None;
+    }
+    values.sort_unstable();
+    Some(values[values.len() / 2])
+}
+
+fn run_scenarios(manifest: &BugManifest, repo_root: &Path) -> Vec<(String, String)> {
+    let mut out = vec![("battery".to_string(), BUILTIN_BATTERY.to_string())];
+    for s in &manifest.scenarios {
+        let path = Path::new(&s.path);
+        let resolved = if path.is_absolute() {
+            path.to_path_buf()
+        } else {
+            repo_root.join(path)
+        };
+        out.push((s.name.clone(), resolved.to_string_lossy().into_owned()));
+    }
+    out
+}
+
+/// Run one variant (`"clean"` or a bug id) over `seeds` and `frames`
+/// using `binary`.
+pub fn run_variant(
+    manifest: &BugManifest,
+    repo_root: &Path,
+    binary: &str,
+    variant: &str,
+    seeds: &[u64],
+    frames: u64,
+) -> Result<VariantResult, String> {
+    let is_clean = variant == "clean";
+    let bug = if is_clean {
+        None
+    } else {
+        Some(
+            manifest
+                .bugs
+                .iter()
+                .find(|b| b.id == variant)
+                .ok_or_else(|| format!("unknown variant '{variant}'"))?,
+        )
+    };
+
+    let tps = crate::plugin::battery_scenario()
+        .map(|s| s.tps)
+        .unwrap_or(60)
+        .max(1);
+    let duration_s = frames as f32 / tps as f32;
+    let manifest_dir: PathBuf = repo_root.join(manifest.manifest_dir());
+    let binary = std::fs::canonicalize(binary)
+        .map(|p| p.to_string_lossy().into_owned())
+        .unwrap_or_else(|_| binary.to_string());
+    let scenarios = run_scenarios(manifest, repo_root);
+
+    struct RestoreProcessState {
+        dir: Option<PathBuf>,
+        manifest_dir: Option<std::ffi::OsString>,
+    }
+    impl Drop for RestoreProcessState {
+        fn drop(&mut self) {
+            if let Some(dir) = &self.dir {
+                let _ = std::env::set_current_dir(dir);
+            }
+            match &self.manifest_dir {
+                Some(v) => std::env::set_var("CARGO_MANIFEST_DIR", v),
+                None => std::env::remove_var("CARGO_MANIFEST_DIR"),
+            }
+        }
+    }
+    let _restore = RestoreProcessState {
+        dir: std::env::current_dir().ok(),
+        manifest_dir: std::env::var_os("CARGO_MANIFEST_DIR"),
+    };
+    std::env::set_var("CARGO_MANIFEST_DIR", &manifest_dir);
+    if let Err(e) = std::env::set_current_dir(&manifest_dir) {
+        return Err(format!("cannot enter {}: {e}", manifest_dir.display()));
+    }
+
+    let reach = bug.and_then(|b| b.reach.clone());
+    let mut runs = Vec::new();
+    for &seed in seeds {
+        for (scenario_name, scenario) in &scenarios {
+            let start = std::time::Instant::now();
+            let result = run_with_duration(
+                &BatteryConfig {
+                    binary: binary.clone(),
+                    scenario: scenario.clone(),
+                    timeout_secs: 900,
+                    seed_override: Some(seed),
+                    params_override: None,
+                },
+                Some(duration_s),
+            );
+            let wall_s = start.elapsed().as_secs_f64();
+            match result {
+                Ok(report) => {
+                    let esc = report.escalation_context;
+                    let findings: Vec<RunFinding> = report
+                        .violations
+                        .iter()
+                        .map(|v| {
+                            let rule = v.rule.to_string();
+                            let gating = !crate::driver::is_progress_informational_public(
+                                &rule,
+                                esc.strict_warnings,
+                                esc.require_surface,
+                            );
+                            RunFinding {
+                                rule,
+                                target: v.target.clone(),
+                                first_frame: v.first_frame,
+                                last_frame: v.last_frame,
+                                count: v.count,
+                                detail: v.detail.clone(),
+                                gating,
+                            }
+                        })
+                        .collect();
+                    let mut violation_rules: Vec<String> =
+                        findings.iter().map(|f| f.rule.clone()).collect();
+                    violation_rules.sort();
+                    violation_rules.dedup();
+                    let mut gating_rules: Vec<String> = findings
+                        .iter()
+                        .filter(|f| f.gating)
+                        .map(|f| f.rule.clone())
+                        .collect();
+                    gating_rules.sort();
+                    gating_rules.dedup();
+                    let mut informational_rules: Vec<String> = findings
+                        .iter()
+                        .filter(|f| !f.gating)
+                        .map(|f| f.rule.clone())
+                        .collect();
+                    informational_rules.sort();
+                    informational_rules.dedup();
+                    let reach_result = reach.as_ref().map(|check| match &report.state_trace {
+                        Some(trace) => match evaluate(check, trace) {
+                            Some(Some(frame)) => ReachResult {
+                                satisfied: true,
+                                frame: Some(frame),
+                            },
+                            _ => ReachResult {
+                                satisfied: false,
+                                frame: None,
+                            },
+                        },
+                        None => ReachResult {
+                            satisfied: false,
+                            frame: None,
+                        },
+                    });
+                    runs.push(SeedRun {
+                        seed,
+                        scenario: scenario_name.clone(),
+                        status: format!("{:?}", report.status),
+                        wall_s,
+                        violation_rules,
+                        gating_rules,
+                        informational_rules,
+                        findings,
+                        error: None,
+                        reach: reach_result,
+                    });
+                }
+                Err(e) => runs.push(SeedRun {
+                    seed,
+                    scenario: scenario_name.clone(),
+                    status: "error".to_string(),
+                    wall_s,
+                    violation_rules: vec![],
+                    gating_rules: vec![],
+                    informational_rules: vec![],
+                    findings: vec![],
+                    error: Some(e.to_string()),
+                    reach: Some(ReachResult {
+                        satisfied: false,
+                        frame: None,
+                    }),
+                }),
+            }
+        }
+    }
+
+    Ok(VariantResult {
+        fixture: manifest.fixture.clone(),
+        variant: variant.to_string(),
+        is_clean,
+        description: bug
+            .map(|b| b.description.clone())
+            .unwrap_or_else(|| "clean control (no patch)".to_string()),
+        patch: bug.map(|b| b.patch.clone()),
+        expected_rules: bug.map(|b| b.expected_rules.clone()).unwrap_or_default(),
+        reach,
+        frames,
+        seeds: seeds.to_vec(),
+        scenarios: scenarios.into_iter().map(|(n, _)| n).collect(),
+        runs,
+    })
+}
+
+fn first_finding_in_run(run: &SeedRun, authored: bool) -> Option<&RunFinding> {
+    run.findings
+        .iter()
+        .filter(|f| is_authored_rule(&f.rule) == authored)
+        .min_by_key(|f| f.first_frame)
+}
+
+fn union_rules(runs: &[SeedRun], authored: bool) -> Vec<String> {
+    let mut rules: Vec<String> = runs
+        .iter()
+        .flat_map(|r| r.findings.iter())
+        .filter(|f| is_authored_rule(&f.rule) == authored)
+        .map(|f| f.rule.clone())
+        .collect();
+    rules.sort();
+    rules.dedup();
+    rules
+}
+
+/// Combine the variant artifacts of one fixture into its scored report.
+pub fn combine(
+    manifest: &BugManifest,
+    inputs: Vec<VariantResult>,
+) -> Result<FixtureReport, String> {
+    let clean = inputs.iter().find(|v| v.is_clean).cloned();
+    let mut variants: Vec<&VariantResult> = inputs.iter().collect();
+    variants.sort_by(|a, b| {
+        (
+            !a.is_clean,
+            manifest
+                .bugs
+                .iter()
+                .position(|bug| bug.id == a.variant)
+                .unwrap_or(usize::MAX),
+            &a.variant,
+        )
+            .cmp(&(
+                !b.is_clean,
+                manifest
+                    .bugs
+                    .iter()
+                    .position(|bug| bug.id == b.variant)
+                    .unwrap_or(usize::MAX),
+                &b.variant,
+            ))
+    });
+
+    let mut bugs = Vec::new();
+    for bug in &manifest.bugs {
+        let variant = inputs
+            .iter()
+            .find(|v| v.variant == bug.id)
+            .ok_or_else(|| format!("missing result for bug variant '{}'", bug.id))?;
+        let caught_by_rules = union_rules(&variant.runs, false);
+        let authored_rules = union_rules(&variant.runs, true);
+        let caught = !caught_by_rules.is_empty();
+        let caught_by_authored = !authored_rules.is_empty();
+        let mut first_caught = None;
+        for run in &variant.runs {
+            if let Some(f) = first_finding_in_run(run, false) {
+                first_caught = Some(FindingRef {
+                    seed: run.seed,
+                    scenario: run.scenario.clone(),
+                    rule: f.rule.clone(),
+                    target: f.target.clone(),
+                    frame: f.first_frame,
+                    detail: f.detail.clone(),
+                    gating: f.gating,
+                });
+                break;
+            }
+        }
+        let first_finding_frame = variant
+            .runs
+            .iter()
+            .flat_map(|r| r.findings.iter())
+            .filter(|f| !is_authored_rule(&f.rule))
+            .map(|f| f.first_frame)
+            .min();
+        let reach_satisfied = bug.reach.is_none()
+            || variant
+                .runs
+                .iter()
+                .any(|r| r.reach.as_ref().is_some_and(|reach| reach.satisfied));
+        let all_errors = !variant.runs.is_empty() && variant.runs.iter().all(|r| r.error.is_some());
+        let classification = if all_errors {
+            BugClassification::Error
+        } else if caught {
+            BugClassification::Caught
+        } else if reach_satisfied {
+            BugClassification::OracleGap
+        } else {
+            BugClassification::ExplorationGap
+        };
+        bugs.push(BugResult {
+            id: bug.id.clone(),
+            description: bug.description.clone(),
+            patch: bug.patch.clone(),
+            expected_rules: bug.expected_rules.clone(),
+            reach: bug.reach.clone(),
+            runs: variant.runs.clone(),
+            caught_by_rules,
+            authored_rules,
+            caught,
+            caught_by_authored,
+            first_caught,
+            first_finding_frame,
+            reach_satisfied,
+            classification,
+        });
+    }
+
+    let mut observed: Vec<(String, bool)> = Vec::new();
+    for v in &inputs {
+        for run in &v.runs {
+            for f in &run.findings {
+                let authored = is_authored_rule(&f.rule);
+                if !observed.iter().any(|(r, a)| r == &f.rule && *a == authored) {
+                    observed.push((f.rule.clone(), authored));
+                }
+            }
+        }
+    }
+    for bug in &manifest.bugs {
+        for rule in &bug.expected_rules {
+            let authored = is_authored_rule(rule);
+            if !authored && !observed.iter().any(|(r, _)| r == rule) {
+                observed.push((rule.clone(), false));
+            }
+        }
+    }
+
+    let score_rule = |rule: &str, authored: bool| -> RuleScore {
+        let mut recalled_bugs = Vec::new();
+        let mut frames = Vec::new();
+        let mut after_reach = Vec::new();
+        for bug in &manifest.bugs {
+            let Some(variant) = inputs.iter().find(|v| v.variant == bug.id) else {
+                continue;
+            };
+            let mut bug_found = false;
+            for seed in &variant.seeds {
+                let mut seed_frame: Option<u64> = None;
+                let mut seed_latency: Option<u64> = None;
+                for run in variant.runs.iter().filter(|r| r.seed == *seed) {
+                    let frames_for_rule: Vec<u64> = run
+                        .findings
+                        .iter()
+                        .filter(|f| f.rule == rule && is_authored_rule(&f.rule) == authored)
+                        .map(|f| f.first_frame)
+                        .collect();
+                    if let Some(&frame) = frames_for_rule.iter().min() {
+                        bug_found = true;
+                        seed_frame = Some(seed_frame.map_or(frame, |prev| prev.min(frame)));
+                        let reach_frame = run.reach.as_ref().and_then(|r| r.frame).unwrap_or(0);
+                        let latency = frame.saturating_sub(reach_frame);
+                        seed_latency = Some(seed_latency.map_or(latency, |prev| prev.min(latency)));
+                    }
+                }
+                if let Some(frame) = seed_frame {
+                    frames.push(frame);
+                }
+                if let Some(latency) = seed_latency {
+                    after_reach.push(latency);
+                }
+            }
+            if bug_found {
+                recalled_bugs.push(bug.id.clone());
+            }
+        }
+
+        let mut false_alarms = Vec::new();
+        for variant in &inputs {
+            for run in &variant.runs {
+                for f in &run.findings {
+                    if f.rule != rule || !f.gating || is_authored_rule(&f.rule) != authored {
+                        continue;
+                    }
+                    let is_false_alarm =
+                        variant.is_clean || !variant.expected_rules.iter().any(|r| r == rule);
+                    if is_false_alarm {
+                        false_alarms.push(FalseAlarm {
+                            variant: variant.variant.clone(),
+                            seed: run.seed,
+                            scenario: run.scenario.clone(),
+                            rule: f.rule.clone(),
+                            frame: f.first_frame,
+                            target: f.target.clone(),
+                            detail: f.detail.clone(),
+                        });
+                    }
+                }
+            }
+        }
+
+        RuleScore {
+            rule: rule.to_string(),
+            recall: recalled_bugs.len(),
+            recalled_bugs,
+            median_first_finding_frame: median(frames),
+            median_frames_after_reach: median(after_reach),
+            false_alarms,
+        }
+    };
+
+    let mut oracle_scoreboard: Vec<RuleScore> = observed
+        .iter()
+        .filter(|(_, authored)| !*authored)
+        .map(|(rule, _)| score_rule(rule, false))
+        .collect();
+    oracle_scoreboard.sort_by(|a, b| a.rule.cmp(&b.rule));
+    let mut authored_scoreboard: Vec<RuleScore> = observed
+        .iter()
+        .filter(|(_, authored)| *authored)
+        .map(|(rule, _)| score_rule(rule, true))
+        .collect();
+    authored_scoreboard.sort_by(|a, b| a.rule.cmp(&b.rule));
+
+    let first = inputs.first();
+    Ok(FixtureReport {
+        fixture: manifest.fixture.clone(),
+        frames: first.map(|v| v.frames).unwrap_or(0),
+        seeds: first.map(|v| v.seeds.clone()).unwrap_or_default(),
+        scenarios: first.map(|v| v.scenarios.clone()).unwrap_or_default(),
+        clean,
+        bugs,
+        oracle_scoreboard,
+        authored_scoreboard,
+    })
+}
+
+impl VariantResult {
+    pub fn to_markdown(&self) -> String {
+        let rules: Vec<String> = {
+            let mut r: Vec<String> = self
+                .runs
+                .iter()
+                .flat_map(|run| run.findings.iter())
+                .map(|f| f.rule.clone())
+                .collect();
+            r.sort();
+            r.dedup();
+            r
+        };
+        let errors = self.runs.iter().filter(|r| r.error.is_some()).count();
+        format!(
+            "### {} — variant `{}` ({} runs, {} errors)\n\nRules: {}\n",
+            self.fixture,
+            self.variant,
+            self.runs.len(),
+            errors,
+            if rules.is_empty() {
+                "—".to_string()
+            } else {
+                rules.join(", ")
+            }
+        )
+    }
+}
+
+impl FixtureReport {
+    pub fn to_markdown(&self) -> String {
+        let mut out = format!(
+            "### Benchmark {} — {} frames × {} seeds\n\nScenarios: {}\n\n",
+            self.fixture,
+            self.frames,
+            self.seeds.len(),
+            self.scenarios.join(", ")
+        );
+        if let Some(clean) = &self.clean {
+            let gating: Vec<String> = {
+                let mut r: Vec<String> = clean
+                    .runs
+                    .iter()
+                    .flat_map(|run| run.gating_rules.iter().cloned())
+                    .collect();
+                r.sort();
+                r.dedup();
+                r
+            };
+            let informational: Vec<String> = {
+                let mut r: Vec<String> = clean
+                    .runs
+                    .iter()
+                    .flat_map(|run| run.informational_rules.iter().cloned())
+                    .collect();
+                r.sort();
+                r.dedup();
+                r
+            };
+            out.push_str(&format!(
+                "Clean control: gating rules [{}]; informational rules [{}]\n\n",
+                gating.join(", "),
+                informational.join(", ")
+            ));
+        }
+        out.push_str("| Bug | Caught | By rules | First seed | Frame | Reach | Classification |\n|---|---|---|---|---|---|---|\n");
+        for bug in &self.bugs {
+            let first = bug
+                .first_caught
+                .as_ref()
+                .map(|f| format!("{} ({})", f.seed, f.scenario))
+                .unwrap_or_else(|| "—".into());
+            let frame = bug
+                .first_caught
+                .as_ref()
+                .map(|f| f.frame.to_string())
+                .unwrap_or_else(|| "—".into());
+            let by = if bug.caught_by_rules.is_empty() {
+                "—".to_string()
+            } else {
+                bug.caught_by_rules.join(", ")
+            };
+            out.push_str(&format!(
+                "| {} | {} | {} | {} | {} | {} | {:?} |\n",
+                bug.id,
+                if bug.caught { "yes" } else { "no" },
+                by,
+                first,
+                frame,
+                if bug.reach_satisfied { "yes" } else { "no" },
+                bug.classification
+            ));
+        }
+        for (title, rows) in [
+            ("Oracle rule scoreboard", &self.oracle_scoreboard),
+            (
+                "Authored scenario/invariant rules (not in oracle recall)",
+                &self.authored_scoreboard,
+            ),
+        ] {
+            out.push_str(&format!(
+                "\n#### {title}\n\n| Rule | Recall | Bugs | Median frame | Median after reach | False alarms |\n|---|---|---|---|---|---|\n"
+            ));
+            for row in rows {
+                out.push_str(&format!(
+                    "| {} | {} | {} | {} | {} | {} |\n",
+                    row.rule,
+                    row.recall,
+                    if row.recalled_bugs.is_empty() {
+                        "—".to_string()
+                    } else {
+                        row.recalled_bugs.join(", ")
+                    },
+                    row.median_first_finding_frame
+                        .map(|v| v.to_string())
+                        .unwrap_or_else(|| "—".into()),
+                    row.median_frames_after_reach
+                        .map(|v| v.to_string())
+                        .unwrap_or_else(|| "—".into()),
+                    row.false_alarms.len()
+                ));
+                for fa in &row.false_alarms {
+                    out.push_str(&format!(
+                        "| ↳ {} seed {} {} frame {} {}: {} | | | | | |\n",
+                        fa.variant, fa.seed, fa.scenario, fa.frame, fa.target, fa.detail
+                    ));
+                }
+            }
+        }
+        out
+    }
+}
+
+/// True when `name` is a rule registered by this build.
+pub fn is_registered_rule(name: &str) -> bool {
+    Rule::from_name(name).is_some()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::state::PlaytestReport;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    fn finding(rule: &str, target: &str, frame: u64, gating: bool) -> RunFinding {
+        RunFinding {
+            rule: rule.to_string(),
+            target: target.to_string(),
+            first_frame: frame,
+            last_frame: frame,
+            count: 1,
+            detail: format!("{rule} detail at {frame}"),
+            gating,
+        }
+    }
+
+    fn variant(
+        id: &str,
+        clean: bool,
+        expected: &[&str],
+        findings: Vec<RunFinding>,
+        reach: Option<ReachResult>,
+    ) -> VariantResult {
+        VariantResult {
+            fixture: "demo".into(),
+            variant: id.into(),
+            is_clean: clean,
+            description: id.into(),
+            patch: if clean {
+                None
+            } else {
+                Some(format!("benchmark/patches/demo/{id}.patch"))
+            },
+            expected_rules: expected.iter().map(|s| s.to_string()).collect(),
+            reach: None,
+            frames: 100,
+            seeds: vec![1],
+            scenarios: vec!["battery".into()],
+            runs: vec![SeedRun {
+                seed: 1,
+                scenario: "battery".into(),
+                status: "Fail".into(),
+                wall_s: 1.0,
+                violation_rules: findings.iter().map(|f| f.rule.clone()).collect(),
+                gating_rules: findings
+                    .iter()
+                    .filter(|f| f.gating)
+                    .map(|f| f.rule.clone())
+                    .collect(),
+                informational_rules: findings
+                    .iter()
+                    .filter(|f| !f.gating)
+                    .map(|f| f.rule.clone())
+                    .collect(),
+                findings,
+                error: None,
+                reach,
+            }],
+        }
+    }
+
+    fn manifest(bugs: &[(&str, &[&str])]) -> BugManifest {
+        BugManifest {
+            fixture: "demo".into(),
+            manifest_dir: None,
+            scenarios: vec![],
+            bugs: bugs
+                .iter()
+                .map(|(id, expected)| PlantedBug {
+                    id: (*id).to_string(),
+                    description: (*id).to_string(),
+                    patch: format!("benchmark/patches/demo/{id}.patch"),
+                    expected_rules: expected.iter().map(|s| s.to_string()).collect(),
+                    reach: Some(Check::Entered(vec!["OnEnter(Game)".into()])),
+                })
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn recall_and_false_alarms_are_scored_per_rule() {
+        let m = manifest(&[
+            ("nan", &["finite_transforms"]),
+            ("stuck", &["frozen_world"]),
+        ]);
+        let clean = variant(
+            "clean",
+            true,
+            &[],
+            vec![finding("log_warn", "world", 10, false)],
+            None,
+        );
+        let nan = variant(
+            "nan",
+            false,
+            &["finite_transforms"],
+            vec![finding("finite_transforms", "e", 30, true)],
+            Some(ReachResult {
+                satisfied: true,
+                frame: Some(20),
+            }),
+        );
+        let stuck = variant(
+            "stuck",
+            false,
+            &["frozen_world"],
+            vec![
+                finding("frozen_world", "world", 90, true),
+                // Unexpected finding on another variant counts as a false alarm.
+                finding("nodes_in_bounds", "e", 5, true),
+            ],
+            Some(ReachResult {
+                satisfied: true,
+                frame: Some(20),
+            }),
+        );
+        let report = combine(&m, vec![clean, nan, stuck]).unwrap();
+        let replay = report
+            .oracle_scoreboard
+            .iter()
+            .find(|r| r.rule == "finite_transforms")
+            .unwrap();
+        assert_eq!(replay.recall, 1);
+        assert_eq!(replay.recalled_bugs, vec!["nan"]);
+        assert_eq!(replay.median_first_finding_frame, Some(30));
+        assert_eq!(replay.median_frames_after_reach, Some(10));
+        assert!(replay.false_alarms.is_empty());
+        let bounds = report
+            .oracle_scoreboard
+            .iter()
+            .find(|r| r.rule == "nodes_in_bounds")
+            .unwrap();
+        assert_eq!(bounds.false_alarms.len(), 1);
+        assert_eq!(bounds.false_alarms[0].variant, "stuck");
+        let frozen = report
+            .oracle_scoreboard
+            .iter()
+            .find(|r| r.rule == "frozen_world")
+            .unwrap();
+        assert_eq!(frozen.recall, 1);
+        assert!(frozen.false_alarms.is_empty());
+        // Informational clean finding is reported, not a gating false alarm.
+        assert!(report
+            .oracle_scoreboard
+            .iter()
+            .find(|r| r.rule == "log_warn")
+            .unwrap()
+            .false_alarms
+            .is_empty());
+    }
+
+    #[test]
+    fn clean_control_gating_findings_are_false_alarms() {
+        let m = manifest(&[("nan", &["finite_transforms"])]);
+        let clean = variant(
+            "clean",
+            true,
+            &[],
+            vec![finding("frozen_world", "world", 900, true)],
+            None,
+        );
+        let nan = variant(
+            "nan",
+            false,
+            &["finite_transforms"],
+            vec![finding("finite_transforms", "e", 30, true)],
+            None,
+        );
+        let report = combine(&m, vec![clean, nan]).unwrap();
+        let frozen = report
+            .oracle_scoreboard
+            .iter()
+            .find(|r| r.rule == "frozen_world")
+            .unwrap();
+        assert_eq!(frozen.false_alarms.len(), 1);
+        assert_eq!(frozen.false_alarms[0].variant, "clean");
+        assert_eq!(frozen.false_alarms[0].seed, 1);
+        assert!(frozen.false_alarms[0]
+            .detail
+            .contains("frozen_world detail"));
+    }
+
+    #[test]
+    fn missed_bugs_split_reached_from_unreached() {
+        let m = manifest(&[
+            ("reached", &["finite_transforms"]),
+            ("unreached", &["frozen_world"]),
+        ]);
+        let clean = variant("clean", true, &[], vec![], None);
+        let reached = variant(
+            "reached",
+            false,
+            &["finite_transforms"],
+            vec![],
+            Some(ReachResult {
+                satisfied: true,
+                frame: Some(20),
+            }),
+        );
+        let unreached = variant(
+            "unreached",
+            false,
+            &["frozen_world"],
+            vec![],
+            Some(ReachResult {
+                satisfied: false,
+                frame: None,
+            }),
+        );
+        let report = combine(&m, vec![clean, reached, unreached]).unwrap();
+        assert_eq!(report.bugs[0].classification, BugClassification::OracleGap);
+        assert_eq!(
+            report.bugs[1].classification,
+            BugClassification::ExplorationGap
+        );
+    }
+
+    #[test]
+    fn caught_bug_records_seed_and_exact_finding_detail() {
+        let m = manifest(&[("panic_bug", &["panic"])]);
+        let clean = variant("clean", true, &[], vec![], None);
+        let bug = variant(
+            "panic_bug",
+            false,
+            &["panic"],
+            vec![finding("panic", "world", 42, true)],
+            None,
+        );
+        let report = combine(&m, vec![clean, bug]).unwrap();
+        let b = &report.bugs[0];
+        assert_eq!(b.classification, BugClassification::Caught);
+        let first = b.first_caught.as_ref().unwrap();
+        assert_eq!(first.seed, 1);
+        assert_eq!(first.scenario, "battery");
+        assert_eq!(first.frame, 42);
+        assert_eq!(first.detail, "panic detail at 42");
+        assert_eq!(b.first_finding_frame, Some(42));
+    }
+
+    #[test]
+    fn authored_rules_are_separate_from_oracle_recall() {
+        let m = manifest(&[("dangling", &[])]);
+        let clean = variant("clean", true, &[], vec![], None);
+        let bug = variant(
+            "dangling",
+            false,
+            &[],
+            vec![finding("dangling_entity_ref", "inv", 77, true)],
+            None,
+        );
+        let report = combine(&m, vec![clean, bug]).unwrap();
+        let b = &report.bugs[0];
+        assert!(!b.caught);
+        assert!(b.caught_by_authored);
+        assert_eq!(b.authored_rules, vec!["dangling_entity_ref"]);
+        assert!(report.oracle_scoreboard.is_empty());
+        assert_eq!(report.authored_scoreboard.len(), 1);
+        assert_eq!(report.authored_scoreboard[0].rule, "dangling_entity_ref");
+    }
+
+    #[test]
+    fn all_run_errors_classify_as_error() {
+        let m = manifest(&[("broken", &["panic"])]);
+        let clean = variant("clean", true, &[], vec![], None);
+        let mut bug = variant("broken", false, &["panic"], vec![], None);
+        bug.runs[0].error = Some("spawn failed".into());
+        bug.runs[0].status = "error".into();
+        let report = combine(&m, vec![clean, bug]).unwrap();
+        assert_eq!(report.bugs[0].classification, BugClassification::Error);
+    }
+
+    #[test]
+    fn missing_variant_is_an_error() {
+        let m = manifest(&[("a", &[]), ("b", &[])]);
+        let clean = variant("clean", true, &[], vec![], None);
+        let a = variant("a", false, &[], vec![], None);
+        let err = combine(&m, vec![clean, a]).unwrap_err();
+        assert!(err.contains("missing result for bug variant 'b'"));
+    }
+
+    #[test]
+    fn apply_patch_applies_and_fails_loudly() {
+        static SEQ: AtomicU64 = AtomicU64::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "bevy_playtest_bench_patch_test_{}_{}",
+            std::process::id(),
+            SEQ.fetch_add(1, Ordering::Relaxed)
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("src")).unwrap();
+        std::fs::write(dir.join("src/main.rs"), "fn main() {\n    // old\n}\n").unwrap();
+        let patch = dir.join("good.patch");
+        std::fs::write(
+            &patch,
+            "--- a/src/main.rs\n+++ b/src/main.rs\n@@ -1,3 +1,3 @@\n fn main() {\n-    // old\n+    // new\n }\n",
+        )
+        .unwrap();
+        apply_patch(&dir, &patch).unwrap();
+        let applied = std::fs::read_to_string(dir.join("src/main.rs")).unwrap();
+        assert!(applied.contains("// new"));
+
+        // Re-applying the same patch no longer applies: loud failure.
+        let err = apply_patch(&dir, &patch).unwrap_err();
+        assert!(err.contains("failed"), "{err}");
+
+        // Missing patch path fails loudly too.
+        let missing = apply_patch(&dir, &dir.join("nope.patch")).unwrap_err();
+        assert!(missing.contains("cannot resolve patch"), "{missing}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn report_serializes_and_renders_markdown() {
+        // Keep PlaytestReport import exercised so the feature-gated
+        // module stays honest about the report type it consumes.
+        let _ = std::mem::size_of::<PlaytestReport>();
+        let m = manifest(&[("bug", &["panic"])]);
+        let clean = variant("clean", true, &[], vec![], None);
+        let bug = variant(
+            "bug",
+            false,
+            &["panic"],
+            vec![finding("panic", "world", 7, true)],
+            None,
+        );
+        let report = combine(&m, vec![clean, bug]).unwrap();
+        let json = serde_json::to_string(&report).unwrap();
+        assert!(json.contains("\"fixture\":\"demo\""));
+        let md = report.to_markdown();
+        assert!(md.contains("Oracle rule scoreboard"));
+        assert!(md.contains("Authored scenario/invariant rules"));
+        assert!(md.contains("| bug | yes |"));
+    }
+}
