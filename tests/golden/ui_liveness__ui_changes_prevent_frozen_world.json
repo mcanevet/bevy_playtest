@@ -440,7 +440,7 @@
   "progress_samples": [
     {
       "channels": 2,
-      "churn": true,
+      "churn": false,
       "frame": 0,
       "surface_hash": 13323697584041326340
     },
