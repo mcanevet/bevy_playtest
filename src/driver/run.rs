@@ -1310,8 +1310,14 @@ pub(super) fn run_scenario_inner(
                 if replay_action_pushed {
                     place_tracker.mark_action();
                 }
-                if let Some(archive) = explorer_archive.borrow_mut().as_mut() {
-                    archive.note_autonomous_resources(place_tracker.autonomous_resources());
+                let remapped_targets = if let Some(archive) = explorer_archive.borrow_mut().as_mut()
+                {
+                    archive.note_autonomous_resources(place_tracker.autonomous_resources())
+                } else {
+                    std::collections::BTreeMap::new()
+                };
+                if let Some(prefix) = replay_prefix.as_mut() {
+                    update_replay_target(prefix, &remapped_targets);
                 }
                 if let Some(prefix) = replay_prefix.as_mut() {
                     // Match waiting starts once the concrete replay prefix
@@ -2600,6 +2606,18 @@ struct ReplayPrefix {
     prefix_done_frame: Option<u64>,
     finished: bool,
 }
+
+fn update_replay_target(
+    prefix: &mut ReplayPrefix,
+    remapped: &std::collections::BTreeMap<
+        crate::input::archive::PlaceKey,
+        crate::input::archive::PlaceKey,
+    >,
+) {
+    if let Some(new_key) = remapped.get(&prefix.target) {
+        prefix.target = *new_key;
+    }
+}
 /// The Leafwing declared-tier LATCH rule (`input-readers`): the
 /// driver captures once and stops re-reading, so it may latch only
 /// on a read worth keeping — one with a NON-PAD row. A pad-only
@@ -2710,5 +2728,28 @@ mod lw_latch_tests {
             super::lw_fresh_read_wins(0, &[]),
             "nothing kept, nothing fresh: a store is a no-op either way"
         );
+    }
+}
+
+#[cfg(test)]
+mod replay_target_rekey_tests {
+    use super::*;
+    use crate::input::archive::PlaceKey;
+
+    #[test]
+    fn active_replay_target_is_updated_by_rekey_mapping() {
+        let old = PlaceKey::new(1, 2, 3);
+        let new = PlaceKey::new(4, 5, 6);
+        let mut prefix = ReplayPrefix {
+            target: old,
+            actions: std::collections::VecDeque::new(),
+            match_streak: 0,
+            prefix_done_frame: None,
+            finished: false,
+        };
+        let mut remapped = std::collections::BTreeMap::new();
+        remapped.insert(old, new);
+        update_replay_target(&mut prefix, &remapped);
+        assert_eq!(prefix.target, new);
     }
 }
