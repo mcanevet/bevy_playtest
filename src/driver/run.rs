@@ -185,19 +185,33 @@ pub struct RunState {
     /// a game whose entities all despawn before the end is NOT vacuous
     /// (the oracles observed them while they lived).
     pub(super) saw_transform_entity: bool,
-    /// True once any UI-node entity existed (UiTransform-bearing). Same
-    /// purpose as `saw_transform_entity`: a pure-UI world is observable
-    /// world state, not a vacuous run.
+    /// True once any UI-node entity existed (`Node`-bearing, or carrying
+    /// a UI-only component). Same purpose as `saw_transform_entity`: a
+    /// pure-UI world is observable world state, not a vacuous run.
     pub(super) saw_ui_entity: bool,
-    /// Set by `ui_liveness_system` when any visible UI component changed
-    /// this frame; consumed (and cleared) by `frozen_world_oracle_system`,
-    /// which runs after it in the frame.
+    /// Set by `ui_liveness_system` when any visible UI component value
+    /// changed this frame; consumed (and cleared) by
+    /// `frozen_world_oracle_system`, which runs after it in the frame.
     pub(super) ui_activity_this_frame: bool,
+    /// Last sampled UI visual value hash (under `takeover`), used for
+    /// value-identity: same-value rewrites through `Mut<T>` set Bevy's
+    /// `Changed<T>` flag but are not liveness.
+    #[cfg(feature = "takeover")]
+    pub(super) ui_value_hash: Option<u64>,
     /// Whether visible UI activity happened since the current phantom
     /// sample interval began. A phantom transform interval with visible
     /// UI response is NOT a dead world: the UI is honest liveness, so
     /// the phantom counters reset instead of flagging.
     pub(super) phantom_ui_activity_since_sample: bool,
+    /// Active phantom-write streak's gating detail (set when a strict or
+    /// dominant phantom crossing is first classified). Retained while the
+    /// phantom streak persists so a late escalation reports the original
+    /// phantom detail; cleared when the phantom streak resets.
+    pub(super) phantom_streak_detail: Option<String>,
+    /// Whether the active phantom streak already emitted gating
+    /// `frozen_world` (report-once per streak; mirrors
+    /// `frozen_streak_gating_reported`).
+    pub(super) phantom_streak_gating_reported: bool,
     /// Explorer v2 surface coverage signal for `frozen_world`, tagged
     /// with the frame it was observed on; `None` for every other bot
     /// (the oracle keeps its legacy gating behavior there). Published
@@ -305,7 +319,11 @@ impl Default for RunState {
             saw_transform_entity: false,
             saw_ui_entity: false,
             ui_activity_this_frame: false,
+            #[cfg(feature = "takeover")]
+            ui_value_hash: None,
             phantom_ui_activity_since_sample: false,
+            phantom_streak_detail: None,
+            phantom_streak_gating_reported: false,
             explorer_signal: None,
             frozen_streak_gating_reported: false,
             pending_frozen_crossing: None,
@@ -334,12 +352,18 @@ pub(super) struct PendingFrozenCrossing {
     pub(super) crossed: bool,
 }
 
-/// Phantom-write crossing waiting for the signal of its own frame.
+/// Phantom-write crossing (or late gating escalation) waiting for the
+/// signal of its own frame.
 #[derive(Clone, Debug)]
 pub(super) struct PendingPhantomCrossing {
     pub(super) frame: u64,
     pub(super) frames: u64,
     pub(super) detail: String,
+    /// Idle-advisory wording kind, e.g. "phantom transform writes".
+    pub(super) idle_kind: String,
+    /// True for the grace crossing (which may report the idle advisory);
+    /// false for a late gating escalation (gates only).
+    pub(super) initial: bool,
 }
 
 /// Welford statistics for frame timing.
