@@ -460,3 +460,50 @@ fn explore_captures_typo_key_rejects_at_parse() {
         "parse rejection must echo the typo'd key, got: {msg}"
     );
 }
+
+/// r1 BLOCKER 1 fold: a PASSIVE explorer is as vacuous as no
+/// explorer — passive bots archive nothing, so the knob would
+/// configure itself on and produce zero evidence, zero findings,
+/// zero summary lines: the believed-it-ran failure mode at its
+/// purest. Must reject at lint naming the passivity.
+#[test]
+fn explore_captures_with_passive_explorer_rejects_at_load() {
+    let json = r#"{"bot":{"type":"explorer","seed":42,"passive":true},
+        "duration_s":3.0,"tps":60,"explore_captures": 4}"#;
+    let scenario: Scenario = serde_json::from_str(json).unwrap();
+    let err = validate_scenario(&scenario).unwrap_err();
+    let msg = err.to_string();
+    assert!(
+        msg.contains("ACTIVE"),
+        "rejection must name the active-explorer requirement, got: {msg}"
+    );
+}
+
+/// Control for the passive fold: the same explorer WITHOUT the
+/// passive modifier still validates clean with the knob on.
+#[test]
+fn explore_captures_with_active_explorer_still_loads_clean() {
+    let scenario = explorer_with_knob(r#""explore_captures": 4"#);
+    validate_scenario(&scenario).expect("non-passive explorer keeps the knob valid");
+}
+
+/// r1 NIT 1 fold: authored tags matching the auto-tag grammar
+/// (explore_ followed by digits) would be misattributed to the
+/// auto ledger in every downstream count. Lint reserves the
+/// pattern; `explore_cave`-shaped authored tags stay lawful.
+#[test]
+fn authored_capture_tag_in_auto_pattern_rejects_at_load() {
+    let scenario = scenario_with_captures(r#"{ "frame": 10, "tag": "explore_001" }"#);
+    let err = validate_scenario(&scenario).unwrap_err();
+    let msg = err.to_string();
+    assert!(
+        msg.contains("reserved"),
+        "rejection must name the reservation, got: {msg}"
+    );
+}
+
+#[test]
+fn authored_capture_tag_explore_wordish_stays_lawful() {
+    let scenario = scenario_with_captures(r#"{ "frame": 10, "tag": "explore_cave" }"#);
+    validate_scenario(&scenario).expect("wordish explore_ tags belong to authors");
+}

@@ -463,6 +463,17 @@ pub(super) const STALL_WINDOW_FRAMES: u64 = 180;
 /// the PNG freezes the moment, while staying inside the replay
 /// liveness window so a stall-driven hand-back cannot orphan a
 /// queued shot late in the run.
+/// Wire sharing (r1 NIT 7, accepted residual): auto shots ride the
+/// SAME one-in-flight readback wire as authored captures; when a
+/// DUE authored capture appears during an in-flight auto readback
+/// the authored retry wins the NEXT slot (index order favors
+/// authored specs), but a readback already in flight cannot be
+/// preempted. In the razor-thin end-of-run race this can cost an
+/// authored capture its runway — an authored `capture_unfulfilled`
+/// induced by auto traffic. The window is bounded by one readback
+/// latency at run end; yielding the wire to authored specs over
+/// the last N frames was judged not worth the added scheduler
+/// state at this ceiling.
 pub(super) const EXPLORE_CAPTURE_SETTLE_FRAMES: u64 = 2;
 /// Explorer v2 replay: consecutive observed frames the target place key
 /// must match before a replay counts as landed.
@@ -1091,6 +1102,12 @@ pub(super) fn run_scenario_inner(
     let episode_signal = std::cell::RefCell::new(EpisodeSignal::Completed);
     let stalled_at_budget_end = std::cell::Cell::new(false);
     let replay_abandoned_at_budget_end = std::cell::Cell::new(false);
+    // Explore auto-captures ISSUED this run, hoisted to a Cell so
+    // the report (crafted AFTER the run loop closes) can read the
+    // count even though the hook lives inside the catch_unwind
+    // closure (r1 BLOCKER 3: the issued count must survive shots
+    // that never landed — no row exists for them).
+    let issued_explore_captures = std::cell::Cell::new(0u32);
     let loop_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         // Explorer v2 (the scheduler bot): driver-side state, no ECS.
         // The reaction detector and the scheduler sit beside the loop
@@ -1119,11 +1136,6 @@ pub(super) fn run_scenario_inner(
         // archived (stall detection), and the replay prefix state (None
         // outside a replay prefix).
         let mut last_new_place_frame = episode_start_frame;
-        // Explore auto-captures issued so far (cap = scenario
-        // .explore_captures); counting happens at the new-place
-        // hook, one per NEW place, so the cap bounds shots by
-        // exploration novelty.
-        let mut explore_capture_issued: usize = 0;
         let mut replay_prefix: Option<ReplayPrefix> = match &config.phase {
             EpisodePhase::Replay { target, actions } => Some(ReplayPrefix {
                 target: *target,
@@ -1404,11 +1416,12 @@ pub(super) fn run_scenario_inner(
                             // novelty, not visitation.
                             #[cfg(feature = "screen")]
                             if let Some(cap_n) = scenario.explore_captures {
-                                if explore_capture_issued < cap_n {
-                                    explore_capture_issued += 1;
+                                if (issued_explore_captures.get() as usize) < cap_n {
+                                    issued_explore_captures.set(issued_explore_captures.get() + 1);
+                                    let ordinal = issued_explore_captures.get() as usize;
                                     if let Some(engine) = capture_engine.as_mut() {
                                         engine.request_place_capture(
-                                            explore_capture_issued,
+                                            ordinal,
                                             frame,
                                             EXPLORE_CAPTURE_SETTLE_FRAMES,
                                         );
@@ -2427,6 +2440,14 @@ pub(super) fn run_scenario_inner(
         // compatible). Crafted AFTER the run loop: pre-crash
         // landings ride the crash report (T10).
         captures: capture_rows,
+        // Explore auto-captures ISSUED (r1 BLOCKER 3 fold): the
+        // count survives even when a shot's readback races the
+        // run end and no row exists — issued minus landed-rows
+        // is the honest lost-to-the-runway disclosure.
+        explore_captures_issued: scenario
+            .explore_captures
+            .is_some()
+            .then(|| issued_explore_captures.get()),
         source_derived_keys: None,
         source_derived_notes: None,
         #[cfg(feature = "input-readers")]

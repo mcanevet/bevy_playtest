@@ -1275,9 +1275,19 @@ fn partial_fulfillment_findings_must_match_landed_counts() {
 // ---------------------------------------------------------------------------
 
 fn explorer_scenario_with_knob(knob: &str) -> bevy_playtest::scenario::Scenario {
+    explorer_scenario_with_knob_duration(knob, 1.0)
+}
+
+/// Same as [`explorer_scenario_with_knob`] but with an explicit
+/// `duration_s` (the forced-unlanding twin sizes the run so no
+/// shot can possibly fire).
+fn explorer_scenario_with_knob_duration(
+    knob: &str,
+    duration_s: f32,
+) -> bevy_playtest::scenario::Scenario {
     let comma = if knob.is_empty() { "" } else { "," };
     let s = format!(
-        r#"{{"bot":{{"type":"explorer","seed":42}},"duration_s":1.0,"tps":60{comma}{knob}}}"#
+        r#"{{"bot":{{"type":"explorer","seed":42}},"duration_s":{duration_s},"tps":60{comma}{knob}}}"#
     );
     serde_json::from_str(&s).unwrap()
 }
@@ -1435,12 +1445,21 @@ fn unlanded_explore_shots_are_never_gating_findings() {
         return;
     }
     let _slot = common::run_slot();
+    // FORCED unlanding (r1 NIT 6 fold — no race luck allowed):
+    // total tick budget = ceil(0.02s x 60tps) = 2 frames (0 and 1).
+    // The explorer's first place observation is at frame 0 (the
+    // empty archive makes the first recorded place NEW by
+    // construction), so the shot is ISSUED with fire_at = 0 + 2
+    // (settle) = 2 — a frame the run never reaches. The shot
+    // cannot land no matter the readback speed; a neutered audit
+    // (one that leaked the auto tail into capture_unfulfilled)
+    // would fail this twin deterministically.
     let mut app = gpu_app(|app| {
         app.add_systems(Startup, |mut commands: Commands| {
             commands.spawn(Camera2d);
         });
     });
-    let scenario = explorer_scenario_with_knob(r#""explore_captures": 4"#);
+    let scenario = explorer_scenario_with_knob_duration(r#""explore_captures": 4"#, 0.02);
     let report = run_scenario(&mut app, &scenario).expect("run completes");
     let explore_gating: Vec<_> = report
         .violations
@@ -1451,6 +1470,28 @@ fn unlanded_explore_shots_are_never_gating_findings() {
         explore_gating.is_empty(),
         "explore tags must never gate via capture_unfulfilled (the bot \
          reached the place; the shutter ran out of runway): {explore_gating:?}"
+    );
+    // r1 BLOCKER 3 fold — the issued-vs-landed disclosure: a shot
+    // lost to the runway leaves NO row (the rows are landed
+    // evidence), so the report's explore_captures_issued count is
+    // the ONLY witness. It MUST be stamped and MUST exceed the
+    // (empty) explore row set — 1 issued, 0 rows. Without the
+    // field, "nothing happened" and "we issued one and lost it"
+    // are indistinguishable in the artifacts.
+    let explore_rows: Vec<_> = report
+        .captures
+        .iter()
+        .filter(|c| c.tag.starts_with("explore_"))
+        .collect();
+    assert_eq!(
+        report.explore_captures_issued,
+        Some(1),
+        "the forced-unlanding scene issues exactly one shot (first \
+         place at frame 0, run ends at frame 1)"
+    );
+    assert!(
+        explore_rows.is_empty(),
+        "no row can exist for an unlanded shot: {explore_rows:?}"
     );
     // And the tripswire stays honest: if any explore row LANDED,
     // a black-frame trip may still fire as capture_clear_trap

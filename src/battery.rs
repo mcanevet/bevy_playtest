@@ -474,6 +474,7 @@ pub fn run_with_config(config: &BatteryConfig) -> Result<PlaytestReport, Battery
 /// no parameterization at all (byte-identical child invocation).
 fn effective_overrides(
     config: &BatteryConfig,
+    scenario_arg: &str,
 ) -> Result<Option<crate::params::ScenarioOverrides>, String> {
     let from_field = config.explore_captures;
     let from_env = match std::env::var_os(ENV_EXPLORE_CAPTURES) {
@@ -497,10 +498,50 @@ fn effective_overrides(
         (Some(field), _) => Some(field),
         (None, from_env) => from_env,
     };
+    // Route by the EFFECTIVE scenario (r1 NIT 5 fold): the knob's
+    // child-side landing zone (`battery_explore_captures` inside
+    // ENV_PARAMS) is honored ONLY on the builtin battery literal
+    // path. On any OTHER path — a file scenario, INCLUDING the
+    // duration-variant battery (the literal is materialized to a
+    // variant file the child loads as a plain document) — the key
+    // substitutes nowhere: silently forwarding it there would be
+    // the believed-it-ran failure mode (an External-source key
+    // stamped into effective_params for something the run never
+    // used). Loud config error instead — the strict env contract's
+    // shape.
+    if let Some(n) = chosen {
+        if scenario_arg != BUILTIN_BATTERY {
+            return Err(format!(
+                "explore_captures ({n}) is set (field or \
+                 {ENV_EXPLORE_CAPTURES}) but the scenario is not the builtin \
+                 battery literal ('{scenario_arg}') — the knob only applies \
+                 to the built-in battery; drop the knob or change the \
+                 scenario, and note a duration-specified battery run \
+                 materializes a variant file the knob cannot target"
+            ));
+        }
+    }
     Ok(match chosen {
         None => config.params_override.clone(),
         Some(n) => {
             let mut merged = config.params_override.clone().unwrap_or_default();
+            // Collision disclosure (r1 NIT 3): an explicitly coded
+            // `battery_explore_captures` inside `params_override`
+            // and the field/env knob are TWO owners for one key.
+            // Silently letting the knob win would be ambient-
+            // beats-coded precedence — the opposite of every
+            // knob contract in this harness. A collision is a
+            // CONFIG ERROR: the operator gets to resolve it, not
+            // discover the loser after the run.
+            if merged.params.contains_key("battery_explore_captures") {
+                return Err(format!(
+                    "battery_explore_captures is set both in \
+                     BatteryConfig.explore_captures (or {ENV_EXPLORE_CAPTURES}) \
+                     and in params_override — the two compete for the same \
+                     key; remove one of them (explicit code wins nothing \
+                     until the ambiguity is gone)"
+                ));
+            }
             merged
                 .params
                 .insert("battery_explore_captures".to_string(), serde_json::json!(n));
@@ -647,7 +688,12 @@ pub(crate) fn run_with_duration(
     // cannot fail in practice (no unbounded recursion in a
     // shallow bundle); if it ever does, the run fails loud as an
     // infra error rather than silently dropping the layer.
-    let overrides = effective_overrides(config).map_err(BatteryError::Spawn)?;
+    let overrides = effective_overrides(config, &scenario_arg).map_err(|reason| {
+        BatteryError::ConfigRejected {
+            reason,
+            exit_code: None,
+        }
+    })?;
     if let Some(overrides) = overrides {
         match serde_json::to_string(&overrides) {
             Ok(payload) => {

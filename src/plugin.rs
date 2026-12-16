@@ -483,16 +483,44 @@ fn run_takeover(app: &mut App, config: &TakeoverConfig) -> ! {
     // (typed, arm-level): an external caller flips the bot passive or
     // changes its seed without the scenario's cooperation.
     crate::params::apply_bot_overrides(&mut scenario, config.params.bot_overrides.as_ref());
+    // Builtin-literal honesty re-lint (r1 BLOCKER 1 fold): the
+    // battery knob's own re-lint ran on the UNTOUCHED literal,
+    // BEFORE overrides flip the bot (e.g. passive). An overridden
+    // bot can invalidate a promise the literal made — re-lint the
+    // EFFECTIVE scenario so a configured-on knob can never ride a
+    // run that silently cannot deliver it. First-error-only: the
+    // strict env contract wants the rejection to name the offense.
+    // Skipped when no overrides acted (the load-time lint already
+    // covered the untouched scenario; no new information could
+    // exist).
+    if config.params.bot_overrides.is_some() {
+        if let Err(err) = crate::scenario::validate_scenario(&scenario) {
+            reject(config, &err.to_string());
+        }
+    }
     // Builtin literals have no document parameter tokens, but an
     // external bot_overrides layer DID act on them: stamp that
     // provenance so the run is reproducible from its own report.
-    if effective_params.is_none() && config.params.bot_overrides.is_some() {
-        effective_params = Some(crate::params::EffectiveParams {
-            preset: None,
-            params: std::collections::BTreeMap::new(),
-            sources: std::collections::BTreeMap::new(),
-            bot_overrides: config.params.bot_overrides.clone(),
-        });
+    // MERGE, never clobber (r1 BLOCKER 2 fold): when the battery
+    // knob also stamped a provenance (explore-captures applied),
+    // the overrides join the SAME EffectiveParams — a member with
+    // BOTH a seed override and captures on stays reproducible from
+    // its own report (the fallback branch survives for the no-knob
+    // case exactly as before).
+    if let Some(overrides) = config.params.bot_overrides.clone() {
+        match &mut effective_params {
+            Some(effective) => {
+                effective.bot_overrides = Some(overrides);
+            }
+            None => {
+                effective_params = Some(crate::params::EffectiveParams {
+                    preset: None,
+                    params: std::collections::BTreeMap::new(),
+                    sources: std::collections::BTreeMap::new(),
+                    bot_overrides: Some(overrides),
+                });
+            }
+        }
     }
     // Seed override: applied AFTER scenario loading and BEFORE the
     // pass/replay dispatch so it covers every branch the takeover
@@ -1783,6 +1811,19 @@ pub fn battery_scenario_with_params(
 > {
     let mut scenario = battery_scenario()?;
     let mut sources = std::collections::BTreeMap::new();
+    // Preset parity (r1 NIT 4 fold): the battery literal exposes NO
+    // parameter tokens, so an external preset (like an unknown
+    // parameter) could substitute nowhere. Same honesty rule,
+    // same rejection: "could substitute nowhere" rejects, not
+    // silently drops — a caller who PREPARED a preset for the
+    // battery would otherwise believe it acted.
+    if external.preset.is_some() {
+        return Err(format!(
+            "the builtin battery scenario accepts no preset — its \
+             literal has no parameter tokens for a preset to substitute \
+             into; remove the preset or target a file scenario"
+        ));
+    }
     for (key, value) in &external.params {
         if key != "battery_explore_captures" {
             return Err(format!(

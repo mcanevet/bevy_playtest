@@ -2477,17 +2477,29 @@ Rules:
   is a real render; bound the walkthrough).
 - Requires an explorer bot: the field promises NEW-PLACE moments
   and only the explorer first-reaches places; any other bot set
-  rejects at lint with a message saying exactly that.
+  rejects at lint with a message saying exactly that. A PASSIVE
+  explorer is equally vacuous (passive bots archive nothing) and
+  rejects the same way — as does a battery run whose external
+  `bot_overrides` flip the bot passive (re-linted after overrides
+  act).
 - Requires the `screen` feature, like `captures` (the same
   engine, the same load-time rejection without the feature).
 - Auto captures participate in the one-in-flight dispatch
   discipline and the black-capture tripwire (a black explore
   capture IS a real finding — the bot reached a place whose
   screen never drew). They are INFORMATIONAL on unfulfillment:
-  a late new-place whose shot cannot land before run end is
-  disclosed on the row, never a gating `capture_unfulfilled`
-  violation — the bot DID reach the place; the shutter ran out
-  of runway.
+  a late new-place whose shot cannot land before run end never
+  becomes a gating `capture_unfulfilled` violation — the bot DID
+  reach the place; the shutter ran out of runway. The loss is
+  disclosed honestly instead: the report carries
+  `explore_captures_issued` (every shot enqueued), and the
+  SUMMARY prints `explore captures: K/L landed` — issued (L)
+  minus landed (K) is exactly the shots lost to the runway, with
+  an explicit `[note: ...]` when any were lost.
+- Tag reservation: the engine mints `explore_<zero-padded digits>`
+  (`explore_000`...) for auto captures. AUTHORED tags matching
+  that exact shape reject at lint (they would be misattributed to
+  the auto ledger); plain `explore_cave`-style tags stay lawful.
 - PNGs land under the same run-indexed outdir as authored
   captures (`<captures_root>/<scenario>/<n>/explore_<k>_<frame>.png`).
 - The battery parent can enable the feature WITHOUT any scenario

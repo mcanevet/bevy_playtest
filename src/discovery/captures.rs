@@ -145,6 +145,21 @@ pub(crate) fn row_failed(status: Option<&str>) -> bool {
     status == Some(STATUS_CAPTURE_FAILED)
 }
 
+/// Whether a capture tag belongs to an AUTO explore capture
+/// (issued by `request_place_capture`, never authored). The auto
+/// grammar is EXACT: `explore_` followed by zero-padded digits
+/// (`explore_000`..`explore_999`, :03 format at construction).
+/// A loose `starts_with("explore_")` sniff would misclassify a
+/// lawful AUTHORED tag like `explore_cave` as auto traffic —
+/// corrupting the walkthrough header and manifest denominators
+/// (r1 NIT 1). Lint additionally reserves this pattern for the
+/// engine (see `validate_captures`).
+pub(crate) fn is_auto_explore_tag(tag: &str) -> bool {
+    tag.len() > "explore_".len()
+        && tag.starts_with("explore_")
+        && tag["explore_".len()..].bytes().all(|b| b.is_ascii_digit())
+}
+
 #[cfg(test)]
 mod fulfillment_tests {
     use super::*;
@@ -395,8 +410,12 @@ impl CaptureEngine {
     /// place whose screen never drew) — but NOT the unfulfilled
     /// audit: auto captures are informational evidence, the
     /// capability, not a duty (the bot DID reach the place; the
-    /// shutter running out of runway is disclosed on the row,
-    /// never a gating violation).
+    /// shutter running out of runway is disclosed via the
+    /// report's explore_captures_issued count against the landed
+    /// rows — no row exists for an unlanded shot, so the issued
+    /// count is the only honest ledger — and in the SUMMARY as
+    /// `explore captures: K/L landed` with an explicit
+    /// lost-shots note, never a gating violation).
     ///
     /// Sizing: `settle_frames` rungs the arrival before the shot
     /// fires at `current_tick + settle`, so transient effects
@@ -996,11 +1015,20 @@ impl CaptureEngine {
             // of hiding it in a count.
             let persisted_count = manifest_rows
                 .iter()
-                .filter(|r| r.status.as_deref() == Some(STATUS_CAPTURED))
+                .filter(|r| {
+                    r.status.as_deref() == Some(STATUS_CAPTURED) && !is_auto_explore_tag(&r.tag)
+                })
                 .count() as u64;
             let manifest = ManifestDoc {
                 expected: self.base_spec_count as u64,
                 landed: persisted_count,
+                explore_landed: (self.specs.len() > self.base_spec_count).then(|| {
+                    manifest_rows
+                        .iter()
+                        .filter(|r| is_auto_explore_tag(&r.tag))
+                        .filter(|r| r.status.as_deref() == Some(STATUS_CAPTURED))
+                        .count() as u64
+                }),
                 captures: manifest_rows
                     .iter()
                     .map(|r| ManifestRow {
@@ -1065,14 +1093,9 @@ impl CaptureEngine {
             doc.push_str(&format!(
                 "Scenario-authored captures: {} expected, {} landed.\n",
                 self.base_spec_count,
-                rows.iter()
-                    .filter(|r| !r.tag.starts_with("explore_"))
-                    .count()
+                rows.iter().filter(|r| !is_auto_explore_tag(&r.tag)).count()
             ));
-            let explore_rows = rows
-                .iter()
-                .filter(|r| r.tag.starts_with("explore_"))
-                .count();
+            let explore_rows = rows.iter().filter(|r| is_auto_explore_tag(&r.tag)).count();
             if explore_rows > 0 {
                 doc.push_str(&format!("Explorer auto-captures: {explore_rows} landed.\n"));
             }
@@ -1200,7 +1223,11 @@ impl CaptureEngine {
         // Authored promises only: the dynamic tail (explore
         // auto-captures) is informational evidence — a late
         // new-place whose shot cannot land before run end is
-        // disclosed on the row, never a gating violation.
+        // disclosed via the report's explore_captures_issued
+        // count (issued vs landed), never a gating violation.
+        // The count exists precisely BECAUSE no row exists for
+        // an unlanded shot: issued-minus-landed is the only
+        // honest ledger for the runway race.
         for index in 0..self.base_spec_count {
             let tag = &self.specs[index].tag;
             let landed = landed_counts[index];
@@ -1313,6 +1340,14 @@ impl CaptureEngine {
 struct ManifestDoc {
     expected: u64,
     landed: u64,
+    /// AUTO explore captures that landed (the `explore_NNN`
+    /// rows). Separate from `landed` (authored duty, r1 NIT 1):
+    /// mixing them would let `landed` exceed `expected` — the
+    /// capability, not the duty, must never inflate the duty's
+    /// numbers. Non-gating by construction (auto rows never
+    /// reach the unfulfilled audit).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    explore_landed: Option<u64>,
     captures: Vec<ManifestRow>,
 }
 
