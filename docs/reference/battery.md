@@ -112,9 +112,9 @@ Every battery run then prints a plain-text summary of its report after
 the verdict: findings grouped gating-first with each oracle's rule,
 target, frames and count (classified informational under the run's own
 escalation context); passing-invariant evidence and near-misses; the
-explorer v2 coverage block (places reached, candidates seen/tried/
-reacted per evidence tier); the legacy exploration summary and place
-archive when present; mechanism attestations (replay verification — a
+explorer coverage block (places reached, candidates seen/tried/
+reacted per evidence tier) and place archive when present; mechanism
+attestations (replay verification — a
 requested-but-not-performed verification prints as an attestation gap,
 never as clean — log capture, log bridge, `ensure` echo, OS-randomness
 interception); and the issue-gate counts. Sections absent from a

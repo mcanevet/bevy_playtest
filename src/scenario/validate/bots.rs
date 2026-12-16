@@ -19,12 +19,11 @@ pub(super) fn check_bots(scenario: &Scenario, errors: &mut Vec<ScenarioError>) {
     // Multi-bot (memo §3.2): the same honesty guards run PER
     // EFFECTIVE BOT — a passive entry is a legal SPECTATOR while
     // its siblings play; a passive bot declaring inputs is an
-    // authoring contradiction whoever makes it. Rule 9: explore
-    // and seed on a bots entry are parsed-and-inert in v1
-    // (keyboard-only multi-bot never draws chaos choices),
-    // documented in the schema page, NOT rejected (silent-parse
-    // hazard rejected elsewhere refers to knobs no behavior
-    // reads; these two have defined semantics: none).
+    // authoring contradiction whoever makes it. Rule 9: seed on a
+    // bots entry is parsed-and-inert in v1 (keyboard-only multi-bot
+    // never draws chaos choices), documented in the schema page, NOT
+    // rejected (silent-parse hazard rejected elsewhere refers to knobs
+    // no behavior reads; seed has defined semantics: none).
     let effective_bots: Vec<&BotConfig> = if scenario.bots.is_empty() {
         scenario.bot.as_ref().into_iter().collect()
     } else {
@@ -61,6 +60,23 @@ pub(super) fn check_bots(scenario: &Scenario, errors: &mut Vec<ScenarioError>) {
                      inputs; remove the surface or drop \"passive\""
                         .into(),
                 ));
+            }
+        }
+        // The old chaos exploration switch was removed: reject it loudly
+        // and point at the explorer bot instead of silently ignoring it.
+        if let Some(explore) = bot.explore {
+            let msg = if explore {
+                "bot.explore was removed — use \"type\": \"explorer\" for the \
+                 exploring bot"
+            } else {
+                "bot.explore was removed — the chaos bot is always uniformly \
+                 random; remove the field (use \"type\": \"explorer\" for the \
+                 exploring bot)"
+            };
+            if multi {
+                errors.push(ScenarioError::Rejected(format!("bots entry {idx}: {msg}")));
+            } else {
+                errors.push(ScenarioError::Rejected(msg.to_string()));
             }
         }
         // Bot-specific requirements.

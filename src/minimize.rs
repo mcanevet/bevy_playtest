@@ -234,22 +234,6 @@ pub struct ReplayInputs {
 /// serde default of 1: chaos never delivered below 2.
 const HOLD_FLOOR: u64 = 2;
 
-/// Whether `key` was a probe in the exploring run: in the
-/// explorer's built-in prior, not declared, not already
-/// productive (`keys_found` = prior keys that led to novelty).
-fn is_probe(key: &str, declared: &std::collections::BTreeSet<&str>, keys_found: &[String]) -> bool {
-    // The explorer's prior is `PRIOR_CANDIDATE_KEYS` minus
-    // Escape/Tab (explorer.rs prior_keys) — but probe KEY DRAWS
-    // only ever come from the offer pool, which is that same
-    // prior, so membership in the candidate list is the prior
-    // test. Case-insensitive like the surface normalization.
-    let in_prior = crate::explorer::PRIOR_CANDIDATE_KEYS
-        .iter()
-        .any(|p| p.eq_ignore_ascii_case(key));
-    let productive = keys_found.iter().any(|k| k == key);
-    in_prior && !declared.contains(key) && !productive
-}
-
 // ---------------------------------------------------------------------------
 // Regression scenario reconstruction
 // ---------------------------------------------------------------------------
@@ -282,7 +266,6 @@ pub fn replay_scenario(scenario: &Scenario, inputs: &[KeyPressInput], duration_s
     bot.gamepad_buttons = Vec::new();
     bot.gamepad_axes = Vec::new();
     bot.raw_surface = None;
-    bot.explore = false;
     // Empty candidate: the zero-press minimum. Validation forbids an
     // empty scripted bot WITHOUT the passive opt-in (accidental-typo
     // guard), but an intentionally input-free regression is exactly
@@ -476,17 +459,7 @@ pub fn minimize_failure_with_budget(
         },
     )?;
 
-    // Explorer context, when the run explored: probe status is
-    // reconstructible from the summary's keys_found (prior keys
-    // that led to novelty = productive).
-    let explored = report.exploration.is_some();
-    let keys_found: Vec<String> = report
-        .exploration
-        .as_ref()
-        .map(|e| e.keys_found.clone())
-        .unwrap_or_default();
-
-    let encoded = encode_with_probes(choices_of(report), scenario, explored, &keys_found);
+    let encoded = encode_choices(choices_of(report));
     if encoded.key_presses.is_empty() {
         return Err(MinimizeError::NoReplayableInputs);
     }
@@ -580,41 +553,8 @@ fn choices_of(report: &PlaytestReport) -> &[Choice] {
     &report.choices
 }
 
-/// Encoder with explicit productive-prior context (the summary's
-/// `keys_found`): probe = in built-in prior, not declared, not
-/// productive.
-fn encode_with_probes(
-    choices: &[Choice],
-    scenario: &Scenario,
-    explored: bool,
-    keys_found: &[String],
-) -> ReplayInputs {
-    // Declared keys, NORMALIZED through the explorer's own alias
-    // pass (explorer.rs key_pool: canonicalize with raw fallback):
-    // a surface may spell keys by alias ("w", "space", "esc"), and
-    // the runtime probe test (Explorer::is_probe_key) consults the
-    // NORMALIZED set. A raw-spelling set here would misclassify
-    // alias-declared keys as probes and pin their holds at the
-    // floor where the run delivered floor+draw — understated
-    // holds can flip a reproducer clean and surface as spurious
-    // NotReproducible (review round-1 G2).
-    let owned: Vec<String> = scenario
-        .single_bot()
-        .raw_surface
-        .as_ref()
-        .map(|s| {
-            s.keys
-                .iter()
-                .map(|k| {
-                    crate::scenario::normalize_key_name(k)
-                        .map(str::to_string)
-                        .unwrap_or_else(|| k.to_string())
-                })
-                .collect()
-        })
-        .unwrap_or_default();
-    let declared: std::collections::BTreeSet<&str> = owned.iter().map(|k| k.as_str()).collect();
-
+/// Encode the recorded chaos choice stream as synthetic_keyboard inputs.
+fn encode_choices(choices: &[Choice]) -> ReplayInputs {
     let mut key_presses = Vec::new();
     let mut dropped_mouse = 0usize;
     let mut iter = choices.iter().peekable();
@@ -630,17 +570,10 @@ fn encode_with_probes(
                         if next.kind == ChoiceKind::KeyHoldFrames && next.frame == c.frame =>
                     {
                         let paired = iter.next().expect("peeked");
-                        // Probe tap: the drawn value is discarded;
-                        // delivery pinned to the floor.
-                        if explored && is_probe(label, &declared, keys_found) {
-                            HOLD_FLOOR
-                        } else {
-                            // Delivered hold = FLOOR + the recorded
-                            // draw (chaos draws record the value
-                            // REDUCED by the floor — driver adds it
-                            // back on delivery).
-                            HOLD_FLOOR + paired.value
-                        }
+                        // Delivered hold = FLOOR + the recorded draw
+                        // (chaos draws record the value REDUCED by the
+                        // floor — driver adds it back on delivery).
+                        HOLD_FLOOR + paired.value
                     }
                     _ => HOLD_FLOOR,
                 };
@@ -650,45 +583,11 @@ fn encode_with_probes(
                     hold_frames: hold,
                 });
             }
-            ChoiceKind::KeyCombo => {
-                let Some(label) = c.label.as_deref() else {
-                    dropped_mouse += 1;
-                    continue;
-                };
-                let Some((modifier, key)) = label.split_once('+') else {
-                    dropped_mouse += 1;
-                    continue;
-                };
-                // Consume the combo's trailing KeyHoldFrames draw if
-                // present: the driver draws it then DISCARDS the
-                // value (combos pin the floor on delivery —
-                // driver.rs), so it is a bookkeeping artifact of the
-                // recording, not an input we failed to replay.
-                // Counting it "dropped" inflated the disclosure
-                // (review round-1 NG-1).
-                if matches!(
-                    iter.peek(),
-                    Some(next) if next.kind == ChoiceKind::KeyHoldFrames && next.frame == c.frame
-                ) {
-                    iter.next();
-                }
-                key_presses.push(KeyPressInput {
-                    frame: c.frame,
-                    key: modifier.to_string(),
-                    hold_frames: HOLD_FLOOR,
-                });
-                key_presses.push(KeyPressInput {
-                    frame: c.frame,
-                    key: key.to_string(),
-                    hold_frames: HOLD_FLOOR,
-                });
-            }
             ChoiceKind::MousePosition | ChoiceKind::MouseButton => {
                 dropped_mouse += 1;
             }
-            // A bare KeyHoldFrames with no preceding key/combo draw
-            // reached here only by iteration order anomaly (regular
-            // and combo arms consume their pairs); count it honestly
+            // A bare KeyHoldFrames with no preceding key draw reached
+            // here only by iteration order anomaly; count it honestly
             // rather than silently skipping.
             ChoiceKind::KeyHoldFrames => {
                 dropped_mouse += 1;

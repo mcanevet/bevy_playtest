@@ -15,7 +15,6 @@ pub mod enums;
 pub mod episode;
 #[cfg(feature = "takeover")]
 pub mod evaluation;
-pub mod explorer;
 pub mod held;
 pub mod injected;
 mod input;

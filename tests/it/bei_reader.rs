@@ -1,7 +1,7 @@
 //! BEI declared-tier LIVE wire twins (T-BEI-5): real
 //! bevy_enhanced_input 0.27 registrations under a full
-//! `run_scenario`, proving the declared surface reaches the chaos
-//! bot's draw pool THROUGH the driver — the unit twins in
+//! `run_scenario`, proving the declared surface reaches the explorer
+//! bot's key tier THROUGH the driver — the unit twins in
 //! `src/discovery/bei.rs` pin the pure helpers; these pin the
 //! WIRING (resource bridge, capture-on-first-BEI-state-frame,
 //! precedence vs authored surfaces).
@@ -76,19 +76,22 @@ fn bei_app() -> App {
     bei_app_with_bsn(true)
 }
 
-fn chaos_scenario(seed: u64) -> Scenario {
+fn explorer_scenario(seed: u64) -> Scenario {
     serde_json::from_str(&format!(
-        r#"{{"bot":{{"type":"chaos","seed":{seed},"explore":true}},"duration_s":1.0,"tps":60}}"#
+        r#"{{"bot":{{"type":"explorer","seed":{seed}}},"duration_s":1.0,"tps":60}}"#
     ))
     .expect("scenario parses")
 }
 
+/// The action-log key names of an explorer run (the scheduler emits no
+/// `choices`, so the ActionQueue log is the record).
 fn key_draw_labels(report: &bevy_playtest::state::PlaytestReport) -> Vec<&str> {
     report
-        .choices
+        .action_log
         .iter()
-        .filter(|c| c.kind == bevy_playtest::choice::ChoiceKind::Key)
-        .filter_map(|c| c.label.as_deref())
+        .filter(|a| a.action == "key_press")
+        .filter_map(|a| a.details.as_deref())
+        .filter_map(|d| d.split_whitespace().next())
         .collect()
 }
 
@@ -107,7 +110,7 @@ fn key_draw_labels(report: &bevy_playtest::state::PlaytestReport) -> Vec<&str> {
 fn bei_surface_seeds_the_chaos_pool_over_the_backbone() {
     let _slot = common::run_slot();
     let mut app = bei_app();
-    let report = run_scenario(&mut app, &chaos_scenario(42)).expect("run completes");
+    let report = run_scenario(&mut app, &explorer_scenario(42)).expect("run completes");
     crate::golden::check(
         "bei_reader__bei_surface_seeds_the_chaos_pool_over_the_backbone",
         &report,
@@ -133,7 +136,7 @@ fn bei_surface_seeds_the_chaos_pool_over_the_backbone() {
     let key_labels = key_draw_labels(&report);
     assert!(
         key_labels.iter().any(|l| *l == "KeyJ" || *l == "KeyK"),
-        "a declared binding must be drawn within a 1s explore run \
+        "a declared binding must be drawn within a 1s explorer run \
          (declared keys are reachable only via the declared-surface \
          seeding; got key draws: {key_labels:?})"
     );
@@ -154,7 +157,7 @@ fn bei_app_without_bsn() -> App {
 fn without_bei_the_same_seed_never_draws_the_declared_keys() {
     let _slot = common::run_slot();
     let mut app = bei_app_without_bsn();
-    let report = run_scenario(&mut app, &chaos_scenario(42)).expect("run completes");
+    let report = run_scenario(&mut app, &explorer_scenario(42)).expect("run completes");
     let drew_declared: Vec<&str> = key_draw_labels(&report)
         .into_iter()
         .filter(|l| *l == "KeyJ" || *l == "KeyK")
@@ -246,7 +249,7 @@ fn authored_surface_beats_the_bei_declared_pool() {
     let _slot = common::run_slot();
     let mut app = bei_app();
     let scenario: Scenario = serde_json::from_str(
-        r#"{"bot":{"type":"chaos","seed":42,"explore":true,
+        r#"{"bot":{"type":"explorer","seed":42,
             "raw_surface":{"keys":["KeyZ"],"mouse_buttons":[]}},
            "duration_s":1.0,"tps":60}"#,
     )

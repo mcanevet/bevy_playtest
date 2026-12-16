@@ -82,9 +82,9 @@ fn app_fixture() -> App {
     app
 }
 
-fn scenario(seed: u64, explore: bool) -> Scenario {
+fn scenario(seed: u64) -> Scenario {
     let json = format!(
-        r#"{{"bot":{{"type":"chaos","seed":{seed},"explore":{explore},
+        r#"{{"bot":{{"type":"chaos","seed":{seed},
             "raw_surface":{{"keys":["Space","KeyW","KeyA","KeyS","KeyD"]}}}},
             "duration_s":5.0,"tps":60,
             "invariants":[{{"name":"score_ceiling","rule":"resource_check",
@@ -103,7 +103,7 @@ fn scenario(seed: u64, explore: bool) -> Scenario {
 #[test]
 fn fat_log_minimizes_to_exact_reproducer() {
     let _slot = common::run_slot();
-    let scen = scenario(42, false);
+    let scen = scenario(42);
     let mut app = app_fixture();
     let report = run_scenario(&mut app, &scen).unwrap();
     assert_eq!(
@@ -216,170 +216,6 @@ fn fat_log_minimizes_to_exact_reproducer() {
 }
 
 // ---------------------------------------------------------------------------
-// Explore-mode run: probe-key handling must not spuriously fail
-// ---------------------------------------------------------------------------
-
-/// An explore run carries the exploration summary. Its probe keys
-/// are tapped at the floor hold; the full-log replay must honor —
-/// a G1-class hold-encoding mutation spuriously NotReproduces here.
-/// (Whether seed 7's explore run FAILS is scenario-dependent; the
-/// invariant assertion this twin pins is: minimize on a FAILING
-/// explore run reproduces and minimizes. The seed was picked so
-/// exploration presses probe keys AND Space enough to violate.)
-#[test]
-fn explore_failure_minimizes_with_pin2_encodings() {
-    let _slot = common::run_slot();
-    // Keyboard-only: no declared mouse buttons opts the chaos mouse
-    // out (the driver draws no cursor positions), so dropped_inputs
-    // is EXACTLY the encoder's accounting — pinned to 0 below (NG-1).
-    let scen: Scenario = serde_json::from_str(
-        r#"{"bot":{"type":"chaos","seed":7,"explore":true,
-            "raw_surface":{"keys":["Space","KeyW","KeyA","KeyS","KeyD"],"mouse_buttons":[]}},
-            "duration_s":5.0,"tps":60,
-            "invariants":[{"name":"score_ceiling","rule":"resource_check",
-            "resource":"MzScore","path":"score_mz","check":"below","value":3}]}"#,
-    )
-    .unwrap();
-    let mut app = app_fixture();
-    let report = run_scenario(&mut app, &scen).unwrap();
-    assert!(
-        report.exploration.is_some(),
-        "explore run carries the summary"
-    );
-    assert_eq!(
-        report.status,
-        bevy_playtest::enums::PlaytestStatus::Fail,
-        "explore fixture must fail at seed 7 (probe keys score); retune if not — a vacuous twin lies"
-    );
-
-    let outcome = minimize_failure_with_budget(app_fixture, &scen, &report, None, 2_000)
-        .expect("explore full log must reproduce (G1: wrong holds would spuriously NotReproduce)");
-    assert!(!outcome.minimal_inputs.is_empty());
-    for kp in &outcome.minimal_inputs {
-        assert!(kp.hold_frames >= 2, "hold below delivery floor: {kp:?}");
-    }
-    // Exact per-KIND hold pins (round-1 NG-2): this recording is
-    // KNOWN to contain all three press shapes — probe keys
-    // (prior cluster, pin 2), combos (both members pin 2) and
-    // regular declared keys (floor + draw). The expectation map
-    // is reconstructed INDEPENDENTLY from the report's own choice
-    // stream (the GREEN-twin oracle pattern, not a call into the
-    // encoder), so encoder-side mutations of any pin rule flip
-    // this twin: combos pinned to floor+N, probes never pinned,
-    // or prior-membership inverted all diverge from the map.
-    use bevy_playtest::choice::ChoiceKind;
-    let declared: Vec<String> = scen
-        .single_bot()
-        .raw_surface
-        .as_ref()
-        .map(|s| {
-            s.keys
-                .iter()
-                .map(|k| {
-                    bevy_playtest::scenario::normalize_key_name(k)
-                        .map(str::to_string)
-                        .unwrap_or_else(|| k.to_string())
-                })
-                .collect()
-        })
-        .unwrap_or_default();
-    let productive: Vec<String> = report
-        .exploration
-        .as_ref()
-        .map(|e| e.keys_found.clone())
-        .unwrap_or_default();
-    let is_probe_draw = |key: &str| {
-        bevy_playtest::explorer::PRIOR_CANDIDATE_KEYS
-            .iter()
-            .any(|p| p.eq_ignore_ascii_case(key))
-            && !declared.iter().any(|d| d == key)
-            && !productive.iter().any(|p| p == key)
-    };
-    let mut expect_hold: std::collections::HashMap<(u64, String), u64> =
-        std::collections::HashMap::new();
-    let mut seen_combo = false;
-    let mut seen_probe = false;
-    let mut seen_regular = false;
-    let mut it = report.choices.iter().peekable();
-    while let Some(c) = it.next() {
-        match c.kind {
-            ChoiceKind::KeyCombo => {
-                let Some(label) = c.label.as_deref() else {
-                    continue;
-                };
-                let Some((modifier, key)) = label.split_once('+') else {
-                    continue;
-                };
-                seen_combo = true;
-                expect_hold.insert((c.frame, modifier.to_string()), 2);
-                expect_hold.insert((c.frame, key.to_string()), 2);
-                // The driver draws (then discards) a trailing
-                // KeyHoldFrames for every combo.
-                if matches!(
-                    it.peek(),
-                    Some(next) if next.kind == ChoiceKind::KeyHoldFrames
-                        && next.frame == c.frame
-                ) {
-                    it.next();
-                }
-            }
-            ChoiceKind::Key => {
-                let paired = match it.peek() {
-                    Some(n) if n.kind == ChoiceKind::KeyHoldFrames && n.frame == c.frame => {
-                        it.next().expect("peeked").value
-                    }
-                    _ => 0,
-                };
-                let label = c.label.clone().unwrap_or_default();
-                if is_probe_draw(&label) {
-                    seen_probe = true;
-                    expect_hold.insert((c.frame, label), 2);
-                } else {
-                    seen_regular = true;
-                    expect_hold.insert((c.frame, label), 2 + paired as u64);
-                }
-            }
-            _ => {}
-        }
-    }
-    assert!(
-        seen_combo && seen_probe && seen_regular,
-        "twin fixture stale: the seed-7 explore recording must exercise \
-         combos, probe presses and regular presses (found combo={seen_combo}, \
-         probe={seen_probe}, regular={seen_regular}); retune the scenario, \
-         not the assertions — a vacuous twin lies"
-    );
-    for kp in &outcome.minimal_inputs {
-        let expected = expect_hold.get(&(kp.frame, kp.key.clone()));
-        assert!(
-            matches!(expected, Some(h) if *h == kp.hold_frames),
-            "hold for {kp:?} must be {:?} (per-kind pin: combo/probe = 2, \
-             regular = floor+draw); the encoder and this independent \
-             reconstruction disagree",
-            expected
-        );
-    }
-    // Disclosure pin (round-1 NG-1): this recording contains ONLY
-    // key, combo and hold draws — every one replayable or consumed
-    // as the driver's discarded combo bookkeeping. Nothing may be
-    // reported dropped; counting the stray combo hold-draws would
-    // inflate the disclosure and the count is exactly zero.
-    assert_eq!(
-        outcome.dropped_inputs, 0,
-        "keyboard-only explore recording: every draw replayed or consumed; \
-         stray combo hold-draws are bookkeeping, not drops"
-    );
-    // Regression replays the same rule.
-    let mut app2 = app_fixture();
-    let rep2 = run_scenario(&mut app2, &outcome.regression_scenario).unwrap();
-    assert_eq!(rep2.status, bevy_playtest::enums::PlaytestStatus::Fail);
-    assert!(rep2
-        .violations
-        .iter()
-        .any(|v| v.rule == "resource_check" && v.target == "score_ceiling"));
-}
-
-// ---------------------------------------------------------------------------
 // Honesty twins
 // ---------------------------------------------------------------------------
 
@@ -401,7 +237,7 @@ fn not_reproducible_is_loud() {
         }
     });
     let _ = RUNS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-    let scen = scenario(3, false);
+    let scen = scenario(3);
     let report = run_scenario(&mut app, &scen).unwrap();
     assert_eq!(
         report.status,
@@ -452,7 +288,7 @@ fn mouse_dependent_failure_discloses_drop() {
         );
         app
     };
-    let scen = scenario(5, false);
+    let scen = scenario(5);
     let mut app = mouse_app();
     let report = run_scenario(&mut app, &scen).unwrap();
     assert_eq!(
@@ -482,7 +318,7 @@ fn mouse_dependent_failure_discloses_drop() {
 #[test]
 fn budget_exhaustion_returns_best_so_far() {
     let _slot = common::run_slot();
-    let scen = scenario(11, false);
+    let scen = scenario(11);
     let mut app = app_fixture();
     let report = run_scenario(&mut app, &scen).unwrap();
     assert_eq!(
@@ -660,7 +496,7 @@ fn mz_hold_app_fixture() -> App {
 fn alias_declared_keys_get_full_hold_recovery() {
     let _slot = common::run_slot();
     let scen: Scenario = serde_json::from_str(
-        r#"{"bot":{"type":"chaos","seed":42,"explore":true,"raw_surface":{"keys":["w"]}},
+        r#"{"bot":{"type":"chaos","seed":42,"raw_surface":{"keys":["w"]}},
             "duration_s":3.0,"tps":60,
             "invariants":[{"name":"zero_tol","rule":"resource_check",
             "resource":"MzScore","path":"score_mz","check":"below","value":0}]}"#,
@@ -734,7 +570,7 @@ fn alias_declared_keys_get_full_hold_recovery() {
 #[test]
 fn zero_budget_is_loud() {
     let _slot = common::run_slot();
-    let scen = scenario(42, false);
+    let scen = scenario(42);
     let mut app = app_fixture();
     let report = run_scenario(&mut app, &scen).unwrap();
     assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Fail);
@@ -790,7 +626,7 @@ fn seeded_nondet_failure_is_not_reproducible() {
         app.add_systems(Update, spin);
         app
     };
-    let scen = scenario(9, false);
+    let scen = scenario(9);
     let mut app = consuming_app();
     let report = run_scenario(&mut app, &scen).unwrap();
     assert_eq!(

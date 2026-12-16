@@ -3,6 +3,48 @@ use super::chaos_mouse::BeiKeySurface;
 use crate::discovery::source_scan;
 use bevy_ecs::prelude::*;
 
+/// The prior-likelihood keyboard candidates: WASD, arrows, digits,
+/// the navigation cluster, modifiers and common action letters, as
+/// canonical `KeyCode` spellings accepted by `normalize_key_name`.
+/// (KeyQ is absent for historical reasons: it was the control key of
+/// the removed subprocess probe flow, which owned this list.)
+pub(crate) const PRIOR_CANDIDATE_KEYS: &[&str] = &[
+    // Movement cluster.
+    "KeyW",
+    "KeyA",
+    "KeyS",
+    "KeyD",
+    "ArrowUp",
+    "ArrowDown",
+    "ArrowLeft",
+    "ArrowRight",
+    // Digits (menu slots, debug keys, weapon select).
+    "Digit0",
+    "Digit1",
+    "Digit2",
+    "Digit3",
+    "Digit4",
+    "Digit5",
+    "Digit6",
+    "Digit7",
+    "Digit8",
+    "Digit9",
+    // Navigation cluster.
+    "Space",
+    "Enter",
+    "Escape",
+    "Tab",
+    "Backspace",
+    // Modifiers.
+    "ShiftLeft",
+    "ControlLeft",
+    "AltLeft",
+    // Common action letters.
+    "KeyE",
+    "KeyF",
+    "KeyR",
+];
+
 /// Explorer v2: one observed frame. The surface is built fresh EVERY
 /// frame and its screen key fed to the reaction detector: a surface
 /// cached over idle frames (warm-up, the idle gap) showed a screen
@@ -105,7 +147,7 @@ pub(super) fn explorer_tiers(
             pads,
         };
     }
-    let mut blind: Vec<String> = crate::explorer::PRIOR_CANDIDATE_KEYS
+    let mut blind: Vec<String> = PRIOR_CANDIDATE_KEYS
         .iter()
         .filter(|k| !matches!(**k, "Escape" | "Tab"))
         .map(|k| k.to_string())
@@ -457,6 +499,21 @@ pub(super) fn explorer_action_entries(
 #[cfg(test)]
 mod explorer_tiers_tests {
     use super::*;
+
+    /// Every prior key is a canonical spelling and appears once.
+    #[test]
+    fn prior_candidate_keys_are_canonical_and_unique() {
+        let mut seen = std::collections::HashSet::new();
+        for key in PRIOR_CANDIDATE_KEYS {
+            assert_eq!(
+                crate::scenario::normalize_key_name(key),
+                Some(*key),
+                "prior key '{key}' is not a canonical key name"
+            );
+            assert!(seen.insert(*key), "duplicate prior key {key}");
+        }
+        assert!(PRIOR_CANDIDATE_KEYS.len() >= 26);
+    }
     use crate::driver::run::EMIT_WARMUP_FRAMES;
     use crate::scenario::{normalize_key_name, RawSurface};
 

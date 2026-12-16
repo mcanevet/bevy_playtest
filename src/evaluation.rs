@@ -128,9 +128,9 @@ pub struct RunSummary {
     /// Each finding as "rule (target): detail", first occurrence, capped.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub findings: Vec<String>,
-    /// The exploring bot's own summary (`bot.explore` runs).
+    /// The explorer bot's per-run input coverage (`BotType::Explorer` runs).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub exploration: Option<crate::explorer::ExplorationSummary>,
+    pub coverage: Option<crate::state::CoverageSummary>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -232,7 +232,7 @@ pub fn run_evaluation(
                         .map(|v| format!("{} ({}): {}", v.rule, v.target, v.detail))
                         .collect(),
                     trace: report.state_trace.clone(),
-                    exploration: report.exploration.clone(),
+                    coverage: report.coverage.clone(),
                 });
                 traces.push(report.state_trace);
             }
@@ -245,7 +245,7 @@ pub fn run_evaluation(
                     error: Some(e.to_string()),
                     findings: vec![],
                     trace: None,
-                    exploration: None,
+                    coverage: None,
                 });
                 traces.push(None);
             }

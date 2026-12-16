@@ -990,6 +990,25 @@ fn explorer_bot_rejects_scripted_input_lists() {
 }
 
 #[test]
+fn legacy_explore_switch_rejects_with_pointer_to_explorer() {
+    for (bot_type, value) in [
+        ("chaos", true),
+        ("explorer", true),
+        ("synthetic_keyboard", false),
+    ] {
+        let mut json = minimal_scenario(bot_type);
+        if bot_type == "synthetic_keyboard" {
+            json["bot"]["key_presses"] = serde_json::json!([{ "frame": 0, "key": "w" }]);
+        }
+        json["bot"]["explore"] = serde_json::json!(value);
+        let s = parse(json);
+        let err = validate_scenario(&s).unwrap_err().to_string();
+        assert!(err.contains("bot.explore"), "{err}");
+        assert!(err.contains("\"explorer\""), "{err}");
+    }
+}
+
+#[test]
 fn chaos_surface_mouse_buttons_must_be_known() {
     let mut json = minimal_scenario("chaos");
     json["bot"]["raw_surface"] =

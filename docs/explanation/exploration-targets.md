@@ -48,8 +48,8 @@ because it never had such a yardstick.)
 
 Measured by the `Exploration evaluation` workflow on GitHub runners
 (run 44776521936, commit `85ed12e`: after the cursor fix and
-deterministic randomness, explore mode off; 5,000 frames × 5 seeds, all
-45 runs completed); results in
+deterministic randomness, measured with the old chaos bot (explore
+off); 5,000 frames × 5 seeds, all 45 runs completed); results in
 `eval/baseline/*.json` (raw traces omitted). Compare explorer runs
 against it on the same kind of machine: see "Determinism" below.
 
@@ -81,6 +81,9 @@ and T2 move to the speed criterion.
 
 ## Success criteria for the explorer (phase 1)
 
+The explorer v2 bot (`bot.type: "explorer"`) is now the default of the
+built-in battery the evaluation workflow runs.
+
 Two measures per target, both compared against the committed baseline
 (same seeds and budget):
 
@@ -95,10 +98,9 @@ Two measures per target, both compared against the committed baseline
   simple menu given enough frames, so reach alone is too low a bar;
   frames not spent wandering menus are frames spent deeper in the game.
 - **Honesty**, on every fixture: nothing reported as reached that the
-  state trace does not confirm; an "untested" section (states never
-  entered, widgets never clicked, input kinds never emitted,
-  oracles switched off); a saturation verdict ("plateaued" vs "budget
-  ran out while still discovering").
+  state trace does not confirm; the report's coverage block states
+  candidates seen/tried/reacted/never-tried (including never-tried
+  inputs) and the place archive states what was archived.
 - **Cost:** the per-PR smoke adds ≤ 5 minutes to CI.
 
 T2 (thetawave in-game) and K4 (chord/debounce plants) are stretch

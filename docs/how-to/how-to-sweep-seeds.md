@@ -90,13 +90,12 @@ hash to `fingerprint`, and an entry that doesn't is dropped loudly
 Every sweep member is an ordinary battery run with a seed override,
 so you reproduce one exactly with a single battery run: the same
 binary and scenario with `seed_override: Some(43)`. The battery then
-applies the same source-scan key layering and seeds the deterministic
-OS randomness the same way.
+applies the same seed override and deterministic OS randomness the same
+way.
 
 For a quick look by hand, the override also travels to the game via
-`BEVY_PLAYTEST_SEED`. This is only an approximation: it runs without
-the battery's key layering and with real OS randomness, so a finding
-that depends on either may not show up. The seed var needs its
+`BEVY_PLAYTEST_SEED`. This is only an approximation: it runs with real
+OS randomness, so a finding that depends on it may not show up. The seed var needs its
 scenario alongside (on its own it leaves `PlaytestPlugin` inert):
 
 ```console
@@ -104,7 +103,7 @@ $ BEVY_PLAYTEST_SCENARIO=battery BEVY_PLAYTEST_SEED=43 cargo run --features play
 ```
 
 The override applies after scenario loading, so it composes with
-scan-layered scenario variants. A non-`u64`
+scenario variants. A non-`u64`
 value aborts with the config-error exit code (3) — a typo'd seed
 that silently ran the declared seed instead would be the worst
 failure mode for a repro knob.

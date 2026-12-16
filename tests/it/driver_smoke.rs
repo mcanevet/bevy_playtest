@@ -971,10 +971,10 @@ fn passive_bot_emits_no_inputs_and_its_run_still_observes() {
         report.action_log
     );
     assert!(
-        report.choices.iter().all(|c| !matches!(
-            c.kind,
-            bevy_playtest::choice::ChoiceKind::Key | bevy_playtest::choice::ChoiceKind::KeyCombo
-        )),
+        report
+            .choices
+            .iter()
+            .all(|c| c.kind != bevy_playtest::choice::ChoiceKind::Key),
         "a passive bot must draw no keys: {:?}",
         report.choices
     );

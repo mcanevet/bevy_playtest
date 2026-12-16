@@ -95,7 +95,8 @@ fn playtest_battery() {
 
 That's it — no scenario file, no bevy_playtest code in the game logic.
 The harness provides a built-in battery scenario (`BUILTIN_BATTERY`)
-that drives the chaos bot (keys + mouse) while oracles watch.
+that drives the explorer bot (keys, mouse and gamepad actions chosen
+from the game's real input surface) while oracles watch.
 
 ## 4. Run it
 

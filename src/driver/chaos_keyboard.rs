@@ -1,6 +1,5 @@
 #[cfg(feature = "input-readers")]
 use super::chaos_mouse::BeiKeySurface;
-use super::chaos_mouse::UiClickTargets;
 use super::run::RunState;
 use super::{RunChoices, ScenarioResource};
 use crate::input::writers::*;
@@ -81,8 +80,6 @@ pub(super) fn chaos_bot_system(
     scenario: Res<ScenarioResource>,
     mut choices: ResMut<RunChoices>,
     mut hold_state: ResMut<ChaosHoldState>,
-    mut explorer: ResMut<crate::explorer::Explorer>,
-    ui_targets: Res<UiClickTargets>,
     #[cfg(feature = "input-readers")] bei_keys: Option<Res<BeiKeySurface>>,
     primary_window: Query<Entity, With<bevy_window::PrimaryWindow>>,
     mut keyboard: BotKeyboardWriters,
@@ -111,9 +108,6 @@ pub(super) fn chaos_bot_system(
         let (code, _) = hold_state.held.remove(0);
         if hold_state.release(code) {
             keyboard.key_event(code, ButtonState::Released, primary_window.single().ok());
-            if explorer.enabled {
-                explorer.note_key_release(state.frame);
-            }
         }
     }
 
@@ -127,26 +121,6 @@ pub(super) fn chaos_bot_system(
     // this covers the default-surface case).
     if scenario.single_bot().passive {
         return;
-    }
-    // Explore mode: the keyboard presses on its own tick only (see
-    // `explorer::HIT_CREDIT_FRAMES`), or borrows the mouse's tick while a
-    // drag holds the mouse (declared keys only then: a probe could never
-    // be credited). Without a mouse, every tick is the keyboard's.
-    let mouse_off = scenario
-        .single_bot()
-        .raw_surface
-        .as_ref()
-        .is_some_and(|s| s.mouse_buttons.is_empty());
-    let mut borrowed = false;
-    if explorer.enabled {
-        explorer.set_cadence(interval);
-        if !mouse_off && !crate::explorer::Explorer::keyboard_turn(state.frame, interval) {
-            borrowed = crate::explorer::Explorer::mouse_turn(state.frame, interval)
-                && explorer.mouse_busy(state.frame);
-            if !borrowed {
-                return;
-            }
-        }
     }
     if hold_state.held.len() >= CHAOS_HOLD_SLOTS {
         return;
@@ -191,20 +165,7 @@ pub(super) fn chaos_bot_system(
     // draw bound shrinks as slots occupy surface keys and is recorded
     // per draw, so replay stays faithful.
     //
-    // Explore mode draws from the explorer's pool instead: the declared
-    // surface plus prior keys untried on this screen plus keys that were
-    // followed by novelty (see `Explorer::key_pool`).
-    let explore_pool: Vec<String> = if explorer.enabled {
-        explorer.key_pool(&keys)
-    } else {
-        Vec::new()
-    };
-    let source: Vec<&str> = if explorer.enabled {
-        explore_pool.iter().map(String::as_str).collect()
-    } else {
-        keys.clone()
-    };
-    let candidates: Vec<&str> = source
+    let candidates: Vec<&str> = keys
         .iter()
         .filter_map(|&k| {
             let canonical = crate::scenario::normalize_key_name(k)?;
@@ -215,142 +176,11 @@ pub(super) fn chaos_bot_system(
     if candidates.is_empty() {
         return; // every surface key is held (slots >= surface size)
     }
-    // Explore mode, stuck: nothing new for a few seconds, so back out
-    // with Escape (a deliberate press, unlike the blind chaos surface
-    // which never contains Escape). Recorded as a one-way Key draw so
-    // the action log names it.
-    if explorer.enabled && explorer.stuck(state.frame, state.tps) {
-        if let Some(escape) = keycode_from_canonical("Escape") {
-            if !hold_state.is_held(escape) {
-                choices
-                    .0
-                    .below_kind(state.frame, 1, crate::choice::ChoiceKind::Key);
-                choices.0.label_last("Escape".to_string());
-                keyboard.key_event(escape, ButtonState::Pressed, primary_window.single().ok());
-                state.metrics.input_count += 1;
-                hold_state.press(escape, state.frame + CHAOS_HOLD_MIN_FRAMES);
-                explorer.backed_out(state.frame);
-                return;
-            }
-        }
-    }
-    // Explore mode, a screen with click targets: probes (prior keys,
-    // combos) only every other keyboard turn, so the mouse keeps enough
-    // turns there (a resting turn with nothing declared to press goes
-    // to the mouse). Declared and productive keys are not affected.
-    // Every other keyboard turn rests (when there is a mouse to take the
-    // turn): keys tried a few times on this screen without effect stand
-    // down, so a keyboard surface the game ignores (mines gets WASD +
-    // arrows by default) does not halve the mouse's clicks for the whole
-    // run. On screens with click targets, probes stand down too.
-    let resting = explorer.enabled
-        && !mouse_off
-        && crate::explorer::Explorer::probe_rest(state.frame, interval);
-    let ui_screen = !ui_targets.centers.is_empty();
-    let probe_rest = resting || borrowed;
-    // A combo due on a turn without probes waits for the next one
-    // (pressing a single key instead would move the combo pacing on).
-    if probe_rest && explorer.combo_due() {
-        return;
-    }
-    let candidates: Vec<&str> = if borrowed {
-        candidates
-            .into_iter()
-            .filter(|k| !explorer.is_probe_key(k))
-            .collect()
-    } else if resting {
-        candidates
-            .into_iter()
-            .filter(|k| explorer.is_fresh_key(k) && !(ui_screen && explorer.is_probe_key(k)))
-            .collect()
-    } else {
-        candidates
-    };
-    if candidates.is_empty() {
-        return;
-    }
-    // Explore mode, combo turn: hold a modifier under a declared or
-    // productive key (Ctrl+A, Shift+L). A combo needs both hold slots,
-    // so the turn waits for them to be free; the decision depends only
-    // on presses delivered, so replays wait the same way.
-    if explorer.enabled && !probe_rest && explorer.combo_due() {
-        let mut combos: Vec<String> = Vec::new();
-        for base in explorer.combo_bases() {
-            let Some(base) = crate::scenario::normalize_key_name(&base) else {
-                continue;
-            };
-            if keycode_from_canonical(base).is_none() || crate::explorer::is_modifier(base) {
-                continue;
-            }
-            for modifier in crate::explorer::COMBO_MODIFIERS {
-                combos.push(format!("{modifier}+{base}"));
-            }
-        }
-        combos.sort();
-        combos.dedup();
-        if !combos.is_empty() {
-            if !hold_state.held.is_empty() {
-                return;
-            }
-            let names: Vec<&str> = combos.iter().map(String::as_str).collect();
-            let pool = explorer.least_tried("combo", &names);
-            let name = names[pool[choices.0.below_kind(
-                state.frame,
-                pool.len() as u64,
-                crate::choice::ChoiceKind::KeyCombo,
-            ) as usize]];
-            choices.0.label_last(name.to_string());
-            explorer.record("combo", name);
-            explorer.note_key_press(name, state.frame);
-            let codes = name
-                .split_once('+')
-                .and_then(|(m, k)| Some((keycode_from_canonical(m)?, keycode_from_canonical(k)?)));
-            let Some((modifier, key)) = codes else {
-                return;
-            };
-            // Drawn as for any press (replay keeps its shape), but a
-            // combo is a probe: tapped, so its release stays inside the
-            // keyboard's turn.
-            let _ = choices.0.below_kind(
-                state.frame,
-                CHAOS_HOLD_MAX_FRAMES - CHAOS_HOLD_MIN_FRAMES + 1,
-                crate::choice::ChoiceKind::KeyHoldFrames,
-            );
-            let hold_frames = CHAOS_HOLD_MIN_FRAMES;
-            // Modifier first, key second, same frame: by the game's
-            // Update both are down and the key is `just_pressed`. The
-            // key lets go one frame before the modifier, as hands do.
-            let window = primary_window.single().ok();
-            keyboard.key_event(modifier, ButtonState::Pressed, window);
-            keyboard.key_event(key, ButtonState::Pressed, window);
-            state.metrics.input_count += 2;
-            // Both released on the same frame (key first, then the
-            // modifier: same-frame entries keep insertion order), right
-            // after the press, inside the keyboard's turn.
-            let release_at =
-                crate::explorer::Explorer::release_frame(state.frame + hold_frames, interval);
-            hold_state.press(key, release_at);
-            hold_state.press(modifier, release_at);
-            return;
-        }
-    }
-    // Explore mode: draw among the least-tried keys on this screen
-    // (uniform draw over the tied set, recorded like any key draw).
-    let pool: Vec<usize> = if explorer.enabled {
-        explorer.offer_keys(&candidates);
-        explorer.least_tried("key", &candidates)
-    } else {
-        (0..candidates.len()).collect()
-    };
-    let idx = pool[choices.0.below_kind(
+    let idx = choices.0.below_kind(
         state.frame,
-        pool.len() as u64,
+        candidates.len() as u64,
         crate::choice::ChoiceKind::Key,
-    ) as usize];
-    if explorer.enabled {
-        explorer.record("key", candidates[idx]);
-        explorer.note_key_press(candidates[idx], state.frame);
-    }
+    ) as usize;
     // Resolve the index NOW and label the draw this frame: `value`
     // indexes the unheld-candidate list at draw time, which the report
     // does not contain — the label is what lets the action log name a
@@ -369,27 +199,14 @@ pub(super) fn chaos_bot_system(
         CHAOS_HOLD_MAX_FRAMES - CHAOS_HOLD_MIN_FRAMES + 1,
         crate::choice::ChoiceKind::KeyHoldFrames,
     );
-    // Explore mode: a probe key (prior, not yet productive) is tapped, so
-    // its release stays inside the keyboard's turn.
-    let hold_frames = if explorer.enabled && explorer.is_probe_key(candidates[idx]) {
-        CHAOS_HOLD_MIN_FRAMES
-    } else {
-        CHAOS_HOLD_MIN_FRAMES + hold_draw
-    };
+    let hold_frames = CHAOS_HOLD_MIN_FRAMES + hold_draw;
     // Dual-form emission mirrors winit's pipeline: raw `KeyboardInput`
     // plus wrapped `WindowEvent::KeyboardInput`, with `logical_key`
     // derived for the key code (US QWERTY assumption, same as the
     // `KeyCode` names) and `text` set on printable presses.
     keyboard.key_event(code, ButtonState::Pressed, primary_window.single().ok());
     state.metrics.input_count += 1;
-    // Explore mode: a release is key activity too, so it is moved to
-    // just after a keyboard tick, never near the mouse's turn.
-    let release_at = if explorer.enabled {
-        crate::explorer::Explorer::release_frame(state.frame + hold_frames, interval)
-    } else {
-        state.frame + hold_frames
-    };
-    hold_state.press(code, release_at);
+    hold_state.press(code, state.frame + hold_frames);
 }
 #[cfg(test)]
 mod chaos_hold_tests {

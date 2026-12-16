@@ -11,30 +11,29 @@
   },
   "action_log": [
     {
-      "action": "key_press:2",
-      "details": "ArrowRight",
-      "frame": 0,
+      "action": "key_press",
+      "details": "KeyK hold=1",
+      "frame": 13,
       "source": "bot"
     },
     {
-      "action": "key_press:21",
-      "details": "KeyJ",
-      "frame": 12,
+      "action": "key_press",
+      "details": "KeyJ hold=1",
+      "frame": 29,
       "source": "bot"
     },
     {
-      "action": "key_press:8",
-      "details": "Digit1",
-      "frame": 24,
-      "source": "bot"
-    },
-    {
-      "action": "key_combo:2",
-      "details": "AltLeft+KeyK",
-      "frame": 48,
+      "action": "key_press",
+      "details": "KeyW hold=1",
+      "frame": 45,
       "source": "bot"
     }
   ],
+  "archive": {
+    "dropped_too_long": 0,
+    "places_archived": 1,
+    "places_seen": 1
+  },
   "bei_declared": [
     {
       "action_entity": 4294967172,
@@ -74,7 +73,7 @@
       "action_type_name": "it::bei_reader::TestMove",
       "context_entity": 4294967175,
       "context_inactive_observed": false,
-      "fired_frames": 2,
+      "fired_frames": 1,
       "mocked_observed": false,
       "pressed_frames": 1,
       "pressed_inputs": [
@@ -86,7 +85,7 @@
       "action_type_name": "it::bei_reader::TestFire",
       "context_entity": 4294967175,
       "context_inactive_observed": false,
-      "fired_frames": 26,
+      "fired_frames": 1,
       "mocked_observed": false,
       "pressed_frames": 1,
       "pressed_inputs": [
@@ -135,132 +134,82 @@
       }
     ]
   },
-  "choices": [
-    {
-      "bound": 8,
-      "frame": 0,
-      "kind": "key",
-      "label": "ArrowRight",
-      "value": 2
-    },
-    {
-      "bound": 29,
-      "frame": 0,
-      "kind": "key_hold_frames",
-      "value": 22
-    },
-    {
-      "bound": 4294967296,
-      "frame": 6,
-      "kind": "mouse_position",
-      "value": 3393612768
-    },
-    {
-      "bound": 3,
-      "frame": 6,
-      "kind": "mouse_button",
-      "value": 2
-    },
-    {
-      "bound": 28,
-      "frame": 12,
-      "kind": "key",
-      "label": "KeyJ",
-      "value": 21
-    },
-    {
-      "bound": 29,
-      "frame": 12,
-      "kind": "key_hold_frames",
-      "value": 24
-    },
-    {
-      "bound": 4294967296,
-      "frame": 18,
-      "kind": "mouse_position",
-      "value": 877116966
-    },
-    {
-      "bound": 3,
-      "frame": 18,
-      "kind": "mouse_button",
-      "value": 1
-    },
-    {
-      "bound": 28,
-      "frame": 24,
-      "kind": "key",
-      "label": "Digit1",
-      "value": 8
-    },
-    {
-      "bound": 29,
-      "frame": 24,
-      "kind": "key_hold_frames",
-      "value": 19
-    },
-    {
-      "bound": 4294967296,
-      "frame": 30,
-      "kind": "mouse_position",
-      "value": 1823857479
-    },
-    {
-      "bound": 3,
-      "frame": 30,
-      "kind": "mouse_button",
-      "value": 1
-    },
-    {
-      "bound": 4294967296,
-      "frame": 36,
-      "kind": "mouse_position",
-      "value": 3760380129
-    },
-    {
-      "bound": 3,
-      "frame": 36,
-      "kind": "mouse_button",
-      "value": 0
-    },
-    {
-      "bound": 4294967296,
-      "frame": 42,
-      "kind": "mouse_position",
-      "value": 316690910
-    },
-    {
-      "bound": 3,
-      "frame": 42,
-      "kind": "mouse_button",
-      "value": 1
-    },
-    {
-      "bound": 9,
-      "frame": 48,
-      "kind": "key_combo",
-      "label": "AltLeft+KeyK",
-      "value": 2
-    },
-    {
-      "bound": 29,
-      "frame": 48,
-      "kind": "key_hold_frames",
-      "value": 9
-    },
-    {
-      "bound": 4294967296,
-      "frame": 54,
-      "kind": "mouse_position",
-      "value": 4282674904
-    },
-    {
-      "bound": 3,
-      "frame": 54,
-      "kind": "mouse_button",
-      "value": 0
-    }
-  ],
+  "choices": [],
+  "coverage": {
+    "by_evidence": [
+      {
+        "evidence": "declared",
+        "never_tried": 0,
+        "reacted": 0,
+        "seen": 2,
+        "tried": 2
+      },
+      {
+        "evidence": "code",
+        "never_tried": 0,
+        "reacted": 0,
+        "seen": 0,
+        "tried": 0
+      },
+      {
+        "evidence": "learned",
+        "never_tried": 0,
+        "reacted": 0,
+        "seen": 0,
+        "tried": 0
+      },
+      {
+        "evidence": "hittable",
+        "never_tried": 0,
+        "reacted": 0,
+        "seen": 0,
+        "tried": 0
+      },
+      {
+        "evidence": "blind",
+        "never_tried": 29,
+        "reacted": 0,
+        "seen": 30,
+        "tried": 1
+      }
+    ],
+    "candidates_never_tried": 29,
+    "candidates_reacted": 0,
+    "candidates_seen": 32,
+    "candidates_tried": 3,
+    "never_tried": [
+      "click:Left|anywhere:Left|",
+      "click:Middle|anywhere:Middle|",
+      "click:Right|anywhere:Right|",
+      "key:AltLeft|key:AltLeft|",
+      "key:ArrowDown|key:ArrowDown|",
+      "key:ArrowLeft|key:ArrowLeft|",
+      "key:ArrowRight|key:ArrowRight|",
+      "key:ArrowUp|key:ArrowUp|",
+      "key:Backspace|key:Backspace|",
+      "key:ControlLeft|key:ControlLeft|",
+      "key:Digit0|key:Digit|",
+      "key:Digit1|key:Digit|",
+      "key:Digit2|key:Digit|",
+      "key:Digit3|key:Digit|",
+      "key:Digit4|key:Digit|",
+      "key:Digit5|key:Digit|",
+      "key:Digit6|key:Digit|",
+      "key:Digit7|key:Digit|",
+      "key:Digit8|key:Digit|",
+      "key:Digit9|key:Digit|",
+      "key:Enter|key:Enter|",
+      "key:KeyA|key:KeyA|",
+      "key:KeyD|key:KeyD|",
+      "key:KeyE|key:KeyE|",
+      "key:KeyF|key:KeyF|",
+      "key:KeyR|key:KeyR|",
+      "key:KeyS|key:KeyS|",
+      "key:ShiftLeft|key:ShiftLeft|",
+      "key:Space|key:Space|"
+    ],
+    "places_reached": 1
+  },
   "entities_on_screen": {
     "camera": null,
     "cameras_eligible": 0,
@@ -276,24 +225,6 @@
     "require_surface": false,
     "strict_warnings": false
   },
-  "exploration": {
-    "back_outs": 0,
-    "combos_tried": 1,
-    "drags": 0,
-    "frames": 60,
-    "keys_found": [
-      "ArrowRight"
-    ],
-    "keys_never_pressed": [
-      "KeyK"
-    ],
-    "last_discovery_frame": 0,
-    "learned_targets": 0,
-    "screens_seen": 1,
-    "states_entered": [],
-    "verdict": "plateaued: nothing new in the last 59 of 60 frames",
-    "widgets_never_clicked": []
-  },
   "finding_summary": {
     "gating": 1,
     "near_misses": [],
@@ -304,69 +235,21 @@
   "harness_mode": "in_process",
   "input_trace": [
     {
-      "code": "ArrowRight",
-      "frame": 0,
+      "code": "KeyK",
+      "frame": 13,
       "kind": "key",
-      "status": "delivered"
-    },
-    {
-      "code": "middle",
-      "frame": 6,
-      "kind": "mouse_button",
       "status": "delivered"
     },
     {
       "code": "KeyJ",
-      "frame": 12,
+      "frame": 29,
       "kind": "key",
       "status": "delivered"
     },
     {
-      "code": "right",
-      "frame": 18,
-      "kind": "mouse_button",
-      "status": "delivered"
-    },
-    {
-      "code": "Digit1",
-      "frame": 24,
+      "code": "KeyW",
+      "frame": 45,
       "kind": "key",
-      "status": "delivered"
-    },
-    {
-      "code": "right",
-      "frame": 30,
-      "kind": "mouse_button",
-      "status": "delivered"
-    },
-    {
-      "code": "left",
-      "frame": 36,
-      "kind": "mouse_button",
-      "status": "delivered"
-    },
-    {
-      "code": "right",
-      "frame": 42,
-      "kind": "mouse_button",
-      "status": "delivered"
-    },
-    {
-      "code": "AltLeft",
-      "frame": 48,
-      "kind": "key",
-      "status": "delivered"
-    },
-    {
-      "code": "KeyK",
-      "frame": 48,
-      "kind": "key",
-      "status": "delivered"
-    },
-    {
-      "code": "left",
-      "frame": 54,
-      "kind": "mouse_button",
       "status": "delivered"
     }
   ],
@@ -375,7 +258,7 @@
   "metrics": {
     "crash_detected": false,
     "frame_count": 60,
-    "input_count": 11,
+    "input_count": 6,
     "worst_frame_ms": "<masked>"
   },
   "progress_samples": [

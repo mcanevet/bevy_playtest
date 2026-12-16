@@ -485,11 +485,6 @@ pub struct PlaytestReport {
     /// already started, so nothing could be intercepted) and old reports.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub randomness: Option<String>,
-    /// What the exploring bot reached and left untouched (`bot.explore`
-    /// runs only): screens seen, widgets never clicked, keys never
-    /// pressed, and a saturation verdict.
-    #[serde(skip_serializing_if = "Option::is_none", default)]
-    pub exploration: Option<crate::explorer::ExplorationSummary>,
     /// Place archive summary (`BotType::Explorer` runs only): coarse place
     /// signatures seen and how many have a first-reaching action sequence
     /// archived. `None` for non-explorer runs.
@@ -947,7 +942,6 @@ impl PlaytestReport {
             bei_findings: None,
             state_trace: None,
             randomness: None,
-            exploration: None,
             archive: None,
             coverage: None,
             // Crash stub: the run never reached the census attach

@@ -109,12 +109,12 @@
   disabled by its own logic (a console swallowing a frame's clicks)
   still shows `delivered` on the channel — per-reader attribution is
   deliberately not built
-- `choices` (the bot's recorded random draws): `{ frame, value, bound,
-  kind, label }` — `kind` separates key-index draws (`key`), explore-mode
-  combo draws (`key_combo`), per-press
-  hold-duration draws (`key_hold_frames`), and mouse draws
-  (`mouse_position`, `mouse_button`); `label` (present on key-index and
-  combo draws) names the selected key
+- `choices` (the chaos bot's recorded random draws): `{ frame, value,
+  bound, kind, label }` — `kind` separates key-index draws (`key`),
+  per-press hold-duration draws (`key_hold_frames`), and mouse draws
+  (`mouse_position`, `mouse_button`); `label` (present on key-index
+  draws) names the selected key. Explorer runs emit no `choices`; their
+  action log comes from the action queue instead
 - `state_digest`: `[{ frame, hash }]` — per-frame broadened state digests,
   present only when the scenario sets `record_digest: true`; omitted
   (empty) otherwise
@@ -611,11 +611,10 @@ recorded key substituted at least one token; unused keys reject at load), and
   it away. Absent = verification was not requested, or the report
   is a stub that never ran one (including a lint-mode stub, which
   runs zero game passes, not one).
-- `source_derived_keys` / `source_derived_notes` (present exactly
-  when the battery's source scan replaced the default chaos keys):
-  the poison-filtered key set that replaced WASD+arrows, plus
-  provenance notes (cap drops, unreadable files). `None` means no
-  replacement happened, never "the scan found nothing"
+- `source_derived_keys` / `source_derived_notes` (reserved legacy
+  fields): the battery no longer layers a scan-derived chaos surface
+  onto the built-in battery (the explorer reads the source scan itself
+  as its `code` evidence tier), so both stay `None`
 - `lw_declared`, `lw_tap_stats` (`input-readers` builds): the game's
   declared Leafwing bindings as read from its `InputMap`s, and the
   per-run intent-tap press/fire statistics
@@ -625,14 +624,7 @@ recorded key substituted at least one token; unused keys reject at load), and
 - `randomness` (stamped by the battery parent): whether the
   deterministic-randomness shim intercepted OS-seeded randomness,
   and how or why not
-- `exploration` (`bot.explore` runs only): screens seen, widgets
-  never clicked, keys never pressed, and a saturation verdict. Across
-  episode-driver runs the summary merges properly: screens and states
-  are unioned by identity (never summed twice), widgets-never-clicked
-  and keys-never-pressed are judged against everything clicked or
-  pressed in ANY episode, counters sum, and frames/verdict cover the
-  complete run
-- `archive` (explorer v2 runs only): place archive summary with
+- `archive` (explorer runs only): place archive summary with
   `places_seen`, `places_archived` (first-reaching action sequence
   recorded, capped at 256 actions), `dropped_too_long`, and replay
   bookkeeping: `places_explored` (places explored from at least once),
@@ -654,7 +646,7 @@ recorded key substituted at least one token; unused keys reject at load), and
   so the run-end audit sees the complete run. A capture that lands in any
   episode satisfies its requirement; `capture_unfulfilled` is only reported
   for tags that never landed. `wall_time_s` sums the episodes
-- `coverage` (explorer v2 runs only, `bot.type: "explorer"`): per-run
+- `coverage` (explorer runs only, `bot.type: "explorer"`): per-run
   input coverage — `places_reached` (distinct `ActionSurface::screen`
   keys seen; the archive place signature is not merged on this branch),
   `candidates_seen` / `candidates_tried` / `candidates_reacted` /
