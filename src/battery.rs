@@ -763,7 +763,14 @@ fn detrng_decision(
         return Err(format!("disabled by {ENV_DETRNG_DISABLE}"));
     }
     if !cfg!(target_os = "linux") {
-        return Err("LD_PRELOAD interception is Linux-only".into());
+        // Platform support, not an interception failure: the child never
+        // ran un-randomized on e.g. macOS — the mechanism simply does not
+        // exist there. Word the stamp so summaries on non-Linux hosts do
+        // not read as a determinism alarm.
+        return Err(format!(
+            "n/a: host is {} (LD_PRELOAD interception is Linux-only)",
+            std::env::consts::OS
+        ));
     }
     if DETRNG_SO.is_empty() || !std::path::Path::new(DETRNG_SO).is_file() {
         return Err("shim not built (see the bevy_playtest build warning)".into());

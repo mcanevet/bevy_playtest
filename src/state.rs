@@ -477,7 +477,7 @@ pub struct PlaytestReport {
     pub state_trace: Option<crate::discovery::state_trace::StateTrace>,
     /// Whether the battery made OS-seeded randomness deterministic for
     /// this run, and how or why not (e.g. "intercepted getrandom()
-    /// (LD_PRELOAD), seed 42" / "not intercepted: not Linux"). Stamped
+    /// (LD_PRELOAD), seed 42" / "not intercepted: n/a: host is macos (LD_PRELOAD interception is Linux-only)"). Stamped
     /// by the battery parent; `None` for in-process runs (the process
     /// already started, so nothing could be intercepted) and old reports.
     #[serde(skip_serializing_if = "Option::is_none", default)]
