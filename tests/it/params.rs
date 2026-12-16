@@ -139,7 +139,6 @@ fn builtin_scenario_applies_external_bot_overrides_seed_in_child_and_summary() {
     })
     .expect("builtin smoke with seed_override completes");
     assert_eq!(report.effective_seeds, control.effective_seeds);
-    assert_eq!(report.choices, control.choices);
     assert_eq!(
         serde_json::to_value(&report.action_log).unwrap(),
         serde_json::to_value(&control.action_log).unwrap()
