@@ -1240,6 +1240,7 @@ pub(super) fn run_scenario_inner(
                 // Replay prefix: push the next concrete archived action as
                 // the queue drains (replay actions never draw from the
                 // choice stream and bypass the scheduler).
+                let mut replay_action_pushed = false;
                 if let Some(prefix) = replay_prefix.as_mut() {
                     if queue_idle {
                         if let Some(action) = prefix.actions.pop_front() {
@@ -1250,6 +1251,7 @@ pub(super) fn run_scenario_inner(
                                 queue.push(action);
                             }
                             queue_idle = false;
+                            replay_action_pushed = true;
                         }
                     }
                 }
@@ -1298,6 +1300,9 @@ pub(super) fn run_scenario_inner(
                     &ran_states,
                     surface.screen,
                 );
+                if replay_action_pushed {
+                    place_tracker.mark_action();
+                }
                 if let Some(prefix) = replay_prefix.as_mut() {
                     // Match waiting starts once the concrete replay prefix
                     // has finished delivering (queue drained, nothing left
@@ -1383,6 +1388,7 @@ pub(super) fn run_scenario_inner(
                         {
                             queue.push(work.action);
                         }
+                        place_tracker.mark_action();
                         if replay_prefix.is_none() {
                             if let Some(archive) = explorer_archive.borrow_mut().as_mut() {
                                 archive.mark_explored(place_key);

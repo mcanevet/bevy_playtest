@@ -22,10 +22,14 @@ because it never had such a yardstick.)
   target's `check` is one of: `entered` (all listed schedules ran),
   `entered_times`, `resource_changed_any`, `resource_changed_times`,
   `all` (a conjunction of nested checks), `ordered` (nested checks with
-  witness frames that must be non-decreasing — a later occurrence of a
-  repeated check, such as re-entering `Game` after changing a setting,
-  counts), or `unmeasurable` with the reason it cannot be decided
-  generically today. Unmeasurable targets
+  witness frames that must be non-decreasing), or `unmeasurable` with
+  the reason it cannot be decided generically today. Witness frames are
+  collected for repeated checks and nested `all`/`ordered` composites
+  too, so a later occurrence — such as re-entering `Game` after changing
+  a setting — counts. Resource change history keeps the first 64 change
+  frames per resource; checks needing a change beyond that window use
+  `last_frame` as the honest witness/upper bound. A nested `unmeasurable`
+  check makes the enclosing ordered check unmeasurable. Unmeasurable targets
   stay in the file so the gap stays visible.
 - `bevy_playtest_eval` runs the fixture's battery once per seed with a
   fixed frame budget and reports, per target, how many seeds reached it
