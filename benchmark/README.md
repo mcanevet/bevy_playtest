@@ -61,28 +61,40 @@ details, so per-run entity ids, frames and coordinates do not make a
 pre-existing finding look new. The original unnormalized detail and
 target are retained for reporting the earliest catch.
 
-A rule only counts as a catch for a bug variant when both configurable
-thresholds in `src/benchmark.rs` are met:
+A rule only counts as a catch for a bug variant in a **scenario** where
+both configurable thresholds in `src/benchmark.rs` are met. Rates are
+evaluated per scenario, never pooled across scenarios: each scenario's
+bug seed count is divided by that scenario's evaluated seeds, and compared
+with the matching clean-control scenario's per-rule gating rate.
 
 - `MIN_CATCH_SEED_FRACTION = 0.5`: the rule's novel gating finding must
-  appear on at least half of the variant's evaluated seeds, rounded up
-  (10 of the canonical 20 seeds; 1 of the 2 seeds in the quick PR run).
+  appear on at least half of the variant's evaluated seeds in that
+  scenario, rounded up (10 of the canonical 20 seeds; 1 of the 2 seeds in
+  the quick PR run).
 - `MIN_CLEAN_RATE_MARGIN = 0.25`: the variant's per-rule novel finding
-  rate must exceed the clean control's per-rule gating finding rate by
-  at least 25 percentage points (5 of 20 seeds). Equal or lower rates,
-  and narrow differences, do not count as catches.
+  rate in that scenario must exceed the matching clean control scenario's
+  per-rule gating finding rate by at least 25 percentage points (5 of 20
+  seeds). Equal or lower rates, and narrow differences, do not count as
+  catches.
 
-This avoids crediting a rule that fires only sporadically on a seed where
-an unrelated detail differed or that fires just as often on the clean
-control. Recall, median frames and caught-by-rules all apply the same
-qualification; false alarms are still every gating finding on clean runs
-or on variants where the rule was not expected.
+A rule qualifies for a bug variant if at least one scenario qualifies;
+earliest-catch and median-frame accounting only use findings from
+qualifying rule/scenario pairs. This avoids crediting a rule that fires
+only sporadically on a seed where an unrelated detail differed, pools
+disjoint sporadic hits across scenarios, or fires just as often on the
+clean control. Recall, median frames and caught-by-rules all apply the
+same qualification; false alarms are still every gating finding on clean
+runs or on variants where the rule was not expected.
+
+`combine` requires a usable clean control: it returns an error when the
+clean variant is absent, has no non-error runs, or lacks a non-error run
+for any scenario present in the other inputs. It never silently assumes a
+zero clean rate for a missing or failed clean control.
 
 - **Per oracle rule family**: recall (distinct planted bug variants with
-  at least one novel gating finding from the rule), median frame of the
-  first finding over seeds that found it, median frames after the run's
-  `reach` frame (or run start; omitted for unmeasurable reach), and
-  false alarms.
+  a qualifying rule/scenario catch), median frame of the first finding
+  over seeds that found it, median frames after the run's `reach` frame
+  (or run start; omitted for unmeasurable reach), and false alarms.
 - **False alarms**: gating findings on clean-control runs, and gating
   findings on bug variants where that rule was not in the variant's
   `expected_rules`.
