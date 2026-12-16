@@ -80,9 +80,10 @@ see "Determinism" below.
 Previous baseline (old chaos bot, explore off; run 44776521936, commit
 `85ed12e`, 5 seeds) for comparison: game_menu G1 3/5, G2 4/5, G3 5/5,
 G4 3/5; mines M1 5/5, M2 3/5, M3 5/5, M4 4/5, M5 0/5; thetawave T1 5/5,
-T2 5/5; everything else unchanged. Explorer v2 lost no target; A3
+T2 5/5; all hit counts unchanged. Explorer v2 lost no target; A3
 (restart after game over) is reached on every seed but later (2,296 vs
-920 — the bot no longer mashes Space as fast as random input did).
+920 — the bot no longer mashes Space as fast as random input did), and
+L1's median frame moved 114 -> 128 (software-renderer loading speed).
 
 Passive targets are reached without meaningful input (a timer, the
 ball, or the source scan already aiming the bot); they are regression
