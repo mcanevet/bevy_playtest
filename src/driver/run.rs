@@ -189,10 +189,15 @@ pub struct RunState {
     /// purpose as `saw_transform_entity`: a pure-UI world is observable
     /// world state, not a vacuous run.
     pub(super) saw_ui_entity: bool,
-    /// Set by `ui_liveness_system` when any UiTransform changed this
-    /// frame; consumed (and cleared) by `frozen_world_oracle_system`,
+    /// Set by `ui_liveness_system` when any visible UI component changed
+    /// this frame; consumed (and cleared) by `frozen_world_oracle_system`,
     /// which runs after it in the frame.
     pub(super) ui_activity_this_frame: bool,
+    /// Whether visible UI activity happened since the current phantom
+    /// sample interval began. A phantom transform interval with visible
+    /// UI response is NOT a dead world: the UI is honest liveness, so
+    /// the phantom counters reset instead of flagging.
+    pub(super) phantom_ui_activity_since_sample: bool,
     /// Explorer v2 surface coverage signal for `frozen_world`, tagged
     /// with the frame it was observed on; `None` for every other bot
     /// (the oracle keeps its legacy gating behavior there). Published
@@ -206,6 +211,8 @@ pub struct RunState {
     /// A grace crossing whose classification awaits the explorer signal
     /// observed on the crossing frame (published one frame later).
     pub(super) pending_frozen_crossing: Option<PendingFrozenCrossing>,
+    /// A phantom-write crossing awaiting its frame's explorer signal.
+    pub(super) pending_phantom_crossing: Option<PendingPhantomCrossing>,
     /// Effective per-axis half-extents for the runaway bounds oracle
     /// ([`crate::oracles::bounds_oracle_system`]): the per-axis union
     /// of the ±[`crate::oracles::DEFAULT_BOUNDS_EXTENT`] default box
@@ -298,9 +305,11 @@ impl Default for RunState {
             saw_transform_entity: false,
             saw_ui_entity: false,
             ui_activity_this_frame: false,
+            phantom_ui_activity_since_sample: false,
             explorer_signal: None,
             frozen_streak_gating_reported: false,
             pending_frozen_crossing: None,
+            pending_phantom_crossing: None,
             runaway_extent_x: crate::oracles::DEFAULT_BOUNDS_EXTENT,
             runaway_extent_y: crate::oracles::DEFAULT_BOUNDS_EXTENT,
             runaway_extent_z: crate::oracles::DEFAULT_BOUNDS_EXTENT,
@@ -323,6 +332,14 @@ pub(super) struct PendingFrozenCrossing {
     pub(super) frozen_frames: u64,
     pub(super) stepping: Option<bool>,
     pub(super) crossed: bool,
+}
+
+/// Phantom-write crossing waiting for the signal of its own frame.
+#[derive(Clone, Debug)]
+pub(super) struct PendingPhantomCrossing {
+    pub(super) frame: u64,
+    pub(super) frames: u64,
+    pub(super) detail: String,
 }
 
 /// Welford statistics for frame timing.
@@ -481,9 +498,13 @@ pub(super) enum EpisodeSignal {
 /// (reaction.rs's `BASELINE_LONG_RUN` is 3 frames) gets its quiet
 /// frames between actions.
 const EMIT_IDLE_GAP: u64 = 4;
-/// How long an explorer reaction counts as "recent" for frozen_world:
-/// a silent streak right after the bot's input produced reactions is
-/// still the game waiting for input, not a soft-lock.
+/// Extra silence (frame margin) an explorer reaction counts as "recent"
+/// for frozen_world beyond the grace window. A silent streak that starts
+/// right after a reaction crosses the grace threshold at
+/// `frozen_grace_frames + 1` frames, so a fixed window shorter than the
+/// grace could never classify it as idle at the crossing; the effective
+/// window is `frozen_grace_frames + FROZEN_RECENT_REACTION_FRAMES` (and
+/// at least this value for short graces).
 pub(super) const FROZEN_RECENT_REACTION_FRAMES: u64 = 300;
 
 /// Explorer v2: idle frames before the FIRST emit — startup layout and
@@ -1353,22 +1374,29 @@ pub(super) fn run_scenario_inner(
                 // the signal from the crossing frame (driver writes after
                 // `app.update()`).
                 if let Some(mut state) = app.world_mut().get_resource_mut::<RunState>() {
+                    let recent_window = state
+                        .frozen_grace_frames
+                        .saturating_add(FROZEN_RECENT_REACTION_FRAMES);
                     state.explorer_signal = Some(ExplorerSignal {
                         frame: i,
                         untried: scheduler.untried_on(surface),
-                        recent_reaction: explorer_last_reaction_frame.is_some_and(|frame| {
-                            i.saturating_sub(frame) <= FROZEN_RECENT_REACTION_FRAMES
-                        }),
+                        recent_reaction: explorer_last_reaction_frame
+                            .is_some_and(|frame| i.saturating_sub(frame) <= recent_window),
                     });
                 }
                 // Resolve a crossing deferred on this frame now that its
                 // signal exists — matters when this is the run's last tick.
                 app.world_mut()
                     .resource_scope(|world, mut state: Mut<RunState>| {
-                        if state.pending_frozen_crossing.is_some() {
-                            if let Some(mut violations) = world.get_resource_mut::<RunViolations>()
-                            {
+                        if let Some(mut violations) = world.get_resource_mut::<RunViolations>() {
+                            if state.pending_frozen_crossing.is_some() {
                                 super::oracles::resolve_pending_frozen_crossing(
+                                    &mut state,
+                                    &mut violations,
+                                );
+                            }
+                            if state.pending_phantom_crossing.is_some() {
+                                super::oracles::resolve_pending_phantom_crossing(
                                     &mut state,
                                     &mut violations,
                                 );
