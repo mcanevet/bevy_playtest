@@ -637,6 +637,11 @@ pub(super) fn run_scenario_inner(
         app.cleanup();
     }
 
+    // Wrap the app's fallback error handler only after plugin build/finish so
+    // a handler installed during game setup is what gets wrapped, and restore
+    // it at run end (every exit below after this point).
+    let original_error_handler = crate::system_error::install(app);
+
     if scenario.single_threaded {
         force_single_threaded(app)?;
     }
@@ -1007,7 +1012,10 @@ pub(super) fn run_scenario_inner(
             event_watches,
         ))
     })
-    .transpose()?;
+    .transpose()
+    .inspect_err(|_| {
+        crate::system_error::restore(app, original_error_handler);
+    })?;
     // (Run-start resolution errors propagate above: an on_event
     // capture with an unresolvable short name rejects the run
     // BEFORE the first tick — load-time honesty.)
@@ -1040,11 +1048,15 @@ pub(super) fn run_scenario_inner(
                 .expect("AppTypeRegistry is seeded by App::new")
                 .clone();
             let registry = registry_arc.read();
-            Some(
-                crate::ensure::resolve_entries(ensure, &registry).map_err(|e| {
-                    ScenarioError::Rejected(format!("ensure resolution failed: {e}"))
-                })?,
-            )
+            Some(match crate::ensure::resolve_entries(ensure, &registry) {
+                Ok(entries) => entries,
+                Err(e) => {
+                    crate::system_error::restore(app, original_error_handler);
+                    return Err(ScenarioError::Rejected(format!(
+                        "ensure resolution failed: {e}"
+                    )));
+                }
+            })
         }
         None => None,
     };
@@ -1885,6 +1897,7 @@ pub(super) fn run_scenario_inner(
     // populated. This is the union-or-nothing half that lint can
     // only advise on (world-content, R1-5).
     if let Some(err) = ensure_apply_error.take() {
+        crate::system_error::restore(app, original_error_handler);
         return Err(err);
     }
 
@@ -2617,6 +2630,7 @@ pub(super) fn run_scenario_inner(
             }
         }
     }
+    crate::system_error::restore(app, original_error_handler);
     Ok((report, signal))
 }
 
