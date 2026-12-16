@@ -509,6 +509,20 @@ fn normalize_text(input: &str) -> String {
     let mut out = String::with_capacity(input.len());
     let mut chars = input.chars().peekable();
     while let Some(c) = chars.next() {
+        if c == 'e' {
+            let mut lookahead = chars.clone();
+            let prefix: String = lookahead.by_ref().take(6).collect();
+            if prefix == "ntity-" && lookahead.peek().is_some_and(|next| is_ascii_digit(*next)) {
+                for _ in 0..6 {
+                    chars.next();
+                }
+                while chars.peek().is_some_and(|next| is_ascii_digit(*next)) {
+                    chars.next();
+                }
+                out.push_str("<entity>");
+                continue;
+            }
+        }
         if !is_ascii_digit(c) {
             out.push(c);
             continue;
@@ -583,8 +597,11 @@ fn is_novel_gating(
     f.gating && is_authored_rule(&f.rule) == authored && !is_pre_existing(baseline, run, f)
 }
 
-fn distinct_seed_count(runs: &[SeedRun]) -> usize {
+fn distinct_seed_count(runs: &[SeedRun], scenario: Option<&str>) -> usize {
     runs.iter()
+        .filter(|run| {
+            run.error.is_none() && scenario.is_none_or(|scenario| run.scenario == scenario)
+        })
         .map(|run| run.seed)
         .collect::<BTreeSet<_>>()
         .len()
@@ -592,6 +609,7 @@ fn distinct_seed_count(runs: &[SeedRun]) -> usize {
 
 fn rule_seed_count(
     runs: &[SeedRun],
+    scenario: Option<&str>,
     rule: &str,
     authored: bool,
     baseline: Option<&CleanBaseline>,
@@ -599,6 +617,9 @@ fn rule_seed_count(
 ) -> usize {
     let mut seeds = BTreeSet::new();
     for run in runs {
+        if run.error.is_some() || scenario.is_some_and(|scenario| run.scenario != scenario) {
+            continue;
+        }
         for f in &run.findings {
             if f.rule != rule || !f.gating || is_authored_rule(&f.rule) != authored {
                 continue;
@@ -619,6 +640,48 @@ fn required_catch_seeds(total_seeds: usize) -> usize {
     ((total_seeds as f64) * MIN_CATCH_SEED_FRACTION).ceil() as usize
 }
 
+/// Scenarios in which `rule` qualifies as a catch for a bug variant:
+/// evaluated per scenario so a high clean rate in one scenario does not
+/// suppress a genuine finding in another, and sporadic seeds across
+/// scenarios cannot be pooled to meet the consistency threshold.
+fn rule_qualifying_scenarios(
+    runs: &[SeedRun],
+    rule: &str,
+    authored: bool,
+    baseline: &CleanBaseline,
+    clean: Option<&VariantResult>,
+) -> BTreeSet<String> {
+    let mut qualifying = BTreeSet::new();
+    let scenarios: BTreeSet<String> = runs
+        .iter()
+        .filter(|run| run.error.is_none())
+        .map(|run| run.scenario.clone())
+        .collect();
+    for scenario in scenarios {
+        let Some(clean) = clean else {
+            continue;
+        };
+        let total_seeds = distinct_seed_count(runs, Some(&scenario));
+        let clean_total = distinct_seed_count(&clean.runs, Some(&scenario));
+        if total_seeds == 0 || clean_total == 0 {
+            continue;
+        }
+        let bug_seeds =
+            rule_seed_count(runs, Some(&scenario), rule, authored, Some(baseline), true);
+        if bug_seeds < required_catch_seeds(total_seeds) {
+            continue;
+        }
+        let clean_seeds =
+            rule_seed_count(&clean.runs, Some(&scenario), rule, authored, None, false);
+        let bug_rate = bug_seeds as f64 / total_seeds as f64;
+        let clean_rate = clean_seeds as f64 / clean_total as f64;
+        if bug_rate + 1e-9 >= clean_rate + MIN_CLEAN_RATE_MARGIN {
+            qualifying.insert(scenario);
+        }
+    }
+    qualifying
+}
+
 fn rule_qualifies_as_catch(
     runs: &[SeedRun],
     rule: &str,
@@ -626,23 +689,7 @@ fn rule_qualifies_as_catch(
     baseline: &CleanBaseline,
     clean: Option<&VariantResult>,
 ) -> bool {
-    let total_seeds = distinct_seed_count(runs);
-    if total_seeds == 0 {
-        return false;
-    }
-    let bug_seeds = rule_seed_count(runs, rule, authored, Some(baseline), true);
-    if bug_seeds < required_catch_seeds(total_seeds) {
-        return false;
-    }
-    let clean_runs = clean.map(|c| c.runs.as_slice()).unwrap_or(&[]);
-    let clean_total = distinct_seed_count(clean_runs);
-    let clean_rate = if clean_total == 0 {
-        0.0
-    } else {
-        rule_seed_count(clean_runs, rule, authored, None, false) as f64 / clean_total as f64
-    };
-    let bug_rate = bug_seeds as f64 / total_seeds as f64;
-    bug_rate + 1e-9 >= clean_rate + MIN_CLEAN_RATE_MARGIN
+    !rule_qualifying_scenarios(runs, rule, authored, baseline, clean).is_empty()
 }
 
 fn novel_rules(
@@ -682,8 +729,35 @@ pub fn combine(
     manifest: &BugManifest,
     inputs: Vec<VariantResult>,
 ) -> Result<FixtureReport, String> {
-    let clean = inputs.iter().find(|v| v.is_clean).cloned();
-    let baseline = clean_baseline(clean.as_ref());
+    let clean = inputs
+        .iter()
+        .find(|v| v.is_clean)
+        .cloned()
+        .ok_or_else(|| "missing clean control result".to_string())?;
+    if distinct_seed_count(&clean.runs, None) == 0 {
+        return Err("clean control has no usable runs".to_string());
+    }
+    let clean_scenarios: BTreeSet<String> = clean
+        .runs
+        .iter()
+        .filter(|run| run.error.is_none())
+        .map(|run| run.scenario.clone())
+        .collect();
+    let required_scenarios: BTreeSet<String> = inputs
+        .iter()
+        .flat_map(|variant| variant.runs.iter())
+        .filter(|run| run.error.is_none())
+        .map(|run| run.scenario.clone())
+        .collect();
+    if let Some(missing) = required_scenarios
+        .iter()
+        .find(|scenario| !clean_scenarios.contains(*scenario))
+    {
+        return Err(format!(
+            "clean control has no usable runs for scenario '{missing}'"
+        ));
+    }
+    let baseline = clean_baseline(Some(&clean));
 
     let mut bugs = Vec::new();
     for bug in &manifest.bugs {
@@ -691,7 +765,7 @@ pub fn combine(
             .iter()
             .find(|v| v.variant == bug.id)
             .ok_or_else(|| format!("missing result for bug variant '{}'", bug.id))?;
-        let caught_by_rules = novel_rules(&variant.runs, &baseline, false, clean.as_ref());
+        let caught_by_rules = novel_rules(&variant.runs, &baseline, false, Some(&clean));
         let authored_rules = authored_rules_seen(&variant.runs);
         let caught = !caught_by_rules.is_empty();
         let caught_by_authored = variant.runs.iter().any(|run| {
@@ -699,14 +773,25 @@ pub fn combine(
                 .iter()
                 .any(|f| f.gating && is_authored_rule(&f.rule))
         });
-        let caught_rule_set: BTreeSet<&str> = caught_by_rules.iter().map(String::as_str).collect();
-        // Globally earliest gating built-in catch among the qualifying
-        // rules; deterministic tie-break on seed, scenario, rule and target.
+        let qualifying_scenarios: BTreeMap<&str, BTreeSet<String>> = caught_by_rules
+            .iter()
+            .map(|rule| {
+                (
+                    rule.as_str(),
+                    rule_qualifying_scenarios(&variant.runs, rule, false, &baseline, Some(&clean)),
+                )
+            })
+            .collect();
+        // Globally earliest gating built-in catch among qualifying
+        // rule/scenario pairs; deterministic tie-break on seed, scenario,
+        // rule and target.
         let mut first_caught: Option<FindingRef> = None;
         let mut first_key: Option<(u64, u64, String, String, String)> = None;
         for run in &variant.runs {
             for f in &run.findings {
-                if !caught_rule_set.contains(f.rule.as_str())
+                if !qualifying_scenarios
+                    .get(f.rule.as_str())
+                    .is_some_and(|scenarios| scenarios.contains(&run.scenario))
                     || !is_novel_gating(f, run, &baseline, false)
                 {
                     continue;
@@ -799,11 +884,17 @@ pub fn combine(
             };
             let reach_unmeasurable = matches!(&bug.reach, Some(Check::Unmeasurable(_)));
             let mut bug_found = false;
-            if rule_qualifies_as_catch(&variant.runs, rule, authored, &baseline, clean.as_ref()) {
+            let qualifying_scenarios =
+                rule_qualifying_scenarios(&variant.runs, rule, authored, &baseline, Some(&clean));
+            if !qualifying_scenarios.is_empty() {
                 for seed in &variant.seeds {
                     let mut seed_frame: Option<u64> = None;
                     let mut seed_latency: Option<u64> = None;
-                    for run in variant.runs.iter().filter(|r| r.seed == *seed) {
+                    for run in variant
+                        .runs
+                        .iter()
+                        .filter(|r| r.seed == *seed && qualifying_scenarios.contains(&r.scenario))
+                    {
                         let frames_for_rule: Vec<u64> = run
                             .findings
                             .iter()
@@ -916,7 +1007,7 @@ pub fn combine(
         frames: first.map(|v| v.frames).unwrap_or(0),
         seeds: first.map(|v| v.seeds.clone()).unwrap_or_default(),
         scenarios: first.map(|v| v.scenarios.clone()).unwrap_or_default(),
-        clean,
+        clean: Some(clean),
         bugs,
         oracle_scoreboard,
         authored_scoreboard,
@@ -1148,9 +1239,13 @@ mod tests {
     }
 
     fn seed_run(seed: u64, findings: Vec<RunFinding>) -> SeedRun {
+        seed_run_in(seed, "battery", findings)
+    }
+
+    fn seed_run_in(seed: u64, scenario: &str, findings: Vec<RunFinding>) -> SeedRun {
         SeedRun {
             seed,
-            scenario: "battery".into(),
+            scenario: scenario.into(),
             status: "Fail".into(),
             wall_s: 1.0,
             violation_rules: findings.iter().map(|f| f.rule.clone()).collect(),
@@ -1406,6 +1501,113 @@ mod tests {
     }
 
     #[test]
+    fn missing_or_unusable_clean_control_is_an_error() {
+        let m = manifest(&[("bug", &["panic"])]);
+        let bug = variant(
+            "bug",
+            false,
+            &["panic"],
+            vec![finding("panic", "world", 7, true)],
+            None,
+        );
+        // No clean variant at all.
+        let err = combine(&m, vec![bug.clone()]).unwrap_err();
+        assert!(err.contains("missing clean control"), "{err}:");
+        // Clean variant present but every run errored.
+        let mut clean = variant("clean", true, &[], vec![], None);
+        clean.runs[0].error = Some("spawn failed".into());
+        clean.runs[0].status = "error".into();
+        let err = combine(&m, vec![clean, bug]).unwrap_err();
+        assert!(err.contains("no usable runs"), "{err}:");
+        // Clean variant present but has no runs.
+        let mut empty_clean = variant("clean", true, &[], vec![], None);
+        empty_clean.runs.clear();
+        let err = combine(&m, vec![empty_clean]).unwrap_err();
+        assert!(err.contains("no usable runs"), "{err}:");
+    }
+
+    #[test]
+    fn missing_clean_scenario_is_an_error() {
+        let m = manifest(&[("bug", &["panic"])]);
+        let clean_runs = (1..=20).map(|seed| seed_run(seed, vec![])).collect();
+        let clean = variant_with_seeds("clean", true, &[], clean_runs);
+        let bug_runs = (1..=20)
+            .map(|seed| seed_run_in(seed, "authored_s", vec![]))
+            .collect();
+        let bug = variant_with_seeds("bug", false, &["panic"], bug_runs);
+        let err = combine(&m, vec![clean, bug]).unwrap_err();
+        assert!(
+            err.contains("no usable runs for scenario 'authored_s'"),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn clean_rate_margin_is_evaluated_per_scenario() {
+        let m = manifest(&[("bug", &["frozen_world"])]);
+        let mut clean_runs = Vec::new();
+        let mut bug_runs = Vec::new();
+        for seed in 1..=20 {
+            let mut clean_battery = finding("frozen_world", "world", 900, true);
+            clean_battery.detail = "clean battery frozen for 900 frames".into();
+            clean_runs.push(seed_run(seed, vec![clean_battery]));
+            clean_runs.push(seed_run_in(seed, "authored_s", vec![]));
+
+            // Bug variant stays quiet in battery, fires novel in S on all seeds.
+            bug_runs.push(seed_run(seed, vec![]));
+            let mut bug_s = finding("frozen_world", "world", 800, true);
+            bug_s.detail = "clean battery frozen for 900 frames".into();
+            bug_runs.push(seed_run_in(seed, "authored_s", vec![bug_s]));
+        }
+        let clean = variant_with_seeds("clean", true, &[], clean_runs);
+        let bug = variant_with_seeds("bug", false, &["frozen_world"], bug_runs);
+        let report = combine(&m, vec![clean, bug]).unwrap();
+        assert!(report.bugs[0].caught);
+        assert_eq!(report.bugs[0].caught_by_rules, vec!["frozen_world"]);
+        let first = report.bugs[0].first_caught.as_ref().unwrap();
+        assert_eq!(first.scenario, "authored_s");
+        let score = report
+            .oracle_scoreboard
+            .iter()
+            .find(|r| r.rule == "frozen_world")
+            .unwrap();
+        assert_eq!(score.recall, 1);
+        assert_eq!(score.recalled_bugs, vec!["bug"]);
+    }
+
+    #[test]
+    fn disjoint_sporadic_scenario_hits_do_not_combine_to_meet_threshold() {
+        let m = manifest(&[("bug", &["frozen_world"])]);
+        let mut clean_runs = Vec::new();
+        let mut bug_runs = Vec::new();
+        for seed in 1..=20 {
+            clean_runs.push(seed_run(seed, vec![]));
+            clean_runs.push(seed_run_in(seed, "authored_s", vec![]));
+
+            let battery_findings = if seed <= 5 {
+                vec![finding("frozen_world", "world", 800, true)]
+            } else {
+                vec![]
+            };
+            bug_runs.push(seed_run(seed, battery_findings));
+            let s_findings = if (6..=10).contains(&seed) {
+                vec![finding("frozen_world", "world", 800, true)]
+            } else {
+                vec![]
+            };
+            bug_runs.push(seed_run_in(seed, "authored_s", s_findings));
+        }
+        let clean = variant_with_seeds("clean", true, &[], clean_runs);
+        let bug = variant_with_seeds("bug", false, &["frozen_world"], bug_runs);
+        let report = combine(&m, vec![clean, bug]).unwrap();
+        // Pooled across scenarios this would be 10/20 seeds, but each
+        // scenario only has 5/20 novel hits and must fail on its own.
+        assert!(!report.bugs[0].caught);
+        assert!(report.bugs[0].caught_by_rules.is_empty());
+        assert!(report.bugs[0].first_caught.is_none());
+    }
+
+    #[test]
     fn apply_patch_applies_and_fails_loudly() {
         static SEQ: AtomicU64 = AtomicU64::new(0);
         let dir = std::env::temp_dir().join(format!(
@@ -1527,6 +1729,17 @@ mod tests {
         assert_eq!(normalize_text(&a.detail).matches("<entity>").count(), 1);
         assert!(!normalize_text(&a.detail).contains("705"));
         assert!(!normalize_text(&a.detail).contains("30"));
+
+        let mut prefixed = finding("nodes_in_bounds", "573v28", 90, true);
+        prefixed.detail =
+            "entity entity-3 out of bounds and still moving away after 30 frames: (-1.5, 2, 3)"
+                .into();
+        assert_eq!(normalize_text(&prefixed.detail), normalize_text(&a.detail));
+        assert_eq!(finding_identity(&prefixed), finding_identity(&a));
+        assert_eq!(
+            normalize_text(&prefixed.detail).matches("<entity>").count(),
+            1
+        );
     }
 
     #[test]
