@@ -37,7 +37,17 @@
   (truly flat world) and `unjudgeable_parent` (hierarchy in
   scope, parent never readable — full or partial blindness,
   disclosed) are informational `(rule, target)` entries on a
-  passing report
+  passing report. Two always-on consistency oracles also start
+  informational (they never gate by default, are never escalated by
+  `strict_warnings`, and are excluded from benchmark recall/false
+  alarms): `resource_world_mismatch` learns `(resource, component
+  kind)` associations from the run itself (>=4 resource changes,
+  >=90% coincident lifecycle events within ±1 frame) and reports drift
+  in either direction with `target` `"<resource> <-> <component>"`;
+  `radio_group_selection` reports a `RadioGroup`/sibling radio group
+  with more than one `Checked` `RadioButton` after the frame settles,
+  `target` `"radio_group"`. Both require benchmark validation on clean
+  fixtures and planted bugs before any promotion to gating.
 - `finding_summary`: top-level skim-guard block (absent on crash
   stubs and pre-field reports; additive). `gating` /
   `warn_only` split the `violations` rows by verdict class under

@@ -17,6 +17,7 @@
 use bevy_app::App;
 use bevy_ecs::prelude::{Resource, World};
 
+use crate::driver::RunViolations;
 use crate::enums::InvariantRule;
 use crate::rules::Rule;
 use crate::scenario::{Invariant, Scenario};
@@ -158,6 +159,85 @@ impl Oracle for Dangling {
 
     fn put_dangling_sweep(&mut self, sweep: crate::invariant_eval::DanglingRefSweep) {
         self.sweep = Some(sweep);
+    }
+}
+
+/// `resource_world_mismatch`: run-self-learned resource/world
+/// consistency. Always-on, informational; bookkeeping lives outside the
+/// world (zero-taint: no harness resource is inserted).
+#[derive(Default)]
+struct ResourceWorld {
+    state: crate::resource_world::ResourceWorldOracle,
+}
+
+impl Oracle for ResourceWorld {
+    fn record(&mut self, app: &mut App, ctx: &FrameCtx) {
+        let findings = self.state.observe(app.world(), ctx.frame);
+        report_resource_world(app, findings);
+    }
+
+    fn close(&mut self, app: &mut App, _run: &RunEnd) {
+        let findings = self.state.close();
+        report_resource_world(app, findings);
+    }
+}
+
+fn report_resource_world(app: &mut App, findings: Vec<crate::resource_world::ReportedMismatch>) {
+    if findings.is_empty() {
+        return;
+    }
+    if let Some(mut violations) = app.world_mut().get_resource_mut::<RunViolations>() {
+        for finding in findings {
+            violations.0.report(
+                Rule::ResourceWorldMismatch,
+                &finding.target,
+                finding.detail,
+                finding.frame,
+            );
+        }
+    }
+}
+
+/// `radio_group_selection`: >1 Checked RadioButton in one group after the
+/// frame settles. Always-on, informational; no-op without `takeover`
+/// (bevy_ui/bevy_ui_widgets types are only linked there).
+struct RadioGroupSelection;
+
+impl Oracle for RadioGroupSelection {
+    fn record(&mut self, app: &mut App, ctx: &FrameCtx) {
+        #[cfg(feature = "takeover")]
+        {
+            let findings = crate::radio_group::find_violations(app.world());
+            if findings.is_empty() {
+                return;
+            }
+            if let Some(mut violations) = app.world_mut().get_resource_mut::<RunViolations>() {
+                for finding in findings {
+                    let checked: Vec<String> = finding
+                        .checked
+                        .iter()
+                        .map(|entity| format!("{entity:?}"))
+                        .collect();
+                    let detail = format!(
+                        "radio group {:?} has {} Checked radio buttons ({}) after                          frame {} settled; a radio group must have at most one selection",
+                        finding.group,
+                        checked.len(),
+                        checked.join(", "),
+                        ctx.frame,
+                    );
+                    violations.0.report(
+                        Rule::RadioGroupSelection,
+                        "radio_group",
+                        detail,
+                        ctx.frame,
+                    );
+                }
+            }
+        }
+        #[cfg(not(feature = "takeover"))]
+        {
+            let _ = (app, ctx);
+        }
     }
 }
 
@@ -408,6 +488,8 @@ pub(crate) fn oracles(scenario: &Scenario) -> Vec<Box<dyn Oracle>> {
         sweep: ie::DanglingRefSweep::wanted(scenario).then(ie::DanglingRefSweep::default),
     }));
     list.push(Box::new(UnconsumedMessages));
+    list.push(Box::new(ResourceWorld::default()));
+    list.push(Box::new(RadioGroupSelection));
     list.extend([
         Box::new(Family::<ie::StagnationBookkeeping> {
             rules: &[InvariantRule::EntityStagnation],
