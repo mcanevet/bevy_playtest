@@ -1109,6 +1109,7 @@ pub(super) fn run_scenario_inner(
                 target: *target,
                 actions: std::collections::VecDeque::from(actions.clone()),
                 match_streak: 0,
+                delivered_frame: None,
                 prefix_done_frame: None,
                 finished: false,
             }),
@@ -1320,16 +1321,26 @@ pub(super) fn run_scenario_inner(
                     update_replay_target(prefix, &remapped_targets);
                 }
                 if let Some(prefix) = replay_prefix.as_mut() {
-                    // Match waiting starts once the concrete replay prefix
-                    // has finished delivering (queue drained, nothing left
-                    // to push, and the last action's response window over).
+                    // The replay timeout clock starts once the concrete
+                    // prefix has finished delivering (queue drained and
+                    // nothing left to push). It must NOT wait for the
+                    // post-action response window: that window is part of
+                    // settling, not of delivering, and delaying the clock
+                    // would let a dead replay outlive its timeout (and the
+                    // shared budget).
+                    if queue_idle && prefix.actions.is_empty() && prefix.delivered_frame.is_none() {
+                        prefix.delivered_frame = Some(frame);
+                    }
+                    // Match waiting starts once the last action's response
+                    // window is over too, so delayed writes are already
+                    // attributed before the target place is compared.
                     if queue_idle
                         && !place_tracker.action_response_pending()
                         && prefix.prefix_done_frame.is_none()
                     {
                         prefix.prefix_done_frame = Some(frame);
                     }
-                    if let Some(done) = prefix.prefix_done_frame {
+                    if prefix.prefix_done_frame.is_some() {
                         if queue_idle {
                             if place_key == prefix.target {
                                 prefix.match_streak += 1;
@@ -1344,7 +1355,9 @@ pub(super) fn run_scenario_inner(
                             prefix.match_streak = 0;
                         }
                         if replay_landed_frame.is_none()
-                            && frame.saturating_sub(done) >= MATCH_TIMEOUT_FRAMES
+                            && prefix.delivered_frame.is_some_and(|delivered| {
+                                frame.saturating_sub(delivered) >= MATCH_TIMEOUT_FRAMES
+                            })
                         {
                             prefix.finished = true;
                         }
@@ -2603,6 +2616,7 @@ struct ReplayPrefix {
     target: crate::input::archive::PlaceKey,
     actions: std::collections::VecDeque<crate::input::action::Action>,
     match_streak: u32,
+    delivered_frame: Option<u64>,
     prefix_done_frame: Option<u64>,
     finished: bool,
 }
@@ -2744,6 +2758,7 @@ mod replay_target_rekey_tests {
             target: old,
             actions: std::collections::VecDeque::new(),
             match_streak: 0,
+            delivered_frame: None,
             prefix_done_frame: None,
             finished: false,
         };
