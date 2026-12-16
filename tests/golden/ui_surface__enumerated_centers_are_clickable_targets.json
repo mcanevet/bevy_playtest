@@ -7,7 +7,7 @@
         "child_count": 0,
         "depth": 0,
         "description": null,
-        "entity": 4294966851,
+        "entity": 4294966852,
         "label": null,
         "parent": null,
         "rect": {
@@ -793,7 +793,7 @@
     }
   ],
   "entities_on_screen": {
-    "camera": 4294966850,
+    "camera": 4294966851,
     "cameras_eligible": 1,
     "complete": true,
     "entities": [],
@@ -1184,73 +1184,73 @@
       "channels": 2,
       "churn": true,
       "frame": 0,
-      "surface_hash": 106340139711219594
+      "surface_hash": 18248389708013097054
     },
     {
       "channels": 2,
       "churn": true,
       "frame": 15,
-      "surface_hash": 17381888720014506651
+      "surface_hash": 2506860136863623353
     },
     {
       "channels": 2,
       "churn": true,
       "frame": 30,
-      "surface_hash": 17381888720014506651
+      "surface_hash": 2506860136863623353
     },
     {
       "channels": 2,
       "churn": true,
       "frame": 45,
-      "surface_hash": 17381888720014506651
+      "surface_hash": 2506860136863623353
     },
     {
       "channels": 2,
       "churn": true,
       "frame": 60,
-      "surface_hash": 17381888720014506651
+      "surface_hash": 2506860136863623353
     },
     {
       "channels": 2,
       "churn": true,
       "frame": 75,
-      "surface_hash": 17381888720014506651
+      "surface_hash": 2506860136863623353
     },
     {
       "channels": 2,
       "churn": true,
       "frame": 90,
-      "surface_hash": 17381888720014506651
+      "surface_hash": 2506860136863623353
     },
     {
       "channels": 2,
       "churn": true,
       "frame": 105,
-      "surface_hash": 17381888720014506651
+      "surface_hash": 2506860136863623353
     },
     {
       "channels": 2,
       "churn": true,
       "frame": 120,
-      "surface_hash": 17381888720014506651
+      "surface_hash": 2506860136863623353
     },
     {
       "channels": 2,
       "churn": true,
       "frame": 135,
-      "surface_hash": 17381888720014506651
+      "surface_hash": 2506860136863623353
     },
     {
       "channels": 2,
       "churn": true,
       "frame": 150,
-      "surface_hash": 17381888720014506651
+      "surface_hash": 2506860136863623353
     },
     {
       "channels": 2,
       "churn": true,
       "frame": 165,
-      "surface_hash": 17381888720014506651
+      "surface_hash": 2506860136863623353
     }
   ],
   "render_liveness": {
@@ -1321,7 +1321,7 @@
           50.0
         ],
         "disabled": false,
-        "entity": 4294966851,
+        "entity": 4294966852,
         "focused": false,
         "kinds": [
           "pickable",

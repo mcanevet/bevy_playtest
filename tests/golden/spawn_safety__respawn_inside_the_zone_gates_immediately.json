@@ -1462,97 +1462,97 @@
       "channels": 3,
       "churn": true,
       "frame": 0,
-      "surface_hash": 10662223959832366722
+      "surface_hash": 847529373787523290
     },
     {
       "channels": 3,
       "churn": true,
       "frame": 15,
-      "surface_hash": 15031947671124002674
+      "surface_hash": 10662223959832366722
     },
     {
       "channels": 3,
       "churn": true,
       "frame": 30,
-      "surface_hash": 15031947671124002674
+      "surface_hash": 10662223959832366722
     },
     {
       "channels": 3,
       "churn": true,
       "frame": 45,
-      "surface_hash": 15031947671124002674
+      "surface_hash": 10662223959832366722
     },
     {
       "channels": 3,
       "churn": true,
       "frame": 60,
-      "surface_hash": 15031947671124002674
+      "surface_hash": 10662223959832366722
     },
     {
       "channels": 3,
       "churn": true,
       "frame": 75,
-      "surface_hash": 15031947671124002674
+      "surface_hash": 10662223959832366722
     },
     {
       "channels": 3,
       "churn": true,
       "frame": 90,
-      "surface_hash": 15031947671124002674
+      "surface_hash": 10662223959832366722
     },
     {
       "channels": 3,
       "churn": true,
       "frame": 105,
-      "surface_hash": 15031947671124002674
+      "surface_hash": 10662223959832366722
     },
     {
       "channels": 3,
       "churn": true,
       "frame": 120,
-      "surface_hash": 15031947671124002674
+      "surface_hash": 10662223959832366722
     },
     {
       "channels": 3,
       "churn": true,
       "frame": 135,
-      "surface_hash": 15031947671124002674
+      "surface_hash": 10662223959832366722
     },
     {
       "channels": 3,
       "churn": true,
       "frame": 150,
-      "surface_hash": 15031947671124002674
+      "surface_hash": 10662223959832366722
     },
     {
       "channels": 3,
       "churn": true,
       "frame": 165,
-      "surface_hash": 15031947671124002674
+      "surface_hash": 10662223959832366722
     },
     {
       "channels": 3,
       "churn": true,
       "frame": 180,
-      "surface_hash": 15031947671124002674
+      "surface_hash": 10662223959832366722
     },
     {
       "channels": 3,
       "churn": true,
       "frame": 195,
-      "surface_hash": 15031947671124002674
+      "surface_hash": 10662223959832366722
     },
     {
       "channels": 3,
       "churn": true,
       "frame": 210,
-      "surface_hash": 15031947671124002674
+      "surface_hash": 10662223959832366722
     },
     {
       "channels": 3,
       "churn": true,
       "frame": 225,
-      "surface_hash": 15031947671124002674
+      "surface_hash": 10662223959832366722
     }
   ],
   "schema_version": 1,
@@ -1581,9 +1581,9 @@
   "violations": [
     {
       "count": 1,
-      "detail": "entity #49v0 entered the 'Projectile' archetype at (0.000, 0.000, 0.000), within min_distance (0.500) of a same-frame anchor at (0.000, 0.001, 0.000) — nearest distance 0.001; a body appearing inside the danger zone is a state bug at the transition frame, not a transient",
+      "detail": "entity #48v0 entered the 'Projectile' archetype at (0.000, 0.000, 0.000), within min_distance (0.500) of a same-frame anchor at (0.000, 0.001, 0.000) — nearest distance 0.001; a body appearing inside the danger zone is a state bug at the transition frame, not a transient",
       "first_frame": 1,
-      "last_detail": "entity #49v0 entered the 'Projectile' archetype at (0.000, 0.000, 0.000), within min_distance (0.500) of a same-frame anchor at (0.000, 0.001, 0.000) — nearest distance 0.001; a body appearing inside the danger zone is a state bug at the transition frame, not a transient",
+      "last_detail": "entity #48v0 entered the 'Projectile' archetype at (0.000, 0.000, 0.000), within min_distance (0.500) of a same-frame anchor at (0.000, 0.001, 0.000) — nearest distance 0.001; a body appearing inside the danger zone is a state bug at the transition frame, not a transient",
       "last_frame": 1,
       "rule": "spawn_safety",
       "target": "safe_respawns"

@@ -92,49 +92,49 @@
       "channels": 2,
       "churn": true,
       "frame": 0,
-      "surface_hash": 6355698085060850798
+      "surface_hash": 12757131488945897490
     },
     {
       "channels": 2,
       "churn": true,
       "frame": 15,
-      "surface_hash": 6815635465222172306
+      "surface_hash": 6355698085060850798
     },
     {
       "channels": 2,
       "churn": true,
       "frame": 30,
-      "surface_hash": 6815635465222172306
+      "surface_hash": 6355698085060850798
     },
     {
       "channels": 2,
       "churn": true,
       "frame": 45,
-      "surface_hash": 6815635465222172306
+      "surface_hash": 6355698085060850798
     },
     {
       "channels": 2,
       "churn": true,
       "frame": 60,
-      "surface_hash": 6815635465222172306
+      "surface_hash": 6355698085060850798
     },
     {
       "channels": 2,
       "churn": true,
       "frame": 75,
-      "surface_hash": 6815635465222172306
+      "surface_hash": 6355698085060850798
     },
     {
       "channels": 2,
       "churn": true,
       "frame": 90,
-      "surface_hash": 6815635465222172306
+      "surface_hash": 6355698085060850798
     },
     {
       "channels": 2,
       "churn": true,
       "frame": 105,
-      "surface_hash": 6815635465222172306
+      "surface_hash": 6355698085060850798
     }
   ],
   "render_liveness": {

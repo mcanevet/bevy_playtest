@@ -447,25 +447,25 @@
       "channels": 2,
       "churn": true,
       "frame": 0,
-      "surface_hash": 5236724541485417468
+      "surface_hash": 13323697584041326340
     },
     {
       "channels": 2,
       "churn": true,
       "frame": 15,
-      "surface_hash": 5236724541485417468
+      "surface_hash": 13323697584041326340
     },
     {
       "channels": 2,
       "churn": true,
       "frame": 30,
-      "surface_hash": 5236724541485417468
+      "surface_hash": 13323697584041326340
     },
     {
       "channels": 2,
       "churn": true,
       "frame": 45,
-      "surface_hash": 5236724541485417468
+      "surface_hash": 13323697584041326340
     }
   ],
   "scenario_name": "fault-injection",
