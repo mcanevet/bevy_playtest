@@ -7,7 +7,7 @@
         "child_count": 0,
         "depth": 0,
         "description": "Launches the drone",
-        "entity": 4294966855,
+        "entity": 4294966856,
         "label": "Deploy",
         "parent": null,
         "rect": null,
@@ -63,7 +63,7 @@
   },
   "choices": [],
   "entities_on_screen": {
-    "camera": 4294966853,
+    "camera": 4294966854,
     "cameras_eligible": 1,
     "complete": true,
     "entities": [],
@@ -93,25 +93,25 @@
       "channels": 2,
       "churn": true,
       "frame": 0,
-      "surface_hash": 12842131408492989231
+      "surface_hash": 10994250268772005337
     },
     {
       "channels": 2,
       "churn": true,
       "frame": 15,
-      "surface_hash": 12842131408492989231
+      "surface_hash": 10994250268772005337
     },
     {
       "channels": 2,
       "churn": true,
       "frame": 30,
-      "surface_hash": 12842131408492989231
+      "surface_hash": 10994250268772005337
     },
     {
       "channels": 2,
       "churn": true,
       "frame": 45,
-      "surface_hash": 12842131408492989231
+      "surface_hash": 10994250268772005337
     }
   ],
   "render_liveness": {

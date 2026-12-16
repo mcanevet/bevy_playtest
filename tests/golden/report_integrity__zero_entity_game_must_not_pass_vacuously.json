@@ -257,13 +257,13 @@
       "channels": 2,
       "churn": false,
       "frame": 0,
-      "surface_hash": 13323697584041326340
+      "surface_hash": 15441706125542933356
     },
     {
       "channels": 2,
       "churn": false,
       "frame": 15,
-      "surface_hash": 13323697584041326340
+      "surface_hash": 15441706125542933356
     }
   ],
   "schema_version": 1,
