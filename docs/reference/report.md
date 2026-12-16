@@ -663,16 +663,21 @@ recorded key substituted at least one token; unused keys reject at load), and
   its strongest tier in `seen`.
 - `frozen_world` classification: a visually-silent streak reports the
   gating `frozen_world` finding ("soft-lock?") once the grace window is
-  exceeded. Explorer v2 runs that still have untried candidates on the
-  current surface (or whose input produced a reaction within the last
-  300 frames) instead report the informational `frozen_world_idle`
-  advisory, detail "idle with N untried candidate(s) — waiting for
-  input?" — non-gating by default, escalated to gating by scenario
-  `strict_warnings` (like `log_warn`). Once every candidate has been
-  tried and no recent reaction is recorded (input stopped having an
+  exceeded. Visual activity under `takeover` covers changes of
+  `UiTransform`, `BackgroundColor`, `BorderColor`, `Text`, `TextColor`,
+  `ImageNode` and `Visibility` (harness-injected probes excluded). A
+  phantom-write interval with visible UI activity is not flagged.
+  Explorer v2 runs that still have untried candidates on the current
+  surface (or whose input produced a reaction within the last 300 frames
+  beyond the grace window) instead report the informational
+  `frozen_world_idle` advisory, detail "idle with N untried candidate(s)
+  — waiting for input?" — non-gating by default, escalated to gating by
+  scenario `strict_warnings` (like `log_warn`). Once every candidate has
+  been tried and no recent reaction is recorded (input stopped having an
   effect), or for non-explorer bots that carry no coverage, the gating
-  `frozen_world` finding applies. Stepping-digest `_meta.stepping` and
-  phantom-write details remain on `frozen_world` only.
+  `frozen_world` finding applies; phantom-write crossings are classified
+  the same way. Stepping-digest `_meta.stepping` and phantom-write
+  details remain on `frozen_world` only.
 - `capability_census` (absent on crash stubs): load-time capability
   rows captured before bot/oracle registration — absence never
   means "no census"
