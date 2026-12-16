@@ -65,7 +65,7 @@ enum FailureSignature {
 The minimizer reads the report's delivered action log:
 
 - **Explorer action log** (`PlaytestReport.action_log`). Each delivered action entry
-  is encoded into the closest `scripted` scripted input the
+  is encoded into the closest scripted input the
   scenario schema can express, with replay frames derived from the
   action language's own compiled timeline: `key_press` → `key_presses`
   (chords become one press per member, pressed at the action's frame),

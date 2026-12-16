@@ -6,9 +6,9 @@
 //! [`ReactionDetector`](super::reaction::ReactionDetector) closed, and
 //! asks it for the next [`Action`] to queue on the
 //! [`ActionQueue`](super::deliver::ActionQueue) when the devices are
-//! free. It owns no randomness of the run-wide stream: its choices are
-//! a pure function of (surface, records so far), so the same seed and
-//! game produce the same actions.
+//! free. It owns no random draws: its decisions are a pure function of
+//! (surface, records so far), so the same game produces the same
+//! actions.
 //!
 //! Policy, in order:
 //!

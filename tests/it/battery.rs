@@ -376,7 +376,6 @@ fn dummy_pass_report() -> bevy_playtest::state::PlaytestReport {
             "wall_time_s": 0.0,
             "action_log": [],
             "input_trace": [],
-            "choices": [],
             "harness_mode": "in_process"
         }"#,
     )

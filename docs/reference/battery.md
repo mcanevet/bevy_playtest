@@ -58,7 +58,7 @@ for `cargo test` integration:
   occurrence count defaulting to 1) must consume exactly one matching
   violation entry whose occurrence `count` equals the declared value:
   any uncovered violation still fails, and an expectation that stops
-  matching (game fixed, draw stream shifted) fails the run until the
+  matching (game fixed, behavior shifted) fails the run until the
   declaration is updated — expectations cannot silently rot. Scope
   tightly: e.g. a menu-idle `frozen_world` fires at
   onset + liveness-window frames, so a window around that fire-frame

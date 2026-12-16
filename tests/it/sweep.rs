@@ -37,13 +37,6 @@ fn temp_dir(tag: &str) -> PathBuf {
     ))
 }
 
-// The draw-digest assertions below assume no stale seed override
-// leaks from a sibling test's environment (it would corrupt every
-// member identically, masking a broken override as
-// "deterministic"). The battery strips `BEVY_PLAYTEST_*` from
-// children wholesale at the spawn boundary; the digests pin that
-// defense from the OUTSIDE.
-
 #[test]
 fn sweep_gates_on_new_findings_then_accepts_them_once_known() {
     let _slot = common::run_slot();

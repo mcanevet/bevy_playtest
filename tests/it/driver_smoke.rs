@@ -513,14 +513,6 @@ fn passive_bot_emits_no_inputs_and_its_run_still_observes() {
         "a passive bot must emit no key actions: {:?}",
         report.action_log
     );
-    assert!(
-        report
-            .choices
-            .iter()
-            .all(|c| c.kind != bevy_playtest::choice::ChoiceKind::Key),
-        "a passive bot must draw no keys: {:?}",
-        report.choices
-    );
     // The run itself is real and observable: 60 frames ran, the
     // moving entity keeps the vacuity guard quiet, and the run
     // passes — observation, not emptiness.

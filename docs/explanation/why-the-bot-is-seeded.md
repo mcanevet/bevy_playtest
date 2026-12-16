@@ -1,14 +1,23 @@
 # Why the bot is seeded
 
-Chaos without reproducibility is just flakiness. Every bot run carries a
-seed; the same seed replays the identical key sequence. A bug report that
-includes the seed is a reproducer anyone can run.
+Nondeterminism without reproducibility is just flakiness. Every scenario
+carries a seed; a bug report that includes the seed is a reproducer
+anyone can run.
 
-Every random decision the bot makes is a recorded draw in the report's
-`choices` — which key, how long it is held, where the cursor went, which
-button was clicked — each stamped with its frame and draw bound. The
-scripted keyboard input holds per-press authored durations
-hold durations (2–30 frames), and every one of those draws flows through
-the same seeded stream: same seed, same chords, same holds, byte for
-byte. (Draw sequences are stable per harness version; a version that
-adds or reorders draws produces a different `choices` stream by design.)
+Bot input itself is deterministic by construction. The scripted bot runs
+fully authored frame-indexed inputs (`key_presses`, `mouse_clicks`,
+`mouse_motion`, `mouse_scrolls`, gamepad lists): the same document
+produces the same inputs byte for byte. The explorer scheduler is a pure
+function of the observed input surface and its reaction records, so it
+makes no hidden random draws either. There is no recorded choice stream;
+the report's `action_log` is the bot's action record.
+
+The scenario seed still matters for the game process. The battery feeds
+it to the deterministic OS-randomness shim (`getrandom()` interception)
+so a game whose own startup randomness goes through libc sees the same
+stream across runs and seed-sweep members. `BEVY_PLAYTEST_SEED` overrides
+the declared seed for a single run, and the report's reproduction line
+carries the effective seed. A game can still be nondeterministic if it
+uses an uncovered entropy source or wall-clock reads; `verify_replay`
+catches that by comparing per-frame world-state fingerprints across two
+freshly built apps.

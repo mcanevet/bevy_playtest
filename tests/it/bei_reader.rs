@@ -83,8 +83,8 @@ fn explorer_scenario(seed: u64) -> Scenario {
     .expect("scenario parses")
 }
 
-/// The action-log key names of an explorer run (the scheduler emits no
-/// `choices`, so the ActionQueue log is the record).
+/// The action-log key names of an explorer run (the ActionQueue log is
+/// the record).
 fn key_draw_labels(report: &bevy_playtest::state::PlaytestReport) -> Vec<&str> {
     report
         .action_log

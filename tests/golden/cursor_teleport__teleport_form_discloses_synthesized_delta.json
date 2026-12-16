@@ -51,7 +51,6 @@
       }
     ]
   },
-  "choices": [],
   "entities_on_screen": {
     "camera": null,
     "cameras_eligible": 0,
@@ -96,7 +95,7 @@
       "channels": 2,
       "churn": true,
       "frame": 0,
-      "surface_hash": 15441706125542933356
+      "surface_hash": 16170867903218160852
     }
   ],
   "schema_version": 1,
@@ -131,7 +130,7 @@
       "deprecated bevy_ui Interaction/Button widgets are excluded; games still on the legacy marker under-report here",
       "third-party action-map crates need their own readers (see the input-readers feature)",
       "periodic capture: the driver recaptures this surface on a fixed tick interval; a surface alive for less than one interval may be missed",
-      "aim freshness: enumerated centers reflect the latest recapture, so surface changes are observed at the next recapture boundary"
+      "recapture freshness: enumerated centers reflect the latest recapture, so surface changes are observed at the next recapture boundary"
     ]
   },
   "violations": [

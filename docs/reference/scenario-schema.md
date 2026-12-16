@@ -699,8 +699,8 @@ v1 restricts `bots` entries: each must be a `scripted`
 bot with keyboard-only input — no `mouse_clicks`, no
 `mouse_motion`, no `mouse_scrolls`, no explorer. (Scripted mouse/motion remain single-owner.) Violations reject at load NAMING THE ENTRY INDEX
 (`bots entry 1: ...`). `seed` on a bots entry parses but is inert in
-v1 (keyboard-scripted fleets never draw from the choice stream), and
-Bot-level linters (overrides, seeds, sweeps) apply
+v1 (a keyboard-only fleet runs fixed authored timelines, so the seed has
+no bot-side effect), and Bot-level linters (overrides, seeds, sweeps) apply
 to EVERY effective bot uniformly; failure minimization (`minimize`)
 REJECTS multi-bot scenarios loudly rather than collapsing the fleet
 into a single-bot forgery — restate the minimized failure as a

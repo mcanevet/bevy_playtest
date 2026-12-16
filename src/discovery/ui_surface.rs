@@ -5,10 +5,8 @@
 //! RE-CAPTURES it periodically (`UiSurfaceTracker`, a fixed tick
 //! interval ~twice a second — see `driver.rs`); the report carries
 //! the LATEST snapshot plus bounded delta notes as `ui_surface`,
-//! and click-target consumers additionally use the current snapshot's
-//! widget centers as click targets — refreshed on every recapture, so
-//! the public snapshot lags the world by at most one
-//! interval.
+//! refreshed on every recapture, so the report snapshot lags the
+//! world by at most one interval.
 //!
 //! Sources of declaration, all unions (an entity may be declared
 //! interactable by several independent signals):
@@ -600,7 +598,7 @@ pub fn enumerate_ui_with(world: &World, learned: &LearnedArchetypes) -> UiSurfac
             .to_string(),
     );
     result.notes.push(
-        "aim freshness: enumerated centers reflect the latest recapture, so \
+        "recapture freshness: enumerated centers reflect the latest recapture, so \
          surface changes are observed at the next recapture boundary"
             .to_string(),
     );
@@ -635,13 +633,12 @@ pub(crate) const MAX_SURFACE_DELTA_NOTES: usize = 32;
 /// - Every added/removed entity becomes a note (refusal over silence),
 ///   capped at [`MAX_SURFACE_DELTA_NOTES`]; further deltas collapse
 ///   into one disclosed count.
-/// - The tracked `interactables` vec (and the mirrored
-///   `UiClickTargets`) always reflect the LATEST snapshot, so the
-///   public centers lag at most one recapture interval behind the
-///   world: newly opened menus join its targets on the next
-///   recapture, and a despawned widget's old position can be aimed
-///   at briefly in between. Freshness is eventual, not instant —
-///   and that lag is disclosed (see the enumeration notes).
+/// - The tracked `interactables` vec always reflects the LATEST
+///   snapshot, so the reported entries lag at most one recapture
+///   interval behind the world: newly opened menus join on the next
+///   recapture, and a despawned widget can remain in the snapshot
+///   briefly in between. Freshness is eventual, not instant — and
+///   that lag is disclosed (see the enumeration notes).
 /// - Memory is bounded: one snapshot + at most
 ///   [`MAX_SURFACE_DELTA_NOTES`] + 1 notes.
 #[derive(Debug, Default)]
@@ -701,7 +698,7 @@ impl UiSurfaceTracker {
     }
 
     /// Capture on the FIRST settled frame (tick 0), then on every
-    /// interval boundary. Mirrors `UiClickTargets` on every capture.
+    /// interval boundary.
     ///
     /// `interval` must be ≥ 1 (pass [`Self::recapture_interval`]'s
     /// output — the boundary test divides by it).
@@ -710,7 +707,6 @@ impl UiSurfaceTracker {
         world: &World,
         tick: u64,
         interval: u64,
-        click_targets: &mut Vec<Vec2>,
         learned: &LearnedArchetypes,
     ) {
         debug_assert!(interval > 0, "interval must be >= 1");
@@ -737,8 +733,6 @@ impl UiSurfaceTracker {
                 self.record_delta(tick, &added, &removed);
             }
         }
-        click_targets.clear();
-        click_targets.extend(result.interactables.iter().filter_map(|e| e.center));
         self.last_ids = ids;
         self.snapshot = Some(result);
     }
@@ -941,7 +935,7 @@ fn best_label(world: &World, entity: Entity) -> Option<String> {
 mod tracker_tests {
     //! The tracker is the E4 periodic-recapture contract; these
     //! tests pin cadence, first-capture, delta notes, the note cap
-    //! with disclosed suppression, and click-target mirroring.
+    //! with disclosed suppression, and latest-snapshot freshness.
     //! They drive `observe` with a real Bevy `World` (widget spawns
     //! mid-"run") because the contract is about entity sets, not
     //! mockable inputs.
@@ -970,8 +964,7 @@ mod tracker_tests {
         // needs is_first precedence over the cadence gate).
         let world = test_world();
         let mut tracker = UiSurfaceTracker::default();
-        let mut targets: Vec<Vec2> = Vec::new();
-        tracker.observe(&world, 7, 30, &mut targets, &Default::default());
+        tracker.observe(&world, 7, 30, &Default::default());
         assert!(tracker.snapshot.is_some(), "first observe must capture");
     }
 
@@ -979,20 +972,19 @@ mod tracker_tests {
     fn recaptures_only_on_interval_boundaries_after_first() {
         let world = test_world();
         let mut tracker = UiSurfaceTracker::default();
-        let mut targets: Vec<Vec2> = Vec::new();
-        tracker.observe(&world, 0, 30, &mut targets, &Default::default());
+        tracker.observe(&world, 0, 30, &Default::default());
         // Mutate the world BETWEEN captures: the tracker must not
         // notice it off-boundary (that's the whole point of the
         // cadence — a full archetype sweep every frame would be
         // needlessly expensive).
         let mut world = world;
         let spawned = spawn_pickable(&mut world);
-        tracker.observe(&world, 1, 30, &mut targets, &Default::default());
+        tracker.observe(&world, 1, 30, &Default::default());
         assert!(
             tracker.last_ids.is_empty(),
             "off-boundary observe must not recapture"
         );
-        tracker.observe(&world, 30, 30, &mut targets, &Default::default());
+        tracker.observe(&world, 30, 30, &Default::default());
         assert_eq!(
             tracker.last_ids,
             HashSet::from([spawned]),
@@ -1004,15 +996,14 @@ mod tracker_tests {
     fn requested_recapture_happens_off_boundary_once() {
         let mut world = test_world();
         let mut tracker = UiSurfaceTracker::default();
-        let mut targets: Vec<Vec2> = Vec::new();
-        tracker.observe(&world, 0, 30, &mut targets, &Default::default());
+        tracker.observe(&world, 0, 30, &Default::default());
         let spawned = spawn_pickable(&mut world);
         tracker.request_recapture();
-        tracker.observe(&world, 5, 30, &mut targets, &Default::default());
+        tracker.observe(&world, 5, 30, &Default::default());
         assert_eq!(tracker.last_ids, HashSet::from([spawned]));
         // The request is consumed: the next off-boundary call is idle.
         let later = spawn_pickable(&mut world);
-        tracker.observe(&world, 6, 30, &mut targets, &Default::default());
+        tracker.observe(&world, 6, 30, &Default::default());
         assert!(!tracker.last_ids.contains(&later));
     }
 
@@ -1021,12 +1012,11 @@ mod tracker_tests {
         let mut world = test_world();
         let a = spawn_pickable(&mut world);
         let mut tracker = UiSurfaceTracker::default();
-        let mut targets: Vec<Vec2> = Vec::new();
-        tracker.observe(&world, 0, 30, &mut targets, &Default::default());
+        tracker.observe(&world, 0, 30, &Default::default());
         // Remove `a`, add `b`.
         world.despawn(a);
         let b = spawn_pickable(&mut world);
-        tracker.observe(&world, 30, 30, &mut targets, &Default::default());
+        tracker.observe(&world, 30, 30, &Default::default());
         assert!(tracker
             .notes
             .iter()
@@ -1059,15 +1049,14 @@ mod tracker_tests {
         // The suppression must be DISCLOSED in the final result.
         let mut world = test_world();
         let mut tracker = UiSurfaceTracker::default();
-        let mut targets: Vec<Vec2> = Vec::new();
-        tracker.observe(&world, 0, 1, &mut targets, &Default::default());
+        tracker.observe(&world, 0, 1, &Default::default());
         // Interval 1 => every tick is a boundary; each pair of
         // mutations generates 2 delta notes (added + removed).
         let mut pairs_spawned: Vec<Entity> = Vec::new();
         for tick in 1..=(MAX_SURFACE_DELTA_NOTES as u64 + 10) * 2 {
             let e = spawn_pickable(&mut world);
             pairs_spawned.push(e);
-            tracker.observe(&world, tick, 1, &mut targets, &Default::default());
+            tracker.observe(&world, tick, 1, &Default::default());
         }
         // More than MAX_SURFACE_DELTA_NOTES boundaries fired with
         // deltas: individual notes cap out, suppressed > 0.
@@ -1089,16 +1078,12 @@ mod tracker_tests {
     }
 
     #[test]
-    fn click_targets_carry_geometry_from_the_latest_snapshot() {
-        // Findings 3+4 from review: the Some(center) → click-targets
-        // path had ZERO unit coverage (bare-World tests can never
-        // resolve geometry — ComputedUiTargetCamera is only written
-        // by UiPlugin's prepare systems). Bootstrap the same
-        // headless layout app as tests/it/ui_surface.rs (dev-deps make
-        // the text/asset/image/mesh stacks legal in lib tests), so
-        // the mirroring contract is pinned with a real center —
-        // and the despawn path visibly EMPTIES the target vec
-        // (mutation: "keep stale centers" must fail here).
+    fn snapshot_carries_geometry_from_the_latest_recapture() {
+        // Snapshot geometry needs a real laid-out UI world (bare-World
+        // tests can never resolve geometry — ComputedUiTargetCamera is
+        // only written by UiPlugin's prepare systems). Bootstrap the
+        // same headless layout app as tests/it/ui_surface.rs so the
+        // report snapshot's center and its despawn freshness are pinned.
         use bevy_app::prelude::*;
         use bevy_camera::{Camera, Camera2d, ComputedCameraValues, RenderTargetInfo, Viewport};
         use bevy_input::prelude::*;
@@ -1179,47 +1164,35 @@ mod tracker_tests {
         }
 
         let mut tracker = UiSurfaceTracker::default();
-        let mut targets: Vec<Vec2> = Vec::new();
-        {
-            let world = app.world();
-            tracker.observe(world, 0, 2, &mut targets, &Default::default());
-        }
-        assert_eq!(
-            targets.len(),
-            1,
-            "the laid-out node's center must land in the click targets"
-        );
-        let center = targets[0];
+        tracker.observe(app.world(), 0, 2, &Default::default());
+        let snapshot = tracker
+            .snapshot
+            .as_ref()
+            .expect("first observe captures a snapshot");
+        let hit = snapshot
+            .interactables
+            .iter()
+            .find(|e| e.entity == node)
+            .expect("laid-out node must be in the snapshot");
+        let center = hit.center.expect("laid-out node center resolves");
         assert!(
             (center.x - 400.).abs() < 0.5 && (center.y - 350.).abs() < 0.5,
             "expected center (400, 350), got {center:?}"
         );
 
-        // Off-boundary observe must leave targets untouched.
-        {
-            let world = app.world();
-            tracker.observe(world, 1, 2, &mut targets, &Default::default());
-        }
+        // Off-boundary observe must leave the snapshot untouched.
+        app.world_mut().despawn(node);
+        tracker.observe(app.world(), 1, 2, &Default::default());
         assert_eq!(
-            targets.len(),
+            tracker.snapshot.as_ref().unwrap().interactables.len(),
             1,
-            "off-boundary observe must not touch targets"
+            "off-boundary observe must not recapture"
         );
 
         // Despawn between boundaries: the NEXT boundary recapture
-        // must visibly empty the vec — stale centers must not
-        // survive (the load-bearing mirroring regression).
-        app.world_mut().despawn(node);
-        {
-            let world = app.world();
-            tracker.observe(world, 2, 2, &mut targets, &Default::default());
-        }
-        assert!(
-            targets.is_empty(),
-            "despawned widget's center must leave the click targets: {targets:?}"
-        );
+        // must visibly remove the node from the reported snapshot.
+        tracker.observe(app.world(), 2, 2, &Default::default());
         assert!(tracker.last_ids.is_empty());
-        // And the removal was REPORTED (refusal over silence).
         assert!(
             tracker
                 .notes
@@ -1227,6 +1200,12 @@ mod tracker_tests {
                 .any(|n| n.contains(&format!("removed interactables {node}"))),
             "the despawn must be a delta note: {:?}",
             tracker.notes
+        );
+        let result = tracker.into_result().expect("captured");
+        assert!(
+            result.interactables.is_empty(),
+            "despawned widget must leave the latest snapshot: {:?}",
+            result.interactables
         );
     }
 }

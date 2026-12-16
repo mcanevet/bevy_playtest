@@ -93,7 +93,7 @@ fn replay_divergence_fires_on_nondeterministic_app() {
                 // The negative control: a counter SHARED between the two
                 // Apps (process-global static), i.e. state that differs
                 // between passes — the nondeterminism users hide in games
-                // (wall clock, global RNG). NOT via the ChoiceStream.
+                // (wall clock, global RNG).
                 let j = CALLS.fetch_add(1, Ordering::SeqCst) as f32;
                 for mut t in q.iter_mut() {
                     t.translation.y = j;

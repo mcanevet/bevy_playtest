@@ -398,8 +398,7 @@ mod tests {
                 "wall_time_s": 2.0,
                 "action_log": [],
                 "input_trace": [],
-                "choices": [],
-                "harness_mode": "in_process"
+                    "harness_mode": "in_process"
             }"#,
         )
         .expect("base report parses")

@@ -142,16 +142,6 @@ pub struct SweepMember {
     /// infrastructure failures do NOT fingerprint; they fail the
     /// sweep outright, like they fail a single battery run).
     pub status: Result<String, String>,
-    /// Digest of the recorded bot draw stream on a completed run.
-    /// Present so callers (and tests) can verify the seed override
-    /// actually reached the bot WITHOUT re-running members by hand:
-    /// members sweeping different seeds must show different digests
-    /// (equal digests would mean the override never traveled and
-    /// the sweep degenerated into N copies of one run). Digests are
-    /// comparable WITHIN one process only (std hasher; not stable
-    /// across Rust versions — never persist them). `None` on
-    /// infrastructure failure.
-    pub draw_digest: Option<u64>,
 }
 
 /// A blocking finding aggregated across seeds.
@@ -397,40 +387,21 @@ fn run_member(config: &SweepConfig, seed: u64) -> MemberOutcome {
         params_override: None,
     });
     match result {
-        Ok(report) => {
-            let status = report.status.to_string();
-            let draw_digest = Some(draw_stream_digest(&report.choices));
-            MemberOutcome {
-                member: SweepMember {
-                    seed,
-                    status: Ok(status),
-                    draw_digest,
-                },
-                report: Some(report),
-            }
-        }
+        Ok(report) => MemberOutcome {
+            member: SweepMember {
+                seed,
+                status: Ok(report.status.to_string()),
+            },
+            report: Some(report),
+        },
         Err(e) => MemberOutcome {
             member: SweepMember {
                 seed,
                 status: Err(e.to_string()),
-                draw_digest: None,
             },
             report: None,
         },
     }
-}
-
-/// Within-process digest of a draw stream (see
-/// [`SweepMember::draw_digest`]): the round-tripped JSON array
-/// hashed as bytes, so it captures every recorded field without
-/// requiring `Hash` on [`crate::choice::Choice`]. Std hasher; no
-/// stability guarantees across Rust versions — never persist it.
-fn draw_stream_digest(choices: &[crate::choice::Choice]) -> u64 {
-    use std::hash::{Hash, Hasher};
-    let json = serde_json::to_string(choices).expect("choices serialize");
-    let mut h = std::hash::DefaultHasher::new();
-    json.hash(&mut h);
-    h.finish()
 }
 
 /// The scenario as the members' children ran it, from the first

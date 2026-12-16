@@ -112,10 +112,14 @@
   disabled by its own logic (a console swallowing a frame's clicks)
   still shows `delivered` on the channel — per-reader attribution is
   deliberately not built
-- `choices`: empty for scripted and explorer runs (retained for report
-  schema compatibility). Their action log comes from the action queue
-  instead, and the failure minimizer encodes that action log (see the
-  [minimizer reference](minimize.md#input-encoding-recovery-from-the-recording))
+- **Breaking schema history**: the legacy `choices` field (and its
+  `ChoiceStream`/`Choice`/`ChoiceKind`/`Continuation` types) has been
+  removed. Scripted runs are authored timelines and explorer runs are
+  deterministic schedulers, with no random draw stream to record; the
+  bot's record is `action_log`, which the failure minimizer encodes (see
+  the [minimizer reference](minimize.md#input-encoding-recovery-from-the-recording)).
+  New reports omit `choices`; older reports carrying it still
+  deserialize (unknown fields are ignored).
 - `state_digest`: `[{ frame, hash }]` — per-frame broadened state digests,
   present only when the scenario sets `record_digest: true`; omitted
   (empty) otherwise

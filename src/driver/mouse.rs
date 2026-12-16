@@ -71,35 +71,9 @@ impl CursorInputResource {
     }
 }
 
-/// Enumerated UI click targets captured by the driver loop.
-/// (`takeover` feature): window-space PHYSICAL-pixel centers of
-/// declared interactables, captured after the first frame and
-/// RE-MIRRORED on every periodic recapture by the driver loop
-/// (never a scheduled system — same census / static-scan neutrality
-/// doctrine as the lw capture; see `driver.rs`'s recorder
-/// comments). Between recaptures (up to one interval, ~0.5s) the
-/// centers lag the world: the bot can briefly aim at a moved or
-/// despawned widget's old position and cannot yet aim at a newly
-/// opened one. The resource itself is
-/// unconditional so the bot's targeting math compiles identically
-/// in every build; feature-off builds simply leave `centers`
-/// empty, which simply leaves the target list empty.
-/// Harness bookkeeping is doubly invisible: the digest excludes
-/// `bevy_playtest::`-prefixed resources, and insertion happens
-/// after the capability-census and static-scan capture points.
-#[derive(Resource, Default)]
-pub(crate) struct UiClickTargets {
-    /// Interactable centers in physical window pixels,
-    /// deterministically ordered (entity index — `enumerate_ui`'s
-    /// order).
-    #[cfg_attr(not(feature = "takeover"), allow(dead_code))]
-    pub(crate) centers: Vec<Vec2>,
-}
-
 /// The BEI-declared KEY surface (`input-readers`), captured post-
 /// update by the driver loop from `discovery::bei::read_declared`
-/// for the explorer's declared-surface seeding. Same
-/// resource-bridge doctrine as [`UiClickTargets`]: the bot's
+/// for the explorer's declared-surface seeding. The bot's
 /// in-schedule code cannot reach driver-loop locals, and seeding
 /// the explorer pool from the game's real intent surface (memo
 /// §3.4) is exactly this kind of one-way, one-writer channel.

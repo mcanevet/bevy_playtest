@@ -261,15 +261,12 @@ fn wrapping_window_events_reach_picking_in_process() {
     );
 }
 
-/// Scripted-click coverage: the explorer test above exercises the chaos
-/// mouse path only. Scripted clicks (`bot.mouse_clicks`) go through a
-/// DIFFERENT system (`scripted_mouse_system`) with its own wrapped
-/// writes; dropping those wrappers would leave every other test green
-/// while scripted menu clicks became invisible to picking again.
-///
-/// Isolation: a `scripted` bot with ONLY `mouse_clicks` (no
-/// key_presses) and an empty chaos surface — `chaos_mouse_system` is
-/// gated on `is_chaos_bot`, so the explorer path never runs here.
+/// Scripted-click coverage: the explorer test above exercises the
+/// explorer mouse path only. Scripted clicks (`bot.mouse_clicks`) go
+/// through a DIFFERENT system (`scripted_mouse_system`) with its own
+/// wrapped writes; dropping those wrappers would leave every other
+/// test green while scripted menu clicks became invisible to picking
+/// again.
 #[test]
 fn scripted_clicks_reach_picking_in_process() {
     let _slot = common::run_slot();
@@ -450,7 +447,7 @@ fn motion_probe(
 fn explorer_cursor_moves_reach_accumulated_motion_in_process() {
     let _slot = common::run_slot();
     let scenario: Scenario = serde_json::from_str(
-        r#"{"name":"motion-chaos","bot":{"type":"explorer","seed":42,"raw_surface":{"keys":[],"mouse_buttons":["Left"]}},"duration_s":2.0,"tps":60,"invariants":[]}"#,
+        r#"{"name":"motion-explorer","bot":{"type":"explorer","seed":42,"raw_surface":{"keys":[],"mouse_buttons":["Left"]}},"duration_s":2.0,"tps":60,"invariants":[]}"#,
     )
     .expect("scenario parses");
 

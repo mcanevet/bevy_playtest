@@ -37,7 +37,7 @@
 // Shared test harness (run-slot serialization)
 use crate::common;
 
-/// The litmus scenario: a chaos-bot run with TWO legacy-form x/y
+/// The litmus scenario: a scripted run with TWO legacy-form x/y
 /// clicks (the second teleports the parked cursor → one merged
 /// `cursor_teleport` disclosure entry) and a `nodes_in_bounds`
 /// invariant the moving entity violates from the first Update — a
@@ -94,10 +94,9 @@ fn golden_verdict_tolerates_informational_noise() {
 
 /// Presence is NOT weakened by the exemption: a pinned informational
 /// finding that never occurred still fails the pin with "is missing".
-/// Under a scripted bot (fully scripted — no autonomous
-/// cursor motion, unlike the chaos bot whose own clicks park the
-/// cursor and make even a first positioned click disclose), one
-/// positioned click only parks the cursor (no delta to disclose), so
+/// Under a scripted bot (fully authored — no autonomous cursor
+/// motion), one positioned click only parks the cursor (no delta to
+/// disclose), so
 /// pinning cursor_teleport here is pinning an absent finding — the
 /// pin must reject it. The "is missing" message is asserted, not
 /// just any panic: an exemption bug that silently dropped presence

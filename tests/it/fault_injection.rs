@@ -42,7 +42,7 @@ fn long_scenario() -> Scenario {
     serde_json::from_str(
         r#"{
             "name": "fault-injection-long",
-            "bot": { "type": "explorer", "seed": 42 },
+            "bot": { "type": "scripted", "seed": 42, "passive": true },
             "duration_s": 5.0,
             "tps": 60,
             "invariants": [],

@@ -20,8 +20,8 @@ pub(super) fn check_bots(scenario: &Scenario, errors: &mut Vec<ScenarioError>) {
     // EFFECTIVE BOT — a passive entry is a legal SPECTATOR while
     // its siblings play; a passive bot declaring inputs is an
     // authoring contradiction whoever makes it. Rule 9: seed on a
-    // bots entry is parsed-and-inert in v1 (keyboard-only multi-bot
-    // never draws random choices), documented in the schema page, NOT
+    // bots entry is parsed-and-inert in v1 (a keyboard-only multi-bot
+    // runs fixed authored timelines), documented in the schema page, NOT
     // rejected (silent-parse hazard rejected elsewhere refers to knobs
     // no behavior reads; seed has defined semantics: none).
     let effective_bots: Vec<&BotConfig> = if scenario.bots.is_empty() {
@@ -105,7 +105,7 @@ pub(super) fn check_bots(scenario: &Scenario, errors: &mut Vec<ScenarioError>) {
 }
 
 /// The bot-set grammar: `bot` XOR `bots`, at least one bot, and the v1
-/// multi-bot restrictions (synthetic-keyboard entries, no mouse/gamepad).
+/// multi-bot restrictions (scripted entries, no mouse/gamepad).
 /// Runs before the per-bot lints so those see the validated set.
 pub(super) fn check_bot_set_grammar(scenario: &Scenario, errors: &mut Vec<ScenarioError>) {
     // Bot-set grammar (the multi-bot surface, memo §3.1 rules

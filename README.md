@@ -119,7 +119,8 @@ enumerates clickable widgets as they appear, the `input-readers`
 feature reads Leafwing Input Manager `InputMap` bindings (and enhanced
 input bindings) by reflection, and archetypes that react to clicks are
 learned as targets. The scripted bot (`bot.type: "scripted"`) remains
-for smoke checks and randomized testing. Details in the
+for explicit authored input in smoke checks and failure minimization.
+Details in the
 [report reference](docs/reference/report.md) and
 [declare your actions with Leafwing Input
 Manager](docs/how-to/declare-actions-leafwing.md).
@@ -183,8 +184,7 @@ cannot rot silently.
 - **Target a specific situation** with authored scenarios (data
   files referenced from the same helper): the
   [scenario reference](docs/reference/scenario-schema.md) and
-  [script keys instead of
-  scripted input](docs/how-to/how-to-script-keys.md).
+  [script keys](docs/how-to/how-to-script-keys.md).
 - **Prove a failure reproduces**, then fix it without guessing:
   [prove a bug before fixing
   it](docs/how-to/how-to-prove-then-fix-a-real-bug.md) — the

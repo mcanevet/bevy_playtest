@@ -150,9 +150,12 @@ failure appears, we don't roll the dice again: we leave the seed alone,
 re-run to reproduce while we debug the game, and the same seed proves
 the fix — the run passes again only when the game actually changed.
 
-One qualification: the seed controls the bot's choices, not game-side
-randomness or wall-clock reads, so an unchanged game can still produce
-a different verdict. The battery leaves replay verification off; to
+One qualification: bot input itself is deterministic (authored scripted
+timelines or the explorer scheduler), while game-side randomness and
+wall-clock reads are not controlled by the bot seed — the battery's
+deterministic OS-randomness shim can seed covered game `getrandom()` calls
+from the scenario seed, but an unchanged game can still produce a
+different verdict. The battery leaves replay verification off; to
 prove determinism itself, see
 [prove a scenario is deterministic](../how-to/how-to-prove-a-scenario-is-deterministic.md).
 

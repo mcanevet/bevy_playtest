@@ -1,6 +1,5 @@
 //! Runtime state resources: violations and metrics.
 
-use crate::choice::Choice;
 use crate::rules::Rule;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -312,7 +311,6 @@ pub struct PlaytestReport {
     /// "all delivered".
     #[serde(default)]
     pub input_trace: Vec<InputTraceEntry>,
-    pub choices: Vec<Choice>,
     /// Mode that produced this report.
     pub harness_mode: String,
     /// Provenance of the executed scenario: `"file"`, `"builtin_smoke"`, or
@@ -896,7 +894,6 @@ impl PlaytestReport {
             error: None,
             action_log: vec![],
             input_trace: vec![],
-            choices: vec![],
             harness_mode: "in_process".to_string(),
             scenario_source: None,
             effective_params: None,

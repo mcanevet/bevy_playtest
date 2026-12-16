@@ -100,10 +100,9 @@ fn scenario(seed: u64) -> Scenario {
 /// A fat explorer log that fails the ceiling minimizes to EXACTLY the
 /// Space presses the defect needs (each one load-bearing), and the
 /// regression scenario replays the same rule.
-/// The default battery bot is the explorer, whose reports carry no
-/// `choices` — actions live in `action_log`. An explorer failure
-/// caused by a key press must minimize through the action-log encoder
-/// rather than failing early with `NoReplayableInputs`.
+/// An explorer failure caused by a key press must minimize through the
+/// action-log encoder rather than failing early with
+/// `NoReplayableInputs`.
 #[test]
 fn explorer_action_log_failure_minimizes() {
     let _slot = common::run_slot();
@@ -121,10 +120,6 @@ fn explorer_action_log_failure_minimizes() {
         report.status,
         bevy_playtest::enums::PlaytestStatus::Fail,
         "explorer fixture must fail once it presses a scoring key; report: {report:?}"
-    );
-    assert!(
-        report.choices.is_empty(),
-        "explorer runs emit no choices; the action log is the recorded stream"
     );
     assert!(
         report.action_log.iter().any(|e| e.action == "key_press"),

@@ -215,7 +215,7 @@ PYEOF
     #       is JSON that references sibling files ("uri" entries:
     #       .bin buffers, textures); the fetch loop below parses each
     #       fetched .gltf and pulls its dependencies too, so a .gltf
-    #       is no longer "tolerated missing" — a chaos bot pressing
+    #       is no longer "tolerated missing" — a bot pressing
     #       the level that loads it must not rack up log_error
     #       findings for assets the fixture simply failed to fetch.
     python3 - "${target_dir}/src" > "${target_dir}/.assets.list" << 'PYEOF'

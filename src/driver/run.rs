@@ -8,7 +8,7 @@ use super::explorer::{
 };
 #[cfg(feature = "input-readers")]
 use super::mouse::BeiKeySurface;
-use super::mouse::{CursorInputResource, MouseHoldState, UiClickTargets};
+use super::mouse::{CursorInputResource, MouseHoldState};
 #[cfg(feature = "takeover")]
 use super::oracles::ui_liveness_system;
 use super::oracles::{frame_timing_oracle_system, frozen_world_oracle_system};
@@ -705,11 +705,6 @@ pub(super) fn run_scenario_inner(
     app.init_resource::<GamepadHoldState>();
     app.insert_resource(KeyboardModifierState::default());
     app.insert_resource(CursorInputResource::default());
-    // Enumerated widget targets (`takeover`
-    // — see the census-neutrality comment above). Populated by the
-    // driver loop after the first update; empty until then, which
-    // routes every click through the legacy targeting path.
-    app.insert_resource(UiClickTargets::default());
     // BEI-declared key surface bridge (see [`BeiKeySurface`]).
     #[cfg(feature = "input-readers")]
     app.insert_resource(BeiKeySurface::default());
@@ -851,10 +846,9 @@ pub(super) fn run_scenario_inner(
     // `app.update()` so ComputedNode/UiStack exist), then RE-CAPTURED
     // periodically (`UiSurfaceTracker::recapture_interval`, ~twice a
     // second) so surfaces spawned mid-run (menus, dialogs, tooltips)
-    // join the surface and `UiClickTargets` — the
-    // snapshot-in-time blind spot this replaces. Each recapture's
-    // entity-set deltas are recorded as notes (refusal over silence,
-    // bounded — see UiSurfaceTracker).
+    // join the report snapshot — the snapshot-in-time blind spot this
+    // replaces. Each recapture's entity-set deltas are recorded as
+    // notes (refusal over silence, bounded — see UiSurfaceTracker).
     #[cfg(feature = "takeover")]
     let mut ui_surface_tracker = crate::discovery::ui_surface::UiSurfaceTracker::default();
     #[cfg(feature = "takeover")]
@@ -1081,7 +1075,7 @@ pub(super) fn run_scenario_inner(
         let mut place_tracker = crate::input::archive::PlaceTracker::default();
         let mut ingested = 0usize;
         // Explorer v2 coverage bookkeeping (harness-only; never feeds
-        // back into the bot's choices or the reaction detector).
+        // back into the bot's actions or the reaction detector).
         let mut explorer_seen: std::collections::BTreeMap<String, crate::input::surface::Evidence> =
             std::collections::BTreeMap::new();
         let mut explorer_places: std::collections::BTreeSet<u64> =
@@ -1233,8 +1227,7 @@ pub(super) fn run_scenario_inner(
                     .get_resource::<crate::input::deliver::ActionQueue>()
                     .is_some_and(|q| q.is_idle());
                 // Replay prefix: push the next concrete archived action as
-                // the queue drains (replay actions never draw from the
-                // choice stream and bypass the scheduler).
+                // the queue drains (replay actions bypass the scheduler).
                 let mut replay_action_pushed = false;
                 if let Some(prefix) = replay_prefix.as_mut() {
                     if queue_idle && !place_tracker.action_response_pending() {
@@ -1532,17 +1525,9 @@ pub(super) fn run_scenario_inner(
             }
             #[cfg(feature = "takeover")]
             {
-                let click_targets = app
-                    .world_mut()
-                    .get_resource_mut::<UiClickTargets>()
-                    .map(|mut res| std::mem::take(&mut res.centers))
-                    .unwrap_or_default();
-                // Borrow juggling: `enumerate_ui` takes `&World`, so
-                // the click-targets vec is taken out of the resource,
-                // filled, and put back.
                 // A state transition means a new screen: refresh the
-                // targets now and once more next frame (nodes spawned by
-                // deferred commands lay out one frame later).
+                // surface snapshot now and once more next frame (nodes
+                // spawned by deferred commands lay out one frame later).
                 if !ran_states.is_empty() || recapture_next {
                     ui_surface_tracker.request_recapture();
                 }
@@ -1552,7 +1537,7 @@ pub(super) fn run_scenario_inner(
                 // dump exactly when the enumeration observes (first
                 // snapshot, interval boundaries, forced recaptures
                 // after state transitions). Riding the same boundaries
-                // keeps the two report fields' snapshots in lockstep —
+                // keeps the report fields' snapshots in lockstep —
                 // same tick, same world.
                 let a11y_capture_now = ui_surface_tracker
                     .recapture_pending(frame, ui_recapture_interval)
@@ -1560,14 +1545,12 @@ pub(super) fn run_scenario_inner(
                 let eos_capture_now = ui_surface_tracker
                     .recapture_pending(frame, ui_recapture_interval)
                     || entities_on_screen_latest.is_none();
-                let filled = {
+                {
                     let world = app.world();
-                    let mut targets_taken = click_targets;
                     ui_surface_tracker.observe(
                         world,
                         frame,
                         ui_recapture_interval,
-                        &mut targets_taken,
                         &explorer_learned,
                     );
                     if a11y_capture_now {
@@ -1578,10 +1561,6 @@ pub(super) fn run_scenario_inner(
                             crate::discovery::entities_on_screen::dump_entities_on_screen(world),
                         );
                     }
-                    targets_taken
-                };
-                if let Some(mut res) = app.world_mut().get_resource_mut::<UiClickTargets>() {
-                    res.centers = filled;
                 }
             }
             // Guaranteed end-of-frame recording (see comment above): after
@@ -1723,8 +1702,8 @@ pub(super) fn run_scenario_inner(
                         bei_declared = declared;
                         bei_declared_captured = true;
                         // Publish the key-ELIGIBLE declared names to the
-                        // bot's key surface resource — the same one-way
-                        // bridge doctrine as UiClickTargets.
+                        // bot's key surface resource — a one-way bridge
+                        // from the driver loop to the explorer.
                         if let Some(mut res) = app.world_mut().get_resource_mut::<BeiKeySurface>() {
                             res.keys = crate::discovery::bei::declared_key_pool(&bei_declared);
                         }
@@ -1867,7 +1846,6 @@ pub(super) fn run_scenario_inner(
         .world_mut()
         .remove_resource::<RunState>()
         .unwrap_or_default();
-    let choices: Vec<crate::choice::Choice> = Vec::new();
     // Run-end drains, oracle by oracle: episodes still open at the
     // last frame are judged on the span they accrued, and run-end
     // misses fire. They report into RunViolations, so they run before
@@ -2319,7 +2297,6 @@ pub(super) fn run_scenario_inner(
         error: crash_detected.then(|| "run loop panicked".to_string()),
         action_log,
         input_trace,
-        choices,
         harness_mode: "in_process".to_string(),
         scenario_source: None,
         effective_params: None,

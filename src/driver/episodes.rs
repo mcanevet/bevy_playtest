@@ -13,8 +13,8 @@
 //!   the shortest action sequence (ties: fewest visits, then lowest
 //!   place key) is replayed in a fresh App.
 //! - The replay episode pushes the concrete archived actions through the
-//!   normal `ActionQueue` as it drains, without drawing from the choice
-//!   stream. Each settled frame is reduced with the same
+//!   normal `ActionQueue` as it drains. Each settled frame is reduced
+//!   with the same
 //!   [`crate::input::archive::compute_place_key`] recipe used for
 //!   recording; the place matches once the target key holds for
 //!   [`super::run::MATCH_SETTLE_FRAMES`] consecutive idle frames.
@@ -72,7 +72,6 @@ pub fn run_scenario_with_archive(
     let mut merged_violations = Violations::default();
     let mut action_log = Vec::new();
     let mut input_trace = Vec::new();
-    let mut choices = Vec::new();
     let mut input_count = 0u64;
     let mut worst_frame_ms = 0f64;
     let mut last_report: Option<PlaytestReport> = None;
@@ -155,7 +154,6 @@ pub fn run_scenario_with_archive(
         });
         action_log.append(&mut report.action_log);
         input_trace.append(&mut report.input_trace);
-        choices.append(&mut report.choices);
         input_count += report.metrics.input_count;
         worst_frame_ms = worst_frame_ms.max(report.metrics.worst_frame_ms);
         let crash = report.metrics.crash_detected;
@@ -216,7 +214,6 @@ pub fn run_scenario_with_archive(
     final_report.violations = merged_violations.snapshot();
     final_report.action_log = action_log;
     final_report.input_trace = input_trace;
-    final_report.choices = choices;
     final_report.metrics.input_count = input_count;
     final_report.metrics.worst_frame_ms = worst_frame_ms;
     final_report.frame_count = base;

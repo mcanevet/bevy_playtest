@@ -1,8 +1,8 @@
 //! Scenario schema: DTOs, defaults, and load-time validation.
 //!
 //! Deferred subsystems (golden trajectories, determinism checks,
-//! planner goals, choice-replay, ambiguity gates, expert-rule
-//! invariants, synthetic-pointer) are absent from the schema entirely
+//! planner goals, ambiguity gates, expert-rule invariants,
+//! synthetic-pointer) are absent from the schema entirely
 //! rather than accepted-and-ignored. Scenarios carrying those
 //! fields are rejected by `deny_unknown_fields` with a clear message.
 
@@ -1468,12 +1468,12 @@ impl Scenario {
         !self.bots.is_empty()
     }
 
-    /// The SINGULAR bot, for the single-owner systems (chaos,
-    /// scripted mouse, scripted motion). Validation guarantees a
-    /// scenario reaching the driver has at least one effective bot
-    /// (lint rule 4), and every chaos/mouse-armed bot is singular
-    /// in v1 (lint rules 6/7 reject multi-bot chaos and multi-bot
-    /// mouse inputs), so a validated scenario never hits the
+    /// The SINGULAR bot, for the single-owner systems (scripted
+    /// mouse, scripted motion). Validation guarantees a scenario
+    /// reaching the driver has at least one effective bot (lint
+    /// rule 4), and every mouse-armed bot is singular in v1 (lint
+    /// rules 6/7 reject multi-bot mouse inputs), so a validated
+    /// scenario never hits the
     /// `expect` here. Loud panic over silent no-op (the
     /// component-names lesson: silent holes are the enemy).
     /// Multi-bot consumers must NOT use this — they iterate

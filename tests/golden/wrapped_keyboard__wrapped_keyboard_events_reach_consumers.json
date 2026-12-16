@@ -91,7 +91,6 @@
       }
     ]
   },
-  "choices": [],
   "coverage": {
     "by_evidence": [
       {
@@ -200,49 +199,49 @@
       "channels": 2,
       "churn": false,
       "frame": 0,
-      "surface_hash": 6355698085060850798
+      "surface_hash": 12757131488945897490
     },
     {
       "channels": 2,
       "churn": false,
       "frame": 15,
-      "surface_hash": 6355698085060850798
+      "surface_hash": 12757131488945897490
     },
     {
       "channels": 2,
       "churn": false,
       "frame": 30,
-      "surface_hash": 6355698085060850798
+      "surface_hash": 12757131488945897490
     },
     {
       "channels": 2,
       "churn": false,
       "frame": 45,
-      "surface_hash": 6355698085060850798
+      "surface_hash": 12757131488945897490
     },
     {
       "channels": 2,
       "churn": false,
       "frame": 60,
-      "surface_hash": 6355698085060850798
+      "surface_hash": 12757131488945897490
     },
     {
       "channels": 2,
       "churn": false,
       "frame": 75,
-      "surface_hash": 6355698085060850798
+      "surface_hash": 12757131488945897490
     },
     {
       "channels": 2,
       "churn": false,
       "frame": 90,
-      "surface_hash": 6355698085060850798
+      "surface_hash": 12757131488945897490
     },
     {
       "channels": 2,
       "churn": false,
       "frame": 105,
-      "surface_hash": 6355698085060850798
+      "surface_hash": 12757131488945897490
     }
   ],
   "render_liveness": {
@@ -294,7 +293,7 @@
       "deprecated bevy_ui Interaction/Button widgets are excluded; games still on the legacy marker under-report here",
       "third-party action-map crates need their own readers (see the input-readers feature)",
       "periodic capture: the driver recaptures this surface on a fixed tick interval; a surface alive for less than one interval may be missed",
-      "aim freshness: enumerated centers reflect the latest recapture, so surface changes are observed at the next recapture boundary"
+      "recapture freshness: enumerated centers reflect the latest recapture, so surface changes are observed at the next recapture boundary"
     ]
   },
   "violations": [

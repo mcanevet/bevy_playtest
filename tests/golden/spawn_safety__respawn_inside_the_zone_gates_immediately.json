@@ -151,7 +151,6 @@
       }
     ]
   },
-  "choices": [],
   "coverage": {
     "by_evidence": [
       {
@@ -341,97 +340,97 @@
       "channels": 3,
       "churn": true,
       "frame": 0,
-      "surface_hash": 2784758253389396426
+      "surface_hash": 8492338107942535458
     },
     {
       "channels": 3,
       "churn": true,
       "frame": 15,
-      "surface_hash": 847529373787523290
+      "surface_hash": 2784758253389396426
     },
     {
       "channels": 3,
       "churn": true,
       "frame": 30,
-      "surface_hash": 847529373787523290
+      "surface_hash": 2784758253389396426
     },
     {
       "channels": 3,
       "churn": true,
       "frame": 45,
-      "surface_hash": 847529373787523290
+      "surface_hash": 2784758253389396426
     },
     {
       "channels": 3,
       "churn": true,
       "frame": 60,
-      "surface_hash": 847529373787523290
+      "surface_hash": 2784758253389396426
     },
     {
       "channels": 3,
       "churn": true,
       "frame": 75,
-      "surface_hash": 847529373787523290
+      "surface_hash": 2784758253389396426
     },
     {
       "channels": 3,
       "churn": true,
       "frame": 90,
-      "surface_hash": 847529373787523290
+      "surface_hash": 2784758253389396426
     },
     {
       "channels": 3,
       "churn": true,
       "frame": 105,
-      "surface_hash": 847529373787523290
+      "surface_hash": 2784758253389396426
     },
     {
       "channels": 3,
       "churn": true,
       "frame": 120,
-      "surface_hash": 847529373787523290
+      "surface_hash": 2784758253389396426
     },
     {
       "channels": 3,
       "churn": true,
       "frame": 135,
-      "surface_hash": 847529373787523290
+      "surface_hash": 2784758253389396426
     },
     {
       "channels": 3,
       "churn": true,
       "frame": 150,
-      "surface_hash": 847529373787523290
+      "surface_hash": 2784758253389396426
     },
     {
       "channels": 3,
       "churn": true,
       "frame": 165,
-      "surface_hash": 847529373787523290
+      "surface_hash": 2784758253389396426
     },
     {
       "channels": 3,
       "churn": true,
       "frame": 180,
-      "surface_hash": 847529373787523290
+      "surface_hash": 2784758253389396426
     },
     {
       "channels": 3,
       "churn": true,
       "frame": 195,
-      "surface_hash": 847529373787523290
+      "surface_hash": 2784758253389396426
     },
     {
       "channels": 3,
       "churn": true,
       "frame": 210,
-      "surface_hash": 847529373787523290
+      "surface_hash": 2784758253389396426
     },
     {
       "channels": 3,
       "churn": true,
       "frame": 225,
-      "surface_hash": 847529373787523290
+      "surface_hash": 2784758253389396426
     }
   ],
   "schema_version": 1,
@@ -454,15 +453,15 @@
       "deprecated bevy_ui Interaction/Button widgets are excluded; games still on the legacy marker under-report here",
       "third-party action-map crates need their own readers (see the input-readers feature)",
       "periodic capture: the driver recaptures this surface on a fixed tick interval; a surface alive for less than one interval may be missed",
-      "aim freshness: enumerated centers reflect the latest recapture, so surface changes are observed at the next recapture boundary"
+      "recapture freshness: enumerated centers reflect the latest recapture, so surface changes are observed at the next recapture boundary"
     ]
   },
   "violations": [
     {
       "count": 1,
-      "detail": "entity #47v0 entered the 'Projectile' archetype at (0.000, 0.000, 0.000), within min_distance (0.500) of a same-frame anchor at (0.000, 0.001, 0.000) — nearest distance 0.001; a body appearing inside the danger zone is a state bug at the transition frame, not a transient",
+      "detail": "entity #46v0 entered the 'Projectile' archetype at (0.000, 0.000, 0.000), within min_distance (0.500) of a same-frame anchor at (0.000, 0.001, 0.000) — nearest distance 0.001; a body appearing inside the danger zone is a state bug at the transition frame, not a transient",
       "first_frame": 1,
-      "last_detail": "entity #47v0 entered the 'Projectile' archetype at (0.000, 0.000, 0.000), within min_distance (0.500) of a same-frame anchor at (0.000, 0.001, 0.000) — nearest distance 0.001; a body appearing inside the danger zone is a state bug at the transition frame, not a transient",
+      "last_detail": "entity #46v0 entered the 'Projectile' archetype at (0.000, 0.000, 0.000), within min_distance (0.500) of a same-frame anchor at (0.000, 0.001, 0.000) — nearest distance 0.001; a body appearing inside the danger zone is a state bug at the transition frame, not a transient",
       "last_frame": 1,
       "rule": "spawn_safety",
       "target": "safe_respawns"

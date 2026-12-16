@@ -509,7 +509,7 @@ fn t_multi_5_rejects_bot_and_bots_together() {
     );
 }
 
-/// A chaos entry in `bots`: v1 is scripted-only, and the
+/// A non-scripted entry in `bots`: v1 is scripted-only, and the
 /// rejection names the ENTRY INDEX.
 #[test]
 fn t_multi_5_rejects_explorer_entry_naming_the_index() {

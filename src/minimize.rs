@@ -208,7 +208,7 @@ pub fn ddmin_minimize_with_budget<T: Clone>(
 // Recorded-input encoder (action log -> scripted inputs)
 // ---------------------------------------------------------------------------
 
-/// Encoded replay inputs: scripted scripted channels with
+/// Encoded replay inputs: scripted channels with
 /// the holds the original run DELIVERED.
 #[derive(Clone, Debug, Default)]
 pub struct ReplayInputs {
@@ -967,7 +967,7 @@ mod tests_ml5 {
 
     #[test]
     fn explorer_action_log_encodes_into_replay_inputs() {
-        // An explorer report carries empty `choices` and its actions
+        // An explorer report carries its actions
         // in `action_log`. Key presses, clicks, scrolls and gamepad
         // actions must encode into replayable scripted inputs; hover,
         // wait, text and rejected entries are dropped and disclosed.
@@ -1120,8 +1120,8 @@ mod tests_ml5 {
     #[test]
     fn explorer_key_only_action_log_is_not_no_replayable_inputs() {
         // End-to-end through the minimizer path: an explorer report
-        // with empty choices and key presses in action_log must not
-        // fail early with NoReplayableInputs (the pre-fix error).
+        // with key presses in action_log must not fail early with
+        // NoReplayableInputs (the pre-fix error).
         let report_json = r#"{
             "schema_version": 1,
             "status": "pass",
@@ -1135,7 +1135,6 @@ mod tests_ml5 {
             "action_log": [
                 {"frame": 5, "source": "bot", "action": "key_press", "details": "KeyA hold=2"}
             ],
-            "choices": [],
             "harness_mode": "in_process"
         }"#;
         let report: PlaytestReport = serde_json::from_str(report_json).unwrap();

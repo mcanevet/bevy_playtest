@@ -62,7 +62,7 @@ mod a11y_tests {
     /// App skeleton: DefaultPlugins minus winit (the bot_seam
     /// bootstrap) plus a mover so frozen_world cannot distract,
     /// a Camera2d so UI geometry resolves, and an empty raw
-    /// surface so the chaos bot cannot mutate anything.
+    /// surface so the scripted bot cannot mutate anything.
     fn app_shell() -> App {
         let mut app = App::new();
         app.add_plugins(

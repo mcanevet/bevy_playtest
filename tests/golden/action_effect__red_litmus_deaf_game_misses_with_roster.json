@@ -51,7 +51,6 @@
       }
     ]
   },
-  "choices": [],
   "entities_on_screen": {
     "camera": null,
     "cameras_eligible": 0,
@@ -120,121 +119,121 @@
       "channels": 4,
       "churn": true,
       "frame": 0,
-      "surface_hash": 7769957001884742111
+      "surface_hash": 8993554656901663623
     },
     {
       "channels": 4,
       "churn": true,
       "frame": 15,
-      "surface_hash": 7769957001884742111
+      "surface_hash": 8993554656901663623
     },
     {
       "channels": 4,
       "churn": true,
       "frame": 30,
-      "surface_hash": 7769957001884742111
+      "surface_hash": 8993554656901663623
     },
     {
       "channels": 4,
       "churn": true,
       "frame": 45,
-      "surface_hash": 7769957001884742111
+      "surface_hash": 8993554656901663623
     },
     {
       "channels": 4,
       "churn": true,
       "frame": 60,
-      "surface_hash": 7769957001884742111
+      "surface_hash": 8993554656901663623
     },
     {
       "channels": 4,
       "churn": true,
       "frame": 75,
-      "surface_hash": 7769957001884742111
+      "surface_hash": 8993554656901663623
     },
     {
       "channels": 4,
       "churn": true,
       "frame": 90,
-      "surface_hash": 7769957001884742111
+      "surface_hash": 8993554656901663623
     },
     {
       "channels": 4,
       "churn": true,
       "frame": 105,
-      "surface_hash": 7769957001884742111
+      "surface_hash": 8993554656901663623
     },
     {
       "channels": 4,
       "churn": true,
       "frame": 120,
-      "surface_hash": 7769957001884742111
+      "surface_hash": 8993554656901663623
     },
     {
       "channels": 4,
       "churn": true,
       "frame": 135,
-      "surface_hash": 7769957001884742111
+      "surface_hash": 8993554656901663623
     },
     {
       "channels": 4,
       "churn": true,
       "frame": 150,
-      "surface_hash": 7769957001884742111
+      "surface_hash": 8993554656901663623
     },
     {
       "channels": 4,
       "churn": true,
       "frame": 165,
-      "surface_hash": 7769957001884742111
+      "surface_hash": 8993554656901663623
     },
     {
       "channels": 4,
       "churn": true,
       "frame": 180,
-      "surface_hash": 7769957001884742111
+      "surface_hash": 8993554656901663623
     },
     {
       "channels": 4,
       "churn": true,
       "frame": 195,
-      "surface_hash": 7769957001884742111
+      "surface_hash": 8993554656901663623
     },
     {
       "channels": 4,
       "churn": true,
       "frame": 210,
-      "surface_hash": 7769957001884742111
+      "surface_hash": 8993554656901663623
     },
     {
       "channels": 4,
       "churn": true,
       "frame": 225,
-      "surface_hash": 7769957001884742111
+      "surface_hash": 8993554656901663623
     },
     {
       "channels": 4,
       "churn": true,
       "frame": 240,
-      "surface_hash": 7769957001884742111
+      "surface_hash": 8993554656901663623
     },
     {
       "channels": 4,
       "churn": true,
       "frame": 255,
-      "surface_hash": 7769957001884742111
+      "surface_hash": 8993554656901663623
     },
     {
       "channels": 4,
       "churn": true,
       "frame": 270,
-      "surface_hash": 7769957001884742111
+      "surface_hash": 8993554656901663623
     },
     {
       "channels": 4,
       "churn": true,
       "frame": 285,
-      "surface_hash": 7769957001884742111
+      "surface_hash": 8993554656901663623
     }
   ],
   "schema_version": 1,
@@ -257,7 +256,7 @@
       "deprecated bevy_ui Interaction/Button widgets are excluded; games still on the legacy marker under-report here",
       "third-party action-map crates need their own readers (see the input-readers feature)",
       "periodic capture: the driver recaptures this surface on a fixed tick interval; a surface alive for less than one interval may be missed",
-      "aim freshness: enumerated centers reflect the latest recapture, so surface changes are observed at the next recapture boundary"
+      "recapture freshness: enumerated centers reflect the latest recapture, so surface changes are observed at the next recapture boundary"
     ]
   },
   "violations": [

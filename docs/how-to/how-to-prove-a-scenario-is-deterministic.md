@@ -3,7 +3,7 @@
 The scenario's seed makes a single run reproducible; it does not prove
 the *game* is deterministic. `"verify_replay": true` does: it runs the
 scenario twice against freshly built apps and compares per-frame
-fingerprints (world state + the bot's recorded choices).
+fingerprints (per-frame world state).
 
 ```json
 {

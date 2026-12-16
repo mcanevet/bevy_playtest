@@ -6,8 +6,8 @@
 //! "capped at 2" Levenshtein distance. That constant is LOAD-BEARING
 //! PROSE: the pre-existing suggestion pins
 //! (scenario_schema::scripted_requires_valid_keys' "spce",
-//! ::mouse_clicks_require_valid_buttons' "lift",
-//! ::chaos_surface_mouse_buttons_must_be_known' "midle") all probe
+//! ::mouse_clicks_require_valid_buttons' "lift", and
+//! ::explorer_surface_mouse_buttons_must_be_known' "midle") all probe
 //! DISTANCE-1 typos only. A cap narrowed 2 -> 1 would sail through
 //! the battery green (benign UX direction, nothing crashes) while
 //! silently breaking the documented behavior — every distance-2

@@ -210,7 +210,6 @@ fn report_without_captures_field_deserializes_clean() {
         "wall_time_s": 0.2,
         "error": null,
         "action_log": [],
-        "choices": [],
         "harness_mode": "in_process"
     }"#;
     let report: bevy_playtest::state::PlaytestReport =

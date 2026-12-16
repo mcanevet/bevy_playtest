@@ -181,20 +181,8 @@ fn passive_with_scripted_inputs_rejects() {
 }
 
 /// The HOISTED matrix corners: `passive` promises no inputs, and
-/// the promise is BOT-INDEPENDENT. Before the hoist the honesty
-/// guards were per-bot-type — scripted rejected
-/// passive+scripted-lists, explorer rejected passive+raw_surface —
-/// and the cross corners loaded silently:
-/// - passive CHAOS + mouse_clicks/mouse_motion: the scripted mouse
-///   system is scheduled unconditionally, so the clicks/moves
-///   STILL FIRED while the report claimed an observe-only run —
-///   the loud lie.
-/// - passive CHAOS + key_presses: the synthetic keyboard system
-///   runs only for the scripted bot, so the keys were
-///   silently discarded — a quieter lie, but the scenario still
-///   declared a contradiction the loader swallowed.
-/// - passive SYNTHETIC_KEYBOARD + raw_surface: the mirror corner —
-///   the explorer-side surface guard did not apply.
+/// the promise is BOT-INDEPENDENT. Every bot type rejects declaring
+/// scripted inputs or an input surface alongside `passive`.
 #[test]
 fn passive_explorer_with_mouse_clicks_rejects() {
     let mut json = minimal_scenario("explorer");

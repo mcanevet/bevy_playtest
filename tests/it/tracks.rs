@@ -45,7 +45,7 @@ struct TkPile;
 fn scenario_with_invariant(inv: &str) -> Scenario {
     // "passive": observe-only — the bot promises no inputs, so
     // the behavioral fixtures are pure game-system stories (the
-    // chaos keyboard can't spawn rogue focus holders).
+    // scripted keyboard can't spawn rogue focus holders).
     let json = format!(
         r#"{{"bot":{{"type":"explorer","seed":42,"passive":true}},"duration_s":4.0,"tps":60,
             "invariants":[{{{inv}}}]}}"#
