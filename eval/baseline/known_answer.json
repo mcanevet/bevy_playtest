@@ -6,50 +6,220 @@
     2,
     3,
     4,
-    5
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20
   ],
   "runs": [
     {
       "seed": 1,
-      "status": "Pass",
-      "wall_s": 48.5,
+      "status": "Fail",
+      "wall_s": 36.4,
       "violation_rules": [
+        "frozen_world",
         "render_liveness"
       ],
       "error": null
     },
     {
       "seed": 2,
-      "status": "Pass",
-      "wall_s": 50.9,
+      "status": "Fail",
+      "wall_s": 35.7,
       "violation_rules": [
+        "frozen_world",
         "render_liveness"
       ],
       "error": null
     },
     {
       "seed": 3,
-      "status": "Pass",
-      "wall_s": 51.6,
+      "status": "Fail",
+      "wall_s": 35.4,
       "violation_rules": [
+        "frozen_world",
         "render_liveness"
       ],
       "error": null
     },
     {
       "seed": 4,
-      "status": "Pass",
-      "wall_s": 50.3,
+      "status": "Fail",
+      "wall_s": 35.5,
       "violation_rules": [
+        "frozen_world",
         "render_liveness"
       ],
       "error": null
     },
     {
       "seed": 5,
-      "status": "Pass",
-      "wall_s": 48.9,
+      "status": "Fail",
+      "wall_s": 35.8,
       "violation_rules": [
+        "frozen_world",
+        "render_liveness"
+      ],
+      "error": null
+    },
+    {
+      "seed": 6,
+      "status": "Fail",
+      "wall_s": 35.9,
+      "violation_rules": [
+        "frozen_world",
+        "render_liveness"
+      ],
+      "error": null
+    },
+    {
+      "seed": 7,
+      "status": "Fail",
+      "wall_s": 35.8,
+      "violation_rules": [
+        "frozen_world",
+        "render_liveness"
+      ],
+      "error": null
+    },
+    {
+      "seed": 8,
+      "status": "Fail",
+      "wall_s": 35.4,
+      "violation_rules": [
+        "frozen_world",
+        "render_liveness"
+      ],
+      "error": null
+    },
+    {
+      "seed": 9,
+      "status": "Fail",
+      "wall_s": 36.2,
+      "violation_rules": [
+        "frozen_world",
+        "render_liveness"
+      ],
+      "error": null
+    },
+    {
+      "seed": 10,
+      "status": "Fail",
+      "wall_s": 35.6,
+      "violation_rules": [
+        "frozen_world",
+        "render_liveness"
+      ],
+      "error": null
+    },
+    {
+      "seed": 11,
+      "status": "Fail",
+      "wall_s": 35.7,
+      "violation_rules": [
+        "frozen_world",
+        "render_liveness"
+      ],
+      "error": null
+    },
+    {
+      "seed": 12,
+      "status": "Fail",
+      "wall_s": 35.7,
+      "violation_rules": [
+        "frozen_world",
+        "render_liveness"
+      ],
+      "error": null
+    },
+    {
+      "seed": 13,
+      "status": "Fail",
+      "wall_s": 35.7,
+      "violation_rules": [
+        "frozen_world",
+        "render_liveness"
+      ],
+      "error": null
+    },
+    {
+      "seed": 14,
+      "status": "Fail",
+      "wall_s": 35.6,
+      "violation_rules": [
+        "frozen_world",
+        "render_liveness"
+      ],
+      "error": null
+    },
+    {
+      "seed": 15,
+      "status": "Fail",
+      "wall_s": 35.8,
+      "violation_rules": [
+        "frozen_world",
+        "render_liveness"
+      ],
+      "error": null
+    },
+    {
+      "seed": 16,
+      "status": "Fail",
+      "wall_s": 35.4,
+      "violation_rules": [
+        "frozen_world",
+        "render_liveness"
+      ],
+      "error": null
+    },
+    {
+      "seed": 17,
+      "status": "Fail",
+      "wall_s": 36.0,
+      "violation_rules": [
+        "frozen_world",
+        "render_liveness"
+      ],
+      "error": null
+    },
+    {
+      "seed": 18,
+      "status": "Fail",
+      "wall_s": 35.5,
+      "violation_rules": [
+        "frozen_world",
+        "render_liveness"
+      ],
+      "error": null
+    },
+    {
+      "seed": 19,
+      "status": "Fail",
+      "wall_s": 36.0,
+      "violation_rules": [
+        "frozen_world",
+        "render_liveness"
+      ],
+      "error": null
+    },
+    {
+      "seed": 20,
+      "status": "Fail",
+      "wall_s": 35.5,
+      "violation_rules": [
+        "frozen_world",
         "render_liveness"
       ],
       "error": null
@@ -60,7 +230,7 @@
       "id": "K1",
       "description": "Zero false 'has an effect' claims on inert plants",
       "hits": null,
-      "runs": 5,
+      "runs": 20,
       "median_frame": null,
       "unmeasurable_reason": "phase 1: needs the explorer's own report (per-input attribution)"
     },
@@ -68,7 +238,7 @@
       "id": "K2",
       "description": "Recall on positive plants >= 9/12",
       "hits": null,
-      "runs": 5,
+      "runs": 20,
       "median_frame": null,
       "unmeasurable_reason": "phase 1: needs the explorer's own report (per-input attribution)"
     },
@@ -76,7 +246,7 @@
       "id": "K3",
       "description": "P7: Secret reported as never entered, KeyV untested",
       "hits": null,
-      "runs": 5,
+      "runs": 20,
       "median_frame": null,
       "unmeasurable_reason": "Secret has no OnEnter schedule; needs state enumeration (track_state opt-in) and the phase 1 report"
     },
@@ -84,10 +254,10 @@
       "id": "K4",
       "description": "Find the chord (ShiftLeft+KeyL) or debounce (KeyT) plant (stretch)",
       "hits": null,
-      "runs": 5,
+      "runs": 20,
       "median_frame": null,
       "unmeasurable_reason": "phase 1: needs the explorer's own report (per-input attribution)"
     }
   ],
-  "note": "Baseline: chaos bot (explore off) on main after the cursor fix (#110) and deterministic randomness (#111), measured by the Exploration evaluation workflow on GitHub runners (run 44776521936, commit 85ed12e817889329af586c71bd8fc04ebf692b15); traces omitted."
+  "note": "Baseline: explorer v2 default bot on main after #256 (old bot deleted), measured by the Exploration evaluation workflow on GitHub runners (run 49739427006, commit f982d678ed8d5b5ebb597b06aa83d740207f6a33); 5,000 frames x 20 seeds; raw traces omitted."
 }

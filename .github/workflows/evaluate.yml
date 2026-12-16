@@ -10,7 +10,7 @@ name: Exploration evaluation
 # No schedule. Results change when the code changes, and can also drift
 # with the environment (runner image, software renderer, games using
 # OS-seeded randomness; see the Determinism section of the doc), so the
-# full evaluation (5 x 5,000) is run on demand, against a fresh baseline
+# full evaluation (20 x 5,000) is run on demand, against a fresh baseline
 # when comparing. PRs that can change exploration get a QUICK evaluation
 # (2 seeds x 5,000 frames: same frame budget as the baseline, so median
 # frames compare; hit counts out of 2 do not). Never a required check, so
@@ -36,7 +36,7 @@ on:
     inputs:
       seeds:
         description: Seeds per fixture
-        default: "5"
+        default: "20"
       frames:
         description: Frame budget per run
         default: "5000"
@@ -107,7 +107,7 @@ jobs:
         env:
           FIXTURE: ${{ matrix.fixture }}
           # Quick on PRs; full (or the inputs) when run by hand.
-          SEEDS: ${{ inputs.seeds || (github.event_name == 'pull_request' && '2' || '5') }}
+          SEEDS: ${{ inputs.seeds || (github.event_name == 'pull_request' && '2' || '20') }}
           FRAMES: ${{ inputs.frames || '5000' }}
         run: |
           ./target/debug/bevy_playtest_eval \

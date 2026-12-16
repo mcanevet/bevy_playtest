@@ -6,13 +6,28 @@
     2,
     3,
     4,
-    5
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20
   ],
   "runs": [
     {
       "seed": 1,
       "status": "Fail",
-      "wall_s": 49.1,
+      "wall_s": 75.2,
       "violation_rules": [
         "frozen_world",
         "progress_surface_empty"
@@ -22,7 +37,7 @@
     {
       "seed": 2,
       "status": "Fail",
-      "wall_s": 47.6,
+      "wall_s": 73.6,
       "violation_rules": [
         "frozen_world",
         "progress_surface_empty"
@@ -32,7 +47,7 @@
     {
       "seed": 3,
       "status": "Fail",
-      "wall_s": 49.4,
+      "wall_s": 75.2,
       "violation_rules": [
         "frozen_world",
         "progress_surface_empty"
@@ -42,7 +57,7 @@
     {
       "seed": 4,
       "status": "Fail",
-      "wall_s": 49.0,
+      "wall_s": 74.8,
       "violation_rules": [
         "frozen_world",
         "progress_surface_empty"
@@ -52,7 +67,157 @@
     {
       "seed": 5,
       "status": "Fail",
-      "wall_s": 49.3,
+      "wall_s": 74.9,
+      "violation_rules": [
+        "frozen_world",
+        "progress_surface_empty"
+      ],
+      "error": null
+    },
+    {
+      "seed": 6,
+      "status": "Fail",
+      "wall_s": 77.7,
+      "violation_rules": [
+        "frozen_world",
+        "progress_surface_empty"
+      ],
+      "error": null
+    },
+    {
+      "seed": 7,
+      "status": "Fail",
+      "wall_s": 78.3,
+      "violation_rules": [
+        "frozen_world",
+        "progress_surface_empty"
+      ],
+      "error": null
+    },
+    {
+      "seed": 8,
+      "status": "Fail",
+      "wall_s": 77.0,
+      "violation_rules": [
+        "frozen_world",
+        "progress_surface_empty"
+      ],
+      "error": null
+    },
+    {
+      "seed": 9,
+      "status": "Fail",
+      "wall_s": 77.7,
+      "violation_rules": [
+        "frozen_world",
+        "progress_surface_empty"
+      ],
+      "error": null
+    },
+    {
+      "seed": 10,
+      "status": "Fail",
+      "wall_s": 73.7,
+      "violation_rules": [
+        "frozen_world",
+        "progress_surface_empty"
+      ],
+      "error": null
+    },
+    {
+      "seed": 11,
+      "status": "Fail",
+      "wall_s": 74.1,
+      "violation_rules": [
+        "frozen_world",
+        "progress_surface_empty"
+      ],
+      "error": null
+    },
+    {
+      "seed": 12,
+      "status": "Fail",
+      "wall_s": 72.5,
+      "violation_rules": [
+        "frozen_world",
+        "progress_surface_empty"
+      ],
+      "error": null
+    },
+    {
+      "seed": 13,
+      "status": "Fail",
+      "wall_s": 73.7,
+      "violation_rules": [
+        "frozen_world",
+        "progress_surface_empty"
+      ],
+      "error": null
+    },
+    {
+      "seed": 14,
+      "status": "Fail",
+      "wall_s": 72.4,
+      "violation_rules": [
+        "frozen_world",
+        "progress_surface_empty"
+      ],
+      "error": null
+    },
+    {
+      "seed": 15,
+      "status": "Fail",
+      "wall_s": 71.9,
+      "violation_rules": [
+        "frozen_world",
+        "progress_surface_empty"
+      ],
+      "error": null
+    },
+    {
+      "seed": 16,
+      "status": "Fail",
+      "wall_s": 70.2,
+      "violation_rules": [
+        "frozen_world",
+        "progress_surface_empty"
+      ],
+      "error": null
+    },
+    {
+      "seed": 17,
+      "status": "Fail",
+      "wall_s": 72.9,
+      "violation_rules": [
+        "frozen_world",
+        "progress_surface_empty"
+      ],
+      "error": null
+    },
+    {
+      "seed": 18,
+      "status": "Fail",
+      "wall_s": 72.8,
+      "violation_rules": [
+        "frozen_world",
+        "progress_surface_empty"
+      ],
+      "error": null
+    },
+    {
+      "seed": 19,
+      "status": "Fail",
+      "wall_s": 74.9,
+      "violation_rules": [
+        "frozen_world",
+        "progress_surface_empty"
+      ],
+      "error": null
+    },
+    {
+      "seed": 20,
+      "status": "Fail",
+      "wall_s": 75.9,
       "violation_rules": [
         "frozen_world",
         "progress_surface_empty"
@@ -65,10 +230,10 @@
       "id": "D1",
       "description": "Detect a click or drag interaction",
       "hits": null,
-      "runs": 5,
+      "runs": 20,
       "median_frame": null,
       "unmeasurable_reason": "phase 2: the bot cannot drag yet; the report must list drag as not emitted"
     }
   ],
-  "note": "Baseline: chaos bot (explore off) on main after the cursor fix (#110) and deterministic randomness (#111), measured by the Exploration evaluation workflow on GitHub runners (run 44776521936, commit 85ed12e817889329af586c71bd8fc04ebf692b15); traces omitted."
+  "note": "Baseline: explorer v2 default bot on main after #256 (old bot deleted), measured by the Exploration evaluation workflow on GitHub runners (run 49739427006, commit f982d678ed8d5b5ebb597b06aa83d740207f6a33); 5,000 frames x 20 seeds; raw traces omitted."
 }

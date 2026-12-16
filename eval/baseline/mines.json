@@ -6,13 +6,28 @@
     2,
     3,
     4,
-    5
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20
   ],
   "runs": [
     {
       "seed": 1,
       "status": "Fail",
-      "wall_s": 61.6,
+      "wall_s": 108.1,
       "violation_rules": [
         "frozen_world",
         "progress_surface_empty"
@@ -22,7 +37,7 @@
     {
       "seed": 2,
       "status": "Fail",
-      "wall_s": 65.4,
+      "wall_s": 108.9,
       "violation_rules": [
         "frozen_world",
         "progress_surface_empty"
@@ -32,7 +47,7 @@
     {
       "seed": 3,
       "status": "Fail",
-      "wall_s": 91.0,
+      "wall_s": 112.5,
       "violation_rules": [
         "frozen_world",
         "progress_surface_empty"
@@ -42,7 +57,7 @@
     {
       "seed": 4,
       "status": "Fail",
-      "wall_s": 86.7,
+      "wall_s": 109.3,
       "violation_rules": [
         "frozen_world",
         "progress_surface_empty"
@@ -52,7 +67,158 @@
     {
       "seed": 5,
       "status": "Fail",
-      "wall_s": 92.1,
+      "wall_s": 106.2,
+      "violation_rules": [
+        "frozen_world",
+        "progress_surface_empty"
+      ],
+      "error": null
+    },
+    {
+      "seed": 6,
+      "status": "Fail",
+      "wall_s": 96.4,
+      "violation_rules": [
+        "frozen_world",
+        "progress_surface_empty"
+      ],
+      "error": null
+    },
+    {
+      "seed": 7,
+      "status": "Fail",
+      "wall_s": 108.4,
+      "violation_rules": [
+        "frozen_world",
+        "progress_surface_empty"
+      ],
+      "error": null
+    },
+    {
+      "seed": 8,
+      "status": "Fail",
+      "wall_s": 97.4,
+      "violation_rules": [
+        "frozen_world",
+        "progress_surface_empty"
+      ],
+      "error": null
+    },
+    {
+      "seed": 9,
+      "status": "Fail",
+      "wall_s": 102.4,
+      "violation_rules": [
+        "frozen_world",
+        "progress_surface_empty"
+      ],
+      "error": null
+    },
+    {
+      "seed": 10,
+      "status": "Fail",
+      "wall_s": 99.2,
+      "violation_rules": [
+        "frozen_world",
+        "progress_surface_empty"
+      ],
+      "error": null
+    },
+    {
+      "seed": 11,
+      "status": "Fail",
+      "wall_s": 97.5,
+      "violation_rules": [
+        "frozen_world",
+        "progress_surface_empty"
+      ],
+      "error": null
+    },
+    {
+      "seed": 12,
+      "status": "Fail",
+      "wall_s": 104.5,
+      "violation_rules": [
+        "frozen_world",
+        "progress_surface_empty"
+      ],
+      "error": null
+    },
+    {
+      "seed": 13,
+      "status": "Fail",
+      "wall_s": 101.4,
+      "violation_rules": [
+        "frozen_world",
+        "progress_surface_empty"
+      ],
+      "error": null
+    },
+    {
+      "seed": 14,
+      "status": "Fail",
+      "wall_s": 103.3,
+      "violation_rules": [
+        "frozen_world",
+        "progress_surface_empty"
+      ],
+      "error": null
+    },
+    {
+      "seed": 15,
+      "status": "Fail",
+      "wall_s": 89.9,
+      "violation_rules": [
+        "frozen_world",
+        "frozen_world_idle",
+        "progress_surface_empty"
+      ],
+      "error": null
+    },
+    {
+      "seed": 16,
+      "status": "Fail",
+      "wall_s": 107.6,
+      "violation_rules": [
+        "frozen_world",
+        "progress_surface_empty"
+      ],
+      "error": null
+    },
+    {
+      "seed": 17,
+      "status": "Fail",
+      "wall_s": 110.7,
+      "violation_rules": [
+        "frozen_world",
+        "progress_surface_empty"
+      ],
+      "error": null
+    },
+    {
+      "seed": 18,
+      "status": "Fail",
+      "wall_s": 110.1,
+      "violation_rules": [
+        "frozen_world",
+        "progress_surface_empty"
+      ],
+      "error": null
+    },
+    {
+      "seed": 19,
+      "status": "Fail",
+      "wall_s": 102.8,
+      "violation_rules": [
+        "frozen_world",
+        "progress_surface_empty"
+      ],
+      "error": null
+    },
+    {
+      "seed": 20,
+      "status": "Fail",
+      "wall_s": 98.4,
       "violation_rules": [
         "frozen_world",
         "progress_surface_empty"
@@ -64,43 +230,43 @@
     {
       "id": "M1",
       "description": "Start a game (Playing)",
-      "hits": 5,
-      "runs": 5,
-      "median_frame": 489,
+      "hits": 20,
+      "runs": 20,
+      "median_frame": 33,
       "unmeasurable_reason": null
     },
     {
       "id": "M2",
       "description": "Reveal ~10 tiles: Game written >= 11 times (1 new-game click + 10 tile reveals; extra new-game clicks also count)",
-      "hits": 3,
-      "runs": 5,
-      "median_frame": 3459,
+      "hits": 20,
+      "runs": 20,
+      "median_frame": 2405,
       "unmeasurable_reason": null
     },
     {
       "id": "M3",
       "description": "Reveal at least one tile (Game written again after the new-game click)",
-      "hits": 5,
-      "runs": 5,
-      "median_frame": 495,
+      "hits": 20,
+      "runs": 20,
+      "median_frame": 50,
       "unmeasurable_reason": null
     },
     {
       "id": "M4",
       "description": "Return to the menu after playing",
-      "hits": 4,
-      "runs": 5,
-      "median_frame": 2979,
+      "hits": 20,
+      "runs": 20,
+      "median_frame": 1924,
       "unmeasurable_reason": null
     },
     {
       "id": "M5",
       "description": "Start three games (difficulty itself is not visible)",
-      "hits": 0,
-      "runs": 5,
-      "median_frame": null,
+      "hits": 20,
+      "runs": 20,
+      "median_frame": 2473,
       "unmeasurable_reason": null
     }
   ],
-  "note": "Baseline: chaos bot (explore off) on main after the cursor fix (#110) and deterministic randomness (#111), measured by the Exploration evaluation workflow on GitHub runners (run 44776521936, commit 85ed12e817889329af586c71bd8fc04ebf692b15); traces omitted."
+  "note": "Baseline: explorer v2 default bot on main after #256 (old bot deleted), measured by the Exploration evaluation workflow on GitHub runners (run 49739427006, commit f982d678ed8d5b5ebb597b06aa83d740207f6a33); 5,000 frames x 20 seeds; raw traces omitted."
 }
