@@ -34,24 +34,7 @@ pub(super) struct MouseHoldState {
     /// accepts multiple clicks per frame and clicks scheduled while a
     /// hold is active; every declared click gets a matching release.
     pub(super) scripted_pending: Vec<(bevy_input::mouse::MouseButton, u64)>,
-    /// Explore-mode drag in progress: the cursor moves from `from` to
-    /// `to` while the chaos hold lasts, arriving on frame `end` (the
-    /// release frame).
-    chaos_drag: Option<ChaosDrag>,
 }
-
-#[derive(Clone, Copy)]
-struct ChaosDrag {
-    from: Vec2,
-    to: Vec2,
-    start: u64,
-    end: u64,
-}
-
-/// Frames an explore-mode drag takes from press to release: one short
-/// of two default ticks, so the release (a frame with no new press)
-/// does not land on the mouse's next tick.
-const DRAG_FRAMES: u64 = 11;
 
 impl MouseHoldState {
     /// Register a press from one source. Emits `true` when the
@@ -123,12 +106,6 @@ pub(crate) struct UiClickTargets {
     /// deterministically ordered (entity index — `enumerate_ui`'s
     /// order).
     pub(crate) centers: Vec<Vec2>,
-    /// Name and disabled flag of each center, same order (explorer).
-    pub(crate) ids: Vec<(String, bool)>,
-    /// Whether each center can be dragged, same order.
-    pub(crate) draggable: Vec<bool>,
-    /// Whether each center accepts drops, same order.
-    pub(crate) drop_target: Vec<bool>,
 }
 
 /// The BEI-declared KEY surface (`input-readers`), captured post-
@@ -147,84 +124,6 @@ pub(crate) struct BeiKeySurface {
     /// Canonical key names, deterministically ordered (reader row
     /// order — context entity, action entity, binding entity).
     pub(crate) keys: Vec<String>,
-}
-
-/// The node a click on `hovered` should credit, if any. A game handling
-/// clicks with one global observer recognizes its targets by one of its
-/// own components (`TileCell`, `ButtonAction`), so the credit goes to
-/// the hovered node or its nearest ancestor (up to three levels) that
-/// carries a game-defined component: a cell's number label credits the
-/// cell, and plain labels or layout containers are never learned. When
-/// component names are unreadable (bevy `debug` off) the hovered node
-/// itself is credited. A node covering half the window or more is
-/// layout, never a target.
-#[cfg(feature = "takeover")]
-fn credited_node(world: &World, hovered: Entity, window_area: f32) -> Option<Entity> {
-    let mut entity = hovered;
-    for _ in 0..=3 {
-        let computed = world.get::<bevy_ui::ComputedNode>(entity)?;
-        let size = computed.size;
-        if window_area > 0.0 && size.x * size.y >= 0.5 * window_area {
-            return None;
-        }
-        match has_game_component(world, entity) {
-            Some(true) => return Some(entity),
-            None => return Some(hovered),
-            Some(false) => {}
-        }
-        entity = world.get::<ChildOf>(entity)?.parent();
-    }
-    None
-}
-
-/// Whether `entity` carries a component defined outside the engine and
-/// the standard library; None when component names are masked.
-#[cfg(feature = "takeover")]
-fn has_game_component(world: &World, entity: Entity) -> Option<bool> {
-    let entity_ref = world.get_entity(entity).ok()?;
-    let mut game = false;
-    for &id in entity_ref.archetype().components() {
-        let name = world.components().get_info(id)?.name().to_string();
-        if name.starts_with('<') {
-            return None;
-        }
-        if !crate::explorer::is_engine_type_path(&name) {
-            game = true;
-        }
-    }
-    Some(game)
-}
-
-/// Archetypes of the laid-out UI nodes the mouse pointer hovers.
-#[cfg(feature = "takeover")]
-pub(super) fn hovered_archetypes(world: &World) -> Vec<Vec<usize>> {
-    let Some(hover) = world.get_resource::<bevy_picking::hover::HoverMap>() else {
-        return Vec::new();
-    };
-    let Some(hits) = hover.get(&bevy_picking::pointer::PointerId::Mouse) else {
-        return Vec::new();
-    };
-    let window_area = world
-        .iter_entities()
-        .find_map(|e| {
-            e.get::<bevy_window::PrimaryWindow>()?;
-            let w = e.get::<bevy_window::Window>()?;
-            Some(w.physical_width() as f32 * w.physical_height() as f32)
-        })
-        .unwrap_or(0.0);
-    let mut entities: Vec<Entity> = hits
-        .keys()
-        .filter_map(|&e| credited_node(world, e, window_area))
-        .collect();
-    entities.sort_unstable_by_key(|e| e.index());
-    entities.dedup();
-    let mut keys: Vec<Vec<usize>> = entities
-        .into_iter()
-        .filter_map(|e| crate::discovery::ui_surface::archetype_key(world, e))
-        .collect();
-    keys.sort();
-    keys.dedup();
-    keys
 }
 
 /// Chaos mouse bot: on input-rate ticks, picks a random surface button,
@@ -257,7 +156,6 @@ pub(super) fn chaos_mouse_system(
     mut hold_state: ResMut<MouseHoldState>,
     mut cursor: ResMut<CursorInputResource>,
     ui_targets: Res<UiClickTargets>,
-    mut explorer: ResMut<crate::explorer::Explorer>,
     // Entity only: the Window itself is read through `writers.primary`
     // (a second `&Window` query would conflict with its `&mut Window`).
     primary_window: Query<Entity, With<bevy_window::PrimaryWindow>>,
@@ -287,40 +185,17 @@ pub(super) fn chaos_mouse_system(
             )
         });
 
-    // Drag in progress: one cursor step per frame (picking needs
-    // motion WHILE pressed for DragStart/Drag), reaching `to` on the
-    // release frame, before the release below.
-    if let Some(drag) = hold_state.chaos_drag {
-        if state.frame > drag.start {
-            let t = ((state.frame - drag.start) as f32 / (drag.end - drag.start) as f32).min(1.0);
-            let pos = drag.from.lerp(drag.to, t);
-            let last_pos = cursor.position();
-            cursor.set(pos);
-            writers.cursor_moved(window.map(|(e, _, _)| e), pos, last_pos);
-        }
-        if state.frame >= drag.end {
-            hold_state.chaos_drag = None;
-        }
-    }
-
     // Release held button if its hold duration expired. Only the last
     // outstanding hold on a button emits `Released` — a scripted click
     // holding the same button keeps it pressed.
-    let mut released_now = false;
     if let Some((button, release_at)) = hold_state.chaos_pending {
         if state.frame >= release_at {
             if hold_state.release(button) {
                 writers.click(window.map(|(e, _, _)| e), button, ButtonState::Released);
             }
             hold_state.chaos_pending = None;
-            released_now = true;
             // Cursor stays where it was — hover state persists.
         }
-    }
-    // Explore mode: no new press on a release frame (a drop's reaction
-    // would be credited to the new click).
-    if explorer.enabled && released_now {
-        return;
     }
 
     if hold_state.chaos_pending.is_some() || !state.frame.is_multiple_of(interval) {
@@ -332,18 +207,6 @@ pub(super) fn chaos_mouse_system(
     if scenario.single_bot().passive {
         return;
     }
-    // Explore mode: the mouse presses on its own tick, or takes the
-    // keyboard's when the keyboard (which runs first) left it unused.
-    let mut own_tick = true;
-    if explorer.enabled {
-        own_tick = crate::explorer::Explorer::mouse_turn(state.frame, interval);
-        let spare = crate::explorer::Explorer::keyboard_turn(state.frame, interval)
-            && !explorer.keyboard_acted(state.frame);
-        if !own_tick && !spare {
-            return;
-        }
-    }
-
     // Surface: declared mouse_buttons. `Some(surface)` is authoritative:
     // an explicitly empty list opts OUT of chaos mouse (keyboard-only
     // chaos). Absent surface = default three buttons (default-on).
@@ -399,60 +262,7 @@ pub(super) fn chaos_mouse_system(
     let extent = window
         .map(|(_, size, _)| size)
         .unwrap_or(Vec2::splat(HEADLESS_CLICK_EXTENT));
-    // Explore mode: 3 of 4 clicks go to the least-tried ENABLED widget
-    // on this screen (tie broken by the draw's upper bits), 1 of 4 keep
-    // the random position so undeclared regions are still probed.
-    // Explore mode: every few mouse actions is a drag (often when a
-    // node on screen declares drag handling, rarely otherwise, see
-    // `Explorer::drag_due`). A drag starts from a draggable node when
-    // there is one, else picks its start like a click.
-    let enabled: Vec<usize> = (0..ui_targets.centers.len())
-        .filter(|&i| ui_targets.ids.get(i).is_some_and(|(_, disabled)| !disabled))
-        .collect();
-    let draggable: Vec<usize> = enabled
-        .iter()
-        .copied()
-        .filter(|&i| ui_targets.draggable.get(i).copied().unwrap_or(false))
-        .collect();
-    let drop_targets: Vec<usize> = enabled
-        .iter()
-        .copied()
-        .filter(|&i| ui_targets.drop_target.get(i).copied().unwrap_or(false))
-        .collect();
-    let is_drag =
-        explorer.enabled && explorer.drag_due(!draggable.is_empty() || !drop_targets.is_empty());
-    let action = if is_drag { "drag" } else { "click" };
-    let starts = if is_drag && !draggable.is_empty() {
-        &draggable
-    } else {
-        &enabled
-    };
-    let explore_target = if explorer.enabled && !pos_draw.is_multiple_of(4) {
-        let names: Vec<&str> = starts
-            .iter()
-            .map(|&i| ui_targets.ids[i].0.as_str())
-            .collect();
-        if names.is_empty() {
-            None
-        } else {
-            let tied = explorer.least_tried(action, &names);
-            let pick = tied[((pos_draw >> 2) as usize) % tied.len()];
-            explorer.record(action, names[pick]);
-            // Index into `enabled`, so the drag destination can skip it.
-            let start = enabled
-                .iter()
-                .position(|&i| i == starts[pick])
-                .unwrap_or(pick);
-            Some((start, ui_targets.centers[starts[pick]]))
-        }
-    } else {
-        None
-    };
-    let start_widget = explore_target.map(|(pick, _)| pick);
-    let pos = if let Some((_, center_physical)) = explore_target {
-        let scale = window.map(|(_, _, scale)| scale).unwrap_or(1.0);
-        center_physical / scale
-    } else if !explorer.enabled && pos_draw % 2 == 1 && !ui_targets.centers.is_empty() {
+    let pos = if pos_draw % 2 == 1 && !ui_targets.centers.is_empty() {
         // Select the widget by the remaining bits, deterministically:
         // the list is entity-index-ordered (see UiClickTargets).
         let index = ((pos_draw >> 1) as usize) % ui_targets.centers.len();
@@ -474,60 +284,6 @@ pub(super) fn chaos_mouse_system(
     writers.click(window.map(|(e, _, _)| e), button, ButtonState::Pressed);
     state.metrics.input_count += 1;
     hold_state.press(button);
-    let mut release_at = state.frame + hold_frames;
-    if explorer.enabled {
-        explorer.note_mouse_action(is_drag);
-    }
-    if is_drag {
-        // Destination: a second recorded position draw, same frame.
-        // 3 of 4: a drop target other than the start when there is one,
-        // else another enabled widget (so DragDrop can fire on it);
-        // otherwise a random point, as for clicks.
-        let to_draw = choices.0.below_kind(
-            state.frame,
-            1u64 << 32,
-            crate::choice::ChoiceKind::MousePosition,
-        );
-        let scale = window.map(|(_, _, scale)| scale).unwrap_or(1.0);
-        let drops: Vec<usize> = (0..enabled.len())
-            .filter(|&i| Some(i) != start_widget && drop_targets.contains(&enabled[i]))
-            .collect();
-        let others: Vec<usize> = if drops.is_empty() {
-            (0..enabled.len())
-                .filter(|&i| Some(i) != start_widget)
-                .collect()
-        } else {
-            drops
-        };
-        let to = if !to_draw.is_multiple_of(4) && !others.is_empty() {
-            let other = others[((to_draw >> 2) as usize) % others.len()];
-            ui_targets.centers[enabled[other]] / scale
-        } else {
-            Vec2::new(
-                (to_draw >> 16) as f32 / 65536.0 * extent.x,
-                (to_draw & 0xFFFF) as f32 / 65536.0 * extent.y,
-            )
-        };
-        release_at = state.frame + DRAG_FRAMES;
-        hold_state.chaos_drag = Some(ChaosDrag {
-            from: pos,
-            to,
-            start: state.frame,
-            end: release_at,
-        });
-    }
+    let release_at = state.frame + hold_frames;
     hold_state.chaos_pending = Some((button, release_at));
-    if explorer.enabled {
-        // Only a click arms the learning probe: a drag sweeps the cursor
-        // over other nodes, whose reactions are not the start node's.
-        // Only a click on the mouse's own tick arms the learning probe:
-        // a drag sweeps the cursor over other nodes, and a borrowed
-        // keyboard tick has key releases landing right after it.
-        explorer.note_press(
-            state.frame,
-            start_widget.is_none() && !is_drag && own_tick,
-            release_at,
-            is_drag,
-        );
-    }
 }

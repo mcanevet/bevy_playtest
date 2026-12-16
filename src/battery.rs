@@ -47,26 +47,14 @@
 //! `cargo build --release` compiles the game WITHOUT the feature: the
 //! plugin lines are cfg'd out and zero playtest bytes ship.
 
-use crate::discovery::source_scan;
 use crate::plugin::ENV_REPORT;
 use crate::plugin::ENV_SCENARIO;
-use crate::scenario::BACKBONE_KEYS;
 use crate::state::PlaytestReport;
 use std::io::{Read, Write};
 use std::sync::{Arc, Mutex};
 
-/// [`BACKBONE_KEYS`] as an owned `Vec<String>` in CANONICAL
-/// (sorted) order — the comparison form for set-equality checks
-/// against scan-derived surfaces, which emit alphabetically (the
-/// backbone itself keeps its declared order).
-fn backbone_keys_vec_sorted() -> Vec<String> {
-    let mut keys: Vec<String> = BACKBONE_KEYS.iter().map(|s| s.to_string()).collect();
-    keys.sort();
-    keys
-}
-
 /// Scenario selector for [`run`]: the built-in default battery
-/// (zero-config battery run — chaos bot, all oracles, generous
+/// (zero-config battery run — explorer bot, all oracles, generous
 /// liveness timeout). Pass a scenario file path instead to run an
 /// authored scenario.
 pub use crate::plugin::BATTERY_LITERAL as BUILTIN_BATTERY;
@@ -482,69 +470,6 @@ pub(crate) fn run_with_duration(
     populate_symlink_tree(&child_cwd);
 
     let mut scenario_arg = config.scenario.clone();
-    // Source-derived surface layering (parent-side): an authored
-    // scenario file always wins (declaration beats inference); only
-    // the built-in battery literal, whose key surface is undeclared,
-    // gets the scan-derived surface.
-    //
-    // Cost: milliseconds (a text pass over the game's `src/`),
-    // paid per battery run — no probing, no game execution beyond
-    // the run itself. Provenance: report.source_derived_keys +
-    // report.source_derived_notes (the scan's hit records carry
-    // file:line).
-    let mut source_layered: Option<crate::discovery::source_scan::LayeredKeys> = None;
-    if scenario_arg == BUILTIN_BATTERY && !source_scan::scan_disabled() {
-        if let Some(root) = source_scan::scan_root_from_env() {
-            let result = source_scan::scan_from_root(&root);
-            let layered = source_scan::layered_chaos_keys(&result);
-            // SET equality, not order: the scan-hit arm emits
-            // alphabetically while the fallback arm keeps backbone
-            // order, so a scan citing exactly the backbone 8 must
-            // count as "no change". NOTE order is LOAD-BEARING in
-            // the driver (the bot indexes keys positionally), so
-            // "no change" here really means: the surface stays
-            // the DECLARED backbone — no rewrite, no stamp.
-            let is_backbone_set = {
-                let mut scan_sorted = layered.keys.clone();
-                scan_sorted.sort();
-                scan_sorted == backbone_keys_vec_sorted()
-            };
-            if !is_backbone_set {
-                // The scan REPLACED the blind default with its own
-                // poison-filtered surface: rewrite the scenario the
-                // child receives (the parent writes a variant file). A set-equal
-                // surface (empty scan or exactly the backbone)
-                // leaves the declared default surface untouched
-                // and stays
-                // unstamped, preserving the None honesty contract.
-                let mut scenario = crate::plugin::battery_scenario().map_err(|e| {
-                    BatteryError::Spawn(format!("source-layered battery scenario: {e}"))
-                })?;
-                // Fleet levers (R1): the seed/surface overrides stamp
-                // EVERY effective bot — a `bots:`-authored scenario is
-                // a fleet of players all swept the same way. Mutually
-                // exclusive with `bot`, so touching both arms is
-                // harmless when the scenario is single-bot (one arm
-                // is always empty/None).
-                for bot in scenario.bots.iter_mut().chain(scenario.bot.as_mut()) {
-                    bot.raw_surface = Some(crate::scenario::RawSurface {
-                        keys: layered.keys.clone(),
-                        keys_given: true,
-                        ..Default::default()
-                    });
-                }
-                let layered_path = dir.join("scenario.source_layered.json");
-                let json = serde_json::to_string_pretty(&scenario).map_err(|e| {
-                    BatteryError::Spawn(format!("serialize source-layered scenario: {e}"))
-                })?;
-                std::fs::write(&layered_path, json).map_err(|e| {
-                    BatteryError::Spawn(format!("write source-layered scenario: {e}"))
-                })?;
-                scenario_arg = layered_path.to_string_lossy().into_owned();
-                source_layered = Some(layered);
-            }
-        }
-    }
 
     // The duration applies LAST, on top of the scenario chosen above
     // (so the source-layered surface is kept), via a variant file like
@@ -752,10 +677,6 @@ pub(crate) fn run_with_duration(
     // Source-scan honesty fields: stamped only when the scan-hit
     // arm REPLACED the WASD/arrows default (the fallback arm runs the
     // unchanged default and leaves both fields None).
-    if let Some(layered) = source_layered {
-        report.source_derived_keys = Some(layered.keys);
-        report.source_derived_notes = Some(layered.notes);
-    }
     // Human summary (opt-in, parent-side only): AFTER every stamp so
     // the printed block tells the same story the written report does.
     // Printed by the parent — the child's env contract stays

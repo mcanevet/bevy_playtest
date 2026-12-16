@@ -1,6 +1,4 @@
 use super::chaos_keyboard::{chaos_bot_system, ChaosHoldState};
-#[cfg(feature = "takeover")]
-use super::chaos_mouse::hovered_archetypes;
 #[cfg(feature = "input-readers")]
 use super::chaos_mouse::BeiKeySurface;
 use super::chaos_mouse::{chaos_mouse_system, CursorInputResource, MouseHoldState, UiClickTargets};
@@ -461,7 +459,6 @@ pub(super) struct EpisodeCarry {
     pub(super) oracle_books: Option<crate::held::HeldBooks>,
     pub(super) dangling: Option<crate::invariant_eval::DanglingRefSweep>,
     pub(super) progress: Option<crate::progress::ProgressRecorder>,
-    pub(super) exploration: Option<crate::explorer::ExplorationCarry>,
     pub(super) entities_observable: bool,
 }
 
@@ -680,16 +677,6 @@ pub(super) fn run_scenario_inner(
     // BEI-declared key surface bridge (see [`BeiKeySurface`]).
     #[cfg(feature = "input-readers")]
     app.insert_resource(BeiKeySurface::default());
-    // Explorer arming: chaos explore is single-owner in v1 (lint
-    // rule 6), so the singular read is THE read. A bots fleet is
-    // keyboard-scripted only — `explore` on an entry is inert.
-    app.insert_resource(crate::explorer::Explorer::new(
-        scenario
-            .bot
-            .as_ref()
-            .is_some_and(|b| b.explore && b.bot_type == BotType::Chaos),
-    ));
-
     app.insert_resource(crate::invariant_eval::ScenarioInvariants(
         scenario.invariants.clone(),
     ));
@@ -727,9 +714,6 @@ pub(super) fn run_scenario_inner(
     app.add_systems(
         Update,
         (
-            // Keyboard first: in explore mode the mouse checks whether
-            // the keyboard used its turn this frame.
-            //
             // While an `ActionQueue` exists it owns the input devices:
             // the bots below stand down, so no two writers share a
             // held button, the cursor or the pad.
@@ -1092,9 +1076,7 @@ pub(super) fn run_scenario_inner(
         };
         let allow_stall = trigger_stall || config_phase_target.is_some();
         // Archetypes whose clicks reacted, for the surface's Learned
-        // tier. The v1 explorer's own set is armed only for the chaos
-        // bot, so the scheduler bot keeps its own, fed by its reaction
-        // records.
+        // tier, fed by the scheduler's reaction records.
         let mut explorer_learned: std::collections::BTreeSet<Vec<usize>> =
             std::collections::BTreeSet::new();
         // Surface inputs, fixed for the run. With a declared raw
@@ -1480,11 +1462,9 @@ pub(super) fn run_scenario_inner(
                 // A state transition means a new screen: refresh the
                 // targets now and once more next frame (nodes spawned by
                 // deferred commands lay out one frame later).
-                let key_window_ends = app
-                    .world()
-                    .get_resource::<crate::explorer::Explorer>()
-                    .is_some_and(|e| e.enabled && e.recapture_due(frame));
-                if !ran_states.is_empty() || recapture_next || key_window_ends {
+                if !ran_states.is_empty() || recapture_next {
+                    ui_surface_tracker.request_recapture();
+                }
                     ui_surface_tracker.request_recapture();
                 }
                 recapture_next = !ran_states.is_empty();
@@ -1503,17 +1483,13 @@ pub(super) fn run_scenario_inner(
                     || entities_on_screen_latest.is_none();
                 let filled = {
                     let world = app.world();
-                    let no_learned = Default::default();
-                    let learned = world
-                        .get_resource::<crate::explorer::Explorer>()
-                        .map_or(&no_learned, |e| &e.learned);
                     let mut targets_taken = click_targets;
                     ui_surface_tracker.observe(
                         world,
                         frame,
                         ui_recapture_interval,
                         &mut targets_taken,
-                        learned,
+                        &explorer_learned,
                     );
                     if a11y_capture_now {
                         a11y_tree_latest = Some(crate::discovery::a11y_tree::dump_a11y_tree(world));
@@ -1525,50 +1501,10 @@ pub(super) fn run_scenario_inner(
                     }
                     targets_taken
                 };
-                let ids = ui_surface_tracker.target_ids();
-                let draggable = ui_surface_tracker.target_draggable();
-                let drop_target = ui_surface_tracker.target_drop();
                 if let Some(mut res) = app.world_mut().get_resource_mut::<UiClickTargets>() {
                     res.centers = filled;
-                    res.ids = ids;
-                    res.draggable = draggable;
-                    res.drop_target = drop_target;
                 }
             }
-            // Explorer novelty for this frame: state schedules that ran,
-            // and the current screen (enabled click targets).
-            {
-                let world = app.world_mut();
-                let targets = world
-                    .get_resource::<UiClickTargets>()
-                    .map(|t| t.ids.clone())
-                    .unwrap_or_default();
-                // Learning click targets: the nodes under a random press
-                // (read the frame after it, once picking saw the cursor)
-                // are credited when the game reacts shortly after.
-                #[cfg(feature = "takeover")]
-                let hovered: Vec<Vec<usize>> = if world
-                    .get_resource::<crate::explorer::Explorer>()
-                    .is_some_and(|e| e.enabled && e.hover_due(frame))
-                {
-                    hovered_archetypes(world)
-                } else {
-                    Vec::new()
-                };
-                #[cfg(not(feature = "takeover"))]
-                let hovered: Vec<Vec<usize>> = Vec::new();
-                if let Some(mut explorer) = world.get_resource_mut::<crate::explorer::Explorer>() {
-                    if explorer.enabled {
-                        explorer.observe(frame, &ran_states, &targets);
-                        if explorer.hover_due(frame) {
-                            explorer.set_hit(hovered);
-                        }
-                        let window = explorer.window();
-                        let reacted = explorer
-                            .pending_press()
-                            .is_some_and(|press| state_trace.borrow().reacted_after(press, window));
-                        explorer.after_reaction(frame, reacted, !ran_states.is_empty());
-                    }
                 }
             }
             // Guaranteed end-of-frame recording (see comment above): after
@@ -1709,9 +1645,8 @@ pub(super) fn run_scenario_inner(
                     if !declared.is_empty() {
                         bei_declared = declared;
                         bei_declared_captured = true;
-                        // Explorer seeding (memo §3.4): publish the
-                        // key-ELIGIBLE declared names to the bot's
-                        // key surface resource — the same one-way
+                        // Publish the key-ELIGIBLE declared names to the
+                        // bot's key surface resource — the same one-way
                         // bridge doctrine as UiClickTargets.
                         if let Some(mut res) = app.world_mut().get_resource_mut::<BeiKeySurface>() {
                             res.keys = crate::discovery::bei::declared_key_pool(&bei_declared);
@@ -2045,7 +1980,6 @@ pub(super) fn run_scenario_inner(
         .filter_map(|c| {
             let action = match c.kind {
                 crate::choice::ChoiceKind::Key => format!("key_press:{}", c.value),
-                crate::choice::ChoiceKind::KeyCombo => format!("key_combo:{}", c.value),
                 _ => return None,
             };
             Some(crate::state::ActionEntry {
@@ -2310,16 +2244,6 @@ pub(super) fn run_scenario_inner(
         tps,
         &|name| snap.iter().any(|v| v.target == name),
     );
-    if let Some(explorer) = app
-        .world()
-        .get_resource::<crate::explorer::Explorer>()
-        .filter(|e| e.enabled)
-    {
-        carry
-            .exploration
-            .get_or_insert_with(Default::default)
-            .absorb(explorer);
-    }
     let status = crate::verdict::verdict(crash_detected, &snap, escalation, None);
     let archive = explorer_archive.into_inner();
     let archive_summary = archive.as_ref().map(|a| a.summary());
@@ -2386,11 +2310,6 @@ pub(super) fn run_scenario_inner(
         bei_findings,
         state_trace: Some(state_trace.into_inner().into_result()),
         randomness: None,
-        exploration: app
-            .world()
-            .get_resource::<crate::explorer::Explorer>()
-            .filter(|e| e.enabled)
-            .map(|e| e.summary()),
         archive: archive_summary,
         coverage: coverage_summary,
         capability_census: Some(capability_census),

@@ -19,7 +19,7 @@ scripted-input families, and every class of load-time rejection.
   "bot": {                       // the SINGLE-BOT form (see `bots` for the
                                   // co-op alternative — the two are mutually
                                   // exclusive; declaring both rejects)
-    "type": "chaos" | "synthetic_keyboard",
+    "type": "chaos" | "synthetic_keyboard" | "explorer",
     "seed": number,               // default 42
     "input_rate_hz": number,      // default 10
     "key_presses": [              // synthetic_keyboard needs this or another input list
@@ -76,13 +76,13 @@ scripted-input families, and every class of load-time rejection.
           "right_stick_x" | "right_stick_y" | "right_z",
         "value": number }          // raw analog value, -1.0..=1.0
     ],
-    "raw_surface": {              // optional; read by chaos (ignored for
-                                  // synthetic_keyboard — declaring it there
+    "raw_surface": {              // optional; read by chaos and explorer (ignored
+                                  // for synthetic_keyboard — declaring it there
                                   // is a contradiction "passive" would catch)
       "keys": ["KeyW", "ArrowLeft"],
-      "mouse_buttons": ["Left", "Right"]   // default: all three primary buttons
+      "mouse_buttons": ["Left", "Right"],  // default: all three primary buttons
+      "pads": ["south", "left_stick_x"]    // optional, explorer only (see below)
     },
-    "explore": true               // optional, chaos only: exploring bot (see below)
     "passive": true               // optional, any bot: emit NO inputs — intentional
                                    // observe-only run; permits the empty input lists
                                    // (which otherwise reject) and rejects any declared
@@ -531,7 +531,56 @@ never fully elapsing, the report carries a `window_unelapsed`
 informational note ("the check was unjudgeable") rather than
 guessing a verdict.
 
-## Chaos mouse (default on)
+## The explorer bot (`bot.type: "explorer"`)
+
+The explorer is the default bot of the built-in battery. It drives input
+through the action queue, observes the game's reaction to each action,
+and picks what to try next on the current screen:
+
+- **Evidence tiers**, strongest first: `declared` (authored
+  `raw_surface`, input-manager bindings, UI widgets and pointer
+  observers), `code` (keys, chords and pads named in the game's sources),
+  `learned` (click archetypes that already reacted earlier in the run),
+  `hittable` (laid-out UI nodes and on-screen sprites/meshes nothing
+  declared) and `blind` (common prior keys, and clicks anywhere).
+- **Policy:** every candidate on a screen is tried once, strongest
+  evidence first. A candidate that did not react earns one bounded
+  search (spread aim points, a double click, or a longer hold); reacted
+  candidates are revisited and reacted keys are combined into chords.
+  Candidates that exhausted their search without reacting are demoted
+  behind the blind tier on later screens. Gamepad candidates get a
+  one-time connect and are promoted early when nothing else reacts.
+- **Declared surface:** an authored `raw_surface.keys` is the whole key
+  surface (no code or blind keys). A `raw_surface` that omits `keys`
+  narrows only the mouse buttons; omitting `pads` keeps scanned/bound
+  pads, an explicit list (even empty) narrows them.
+- **Determinism:** the scheduler owns no randomness of its own — the
+  same seed and game produce the same actions.
+- **Report:** the run carries a `coverage` block (places reached,
+  candidates seen/tried/reacted/never-tried overall and per evidence
+  tier, and a bounded sorted never-tried key sample) and an `archive`
+  block (place signatures seen/archived). `frozen_world` becomes honest
+  about idle menus: while the explorer still has untried candidates on
+  the current surface (or its input produced a reaction within the last
+  300 frames), a visually-silent world reports the informational
+  `frozen_world_idle` advisory ("idle with N untried candidate(s) —
+  waiting for input?", escalated by `strict_warnings`) instead of the
+  gating `frozen_world` soft-lock. Once every candidate is tried and no
+  recent input reaction exists, the gating `frozen_world` finding
+  applies; other bots keep the legacy gating behavior.
+
+The old chaos `"explore": true` switch was removed together with the
+exploration bot it enabled: a scenario declaring `bot.explore` is
+rejected at load with a message pointing at `"type": "explorer"`.
+
+## The chaos bot (`bot.type: "chaos"`)
+
+The chaos bot is the plain uniform-random bot: it picks surface inputs
+from the seeded stream and records every draw in `choices`. It stays
+available for smoke checks and randomized testing; it is not the
+zero-config default.
+
+### Chaos mouse
 
 The chaos bot clicks as well as types — no scenario changes required.
 On each input tick it picks a random surface button, moves a harness
@@ -552,7 +601,7 @@ Opt out with an explicit empty surface:
 `"keys": []` opts out of chaos keys (mouse-only chaos); omitting a
 field keeps its default. A fully-empty surface rejects at load.
 
-## Chaos keyboard (multi-slot holds)
+### Chaos keyboard (multi-slot holds)
 
 Chaos keys are no longer one-at-a-time. On each input tick (still
 governed by `input_rate_hz`) the bot presses one surface key whenever a
@@ -577,67 +626,6 @@ masquerades as a press. Note that `choices` streams are not comparable
 across harness versions that change the draw sequence — the added
 duration draw (and the candidate-set bound) changes per-frame draw
 order by design.
-
-## Explore mode (`"explore": true` on a chaos bot)
-
-Opt-in for authored scenarios; on by default in the built-in battery.
-The bot remembers what it tried on each screen (the set of enabled
-widgets it can see) and prefers the least-tried key or widget there,
-clicks widgets three times out of four (else a random spot), and
-presses Escape to back out after 3 s without anything new (a new
-state or a new screen): never on the first screen seen, and waiting
-twice as long after each back-out on the same screen. Escape needs a
-key surface, so a scenario declaring no keys never backs out. On
-every new screen it also tries a built-in prior of 27 common keys
-(movement, digits, Space/Enter, modifiers, E/F/R) once each, so keys
-the source scan cannot see (bound in config files, plugin crates,
-macros) are still found; a key followed by a new state or screen
-within one input tick, with no click in between, stays in rotation
-and is listed under `keys_found` ("followed by", not proven to cause
-it). To keep that attribution clean, explore mode alternates input
-ticks between the keyboard and the mouse; a device with nothing to
-do yields its tick. Every fourth key press is a combo: Ctrl, Shift
-or Alt held under a declared or productive key (Ctrl+S, Shift+L), the
-least-tried combo on the screen first; combos followed by something
-new are listed under `combos_found`. Chords of two ordinary keys
-(A+D) are only tried by chance. Every fourth mouse action is a drag
-when a node on screen can be dragged (an entity observer of
-`DragStart`, `Drag` or `DragEnd`: kind `draggable`) or accepts drops
-(an observer of `DragDrop`: kind `drop_target`), every sixteenth
-otherwise: press on a draggable node (else the least-tried widget or
-a random spot), move while held for 11 frames, and release three
-times in four on a drop target (else another widget), otherwise on a
-random spot; `drags` counts them. Clickable nodes that declare
-nothing (a grid of cells handled by one global click observer) are
-learned: when a click at a random spot lands on a node carrying one
-of the game's own components (or under one, like a cell's label) and
-the game reacts within one input turn with no key pressed or released
-around it (a state change, or a game resource changing that had been
-quiet before the click), that node's archetype earns a credit; after
-two, every node of that archetype is a click target
-(`learned_targets` counts the archetypes). A click followed by a
-state change learns at once, unless a key was pressed around it.
-Learned targets are named with a `~` prefix and do not change the
-screen identity. Every choice is still drawn from the seeded stream,
-so runs replay exactly. The report then carries an `exploration`
-section: screens seen, states entered, widgets never clicked,
-declared keys never pressed, prior keys and combos found, back-outs,
-and a verdict — "plateaued" (nothing new in the last quarter of the
-run) or "still discovering when the run ended", in which case "no
-findings" only covers what was reached.
-
-Explorer v2 (`bot.type: "explorer"`) carries a separate `coverage`
-block instead: places reached (distinct screen keys), candidates
-seen/tried/reacted/never-tried overall and per evidence tier, and a
-bounded sorted never-tried key sample. `frozen_world` becomes honest
-about idle menus: while the explorer still has untried candidates (or
-its input reacted within the last 300 frames), a visually-silent world
-reports the informational `frozen_world_idle` advisory ("idle with N
-untried candidate(s) — waiting for input?", escalated by
-`strict_warnings`) instead of the gating `frozen_world` soft-lock. Once
-all candidates are tried and no recent input reaction exists, the
-gating `frozen_world` finding applies; other bots keep the legacy
-gating behavior.
 
 ## Parameterization (`params`, `preset`, external layer)
 
@@ -715,7 +703,7 @@ bundle still appears in the report.
 **`bot_overrides`** (external layer only) adjust the bot after
 deserialization, arm-level and typed: `seed`, `input_rate_hz`,
 `passive` (an input-free observational run — the passive-stall bug
-class is invisible under active input), `explore`. Precedence, high
+class is invisible under active input). Precedence, high
 to low: `BEVY_PLAYTEST_SEED` (the takeover-level repro knob), the
 external `bot_overrides`, then the scenario's own `bot` fields.
 
@@ -763,9 +751,9 @@ bot with keyboard-only input — no `mouse_clicks`, no
 `mouse_motion`, no `mouse_scrolls`, no chaos. (Scripted mouse/motion
 and chaos remain
 single-owner.) Violations reject at load NAMING THE ENTRY INDEX
-(`bots entry 1: ...`). `explore` and `seed` on a bots entry parse
-but are inert in v1 (keyboard-scripted fleets never draw from the
-choice stream). Bot-level linters (overrides, seeds, sweeps) apply
+(`bots entry 1: ...`). `seed` on a bots entry parses but is inert in
+v1 (keyboard-scripted fleets never draw from the choice stream), and
+the removed `explore` switch rejects like everywhere else. Bot-level linters (overrides, seeds, sweeps) apply
 to EVERY effective bot uniformly; failure minimization (`minimize`)
 REJECTS multi-bot scenarios loudly rather than collapsing the fleet
 into a single-bot forgery — restate the minimized failure as a

@@ -117,7 +117,6 @@ pub fn render_summary(report: &PlaytestReport, scenario: &str, seed: Option<u64>
 
     // ── Exploration coverage ──────────────────────────────────
     render_coverage(&mut out, report);
-    render_exploration(&mut out, report);
     render_archive(&mut out, report);
 
     // ── Mechanism attestations ─────────────────────────────────
@@ -308,29 +307,6 @@ fn render_coverage(out: &mut String, report: &PlaytestReport) {
     }
 }
 
-fn render_exploration(out: &mut String, report: &PlaytestReport) {
-    let Some(ex) = &report.exploration else {
-        return;
-    };
-    out.push_str(&format!(
-        "exploration: {} screens seen, {} back-outs, {} drags, {} combos tried\n",
-        ex.screens_seen, ex.back_outs, ex.drags, ex.combos_tried,
-    ));
-    let parts: Vec<String> = [
-        (ex.widgets_never_clicked.len(), "widgets never clicked"),
-        (ex.keys_never_pressed.len(), "keys never pressed"),
-        (ex.keys_found.len(), "keys found"),
-    ]
-    .iter()
-    .map(|(n, what)| format!("{n} {what}"))
-    .collect();
-    out.push_str(&format!("  {}\n", parts.join(", ")));
-    out.push_str(&format!(
-        "  last discovery: frame {} of {}; verdict: {}\n",
-        ex.last_discovery_frame, ex.frames, ex.verdict,
-    ));
-}
-
 fn render_archive(out: &mut String, report: &PlaytestReport) {
     let Some(arc) = &report.archive else {
         return;
@@ -443,7 +419,6 @@ mod tests {
         // coverage-shaped, no ensure line, no near-miss line, no
         // issue-gate line.
         assert!(!text.contains("coverage"), "{text}");
-        assert!(!text.contains("exploration:"), "{text}");
         assert!(!text.contains("ensure:"), "{text}");
         assert!(!text.contains("near misses"), "{text}");
         assert!(!text.contains("issue gate"), "{text}");

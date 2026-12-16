@@ -81,7 +81,6 @@ pub fn run_scenario_with_archive(
     let mut merged_digest = Vec::new();
     let mut merged_progress = Vec::new();
     let mut merged_captures = Vec::new();
-    let mut merged_exploration: Option<crate::explorer::ExplorationSummary> = None;
     let mut merged_held: Vec<crate::held::HeldInvariant> = Vec::new();
     #[cfg(feature = "takeover")]
     let mut merged_ui_surface = None;
@@ -167,7 +166,6 @@ pub fn run_scenario_with_archive(
             &mut merged_digest,
             &mut merged_progress,
             &mut merged_captures,
-            &mut merged_exploration,
             &mut merged_held,
             #[cfg(feature = "takeover")]
             &mut merged_ui_surface,
@@ -234,10 +232,6 @@ pub fn run_scenario_with_archive(
     merged_progress.dedup_by_key(|s| s.frame);
     final_report.progress_samples = merged_progress;
     final_report.captures = merged_captures;
-    final_report.exploration = merged_exploration;
-    if let Some(carry_exploration) = carry.exploration.take() {
-        final_report.exploration = Some(carry_exploration.summary(base));
-    }
     final_report.wall_time_s = wall_time_s;
     #[cfg(feature = "input-readers")]
     {
@@ -322,7 +316,6 @@ fn merge_report_fields(
     digest: &mut Vec<crate::digest::StateDigest>,
     progress: &mut Vec<crate::progress::ProgressSample>,
     captures: &mut Vec<crate::state::ReportCapture>,
-    exploration: &mut Option<crate::explorer::ExplorationSummary>,
     held: &mut Vec<crate::held::HeldInvariant>,
     #[cfg(feature = "takeover")] ui_surface: &mut Option<
         crate::discovery::ui_surface::UiSurfaceResult,
@@ -384,38 +377,6 @@ fn merge_report_fields(
     digest.append(&mut report.state_digest);
     progress.append(&mut report.progress_samples);
     captures.append(&mut report.captures);
-    if let Some(new_expl) = report.exploration.take() {
-        match exploration {
-            Some(acc) => {
-                acc.screens_seen += new_expl.screens_seen;
-                acc.states_entered.extend(new_expl.states_entered);
-                acc.states_entered.sort();
-                acc.states_entered.dedup();
-                acc.widgets_never_clicked
-                    .extend(new_expl.widgets_never_clicked);
-                acc.widgets_never_clicked.sort();
-                acc.widgets_never_clicked.dedup();
-                acc.keys_never_pressed.extend(new_expl.keys_never_pressed);
-                acc.keys_never_pressed.sort();
-                acc.keys_never_pressed.dedup();
-                acc.keys_found.extend(new_expl.keys_found);
-                acc.keys_found.sort();
-                acc.keys_found.dedup();
-                acc.combos_tried += new_expl.combos_tried;
-                acc.combos_found.extend(new_expl.combos_found);
-                acc.combos_found.sort();
-                acc.combos_found.dedup();
-                acc.learned_targets += new_expl.learned_targets;
-                acc.drags += new_expl.drags;
-                acc.back_outs += new_expl.back_outs;
-                acc.last_discovery_frame =
-                    acc.last_discovery_frame.max(new_expl.last_discovery_frame);
-                acc.frames += new_expl.frames;
-                acc.verdict = new_expl.verdict;
-            }
-            None => *exploration = Some(new_expl),
-        }
-    }
     merge_held(held, &mut report.held_invariants);
     #[cfg(feature = "takeover")]
     {

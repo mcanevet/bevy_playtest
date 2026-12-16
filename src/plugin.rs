@@ -1697,8 +1697,9 @@ pub use crate::state::HARNESS_MODE_LINT;
 /// value.
 pub const BATTERY_LITERAL: &str = "battery";
 
-/// The built-in smoke scenario: chaos bot, no authored invariants (the
-/// global oracles still run), ~5s at default tps. Constructed in code
+/// The built-in smoke scenario: chaos bot (a minimal 5s check of the
+/// chaos input path), no authored invariants (the global oracles still
+/// run), ~5s at default tps. Constructed in code
 /// through the same `validate_scenario` path as a parsed file so it can
 /// never drift from the schema contract.
 pub fn smoke_scenario() -> Result<crate::scenario::Scenario, String> {
@@ -1712,7 +1713,7 @@ pub fn smoke_scenario() -> Result<crate::scenario::Scenario, String> {
 }
 
 /// The built-in default battery: the zero-config battery run. Single
-/// seeded chaos pass with all oracles (20s run, 15s frozen-world
+/// seeded explorer pass with all oracles (20s run, 15s frozen-world
 /// grace — shorter than the run so the liveness oracle CAN fire;
 /// static-screen games are covered by the grace, not by an unreachable
 /// oracle). Progress-liveness runs in auto mode; a game with no
@@ -1728,7 +1729,7 @@ pub fn smoke_scenario() -> Result<crate::scenario::Scenario, String> {
 /// verification needs process-clean state).
 pub fn battery_scenario() -> Result<crate::scenario::Scenario, String> {
     let scenario: crate::scenario::Scenario = serde_json::from_str(
-        r#"{"name":"battery","bot":{"type":"chaos","seed":42,"explore":true},"duration_s":20.0,"liveness":{"timeout_s":15.0}}"#,
+        r#"{"name":"battery","bot":{"type":"explorer","seed":42},"duration_s":20.0,"liveness":{"timeout_s":15.0}}"#,
     )
     .map_err(|err| format!("built-in battery scenario failed to parse: {err}"))?;
     crate::scenario::validate_scenario(&scenario)

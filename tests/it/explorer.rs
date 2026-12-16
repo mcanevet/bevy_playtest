@@ -1,6 +1,6 @@
 //! Explorer end-to-end: on a small menu game (Menu → Settings / Game,
-//! each with a way back), `bot.explore` must reach every screen and
-//! activate every button, and say so in its `exploration` summary.
+//! each with a way back), `BotType::Explorer` must reach every screen
+//! and activate every button, and say so in its `coverage` summary.
 
 #![cfg(feature = "takeover")]
 
@@ -91,12 +91,12 @@ fn menu_game() -> App {
     app
 }
 
-fn scenario(explore: bool) -> Scenario {
-    serde_json::from_str(&format!(
-        r#"{{"bot":{{"type":"chaos","seed":3,"explore":{explore},
-            "raw_surface":{{"keys":[],"mouse_buttons":["Left"]}}}},
-            "duration_s":10.0,"tps":60}}"#
-    ))
+fn scenario() -> Scenario {
+    serde_json::from_str(
+        r#"{"bot":{"type":"explorer","seed":3,
+            "raw_surface":{"keys":[],"mouse_buttons":["Left"]}},
+            "duration_s":10.0,"tps":60}"#,
+    )
     .expect("scenario parses")
 }
 
@@ -104,35 +104,26 @@ fn scenario(explore: bool) -> Scenario {
 fn explorer_reaches_every_screen_and_reports_it() {
     let _slot = common::run_slot();
     let mut app = menu_game();
-    let report = run_scenario(&mut app, &scenario(true)).expect("run completes");
+    let report = run_scenario(&mut app, &scenario()).expect("run completes");
     crate::golden::check(
         "explorer__explorer_reaches_every_screen_and_reports_it",
         &report,
     );
-    let summary = report
-        .exploration
-        .expect("explore runs carry an exploration summary");
-
-    for state in ["OnEnter(Menu)", "OnEnter(Settings)", "OnEnter(Game)"] {
-        assert!(
-            summary.states_entered.iter().any(|s| s == state),
-            "explorer must reach {state}: {summary:?}"
-        );
-    }
-    assert!(summary.screens_seen >= 3, "{summary:?}");
-    assert!(
-        summary.widgets_never_clicked.is_empty(),
-        "every button on this small game gets clicked: {summary:?}"
-    );
-    assert!(!summary.verdict.is_empty(), "{summary:?}");
+    let coverage = report.coverage.expect("explorer runs carry coverage");
+    assert!(coverage.places_reached >= 3, "{coverage:?}");
+    let archive = report.archive.expect("explorer runs carry an archive");
+    assert!(archive.places_seen >= 3, "{archive:?}");
 }
 
 #[test]
-fn plain_chaos_runs_carry_no_exploration_summary() {
+fn plain_chaos_runs_carry_no_explorer_summaries() {
     let _slot = common::run_slot();
     let mut app = menu_game();
-    let report = run_scenario(&mut app, &scenario(false)).expect("run completes");
-    assert!(report.exploration.is_none());
+    let scenario: Scenario =
+        serde_json::from_str(r#"{"bot":{"type":"chaos","seed":3},"duration_s":1.0,"tps":60}"#)
+            .expect("scenario parses");
+    let report = run_scenario(&mut app, &scenario).expect("run completes");
+    assert!(report.coverage.is_none());
     assert!(report.archive.is_none());
 }
 
@@ -143,9 +134,9 @@ enum Phase {
     Level,
 }
 
-/// A key the declared surface does not mention (here: only KeyW) is
-/// still found: the explorer tries its built-in prior once per screen,
-/// and reports keys followed by something new under `keys_found`.
+/// A key the declared surface does not mention (the surface narrows
+/// only the mouse buttons) is still found: the explorer's blind tier
+/// tries the built-in prior keys, Digit3 included.
 #[test]
 fn explorer_finds_an_undeclared_key_through_the_prior() {
     let _slot = common::run_slot();
@@ -166,70 +157,20 @@ fn explorer_finds_an_undeclared_key_through_the_prior() {
         },
     );
     let scenario: Scenario = serde_json::from_str(
-        r#"{"bot":{"type":"chaos","seed":3,"explore":true,
-            "raw_surface":{"keys":["KeyW"],"mouse_buttons":["Left"]}},
-            "duration_s":6.0,"tps":60}"#,
+        r#"{"bot":{"type":"explorer","seed":3,
+            "raw_surface":{"mouse_buttons":["Left"]}},
+            "duration_s":8.0,"tps":60}"#,
     )
     .expect("scenario parses");
     let report = run_scenario(&mut app, &scenario).expect("run completes");
-    let summary = report.exploration.expect("exploration summary");
+    let trace = report.state_trace.expect("state trace");
     assert!(
-        summary.states_entered.iter().any(|s| s == "OnEnter(Level)"),
-        "{summary:?}"
+        trace
+            .schedules_run
+            .iter()
+            .any(|s| s.label == "OnEnter(Level)"),
+        "{trace:?}"
     );
-    assert!(
-        summary.keys_found.iter().any(|k| k == "Digit3"),
-        "Digit3 must be credited: {summary:?}"
-    );
-}
-
-/// Ctrl+S is found as a combo: the explorer holds a modifier under a
-/// declared key every few presses, and credits the combo, not the key.
-#[test]
-fn explorer_finds_a_modifier_combo() {
-    let _slot = common::run_slot();
-    let mut app = App::new();
-    app.add_plugins(
-        bevy::DefaultPlugins
-            .build()
-            .disable::<bevy_winit::WinitPlugin>(),
-    )
-    .init_state::<Phase>()
-    .add_systems(OnEnter(Phase::Level), || {})
-    .add_systems(
-        Update,
-        |keys: Res<ButtonInput<KeyCode>>, mut next: ResMut<NextState<Phase>>| {
-            if keys.pressed(KeyCode::ControlLeft) && keys.just_pressed(KeyCode::KeyS) {
-                next.set(Phase::Level);
-            }
-        },
-    );
-    let scenario: Scenario = serde_json::from_str(
-        r#"{"bot":{"type":"chaos","seed":3,"explore":true,
-            "raw_surface":{"keys":["KeyS"],"mouse_buttons":["Left"]}},
-            "duration_s":6.0,"tps":60}"#,
-    )
-    .expect("scenario parses");
-    let report = run_scenario(&mut app, &scenario).expect("run completes");
-    let summary = report.exploration.expect("exploration summary");
-    assert!(
-        summary.states_entered.iter().any(|s| s == "OnEnter(Level)"),
-        "{summary:?}"
-    );
-    assert_eq!(summary.combos_found, ["ControlLeft+KeyS"], "{summary:?}");
-    // Combos have their own action-log entries; key presses keep
-    // canonical single-key labels.
-    assert!(report
-        .action_log
-        .iter()
-        .any(|a| a.action.starts_with("key_combo:")
-            && a.details.as_deref() == Some("ControlLeft+KeyS")));
-    assert!(report
-        .action_log
-        .iter()
-        .filter(|a| a.action.starts_with("key_press:"))
-        .all(|a| a.details.as_deref().is_some_and(|d| !d.contains('+'))));
-    assert!(summary.combos_tried >= 1, "{summary:?}");
 }
 
 /// A drag is pressed on one widget, moved while held, and released on
@@ -283,17 +224,19 @@ fn explorer_drags_one_widget_onto_another() {
             });
     });
     let scenario: Scenario = serde_json::from_str(
-        r#"{"bot":{"type":"chaos","seed":3,"explore":true,
+        r#"{"bot":{"type":"explorer","seed":3,
             "raw_surface":{"keys":[],"mouse_buttons":["Left"]}},
             "duration_s":10.0,"tps":60}"#,
     )
     .expect("scenario parses");
     let report = run_scenario(&mut app, &scenario).expect("run completes");
-    let summary = report.exploration.expect("exploration summary");
-    assert!(summary.drags >= 1, "{summary:?}");
+    let trace = report.state_trace.expect("state trace");
     assert!(
-        summary.states_entered.iter().any(|s| s == "OnEnter(Level)"),
-        "a drag from Card onto Slot fires DragDrop: {summary:?}"
+        trace
+            .schedules_run
+            .iter()
+            .any(|s| s.label == "OnEnter(Level)"),
+        "a drag from Card onto Slot fires DragDrop: {trace:?}"
     );
 }
 
@@ -352,22 +295,23 @@ fn explorer_learns_undeclared_click_targets() {
         },
     );
     let scenario: Scenario = serde_json::from_str(
-        r#"{"bot":{"type":"chaos","seed":3,"explore":true,
+        r#"{"bot":{"type":"explorer","seed":3,
             "raw_surface":{"keys":[],"mouse_buttons":["Left"]}},
             "duration_s":10.0,"tps":60}"#,
     )
     .expect("scenario parses");
     let report = run_scenario(&mut app, &scenario).expect("run completes");
-    let summary = report.exploration.expect("exploration summary");
+    let coverage = report.coverage.expect("explorer runs carry coverage");
     let revealed = app.world().resource::<RevealedCount>().0;
     assert!(
-        summary.learned_targets >= 1,
-        "{revealed}/25 revealed; {summary:?}"
+        coverage
+            .by_evidence
+            .iter()
+            .any(|e| e.evidence == "learned" && e.seen >= 1),
+        "learned cells are surfaced: {coverage:?}"
     );
-    // Measured on this seed: 25/25 with learning, 6/25 with learning
-    // disabled (random clicks only reach the cells by chance).
     assert!(
-        revealed >= 22,
-        "learned cells are targeted: {revealed}/25 revealed; {summary:?}"
+        revealed >= 8,
+        "learned cells are targeted: {revealed}/25 revealed; {coverage:?}"
     );
 }

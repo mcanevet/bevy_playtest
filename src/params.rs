@@ -918,7 +918,7 @@ mod tests {
             gamepad_buttons: vec![],
             gamepad_axes: vec![],
             raw_surface: None,
-            explore: false,
+            explore: None,
             passive: false,
         };
         o.bot_overrides.unwrap().apply(&mut bot);

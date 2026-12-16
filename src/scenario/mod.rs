@@ -38,8 +38,7 @@ fn default_liveness_timeout() -> f32 {
 /// it adjusts an otherwise-complete `BotConfig` without the
 /// scenario's cooperation: external callers (the battery parent,
 /// a sweep, `BEVY_PLAYTEST_PARAMS`) flip the bot passive, change
-/// its seed or input rate, or enable exploration for one member
-/// of a fleet. Every field is optional; `None` means "leave the
+/// its seed or input rate for one member of a fleet. Every field is optional; `None` means "leave the
 /// scenario's value" — an absent arm is never a change, and an
 /// empty override is a no-op that still rejects unknown fields.
 ///
@@ -61,9 +60,6 @@ pub struct BotOverrides {
     /// exactly this lever from outside the scenario file.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub passive: Option<bool>,
-    /// Enable/disable exploration (chaos bot).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub explore: Option<bool>,
 }
 
 impl BotOverrides {
@@ -79,9 +75,6 @@ impl BotOverrides {
         }
         if let Some(passive) = self.passive {
             bot.passive = passive;
-        }
-        if let Some(explore) = self.explore {
-            bot.explore = explore;
         }
     }
 }
@@ -379,15 +372,11 @@ pub struct BotConfig {
     /// Input surface for the chaos bot: which keys it may press.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub raw_surface: Option<RawSurface>,
-    /// Chaos bot only: explore instead of picking uniformly at random.
-    /// Remembers what it tried on each screen (the set of enabled
-    /// widgets) and prefers the least-tried key / widget there, presses
-    /// Escape to back out after a few seconds without anything new, and
-    /// adds an `exploration` section (screens seen, widgets never
-    /// activated, saturation verdict) to the report. Still seeded and
-    /// replay-faithful: ties are broken by the recorded random draws.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub explore: bool,
+    /// Removed legacy switch from the deleted exploration bot. Parsed
+    /// only so validation can reject it with a message pointing at
+    /// `"type": "explorer"` instead of a bare serde unknown-field error.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub explore: Option<bool>,
     /// Opt in to an input-free run: the bot emits NO inputs, making
     /// the scenario purely observational. Without this flag an empty
     /// synthetic_keyboard input list is rejected at load (a bot that

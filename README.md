@@ -111,13 +111,15 @@ binary is located through runfiles, not `CARGO_BIN_EXE`.
 
 ## What watches a run
 
-The built-in battery runs the chaos bot in explore mode — keys and
-mouse clicks at 10 Hz, aimed at your game's real input surface: a
-milliseconds source scan replaces the default WASD+arrows keys with
-the `KeyCode`s your sources actually mention, the takeover
-enumerates clickable widgets as they appear, and the
-`input-readers` feature reads Leafwing Input
-Manager `InputMap` bindings by reflection. Details in the
+The built-in battery runs the explorer bot (`bot.type: "explorer"`):
+it observes the game's reaction to each action and aims at your game's
+real input surface — a milliseconds source scan feeds the keys, chords
+and pads your sources mention as its `code` evidence tier, the takeover
+enumerates clickable widgets as they appear, the `input-readers`
+feature reads Leafwing Input Manager `InputMap` bindings (and enhanced
+input bindings) by reflection, and archetypes that react to clicks are
+learned as targets. The plain chaos bot (`bot.type: "chaos"`) remains
+for smoke checks and randomized testing. Details in the
 [report reference](docs/reference/report.md) and
 [declare your actions with Leafwing Input
 Manager](docs/how-to/declare-actions-leafwing.md).

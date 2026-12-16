@@ -73,20 +73,6 @@ replay scenario:
   delivery — the minimizer must recover the same number. A hold
   below 2 frames can be invisible to `ButtonInput<KeyCode>`
   (press+release inside one frame), so the floor is never skipped.
-- **Combos** (`"Mod+Key"` labels): two same-frame presses, modifier
-  first, both pinned to the floor hold — mirroring the driver's combo
-  delivery, which discards the hold draw.
-- **Explore-mode probe keys** (drawn from the discovery prior, not
-  declared on the surface, not productive): TAPPED at the floor,
-  discarding the drawn value — mirroring the explorer's probe
-  delivery. Probe status is reconstructed from the report's
-  exploration summary (`keys_found`). Surface keys are normalized
-  through the same alias pass the explorer itself uses
-  ("w" ⇒ `KeyW`, "esc" ⇒ `Escape`, raw spelling kept when unknown):
-  the runtime probe test consults the NORMALIZED declared set, so a
-  raw-spelling comparison here would misclassify alias-declared
-  keys as probes and pin their holds at the floor where the run
-  delivered floor+draw — a spurious `NotReproducible`.
 - **Missing hold draw**: floor (2).
 - **Mouse draws** (`MouseButton`, `MousePosition`): NOT replayable —
   resolved cursor positions are not recorded (the values index
@@ -170,5 +156,5 @@ inputs, and a startup violation fails it on the first frame.
 The regression scenario preserves the original scenario's
 behavior-bearing fields (invariants, world, camera, tps...) and
 swaps ONLY the bot's actuation: `synthetic_keyboard` with the
-minimal key list, no mouse, no explore (empty lists additionally
-mark `passive: true`).
+minimal key list, no mouse (empty lists additionally mark
+`passive: true`).
