@@ -469,20 +469,95 @@ pub fn run_variant(
     })
 }
 
+/// Minimum fraction of the variant's evaluated seeds on which a rule must
+/// produce a novel gating finding for the bug to count as caught. With the
+/// canonical 20-seed benchmark this is 10 seeds (a majority threshold of
+/// half the seeds, rounded up).
+pub const MIN_CATCH_SEED_FRACTION: f64 = 0.5;
+
+/// Minimum gap between the bug variant's per-rule novel finding rate and
+/// the clean control's per-rule finding rate. A catch must be clearly
+/// above the clean control: at 20 seeds this requires at least 5 more
+/// seeds (25 percentage points) than the clean control.
+pub const MIN_CLEAN_RATE_MARGIN: f64 = 0.25;
+
 type FindingIdentity = (String, String, String);
-type CleanBaseline = BTreeMap<(u64, String), BTreeSet<FindingIdentity>>;
+type CleanBaseline = BTreeMap<String, BTreeSet<FindingIdentity>>;
+
+fn is_ascii_digit(c: char) -> bool {
+    c.is_ascii_digit()
+}
+
+/// True for Bevy-style entity ids such as `705v46`, or the `entity-3`
+/// form used in some reports/scenarios.
+fn is_entity_id(token: &str) -> bool {
+    if let Some((index, generation)) = token.split_once('v') {
+        return !index.is_empty()
+            && !generation.is_empty()
+            && index.chars().all(is_ascii_digit)
+            && generation.chars().all(is_ascii_digit);
+    }
+    token
+        .strip_prefix("entity-")
+        .is_some_and(|rest| !rest.is_empty() && rest.chars().all(is_ascii_digit))
+}
+
+/// Replace entity ids with `<entity>` and numeric runs with `<n>` so
+/// details that embed per-run ids, frames or coordinates share an
+/// identity across seeds and runs.
+fn normalize_text(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    let mut chars = input.chars().peekable();
+    while let Some(c) = chars.next() {
+        if !is_ascii_digit(c) {
+            out.push(c);
+            continue;
+        }
+        let mut digits = String::from(c);
+        while chars.peek().is_some_and(|next| is_ascii_digit(*next)) {
+            digits.push(chars.next().unwrap());
+        }
+        // Look ahead for `v<digits>` to consume a full `705v46` entity id.
+        if chars.peek() == Some(&'v') {
+            let mut lookahead = chars.clone();
+            lookahead.next();
+            if lookahead.peek().is_some_and(|next| is_ascii_digit(*next)) {
+                chars.next(); // 'v'
+                let mut generation = String::new();
+                while chars.peek().is_some_and(|next| is_ascii_digit(*next)) {
+                    generation.push(chars.next().unwrap());
+                }
+                out.push_str("<entity>");
+                continue;
+            }
+        }
+        out.push_str("<n>");
+    }
+    out
+}
+
+fn normalize_target(target: &str) -> String {
+    let trimmed = target.trim();
+    if is_entity_id(trimmed) {
+        "<entity>".to_string()
+    } else {
+        normalize_text(trimmed)
+    }
+}
 
 fn finding_identity(f: &RunFinding) -> FindingIdentity {
-    (f.rule.clone(), f.target.clone(), f.detail.clone())
+    (
+        f.rule.clone(),
+        normalize_target(&f.target),
+        normalize_text(&f.detail),
+    )
 }
 
 fn clean_baseline(clean: Option<&VariantResult>) -> CleanBaseline {
     let mut baseline = CleanBaseline::new();
     if let Some(clean) = clean {
         for run in &clean.runs {
-            let findings = baseline
-                .entry((run.seed, run.scenario.clone()))
-                .or_default();
+            let findings = baseline.entry(run.scenario.clone()).or_default();
             for f in &run.findings {
                 if f.gating {
                     findings.insert(finding_identity(f));
@@ -495,7 +570,7 @@ fn clean_baseline(clean: Option<&VariantResult>) -> CleanBaseline {
 
 fn is_pre_existing(baseline: &CleanBaseline, run: &SeedRun, f: &RunFinding) -> bool {
     baseline
-        .get(&(run.seed, run.scenario.clone()))
+        .get(&run.scenario)
         .is_some_and(|findings| findings.contains(&finding_identity(f)))
 }
 
@@ -508,7 +583,74 @@ fn is_novel_gating(
     f.gating && is_authored_rule(&f.rule) == authored && !is_pre_existing(baseline, run, f)
 }
 
-fn novel_rules(runs: &[SeedRun], baseline: &CleanBaseline, authored: bool) -> Vec<String> {
+fn distinct_seed_count(runs: &[SeedRun]) -> usize {
+    runs.iter()
+        .map(|run| run.seed)
+        .collect::<BTreeSet<_>>()
+        .len()
+}
+
+fn rule_seed_count(
+    runs: &[SeedRun],
+    rule: &str,
+    authored: bool,
+    baseline: Option<&CleanBaseline>,
+    require_novel: bool,
+) -> usize {
+    let mut seeds = BTreeSet::new();
+    for run in runs {
+        for f in &run.findings {
+            if f.rule != rule || !f.gating || is_authored_rule(&f.rule) != authored {
+                continue;
+            }
+            if require_novel && baseline.is_some_and(|baseline| is_pre_existing(baseline, run, f)) {
+                continue;
+            }
+            seeds.insert(run.seed);
+        }
+    }
+    seeds.len()
+}
+
+fn required_catch_seeds(total_seeds: usize) -> usize {
+    if total_seeds == 0 {
+        return 1;
+    }
+    ((total_seeds as f64) * MIN_CATCH_SEED_FRACTION).ceil() as usize
+}
+
+fn rule_qualifies_as_catch(
+    runs: &[SeedRun],
+    rule: &str,
+    authored: bool,
+    baseline: &CleanBaseline,
+    clean: Option<&VariantResult>,
+) -> bool {
+    let total_seeds = distinct_seed_count(runs);
+    if total_seeds == 0 {
+        return false;
+    }
+    let bug_seeds = rule_seed_count(runs, rule, authored, Some(baseline), true);
+    if bug_seeds < required_catch_seeds(total_seeds) {
+        return false;
+    }
+    let clean_runs = clean.map(|c| c.runs.as_slice()).unwrap_or(&[]);
+    let clean_total = distinct_seed_count(clean_runs);
+    let clean_rate = if clean_total == 0 {
+        0.0
+    } else {
+        rule_seed_count(clean_runs, rule, authored, None, false) as f64 / clean_total as f64
+    };
+    let bug_rate = bug_seeds as f64 / total_seeds as f64;
+    bug_rate + 1e-9 >= clean_rate + MIN_CLEAN_RATE_MARGIN
+}
+
+fn novel_rules(
+    runs: &[SeedRun],
+    baseline: &CleanBaseline,
+    authored: bool,
+    clean: Option<&VariantResult>,
+) -> Vec<String> {
     let mut rules: Vec<String> = Vec::new();
     for run in runs {
         for f in &run.findings {
@@ -519,6 +661,7 @@ fn novel_rules(runs: &[SeedRun], baseline: &CleanBaseline, authored: bool) -> Ve
     }
     rules.sort();
     rules.dedup();
+    rules.retain(|rule| rule_qualifies_as_catch(runs, rule, authored, baseline, clean));
     rules
 }
 
@@ -548,7 +691,7 @@ pub fn combine(
             .iter()
             .find(|v| v.variant == bug.id)
             .ok_or_else(|| format!("missing result for bug variant '{}'", bug.id))?;
-        let caught_by_rules = novel_rules(&variant.runs, &baseline, false);
+        let caught_by_rules = novel_rules(&variant.runs, &baseline, false, clean.as_ref());
         let authored_rules = authored_rules_seen(&variant.runs);
         let caught = !caught_by_rules.is_empty();
         let caught_by_authored = variant.runs.iter().any(|run| {
@@ -556,13 +699,16 @@ pub fn combine(
                 .iter()
                 .any(|f| f.gating && is_authored_rule(&f.rule))
         });
-        // Globally earliest gating built-in catch; deterministic
-        // tie-break on seed, scenario, rule and target.
+        let caught_rule_set: BTreeSet<&str> = caught_by_rules.iter().map(String::as_str).collect();
+        // Globally earliest gating built-in catch among the qualifying
+        // rules; deterministic tie-break on seed, scenario, rule and target.
         let mut first_caught: Option<FindingRef> = None;
         let mut first_key: Option<(u64, u64, String, String, String)> = None;
         for run in &variant.runs {
             for f in &run.findings {
-                if !is_novel_gating(f, run, &baseline, false) {
+                if !caught_rule_set.contains(f.rule.as_str())
+                    || !is_novel_gating(f, run, &baseline, false)
+                {
                     continue;
                 }
                 let key = (
@@ -653,32 +799,37 @@ pub fn combine(
             };
             let reach_unmeasurable = matches!(&bug.reach, Some(Check::Unmeasurable(_)));
             let mut bug_found = false;
-            for seed in &variant.seeds {
-                let mut seed_frame: Option<u64> = None;
-                let mut seed_latency: Option<u64> = None;
-                for run in variant.runs.iter().filter(|r| r.seed == *seed) {
-                    let frames_for_rule: Vec<u64> = run
-                        .findings
-                        .iter()
-                        .filter(|f| f.rule == rule && is_novel_gating(f, run, &baseline, authored))
-                        .map(|f| f.first_frame)
-                        .collect();
-                    if let Some(&frame) = frames_for_rule.iter().min() {
-                        bug_found = true;
-                        seed_frame = Some(seed_frame.map_or(frame, |prev| prev.min(frame)));
-                        if !reach_unmeasurable {
-                            let reach_frame = run.reach.as_ref().and_then(|r| r.frame).unwrap_or(0);
-                            let latency = frame.saturating_sub(reach_frame);
-                            seed_latency =
-                                Some(seed_latency.map_or(latency, |prev| prev.min(latency)));
+            if rule_qualifies_as_catch(&variant.runs, rule, authored, &baseline, clean.as_ref()) {
+                for seed in &variant.seeds {
+                    let mut seed_frame: Option<u64> = None;
+                    let mut seed_latency: Option<u64> = None;
+                    for run in variant.runs.iter().filter(|r| r.seed == *seed) {
+                        let frames_for_rule: Vec<u64> = run
+                            .findings
+                            .iter()
+                            .filter(|f| {
+                                f.rule == rule && is_novel_gating(f, run, &baseline, authored)
+                            })
+                            .map(|f| f.first_frame)
+                            .collect();
+                        if let Some(&frame) = frames_for_rule.iter().min() {
+                            bug_found = true;
+                            seed_frame = Some(seed_frame.map_or(frame, |prev| prev.min(frame)));
+                            if !reach_unmeasurable {
+                                let reach_frame =
+                                    run.reach.as_ref().and_then(|r| r.frame).unwrap_or(0);
+                                let latency = frame.saturating_sub(reach_frame);
+                                seed_latency =
+                                    Some(seed_latency.map_or(latency, |prev| prev.min(latency)));
+                            }
                         }
                     }
-                }
-                if let Some(frame) = seed_frame {
-                    frames.push(frame);
-                }
-                if let Some(latency) = seed_latency {
-                    after_reach.push(latency);
+                    if let Some(frame) = seed_frame {
+                        frames.push(frame);
+                    }
+                    if let Some(latency) = seed_latency {
+                        after_reach.push(latency);
+                    }
                 }
             }
             if bug_found {
@@ -994,6 +1145,45 @@ mod tests {
                 reach,
             }],
         }
+    }
+
+    fn seed_run(seed: u64, findings: Vec<RunFinding>) -> SeedRun {
+        SeedRun {
+            seed,
+            scenario: "battery".into(),
+            status: "Fail".into(),
+            wall_s: 1.0,
+            violation_rules: findings.iter().map(|f| f.rule.clone()).collect(),
+            gating_rules: findings
+                .iter()
+                .filter(|f| f.gating)
+                .map(|f| f.rule.clone())
+                .collect(),
+            informational_rules: findings
+                .iter()
+                .filter(|f| !f.gating)
+                .map(|f| f.rule.clone())
+                .collect(),
+            findings,
+            error: None,
+            reach: Some(ReachResult {
+                satisfied: true,
+                frame: Some(20),
+            }),
+        }
+    }
+
+    fn variant_with_seeds(
+        id: &str,
+        clean: bool,
+        expected: &[&str],
+        runs: Vec<SeedRun>,
+    ) -> VariantResult {
+        let seeds = runs.iter().map(|r| r.seed).collect();
+        let mut v = variant(id, clean, expected, vec![], None);
+        v.seeds = seeds;
+        v.runs = runs;
+        v
     }
 
     fn manifest(bugs: &[(&str, &[&str])]) -> BugManifest {
@@ -1324,20 +1514,130 @@ mod tests {
     }
 
     #[test]
-    fn clean_baseline_identity_allows_same_rule_with_new_target() {
+    fn finding_identity_normalizes_entity_ids_and_numbers_in_detail() {
+        let mut a = finding("nodes_in_bounds", "705v46", 10, true);
+        a.detail =
+            "entity 705v46 out of bounds and still moving away after 30 frames: (-1.5, 2, 3)"
+                .into();
+        let mut b = finding("nodes_in_bounds", "573v28", 90, true);
+        b.detail =
+            "entity 573v28 out of bounds and still moving away after 45 frames: (-7.5, 20, 0)"
+                .into();
+        assert_eq!(finding_identity(&a), finding_identity(&b));
+        assert_eq!(normalize_text(&a.detail).matches("<entity>").count(), 1);
+        assert!(!normalize_text(&a.detail).contains("705"));
+        assert!(!normalize_text(&a.detail).contains("30"));
+    }
+
+    #[test]
+    fn target_normalization_collapses_entity_ids_but_preserves_kinds() {
+        assert_eq!(normalize_target("705v46"), "<entity>");
+        assert_eq!(normalize_target("573v28"), "<entity>");
+        assert_eq!(normalize_target("entity-3"), "<entity>");
+        assert_eq!(normalize_target("entity-7"), "<entity>");
+        assert_eq!(normalize_target("world"), "world");
+        assert_eq!(normalize_target("ui panel"), "ui panel");
+        assert_ne!(normalize_target("world"), normalize_target("ui panel"));
+    }
+
+    #[test]
+    fn clean_baseline_identity_allows_same_rule_with_new_target_kind() {
+        let m = manifest(&[("runaway", &["nodes_in_bounds"])]);
+        let clean_runs = (1..=20)
+            .map(|seed| {
+                let findings = if seed == 1 {
+                    vec![finding("nodes_in_bounds", "world", 120, true)]
+                } else {
+                    vec![]
+                };
+                seed_run(seed, findings)
+            })
+            .collect();
+        let clean = variant_with_seeds("clean", true, &[], clean_runs);
+        let bug_runs = (1..=20)
+            .map(|seed| seed_run(seed, vec![finding("nodes_in_bounds", "ui", 80, true)]))
+            .collect();
+        let bug = variant_with_seeds("runaway", false, &["nodes_in_bounds"], bug_runs);
+        let report = combine(&m, vec![clean, bug]).unwrap();
+        let b = &report.bugs[0];
+        assert!(b.caught);
+        assert_eq!(b.caught_by_rules, vec!["nodes_in_bounds"]);
+        let first = b.first_caught.as_ref().unwrap();
+        assert_eq!(first.target, "ui");
+        let score = report
+            .oracle_scoreboard
+            .iter()
+            .find(|r| r.rule == "nodes_in_bounds")
+            .unwrap();
+        assert_eq!(score.recall, 1);
+        assert_eq!(score.recalled_bugs, vec!["runaway"]);
+        // Entity id changes alone are normalized and still pre-existing.
+        let clean_same = variant_with_seeds(
+            "clean",
+            true,
+            &[],
+            vec![seed_run(
+                1,
+                vec![finding("nodes_in_bounds", "705v46", 120, true)],
+            )],
+        );
+        let bug_same_runs = (1..=20)
+            .map(|seed| seed_run(seed, vec![finding("nodes_in_bounds", "573v28", 120, true)]))
+            .collect();
+        let bug_same = variant_with_seeds("runaway", false, &["nodes_in_bounds"], bug_same_runs);
+        let report = combine(&m, vec![clean_same, bug_same]).unwrap();
+        assert!(!report.bugs[0].caught);
+    }
+
+    #[test]
+    fn pre_existing_detail_is_matched_across_seeds_but_original_detail_is_retained() {
         let m = manifest(&[("runaway", &["nodes_in_bounds"])]);
         let clean = variant(
             "clean",
             true,
             &[],
-            vec![finding("nodes_in_bounds", "entity-3", 120, true)],
+            vec![{
+                let mut f = finding("nodes_in_bounds", "589v14", 120, true);
+                f.detail = "entity 589v14 out of bounds after 30 frames: (-1, 2, 3)".into();
+                f
+            }],
             None,
         );
         let mut bug = variant(
             "runaway",
             false,
             &["nodes_in_bounds"],
-            vec![finding("nodes_in_bounds", "entity-7", 80, true)],
+            vec![{
+                let mut f = finding("nodes_in_bounds", "769v72", 80, true);
+                f.detail = "entity 769v72 out of bounds after 44 frames: (9, 8, 7)".into();
+                f
+            }],
+            Some(ReachResult {
+                satisfied: true,
+                frame: Some(20),
+            }),
+        );
+        bug.runs[0].reach = Some(ReachResult {
+            satisfied: true,
+            frame: Some(20),
+        });
+        bug.runs[0].seed = 2;
+        bug.seeds = vec![2];
+        let report = combine(&m, vec![clean, bug]).unwrap();
+        assert!(!report.bugs[0].caught);
+
+        // A novel finding keeps its exact original detail/target for the
+        // earliest-catch report.
+        let clean = variant("clean", true, &[], vec![], None);
+        let mut bug = variant(
+            "runaway",
+            false,
+            &["nodes_in_bounds"],
+            vec![{
+                let mut f = finding("nodes_in_bounds", "769v72", 80, true);
+                f.detail = "entity 769v72 out of bounds after 44 frames: (9, 8, 7)".into();
+                f
+            }],
             Some(ReachResult {
                 satisfied: true,
                 frame: Some(20),
@@ -1348,38 +1648,145 @@ mod tests {
             frame: Some(20),
         });
         let report = combine(&m, vec![clean, bug]).unwrap();
-        let b = &report.bugs[0];
-        assert!(b.caught);
-        assert_eq!(b.caught_by_rules, vec!["nodes_in_bounds"]);
-        let first = b.first_caught.as_ref().unwrap();
-        assert_eq!(first.target, "entity-7");
-        let score = report
+        let first = report.bugs[0].first_caught.as_ref().unwrap();
+        assert_eq!(first.target, "769v72");
+        assert_eq!(
+            first.detail,
+            "entity 769v72 out of bounds after 44 frames: (9, 8, 7)"
+        );
+    }
+
+    #[test]
+    fn consistency_threshold_requires_half_of_seeds() {
+        let m = manifest(&[("runaway", &["nodes_in_bounds"])]);
+        let clean = variant("clean", true, &[], vec![], None);
+        let make_bug = |hits: u64| {
+            let runs = (1..=20)
+                .map(|seed| {
+                    let findings = if seed <= hits {
+                        vec![finding("nodes_in_bounds", "705v46", 80, true)]
+                    } else {
+                        vec![]
+                    };
+                    seed_run(seed, findings)
+                })
+                .collect();
+            variant_with_seeds("runaway", false, &["nodes_in_bounds"], runs)
+        };
+        // 9/20 novel is below the 10/20 (half) threshold.
+        let report = combine(&m, vec![clean.clone(), make_bug(9)]).unwrap();
+        assert!(!report.bugs[0].caught);
+        assert!(report.bugs[0].caught_by_rules.is_empty());
+        assert!(report.bugs[0].first_caught.is_none());
+        // 10/20 meets both the consistency threshold and the clean-rate margin.
+        let report = combine(&m, vec![clean, make_bug(10)]).unwrap();
+        assert!(report.bugs[0].caught);
+        assert_eq!(report.bugs[0].caught_by_rules, vec!["nodes_in_bounds"]);
+    }
+
+    #[test]
+    fn clean_rate_comparison_requires_clear_margin() {
+        let m = manifest(&[("stuck", &["frozen_world"])]);
+        let make_clean = |hits: u64| {
+            let runs = (1..=20)
+                .map(|seed| {
+                    let mut f = finding("frozen_world", "world", 900, true);
+                    f.detail = "clean world frozen for 900 frames".into();
+                    let findings = if seed <= hits { vec![f] } else { vec![] };
+                    seed_run(seed, findings)
+                })
+                .collect();
+            variant_with_seeds("clean", true, &[], runs)
+        };
+        let make_bug = |hits: u64| {
+            let runs = (1..=20)
+                .map(|seed| {
+                    let mut f = finding("frozen_world", "world", 800, true);
+                    f.detail = "bug world frozen for 800 frames".into();
+                    let findings = if seed <= hits { vec![f] } else { vec![] };
+                    seed_run(seed, findings)
+                })
+                .collect();
+            variant_with_seeds("stuck", false, &["frozen_world"], runs)
+        };
+        // Bug rate 10/20 = 0.5; clean rate 10/20 = 0.5 is not clearly above.
+        let report = combine(&m, vec![make_clean(10), make_bug(10)]).unwrap();
+        assert!(!report.bugs[0].caught);
+        // Bug rate 10/20 vs clean 5/20 differs by exactly 0.25 -> clear enough.
+        let report = combine(&m, vec![make_clean(5), make_bug(10)]).unwrap();
+        assert!(report.bugs[0].caught);
+        // Bug rate 10/20 vs clean 6/20 differs by only 0.20 -> not clear.
+        let report = combine(&m, vec![make_clean(6), make_bug(10)]).unwrap();
+        assert!(!report.bugs[0].caught);
+    }
+
+    #[test]
+    fn realistic_clean_and_planted_patterns_score_honest_recall() {
+        let m = manifest(&[
+            ("counter_like", &[]),
+            ("nan_like", &["finite_transforms"]),
+            ("frozen_like", &[]),
+        ]);
+        let clean_runs = (1..=20)
+            .map(|seed| {
+                let mut findings = vec![finding("frozen_world", "world", 900, true)];
+                findings[0].detail =
+                    "no Transform or UI change for 1210 frames — soft-lock?".into();
+                if seed <= 2 {
+                    let mut f = finding("nodes_in_bounds", "589v14", 600, true);
+                    f.detail =
+                        "entity 589v14 out of bounds and still moving away after 30 frames".into();
+                    findings.push(f);
+                }
+                seed_run(seed, findings)
+            })
+            .collect();
+        let clean = variant_with_seeds("clean", true, &[], clean_runs);
+        let counter_runs = (1..=20)
+            .map(|seed| {
+                let mut findings = vec![finding("frozen_world", "world", 1100, true)];
+                findings[0].detail =
+                    "no Transform or UI change for 1350 frames — soft-lock?".into();
+                if seed <= 2 {
+                    let mut f = finding("nodes_in_bounds", "769v72", 500, true);
+                    f.detail =
+                        "entity 769v72 out of bounds and still moving away after 30 frames".into();
+                    findings.push(f);
+                }
+                seed_run(seed, findings)
+            })
+            .collect();
+        let counter = variant_with_seeds("counter_like", false, &[], counter_runs);
+        let nan_runs = (1..=20)
+            .map(|seed| {
+                let mut f = finding("finite_transforms", "797v1", 300, true);
+                f.detail = "entity 797v1 has non-finite translation: Vec3(NaN, 40.0, 19.0)".into();
+                seed_run(seed, vec![f])
+            })
+            .collect();
+        let nan = variant_with_seeds("nan_like", false, &["finite_transforms"], nan_runs);
+        let frozen_runs = (1..=20)
+            .map(|seed| {
+                let mut f = finding("frozen_world", "world", 900, true);
+                f.detail = "no Transform or UI change for 901 frames — soft-lock?".into();
+                seed_run(seed, vec![f])
+            })
+            .collect();
+        let frozen = variant_with_seeds("frozen_like", false, &[], frozen_runs);
+        let report = combine(&m, vec![clean, counter, nan, frozen]).unwrap();
+        let by_id = |id: &str| report.bugs.iter().find(|b| b.id == id).unwrap();
+        assert!(!by_id("counter_like").caught);
+        assert!(by_id("nan_like").caught);
+        assert_eq!(by_id("nan_like").caught_by_rules, vec!["finite_transforms"]);
+        assert!(!by_id("frozen_like").caught);
+        assert!(by_id("frozen_like").caught_by_rules.is_empty());
+        let finite = report
             .oracle_scoreboard
             .iter()
-            .find(|r| r.rule == "nodes_in_bounds")
+            .find(|r| r.rule == "finite_transforms")
             .unwrap();
-        assert_eq!(score.recall, 1);
-        assert_eq!(score.recalled_bugs, vec!["runaway"]);
-        // The same rule+target+detail as clean is still pre-existing.
-        let clean_same = variant(
-            "clean",
-            true,
-            &[],
-            vec![finding("nodes_in_bounds", "entity-3", 120, true)],
-            None,
-        );
-        let bug_same = variant(
-            "runaway",
-            false,
-            &["nodes_in_bounds"],
-            vec![finding("nodes_in_bounds", "entity-3", 120, true)],
-            Some(ReachResult {
-                satisfied: true,
-                frame: Some(20),
-            }),
-        );
-        let report = combine(&m, vec![clean_same, bug_same]).unwrap();
-        assert!(!report.bugs[0].caught);
+        assert_eq!(finite.recall, 1);
+        assert_eq!(finite.recalled_bugs, vec!["nan_like"]);
     }
 
     #[test]

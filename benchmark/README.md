@@ -43,15 +43,40 @@ as `<fixture>` variant `clean`.
 ## Scoring
 
 A **catch** is a **gating** built-in oracle finding that did not already
-appear on the matching clean-control run (same fixture, scenario and
-seed, matched on finding identity: rule + target + detail, so a new
-target or symptom under the same rule still counts). Built-in oracle rule families are the primary scoreboard;
+appear on the matching clean-control scenario and is **consistent**
+across the variant's seeds. Built-in oracle rule families are the primary scoreboard;
 authored scenario/invariant rules (`dangling_entity_ref`,
 `resource_check`, `component_check`, ...) are reported in a separate
 column and never counted in oracle recall. Informational findings
 (`progress_surface_empty`, `*_advisory`, `log_warn`, ...) are reported
 in a separate informational section and never count as catches, recall
 or gating false alarms.
+
+Finding identity is matched on **rule + normalized target + normalized
+detail**, pooled across all seeds of the clean control for the same
+scenario. Normalization replaces Bevy-style entity ids (`705v46`,
+`entity-3`) with `<entity>` (and collapses entity-id targets to the
+`<entity>` target kind) and numeric runs with `<n>` in both targets and
+details, so per-run entity ids, frames and coordinates do not make a
+pre-existing finding look new. The original unnormalized detail and
+target are retained for reporting the earliest catch.
+
+A rule only counts as a catch for a bug variant when both configurable
+thresholds in `src/benchmark.rs` are met:
+
+- `MIN_CATCH_SEED_FRACTION = 0.5`: the rule's novel gating finding must
+  appear on at least half of the variant's evaluated seeds, rounded up
+  (10 of the canonical 20 seeds; 1 of the 2 seeds in the quick PR run).
+- `MIN_CLEAN_RATE_MARGIN = 0.25`: the variant's per-rule novel finding
+  rate must exceed the clean control's per-rule gating finding rate by
+  at least 25 percentage points (5 of 20 seeds). Equal or lower rates,
+  and narrow differences, do not count as catches.
+
+This avoids crediting a rule that fires only sporadically on a seed where
+an unrelated detail differed or that fires just as often on the clean
+control. Recall, median frames and caught-by-rules all apply the same
+qualification; false alarms are still every gating finding on clean runs
+or on variants where the rule was not expected.
 
 - **Per oracle rule family**: recall (distinct planted bug variants with
   at least one novel gating finding from the rule), median frame of the
