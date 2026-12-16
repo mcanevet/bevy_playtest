@@ -1,0 +1,4449 @@
+{
+  "fixture": "breakout",
+  "frames": 5000,
+  "seeds": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20
+  ],
+  "scenarios": [
+    "battery"
+  ],
+  "clean": {
+    "fixture": "breakout",
+    "variant": "clean",
+    "is_clean": true,
+    "description": "clean control (no patch)",
+    "patch": null,
+    "expected_rules": [],
+    "reach": null,
+    "frames": 5000,
+    "seeds": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20
+    ],
+    "scenarios": [
+      "battery"
+    ],
+    "runs": [
+      {
+        "seed": 1,
+        "scenario": "battery",
+        "status": "Pass",
+        "wall_s": 69.180297416,
+        "violation_rules": [
+          "progress_surface_empty"
+        ],
+        "gating_rules": [],
+        "informational_rules": [
+          "progress_surface_empty"
+        ],
+        "findings": [
+          {
+            "rule": "progress_surface_empty",
+            "target": "run",
+            "first_frame": 0,
+            "last_frame": 4995,
+            "count": 1,
+            "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+            "gating": false
+          }
+        ],
+        "error": null,
+        "reach": null
+      },
+      {
+        "seed": 2,
+        "scenario": "battery",
+        "status": "Pass",
+        "wall_s": 66.693912829,
+        "violation_rules": [
+          "progress_surface_empty"
+        ],
+        "gating_rules": [],
+        "informational_rules": [
+          "progress_surface_empty"
+        ],
+        "findings": [
+          {
+            "rule": "progress_surface_empty",
+            "target": "run",
+            "first_frame": 0,
+            "last_frame": 4995,
+            "count": 1,
+            "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+            "gating": false
+          }
+        ],
+        "error": null,
+        "reach": null
+      },
+      {
+        "seed": 3,
+        "scenario": "battery",
+        "status": "Pass",
+        "wall_s": 71.611733155,
+        "violation_rules": [
+          "progress_surface_empty"
+        ],
+        "gating_rules": [],
+        "informational_rules": [
+          "progress_surface_empty"
+        ],
+        "findings": [
+          {
+            "rule": "progress_surface_empty",
+            "target": "run",
+            "first_frame": 0,
+            "last_frame": 4995,
+            "count": 1,
+            "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+            "gating": false
+          }
+        ],
+        "error": null,
+        "reach": null
+      },
+      {
+        "seed": 4,
+        "scenario": "battery",
+        "status": "Pass",
+        "wall_s": 76.316867729,
+        "violation_rules": [
+          "progress_surface_empty"
+        ],
+        "gating_rules": [],
+        "informational_rules": [
+          "progress_surface_empty"
+        ],
+        "findings": [
+          {
+            "rule": "progress_surface_empty",
+            "target": "run",
+            "first_frame": 0,
+            "last_frame": 4995,
+            "count": 1,
+            "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+            "gating": false
+          }
+        ],
+        "error": null,
+        "reach": null
+      },
+      {
+        "seed": 5,
+        "scenario": "battery",
+        "status": "Pass",
+        "wall_s": 73.925658922,
+        "violation_rules": [
+          "progress_surface_empty"
+        ],
+        "gating_rules": [],
+        "informational_rules": [
+          "progress_surface_empty"
+        ],
+        "findings": [
+          {
+            "rule": "progress_surface_empty",
+            "target": "run",
+            "first_frame": 0,
+            "last_frame": 4995,
+            "count": 1,
+            "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+            "gating": false
+          }
+        ],
+        "error": null,
+        "reach": null
+      },
+      {
+        "seed": 6,
+        "scenario": "battery",
+        "status": "Pass",
+        "wall_s": 67.248203334,
+        "violation_rules": [
+          "progress_surface_empty"
+        ],
+        "gating_rules": [],
+        "informational_rules": [
+          "progress_surface_empty"
+        ],
+        "findings": [
+          {
+            "rule": "progress_surface_empty",
+            "target": "run",
+            "first_frame": 0,
+            "last_frame": 4995,
+            "count": 1,
+            "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+            "gating": false
+          }
+        ],
+        "error": null,
+        "reach": null
+      },
+      {
+        "seed": 7,
+        "scenario": "battery",
+        "status": "Pass",
+        "wall_s": 67.449275636,
+        "violation_rules": [
+          "progress_surface_empty"
+        ],
+        "gating_rules": [],
+        "informational_rules": [
+          "progress_surface_empty"
+        ],
+        "findings": [
+          {
+            "rule": "progress_surface_empty",
+            "target": "run",
+            "first_frame": 0,
+            "last_frame": 4995,
+            "count": 1,
+            "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+            "gating": false
+          }
+        ],
+        "error": null,
+        "reach": null
+      },
+      {
+        "seed": 8,
+        "scenario": "battery",
+        "status": "Pass",
+        "wall_s": 67.453810371,
+        "violation_rules": [
+          "progress_surface_empty"
+        ],
+        "gating_rules": [],
+        "informational_rules": [
+          "progress_surface_empty"
+        ],
+        "findings": [
+          {
+            "rule": "progress_surface_empty",
+            "target": "run",
+            "first_frame": 0,
+            "last_frame": 4995,
+            "count": 1,
+            "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+            "gating": false
+          }
+        ],
+        "error": null,
+        "reach": null
+      },
+      {
+        "seed": 9,
+        "scenario": "battery",
+        "status": "Pass",
+        "wall_s": 66.698131331,
+        "violation_rules": [
+          "progress_surface_empty"
+        ],
+        "gating_rules": [],
+        "informational_rules": [
+          "progress_surface_empty"
+        ],
+        "findings": [
+          {
+            "rule": "progress_surface_empty",
+            "target": "run",
+            "first_frame": 0,
+            "last_frame": 4995,
+            "count": 1,
+            "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+            "gating": false
+          }
+        ],
+        "error": null,
+        "reach": null
+      },
+      {
+        "seed": 10,
+        "scenario": "battery",
+        "status": "Pass",
+        "wall_s": 76.072848169,
+        "violation_rules": [
+          "progress_surface_empty"
+        ],
+        "gating_rules": [],
+        "informational_rules": [
+          "progress_surface_empty"
+        ],
+        "findings": [
+          {
+            "rule": "progress_surface_empty",
+            "target": "run",
+            "first_frame": 0,
+            "last_frame": 4995,
+            "count": 1,
+            "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+            "gating": false
+          }
+        ],
+        "error": null,
+        "reach": null
+      },
+      {
+        "seed": 11,
+        "scenario": "battery",
+        "status": "Pass",
+        "wall_s": 77.572530509,
+        "violation_rules": [
+          "progress_surface_empty"
+        ],
+        "gating_rules": [],
+        "informational_rules": [
+          "progress_surface_empty"
+        ],
+        "findings": [
+          {
+            "rule": "progress_surface_empty",
+            "target": "run",
+            "first_frame": 0,
+            "last_frame": 4995,
+            "count": 1,
+            "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+            "gating": false
+          }
+        ],
+        "error": null,
+        "reach": null
+      },
+      {
+        "seed": 12,
+        "scenario": "battery",
+        "status": "Pass",
+        "wall_s": 77.928007219,
+        "violation_rules": [
+          "progress_surface_empty"
+        ],
+        "gating_rules": [],
+        "informational_rules": [
+          "progress_surface_empty"
+        ],
+        "findings": [
+          {
+            "rule": "progress_surface_empty",
+            "target": "run",
+            "first_frame": 0,
+            "last_frame": 4995,
+            "count": 1,
+            "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+            "gating": false
+          }
+        ],
+        "error": null,
+        "reach": null
+      },
+      {
+        "seed": 13,
+        "scenario": "battery",
+        "status": "Pass",
+        "wall_s": 78.433712378,
+        "violation_rules": [
+          "progress_surface_empty"
+        ],
+        "gating_rules": [],
+        "informational_rules": [
+          "progress_surface_empty"
+        ],
+        "findings": [
+          {
+            "rule": "progress_surface_empty",
+            "target": "run",
+            "first_frame": 0,
+            "last_frame": 4995,
+            "count": 1,
+            "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+            "gating": false
+          }
+        ],
+        "error": null,
+        "reach": null
+      },
+      {
+        "seed": 14,
+        "scenario": "battery",
+        "status": "Pass",
+        "wall_s": 66.858475571,
+        "violation_rules": [
+          "progress_surface_empty"
+        ],
+        "gating_rules": [],
+        "informational_rules": [
+          "progress_surface_empty"
+        ],
+        "findings": [
+          {
+            "rule": "progress_surface_empty",
+            "target": "run",
+            "first_frame": 0,
+            "last_frame": 4995,
+            "count": 1,
+            "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+            "gating": false
+          }
+        ],
+        "error": null,
+        "reach": null
+      },
+      {
+        "seed": 15,
+        "scenario": "battery",
+        "status": "Pass",
+        "wall_s": 67.249623491,
+        "violation_rules": [
+          "progress_surface_empty"
+        ],
+        "gating_rules": [],
+        "informational_rules": [
+          "progress_surface_empty"
+        ],
+        "findings": [
+          {
+            "rule": "progress_surface_empty",
+            "target": "run",
+            "first_frame": 0,
+            "last_frame": 4995,
+            "count": 1,
+            "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+            "gating": false
+          }
+        ],
+        "error": null,
+        "reach": null
+      },
+      {
+        "seed": 16,
+        "scenario": "battery",
+        "status": "Pass",
+        "wall_s": 67.945563397,
+        "violation_rules": [
+          "progress_surface_empty"
+        ],
+        "gating_rules": [],
+        "informational_rules": [
+          "progress_surface_empty"
+        ],
+        "findings": [
+          {
+            "rule": "progress_surface_empty",
+            "target": "run",
+            "first_frame": 0,
+            "last_frame": 4995,
+            "count": 1,
+            "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+            "gating": false
+          }
+        ],
+        "error": null,
+        "reach": null
+      },
+      {
+        "seed": 17,
+        "scenario": "battery",
+        "status": "Pass",
+        "wall_s": 65.847382022,
+        "violation_rules": [
+          "progress_surface_empty"
+        ],
+        "gating_rules": [],
+        "informational_rules": [
+          "progress_surface_empty"
+        ],
+        "findings": [
+          {
+            "rule": "progress_surface_empty",
+            "target": "run",
+            "first_frame": 0,
+            "last_frame": 4995,
+            "count": 1,
+            "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+            "gating": false
+          }
+        ],
+        "error": null,
+        "reach": null
+      },
+      {
+        "seed": 18,
+        "scenario": "battery",
+        "status": "Pass",
+        "wall_s": 66.799761818,
+        "violation_rules": [
+          "progress_surface_empty"
+        ],
+        "gating_rules": [],
+        "informational_rules": [
+          "progress_surface_empty"
+        ],
+        "findings": [
+          {
+            "rule": "progress_surface_empty",
+            "target": "run",
+            "first_frame": 0,
+            "last_frame": 4995,
+            "count": 1,
+            "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+            "gating": false
+          }
+        ],
+        "error": null,
+        "reach": null
+      },
+      {
+        "seed": 19,
+        "scenario": "battery",
+        "status": "Pass",
+        "wall_s": 69.309453365,
+        "violation_rules": [
+          "progress_surface_empty"
+        ],
+        "gating_rules": [],
+        "informational_rules": [
+          "progress_surface_empty"
+        ],
+        "findings": [
+          {
+            "rule": "progress_surface_empty",
+            "target": "run",
+            "first_frame": 0,
+            "last_frame": 4995,
+            "count": 1,
+            "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+            "gating": false
+          }
+        ],
+        "error": null,
+        "reach": null
+      },
+      {
+        "seed": 20,
+        "scenario": "battery",
+        "status": "Pass",
+        "wall_s": 66.847177786,
+        "violation_rules": [
+          "progress_surface_empty"
+        ],
+        "gating_rules": [],
+        "informational_rules": [
+          "progress_surface_empty"
+        ],
+        "findings": [
+          {
+            "rule": "progress_surface_empty",
+            "target": "run",
+            "first_frame": 0,
+            "last_frame": 4995,
+            "count": 1,
+            "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+            "gating": false
+          }
+        ],
+        "error": null,
+        "reach": null
+      }
+    ]
+  },
+  "bugs": [
+    {
+      "id": "ball_stuck_after_first_brick",
+      "description": "Brick collision zeroes the ball velocity, freezing the ball after the first score",
+      "patch": "benchmark/patches/breakout/ball_stuck_after_first_brick.patch",
+      "expected_rules": [
+        "frozen_world"
+      ],
+      "reach": {
+        "resource_changed_any": [
+          "Score"
+        ]
+      },
+      "runs": [
+        {
+          "seed": 1,
+          "scenario": "battery",
+          "status": "Fail",
+          "wall_s": 57.895413313,
+          "violation_rules": [
+            "frozen_world",
+            "frozen_world_idle",
+            "progress_surface_empty"
+          ],
+          "gating_rules": [
+            "frozen_world"
+          ],
+          "informational_rules": [
+            "frozen_world_idle",
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "frozen_world_idle",
+              "target": "world",
+              "first_frame": 1709,
+              "last_frame": 1709,
+              "count": 1,
+              "detail": "phantom transform writes for 930 frames — idle with 0 untried candidates — input reacted recently; waiting for input?",
+              "gating": false
+            },
+            {
+              "rule": "frozen_world",
+              "target": "world",
+              "first_frame": 1980,
+              "last_frame": 1980,
+              "count": 1,
+              "detail": "phantom writes: Changed<Transform> fired on every frame for 930 frames while transform values stayed bit-identical across every sampled interval — the world is rewriting itself, not changing",
+              "gating": true
+            },
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": {
+            "satisfied": true,
+            "frame": 112
+          }
+        },
+        {
+          "seed": 2,
+          "scenario": "battery",
+          "status": "Fail",
+          "wall_s": 53.671088864,
+          "violation_rules": [
+            "frozen_world",
+            "frozen_world_idle",
+            "progress_surface_empty"
+          ],
+          "gating_rules": [
+            "frozen_world"
+          ],
+          "informational_rules": [
+            "frozen_world_idle",
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "frozen_world_idle",
+              "target": "world",
+              "first_frame": 1709,
+              "last_frame": 1709,
+              "count": 1,
+              "detail": "phantom transform writes for 930 frames — idle with 0 untried candidates — input reacted recently; waiting for input?",
+              "gating": false
+            },
+            {
+              "rule": "frozen_world",
+              "target": "world",
+              "first_frame": 1980,
+              "last_frame": 1980,
+              "count": 1,
+              "detail": "phantom writes: Changed<Transform> fired on every frame for 930 frames while transform values stayed bit-identical across every sampled interval — the world is rewriting itself, not changing",
+              "gating": true
+            },
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": {
+            "satisfied": true,
+            "frame": 112
+          }
+        },
+        {
+          "seed": 3,
+          "scenario": "battery",
+          "status": "Fail",
+          "wall_s": 61.488184297,
+          "violation_rules": [
+            "frozen_world",
+            "frozen_world_idle",
+            "progress_surface_empty"
+          ],
+          "gating_rules": [
+            "frozen_world"
+          ],
+          "informational_rules": [
+            "frozen_world_idle",
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "frozen_world_idle",
+              "target": "world",
+              "first_frame": 1709,
+              "last_frame": 1709,
+              "count": 1,
+              "detail": "phantom transform writes for 930 frames — idle with 0 untried candidates — input reacted recently; waiting for input?",
+              "gating": false
+            },
+            {
+              "rule": "frozen_world",
+              "target": "world",
+              "first_frame": 1980,
+              "last_frame": 1980,
+              "count": 1,
+              "detail": "phantom writes: Changed<Transform> fired on every frame for 930 frames while transform values stayed bit-identical across every sampled interval — the world is rewriting itself, not changing",
+              "gating": true
+            },
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": {
+            "satisfied": true,
+            "frame": 112
+          }
+        },
+        {
+          "seed": 4,
+          "scenario": "battery",
+          "status": "Fail",
+          "wall_s": 57.678037073,
+          "violation_rules": [
+            "frozen_world",
+            "frozen_world_idle",
+            "progress_surface_empty"
+          ],
+          "gating_rules": [
+            "frozen_world"
+          ],
+          "informational_rules": [
+            "frozen_world_idle",
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "frozen_world_idle",
+              "target": "world",
+              "first_frame": 1709,
+              "last_frame": 1709,
+              "count": 1,
+              "detail": "phantom transform writes for 930 frames — idle with 0 untried candidates — input reacted recently; waiting for input?",
+              "gating": false
+            },
+            {
+              "rule": "frozen_world",
+              "target": "world",
+              "first_frame": 1980,
+              "last_frame": 1980,
+              "count": 1,
+              "detail": "phantom writes: Changed<Transform> fired on every frame for 930 frames while transform values stayed bit-identical across every sampled interval — the world is rewriting itself, not changing",
+              "gating": true
+            },
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": {
+            "satisfied": true,
+            "frame": 112
+          }
+        },
+        {
+          "seed": 5,
+          "scenario": "battery",
+          "status": "Fail",
+          "wall_s": 52.270184702,
+          "violation_rules": [
+            "frozen_world",
+            "frozen_world_idle",
+            "progress_surface_empty"
+          ],
+          "gating_rules": [
+            "frozen_world"
+          ],
+          "informational_rules": [
+            "frozen_world_idle",
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "frozen_world_idle",
+              "target": "world",
+              "first_frame": 1709,
+              "last_frame": 1709,
+              "count": 1,
+              "detail": "phantom transform writes for 930 frames — idle with 0 untried candidates — input reacted recently; waiting for input?",
+              "gating": false
+            },
+            {
+              "rule": "frozen_world",
+              "target": "world",
+              "first_frame": 1980,
+              "last_frame": 1980,
+              "count": 1,
+              "detail": "phantom writes: Changed<Transform> fired on every frame for 930 frames while transform values stayed bit-identical across every sampled interval — the world is rewriting itself, not changing",
+              "gating": true
+            },
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": {
+            "satisfied": true,
+            "frame": 112
+          }
+        },
+        {
+          "seed": 6,
+          "scenario": "battery",
+          "status": "Fail",
+          "wall_s": 48.815856874,
+          "violation_rules": [
+            "frozen_world",
+            "frozen_world_idle",
+            "progress_surface_empty"
+          ],
+          "gating_rules": [
+            "frozen_world"
+          ],
+          "informational_rules": [
+            "frozen_world_idle",
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "frozen_world_idle",
+              "target": "world",
+              "first_frame": 1709,
+              "last_frame": 1709,
+              "count": 1,
+              "detail": "phantom transform writes for 930 frames — idle with 0 untried candidates — input reacted recently; waiting for input?",
+              "gating": false
+            },
+            {
+              "rule": "frozen_world",
+              "target": "world",
+              "first_frame": 1980,
+              "last_frame": 1980,
+              "count": 1,
+              "detail": "phantom writes: Changed<Transform> fired on every frame for 930 frames while transform values stayed bit-identical across every sampled interval — the world is rewriting itself, not changing",
+              "gating": true
+            },
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": {
+            "satisfied": true,
+            "frame": 112
+          }
+        },
+        {
+          "seed": 7,
+          "scenario": "battery",
+          "status": "Fail",
+          "wall_s": 49.211894481,
+          "violation_rules": [
+            "frozen_world",
+            "frozen_world_idle",
+            "progress_surface_empty"
+          ],
+          "gating_rules": [
+            "frozen_world"
+          ],
+          "informational_rules": [
+            "frozen_world_idle",
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "frozen_world_idle",
+              "target": "world",
+              "first_frame": 1709,
+              "last_frame": 1709,
+              "count": 1,
+              "detail": "phantom transform writes for 930 frames — idle with 0 untried candidates — input reacted recently; waiting for input?",
+              "gating": false
+            },
+            {
+              "rule": "frozen_world",
+              "target": "world",
+              "first_frame": 1980,
+              "last_frame": 1980,
+              "count": 1,
+              "detail": "phantom writes: Changed<Transform> fired on every frame for 930 frames while transform values stayed bit-identical across every sampled interval — the world is rewriting itself, not changing",
+              "gating": true
+            },
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": {
+            "satisfied": true,
+            "frame": 112
+          }
+        },
+        {
+          "seed": 8,
+          "scenario": "battery",
+          "status": "Fail",
+          "wall_s": 54.17592466,
+          "violation_rules": [
+            "frozen_world",
+            "frozen_world_idle",
+            "progress_surface_empty"
+          ],
+          "gating_rules": [
+            "frozen_world"
+          ],
+          "informational_rules": [
+            "frozen_world_idle",
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "frozen_world_idle",
+              "target": "world",
+              "first_frame": 1709,
+              "last_frame": 1709,
+              "count": 1,
+              "detail": "phantom transform writes for 930 frames — idle with 0 untried candidates — input reacted recently; waiting for input?",
+              "gating": false
+            },
+            {
+              "rule": "frozen_world",
+              "target": "world",
+              "first_frame": 1980,
+              "last_frame": 1980,
+              "count": 1,
+              "detail": "phantom writes: Changed<Transform> fired on every frame for 930 frames while transform values stayed bit-identical across every sampled interval — the world is rewriting itself, not changing",
+              "gating": true
+            },
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": {
+            "satisfied": true,
+            "frame": 112
+          }
+        },
+        {
+          "seed": 9,
+          "scenario": "battery",
+          "status": "Fail",
+          "wall_s": 56.727992441,
+          "violation_rules": [
+            "frozen_world",
+            "frozen_world_idle",
+            "progress_surface_empty"
+          ],
+          "gating_rules": [
+            "frozen_world"
+          ],
+          "informational_rules": [
+            "frozen_world_idle",
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "frozen_world_idle",
+              "target": "world",
+              "first_frame": 1709,
+              "last_frame": 1709,
+              "count": 1,
+              "detail": "phantom transform writes for 930 frames — idle with 0 untried candidates — input reacted recently; waiting for input?",
+              "gating": false
+            },
+            {
+              "rule": "frozen_world",
+              "target": "world",
+              "first_frame": 1980,
+              "last_frame": 1980,
+              "count": 1,
+              "detail": "phantom writes: Changed<Transform> fired on every frame for 930 frames while transform values stayed bit-identical across every sampled interval — the world is rewriting itself, not changing",
+              "gating": true
+            },
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": {
+            "satisfied": true,
+            "frame": 112
+          }
+        },
+        {
+          "seed": 10,
+          "scenario": "battery",
+          "status": "Fail",
+          "wall_s": 53.571987647,
+          "violation_rules": [
+            "frozen_world",
+            "frozen_world_idle",
+            "progress_surface_empty"
+          ],
+          "gating_rules": [
+            "frozen_world"
+          ],
+          "informational_rules": [
+            "frozen_world_idle",
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "frozen_world_idle",
+              "target": "world",
+              "first_frame": 1709,
+              "last_frame": 1709,
+              "count": 1,
+              "detail": "phantom transform writes for 930 frames — idle with 0 untried candidates — input reacted recently; waiting for input?",
+              "gating": false
+            },
+            {
+              "rule": "frozen_world",
+              "target": "world",
+              "first_frame": 1980,
+              "last_frame": 1980,
+              "count": 1,
+              "detail": "phantom writes: Changed<Transform> fired on every frame for 930 frames while transform values stayed bit-identical across every sampled interval — the world is rewriting itself, not changing",
+              "gating": true
+            },
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": {
+            "satisfied": true,
+            "frame": 112
+          }
+        },
+        {
+          "seed": 11,
+          "scenario": "battery",
+          "status": "Fail",
+          "wall_s": 51.21678541,
+          "violation_rules": [
+            "frozen_world",
+            "frozen_world_idle",
+            "progress_surface_empty"
+          ],
+          "gating_rules": [
+            "frozen_world"
+          ],
+          "informational_rules": [
+            "frozen_world_idle",
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "frozen_world_idle",
+              "target": "world",
+              "first_frame": 1709,
+              "last_frame": 1709,
+              "count": 1,
+              "detail": "phantom transform writes for 930 frames — idle with 0 untried candidates — input reacted recently; waiting for input?",
+              "gating": false
+            },
+            {
+              "rule": "frozen_world",
+              "target": "world",
+              "first_frame": 1980,
+              "last_frame": 1980,
+              "count": 1,
+              "detail": "phantom writes: Changed<Transform> fired on every frame for 930 frames while transform values stayed bit-identical across every sampled interval — the world is rewriting itself, not changing",
+              "gating": true
+            },
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": {
+            "satisfied": true,
+            "frame": 112
+          }
+        },
+        {
+          "seed": 12,
+          "scenario": "battery",
+          "status": "Fail",
+          "wall_s": 52.017297565,
+          "violation_rules": [
+            "frozen_world",
+            "frozen_world_idle",
+            "progress_surface_empty"
+          ],
+          "gating_rules": [
+            "frozen_world"
+          ],
+          "informational_rules": [
+            "frozen_world_idle",
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "frozen_world_idle",
+              "target": "world",
+              "first_frame": 1709,
+              "last_frame": 1709,
+              "count": 1,
+              "detail": "phantom transform writes for 930 frames — idle with 0 untried candidates — input reacted recently; waiting for input?",
+              "gating": false
+            },
+            {
+              "rule": "frozen_world",
+              "target": "world",
+              "first_frame": 1980,
+              "last_frame": 1980,
+              "count": 1,
+              "detail": "phantom writes: Changed<Transform> fired on every frame for 930 frames while transform values stayed bit-identical across every sampled interval — the world is rewriting itself, not changing",
+              "gating": true
+            },
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": {
+            "satisfied": true,
+            "frame": 112
+          }
+        },
+        {
+          "seed": 13,
+          "scenario": "battery",
+          "status": "Fail",
+          "wall_s": 50.459110581,
+          "violation_rules": [
+            "frozen_world",
+            "frozen_world_idle",
+            "progress_surface_empty"
+          ],
+          "gating_rules": [
+            "frozen_world"
+          ],
+          "informational_rules": [
+            "frozen_world_idle",
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "frozen_world_idle",
+              "target": "world",
+              "first_frame": 1709,
+              "last_frame": 1709,
+              "count": 1,
+              "detail": "phantom transform writes for 930 frames — idle with 0 untried candidates — input reacted recently; waiting for input?",
+              "gating": false
+            },
+            {
+              "rule": "frozen_world",
+              "target": "world",
+              "first_frame": 1980,
+              "last_frame": 1980,
+              "count": 1,
+              "detail": "phantom writes: Changed<Transform> fired on every frame for 930 frames while transform values stayed bit-identical across every sampled interval — the world is rewriting itself, not changing",
+              "gating": true
+            },
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": {
+            "satisfied": true,
+            "frame": 112
+          }
+        },
+        {
+          "seed": 14,
+          "scenario": "battery",
+          "status": "Fail",
+          "wall_s": 51.970406935,
+          "violation_rules": [
+            "frozen_world",
+            "frozen_world_idle",
+            "progress_surface_empty"
+          ],
+          "gating_rules": [
+            "frozen_world"
+          ],
+          "informational_rules": [
+            "frozen_world_idle",
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "frozen_world_idle",
+              "target": "world",
+              "first_frame": 1709,
+              "last_frame": 1709,
+              "count": 1,
+              "detail": "phantom transform writes for 930 frames — idle with 0 untried candidates — input reacted recently; waiting for input?",
+              "gating": false
+            },
+            {
+              "rule": "frozen_world",
+              "target": "world",
+              "first_frame": 1980,
+              "last_frame": 1980,
+              "count": 1,
+              "detail": "phantom writes: Changed<Transform> fired on every frame for 930 frames while transform values stayed bit-identical across every sampled interval — the world is rewriting itself, not changing",
+              "gating": true
+            },
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": {
+            "satisfied": true,
+            "frame": 112
+          }
+        },
+        {
+          "seed": 15,
+          "scenario": "battery",
+          "status": "Fail",
+          "wall_s": 56.475928214,
+          "violation_rules": [
+            "frozen_world",
+            "frozen_world_idle",
+            "progress_surface_empty"
+          ],
+          "gating_rules": [
+            "frozen_world"
+          ],
+          "informational_rules": [
+            "frozen_world_idle",
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "frozen_world_idle",
+              "target": "world",
+              "first_frame": 1709,
+              "last_frame": 1709,
+              "count": 1,
+              "detail": "phantom transform writes for 930 frames — idle with 0 untried candidates — input reacted recently; waiting for input?",
+              "gating": false
+            },
+            {
+              "rule": "frozen_world",
+              "target": "world",
+              "first_frame": 1980,
+              "last_frame": 1980,
+              "count": 1,
+              "detail": "phantom writes: Changed<Transform> fired on every frame for 930 frames while transform values stayed bit-identical across every sampled interval — the world is rewriting itself, not changing",
+              "gating": true
+            },
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": {
+            "satisfied": true,
+            "frame": 112
+          }
+        },
+        {
+          "seed": 16,
+          "scenario": "battery",
+          "status": "Fail",
+          "wall_s": 73.766768851,
+          "violation_rules": [
+            "frozen_world",
+            "frozen_world_idle",
+            "progress_surface_empty"
+          ],
+          "gating_rules": [
+            "frozen_world"
+          ],
+          "informational_rules": [
+            "frozen_world_idle",
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "frozen_world_idle",
+              "target": "world",
+              "first_frame": 1709,
+              "last_frame": 1709,
+              "count": 1,
+              "detail": "phantom transform writes for 930 frames — idle with 0 untried candidates — input reacted recently; waiting for input?",
+              "gating": false
+            },
+            {
+              "rule": "frozen_world",
+              "target": "world",
+              "first_frame": 1980,
+              "last_frame": 1980,
+              "count": 1,
+              "detail": "phantom writes: Changed<Transform> fired on every frame for 930 frames while transform values stayed bit-identical across every sampled interval — the world is rewriting itself, not changing",
+              "gating": true
+            },
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": {
+            "satisfied": true,
+            "frame": 112
+          }
+        },
+        {
+          "seed": 17,
+          "scenario": "battery",
+          "status": "Fail",
+          "wall_s": 61.287012709,
+          "violation_rules": [
+            "frozen_world",
+            "frozen_world_idle",
+            "progress_surface_empty"
+          ],
+          "gating_rules": [
+            "frozen_world"
+          ],
+          "informational_rules": [
+            "frozen_world_idle",
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "frozen_world_idle",
+              "target": "world",
+              "first_frame": 1709,
+              "last_frame": 1709,
+              "count": 1,
+              "detail": "phantom transform writes for 930 frames — idle with 0 untried candidates — input reacted recently; waiting for input?",
+              "gating": false
+            },
+            {
+              "rule": "frozen_world",
+              "target": "world",
+              "first_frame": 1980,
+              "last_frame": 1980,
+              "count": 1,
+              "detail": "phantom writes: Changed<Transform> fired on every frame for 930 frames while transform values stayed bit-identical across every sampled interval — the world is rewriting itself, not changing",
+              "gating": true
+            },
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": {
+            "satisfied": true,
+            "frame": 112
+          }
+        },
+        {
+          "seed": 18,
+          "scenario": "battery",
+          "status": "Fail",
+          "wall_s": 52.763349273,
+          "violation_rules": [
+            "frozen_world",
+            "frozen_world_idle",
+            "progress_surface_empty"
+          ],
+          "gating_rules": [
+            "frozen_world"
+          ],
+          "informational_rules": [
+            "frozen_world_idle",
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "frozen_world_idle",
+              "target": "world",
+              "first_frame": 1709,
+              "last_frame": 1709,
+              "count": 1,
+              "detail": "phantom transform writes for 930 frames — idle with 0 untried candidates — input reacted recently; waiting for input?",
+              "gating": false
+            },
+            {
+              "rule": "frozen_world",
+              "target": "world",
+              "first_frame": 1980,
+              "last_frame": 1980,
+              "count": 1,
+              "detail": "phantom writes: Changed<Transform> fired on every frame for 930 frames while transform values stayed bit-identical across every sampled interval — the world is rewriting itself, not changing",
+              "gating": true
+            },
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": {
+            "satisfied": true,
+            "frame": 112
+          }
+        },
+        {
+          "seed": 19,
+          "scenario": "battery",
+          "status": "Fail",
+          "wall_s": 47.203066991,
+          "violation_rules": [
+            "frozen_world",
+            "frozen_world_idle",
+            "progress_surface_empty"
+          ],
+          "gating_rules": [
+            "frozen_world"
+          ],
+          "informational_rules": [
+            "frozen_world_idle",
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "frozen_world_idle",
+              "target": "world",
+              "first_frame": 1709,
+              "last_frame": 1709,
+              "count": 1,
+              "detail": "phantom transform writes for 930 frames — idle with 0 untried candidates — input reacted recently; waiting for input?",
+              "gating": false
+            },
+            {
+              "rule": "frozen_world",
+              "target": "world",
+              "first_frame": 1980,
+              "last_frame": 1980,
+              "count": 1,
+              "detail": "phantom writes: Changed<Transform> fired on every frame for 930 frames while transform values stayed bit-identical across every sampled interval — the world is rewriting itself, not changing",
+              "gating": true
+            },
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": {
+            "satisfied": true,
+            "frame": 112
+          }
+        },
+        {
+          "seed": 20,
+          "scenario": "battery",
+          "status": "Fail",
+          "wall_s": 55.224626759,
+          "violation_rules": [
+            "frozen_world",
+            "frozen_world_idle",
+            "progress_surface_empty"
+          ],
+          "gating_rules": [
+            "frozen_world"
+          ],
+          "informational_rules": [
+            "frozen_world_idle",
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "frozen_world_idle",
+              "target": "world",
+              "first_frame": 1709,
+              "last_frame": 1709,
+              "count": 1,
+              "detail": "phantom transform writes for 930 frames — idle with 0 untried candidates — input reacted recently; waiting for input?",
+              "gating": false
+            },
+            {
+              "rule": "frozen_world",
+              "target": "world",
+              "first_frame": 1980,
+              "last_frame": 1980,
+              "count": 1,
+              "detail": "phantom writes: Changed<Transform> fired on every frame for 930 frames while transform values stayed bit-identical across every sampled interval — the world is rewriting itself, not changing",
+              "gating": true
+            },
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": {
+            "satisfied": true,
+            "frame": 112
+          }
+        }
+      ],
+      "caught_by_rules": [
+        "frozen_world"
+      ],
+      "authored_rules": [],
+      "caught": true,
+      "caught_by_authored": false,
+      "first_caught": {
+        "seed": 1,
+        "scenario": "battery",
+        "rule": "frozen_world",
+        "target": "world",
+        "frame": 1980,
+        "detail": "phantom writes: Changed<Transform> fired on every frame for 930 frames while transform values stayed bit-identical across every sampled interval — the world is rewriting itself, not changing",
+        "gating": true
+      },
+      "first_finding_frame": 1980,
+      "reach_satisfied": true,
+      "classification": "caught"
+    },
+    {
+      "id": "bricks_never_despawned",
+      "description": "Brick collisions increment score but forget to despawn the brick entity",
+      "patch": "benchmark/patches/breakout/bricks_never_despawned.patch",
+      "expected_rules": [],
+      "reach": {
+        "resource_changed_any": [
+          "Score"
+        ]
+      },
+      "runs": [
+        {
+          "seed": 1,
+          "scenario": "battery",
+          "status": "Pass",
+          "wall_s": 51.017316962,
+          "violation_rules": [
+            "progress_surface_empty"
+          ],
+          "gating_rules": [],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": {
+            "satisfied": true,
+            "frame": 112
+          }
+        },
+        {
+          "seed": 2,
+          "scenario": "battery",
+          "status": "Pass",
+          "wall_s": 48.493004478,
+          "violation_rules": [
+            "progress_surface_empty"
+          ],
+          "gating_rules": [],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": {
+            "satisfied": true,
+            "frame": 112
+          }
+        },
+        {
+          "seed": 3,
+          "scenario": "battery",
+          "status": "Pass",
+          "wall_s": 48.289501006,
+          "violation_rules": [
+            "progress_surface_empty"
+          ],
+          "gating_rules": [],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": {
+            "satisfied": true,
+            "frame": 112
+          }
+        },
+        {
+          "seed": 4,
+          "scenario": "battery",
+          "status": "Pass",
+          "wall_s": 48.498207411,
+          "violation_rules": [
+            "progress_surface_empty"
+          ],
+          "gating_rules": [],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": {
+            "satisfied": true,
+            "frame": 112
+          }
+        },
+        {
+          "seed": 5,
+          "scenario": "battery",
+          "status": "Pass",
+          "wall_s": 48.443195722,
+          "violation_rules": [
+            "progress_surface_empty"
+          ],
+          "gating_rules": [],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": {
+            "satisfied": true,
+            "frame": 112
+          }
+        },
+        {
+          "seed": 6,
+          "scenario": "battery",
+          "status": "Pass",
+          "wall_s": 48.290688794,
+          "violation_rules": [
+            "progress_surface_empty"
+          ],
+          "gating_rules": [],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": {
+            "satisfied": true,
+            "frame": 112
+          }
+        },
+        {
+          "seed": 7,
+          "scenario": "battery",
+          "status": "Pass",
+          "wall_s": 48.433693176,
+          "violation_rules": [
+            "progress_surface_empty"
+          ],
+          "gating_rules": [],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": {
+            "satisfied": true,
+            "frame": 112
+          }
+        },
+        {
+          "seed": 8,
+          "scenario": "battery",
+          "status": "Pass",
+          "wall_s": 50.302689375,
+          "violation_rules": [
+            "progress_surface_empty"
+          ],
+          "gating_rules": [],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": {
+            "satisfied": true,
+            "frame": 112
+          }
+        },
+        {
+          "seed": 9,
+          "scenario": "battery",
+          "status": "Pass",
+          "wall_s": 50.251470803,
+          "violation_rules": [
+            "progress_surface_empty"
+          ],
+          "gating_rules": [],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": {
+            "satisfied": true,
+            "frame": 112
+          }
+        },
+        {
+          "seed": 10,
+          "scenario": "battery",
+          "status": "Pass",
+          "wall_s": 48.191540975,
+          "violation_rules": [
+            "progress_surface_empty"
+          ],
+          "gating_rules": [],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": {
+            "satisfied": true,
+            "frame": 112
+          }
+        },
+        {
+          "seed": 11,
+          "scenario": "battery",
+          "status": "Pass",
+          "wall_s": 48.691780545,
+          "violation_rules": [
+            "progress_surface_empty"
+          ],
+          "gating_rules": [],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": {
+            "satisfied": true,
+            "frame": 112
+          }
+        },
+        {
+          "seed": 12,
+          "scenario": "battery",
+          "status": "Pass",
+          "wall_s": 49.443699586,
+          "violation_rules": [
+            "progress_surface_empty"
+          ],
+          "gating_rules": [],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": {
+            "satisfied": true,
+            "frame": 112
+          }
+        },
+        {
+          "seed": 13,
+          "scenario": "battery",
+          "status": "Pass",
+          "wall_s": 48.291109085,
+          "violation_rules": [
+            "progress_surface_empty"
+          ],
+          "gating_rules": [],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": {
+            "satisfied": true,
+            "frame": 112
+          }
+        },
+        {
+          "seed": 14,
+          "scenario": "battery",
+          "status": "Pass",
+          "wall_s": 48.485184642,
+          "violation_rules": [
+            "progress_surface_empty"
+          ],
+          "gating_rules": [],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": {
+            "satisfied": true,
+            "frame": 112
+          }
+        },
+        {
+          "seed": 15,
+          "scenario": "battery",
+          "status": "Pass",
+          "wall_s": 48.341682554,
+          "violation_rules": [
+            "progress_surface_empty"
+          ],
+          "gating_rules": [],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": {
+            "satisfied": true,
+            "frame": 112
+          }
+        },
+        {
+          "seed": 16,
+          "scenario": "battery",
+          "status": "Pass",
+          "wall_s": 48.492117811,
+          "violation_rules": [
+            "progress_surface_empty"
+          ],
+          "gating_rules": [],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": {
+            "satisfied": true,
+            "frame": 112
+          }
+        },
+        {
+          "seed": 17,
+          "scenario": "battery",
+          "status": "Pass",
+          "wall_s": 48.339280704,
+          "violation_rules": [
+            "progress_surface_empty"
+          ],
+          "gating_rules": [],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": {
+            "satisfied": true,
+            "frame": 112
+          }
+        },
+        {
+          "seed": 18,
+          "scenario": "battery",
+          "status": "Pass",
+          "wall_s": 48.238136286,
+          "violation_rules": [
+            "progress_surface_empty"
+          ],
+          "gating_rules": [],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": {
+            "satisfied": true,
+            "frame": 112
+          }
+        },
+        {
+          "seed": 19,
+          "scenario": "battery",
+          "status": "Pass",
+          "wall_s": 48.238324306,
+          "violation_rules": [
+            "progress_surface_empty"
+          ],
+          "gating_rules": [],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": {
+            "satisfied": true,
+            "frame": 112
+          }
+        },
+        {
+          "seed": 20,
+          "scenario": "battery",
+          "status": "Pass",
+          "wall_s": 48.39862921,
+          "violation_rules": [
+            "progress_surface_empty"
+          ],
+          "gating_rules": [],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": {
+            "satisfied": true,
+            "frame": 112
+          }
+        }
+      ],
+      "caught_by_rules": [],
+      "authored_rules": [],
+      "caught": false,
+      "caught_by_authored": false,
+      "first_caught": null,
+      "first_finding_frame": null,
+      "reach_satisfied": true,
+      "classification": "oracle_gap"
+    },
+    {
+      "id": "nan_renormalize_zero",
+      "description": "Paddle movement normalizes a zero idle direction vector, writing a NaN Transform",
+      "patch": "benchmark/patches/breakout/nan_renormalize_zero.patch",
+      "expected_rules": [
+        "finite_transforms"
+      ],
+      "reach": null,
+      "runs": [
+        {
+          "seed": 1,
+          "scenario": "battery",
+          "status": "Fail",
+          "wall_s": 72.076349643,
+          "violation_rules": [
+            "finite_transforms",
+            "progress_surface_empty"
+          ],
+          "gating_rules": [
+            "finite_transforms"
+          ],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "finite_transforms",
+              "target": "442v0",
+              "first_frame": 1,
+              "last_frame": 4999,
+              "count": 4999,
+              "detail": "entity 442v0 has non-finite translation: Vec3(NaN, -240.0, 0.0)",
+              "gating": true
+            },
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": null
+        },
+        {
+          "seed": 2,
+          "scenario": "battery",
+          "status": "Fail",
+          "wall_s": 70.717801952,
+          "violation_rules": [
+            "finite_transforms",
+            "progress_surface_empty"
+          ],
+          "gating_rules": [
+            "finite_transforms"
+          ],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "finite_transforms",
+              "target": "442v0",
+              "first_frame": 1,
+              "last_frame": 4999,
+              "count": 4999,
+              "detail": "entity 442v0 has non-finite translation: Vec3(NaN, -240.0, 0.0)",
+              "gating": true
+            },
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": null
+        },
+        {
+          "seed": 3,
+          "scenario": "battery",
+          "status": "Fail",
+          "wall_s": 70.894262454,
+          "violation_rules": [
+            "finite_transforms",
+            "progress_surface_empty"
+          ],
+          "gating_rules": [
+            "finite_transforms"
+          ],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "finite_transforms",
+              "target": "442v0",
+              "first_frame": 1,
+              "last_frame": 4999,
+              "count": 4999,
+              "detail": "entity 442v0 has non-finite translation: Vec3(NaN, -240.0, 0.0)",
+              "gating": true
+            },
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": null
+        },
+        {
+          "seed": 4,
+          "scenario": "battery",
+          "status": "Fail",
+          "wall_s": 70.700639278,
+          "violation_rules": [
+            "finite_transforms",
+            "progress_surface_empty"
+          ],
+          "gating_rules": [
+            "finite_transforms"
+          ],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "finite_transforms",
+              "target": "442v0",
+              "first_frame": 1,
+              "last_frame": 4999,
+              "count": 4999,
+              "detail": "entity 442v0 has non-finite translation: Vec3(NaN, -240.0, 0.0)",
+              "gating": true
+            },
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": null
+        },
+        {
+          "seed": 5,
+          "scenario": "battery",
+          "status": "Fail",
+          "wall_s": 70.148479162,
+          "violation_rules": [
+            "finite_transforms",
+            "progress_surface_empty"
+          ],
+          "gating_rules": [
+            "finite_transforms"
+          ],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "finite_transforms",
+              "target": "442v0",
+              "first_frame": 1,
+              "last_frame": 4999,
+              "count": 4999,
+              "detail": "entity 442v0 has non-finite translation: Vec3(NaN, -240.0, 0.0)",
+              "gating": true
+            },
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": null
+        },
+        {
+          "seed": 6,
+          "scenario": "battery",
+          "status": "Fail",
+          "wall_s": 70.05008598,
+          "violation_rules": [
+            "finite_transforms",
+            "progress_surface_empty"
+          ],
+          "gating_rules": [
+            "finite_transforms"
+          ],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "finite_transforms",
+              "target": "442v0",
+              "first_frame": 1,
+              "last_frame": 4999,
+              "count": 4999,
+              "detail": "entity 442v0 has non-finite translation: Vec3(NaN, -240.0, 0.0)",
+              "gating": true
+            },
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": null
+        },
+        {
+          "seed": 7,
+          "scenario": "battery",
+          "status": "Fail",
+          "wall_s": 69.995778809,
+          "violation_rules": [
+            "finite_transforms",
+            "progress_surface_empty"
+          ],
+          "gating_rules": [
+            "finite_transforms"
+          ],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "finite_transforms",
+              "target": "442v0",
+              "first_frame": 1,
+              "last_frame": 4999,
+              "count": 4999,
+              "detail": "entity 442v0 has non-finite translation: Vec3(NaN, -240.0, 0.0)",
+              "gating": true
+            },
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": null
+        },
+        {
+          "seed": 8,
+          "scenario": "battery",
+          "status": "Fail",
+          "wall_s": 70.195308985,
+          "violation_rules": [
+            "finite_transforms",
+            "progress_surface_empty"
+          ],
+          "gating_rules": [
+            "finite_transforms"
+          ],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "finite_transforms",
+              "target": "442v0",
+              "first_frame": 1,
+              "last_frame": 4999,
+              "count": 4999,
+              "detail": "entity 442v0 has non-finite translation: Vec3(NaN, -240.0, 0.0)",
+              "gating": true
+            },
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": null
+        },
+        {
+          "seed": 9,
+          "scenario": "battery",
+          "status": "Fail",
+          "wall_s": 70.105101039,
+          "violation_rules": [
+            "finite_transforms",
+            "progress_surface_empty"
+          ],
+          "gating_rules": [
+            "finite_transforms"
+          ],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "finite_transforms",
+              "target": "442v0",
+              "first_frame": 1,
+              "last_frame": 4999,
+              "count": 4999,
+              "detail": "entity 442v0 has non-finite translation: Vec3(NaN, -240.0, 0.0)",
+              "gating": true
+            },
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": null
+        },
+        {
+          "seed": 10,
+          "scenario": "battery",
+          "status": "Fail",
+          "wall_s": 70.05198692,
+          "violation_rules": [
+            "finite_transforms",
+            "progress_surface_empty"
+          ],
+          "gating_rules": [
+            "finite_transforms"
+          ],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "finite_transforms",
+              "target": "442v0",
+              "first_frame": 1,
+              "last_frame": 4999,
+              "count": 4999,
+              "detail": "entity 442v0 has non-finite translation: Vec3(NaN, -240.0, 0.0)",
+              "gating": true
+            },
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": null
+        },
+        {
+          "seed": 11,
+          "scenario": "battery",
+          "status": "Fail",
+          "wall_s": 70.147496235,
+          "violation_rules": [
+            "finite_transforms",
+            "progress_surface_empty"
+          ],
+          "gating_rules": [
+            "finite_transforms"
+          ],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "finite_transforms",
+              "target": "442v0",
+              "first_frame": 1,
+              "last_frame": 4999,
+              "count": 4999,
+              "detail": "entity 442v0 has non-finite translation: Vec3(NaN, -240.0, 0.0)",
+              "gating": true
+            },
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": null
+        },
+        {
+          "seed": 12,
+          "scenario": "battery",
+          "status": "Fail",
+          "wall_s": 70.059580357,
+          "violation_rules": [
+            "finite_transforms",
+            "progress_surface_empty"
+          ],
+          "gating_rules": [
+            "finite_transforms"
+          ],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "finite_transforms",
+              "target": "442v0",
+              "first_frame": 1,
+              "last_frame": 4999,
+              "count": 4999,
+              "detail": "entity 442v0 has non-finite translation: Vec3(NaN, -240.0, 0.0)",
+              "gating": true
+            },
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": null
+        },
+        {
+          "seed": 13,
+          "scenario": "battery",
+          "status": "Fail",
+          "wall_s": 70.154625911,
+          "violation_rules": [
+            "finite_transforms",
+            "progress_surface_empty"
+          ],
+          "gating_rules": [
+            "finite_transforms"
+          ],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "finite_transforms",
+              "target": "442v0",
+              "first_frame": 1,
+              "last_frame": 4999,
+              "count": 4999,
+              "detail": "entity 442v0 has non-finite translation: Vec3(NaN, -240.0, 0.0)",
+              "gating": true
+            },
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": null
+        },
+        {
+          "seed": 14,
+          "scenario": "battery",
+          "status": "Fail",
+          "wall_s": 70.457781912,
+          "violation_rules": [
+            "finite_transforms",
+            "progress_surface_empty"
+          ],
+          "gating_rules": [
+            "finite_transforms"
+          ],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "finite_transforms",
+              "target": "442v0",
+              "first_frame": 1,
+              "last_frame": 4999,
+              "count": 4999,
+              "detail": "entity 442v0 has non-finite translation: Vec3(NaN, -240.0, 0.0)",
+              "gating": true
+            },
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": null
+        },
+        {
+          "seed": 15,
+          "scenario": "battery",
+          "status": "Fail",
+          "wall_s": 71.054088084,
+          "violation_rules": [
+            "finite_transforms",
+            "progress_surface_empty"
+          ],
+          "gating_rules": [
+            "finite_transforms"
+          ],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "finite_transforms",
+              "target": "442v0",
+              "first_frame": 1,
+              "last_frame": 4999,
+              "count": 4999,
+              "detail": "entity 442v0 has non-finite translation: Vec3(NaN, -240.0, 0.0)",
+              "gating": true
+            },
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": null
+        },
+        {
+          "seed": 16,
+          "scenario": "battery",
+          "status": "Fail",
+          "wall_s": 70.304730644,
+          "violation_rules": [
+            "finite_transforms",
+            "progress_surface_empty"
+          ],
+          "gating_rules": [
+            "finite_transforms"
+          ],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "finite_transforms",
+              "target": "442v0",
+              "first_frame": 1,
+              "last_frame": 4999,
+              "count": 4999,
+              "detail": "entity 442v0 has non-finite translation: Vec3(NaN, -240.0, 0.0)",
+              "gating": true
+            },
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": null
+        },
+        {
+          "seed": 17,
+          "scenario": "battery",
+          "status": "Fail",
+          "wall_s": 70.298933471,
+          "violation_rules": [
+            "finite_transforms",
+            "progress_surface_empty"
+          ],
+          "gating_rules": [
+            "finite_transforms"
+          ],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "finite_transforms",
+              "target": "442v0",
+              "first_frame": 1,
+              "last_frame": 4999,
+              "count": 4999,
+              "detail": "entity 442v0 has non-finite translation: Vec3(NaN, -240.0, 0.0)",
+              "gating": true
+            },
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": null
+        },
+        {
+          "seed": 18,
+          "scenario": "battery",
+          "status": "Fail",
+          "wall_s": 70.300798129,
+          "violation_rules": [
+            "finite_transforms",
+            "progress_surface_empty"
+          ],
+          "gating_rules": [
+            "finite_transforms"
+          ],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "finite_transforms",
+              "target": "442v0",
+              "first_frame": 1,
+              "last_frame": 4999,
+              "count": 4999,
+              "detail": "entity 442v0 has non-finite translation: Vec3(NaN, -240.0, 0.0)",
+              "gating": true
+            },
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": null
+        },
+        {
+          "seed": 19,
+          "scenario": "battery",
+          "status": "Fail",
+          "wall_s": 70.094693701,
+          "violation_rules": [
+            "finite_transforms",
+            "progress_surface_empty"
+          ],
+          "gating_rules": [
+            "finite_transforms"
+          ],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "finite_transforms",
+              "target": "442v0",
+              "first_frame": 1,
+              "last_frame": 4999,
+              "count": 4999,
+              "detail": "entity 442v0 has non-finite translation: Vec3(NaN, -240.0, 0.0)",
+              "gating": true
+            },
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": null
+        },
+        {
+          "seed": 20,
+          "scenario": "battery",
+          "status": "Fail",
+          "wall_s": 70.005599027,
+          "violation_rules": [
+            "finite_transforms",
+            "progress_surface_empty"
+          ],
+          "gating_rules": [
+            "finite_transforms"
+          ],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "finite_transforms",
+              "target": "442v0",
+              "first_frame": 1,
+              "last_frame": 4999,
+              "count": 4999,
+              "detail": "entity 442v0 has non-finite translation: Vec3(NaN, -240.0, 0.0)",
+              "gating": true
+            },
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": null
+        }
+      ],
+      "caught_by_rules": [
+        "finite_transforms"
+      ],
+      "authored_rules": [],
+      "caught": true,
+      "caught_by_authored": false,
+      "first_caught": {
+        "seed": 1,
+        "scenario": "battery",
+        "rule": "finite_transforms",
+        "target": "442v0",
+        "frame": 1,
+        "detail": "entity 442v0 has non-finite translation: Vec3(NaN, -240.0, 0.0)",
+        "gating": true
+      },
+      "first_finding_frame": 1,
+      "reach_satisfied": true,
+      "classification": "caught"
+    },
+    {
+      "id": "score_never_updated",
+      "description": "Brick collisions despawn bricks without incrementing the Score resource",
+      "patch": "benchmark/patches/breakout/score_never_updated.patch",
+      "expected_rules": [],
+      "reach": null,
+      "runs": [
+        {
+          "seed": 1,
+          "scenario": "battery",
+          "status": "Pass",
+          "wall_s": 61.258389571,
+          "violation_rules": [
+            "progress_surface_empty"
+          ],
+          "gating_rules": [],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": null
+        },
+        {
+          "seed": 2,
+          "scenario": "battery",
+          "status": "Pass",
+          "wall_s": 59.934139101,
+          "violation_rules": [
+            "progress_surface_empty"
+          ],
+          "gating_rules": [],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": null
+        },
+        {
+          "seed": 3,
+          "scenario": "battery",
+          "status": "Pass",
+          "wall_s": 59.934774184,
+          "violation_rules": [
+            "progress_surface_empty"
+          ],
+          "gating_rules": [],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": null
+        },
+        {
+          "seed": 4,
+          "scenario": "battery",
+          "status": "Pass",
+          "wall_s": 59.990571144,
+          "violation_rules": [
+            "progress_surface_empty"
+          ],
+          "gating_rules": [],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": null
+        },
+        {
+          "seed": 5,
+          "scenario": "battery",
+          "status": "Pass",
+          "wall_s": 60.241493533,
+          "violation_rules": [
+            "progress_surface_empty"
+          ],
+          "gating_rules": [],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": null
+        },
+        {
+          "seed": 6,
+          "scenario": "battery",
+          "status": "Pass",
+          "wall_s": 60.032379068,
+          "violation_rules": [
+            "progress_surface_empty"
+          ],
+          "gating_rules": [],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": null
+        },
+        {
+          "seed": 7,
+          "scenario": "battery",
+          "status": "Pass",
+          "wall_s": 59.732414508,
+          "violation_rules": [
+            "progress_surface_empty"
+          ],
+          "gating_rules": [],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": null
+        },
+        {
+          "seed": 8,
+          "scenario": "battery",
+          "status": "Pass",
+          "wall_s": 60.136895578,
+          "violation_rules": [
+            "progress_surface_empty"
+          ],
+          "gating_rules": [],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": null
+        },
+        {
+          "seed": 9,
+          "scenario": "battery",
+          "status": "Pass",
+          "wall_s": 60.034107044,
+          "violation_rules": [
+            "progress_surface_empty"
+          ],
+          "gating_rules": [],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": null
+        },
+        {
+          "seed": 10,
+          "scenario": "battery",
+          "status": "Pass",
+          "wall_s": 59.887894462,
+          "violation_rules": [
+            "progress_surface_empty"
+          ],
+          "gating_rules": [],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": null
+        },
+        {
+          "seed": 11,
+          "scenario": "battery",
+          "status": "Pass",
+          "wall_s": 60.184220232,
+          "violation_rules": [
+            "progress_surface_empty"
+          ],
+          "gating_rules": [],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": null
+        },
+        {
+          "seed": 12,
+          "scenario": "battery",
+          "status": "Pass",
+          "wall_s": 59.931380569,
+          "violation_rules": [
+            "progress_surface_empty"
+          ],
+          "gating_rules": [],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": null
+        },
+        {
+          "seed": 13,
+          "scenario": "battery",
+          "status": "Pass",
+          "wall_s": 59.979139402,
+          "violation_rules": [
+            "progress_surface_empty"
+          ],
+          "gating_rules": [],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": null
+        },
+        {
+          "seed": 14,
+          "scenario": "battery",
+          "status": "Pass",
+          "wall_s": 60.082447346,
+          "violation_rules": [
+            "progress_surface_empty"
+          ],
+          "gating_rules": [],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": null
+        },
+        {
+          "seed": 15,
+          "scenario": "battery",
+          "status": "Pass",
+          "wall_s": 60.033573039,
+          "violation_rules": [
+            "progress_surface_empty"
+          ],
+          "gating_rules": [],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": null
+        },
+        {
+          "seed": 16,
+          "scenario": "battery",
+          "status": "Pass",
+          "wall_s": 60.133683751,
+          "violation_rules": [
+            "progress_surface_empty"
+          ],
+          "gating_rules": [],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": null
+        },
+        {
+          "seed": 17,
+          "scenario": "battery",
+          "status": "Pass",
+          "wall_s": 60.130807022,
+          "violation_rules": [
+            "progress_surface_empty"
+          ],
+          "gating_rules": [],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": null
+        },
+        {
+          "seed": 18,
+          "scenario": "battery",
+          "status": "Pass",
+          "wall_s": 59.784555704,
+          "violation_rules": [
+            "progress_surface_empty"
+          ],
+          "gating_rules": [],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": null
+        },
+        {
+          "seed": 19,
+          "scenario": "battery",
+          "status": "Pass",
+          "wall_s": 60.194455682,
+          "violation_rules": [
+            "progress_surface_empty"
+          ],
+          "gating_rules": [],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": null
+        },
+        {
+          "seed": 20,
+          "scenario": "battery",
+          "status": "Pass",
+          "wall_s": 59.781763087,
+          "violation_rules": [
+            "progress_surface_empty"
+          ],
+          "gating_rules": [],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": null
+        }
+      ],
+      "caught_by_rules": [],
+      "authored_rules": [],
+      "caught": false,
+      "caught_by_authored": false,
+      "first_caught": null,
+      "first_finding_frame": null,
+      "reach_satisfied": true,
+      "classification": "oracle_gap"
+    },
+    {
+      "id": "ball_out_of_bounds",
+      "description": "Ball velocity is scaled twice per frame, sending the ball out of bounds",
+      "patch": "benchmark/patches/breakout/ball_out_of_bounds.patch",
+      "expected_rules": [
+        "nodes_in_bounds"
+      ],
+      "reach": null,
+      "runs": [
+        {
+          "seed": 1,
+          "scenario": "battery",
+          "status": "Fail",
+          "wall_s": 85.858255406,
+          "violation_rules": [
+            "nodes_in_bounds",
+            "progress_surface_empty"
+          ],
+          "gating_rules": [
+            "nodes_in_bounds"
+          ],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "nodes_in_bounds",
+              "target": "443v0",
+              "first_frame": 34,
+              "last_frame": 4999,
+              "count": 4966,
+              "detail": "entity 443v0 out of bounds and still moving away after 30 frames: (9616.65, -9666.65, 1.00)",
+              "gating": true
+            },
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": null
+        },
+        {
+          "seed": 2,
+          "scenario": "battery",
+          "status": "Fail",
+          "wall_s": 85.234692779,
+          "violation_rules": [
+            "nodes_in_bounds",
+            "progress_surface_empty"
+          ],
+          "gating_rules": [
+            "nodes_in_bounds"
+          ],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "nodes_in_bounds",
+              "target": "443v0",
+              "first_frame": 34,
+              "last_frame": 4999,
+              "count": 4966,
+              "detail": "entity 443v0 out of bounds and still moving away after 30 frames: (9616.65, -9666.65, 1.00)",
+              "gating": true
+            },
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": null
+        },
+        {
+          "seed": 3,
+          "scenario": "battery",
+          "status": "Fail",
+          "wall_s": 84.992257668,
+          "violation_rules": [
+            "nodes_in_bounds",
+            "progress_surface_empty"
+          ],
+          "gating_rules": [
+            "nodes_in_bounds"
+          ],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "nodes_in_bounds",
+              "target": "443v0",
+              "first_frame": 34,
+              "last_frame": 4999,
+              "count": 4966,
+              "detail": "entity 443v0 out of bounds and still moving away after 30 frames: (9616.65, -9666.65, 1.00)",
+              "gating": true
+            },
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": null
+        },
+        {
+          "seed": 4,
+          "scenario": "battery",
+          "status": "Fail",
+          "wall_s": 84.327398157,
+          "violation_rules": [
+            "nodes_in_bounds",
+            "progress_surface_empty"
+          ],
+          "gating_rules": [
+            "nodes_in_bounds"
+          ],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "nodes_in_bounds",
+              "target": "443v0",
+              "first_frame": 34,
+              "last_frame": 4999,
+              "count": 4966,
+              "detail": "entity 443v0 out of bounds and still moving away after 30 frames: (9616.65, -9666.65, 1.00)",
+              "gating": true
+            },
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": null
+        },
+        {
+          "seed": 5,
+          "scenario": "battery",
+          "status": "Fail",
+          "wall_s": 86.140358436,
+          "violation_rules": [
+            "nodes_in_bounds",
+            "progress_surface_empty"
+          ],
+          "gating_rules": [
+            "nodes_in_bounds"
+          ],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "nodes_in_bounds",
+              "target": "443v0",
+              "first_frame": 34,
+              "last_frame": 4999,
+              "count": 4966,
+              "detail": "entity 443v0 out of bounds and still moving away after 30 frames: (9616.65, -9666.65, 1.00)",
+              "gating": true
+            },
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": null
+        },
+        {
+          "seed": 6,
+          "scenario": "battery",
+          "status": "Fail",
+          "wall_s": 85.790748445,
+          "violation_rules": [
+            "nodes_in_bounds",
+            "progress_surface_empty"
+          ],
+          "gating_rules": [
+            "nodes_in_bounds"
+          ],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "nodes_in_bounds",
+              "target": "443v0",
+              "first_frame": 34,
+              "last_frame": 4999,
+              "count": 4966,
+              "detail": "entity 443v0 out of bounds and still moving away after 30 frames: (9616.65, -9666.65, 1.00)",
+              "gating": true
+            },
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": null
+        },
+        {
+          "seed": 7,
+          "scenario": "battery",
+          "status": "Fail",
+          "wall_s": 84.84223129,
+          "violation_rules": [
+            "nodes_in_bounds",
+            "progress_surface_empty"
+          ],
+          "gating_rules": [
+            "nodes_in_bounds"
+          ],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "nodes_in_bounds",
+              "target": "443v0",
+              "first_frame": 34,
+              "last_frame": 4999,
+              "count": 4966,
+              "detail": "entity 443v0 out of bounds and still moving away after 30 frames: (9616.65, -9666.65, 1.00)",
+              "gating": true
+            },
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": null
+        },
+        {
+          "seed": 8,
+          "scenario": "battery",
+          "status": "Fail",
+          "wall_s": 83.673982593,
+          "violation_rules": [
+            "nodes_in_bounds",
+            "progress_surface_empty"
+          ],
+          "gating_rules": [
+            "nodes_in_bounds"
+          ],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "nodes_in_bounds",
+              "target": "443v0",
+              "first_frame": 34,
+              "last_frame": 4999,
+              "count": 4966,
+              "detail": "entity 443v0 out of bounds and still moving away after 30 frames: (9616.65, -9666.65, 1.00)",
+              "gating": true
+            },
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": null
+        },
+        {
+          "seed": 9,
+          "scenario": "battery",
+          "status": "Fail",
+          "wall_s": 86.281792847,
+          "violation_rules": [
+            "nodes_in_bounds",
+            "progress_surface_empty"
+          ],
+          "gating_rules": [
+            "nodes_in_bounds"
+          ],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "nodes_in_bounds",
+              "target": "443v0",
+              "first_frame": 34,
+              "last_frame": 4999,
+              "count": 4966,
+              "detail": "entity 443v0 out of bounds and still moving away after 30 frames: (9616.65, -9666.65, 1.00)",
+              "gating": true
+            },
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": null
+        },
+        {
+          "seed": 10,
+          "scenario": "battery",
+          "status": "Fail",
+          "wall_s": 86.335589801,
+          "violation_rules": [
+            "nodes_in_bounds",
+            "progress_surface_empty"
+          ],
+          "gating_rules": [
+            "nodes_in_bounds"
+          ],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "nodes_in_bounds",
+              "target": "443v0",
+              "first_frame": 34,
+              "last_frame": 4999,
+              "count": 4966,
+              "detail": "entity 443v0 out of bounds and still moving away after 30 frames: (9616.65, -9666.65, 1.00)",
+              "gating": true
+            },
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": null
+        },
+        {
+          "seed": 11,
+          "scenario": "battery",
+          "status": "Fail",
+          "wall_s": 85.781660553,
+          "violation_rules": [
+            "nodes_in_bounds",
+            "progress_surface_empty"
+          ],
+          "gating_rules": [
+            "nodes_in_bounds"
+          ],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "nodes_in_bounds",
+              "target": "443v0",
+              "first_frame": 34,
+              "last_frame": 4999,
+              "count": 4966,
+              "detail": "entity 443v0 out of bounds and still moving away after 30 frames: (9616.65, -9666.65, 1.00)",
+              "gating": true
+            },
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": null
+        },
+        {
+          "seed": 12,
+          "scenario": "battery",
+          "status": "Fail",
+          "wall_s": 87.096395282,
+          "violation_rules": [
+            "nodes_in_bounds",
+            "progress_surface_empty"
+          ],
+          "gating_rules": [
+            "nodes_in_bounds"
+          ],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "nodes_in_bounds",
+              "target": "443v0",
+              "first_frame": 34,
+              "last_frame": 4999,
+              "count": 4966,
+              "detail": "entity 443v0 out of bounds and still moving away after 30 frames: (9616.65, -9666.65, 1.00)",
+              "gating": true
+            },
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": null
+        },
+        {
+          "seed": 13,
+          "scenario": "battery",
+          "status": "Fail",
+          "wall_s": 85.684962919,
+          "violation_rules": [
+            "nodes_in_bounds",
+            "progress_surface_empty"
+          ],
+          "gating_rules": [
+            "nodes_in_bounds"
+          ],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "nodes_in_bounds",
+              "target": "443v0",
+              "first_frame": 34,
+              "last_frame": 4999,
+              "count": 4966,
+              "detail": "entity 443v0 out of bounds and still moving away after 30 frames: (9616.65, -9666.65, 1.00)",
+              "gating": true
+            },
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": null
+        },
+        {
+          "seed": 14,
+          "scenario": "battery",
+          "status": "Fail",
+          "wall_s": 86.444446735,
+          "violation_rules": [
+            "nodes_in_bounds",
+            "progress_surface_empty"
+          ],
+          "gating_rules": [
+            "nodes_in_bounds"
+          ],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "nodes_in_bounds",
+              "target": "443v0",
+              "first_frame": 34,
+              "last_frame": 4999,
+              "count": 4966,
+              "detail": "entity 443v0 out of bounds and still moving away after 30 frames: (9616.65, -9666.65, 1.00)",
+              "gating": true
+            },
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": null
+        },
+        {
+          "seed": 15,
+          "scenario": "battery",
+          "status": "Fail",
+          "wall_s": 86.442458225,
+          "violation_rules": [
+            "nodes_in_bounds",
+            "progress_surface_empty"
+          ],
+          "gating_rules": [
+            "nodes_in_bounds"
+          ],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "nodes_in_bounds",
+              "target": "443v0",
+              "first_frame": 34,
+              "last_frame": 4999,
+              "count": 4966,
+              "detail": "entity 443v0 out of bounds and still moving away after 30 frames: (9616.65, -9666.65, 1.00)",
+              "gating": true
+            },
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": null
+        },
+        {
+          "seed": 16,
+          "scenario": "battery",
+          "status": "Fail",
+          "wall_s": 86.331033698,
+          "violation_rules": [
+            "nodes_in_bounds",
+            "progress_surface_empty"
+          ],
+          "gating_rules": [
+            "nodes_in_bounds"
+          ],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "nodes_in_bounds",
+              "target": "443v0",
+              "first_frame": 34,
+              "last_frame": 4999,
+              "count": 4966,
+              "detail": "entity 443v0 out of bounds and still moving away after 30 frames: (9616.65, -9666.65, 1.00)",
+              "gating": true
+            },
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": null
+        },
+        {
+          "seed": 17,
+          "scenario": "battery",
+          "status": "Fail",
+          "wall_s": 85.986815709,
+          "violation_rules": [
+            "nodes_in_bounds",
+            "progress_surface_empty"
+          ],
+          "gating_rules": [
+            "nodes_in_bounds"
+          ],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "nodes_in_bounds",
+              "target": "443v0",
+              "first_frame": 34,
+              "last_frame": 4999,
+              "count": 4966,
+              "detail": "entity 443v0 out of bounds and still moving away after 30 frames: (9616.65, -9666.65, 1.00)",
+              "gating": true
+            },
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": null
+        },
+        {
+          "seed": 18,
+          "scenario": "battery",
+          "status": "Fail",
+          "wall_s": 84.072313062,
+          "violation_rules": [
+            "nodes_in_bounds",
+            "progress_surface_empty"
+          ],
+          "gating_rules": [
+            "nodes_in_bounds"
+          ],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "nodes_in_bounds",
+              "target": "443v0",
+              "first_frame": 34,
+              "last_frame": 4999,
+              "count": 4966,
+              "detail": "entity 443v0 out of bounds and still moving away after 30 frames: (9616.65, -9666.65, 1.00)",
+              "gating": true
+            },
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": null
+        },
+        {
+          "seed": 19,
+          "scenario": "battery",
+          "status": "Fail",
+          "wall_s": 83.5234149,
+          "violation_rules": [
+            "nodes_in_bounds",
+            "progress_surface_empty"
+          ],
+          "gating_rules": [
+            "nodes_in_bounds"
+          ],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "nodes_in_bounds",
+              "target": "443v0",
+              "first_frame": 34,
+              "last_frame": 4999,
+              "count": 4966,
+              "detail": "entity 443v0 out of bounds and still moving away after 30 frames: (9616.65, -9666.65, 1.00)",
+              "gating": true
+            },
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": null
+        },
+        {
+          "seed": 20,
+          "scenario": "battery",
+          "status": "Fail",
+          "wall_s": 83.882597405,
+          "violation_rules": [
+            "nodes_in_bounds",
+            "progress_surface_empty"
+          ],
+          "gating_rules": [
+            "nodes_in_bounds"
+          ],
+          "informational_rules": [
+            "progress_surface_empty"
+          ],
+          "findings": [
+            {
+              "rule": "nodes_in_bounds",
+              "target": "443v0",
+              "first_frame": 34,
+              "last_frame": 4999,
+              "count": 4966,
+              "detail": "entity 443v0 out of bounds and still moving away after 30 frames: (9616.65, -9666.65, 1.00)",
+              "gating": true
+            },
+            {
+              "rule": "progress_surface_empty",
+              "target": "run",
+              "first_frame": 0,
+              "last_frame": 4995,
+              "count": 1,
+              "detail": "no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] — plus app.register_type in both cases; derive alone attaches no role data and the surface sees nothing), or declare markers/include_paths naming the game's observable state",
+              "gating": false
+            }
+          ],
+          "error": null,
+          "reach": null
+        }
+      ],
+      "caught_by_rules": [
+        "nodes_in_bounds"
+      ],
+      "authored_rules": [],
+      "caught": true,
+      "caught_by_authored": false,
+      "first_caught": {
+        "seed": 1,
+        "scenario": "battery",
+        "rule": "nodes_in_bounds",
+        "target": "443v0",
+        "frame": 34,
+        "detail": "entity 443v0 out of bounds and still moving away after 30 frames: (9616.65, -9666.65, 1.00)",
+        "gating": true
+      },
+      "first_finding_frame": 34,
+      "reach_satisfied": true,
+      "classification": "caught"
+    }
+  ],
+  "oracle_scoreboard": [
+    {
+      "rule": "finite_transforms",
+      "recall": 1,
+      "recalled_bugs": [
+        "nan_renormalize_zero"
+      ],
+      "median_first_finding_frame": 1,
+      "median_frames_after_reach": 1,
+      "false_alarms": []
+    },
+    {
+      "rule": "frozen_world",
+      "recall": 1,
+      "recalled_bugs": [
+        "ball_stuck_after_first_brick"
+      ],
+      "median_first_finding_frame": 1980,
+      "median_frames_after_reach": 1868,
+      "false_alarms": []
+    },
+    {
+      "rule": "frozen_world_idle",
+      "recall": 0,
+      "recalled_bugs": [],
+      "median_first_finding_frame": null,
+      "median_frames_after_reach": null,
+      "false_alarms": []
+    },
+    {
+      "rule": "nodes_in_bounds",
+      "recall": 1,
+      "recalled_bugs": [
+        "ball_out_of_bounds"
+      ],
+      "median_first_finding_frame": 34,
+      "median_frames_after_reach": 34,
+      "false_alarms": []
+    },
+    {
+      "rule": "progress_surface_empty",
+      "recall": 0,
+      "recalled_bugs": [],
+      "median_first_finding_frame": null,
+      "median_frames_after_reach": null,
+      "false_alarms": []
+    }
+  ],
+  "authored_scoreboard": [],
+  "informational_findings": [
+    {
+      "rule": "frozen_world_idle",
+      "authored": false,
+      "variants": [
+        "ball_stuck_after_first_brick"
+      ],
+      "finding_count": 20
+    },
+    {
+      "rule": "progress_surface_empty",
+      "authored": false,
+      "variants": [
+        "ball_out_of_bounds",
+        "ball_stuck_after_first_brick",
+        "bricks_never_despawned",
+        "clean",
+        "nan_renormalize_zero",
+        "score_never_updated"
+      ],
+      "finding_count": 120
+    }
+  ]
+}

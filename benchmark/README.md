@@ -71,8 +71,14 @@ The built-in battery uses the configured `--frames` budget; authored
 scenarios listed in a manifest keep their own declared `duration_s`
 (they are not stretched to the battery frame budget).
 
-No baseline is committed yet; the baseline will be generated from a CI
-`workflow_dispatch` run and committed separately.
+## Baseline
+
+`benchmark/baseline/<fixture>.json` is the committed report from the full
+20-seed × 5,000-frame `workflow_dispatch` run. Regenerate it with the
+`Oracle benchmark` workflow and commit the updated combined reports when
+oracle or exploration behavior changes. Like `eval/baseline`, it records
+the run's wall times and is environment-sensitive; compare target by
+target rather than byte-for-byte.
 
 ## Adding a planted bug
 
