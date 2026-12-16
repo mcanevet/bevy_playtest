@@ -1,0 +1,11 @@
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -94,7 +94,7 @@
+     // Deterministic jitter keeps the pile target genuinely moving
+     // (liveness) while staying inside a ~0.5 unit box (the pile
+     // cannot drift out of coincidence).
+-    let jx = (frame.0 as f32 * 0.37).sin() * 0.25;
++    let jx = (frame.0 as f32 * 0.37).sin() * 0.25 / frame.0 as f32;
+     let jz = (frame.0 as f32 * 0.61).cos() * 0.25;
+     target.x = jx;
+     target.z = jz;

@@ -1436,6 +1436,85 @@ fn t_issue_10b_crash_run_status_crash_and_no_mint_for_reopened_finding() {
     );
 }
 
+/// system_error follows the log family's message-template identity: two
+/// distinct errors on the same system mint separate issues and carry the
+/// digit-normalized template as `shape_note`.
+#[test]
+fn t_issue_system_error_distinct_templates_mint_separately() {
+    let _slot = common::run_slot();
+    let dir = unique_dir("system_error_templates");
+    let issues_path = dir.join("bevy_playtest.issues.json");
+    let _guard = EnvGuard::set(ENV_ISSUES_FILE, issues_path.to_str().unwrap());
+    let _mint = EnvGuard::set(ENV_UPDATE_ISSUES, "1");
+
+    fn alternating_error_system(mut n: Local<u32>) -> Result<(), bevy_ecs::error::BevyError> {
+        let i = *n;
+        *n += 1;
+        if i.is_multiple_of(2) {
+            Err(bevy_ecs::error::BevyError::new(
+                bevy_ecs::error::Severity::Error,
+                "alpha failed 11",
+            ))
+        } else {
+            Err(bevy_ecs::error::BevyError::new(
+                bevy_ecs::error::Severity::Error,
+                "beta failed 22",
+            ))
+        }
+    }
+
+    let mut app = App::new();
+    app.add_systems(bevy_app::Update, alternating_error_system);
+    app.set_error_handler(bevy_ecs::error::ignore);
+    app.world_mut().spawn(Transform::default());
+    app.add_systems(bevy_app::Update, |mut q: Query<&mut Transform>| {
+        for mut t in q.iter_mut() {
+            t.translation.x += 1.0;
+        }
+    });
+
+    let report = run_scenario(
+        &mut app,
+        &serde_json::from_str(
+            r#"{"name": "issue-system-error-templates",
+                "bot": {"type": "chaos", "seed": 42, "passive": true},
+                "duration_s": 0.3, "tps": 60}"#,
+        )
+        .unwrap(),
+    )
+    .expect("run completes");
+
+    let stubs = read_issue_stubs(&issues_path);
+    assert_eq!(
+        stubs.len(),
+        2,
+        "two distinct system_error templates must mint two issues: {stubs:?}"
+    );
+    assert!(stubs.iter().all(|s| s.rule == "system_error"), "{stubs:?}");
+    let shapes: Vec<_> = stubs
+        .iter()
+        .map(|s| s.shape_note.clone().unwrap_or_default())
+        .collect();
+    assert!(
+        shapes.iter().any(|s| s.contains("alpha failed #")),
+        "{shapes:?}"
+    );
+    assert!(
+        shapes.iter().any(|s| s.contains("beta failed #")),
+        "{shapes:?}"
+    );
+    assert!(
+        report
+            .violations
+            .iter()
+            .filter(|v| v.rule == "system_error")
+            .count()
+            == 2,
+        "{:?}",
+        report.violations
+    );
+}
+
 // ---------------------------------------------------------------------------
 // T-ISSUE-12 (twin-integrity fold, review round-1): the seeded
 // fingerprints the twins plant in issues files must be INDEPENDENT
@@ -1740,6 +1819,7 @@ struct IssueStub {
     status: String,
     mint_seen_count: u64,
     reopened_by_mint: bool,
+    shape_note: Option<String>,
 }
 
 fn read_issue_stubs(path: &Path) -> Vec<IssueStub> {
@@ -1761,6 +1841,7 @@ fn read_issue_stubs(path: &Path) -> Vec<IssueStub> {
                         .get("reopened_by_mint")
                         .and_then(|v| v.as_bool())
                         .unwrap_or(false),
+                    shape_note: e["shape_note"].as_str().map(str::to_string),
                 })
                 .collect()
         })

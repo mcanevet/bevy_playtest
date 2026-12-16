@@ -117,6 +117,7 @@ mod state_digest;
 mod state_trace;
 mod suggestion_distance;
 mod sweep;
+mod system_error;
 mod takeover_e2e;
 mod temporal_operators;
 mod tracks;

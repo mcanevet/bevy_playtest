@@ -1,0 +1,19 @@
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -135,15 +135,8 @@
+ struct LevelComponents;
+ 
+ // Removes all currently loaded level assets from the game World.
+-fn unload_current_level(
+-    mut commands: Commands,
+-    mut loading_state: ResMut<LoadingState>,
+-    entities: Query<Entity, With<LevelComponents>>,
+-) {
++fn unload_current_level(mut loading_state: ResMut<LoadingState>) {
+     *loading_state = LoadingState::LevelLoading;
+-    for entity in entities.iter() {
+-        commands.entity(entity).despawn();
+-    }
+ }
+ 
+ fn load_level_1(

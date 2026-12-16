@@ -5,10 +5,17 @@
 
 - `status`: `Pass | Fail | Crash`
 - `violations`: `[{ rule, target, first_frame, last_frame, count, detail,
-  last_detail }]` — aggregated by `(rule, target)`; `target` semantics
-  vary by rule: the invariant's `name` for scenario bounds checks, the
-  entity id for the global bounds oracle, the literal `"world"` for
-  `frozen_world`. Informational entries ride the same list: a
+  last_detail }]` — generally aggregated by `(rule, target)`; `target`
+  semantics vary by rule: the invariant's `name` for scenario bounds
+  checks, the entity id for the global bounds oracle, the literal `"world"`
+  for `frozen_world`, and the Bevy system name for the gating
+  `system_error` rule (a `BevyError` with `ErrorContext::System` recorded
+  by the wrapped error handler; the original game handler still executes
+  unchanged). Sink-backed rules (`log_error`, `log_warn`, `panic`,
+  `system_error`) group by `(rule, target, digit-normalized message)`, so
+  one target may carry multiple entries (for `system_error`, distinct
+  error templates from the same system become separate findings, each
+  aggregating its own frames/count). Informational entries ride the same list: a
   WARN-ONLY rule (`occupancy_cap` today — see the proposal §1/§8
   ship-gate honesty) renders its findings as ordinary entries here
   on a status `"Pass"` report; there is no separate

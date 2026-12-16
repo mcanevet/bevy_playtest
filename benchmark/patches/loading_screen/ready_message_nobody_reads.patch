@@ -1,0 +1,36 @@
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -38,6 +38,7 @@
+         .add_plugins(PipelinesReadyPlugin)
+         .insert_resource(LoadingState::default())
+         .insert_resource(LoadingData::new(5))
++        .add_message::<LevelLoaded>()
+         .add_systems(Startup, (setup, load_loading_screen))
+         .add_systems(
+             Update,
+@@ -54,6 +55,9 @@
+     LevelReady,
+     LevelLoading,
+ }
++
++#[derive(Message)]
++struct LevelLoaded;
+ 
+ // A resource that holds the current loading data.
+ #[derive(Resource, Debug, Default)]
+@@ -216,6 +220,7 @@
+     mut loading_state: ResMut<LoadingState>,
+     asset_server: Res<AssetServer>,
+     pipelines_ready: Res<PipelinesReady>,
++    mut level_loaded: MessageWriter<LevelLoaded>,
+ ) {
+     if !loading_data.loading_assets.is_empty() || !pipelines_ready.0 {
+         // If we are still loading assets / pipelines are not fully compiled,
+@@ -236,6 +241,7 @@
+         loading_data.confirmation_frames_count += 1;
+         if loading_data.confirmation_frames_count == loading_data.confirmation_frames_target {
+             *loading_state = LoadingState::LevelReady;
++            level_loaded.write(LevelLoaded);
+         }
+     }
+ }

@@ -1,0 +1,55 @@
+{
+  "fixture": "demon_stack",
+  "manifest_dir": "fixtures/demon_stack",
+  "bugs": [
+    {
+      "id": "tick_frame_in_startup",
+      "description": "The frame counter advances only in Startup instead of Update, freezing target jitter and letting the pile settle into a frozen world",
+      "patch": "benchmark/patches/demon_stack/tick_frame_in_startup.patch",
+      "expected_rules": [
+        "frozen_world"
+      ],
+      "reach": {
+        "unmeasurable": "Frame advancement is not exposed in the state trace"
+      }
+    },
+    {
+      "id": "jitter_div_zero",
+      "description": "Target jitter divides by the frame counter on frame zero, writing NaN into PileTarget and demon transforms",
+      "patch": "benchmark/patches/demon_stack/jitter_div_zero.patch",
+      "expected_rules": [
+        "finite_transforms"
+      ],
+      "reach": null
+    },
+    {
+      "id": "reinforcement_entity_leak",
+      "description": "Periodic reinforcements spawn new Demon entities without despawning old ones, leaking entities for the whole run",
+      "patch": "benchmark/patches/demon_stack/reinforcement_entity_leak.patch",
+      "expected_rules": [],
+      "reach": {
+        "unmeasurable": "entity counts are not exposed in the state trace"
+      }
+    },
+    {
+      "id": "runaway_homing_gain",
+      "description": "Homing gain is 2.5 per frame, making the integration diverge and throw demons out of bounds",
+      "patch": "benchmark/patches/demon_stack/runaway_homing_gain.patch",
+      "expected_rules": [
+        "nodes_in_bounds"
+      ],
+      "reach": {
+        "unmeasurable": "transform coordinates are not exposed in the state trace"
+      }
+    },
+    {
+      "id": "missing_player_panic",
+      "description": "The player entity is never spawned while player_breathing unwraps its singleton query, panicking on the first update",
+      "patch": "benchmark/patches/demon_stack/missing_player_panic.patch",
+      "expected_rules": [
+        "panic"
+      ],
+      "reach": null
+    }
+  ]
+}

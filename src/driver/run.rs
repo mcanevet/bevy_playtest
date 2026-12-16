@@ -636,6 +636,11 @@ pub(super) fn run_scenario_inner(
         app.cleanup();
     }
 
+    // Wrap the app's fallback error handler only after plugin build/finish so
+    // a handler installed during game setup is what gets wrapped. The guard
+    // restores originals on every `?`/early return/unwind at scope exit.
+    let _error_handler_guard = crate::system_error::install_guard(app);
+
     if scenario.single_threaded {
         force_single_threaded(app)?;
     }

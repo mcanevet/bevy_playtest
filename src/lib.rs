@@ -41,6 +41,7 @@ pub mod state;
 pub mod summary;
 #[cfg(feature = "takeover")]
 pub mod sweep;
+mod system_error;
 pub(crate) mod verdict;
 
 /// Convenience re-export: run a scenario, get a report.

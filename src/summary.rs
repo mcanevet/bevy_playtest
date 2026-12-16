@@ -313,6 +313,10 @@ const CORE_FAMILIES: &[Family] = &[
         rules: &["panic"],
     },
     Family {
+        name: "system errors",
+        rules: &["system_error"],
+    },
+    Family {
         name: "logs",
         rules: &[
             "log_error",
@@ -396,6 +400,10 @@ fn render_oracles(out: &mut String, report: &PlaytestReport) {
             "panic" => (
                 completed || report.metrics.crash_detected || has_any_rule(report, family.rules),
                 "run did not complete; panic capture not recorded",
+            ),
+            "system errors" => (
+                completed || has_any_rule(report, family.rules),
+                "run did not complete; system-error capture not recorded",
             ),
             "logs" => (
                 report.log_capture_available == Some(true)

@@ -1,0 +1,25 @@
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -376,8 +376,6 @@
+ /// Move the pupils and bounce them around
+ fn move_pupils(time: Res<Time>, mut q_pupils: Query<(&mut Pupil, &mut Transform)>) {
+     for (mut pupil, mut transform) in &mut q_pupils {
+-        // The wiggle radius is how much the pupil can move within the eye
+-        let wiggle_radius = pupil.eye_radius - pupil.pupil_radius;
+         // Store the Z component
+         let z = transform.translation.z;
+         // Truncate the Z component to make the calculations be on [`Vec2`]
+@@ -386,13 +384,6 @@
+         pupil.velocity *= ops::powf(0.04f32, time.delta_secs());
+         // Move the pupil
+         translation += pupil.velocity * time.delta_secs();
+-        // If the pupil hit the outside border of the eye, limit the translation to be within the wiggle radius and invert the velocity.
+-        // This is not physically accurate but it's good enough for the googly eyes effect.
+-        if translation.length() > wiggle_radius {
+-            translation = translation.normalize() * wiggle_radius;
+-            // Invert and decrease the velocity of the pupil when it bounces
+-            pupil.velocity *= -0.75;
+-        }
+         // Update the entity transform with the new translation after reading the Z component
+         transform.translation = translation.extend(z);
+     }
