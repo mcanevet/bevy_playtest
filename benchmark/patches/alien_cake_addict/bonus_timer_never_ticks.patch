@@ -1,0 +1,11 @@
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -333,7 +333,7 @@
+     mut rng: ResMut<Random>,
+ ) {
+     // make sure we wait enough time before spawning the next cake
+-    if !timer.0.tick(time.delta()).is_finished() {
++    if !timer.0.is_finished() {
+         return;
+     }
+ 

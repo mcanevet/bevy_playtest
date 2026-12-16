@@ -1,0 +1,53 @@
+{
+  "fixture": "desk_toy",
+  "manifest_dir": "fixtures/desk_toy",
+  "bugs": [
+    {
+      "id": "quit_message_nobody_reads",
+      "description": "Right-click writes a QuitRequested message that no system reads instead of AppExit, so quitting does nothing",
+      "patch": "benchmark/patches/desk_toy/quit_message_nobody_reads.patch",
+      "expected_rules": [
+        "unconsumed_messages"
+      ],
+      "reach": {
+        "unmeasurable": "right-click quit input is not exposed in the state trace"
+      }
+    },
+    {
+      "id": "drag_never_ends",
+      "description": "Releasing the mouse never removes DragOperation, leaving the logo stuck to the cursor",
+      "patch": "benchmark/patches/desk_toy/drag_never_ends.patch",
+      "expected_rules": [],
+      "reach": {
+        "unmeasurable": "mouse release input is not exposed in the state trace"
+      }
+    },
+    {
+      "id": "pupil_escape_no_clamp",
+      "description": "Pupil motion drops the eye-radius clamp and bounce, letting pupils drift outside the eyes",
+      "patch": "benchmark/patches/desk_toy/pupil_escape_no_clamp.patch",
+      "expected_rules": [],
+      "reach": {
+        "unmeasurable": "drag input and pupil positions are not exposed in the state trace"
+      }
+    },
+    {
+      "id": "toggle_clear_color_not_restored",
+      "description": "Disabling window transparency does not restore the window clear color, leaving the background transparent",
+      "patch": "benchmark/patches/desk_toy/toggle_clear_color_not_restored.patch",
+      "expected_rules": [],
+      "reach": {
+        "unmeasurable": "Space key toggle input is not exposed in the state trace"
+      }
+    },
+    {
+      "id": "toggle_in_startup_wrong_schedule",
+      "description": "The Space-driven transparency toggle is registered in Startup instead of Update, so it never reacts to input",
+      "patch": "benchmark/patches/desk_toy/toggle_in_startup_wrong_schedule.patch",
+      "expected_rules": [],
+      "reach": {
+        "unmeasurable": "keyboard input is not exposed in the state trace"
+      }
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -217,7 +217,7 @@
+     asset_server: Res<AssetServer>,
+     pipelines_ready: Res<PipelinesReady>,
+ ) {
+-    if !loading_data.loading_assets.is_empty() || !pipelines_ready.0 {
++    if !loading_data.loading_assets.is_empty() && !pipelines_ready.0 {
+         // If we are still loading assets / pipelines are not fully compiled,
+         // we reset the confirmation frame count.
+         loading_data.confirmation_frames_count = 0;
+@@ -234,7 +234,7 @@
+         // considered to be fully loaded.
+     } else {
+         loading_data.confirmation_frames_count += 1;
+-        if loading_data.confirmation_frames_count == loading_data.confirmation_frames_target {
++        if loading_data.confirmation_frames_count >= loading_data.confirmation_frames_target {
+             *loading_state = LoadingState::LevelReady;
+         }
+     }
