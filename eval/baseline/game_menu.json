@@ -6,13 +6,28 @@
     2,
     3,
     4,
-    5
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20
   ],
   "runs": [
     {
       "seed": 1,
-      "status": "Fail",
-      "wall_s": 45.5,
+      "status": "Pass",
+      "wall_s": 77.5,
       "violation_rules": [
         "progress_surface_empty"
       ],
@@ -20,8 +35,8 @@
     },
     {
       "seed": 2,
-      "status": "Fail",
-      "wall_s": 44.8,
+      "status": "Pass",
+      "wall_s": 75.9,
       "violation_rules": [
         "progress_surface_empty"
       ],
@@ -29,8 +44,8 @@
     },
     {
       "seed": 3,
-      "status": "Fail",
-      "wall_s": 43.9,
+      "status": "Pass",
+      "wall_s": 75.3,
       "violation_rules": [
         "progress_surface_empty"
       ],
@@ -38,8 +53,8 @@
     },
     {
       "seed": 4,
-      "status": "Fail",
-      "wall_s": 42.6,
+      "status": "Pass",
+      "wall_s": 76.4,
       "violation_rules": [
         "progress_surface_empty"
       ],
@@ -47,10 +62,144 @@
     },
     {
       "seed": 5,
-      "status": "Fail",
-      "wall_s": 39.4,
+      "status": "Pass",
+      "wall_s": 75.8,
       "violation_rules": [
-        "frozen_world",
+        "progress_surface_empty"
+      ],
+      "error": null
+    },
+    {
+      "seed": 6,
+      "status": "Pass",
+      "wall_s": 74.7,
+      "violation_rules": [
+        "progress_surface_empty"
+      ],
+      "error": null
+    },
+    {
+      "seed": 7,
+      "status": "Pass",
+      "wall_s": 73.2,
+      "violation_rules": [
+        "progress_surface_empty"
+      ],
+      "error": null
+    },
+    {
+      "seed": 8,
+      "status": "Pass",
+      "wall_s": 72.9,
+      "violation_rules": [
+        "progress_surface_empty"
+      ],
+      "error": null
+    },
+    {
+      "seed": 9,
+      "status": "Pass",
+      "wall_s": 76.8,
+      "violation_rules": [
+        "progress_surface_empty"
+      ],
+      "error": null
+    },
+    {
+      "seed": 10,
+      "status": "Pass",
+      "wall_s": 74.8,
+      "violation_rules": [
+        "progress_surface_empty"
+      ],
+      "error": null
+    },
+    {
+      "seed": 11,
+      "status": "Pass",
+      "wall_s": 74.9,
+      "violation_rules": [
+        "progress_surface_empty"
+      ],
+      "error": null
+    },
+    {
+      "seed": 12,
+      "status": "Pass",
+      "wall_s": 70.9,
+      "violation_rules": [
+        "progress_surface_empty"
+      ],
+      "error": null
+    },
+    {
+      "seed": 13,
+      "status": "Pass",
+      "wall_s": 74.3,
+      "violation_rules": [
+        "progress_surface_empty"
+      ],
+      "error": null
+    },
+    {
+      "seed": 14,
+      "status": "Pass",
+      "wall_s": 76.5,
+      "violation_rules": [
+        "progress_surface_empty"
+      ],
+      "error": null
+    },
+    {
+      "seed": 15,
+      "status": "Pass",
+      "wall_s": 75.3,
+      "violation_rules": [
+        "progress_surface_empty"
+      ],
+      "error": null
+    },
+    {
+      "seed": 16,
+      "status": "Pass",
+      "wall_s": 75.8,
+      "violation_rules": [
+        "progress_surface_empty"
+      ],
+      "error": null
+    },
+    {
+      "seed": 17,
+      "status": "Pass",
+      "wall_s": 72.0,
+      "violation_rules": [
+        "progress_surface_empty"
+      ],
+      "error": null
+    },
+    {
+      "seed": 18,
+      "status": "Pass",
+      "wall_s": 71.8,
+      "violation_rules": [
+        "progress_surface_empty"
+      ],
+      "error": null
+    },
+    {
+      "seed": 19,
+      "status": "Pass",
+      "wall_s": 71.9,
+      "violation_rules": [
+        "progress_surface_empty"
+      ],
+      "error": null
+    },
+    {
+      "seed": 20,
+      "status": "Pass",
+      "wall_s": 73.7,
+      "violation_rules": [
         "progress_surface_empty"
       ],
       "error": null
@@ -60,43 +209,43 @@
     {
       "id": "G1",
       "description": "Enter both settings sub-menus (display and sound)",
-      "hits": 3,
-      "runs": 5,
-      "median_frame": 3115,
+      "hits": 20,
+      "runs": 20,
+      "median_frame": 2745,
       "unmeasurable_reason": null
     },
     {
       "id": "G2",
       "description": "Change a setting (display quality or volume)",
-      "hits": 4,
-      "runs": 5,
-      "median_frame": 1371,
+      "hits": 20,
+      "runs": 20,
+      "median_frame": 2695,
       "unmeasurable_reason": null
     },
     {
       "id": "G3",
       "description": "Start the game (GameState::Game)",
-      "hits": 5,
-      "runs": 5,
-      "median_frame": 259,
+      "hits": 20,
+      "runs": 20,
+      "median_frame": 80,
       "unmeasurable_reason": null
     },
     {
       "id": "G4",
       "description": "Visit every menu screen and the game in one run",
-      "hits": 3,
-      "runs": 5,
-      "median_frame": 3115,
+      "hits": 20,
+      "runs": 20,
+      "median_frame": 2745,
       "unmeasurable_reason": null
     },
     {
       "id": "G5",
       "description": "Report Quit as a terminal action, never a crash",
       "hits": null,
-      "runs": 5,
+      "runs": 20,
       "median_frame": null,
       "unmeasurable_reason": "phase 1: needs the explorer's own report"
     }
   ],
-  "note": "Baseline: chaos bot (explore off) on main after the cursor fix (#110) and deterministic randomness (#111), measured by the Exploration evaluation workflow on GitHub runners (run 44776521936, commit 85ed12e817889329af586c71bd8fc04ebf692b15); traces omitted."
+  "note": "Baseline: explorer v2 default bot on main after #256 (old bot deleted), measured by the Exploration evaluation workflow on GitHub runners (run 49739427006, commit f982d678ed8d5b5ebb597b06aa83d740207f6a33); 5,000 frames x 20 seeds; raw traces omitted."
 }

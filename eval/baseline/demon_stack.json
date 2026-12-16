@@ -1,0 +1,235 @@
+{
+  "fixture": "demon_stack",
+  "frames": 5000,
+  "seeds": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20
+  ],
+  "runs": [
+    {
+      "seed": 1,
+      "status": "Pass",
+      "wall_s": 57.0,
+      "violation_rules": [
+        "stalled_progress_advisory"
+      ],
+      "error": null
+    },
+    {
+      "seed": 2,
+      "status": "Pass",
+      "wall_s": 54.9,
+      "violation_rules": [
+        "stalled_progress_advisory"
+      ],
+      "error": null
+    },
+    {
+      "seed": 3,
+      "status": "Pass",
+      "wall_s": 55.0,
+      "violation_rules": [
+        "stalled_progress_advisory"
+      ],
+      "error": null
+    },
+    {
+      "seed": 4,
+      "status": "Pass",
+      "wall_s": 54.8,
+      "violation_rules": [
+        "stalled_progress_advisory"
+      ],
+      "error": null
+    },
+    {
+      "seed": 5,
+      "status": "Pass",
+      "wall_s": 56.1,
+      "violation_rules": [
+        "stalled_progress_advisory"
+      ],
+      "error": null
+    },
+    {
+      "seed": 6,
+      "status": "Pass",
+      "wall_s": 54.9,
+      "violation_rules": [
+        "stalled_progress_advisory"
+      ],
+      "error": null
+    },
+    {
+      "seed": 7,
+      "status": "Pass",
+      "wall_s": 57.3,
+      "violation_rules": [
+        "stalled_progress_advisory"
+      ],
+      "error": null
+    },
+    {
+      "seed": 8,
+      "status": "Pass",
+      "wall_s": 58.9,
+      "violation_rules": [
+        "stalled_progress_advisory"
+      ],
+      "error": null
+    },
+    {
+      "seed": 9,
+      "status": "Pass",
+      "wall_s": 60.7,
+      "violation_rules": [
+        "stalled_progress_advisory"
+      ],
+      "error": null
+    },
+    {
+      "seed": 10,
+      "status": "Pass",
+      "wall_s": 61.0,
+      "violation_rules": [
+        "stalled_progress_advisory"
+      ],
+      "error": null
+    },
+    {
+      "seed": 11,
+      "status": "Pass",
+      "wall_s": 57.1,
+      "violation_rules": [
+        "stalled_progress_advisory"
+      ],
+      "error": null
+    },
+    {
+      "seed": 12,
+      "status": "Pass",
+      "wall_s": 57.8,
+      "violation_rules": [
+        "stalled_progress_advisory"
+      ],
+      "error": null
+    },
+    {
+      "seed": 13,
+      "status": "Pass",
+      "wall_s": 65.4,
+      "violation_rules": [
+        "stalled_progress_advisory"
+      ],
+      "error": null
+    },
+    {
+      "seed": 14,
+      "status": "Pass",
+      "wall_s": 66.1,
+      "violation_rules": [
+        "stalled_progress_advisory"
+      ],
+      "error": null
+    },
+    {
+      "seed": 15,
+      "status": "Pass",
+      "wall_s": 61.5,
+      "violation_rules": [
+        "stalled_progress_advisory"
+      ],
+      "error": null
+    },
+    {
+      "seed": 16,
+      "status": "Pass",
+      "wall_s": 60.4,
+      "violation_rules": [
+        "stalled_progress_advisory"
+      ],
+      "error": null
+    },
+    {
+      "seed": 17,
+      "status": "Pass",
+      "wall_s": 62.3,
+      "violation_rules": [
+        "stalled_progress_advisory"
+      ],
+      "error": null
+    },
+    {
+      "seed": 18,
+      "status": "Pass",
+      "wall_s": 62.6,
+      "violation_rules": [
+        "stalled_progress_advisory"
+      ],
+      "error": null
+    },
+    {
+      "seed": 19,
+      "status": "Pass",
+      "wall_s": 59.1,
+      "violation_rules": [
+        "stalled_progress_advisory"
+      ],
+      "error": null
+    },
+    {
+      "seed": 20,
+      "status": "Pass",
+      "wall_s": 55.7,
+      "violation_rules": [
+        "stalled_progress_advisory"
+      ],
+      "error": null
+    }
+  ],
+  "targets": [
+    {
+      "id": "D1",
+      "description": "World keeps evolving: the reflected PileTarget resource is written every frame by the pile's homing system",
+      "hits": 20,
+      "runs": 20,
+      "median_frame": 4999,
+      "unmeasurable_reason": null
+    },
+    {
+      "id": "D2",
+      "description": "Contact pile persists: the reflected PileTarget keeps changing through the end of the run (no late freeze)",
+      "hits": null,
+      "runs": 20,
+      "median_frame": null,
+      "unmeasurable_reason": "needs a changed-after-frame-N check; the state trace records first-change frames, not last-change \u2014 deferred to a trace schema extension"
+    },
+    {
+      "id": "D3",
+      "description": "Spatial litmus verdict itself (one folded pairwise_separation episode) is pinned in the fixture's own golden tests, not the exploration tier",
+      "hits": null,
+      "runs": 20,
+      "median_frame": null,
+      "unmeasurable_reason": "the eval tier measures input exploration on the builtin battery; authored-invariant judgment is the fixtures/ test tier's job (fixtures/demon_stack/tests/playtest.rs)"
+    }
+  ],
+  "note": "Baseline: explorer v2 default bot on main after #256 (old bot deleted), measured by the Exploration evaluation workflow on GitHub runners (run 49739427006, commit f982d678ed8d5b5ebb597b06aa83d740207f6a33); 5,000 frames x 20 seeds; raw traces omitted."
+}

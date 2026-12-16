@@ -30,48 +30,59 @@ because it never had such a yardstick.)
 
 ## Protocol
 
-- **Evaluation:** 5,000 frames (~83 s of game time at 60 tps) × 5
+- **Evaluation:** 5,000 frames (~83 s of game time at 60 tps) × 20
   seeds per fixture, run on demand with the `Exploration evaluation`
-  workflow (Actions → Run workflow) before claiming an improvement.
-  PRs that touch the harness, targets or dependencies get a quick run
-  automatically (2 seeds × 5,000 frames): its median frames compare with
-  the baseline, its hit counts out of 2 do not (use the full run for the
-  ≥ 4/5 rule). It never gates a PR and has no schedule; because results
-  can also drift with the environment (see "Determinism"), compare
-  against a freshly measured baseline when it matters.
-- **Hit:** a target counts as reached when ≥ 4 of 5 seeds reach it.
+  workflow (Actions → Run workflow; the dispatch input defaults to 20)
+  before claiming an improvement. 20 seeds because 5-seed medians moved
+  ±50% on luck. PRs that touch the harness, targets or dependencies get
+  a quick run automatically (2 seeds × 5,000 frames): its median frames
+  compare with the baseline, its hit counts out of 2 do not (use the
+  full run for the hit-count criterion). It never gates a PR and has no
+  schedule; because results can also drift with the environment (see
+  "Determinism"), compare against a freshly measured baseline when it
+  matters.
+- **Hit:** a target counts as reached when ≥ 80% of seeds reach it
+  (4 of 5 in the old 5-seed baseline; 16 of 20 in the current one).
 - **Locally:** build the fixtures with `--features playtest`, then
   `bevy_playtest_eval --targets eval/targets/<fixture>.json
   --binary target/debug/fixture_<fixture> [--seeds N] [--frames N]`.
 
-## Baseline (today's chaos bot)
+## Baseline (explorer v2 default bot)
 
 Measured by the `Exploration evaluation` workflow on GitHub runners
-(run 44776521936, commit `85ed12e`: after the cursor fix and
-deterministic randomness, measured with the old chaos bot (explore
-off); 5,000 frames × 5 seeds, all 45 runs completed); results in
-`eval/baseline/*.json` (raw traces omitted). Compare explorer runs
-against it on the same kind of machine: see "Determinism" below.
+(run 49739427006, commit `f982d67`: after #256 made explorer v2 the
+default and deleted the old chaos/explore bot; 5,000 frames × 20 seeds,
+all runs completed); results in `eval/baseline/*.json` (raw traces
+omitted). Compare explorer runs against it on the same kind of machine:
+see "Determinism" below.
 
 | Fixture | Target | Hits | Median frame |
 |---|---|---|---|
-| game_menu | G1 both settings sub-menus | 3/5 | 3,115 |
-| | G2 change a setting | 4/5 | 1,371 |
-| | G3 start the game | 5/5 | 259 |
-| | G4 every screen in one run | 3/5 | 3,115 |
-| mines | M1 start a game | 5/5 | 489 |
-| | M2 reveal ~10 tiles | 3/5 | 3,459 |
-| | M3 reveal a tile | 5/5 | 495 |
-| | M4 back to the menu after playing | 4/5 | 2,979 |
-| | M5 start three games | 0/5 | — |
-| thetawave | T0 main menu (passive) | 5/5 | 7 |
-| | T1 character selection | 5/5 | 1,017 |
-| | T2 in game (stretch) | 5/5 | 2,052 |
-| | T3 Victory (expected never) | 0/5 | — |
-| loading_screen | L1 load levels (passive) | 5/5 | 114 |
-| alien_cake_addict | A2 game over (passive) | 5/5 | 901 |
-| | A3 restart with Space | 5/5 | 920 |
-| breakout | B1 score (passive) | 5/5 | 112 |
+| game_menu | G1 both settings sub-menus | 20/20 | 2,745 |
+| | G2 change a setting | 20/20 | 2,695 |
+| | G3 start the game | 20/20 | 80 |
+| | G4 every screen in one run | 20/20 | 2,745 |
+| mines | M1 start a game | 20/20 | 33 |
+| | M2 reveal ~10 tiles | 20/20 | 2,405 |
+| | M3 reveal a tile | 20/20 | 50 |
+| | M4 back to the menu after playing | 20/20 | 1,924 |
+| | M5 start three games | 20/20 | 2,473 |
+| thetawave | T0 main menu (passive) | 20/20 | 7 |
+| | T1 character selection | 20/20 | 17 |
+| | T2 in game (stretch) | 20/20 | 87 |
+| | T3 Victory (expected never) | 0/20 | — |
+| loading_screen | L1 load levels (passive) | 20/20 | 128 |
+| alien_cake_addict | A2 game over (passive) | 20/20 | 901 |
+| | A3 restart with Space | 20/20 | 2,296 |
+| breakout | B1 score (passive) | 20/20 | 112 |
+| demon_stack | D1 world keeps evolving | 20/20 | 4,999 |
+
+Previous baseline (old chaos bot, explore off; run 44776521936, commit
+`85ed12e`, 5 seeds) for comparison: game_menu G1 3/5, G2 4/5, G3 5/5,
+G4 3/5; mines M1 5/5, M2 3/5, M3 5/5, M4 4/5, M5 0/5; thetawave T1 5/5,
+T2 5/5; everything else unchanged. Explorer v2 lost no target; A3
+(restart after game over) is reached on every seed but later (2,296 vs
+920 — the bot no longer mashes Space as fast as random input did).
 
 Passive targets are reached without meaningful input (a timer, the
 ball, or the source scan already aiming the bot); they are regression
@@ -88,13 +99,14 @@ Two measures per target, both compared against the committed baseline
 (same seeds and budget):
 
 - **Reach:** G1–G4 (game_menu), M1–M4 (mines) and T1 (thetawave)
-  reached on ≥ 4/5 seeds. Every target the baseline misses must be
-  reached more often than in the baseline (M5 and T2 are tracked but
-  not required); no target may be reached less often, passive ones
-  included.
-- **Speed:** on every target the baseline already reaches on ≥ 4/5
+  reached on ≥ 16/20 seeds (the baseline's ≥ 4/5 threshold). Every
+  target the old baseline missed must be reached more often than in it
+  (M5 and T2 are tracked but not required); no target may be reached
+  less often, passive ones included.
+- **Speed:** on every target the old baseline already reaches on ≥ 4/5
   seeds (G2, G3, M1, M3, M4, T1, T2), the median frame of first reach must be at
-  most **half** the baseline's. Random input already clears much of a
+  most **half** the old baseline's (the new baseline measures what the
+  default bot does today). Random input already clears much of a
   simple menu given enough frames, so reach alone is too low a bar;
   frames not spent wandering menus are frames spent deeper in the game.
 - **Honesty**, on every fixture: nothing reported as reached that the
