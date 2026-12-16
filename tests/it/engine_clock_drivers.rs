@@ -28,8 +28,8 @@ use bevy_transform::prelude::Transform;
 /// while the engine clock runs.
 #[derive(Resource, Reflect, Default)]
 #[reflect(Resource)]
-struct EcScoreboard {
-    home: i64,
+pub(crate) struct EcScoreboard {
+    pub(crate) home: i64,
 }
 
 /// Keep the motion oracles honest: the world churns (the point of the

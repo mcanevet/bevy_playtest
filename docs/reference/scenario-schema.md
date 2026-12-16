@@ -2393,6 +2393,39 @@ Two gating rules ride the findings surface:
   certainly a renders-nothing proxy or a fade to black — gating
   unless the scenario says `expect_clear: true`.
 
+## Informational consistency oracles
+
+Two built-in rules run without any authored declaration and ship
+**informational** (they render ordinary `violations[]` entries on a
+`Pass` report, never gate, are not escalated by `strict_warnings`, and
+are excluded from benchmark recall/false-alarm scoring):
+
+- `resource_world_mismatch` — always-on, run-self-learned resource/world
+  consistency. It observes generic game-only resource changes (reflected
+  canonical value hashes, plus ECS change ticks for plain unreflected
+  resources) and component-kind lifecycle deltas (ECS archetype entity
+  counts, so no `Reflect` registration is required; engine `bevy_*` and
+  harness `bevy_playtest::` types are ignored). Resource→lifecycle and
+  lifecycle→resource associations are learned independently: each
+  direction needs at least 4 of its own events with >=90% coincidence in
+  the same or ±1 frame (covering Commands-flushed despawns). Only
+  established directions are checked, so a pair may have one direction
+  established and the other not; drift reports resource, component kind,
+  frame, delta, and learned coincidence evidence. Pairs with no
+  established direction stay silent (zero-evidence silence).
+- `radio_group_selection` — **`takeover` feature only** (no-op in
+  in-process-only builds where bevy_ui/bevy_ui_widgets are not linked).
+  After each settled frame, a `RadioGroup` (or sibling `RadioButton`
+  selection group under one parent) must have at most one
+  `bevy_ui::Checked` radio button. Two or more means an app inserted the
+  new selection without clearing the old marker (the game_menu
+  `focus_marker_not_updated` bug class).
+
+Both rules require CI benchmark validation (clean fixtures must have
+zero informational mismatches; recall measured on the healthy-phase
+breakout patches) before any separate decision to promote them to
+gating.
+
 ## World-state seeding (`ensure`, the walkthrough build)
 
 The `ensure` section seeds world state before the harness hands

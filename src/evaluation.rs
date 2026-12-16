@@ -546,6 +546,7 @@ mod tests {
                 change_frames: vec![55, 60, 70],
             }],
             notes: vec![],
+            state_coverage: None,
         }
     }
 

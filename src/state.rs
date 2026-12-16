@@ -287,6 +287,33 @@ pub struct EvidenceCoverage {
 /// Cap on the never-tried key list carried in the report.
 pub const COVERAGE_NEVER_TRIED_CAP: usize = 32;
 
+/// Reflected state-variant coverage (harness bookkeeping only): which
+/// declared variants of each reflected `States` enum were actually
+/// entered during the run. Only states whose `State<S>` resource is
+/// registered with reflection are visible here; absence means "not
+/// enumerable through reflection", never "no states exist".
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct StateCoverage {
+    /// One row per reflected state enums discovered in the type registry.
+    pub by_state: Vec<StateTypeCoverage>,
+    /// Honest caveats (e.g. a reflected state with no enum metadata).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub notes: Vec<String>,
+}
+
+/// Coverage for one reflected `States` enum.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct StateTypeCoverage {
+    /// The state enum's full type path.
+    pub state_type: String,
+    /// Every variant declared on the reflected enum, in declaration order.
+    pub declared_variants: Vec<String>,
+    /// Variants observed as the current state at least once, sorted.
+    pub entered_variants: Vec<String>,
+    /// Declared variants never observed, sorted (or declaration order).
+    pub never_entered: Vec<String>,
+}
+
 /// Playtest report.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct PlaytestReport {
@@ -469,6 +496,18 @@ pub struct PlaytestReport {
     /// already started, so nothing could be intercepted) and old reports.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub randomness: Option<String>,
+    /// Effective bot seed(s) for this battery run after applying the
+    /// documented precedence (seed_override > external
+    /// bot_overrides.seed > scenario/builtin seed). Stamped by the
+    /// battery parent; omitted on in-process/pre-field reports.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub effective_seeds: Vec<u64>,
+    /// Stable path of this battery run's full JSON report artifact, when
+    /// the parent persisted one. Omitted when summary output is opted
+    /// out or the write failed; the summary never points at a missing
+    /// path.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub battery_report_path: Option<String>,
     /// Place archive summary (`BotType::Explorer` runs only): coarse place
     /// signatures seen and how many have a first-reaching action sequence
     /// archived. `None` for non-explorer runs.
@@ -923,6 +962,8 @@ impl PlaytestReport {
             bei_findings: None,
             state_trace: None,
             randomness: None,
+            effective_seeds: vec![],
+            battery_report_path: None,
             archive: None,
             coverage: None,
             // Crash stub: the run never reached the census attach

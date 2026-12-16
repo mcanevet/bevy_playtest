@@ -164,6 +164,25 @@ Public API surface for integrators.
   the build) the per-channel findings are withheld behind one
   `unconsumed_messages_blind` disclosure memo naming the
   candidates — a disclosed gap, never a silent one.
+- **Resource/world consistency** (`resource_world_mismatch`) —
+  informational, never gating, always-on. Observes generic game-only
+  resource changes (reflected canonical hashes, plus ECS change ticks
+  for plain unreflected resources) and per-component-kind lifecycle
+  deltas (ECS archetype entity counts, so no `Reflect` registration is
+  required; engine `bevy_*` and harness `bevy_playtest::` types are
+  excluded). Learns resource→lifecycle and lifecycle→resource
+  associations independently, each requiring at least 4 events and
+  >=90% coincidence within ±1 frame; only established directions are
+  checked, and zero-evidence pairs stay silent.
+- **Radio group single selection** (`radio_group_selection`) —
+  informational, never gating, **`takeover` feature only** (no-op in
+  in-process-only builds where `bevy_ui`/`bevy_ui_widgets` are not
+  linked). After the frame settles, a `RadioGroup` ancestor group (or
+  sibling `RadioButton` selection group under one parent) with more
+  than one `bevy_ui::Checked` button is reported; this catches apps
+  that insert the new `Checked` marker without clearing the old one.
+  Both new rules require benchmark validation on clean fixtures and
+  planted bugs before any promotion to gating.
 - **Render liveness** (`render` feature) — informational,
   never gating: a sim-active run whose game has a render sub-app
   (the `render_liveness` report field stays absent otherwise — "not

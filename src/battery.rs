@@ -443,6 +443,10 @@ pub(crate) fn run_with_duration(
     config: &BatteryConfig,
     duration_s: Option<f32>,
 ) -> Result<PlaytestReport, BatteryError> {
+    // Remove legacy fixed-path artifacts from earlier versions so a
+    // stale PASS summary/report can never masquerade as this run's
+    // outcome (including early failures and summary opt-out).
+    cleanup_legacy_fixed_artifacts();
     // Unique temp dir (see `battery_temp_dir`): one throwaway root per
     // run, shared by the report, child cwd and any `./`-relative child
     // writes.
@@ -594,7 +598,8 @@ pub(crate) fn run_with_duration(
     // (applied by the takeover after scenario loading) wins over the
     // scenario's seed, so every member of a seed sweep gets its own OS
     // randomness too.
-    let randomness = match detrng_decision(&scenario_arg, config.seed_override) {
+    let effective = effective_seeds(config);
+    let randomness = match detrng_decision(&scenario_arg, effective.first().copied()) {
         Ok((so, seed)) => {
             // APPENDED to an inherited LD_PRELOAD: some preloads (e.g.
             // sanitizer runtimes) must come first, and interposition still
@@ -739,10 +744,168 @@ pub(crate) fn run_with_duration(
     // per-member block in a seed sweep is attributable and its
     // reproduce hint is self-contained. `emit` returning `None`
     // when unset is the byte-identical contract, pinnable by tests.
-    if let Some(text) = crate::summary::emit(&report, &config.scenario, config.seed_override) {
-        print!("{text}");
+    report.effective_seeds = effective;
+    if crate::summary::requested() {
+        let seeds = report.effective_seeds.clone();
+        write_run_artifacts(&mut report, &config.scenario, &seeds);
     }
     Ok(report)
+}
+
+/// Effective bot seed(s) for the summary verdict line, following the
+/// child's documented precedence: `seed_override` (ENV_SEED) >
+/// external `params_override.bot_overrides.seed` > scenario/builtin
+/// declared bot seed(s).
+fn effective_seeds(config: &BatteryConfig) -> Vec<u64> {
+    let default_overrides = crate::params::ScenarioOverrides {
+        preset: None,
+        params: std::collections::BTreeMap::new(),
+        bot_overrides: None,
+    };
+    let external = config
+        .params_override
+        .as_ref()
+        .unwrap_or(&default_overrides);
+    let mut scenario = if config.scenario == BUILTIN_BATTERY {
+        crate::plugin::battery_scenario().ok()
+    } else if config.scenario == crate::plugin::SMOKE_LITERAL {
+        crate::plugin::smoke_scenario().ok()
+    } else {
+        std::fs::read_to_string(&config.scenario)
+            .ok()
+            .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+            .and_then(|doc| crate::params::scenario_from_document(doc, external).ok())
+            .map(|(scenario, _)| scenario)
+    };
+    if let Some(scenario) = scenario.as_mut() {
+        crate::params::apply_bot_overrides(scenario, external.bot_overrides.as_ref());
+    }
+    let mut seeds: Vec<u64> = scenario
+        .as_ref()
+        .map(|scenario| {
+            if !scenario.bots.is_empty() {
+                scenario.bots.iter().map(|bot| bot.seed).collect()
+            } else {
+                scenario.bot.iter().map(|bot| bot.seed).collect()
+            }
+        })
+        .unwrap_or_default();
+    let params_seed = external
+        .bot_overrides
+        .as_ref()
+        .and_then(|overrides| overrides.seed);
+    if let Some(seed) = params_seed {
+        if seeds.is_empty() {
+            seeds.push(seed);
+        } else {
+            seeds.fill(seed);
+        }
+    }
+    if let Some(seed) = config.seed_override {
+        if seeds.is_empty() {
+            seeds.push(seed);
+        } else {
+            seeds.fill(seed);
+        }
+    }
+    seeds
+}
+
+/// Remove fixed-path artifacts left by older bevy_playtest versions.
+fn cleanup_legacy_fixed_artifacts() {
+    let dir = std::path::Path::new(crate::summary::ARTIFACT_DIR);
+    let _ = std::fs::remove_file(dir.join("summary.md"));
+    let _ = std::fs::remove_file(dir.join("report.json"));
+}
+
+/// Allocate a unique per-run artifact directory and return
+/// `(summary_path, report_path)`.
+fn unique_artifact_paths() -> (std::path::PathBuf, std::path::PathBuf) {
+    static ARTIFACT_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let seq = ARTIFACT_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    let dir = std::path::Path::new(crate::summary::ARTIFACT_DIR).join(format!(
+        "run-{}-{}-{}",
+        std::process::id(),
+        nanos,
+        seq
+    ));
+    (dir.join("summary.md"), dir.join("report.json"))
+}
+
+/// Write bytes atomically via a temp file in the same directory + rename.
+fn write_atomic(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    static TMP_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let seq = TMP_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let tmp = path.with_extension(format!("tmp-{}-{}", std::process::id(), seq));
+    std::fs::write(&tmp, bytes)?;
+    if let Err(err) = std::fs::rename(&tmp, path) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(err);
+    }
+    Ok(())
+}
+
+/// Persist one run's report JSON and summary atomically under its own
+/// unique directory, then print the short summary-path line. The
+/// summary's verdict line points at the report path only after that
+/// report write succeeded.
+fn write_run_artifacts(report: &mut PlaytestReport, scenario: &str, seeds: &[u64]) {
+    report.effective_seeds = seeds.to_vec();
+    let (summary_path, report_path) = unique_artifact_paths();
+    let report_path_text = report_path.display().to_string();
+    report.battery_report_path = Some(report_path_text.clone());
+    let report_bytes = match serde_json::to_vec_pretty(&*report) {
+        Ok(bytes) => bytes,
+        Err(err) => {
+            eprintln!("bevy_playtest: could not serialize report JSON: {err}");
+            report.battery_report_path = None;
+            let text = crate::summary::render_summary_with(
+                report,
+                scenario,
+                seeds,
+                "(report JSON not written)",
+            );
+            if let Err(err) = write_atomic(&summary_path, text.as_bytes()) {
+                eprintln!(
+                    "bevy_playtest: could not write summary {}: {err}",
+                    summary_path.display()
+                );
+            } else {
+                println!("playtest summary: {}", summary_path.display());
+            }
+            return;
+        }
+    };
+    let mut report_written = true;
+    if let Err(err) = write_atomic(&report_path, &report_bytes) {
+        report_written = false;
+        eprintln!(
+            "bevy_playtest: could not write report JSON {}: {err}",
+            report_path.display()
+        );
+        report.battery_report_path = None;
+    }
+    let report_ref = if report_written {
+        report_path_text.as_str()
+    } else {
+        "(report JSON not written)"
+    };
+    let text = crate::summary::render_summary_with(report, scenario, seeds, report_ref);
+    if let Err(err) = write_atomic(&summary_path, text.as_bytes()) {
+        eprintln!(
+            "bevy_playtest: could not write summary {}: {err}",
+            summary_path.display()
+        );
+    } else {
+        println!("playtest summary: {}", summary_path.display());
+    }
 }
 
 /// Opt-out for the deterministic-randomness shim (re-exported from
@@ -757,7 +920,7 @@ const DETRNG_SO: &str = env!("BEVY_PT_DETRNG_SHIM");
 /// `Ok((shim path, seed))`, or the reason it is not used.
 fn detrng_decision(
     scenario_arg: &str,
-    seed_override: Option<u64>,
+    effective_seed: Option<u64>,
 ) -> Result<(&'static str, u64), String> {
     if std::env::var_os(ENV_DETRNG_DISABLE).is_some() {
         return Err(format!("disabled by {ENV_DETRNG_DISABLE}"));
@@ -783,30 +946,7 @@ fn detrng_decision(
             "shim path contains a space or colon, which LD_PRELOAD cannot express: {DETRNG_SO}"
         ));
     }
-    let seed = match seed_override {
-        Some(seed) => seed,
-        None if scenario_arg == BUILTIN_BATTERY => {
-            crate::plugin::battery_scenario()
-                .map_err(|e| format!("battery scenario: {e}"))?
-                .bot
-                .expect("builtin battery scenario declares its bot")
-                .seed
-        }
-        None => {
-            let text = std::fs::read_to_string(scenario_arg)
-                .map_err(|e| format!("read scenario for its seed: {e}"))?;
-            let scenario = serde_json::from_str::<crate::scenario::Scenario>(&text)
-                .map_err(|e| format!("parse scenario for its seed: {e}"))?;
-            // Effective-bot seed: a bots-list scenario uses entry 0
-            // (the fleet sweeps one seed at a time, R1).
-            scenario
-                .bots
-                .first()
-                .or(scenario.bot.as_ref())
-                .map(|bot| bot.seed)
-                .ok_or_else(|| format!("scenario {scenario_arg} declares no bot"))?
-        }
-    };
+    let seed = effective_seed.ok_or_else(|| format!("scenario {scenario_arg} declares no bot"))?;
     Ok((DETRNG_SO, seed))
 }
 
@@ -912,8 +1052,13 @@ impl PlaytestReport {
             ));
         }
         lines.push_str(&format!(
-            "  reproduce: BEVY_PLAYTEST_SCENARIO={} cargo run --features playtest --bin <game>",
+            "  reproduce: BEVY_PLAYTEST_SCENARIO={} cargo run --features playtest --bin <game>\n",
             original_scenario
+        ));
+        lines.push_str(&crate::summary::render_summary(
+            self,
+            original_scenario,
+            None,
         ));
         lines
     }
@@ -1254,6 +1399,7 @@ pub fn run_and_expect_scoped_findings(binary: &str, scenario: &str, expects: &[E
             "  report status: {}\n  reproduce: BEVY_PLAYTEST_SCENARIO={} cargo run --features playtest --bin <game>\n",
             report.status, scenario
         ));
+        msg.push_str(&crate::summary::render_summary(&report, scenario, None));
         panic!("{}", msg.trim_end());
     }
 }
@@ -1438,6 +1584,142 @@ mod tests {
             !declared_twice.matches(&frozen_entry(901)),
             "times=2 must not absorb a single occurrence either — exact equality"
         );
+    }
+
+    #[test]
+    fn effective_seeds_follow_seed_override_params_and_scenario_precedence() {
+        let overrides: crate::params::ScenarioOverrides =
+            serde_json::from_str(r#"{"bot_overrides":{"seed":7}}"#).unwrap();
+        let mut config = BatteryConfig {
+            binary: "unused".into(),
+            scenario: BUILTIN_BATTERY.into(),
+            timeout_secs: 1,
+            seed_override: None,
+            params_override: None,
+        };
+        assert_eq!(effective_seeds(&config), vec![42], "builtin default");
+        config.params_override = Some(overrides);
+        assert_eq!(effective_seeds(&config), vec![7], "params override seed");
+        config.seed_override = Some(9);
+        assert_eq!(effective_seeds(&config), vec![9], "seed override wins");
+
+        let path =
+            std::env::temp_dir().join(format!("bevy_pt_seed_scenario_{}.json", std::process::id()));
+        std::fs::write(
+            &path,
+            r#"{"bot":{"type":"chaos","seed":5},"duration_s":0.2,"tps":60}"#,
+        )
+        .unwrap();
+        let file_config = BatteryConfig {
+            binary: "unused".into(),
+            scenario: path.to_string_lossy().into_owned(),
+            timeout_secs: 1,
+            seed_override: None,
+            params_override: None,
+        };
+        assert_eq!(effective_seeds(&file_config), vec![5], "scenario seed");
+        let _ = std::fs::remove_file(&path);
+
+        let param_path = std::env::temp_dir().join(format!(
+            "bevy_pt_seed_parameterized_{}.json",
+            std::process::id()
+        ));
+        std::fs::write(
+            &param_path,
+            r#"{"preset":"spatial_bracket","params":{"member_seed":13},"bot":{"type":"chaos","seed":"{{member_seed}}"},"duration_s":0.2,"tps":60}"#,
+        )
+        .unwrap();
+        let param_config = BatteryConfig {
+            binary: "unused".into(),
+            scenario: param_path.to_string_lossy().into_owned(),
+            timeout_secs: 1,
+            seed_override: None,
+            params_override: None,
+        };
+        assert_eq!(
+            effective_seeds(&param_config),
+            vec![13],
+            "preset/params files must use the loader's strip/substitute seam"
+        );
+        let _ = std::fs::remove_file(&param_path);
+    }
+
+    #[test]
+    fn failure_summary_carries_effective_seeds_and_written_report_path() {
+        let mut report: PlaytestReport = serde_json::from_str(
+            r#"{"schema_version":1,"status":"fail","violations":[],"metrics":{"input_count":0,"frame_count":1,"worst_frame_ms":0.0,"crash_detected":false},"frame_count":1,"tps":60,"simulated_duration_s":0.016,"wall_time_s":0.1,"action_log":[],"input_trace":[],"choices":[],"harness_mode":"in_process"}"#,
+        )
+        .unwrap();
+        report.effective_seeds = vec![7];
+        report.battery_report_path = Some("target/bevy_playtest/run-test/report.json".into());
+        let text = report.findings_summary("battery");
+        assert!(text.contains("seeds: 7"), "{text}");
+        assert!(
+            text.contains("report: target/bevy_playtest/run-test/report.json"),
+            "{text}"
+        );
+        assert!(text.contains("Explored:"), "{text}");
+        assert!(text.contains("Oracles:"), "{text}");
+    }
+
+    #[test]
+    fn parallel_artifact_writes_are_unique_atomic_and_consistent() {
+        fn base_report() -> PlaytestReport {
+            serde_json::from_str(
+                r#"{"schema_version":1,"status":"pass","violations":[],"metrics":{"input_count":0,"frame_count":1,"worst_frame_ms":0.0,"crash_detected":false},"frame_count":1,"tps":60,"simulated_duration_s":0.016,"wall_time_s":0.1,"action_log":[],"input_trace":[],"choices":[],"harness_mode":"in_process"}"#,
+            )
+            .unwrap()
+        }
+        let barrier = std::sync::Arc::new(std::sync::Barrier::new(2));
+        let handles: Vec<_> = [11u64, 22u64]
+            .into_iter()
+            .map(|seed| {
+                let barrier = std::sync::Arc::clone(&barrier);
+                std::thread::spawn(move || {
+                    let mut report = base_report();
+                    barrier.wait();
+                    write_run_artifacts(&mut report, "battery", &[seed]);
+                    (seed, report.battery_report_path.clone().unwrap())
+                })
+            })
+            .collect();
+        let mut paths = Vec::new();
+        for handle in handles {
+            let (seed, report_path) = handle.join().unwrap();
+            let report_path = std::path::PathBuf::from(&report_path);
+            let summary_path = report_path.with_file_name("summary.md");
+            assert!(report_path.is_file(), "missing {}", report_path.display());
+            assert!(summary_path.is_file(), "missing {}", summary_path.display());
+            let summary = std::fs::read_to_string(&summary_path).unwrap();
+            assert!(summary.contains(&format!("seeds: {seed}")), "{summary}");
+            assert!(
+                summary.contains(&format!("report: {}", report_path.display())),
+                "{summary}"
+            );
+            let report: PlaytestReport =
+                serde_json::from_str(&std::fs::read_to_string(&report_path).unwrap()).unwrap();
+            assert_eq!(report.effective_seeds, vec![seed]);
+            paths.push(report_path);
+        }
+        assert_ne!(paths[0], paths[1], "parallel runs must not share paths");
+        for path in paths {
+            if let Some(dir) = path.parent() {
+                let _ = std::fs::remove_dir_all(dir);
+            }
+        }
+    }
+
+    #[test]
+    fn legacy_fixed_artifacts_are_cleaned() {
+        let dir = std::path::Path::new(crate::summary::ARTIFACT_DIR);
+        std::fs::create_dir_all(dir).unwrap();
+        let summary = dir.join("summary.md");
+        let report = dir.join("report.json");
+        std::fs::write(&summary, "stale PASS").unwrap();
+        std::fs::write(&report, "{}").unwrap();
+        cleanup_legacy_fixed_artifacts();
+        assert!(!summary.exists(), "stale summary must be removed");
+        assert!(!report.exists(), "stale report must be removed");
     }
 
     #[test]

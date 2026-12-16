@@ -1,10 +1,28 @@
 --- a/src/main.rs
 +++ b/src/main.rs
-@@ -369,7 +369,6 @@
-             // Bricks should be despawned and increment the scoreboard on collision
+@@ -331,6 +331,7 @@
+ fn check_for_collisions(
+     mut commands: Commands,
+     mut score: ResMut<Score>,
++    mut brick_hits: Local<u32>,
+     ball_query: Single<(&mut Velocity, &Transform), With<Ball>>,
+     collider_query: Query<(Entity, &Transform, Option<&Brick>), With<Collider>>,
+ ) {
+@@ -349,10 +350,15 @@
+             // Trigger observers of the "BallCollided" event
+             commands.trigger(BallCollided);
+ 
+-            // Bricks should be despawned and increment the scoreboard on collision
++            // Bricks should be despawned and increment the scoreboard on collision.
++            // The hit counter is meant to cap scoring, but it also stops the
++            // scoreboard after the first four bricks while bricks keep despawning.
              if maybe_brick.is_some() {
++                *brick_hits += 1;
                  commands.entity(collider_entity).despawn();
 -                **score += 1;
++                if *brick_hits <= 4 {
++                    **score += 1;
++                }
              }
  
              // Reflect the ball's velocity when it collides

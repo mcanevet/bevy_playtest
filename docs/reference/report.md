@@ -37,7 +37,23 @@
   (truly flat world) and `unjudgeable_parent` (hierarchy in
   scope, parent never readable — full or partial blindness,
   disclosed) are informational `(rule, target)` entries on a
-  passing report
+  passing report. Two consistency oracles also start
+  informational (they never gate by default, are never escalated by
+  `strict_warnings`, and are excluded from benchmark recall/false
+  alarms): `resource_world_mismatch` is always-on and observes
+  generic game-only resource changes (reflected canonical hashes or
+  ECS change ticks for plain unreflected resources) and component-kind
+  lifecycle deltas (ECS archetype counts); it learns
+  resource→lifecycle and lifecycle→resource associations independently
+  (>=4 events and >=90% coincidence within ±1 frame per direction) and
+  reports drift only in established directions with `target`
+  `"<resource> <-> <component>"`. `radio_group_selection` is
+  **`takeover`-only** (no-op in in-process-only builds without the
+  bevy_ui/bevy_ui_widgets linkage); it reports a
+  `RadioGroup`/sibling radio group with more than one `Checked`
+  `RadioButton` after the frame settles, `target` `"radio_group"`.
+  Both require benchmark validation on clean fixtures and planted bugs
+  before any promotion to gating.
 - `finding_summary`: top-level skim-guard block (absent on crash
   stubs and pre-field reports; additive). `gating` /
   `warn_only` split the `violations` rows by verdict class under
@@ -83,6 +99,14 @@
   key findings exactly as the child would
 - `schema_version`, `frame_count`, `tps`, `simulated_duration_s`,
   `wall_time_s`, `error`
+- `effective_seeds` (battery runs only, omitted when empty): the
+  effective bot seed(s) after precedence (`seed_override` >
+  external `bot_overrides.seed` > scenario/builtin seed), matching the
+  summary verdict line and failure-message summary
+- `battery_report_path` (battery runs only, omitted when summary output
+  is opted out or the stable report write failed): the exact
+  `target/bevy_playtest/run-<pid>-<nanos>-<seq>/report.json` path this
+  run wrote; the summary in the same directory points at it
 - `action_log`: `[{ frame, source, action, details }]` — audited bot
   inputs; `details` on a `key_press` entry names the canonical key the
   draw resolved to (the `action` value indexes the draw-time unheld-
@@ -620,6 +644,9 @@ recorded key substituted at least one token; unused keys reject at load), and
   declared Leafwing bindings as read from its `InputMap`s, and the
   per-run intent-tap press/fire statistics
 - `state_trace` (absent on crash stubs): state schedules that ran
+  (including `state_coverage` when `State<S>` is reflected: per-state
+  `declared_variants` / `entered_variants` / `never_entered` — absent
+  when no reflected state is enumerable, never fabricated as zero)
   (and never ran) and game resources that changed — the evidence
   behind the committed exploration targets
 - `randomness` (stamped by the battery parent): whether the

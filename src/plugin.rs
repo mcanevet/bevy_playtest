@@ -443,24 +443,9 @@ fn run_takeover(app: &mut App, config: &TakeoverConfig) -> ! {
     } else {
         match load_scenario(&config.scenario_path, &config.params) {
             Ok(LoadedScenario::File {
-                mut scenario,
+                scenario,
                 effective,
             }) => {
-                // The external layer's bot_overrides apply AFTER
-                // deserialization (typed, arm-level) — an external
-                // caller flips the bot passive or changes its seed
-                // without the scenario file's cooperation. They
-                // stamp the report via the provenance below (verbatim
-                // in EffectiveParams) so the run stays reproducible
-                // from its own report.
-                if let Some(bot_overrides) = &config.params.bot_overrides {
-                    // Fleet lever (R1): arm-level overrides apply to
-                    // EVERY effective bot — a `bots:` fleet sweeps
-                    // passively or explores together.
-                    for bot in scenario.bots.iter_mut().chain(scenario.bot.as_mut()) {
-                        bot_overrides.apply(bot);
-                    }
-                }
                 effective_params = effective;
                 scenario
             }
@@ -474,6 +459,22 @@ fn run_takeover(app: &mut App, config: &TakeoverConfig) -> ! {
     } else {
         "file"
     };
+    // The external layer's bot_overrides apply AFTER loading to EVERY
+    // scenario — file scenarios and builtin smoke/battery literals alike
+    // (typed, arm-level): an external caller flips the bot passive or
+    // changes its seed without the scenario's cooperation.
+    crate::params::apply_bot_overrides(&mut scenario, config.params.bot_overrides.as_ref());
+    // Builtin literals have no document parameter tokens, but an
+    // external bot_overrides layer DID act on them: stamp that
+    // provenance so the run is reproducible from its own report.
+    if effective_params.is_none() && config.params.bot_overrides.is_some() {
+        effective_params = Some(crate::params::EffectiveParams {
+            preset: None,
+            params: std::collections::BTreeMap::new(),
+            sources: std::collections::BTreeMap::new(),
+            bot_overrides: config.params.bot_overrides.clone(),
+        });
+    }
     // Seed override: applied AFTER scenario loading and BEFORE the
     // pass/replay dispatch so it covers every branch the takeover
     // can take — builtin literals, file scenarios and duration
@@ -1899,13 +1900,11 @@ fn load_scenario(
         std::fs::read(path).map_err(|err| format!("cannot read scenario '{path}': {err}"))?;
     let doc = serde_json::from_slice::<serde_json::Value>(&bytes)
         .map_err(|err| format!("invalid scenario '{path}' (not valid JSON): {err}"))?;
-    let prepared = crate::params::prepare(doc, external)
-        .map_err(|err| format!("invalid scenario '{path}': {err}"))?;
-    let scenario = serde_json::from_value::<crate::scenario::Scenario>(prepared.document)
+    let (scenario, effective) = crate::params::scenario_from_document(doc, external)
         .map_err(|err| format!("invalid scenario '{path}': {err}"))?;
     Ok(LoadedScenario::File {
         scenario,
-        effective: prepared.effective,
+        effective,
     })
 }
 

@@ -116,6 +116,104 @@ fn trace_records_state_schedules_and_resource_changes() {
     );
 }
 
+#[derive(States, Default, Debug, Clone, PartialEq, Eq, Hash, Reflect)]
+enum ReflectedPhase {
+    #[default]
+    Menu,
+    Playing,
+    Secret,
+}
+
+fn advance_reflected(mut ticks: ResMut<Ticks>, mut next: ResMut<NextState<ReflectedPhase>>) {
+    ticks.0 += 1;
+    if ticks.0 == START_AT {
+        next.set(ReflectedPhase::Playing);
+    }
+}
+
+#[test]
+fn reflected_states_report_declared_and_entered_variants() {
+    let _slot = common::run_slot();
+    let mut app = App::new();
+    app.add_plugins(StatesPlugin)
+        .init_state::<ReflectedPhase>()
+        .register_type_state::<ReflectedPhase>()
+        .init_resource::<Ticks>()
+        .add_systems(Update, advance_reflected)
+        .add_systems(OnEnter(ReflectedPhase::Menu), noop)
+        .add_systems(OnEnter(ReflectedPhase::Playing), noop)
+        .add_systems(OnEnter(ReflectedPhase::Secret), noop);
+    let report = run_scenario(&mut app, &scenario()).expect("run completes");
+    let coverage = report
+        .state_trace
+        .expect("state trace present")
+        .state_coverage
+        .expect("reflected state coverage present");
+    let row = coverage
+        .by_state
+        .iter()
+        .find(|row| row.state_type.ends_with("::ReflectedPhase"))
+        .expect("reflected state row");
+    assert_eq!(
+        row.declared_variants,
+        vec!["Menu", "Playing", "Secret"],
+        "{row:?}"
+    );
+    assert!(
+        row.entered_variants.contains(&"Menu".to_string()),
+        "{row:?}"
+    );
+    assert!(
+        row.entered_variants.contains(&"Playing".to_string()),
+        "{row:?}"
+    );
+    assert_eq!(row.never_entered, vec!["Secret".to_string()], "{row:?}");
+}
+
+#[test]
+fn startup_next_state_does_not_hide_the_initial_state() {
+    let _slot = common::run_slot();
+
+    #[derive(States, Default, Debug, Clone, PartialEq, Eq, Hash, Reflect)]
+    enum StartupPhase {
+        #[default]
+        Menu,
+        Playing,
+        Secret,
+    }
+
+    fn startup_transition(mut next: ResMut<NextState<StartupPhase>>) {
+        next.set(StartupPhase::Playing);
+    }
+
+    let mut app = App::new();
+    app.add_plugins(StatesPlugin)
+        .init_state::<StartupPhase>()
+        .register_type_state::<StartupPhase>()
+        .add_systems(Startup, startup_transition)
+        .add_systems(OnEnter(StartupPhase::Secret), noop);
+    let report = run_scenario(&mut app, &scenario()).expect("run completes");
+    let coverage = report
+        .state_trace
+        .expect("state trace present")
+        .state_coverage
+        .expect("reflected state coverage present");
+    let row = coverage
+        .by_state
+        .iter()
+        .find(|row| row.state_type.ends_with("::StartupPhase"))
+        .expect("reflected state row");
+    assert!(
+        row.entered_variants.contains(&"Menu".to_string()),
+        "{row:?}"
+    );
+    assert!(
+        row.entered_variants.contains(&"Playing".to_string()),
+        "{row:?}"
+    );
+    assert_eq!(row.never_entered, vec!["Secret".to_string()], "{row:?}");
+}
+
 #[test]
 fn stateless_game_gets_an_honest_note() {
     let _slot = common::run_slot();

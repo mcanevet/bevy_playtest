@@ -2340,6 +2340,8 @@ pub(super) fn run_scenario_inner(
         bei_findings,
         state_trace: Some(state_trace.into_inner().into_result()),
         randomness: None,
+        effective_seeds: Vec::new(),
+        battery_report_path: None,
         archive: archive_summary,
         coverage: coverage_summary,
         capability_census: Some(capability_census),

@@ -67,6 +67,19 @@ pub struct StateTrace {
     pub resource_changes: Vec<ResourceChange>,
     /// Honest caveats (masked names, schedules absent, ...).
     pub notes: Vec<String>,
+    /// Reflected state-variant coverage (present only when at least one
+    /// reflected `State<S>` resource was discoverable).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state_coverage: Option<crate::state::StateCoverage>,
+}
+
+/// One reflected `State<S>` resource tracker.
+struct ReflectedState {
+    state_type: String,
+    declared_variants: Vec<String>,
+    entered: std::collections::BTreeSet<String>,
+    type_id: std::any::TypeId,
+    reflect_component: bevy_ecs::reflect::ReflectComponent,
 }
 
 /// Is this schedule label a bevy_state transition schedule?
@@ -97,6 +110,13 @@ pub struct StateTraceRecorder {
     /// Game resources changed during the last recorded frame, each with
     /// the frame it had changed before (None: first change).
     changed_this_frame: Vec<Option<u64>>,
+    /// Reflected state enums discovered at install time.
+    reflected_states: Vec<ReflectedState>,
+    /// Honest caveats about reflected state coverage.
+    state_coverage_notes: Vec<String>,
+    /// Variants sampled at state-transition time by a schedule-local
+    /// sampler (outside the world, so digests stay untouched).
+    transition_sink: Arc<Mutex<Vec<(String, String)>>>,
 }
 
 impl StateTraceRecorder {
@@ -124,8 +144,11 @@ impl StateTraceRecorder {
         }
         labels.sort();
         labels.dedup();
+        let (reflected_states, state_coverage_notes) = discover_reflected_states(app.world());
+        let transition_sink: Arc<Mutex<Vec<(String, String)>>> = Arc::default();
+        install_state_transition_sampler(app, &reflected_states, Arc::clone(&transition_sink));
         let last_tick = app.world().read_change_tick();
-        Self {
+        let mut recorder = Self {
             pending,
             labels,
             runs: Vec::new(),
@@ -135,12 +158,70 @@ impl StateTraceRecorder {
             last_change: BTreeMap::new(),
             ran_this_frame: false,
             changed_this_frame: Vec::new(),
+            reflected_states,
+            state_coverage_notes,
+            transition_sink,
+        };
+        // Capture the initial/startup state before the first update.
+        recorder.record_reflected_states(app.world());
+        recorder
+    }
+
+    /// Sample every reflected `State<S>` resource's current variant.
+    fn record_reflected_states(&mut self, world: &World) {
+        if self.reflected_states.is_empty() {
+            return;
+        }
+        let sampled = std::mem::take(
+            &mut *self
+                .transition_sink
+                .lock()
+                .unwrap_or_else(|poison| poison.into_inner()),
+        );
+        for (state_type, variant) in sampled {
+            if let Some(state) = self
+                .reflected_states
+                .iter_mut()
+                .find(|s| s.state_type == state_type)
+            {
+                state.entered.insert(variant);
+            }
+        }
+        let Some(registry_arc) = world.get_resource::<bevy_ecs::reflect::AppTypeRegistry>() else {
+            return;
+        };
+        let _registry = registry_arc.0.read();
+        for state in &mut self.reflected_states {
+            let Some(component_id) = world.components().get_valid_id(state.type_id) else {
+                continue;
+            };
+            let Some(resource_entity) = world.resource_entities().get(component_id) else {
+                continue;
+            };
+            let Ok(entity_ref) = world.get_entity(resource_entity) else {
+                continue;
+            };
+            let Some(reflected) = state.reflect_component.reflect(entity_ref) else {
+                continue;
+            };
+            let inner = match reflected.reflect_ref() {
+                bevy_reflect::ReflectRef::TupleStruct(tuple) => tuple.field(0),
+                bevy_reflect::ReflectRef::Struct(value) => value.field("0"),
+                _ => None,
+            };
+            let Some(inner) = inner else {
+                continue;
+            };
+            if let bevy_reflect::ReflectRef::Enum(value) = inner.reflect_ref() {
+                state.entered.insert(value.variant_name().to_string());
+            }
         }
     }
 
     /// Record what happened during `frame` (call right after `update()`).
     /// Returns the state schedules that ran during this frame.
     pub fn after_frame(&mut self, world: &World, frame: u64) -> Vec<String> {
+        self.record_reflected_states(world);
         let ran: Vec<String> = std::mem::take(
             &mut *self
                 .pending
@@ -240,13 +321,208 @@ impl StateTraceRecorder {
                     .to_string(),
             );
         }
+        let state_coverage = if self.reflected_states.is_empty() {
+            None
+        } else {
+            let mut by_state = Vec::new();
+            for state in self.reflected_states {
+                let entered_variants: Vec<String> = state.entered.into_iter().collect();
+                let never_entered: Vec<String> = state
+                    .declared_variants
+                    .iter()
+                    .filter(|v| !entered_variants.contains(v))
+                    .cloned()
+                    .collect();
+                by_state.push(crate::state::StateTypeCoverage {
+                    state_type: state.state_type,
+                    declared_variants: state.declared_variants,
+                    entered_variants,
+                    never_entered,
+                });
+            }
+            by_state.sort_by(|a, b| a.state_type.cmp(&b.state_type));
+            Some(crate::state::StateCoverage {
+                by_state,
+                notes: self.state_coverage_notes,
+            })
+        };
         StateTrace {
             schedules_run: self.runs,
             schedules_never_run,
             resource_changes: self.resources.into_values().collect(),
             notes,
+            state_coverage,
         }
     }
+}
+
+/// Add an exclusive sampler to the `StateTransition` schedule so
+/// variants entered during a transition (including transient same-frame
+/// entries) are observed at transition time, not only at end of frame.
+fn install_state_transition_sampler(
+    app: &mut App,
+    states: &[ReflectedState],
+    sink: Arc<Mutex<Vec<(String, String)>>>,
+) {
+    if states.is_empty() {
+        return;
+    }
+    let descriptors: Vec<(
+        String,
+        std::any::TypeId,
+        bevy_ecs::reflect::ReflectComponent,
+    )> = states
+        .iter()
+        .map(|s| (s.state_type.clone(), s.type_id, s.reflect_component.clone()))
+        .collect();
+    let Some(mut schedules) = app.world_mut().get_resource_mut::<Schedules>() else {
+        return;
+    };
+    for (label, schedule) in schedules.iter_mut() {
+        if format!("{label:?}") != "StateTransition" {
+            continue;
+        }
+        schedule.add_systems(move |world: &mut World| {
+            let Some(registry_arc) = world.get_resource::<bevy_ecs::reflect::AppTypeRegistry>()
+            else {
+                return;
+            };
+            let _registry = registry_arc.0.read();
+            let mut sampled = Vec::new();
+            for (state_type, type_id, reflect_component) in &descriptors {
+                let Some(component_id) = world.components().get_valid_id(*type_id) else {
+                    continue;
+                };
+                let Some(resource_entity) = world.resource_entities().get(component_id) else {
+                    continue;
+                };
+                let Ok(entity_ref) = world.get_entity(resource_entity) else {
+                    continue;
+                };
+                let Some(reflected) = reflect_component.reflect(entity_ref) else {
+                    continue;
+                };
+                let inner = match reflected.reflect_ref() {
+                    bevy_reflect::ReflectRef::TupleStruct(tuple) => tuple.field(0),
+                    bevy_reflect::ReflectRef::Struct(value) => value.field("0"),
+                    _ => None,
+                };
+                let Some(inner) = inner else {
+                    continue;
+                };
+                if let bevy_reflect::ReflectRef::Enum(value) = inner.reflect_ref() {
+                    sampled.push((state_type.clone(), value.variant_name().to_string()));
+                }
+            }
+            if !sampled.is_empty() {
+                sink.lock()
+                    .unwrap_or_else(|poison| poison.into_inner())
+                    .extend(sampled);
+            }
+        });
+        break;
+    }
+}
+
+/// Merge per-episode reflected state coverage into an accumulator.
+pub(crate) fn merge_state_coverage(
+    acc: &mut Option<crate::state::StateCoverage>,
+    new: crate::state::StateCoverage,
+) {
+    let Some(acc) = acc.as_mut() else {
+        *acc = Some(new);
+        return;
+    };
+    for row in new.by_state {
+        if let Some(existing) = acc
+            .by_state
+            .iter_mut()
+            .find(|r| r.state_type == row.state_type)
+        {
+            for v in row.declared_variants {
+                if !existing.declared_variants.contains(&v) {
+                    existing.declared_variants.push(v);
+                }
+            }
+            let mut entered: std::collections::BTreeSet<String> =
+                existing.entered_variants.iter().cloned().collect();
+            entered.extend(row.entered_variants);
+            existing.entered_variants = entered.into_iter().collect();
+            existing.never_entered = existing
+                .declared_variants
+                .iter()
+                .filter(|v| !existing.entered_variants.contains(v))
+                .cloned()
+                .collect();
+        } else {
+            acc.by_state.push(row);
+        }
+    }
+    acc.by_state.sort_by(|a, b| a.state_type.cmp(&b.state_type));
+    for note in new.notes {
+        if !acc.notes.contains(&note) {
+            acc.notes.push(note);
+        }
+    }
+}
+
+/// Discover reflected `State<S>` resources and their enum variants.
+///
+/// A state enum is enumerable through reflection only when the game
+/// registered it (for example `App::register_type_state::<S>()`); an
+/// unregistered state still appears in the schedule trace but cannot be
+/// reported as a declared-variant denominator.
+fn discover_reflected_states(world: &World) -> (Vec<ReflectedState>, Vec<String>) {
+    let Some(registry_arc) = world.get_resource::<bevy_ecs::reflect::AppTypeRegistry>() else {
+        return (Vec::new(), Vec::new());
+    };
+    let registry = registry_arc.0.read();
+    let mut states = Vec::new();
+    let mut notes = Vec::new();
+    for type_reg in registry.iter() {
+        let full_path = type_reg.type_info().type_path_table().path();
+        let short_path = type_reg.type_info().type_path_table().short_path();
+        if !full_path.starts_with("bevy_state::") || !short_path.starts_with("State<") {
+            continue;
+        }
+        let Some(reflect_component) = type_reg.data::<bevy_ecs::reflect::ReflectComponent>() else {
+            continue;
+        };
+        let Some(inner_path) = full_path
+            .split_once("State<")
+            .and_then(|(_, rest)| rest.strip_suffix('>'))
+        else {
+            continue;
+        };
+        let Some(inner_reg) = registry
+            .iter()
+            .find(|reg| reg.type_info().type_path() == inner_path)
+        else {
+            notes.push(format!(
+                "reflected state {inner_path} has no type registration: declared variants are unknown"
+            ));
+            continue;
+        };
+        let Ok(enum_info) = inner_reg.type_info().as_enum() else {
+            notes.push(format!(
+                "reflected state {inner_path} is not an enum: declared variants are unknown"
+            ));
+            continue;
+        };
+        let declared_variants = enum_info
+            .variant_names()
+            .iter()
+            .map(|name| (*name).to_string())
+            .collect();
+        states.push(ReflectedState {
+            state_type: inner_path.to_string(),
+            declared_variants,
+            entered: std::collections::BTreeSet::new(),
+            type_id: type_reg.type_id(),
+            reflect_component: reflect_component.clone(),
+        });
+    }
+    (states, notes)
 }
 
 #[cfg(test)]

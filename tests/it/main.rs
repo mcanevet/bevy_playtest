@@ -96,6 +96,8 @@ mod pairwise_global_frame;
 mod pairwise_separation;
 mod params;
 mod progress_liveness;
+mod radio_group;
+mod resource_world;
 // Drives the bevy_camera/bevy_render-typed API surface, which only
 // exists under the feature; gated so plain `cargo test` stays green.
 #[cfg(feature = "render")]
