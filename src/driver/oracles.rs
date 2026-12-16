@@ -119,7 +119,7 @@ fn classify_frozen_crossing(
     // `_meta` for machines. No recorded digest ⇒ unknown ⇒ legacy
     // wording, no meta (the battery's discovery annotation can
     // still attach, it only fills `meta == None`).
-    if let Some(idle) = explorer_idle(signal) {
+    if let Some(idle) = explorer_idle(signal, frozen_frames > probing_grace_frames(state)) {
         if crossed {
             let detail = match idle {
                 ExplorerIdle::Untried(untried) => format!(
@@ -184,6 +184,20 @@ fn classify_frozen_crossing(
     }
 }
 
+/// Maximum probing-advisory streak as a multiple of the grace window.
+/// Twice the grace window gives 1800 silent frames at the 900-frame
+/// battery grace, comfortably above the clean mines benchmark's longest
+/// inert-probe lull (~1286 frames, 601->1887) while still escalating a
+/// genuinely static/soft-locked world at frame 1801, well inside the
+/// 5000-frame benchmark budget.
+const FROZEN_PROBING_GRACE_MULTIPLIER: u64 = 2;
+
+fn probing_grace_frames(state: &RunState) -> u64 {
+    state
+        .frozen_grace_frames
+        .saturating_mul(FROZEN_PROBING_GRACE_MULTIPLIER)
+}
+
 /// Why the explorer is still legitimately idle (advisory, not a
 /// soft-lock) rather than having stopped having an input effect.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -200,15 +214,16 @@ enum ExplorerIdle {
 
 /// Classify an explorer frozen-world signal: `Some(reason)` when the
 /// explorer is still legitimately waiting for input, `None` when
-/// gating applies (surface exhausted, no recent reaction, and no
-/// active probes, or no explorer signal at all).
-fn explorer_idle(signal: Option<(u64, bool, bool)>) -> Option<ExplorerIdle> {
+/// gating applies (surface exhausted, no recent reaction, and either
+/// probes stopped or the bounded probing grace expired — or no
+/// explorer signal at all).
+fn explorer_idle(signal: Option<(u64, bool, bool)>, probing_expired: bool) -> Option<ExplorerIdle> {
     let (untried, recent_reaction, recent_probe) = signal?;
     if untried > 0 {
         Some(ExplorerIdle::Untried(untried))
     } else if recent_reaction {
         Some(ExplorerIdle::RecentReaction)
-    } else if recent_probe {
+    } else if recent_probe && !probing_expired {
         Some(ExplorerIdle::Probing)
     } else {
         None
@@ -500,8 +515,11 @@ pub(super) fn frozen_world_oracle_system(
             };
         match state.explorer_signal {
             Some(sig) if sig.frame == state.frame => {
-                if explorer_idle(Some((sig.untried, sig.recent_reaction, sig.recent_probe)))
-                    .is_none()
+                if explorer_idle(
+                    Some((sig.untried, sig.recent_reaction, sig.recent_probe)),
+                    frames > probing_grace_frames(&state),
+                )
+                .is_none()
                 {
                     violations
                         .0
@@ -609,7 +627,7 @@ fn emit_phantom_crossing(
     signal: Option<(u64, bool, bool)>,
     initial: bool,
 ) {
-    if let Some(idle) = explorer_idle(signal) {
+    if let Some(idle) = explorer_idle(signal, frames > probing_grace_frames(state)) {
         if !initial {
             return;
         }
@@ -858,11 +876,12 @@ mod frozen_world_classification_tests {
         let mut app = App::new();
         app.world_mut().spawn(Transform::default());
         let mut state = RunState::default();
-        state.frozen_grace_frames = 2;
+        // Probing grace is 2 * grace = 8 frames; stay within it.
+        state.frozen_grace_frames = 4;
         app.insert_resource(state);
         app.init_resource::<RunViolations>();
         app.add_systems(bevy_app::Update, frozen_world_oracle_system);
-        for frame in 0..6 {
+        for frame in 0..8 {
             app.update();
             app.world_mut().resource_mut::<RunState>().explorer_signal = Some(ExplorerSignal {
                 frame,
@@ -883,6 +902,78 @@ mod frozen_world_classification_tests {
             .0
             .entries
             .contains_key(&("frozen_world".to_string(), "world".to_string())));
+    }
+
+    #[test]
+    fn prolonged_probing_escalates_to_gating_after_bounded_window() {
+        let mut app = App::new();
+        app.world_mut().spawn(Transform::default());
+        let mut state = RunState::default();
+        state.frozen_grace_frames = 2;
+        app.insert_resource(state);
+        app.init_resource::<RunViolations>();
+        app.add_systems(bevy_app::Update, frozen_world_oracle_system);
+        // Probing grace is 2 * grace = 4 frames: the streak crosses at
+        // 3 frames as advisory, then gates at 5 frames even though
+        // refill probes keep arriving.
+        for frame in 0..10 {
+            app.update();
+            app.world_mut().resource_mut::<RunState>().explorer_signal = Some(ExplorerSignal {
+                frame,
+                untried: 0,
+                recent_reaction: false,
+                recent_probe: true,
+            });
+            app.world_mut().resource_mut::<RunState>().frame += 1;
+        }
+        let violations = app.world_mut().remove_resource::<RunViolations>().unwrap();
+        assert!(violations
+            .0
+            .entries
+            .contains_key(&("frozen_world_idle".to_string(), "world".to_string())));
+        let entry = violations
+            .0
+            .entries
+            .get(&("frozen_world".to_string(), "world".to_string()))
+            .expect("continued probes must eventually gate frozen_world");
+        assert!(entry.detail.contains("soft-lock?"), "{}", entry.detail);
+        assert_eq!(entry.first_frame, 5, "anchored at the first expired frame");
+    }
+
+    #[test]
+    fn probing_streak_transitions_to_gating_when_probes_stop() {
+        let mut app = new_app(10);
+        // Probing grace is 20 frames; stop probes well before it expires.
+        for _ in 0..14 {
+            step_signal(&mut app, 0, false, true);
+        }
+        assert!(app
+            .world()
+            .resource::<RunViolations>()
+            .0
+            .entries
+            .contains_key(&("frozen_world_idle".to_string(), "world".to_string())));
+        assert!(!app
+            .world()
+            .resource::<RunViolations>()
+            .0
+            .entries
+            .contains_key(&("frozen_world".to_string(), "world".to_string())));
+        let gating_frame = app.world().resource::<RunState>().frame;
+        for _ in 0..4 {
+            step_signal(&mut app, 0, false, false);
+        }
+        let violations = app.world().resource::<RunViolations>();
+        let entry = violations
+            .0
+            .entries
+            .get(&("frozen_world".to_string(), "world".to_string()))
+            .expect("probing advisory must gate when probes stop");
+        assert!(entry.detail.contains("soft-lock?"), "{}", entry.detail);
+        assert_eq!(
+            entry.first_frame, gating_frame,
+            "anchored at the first frame without probes"
+        );
     }
 
     #[test]
@@ -963,11 +1054,20 @@ mod frozen_world_classification_tests {
     /// Drive one oracle frame the way the driver loop does: `app.update()`
     /// observes the frame, then the surface signal for that frame is
     /// published after the update.
-    fn step_frame(app: &mut App, untried: u64, recent_reaction: bool) {
+    fn step_signal(app: &mut App, untried: u64, recent_reaction: bool, recent_probe: bool) {
         let frame = app.world().resource::<RunState>().frame;
         app.update();
-        publish_signal(app, frame, untried, recent_reaction);
+        app.world_mut().resource_mut::<RunState>().explorer_signal = Some(ExplorerSignal {
+            frame,
+            untried,
+            recent_reaction,
+            recent_probe,
+        });
         app.world_mut().resource_mut::<RunState>().frame += 1;
+    }
+
+    fn step_frame(app: &mut App, untried: u64, recent_reaction: bool) {
+        step_signal(app, untried, recent_reaction, false);
     }
 
     #[test]
@@ -1456,6 +1556,50 @@ mod frozen_world_classification_tests {
             "anchored at the first frame the gating condition held"
         );
         assert_eq!(entry.count, 1, "reported once per phantom streak");
+    }
+
+    #[test]
+    fn phantom_writes_with_continued_probes_escalate_after_bounded_window() {
+        let mut app = App::new();
+        app.world_mut().spawn(Transform::default());
+        let mut state = RunState::default();
+        state.frozen_grace_frames = 2;
+        state.phantom_grace_intervals = 0;
+        app.insert_resource(state);
+        app.init_resource::<RunViolations>();
+        app.add_systems(
+            bevy_app::Update,
+            (
+                |mut q: Query<&mut Transform>| {
+                    for mut t in &mut q {
+                        t.translation.x = 1.0;
+                    }
+                },
+                frozen_world_oracle_system,
+            ),
+        );
+        for _ in 0..(2 * RunState::PHANTOM_INTERVAL_FRAMES + 5) {
+            let frame = app.world().resource::<RunState>().frame;
+            app.update();
+            app.world_mut().resource_mut::<RunState>().explorer_signal = Some(ExplorerSignal {
+                frame,
+                untried: 0,
+                recent_reaction: false,
+                recent_probe: true,
+            });
+            app.world_mut().resource_mut::<RunState>().frame += 1;
+        }
+        let violations = app.world().resource::<RunViolations>();
+        let entry = violations
+            .0
+            .entries
+            .get(&("frozen_world".to_string(), "world".to_string()))
+            .expect("continued probes must eventually gate phantom writes");
+        assert!(
+            entry.detail.contains("phantom writes"),
+            "gated phantom detail must keep the phantom wording: {}",
+            entry.detail
+        );
     }
 
     #[cfg(feature = "takeover")]
