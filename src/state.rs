@@ -731,6 +731,20 @@ pub struct ArchiveSummary {
     pub places_archived: usize,
     /// Places not archived because their sequence exceeded the cap.
     pub dropped_too_long: usize,
+    /// Places explored from at least once (an action was emitted while
+    /// standing there).
+    #[serde(default)]
+    pub places_explored: usize,
+    /// Replay episodes started (landed + abandoned).
+    #[serde(default)]
+    pub replays_attempted: usize,
+    /// Replay episodes whose place signature matched and which resumed
+    /// live exploration from there.
+    #[serde(default)]
+    pub replays_landed: usize,
+    /// Replay episodes abandoned on timeout; never retried.
+    #[serde(default)]
+    pub replays_abandoned: usize,
 }
 
 /// The top-level finding-summary block: per-verdict-class entry

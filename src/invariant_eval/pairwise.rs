@@ -340,7 +340,7 @@ fn eval_pairwise(
             // already gating elsewhere, never double-reported).
             if distance.is_finite() && distance < min_distance {
                 pairs.push(crate::episode::Observation {
-                    key: crate::episode::PairKey::new(a_index, b_index),
+                    key: crate::episode::PairKey::new_in(current_epoch(world), a_index, b_index),
                     value: distance,
                 });
             }

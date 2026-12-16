@@ -181,7 +181,8 @@ fn ae_collect_scoped(
                     continue; // dual-marker: already collected.
                 }
                 if let Ok(entity_ref) = world.get_entity(entity) {
-                    keys.push(crate::episode::StagKey::new(
+                    keys.push(crate::episode::StagKey::new_in(
+                        current_epoch(world),
                         entity_ref.id().index().index(),
                         entity_ref.id().generation().to_bits(),
                     ));
@@ -382,7 +383,8 @@ fn ae_eval(
         scope.ambient_reference.iter().copied().collect();
     let mut samples: Vec<(crate::episode::StagKey, bool, AeRaw)> = Vec::new();
     for entity_ref in world.iter_entities() {
-        let key = crate::episode::StagKey::new(
+        let key = crate::episode::StagKey::new_in(
+            current_epoch(world),
             entity_ref.id().index().index(),
             entity_ref.id().generation().to_bits(),
         );

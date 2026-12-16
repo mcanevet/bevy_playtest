@@ -1205,6 +1205,13 @@ member.
   findings, never an `oracle_error` for the absence — the
   unregistered-name case stays loud), and at run end the drain
   judges still-open obligations against the FULL-RUN span.
+  In explorer-v2 episode runs every fresh-App boundary is
+  treated like a gap: the previous episode's open stretch is
+  closed and judged on that episode's own frames, and the next
+  App's temporal machines re-seed from its first observations —
+  no `stays`/`response`/`growing_since`/`declared_reset`
+  obligation or span crosses between Apps (vacuity facts and
+  existence evidence still accumulate across the whole run).
   Foreign vocabulary is rejected at load, both directions:
   `check`/`value` on `growing_since`/`declared_reset` (the
   baseline is OBSERVED, the restore target is `restore_to`),

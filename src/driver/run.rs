@@ -145,6 +145,7 @@ fn finalize_input_deliveries(
 #[derive(Resource)]
 pub struct RunState {
     pub frame: u64,
+    pub(crate) epoch: u64,
     pub(crate) tps: u64,
     pub(super) metrics: crate::state::Metrics,
     pub(super) frame_timing: FrameTimingStats,
@@ -281,6 +282,7 @@ impl Default for RunState {
     fn default() -> Self {
         Self {
             frame: 0,
+            epoch: 0,
             tps: 60,
             metrics: Default::default(),
             frame_timing: Default::default(),
@@ -407,6 +409,73 @@ fn lw_fresh_read_wins(kept: usize, fresh: &[crate::discovery::lw::LwDeclaration]
     lw_should_capture(fresh) || lw_read_replaces(kept, fresh.len())
 }
 
+/// Explorer v2 replay: driver frames without a new archived place before
+/// live exploration is considered stalled (3 s at 60 tps).
+pub(super) const STALL_WINDOW_FRAMES: u64 = 180;
+/// Explorer v2 replay: consecutive observed frames the target place key
+/// must match before a replay counts as landed.
+pub(super) const MATCH_SETTLE_FRAMES: u32 = 2;
+/// Explorer v2 replay: frames after the replay prefix finishes within
+/// which the target place must match; otherwise the entry is abandoned.
+pub(super) const MATCH_TIMEOUT_FRAMES: u64 = 120;
+
+/// Marker resource present while a replay episode is replaying its prefix
+/// (before the target place matched). Scheduled oracles stand down while
+/// it exists.
+#[derive(Resource)]
+pub(super) struct ReplayPrefixActive;
+
+/// How one episode starts.
+pub(super) enum EpisodePhase {
+    /// Normal live exploration from the episode's first frame.
+    Live { trigger_stall: bool },
+    /// Replay `actions`, wait for `target`, then explore live.
+    Replay {
+        target: crate::input::archive::PlaceKey,
+        actions: Vec<crate::input::action::Action>,
+    },
+}
+
+/// Per-episode driver configuration handed by the episode orchestrator.
+pub(super) struct EpisodeConfig {
+    /// Global driver frame at which this episode starts.
+    pub frame_base: u64,
+    /// Exclusive global frame budget end.
+    pub end_frame: u64,
+    /// Monotonic episode epoch (fresh-App namespace for entity keys).
+    pub epoch: u64,
+    /// Episode start phase.
+    pub phase: EpisodePhase,
+    /// Whether this run finalizes the report verdict/summary/issue gate
+    /// (true for a standalone run; false for intermediate episodes whose
+    /// reports are merged and finalized once by the episode driver).
+    pub finalize: bool,
+}
+
+/// Per-episode carry state that must survive the fresh App boundary.
+/// Oracle bookkeeping accumulates positive observations (matched
+/// entities, first-held frames, open episode folders) so the final
+/// run-end audit sees the whole run instead of only its last episode.
+#[derive(Default)]
+pub(super) struct EpisodeCarry {
+    pub(super) oracle_books: Option<crate::held::HeldBooks>,
+    pub(super) dangling: Option<crate::invariant_eval::DanglingRefSweep>,
+    pub(super) progress: Option<crate::progress::ProgressRecorder>,
+    pub(super) exploration: Option<crate::explorer::ExplorationCarry>,
+    pub(super) entities_observable: bool,
+}
+
+/// What ended an episode early.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum EpisodeSignal {
+    /// Budget spent (or episode ran to its end).
+    Completed,
+    /// Live exploration stalled and a replay frontier is available.
+    Stalled,
+    /// A replay prefix timed out without matching.
+    ReplayAbandoned,
+}
+
 /// Run one scenario against an already-built `App`.
 ///
 /// Returns a structured report with violations, metrics, and action log.
@@ -427,6 +496,28 @@ pub(super) const FROZEN_RECENT_REACTION_FRAMES: u64 = 300;
 pub(super) const EMIT_WARMUP_FRAMES: u64 = 12;
 
 pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport, ScenarioError> {
+    let mut archive = None;
+    let config = EpisodeConfig {
+        frame_base: 0,
+        end_frame: u64::MAX,
+        epoch: 0,
+        phase: EpisodePhase::Live {
+            trigger_stall: false,
+        },
+        finalize: true,
+    };
+    let mut carry = EpisodeCarry::default();
+    let (report, _signal) = run_scenario_inner(app, scenario, config, &mut archive, &mut carry)?;
+    Ok(report)
+}
+
+pub(super) fn run_scenario_inner(
+    app: &mut App,
+    scenario: &Scenario,
+    config: EpisodeConfig,
+    archive_slot: &mut Option<crate::input::archive::Archive>,
+    carry: &mut EpisodeCarry,
+) -> Result<(PlaytestReport, EpisodeSignal), ScenarioError> {
     validate_scenario(scenario)?;
 
     // Issue-DB resolution (memo §2.1/2.5): the env-override +
@@ -482,7 +573,14 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     // very app would deadlock the loop waiting for that worker. The
     // guard must outlive the catch_unwind so the unwinding loop's own
     // panic is captured before the run ends.
-    let _run_guard = sinks::try_acquire_run().map_err(ScenarioError::Rejected)?;
+    let replay_phase = matches!(config.phase, EpisodePhase::Replay { .. });
+    // Replay episodes suppress panic/log capture from BEFORE acquisition
+    // so nothing emitted during App finish/cleanup, oracle installation
+    // or the replay prefix (before the target place matches) can become a
+    // finding. Live episodes keep the historical capture-on behavior.
+    let _run_guard =
+        sinks::try_acquire_run_suppressed(replay_phase).map_err(ScenarioError::Rejected)?;
+    let _suppression_guard = replay_phase.then(sinks::suppress_capture_guard);
 
     // Finish plugin building exactly like App::run would.
     while matches!(app.plugins_state(), PluginsState::Adding) {
@@ -511,6 +609,8 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     let [runaway_x, runaway_y, runaway_z] = RunState::runaway_bounds_extents(&scenario);
     app.insert_resource(ScenarioResource(Arc::new(scenario.clone())));
     app.insert_resource(RunState {
+        frame: config.frame_base,
+        epoch: config.epoch,
         tps,
         frozen_grace_frames,
         phantom_grace_intervals,
@@ -599,6 +699,21 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     for oracle in &mut oracles {
         oracle.install(app, &scenario);
     }
+    if let Some(books) = carry.oracle_books.take() {
+        books.restore(app.world_mut());
+    }
+    if let Some(mut sweep) = carry.dangling.take() {
+        sweep.begin_episode();
+        for oracle in &mut oracles {
+            if oracle.dangling_sweep().is_some() {
+                oracle.put_dangling_sweep(sweep);
+                break;
+            }
+        }
+    }
+    if let Some(recorder) = carry.progress.take() {
+        app.insert_resource(recorder);
+    }
     if scenario.verify_replay {
         app.insert_resource(crate::replay::ReplaySeries::default());
     }
@@ -639,11 +754,14 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
                 .run_if(|scenario: Res<ScenarioResource>| {
                     !scenario.0.bot.as_ref().is_some_and(|bot| bot.passive)
                 }),
-            frame_timing_oracle_system,
-            frozen_world_oracle_system,
-            crate::invariant_eval::evaluate_invariants_system,
-            crate::oracles::nan_oracle_system,
-            crate::oracles::bounds_oracle_system,
+            (
+                frame_timing_oracle_system,
+                frozen_world_oracle_system,
+                crate::invariant_eval::evaluate_invariants_system,
+                crate::oracles::nan_oracle_system,
+                crate::oracles::bounds_oracle_system,
+            )
+                .run_if(not(resource_exists::<ReplayPrefixActive>)),
         ),
     );
 
@@ -669,7 +787,11 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
         ui_liveness_system.before(frozen_world_oracle_system),
     );
 
-    let total_ticks = (scenario.duration_s * tps as f32).ceil() as u64;
+    let episode_start_frame = config.frame_base;
+    let duration_ticks = (scenario.duration_s * tps as f32).ceil() as u64;
+    let total_ticks = duration_ticks
+        .saturating_sub(episode_start_frame)
+        .min(config.end_frame.saturating_sub(episode_start_frame));
     let start = std::time::Instant::now();
 
     // State trace: recorder systems go into every OnEnter/OnExit/
@@ -901,11 +1023,31 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     let mut ensure_apply_error: Option<ScenarioError> = None;
     // Explorer v2 place archive (recorder doctrine: driver-side state
     // beside the loop, present only for explorer bot runs).
-    let explorer_archive = std::cell::RefCell::new(None::<crate::input::archive::Archive>);
+    let explorer_archive =
+        std::cell::RefCell::new(archive_slot.take().map(Some).unwrap_or_else(|| {
+            scenario
+                .bot
+                .as_ref()
+                .is_some_and(|b| b.bot_type == BotType::Explorer && !b.passive)
+                .then(crate::input::archive::Archive::default)
+        }));
     // RefCell-wrapped like the trackers above so a panicking explorer
     // run still reports the coverage accrued before the crash.
     let coverage_summary: std::cell::RefCell<Option<crate::state::CoverageSummary>> =
         std::cell::RefCell::new(None);
+    let replay_phase = matches!(config.phase, EpisodePhase::Replay { .. });
+    let trigger_stall = matches!(
+        config.phase,
+        EpisodePhase::Live {
+            trigger_stall: true
+        }
+    );
+    if replay_phase {
+        app.insert_resource(ReplayPrefixActive);
+    }
+    let episode_signal = std::cell::RefCell::new(EpisodeSignal::Completed);
+    let stalled_at_budget_end = std::cell::Cell::new(false);
+    let replay_abandoned_at_budget_end = std::cell::Cell::new(false);
     let loop_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         // Explorer v2 (the scheduler bot): driver-side state, no ECS.
         // The reaction detector and the scheduler sit beside the loop
@@ -929,6 +1071,26 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
         let mut explorer_places: std::collections::BTreeSet<u64> =
             std::collections::BTreeSet::new();
         let mut explorer_last_reaction_frame: Option<u64> = None;
+        // Explorer v2 replay bookkeeping: last frame a new place was
+        // archived (stall detection), and the replay prefix state (None
+        // outside a replay prefix).
+        let mut last_new_place_frame = episode_start_frame;
+        let mut replay_prefix: Option<ReplayPrefix> = match &config.phase {
+            EpisodePhase::Replay { target, actions } => Some(ReplayPrefix {
+                target: *target,
+                actions: std::collections::VecDeque::from(actions.clone()),
+                match_streak: 0,
+                prefix_done_frame: None,
+                finished: false,
+            }),
+            EpisodePhase::Live { .. } => None,
+        };
+        let mut replay_landed_frame: Option<u64> = None;
+        let config_phase_target: Option<crate::input::archive::PlaceKey> = match &config.phase {
+            EpisodePhase::Replay { target, .. } => Some(*target),
+            EpisodePhase::Live { .. } => None,
+        };
+        let allow_stall = trigger_stall || config_phase_target.is_some();
         // Archetypes whose clicks reacted, for the surface's Learned
         // tier. The v1 explorer's own set is armed only for the chaos
         // bot, so the scheduler bot keeps its own, fed by its reaction
@@ -961,17 +1123,22 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
             .map(explorer_code_chords_pads)
             .unwrap_or_default();
         if explorer_bot {
-            app.insert_resource(crate::input::deliver::ActionQueue::default());
-            *explorer_archive.borrow_mut() = Some(crate::input::archive::Archive::default());
+            let mut queue = crate::input::deliver::ActionQueue::default();
+            queue.set_frame_base(episode_start_frame);
+            app.insert_resource(queue);
+            if explorer_archive.borrow().is_none() {
+                *explorer_archive.borrow_mut() = Some(crate::input::archive::Archive::default());
+            }
         }
         for i in 0..total_ticks {
+            let frame = episode_start_frame + i;
             // Defense against a foreign log::set_max_level(Off): the
             // bridge's logger is ours, so re-claim the level each
             // tick. Cost is one atomic store. A ONE-TIME Off blinds
             // at most the remainder of this tick; a persistent
             // per-tick Off is flagged after app.update() below.
             sinks::assert_log_bridge_level();
-            sinks::set_current_frame(i);
+            sinks::set_current_frame(frame);
             app.update();
             // T1 seed application (sec. 13.2): AFTER the i=0
             // update returns (post-Startup, the settle frame) and
@@ -1025,34 +1192,54 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
                 // re-stamping would postpone their check forever.
                 for p in &mut ledger {
                     if p.frame.is_none() {
-                        p.frame = Some(i);
+                        p.frame = Some(frame);
                     }
                 }
-                resolve_input_deliveries(app.world_mut(), &mut ledger, &mut input_trace, i);
+                resolve_input_deliveries(app.world_mut(), &mut ledger, &mut input_trace, frame);
                 app.world_mut()
                     .get_resource_mut::<InputDeliveryLedger>()
                     .expect("delivery ledger seeded before loop")
                     .pending = ledger;
             }
-            let ran_states = state_trace.borrow_mut().after_frame(app.world(), i);
+            let ran_states = state_trace.borrow_mut().after_frame(app.world(), frame);
             // Explorer v2: observe the settled frame, then feed the
             // scheduler — closed reaction records first (learning),
             // then planning and emission when the devices are free.
             if explorer_bot {
-                let queue_idle = app
+                let mut queue_idle = app
                     .world()
                     .get_resource::<crate::input::deliver::ActionQueue>()
                     .is_some_and(|q| q.is_idle());
+                // Replay prefix: push the next concrete archived action as
+                // the queue drains (replay actions never draw from the
+                // choice stream and bypass the scheduler).
+                if let Some(prefix) = replay_prefix.as_mut() {
+                    if queue_idle {
+                        if let Some(action) = prefix.actions.pop_front() {
+                            if let Some(mut queue) =
+                                app.world_mut()
+                                    .get_resource_mut::<crate::input::deliver::ActionQueue>()
+                            {
+                                queue.push(action);
+                            }
+                            queue_idle = false;
+                        }
+                    }
+                }
                 let idle_gap_ok = reaction_detector
                     .last_closed_frame()
-                    .is_none_or(|closed| i >= closed + EMIT_IDLE_GAP);
+                    .is_none_or(|closed| frame >= closed + EMIT_IDLE_GAP);
                 // No emit before the idle warm-up — startup layout and
                 // idle animation would otherwise be charged to the first
                 // action.
-                let warmed = i >= EMIT_WARMUP_FRAMES;
+                let warmed = frame >= episode_start_frame + EMIT_WARMUP_FRAMES;
                 // The scheduler plans whenever the queue is idle and the
                 // detector is ready, on this frame's fresh surface.
-                let want_plan = warmed && queue_idle && reaction_detector.is_idle() && idle_gap_ok;
+                let want_plan = warmed
+                    && queue_idle
+                    && replay_prefix.is_none()
+                    && reaction_detector.is_idle()
+                    && idle_gap_ok;
                 // Declared chords and pads, re-read every frame: the
                 // readers' declarations may land mid-run.
                 #[cfg(feature = "input-readers")]
@@ -1062,7 +1249,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
                 let surface = &explorer_observe_frame(
                     app.world_mut(),
                     &mut reaction_detector,
-                    i,
+                    frame,
                     &ran_states,
                     |world| {
                         explorer_build_surface(
@@ -1078,25 +1265,51 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
                 // quantized content digest, and record the place with the
                 // delivered action log. Recording does not feed back into
                 // the bot's decisions or the reaction detector.
-                let place_digest =
-                    crate::digest::compute_content_digest_quantized(app.world_mut(), 32.0);
-                let state_config_hash = crate::digest::state_config_digest(app.world())
-                    .unwrap_or_else(|| {
-                        place_state_config.apply_labels(&ran_states);
-                        place_state_config.hash()
-                    });
-                let place_key = crate::input::archive::PlaceKey::new(
-                    state_config_hash,
+                let place_key = crate::input::archive::compute_place_key(
+                    app.world_mut(),
+                    &mut place_state_config,
+                    &ran_states,
                     surface.screen,
-                    place_digest,
                 );
-                if let Some(archive) = explorer_archive.borrow_mut().as_mut() {
-                    let empty: &[crate::input::deliver::ActionRecord] = &[];
-                    let log = app
-                        .world()
-                        .get_resource::<crate::input::deliver::ActionQueue>()
-                        .map_or(empty, |q| &q.log);
-                    archive.record(place_key, i, log);
+                if let Some(prefix) = replay_prefix.as_mut() {
+                    // Match waiting starts once the concrete replay prefix
+                    // has finished delivering (queue drained, nothing left
+                    // to push).
+                    if queue_idle && prefix.prefix_done_frame.is_none() {
+                        prefix.prefix_done_frame = Some(frame);
+                    }
+                    if let Some(done) = prefix.prefix_done_frame {
+                        if queue_idle {
+                            if place_key == prefix.target {
+                                prefix.match_streak += 1;
+                                if prefix.match_streak >= MATCH_SETTLE_FRAMES {
+                                    replay_landed_frame = Some(frame);
+                                    prefix.finished = true;
+                                }
+                            } else {
+                                prefix.match_streak = 0;
+                            }
+                        } else {
+                            prefix.match_streak = 0;
+                        }
+                        if replay_landed_frame.is_none()
+                            && frame.saturating_sub(done) >= MATCH_TIMEOUT_FRAMES
+                        {
+                            prefix.finished = true;
+                        }
+                    }
+                }
+                if replay_prefix.is_none() {
+                    if let Some(archive) = explorer_archive.borrow_mut().as_mut() {
+                        let empty: &[crate::input::deliver::ActionRecord] = &[];
+                        let log = app
+                            .world()
+                            .get_resource::<crate::input::deliver::ActionQueue>()
+                            .map_or(empty, |q| &q.log);
+                        if archive.record(place_key, frame, log) {
+                            last_new_place_frame = frame;
+                        }
+                    }
                 }
                 let records: Vec<_> = reaction_detector
                     .records()
@@ -1135,13 +1348,18 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
                 if want_plan {
                     scheduler.plan(surface);
                     if let Some(work) = scheduler.emit(surface) {
-                        let frame = i + 1;
-                        reaction_detector.begin_action(frame, work.action.clone(), None);
+                        let action_frame = frame + 1;
+                        reaction_detector.begin_action(action_frame, work.action.clone(), None);
                         if let Some(mut queue) = app
                             .world_mut()
                             .get_resource_mut::<crate::input::deliver::ActionQueue>()
                         {
                             queue.push(work.action);
+                        }
+                        if replay_prefix.is_none() {
+                            if let Some(archive) = explorer_archive.borrow_mut().as_mut() {
+                                archive.mark_explored(place_key);
+                            }
                         }
                     }
                 }
@@ -1184,6 +1402,52 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
                     scheduler.reacted_keys(),
                 ));
             }
+            // Replay prefix outcome: on a landed place, reset the
+            // exploration state fresh and resume live exploration in this
+            // same App; on timeout, end the episode as abandoned.
+            if replay_prefix.as_ref().is_some_and(|p| p.finished) {
+                let landed = replay_landed_frame.is_some();
+                replay_prefix = None;
+                if landed {
+                    if let Some(archive) = explorer_archive.borrow_mut().as_mut() {
+                        if let Some(prefix) = &config_phase_target {
+                            archive.mark_replay_landed(*prefix);
+                        }
+                    }
+                    app.world_mut().remove_resource::<ReplayPrefixActive>();
+                    sinks::suppress_capture(false);
+                    reaction_detector = crate::input::reaction::ReactionDetector::default();
+                    scheduler = crate::input::scheduler::Scheduler::default();
+                    explorer_learned.clear();
+                    ingested = 0;
+                    last_new_place_frame = frame;
+                } else {
+                    if let Some(mut state) = app.world_mut().get_resource_mut::<RunState>() {
+                        state.frame += 1;
+                    }
+                    replay_abandoned_at_budget_end.set(i + 1 >= total_ticks);
+                    *episode_signal.borrow_mut() = EpisodeSignal::ReplayAbandoned;
+                    break;
+                }
+            }
+            // Live stall: no new place for STALL_WINDOW_FRAMES and an
+            // under-explored frontier exists -> hand back to the episode
+            // driver for replay.
+            if replay_prefix.is_none()
+                && allow_stall
+                && frame.saturating_sub(last_new_place_frame) >= STALL_WINDOW_FRAMES
+                && explorer_archive
+                    .borrow()
+                    .as_ref()
+                    .is_some_and(|a| a.has_frontier())
+            {
+                if let Some(mut state) = app.world_mut().get_resource_mut::<RunState>() {
+                    state.frame += 1;
+                }
+                stalled_at_budget_end.set(i + 1 >= total_ticks);
+                *episode_signal.borrow_mut() = EpisodeSignal::Stalled;
+                break;
+            }
             // Detection half of the defense: a level still lowered
             // after app.update() means a game system re-blinds every
             // tick — repaired next tick, but each tick's tail was
@@ -1199,7 +1463,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
                          log_error/log_warn findings are under-reported for the \
                          affected tick tails"
                             .to_string(),
-                        i,
+                        frame,
                     );
                 }
             }
@@ -1219,7 +1483,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
                 let key_window_ends = app
                     .world()
                     .get_resource::<crate::explorer::Explorer>()
-                    .is_some_and(|e| e.enabled && e.recapture_due(i));
+                    .is_some_and(|e| e.enabled && e.recapture_due(frame));
                 if !ran_states.is_empty() || recapture_next || key_window_ends {
                     ui_surface_tracker.request_recapture();
                 }
@@ -1232,10 +1496,10 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
                 // keeps the two report fields' snapshots in lockstep —
                 // same tick, same world.
                 let a11y_capture_now = ui_surface_tracker
-                    .recapture_pending(i, ui_recapture_interval)
+                    .recapture_pending(frame, ui_recapture_interval)
                     || a11y_tree_latest.is_none();
                 let eos_capture_now = ui_surface_tracker
-                    .recapture_pending(i, ui_recapture_interval)
+                    .recapture_pending(frame, ui_recapture_interval)
                     || entities_on_screen_latest.is_none();
                 let filled = {
                     let world = app.world();
@@ -1246,7 +1510,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
                     let mut targets_taken = click_targets;
                     ui_surface_tracker.observe(
                         world,
-                        i,
+                        frame,
                         ui_recapture_interval,
                         &mut targets_taken,
                         learned,
@@ -1285,7 +1549,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
                 #[cfg(feature = "takeover")]
                 let hovered: Vec<Vec<usize>> = if world
                     .get_resource::<crate::explorer::Explorer>()
-                    .is_some_and(|e| e.enabled && e.hover_due(i))
+                    .is_some_and(|e| e.enabled && e.hover_due(frame))
                 {
                     hovered_archetypes(world)
                 } else {
@@ -1295,15 +1559,15 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
                 let hovered: Vec<Vec<usize>> = Vec::new();
                 if let Some(mut explorer) = world.get_resource_mut::<crate::explorer::Explorer>() {
                     if explorer.enabled {
-                        explorer.observe(i, &ran_states, &targets);
-                        if explorer.hover_due(i) {
+                        explorer.observe(frame, &ran_states, &targets);
+                        if explorer.hover_due(frame) {
                             explorer.set_hit(hovered);
                         }
                         let window = explorer.window();
                         let reacted = explorer
                             .pending_press()
                             .is_some_and(|press| state_trace.borrow().reacted_after(press, window));
-                        explorer.after_reaction(i, reacted, !ran_states.is_empty());
+                        explorer.after_reaction(frame, reacted, !ran_states.is_empty());
                     }
                 }
             }
@@ -1352,7 +1616,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
             if render_liveness_attached {
                 render_liveness_tracker.borrow_mut().observe(
                     app.world(),
-                    i,
+                    frame,
                     render_liveness_interval,
                     sim_active_this_tick,
                 );
@@ -1373,7 +1637,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
                 if screen_liveness_attached {
                     screen_liveness_rig.borrow_mut().tick(
                         app.world_mut(),
-                        i,
+                        frame,
                         screen_liveness_interval,
                         sim_active_this_tick,
                     )
@@ -1390,16 +1654,16 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
                 for (entity, image) in unowned {
                     engine.route_landed(entity, image);
                 }
-                engine.tick(app.world_mut(), i);
+                engine.tick(app.world_mut(), frame);
             }
             // Oracle recorders: observe the settled frame after
             // `app.update()`, from the driver loop rather than as
             // scheduled systems (reflection needs `&World`, and only
             // post-update observation sees the whole frame). See
             // `crate::oracle` and the invariant_eval module docs.
-            {
+            if replay_prefix.is_none() {
                 let ctx = crate::oracle::FrameCtx {
-                    frame: i,
+                    frame,
                     tps,
                     duration_s: scenario.duration_s,
                 };
@@ -1476,6 +1740,42 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     }));
     let coverage_summary = coverage_summary.into_inner();
     let crash_detected = loop_result.is_err();
+    app.world_mut().remove_resource::<ReplayPrefixActive>();
+    sinks::suppress_capture(false);
+    let signal = *episode_signal.borrow();
+    // Run-end audits fire ONLY at the true end of the run: the final
+    // episode. Intermediate episodes (a stalled live episode that will be
+    // followed by a replay, an abandoned replay, or any episode followed
+    // by another) are discarded spans; auditing them with the scenario's
+    // full duration would emit false deadline/vacuity misses. Records from
+    // intermediate episodes still reach the archive and the merged report,
+    // but deadline-style audits are run-scoped judgments over the final
+    // episode's span.
+    let final_episode = crash_detected
+        || match signal {
+            EpisodeSignal::Completed => true,
+            EpisodeSignal::Stalled => {
+                stalled_at_budget_end.get()
+                    || !explorer_archive
+                        .borrow()
+                        .as_ref()
+                        .is_some_and(|a| a.has_frontier())
+            }
+            EpisodeSignal::ReplayAbandoned => replay_abandoned_at_budget_end.get(),
+        };
+    if !final_episode {
+        if let Some(recorder) = app
+            .world_mut()
+            .remove_resource::<crate::progress::ProgressRecorder>()
+        {
+            let mut carried = carry.progress.take().unwrap_or_else(|| {
+                crate::progress::ProgressRecorder::new(scenario.liveness.progress.clone(), tps)
+            });
+            let mut recorder = recorder;
+            carried.merge_from(&mut recorder);
+            carry.progress = Some(carried);
+        }
+    }
     // The apply-time ensure abort (gate 3, zero-select): the run
     // rejects WITHOUT an ensured block — the echo was never
     // populated. This is the union-or-nothing half that lint can
@@ -1563,7 +1863,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     // last frame are judged on the span they accrued, and run-end
     // misses fire. They report into RunViolations, so they run before
     // it is removed below.
-    {
+    if final_episode {
         let run_end = crate::oracle::RunEnd {
             invariants: &scenario.invariants,
             last_frame: state.frame,
@@ -1573,6 +1873,23 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
         for oracle in &mut oracles {
             oracle.close(app, &run_end);
         }
+    } else {
+        // Intermediate episodes still judge any episode still open at
+        // this episode's end, so its evidence is not lost. Run-end
+        // audits (deadlines, vacuity, drains) stay final-episode-only.
+        let world = app.world_mut();
+        crate::invariant_eval::close_pairwise_episodes(world);
+        crate::invariant_eval::close_structure_clearance_episodes(world);
+        crate::invariant_eval::close_consistency_episodes(world);
+        crate::invariant_eval::close_forbidden_region_episodes(world);
+        crate::invariant_eval::close_entity_containment_episodes(world);
+        crate::invariant_eval::close_tracks_episodes(world);
+        crate::invariant_eval::close_stagnation_episodes(world);
+        crate::invariant_eval::close_occupancy_episodes(world);
+        // Judge the temporal operators' still-open stretches on this
+        // episode's own driver span; the fresh App's machine state is
+        // reset in HeldBooks::restore so spans never merge across Apps.
+        crate::invariant_eval::close_temporal_episodes(world);
     }
     // Mutated only by the scenario-captures merge below.
     #[cfg_attr(not(feature = "screen"), allow(unused_mut))]
@@ -1590,6 +1907,25 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     // count, finding summary) — no separate wiring.
     #[cfg(feature = "screen")]
     if let Some(mut capture_violations) = capture_engine_handle {
+        // Capture unfulfilled findings are run-scoped: a capture that
+        // lands in any episode satisfies the authored requirement, so
+        // an intermediate fresh App must not report the captures it did
+        // not reach. The episode driver filters the final episode's
+        // unfulfilled findings against the merged landed rows too.
+        if !final_episode {
+            // Fresh Apps cannot see captures authored for later episodes:
+            // suppress misses that never landed here. A capture that DID
+            // land but could not persist is a real finding and stays.
+            let failed_tags: std::collections::HashSet<&str> = capture_rows
+                .iter()
+                .filter(|c| crate::discovery::captures::row_failed(c.status.as_deref()))
+                .map(|c| c.tag.as_str())
+                .collect();
+            let unfulfilled = Rule::CaptureUnfulfilled.name().to_string();
+            capture_violations.entries.retain(|(rule, target), _| {
+                *rule != unfulfilled || failed_tags.contains(target.as_str())
+            });
+        }
         violations.merge(&mut capture_violations);
     }
 
@@ -1628,19 +1964,22 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     metrics.worst_frame_ms = state.frame_timing.worst_ms;
 
     let entities_observable = state.saw_transform_entity || state.saw_ui_entity;
-    vacuity_findings(
-        &mut snap,
-        entities_observable,
-        crash_detected,
-        &scenario,
-        state.frame,
-    );
+    carry.entities_observable |= entities_observable;
 
     // Run-end audits, oracle by oracle: judgments that need the whole
     // run (vacuity, deadlines known only at the end). Like the guards
     // above they may demote a Pass. An audit finding is dropped when a
     // guard above already named the same (rule, target).
-    {
+    if final_episode {
+        vacuity_findings(
+            &mut snap,
+            carry.entities_observable,
+            crash_detected,
+            &scenario,
+            state.frame,
+        );
+    }
+    if final_episode {
         let run_end = crate::oracle::RunEnd {
             invariants: &scenario.invariants,
             last_frame: state.frame,
@@ -1971,8 +2310,20 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
         tps,
         &|name| snap.iter().any(|v| v.target == name),
     );
+    if let Some(explorer) = app
+        .world()
+        .get_resource::<crate::explorer::Explorer>()
+        .filter(|e| e.enabled)
+    {
+        carry
+            .exploration
+            .get_or_insert_with(Default::default)
+            .absorb(explorer);
+    }
     let status = crate::verdict::verdict(crash_detected, &snap, escalation, None);
-    let archive_summary = explorer_archive.into_inner().map(|a| a.summary());
+    let archive = explorer_archive.into_inner();
+    let archive_summary = archive.as_ref().map(|a| a.summary());
+    *archive_slot = archive;
     let mut report = PlaytestReport {
         schema_version: 1,
         status,
@@ -2078,20 +2429,126 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     // summarizes (violations, held_invariants) is final. Uses the
     // SAME escalation context the verdict used, so the counts can
     // never disagree with the status line.
+    if config.finalize {
+        report.compute_finding_summary(
+            scenario.strict_warnings,
+            scenario.liveness.progress.require_surface,
+        );
+        // NewOrRegressed gate (memo §2): issue-file load + adjudication
+        // computed on the FINAL violation snapshot, at the same choke
+        // point as the summary so the gate's classification and the
+        // summary's can never disagree. Unmatched/known-open/muted
+        // matchables carry on as today; NEW and REOPENED-findings flip
+        // the status to Fail; vacuity/panic/infrastructure never look
+        // the file up. Every matchable gate-relevant finding stays in
+        // the report (presence pin) with its `issue` block attached.
+        // Runs WITHOUT an issues file never enter this branch at all —
+        // report bytes identical to today (parity doctrine).
+        let mut issues_load = crate::issues::LoadOutcome::resolve(None, scenario.name.as_deref())
+            .map_err(ScenarioError::Rejected)?;
+        if !issues_load.by_fingerprint.is_empty()
+            || !issues_load.dropped_notes.is_empty()
+            || !issues_load.entry_drop_notes.is_empty()
+        {
+            let key = crate::issues::scenario_key(scenario.name.as_deref());
+            let gate = crate::issues::adjudicate(
+                &report.violations,
+                &mut issues_load,
+                &key,
+                scenario.strict_warnings,
+                scenario.liveness.progress.require_surface,
+            );
+            for (v, m) in report.violations.iter_mut().zip(gate.matches.iter()) {
+                v.issue = m.clone();
+            }
+            // The gate's classification feeds the same verdict: a crash
+            // stays terminal (the gate still classifies and reports); NEW or
+            // REOPENED findings fail the run; a failing run whose gating
+            // findings are all known issues passes (see crate::verdict).
+            report.status = crate::verdict::verdict(
+                crash_detected,
+                &report.violations,
+                escalation,
+                Some(&gate),
+            );
+            report.issue_gate = Some(gate);
+        }
+        // Mint (memo §2.4): only when the opt-in env var is set — the
+        // discover->mint->commit flow. Always leaves the loud witness
+        // block, even when it minted/refused nothing. Lint mode refuses
+        // (plugin-side); a crash never reaches this tail by construction
+        // (review round-1 B2 fold: the mint block below is now GATED on
+        // the run not having crashed, making the `crashing runs never
+        // reach here` doc in issues.rs empirically true — a crash run
+        // mints nothing, updates nothing, refuses nothing).
+        if report.status != PlaytestStatus::Crash
+            && std::env::var_os(crate::issues::ENV_UPDATE_ISSUES).is_some_and(|v| !v.is_empty())
+        {
+            if let Some(path) = issues_load.path.as_deref() {
+                let key = crate::issues::scenario_key(scenario.name.as_deref());
+                match crate::issues::mint(
+                    path,
+                    &report.violations,
+                    &key,
+                    scenario.strict_warnings,
+                    scenario.liveness.progress.require_surface,
+                    "in_process",
+                ) {
+                    Ok(m) => report.minted_issues = Some(m),
+                    Err(note) => {
+                        // Loud, never silent: a failed mint surfaces on
+                        // the report it was meant to witness.
+                        report.minted_issues = Some(crate::issues::MintedIssues {
+                            minted: vec![],
+                            updated: vec![],
+                            refused: vec![note],
+                        });
+                    }
+                }
+            } else {
+                report.minted_issues = Some(crate::issues::MintedIssues {
+                    minted: vec![],
+                    updated: vec![],
+                    refused: vec![format!(
+                        "mint refused: no issues file resolvable ({} not set)",
+                        crate::issues::ENV_ISSUES_FILE
+                    )],
+                });
+            }
+        }
+    }
+    if !final_episode {
+        carry.oracle_books = Some(books);
+        for oracle in &mut oracles {
+            if let Some(sweep) = oracle.take_dangling_sweep() {
+                carry.dangling = Some(sweep);
+                break;
+            }
+        }
+    }
+    Ok((report, signal))
+}
+
+/// Finalize a merged report against the complete combined violations:
+/// recompute the finding summary, load the issue DB, run the gate, and
+/// mint when opted in. Mirrors `run_scenario_inner`'s tail so a
+/// standalone run and the episode driver share one behavior.
+pub(super) fn finalize_merged_report(
+    report: &mut PlaytestReport,
+    scenario: &Scenario,
+    crash_detected: bool,
+) -> Result<(), ScenarioError> {
+    let escalation = crate::verdict::Escalation::of(scenario);
+    report.issue_gate = None;
+    report.minted_issues = None;
+    for v in report.violations.iter_mut() {
+        v.issue = None;
+    }
+    report.status = crate::verdict::verdict(crash_detected, &report.violations, escalation, None);
     report.compute_finding_summary(
         scenario.strict_warnings,
         scenario.liveness.progress.require_surface,
     );
-    // NewOrRegressed gate (memo §2): issue-file load + adjudication
-    // computed on the FINAL violation snapshot, at the same choke
-    // point as the summary so the gate's classification and the
-    // summary's can never disagree. Unmatched/known-open/muted
-    // matchables carry on as today; NEW and REOPENED-findings flip
-    // the status to Fail; vacuity/panic/infrastructure never look
-    // the file up. Every matchable gate-relevant finding stays in
-    // the report (presence pin) with its `issue` block attached.
-    // Runs WITHOUT an issues file never enter this branch at all —
-    // report bytes identical to today (parity doctrine).
     let mut issues_load = crate::issues::LoadOutcome::resolve(None, scenario.name.as_deref())
         .map_err(ScenarioError::Rejected)?;
     if !issues_load.by_fingerprint.is_empty()
@@ -2109,22 +2566,10 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
         for (v, m) in report.violations.iter_mut().zip(gate.matches.iter()) {
             v.issue = m.clone();
         }
-        // The gate's classification feeds the same verdict: a crash
-        // stays terminal (the gate still classifies and reports); NEW or
-        // REOPENED findings fail the run; a failing run whose gating
-        // findings are all known issues passes (see crate::verdict).
         report.status =
             crate::verdict::verdict(crash_detected, &report.violations, escalation, Some(&gate));
         report.issue_gate = Some(gate);
     }
-    // Mint (memo §2.4): only when the opt-in env var is set — the
-    // discover->mint->commit flow. Always leaves the loud witness
-    // block, even when it minted/refused nothing. Lint mode refuses
-    // (plugin-side); a crash never reaches this tail by construction
-    // (review round-1 B2 fold: the mint block below is now GATED on
-    // the run not having crashed, making the `crashing runs never
-    // reach here` doc in issues.rs empirically true — a crash run
-    // mints nothing, updates nothing, refuses nothing).
     if report.status != PlaytestStatus::Crash
         && std::env::var_os(crate::issues::ENV_UPDATE_ISSUES).is_some_and(|v| !v.is_empty())
     {
@@ -2140,8 +2585,6 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
             ) {
                 Ok(m) => report.minted_issues = Some(m),
                 Err(note) => {
-                    // Loud, never silent: a failed mint surfaces on
-                    // the report it was meant to witness.
                     report.minted_issues = Some(crate::issues::MintedIssues {
                         minted: vec![],
                         updated: vec![],
@@ -2154,13 +2597,21 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
                 minted: vec![],
                 updated: vec![],
                 refused: vec![format!(
-                    "mint refused: no issues file resolvable ({} not set)",
+                    "mint refused: no issues file resolvable ({0} not set)",
                     crate::issues::ENV_ISSUES_FILE
                 )],
             });
         }
     }
-    Ok(report)
+    Ok(())
+}
+
+struct ReplayPrefix {
+    target: crate::input::archive::PlaceKey,
+    actions: std::collections::VecDeque<crate::input::action::Action>,
+    match_streak: u32,
+    prefix_done_frame: Option<u64>,
+    finished: bool,
 }
 /// The Leafwing declared-tier LATCH rule (`input-readers`): the
 /// driver captures once and stops re-reading, so it may latch only

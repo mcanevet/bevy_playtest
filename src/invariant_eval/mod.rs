@@ -206,6 +206,15 @@ fn evaluate_bounds(
 #[derive(Resource)]
 pub struct ScenarioInvariants(pub Vec<Invariant>);
 
+/// Current episode epoch: fresh Apps in the same run allocate entity
+/// indices from zero again, so entity-keyed carried bookkeeping tags
+/// every key with this monotonic namespace. Zero outside the driver.
+pub(crate) fn current_epoch(world: &World) -> u64 {
+    world
+        .get_resource::<crate::driver::RunState>()
+        .map_or(0, |state| state.epoch)
+}
+
 /// Bookkeeping for `component_check` invariants across frames, kept
 /// as a resource so the driver's post-run audit can judge vacuity
 /// and deadlines with any-frame observability:

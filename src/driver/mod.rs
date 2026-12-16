@@ -8,6 +8,7 @@
 
 mod chaos_keyboard;
 mod chaos_mouse;
+mod episodes;
 mod explorer;
 mod oracles;
 mod run;
@@ -15,6 +16,7 @@ mod scheduled;
 mod scripted;
 
 pub use self::chaos_mouse::CursorInputResource;
+pub use self::episodes::run_scenario_with_archive;
 pub use self::run::{run_scenario, FrameTimingStats, RunState};
 
 use crate::enums::BotType;

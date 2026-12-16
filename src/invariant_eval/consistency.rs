@@ -1168,7 +1168,8 @@ fn eval_stagnation(
                 let mut hasher = crate::digest::fnv_hasher();
                 crate::digest::hash_canonical(leaf, &mut hasher);
                 digests.push((
-                    crate::episode::StagKey::new(
+                    crate::episode::StagKey::new_in(
+                        current_epoch(world),
                         entity_ref.id().index().index(),
                         entity_ref.id().generation().to_bits(),
                     ),

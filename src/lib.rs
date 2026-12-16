@@ -41,7 +41,7 @@ pub mod sweep;
 pub(crate) mod verdict;
 
 /// Convenience re-export: run a scenario, get a report.
-pub use driver::run_scenario;
+pub use driver::{run_scenario, run_scenario_with_archive};
 
 #[cfg(feature = "takeover")]
 pub use battery::BatteryConfig;

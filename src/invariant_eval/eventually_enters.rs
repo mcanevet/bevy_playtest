@@ -108,6 +108,10 @@ pub struct EventuallyEntersBookkeeping {
     /// in-window frames (Σ checkable selected entities) — the
     /// held record's workload doctrine.
     pub entity_judgments: std::collections::HashMap<String, u64>,
+    /// Invariant name → judged at least one in-window frame in ANY
+    /// episode (survives per-episode workload resets so vacuity is not
+    /// raised after an earlier episode did the judging).
+    pub ever_judged: std::collections::HashSet<String>,
 }
 
 /// One frame's eventually_enters outcome for one invariant
@@ -341,8 +345,11 @@ fn eval_eventually_enters(
     let mut order_matched_now: Vec<crate::episode::StagKey> = Vec::new();
     for (entity, pos) in nodes {
         // Entity is Copy; index/generation come from it directly.
-        let key =
-            crate::episode::StagKey::new(entity.index().index(), entity.generation().to_bits());
+        let key = crate::episode::StagKey::new_in(
+            current_epoch(world),
+            entity.index().index(),
+            entity.generation().to_bits(),
+        );
         // NaN translations never enter (NaN comparisons are
         // false) — the finite_transforms oracle owns NaN
         // findings; never double-reported. Distance stays
@@ -430,6 +437,7 @@ fn apply_ee_outcome(
         *book.frames_judged.entry(inv.name.clone()).or_insert(0) += 1;
         *book.entity_judgments.entry(inv.name.clone()).or_insert(0) +=
             outcome.checkable_count as u64;
+        book.ever_judged.insert(inv.name.clone());
     }
     let records = book.records.entry(inv.name.clone()).or_default();
     for (key, inside, distance, pos) in &outcome.selected {
@@ -818,7 +826,7 @@ pub fn audit_eventually_enters(
         // must fail LOUD, not pass silently: same finding, same
         // posture (the advisory downgrade never applies to
         // vacuity).
-        if book.frames_judged.get(&inv.name).is_none_or(|&f| f == 0) {
+        if !book.ever_judged.contains(&inv.name) {
             entries.push(crate::state::ViolationEntry {
                 rule: crate::rules::Rule::VacuousInvariant.into(),
                 target: inv.name.clone(),

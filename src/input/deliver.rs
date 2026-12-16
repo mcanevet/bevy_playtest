@@ -60,6 +60,12 @@ impl ActionQueue {
         self.pending.push_back(action);
     }
 
+    /// Start the queue's frame clock at `base`, so delivery log frames
+    /// use the run's global frame numbering across episodes.
+    pub(crate) fn set_frame_base(&mut self, base: u64) {
+        self.frame = base;
+    }
+
     /// Nothing running and nothing waiting.
     pub(crate) fn is_idle(&self) -> bool {
         self.running.is_none() && self.pending.is_empty()

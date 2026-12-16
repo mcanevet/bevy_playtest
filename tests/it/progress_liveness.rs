@@ -24,7 +24,7 @@ use bevy_transform::prelude::Transform;
 /// A game score resource — the canonical progress marker.
 #[derive(Resource, Reflect, Default)]
 #[reflect(Resource)]
-struct Score(u64);
+pub(crate) struct Score(u64);
 
 /// Phase resource: a game's coarse-grained state machine.
 #[derive(Resource, Reflect, Default)]

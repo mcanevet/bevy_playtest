@@ -105,9 +105,24 @@ pub struct DanglingRefSweep {
     /// Per-invariant first frame that judged anything (the held
     /// trace's first-frame evidence).
     pub first_judged: std::collections::HashMap<String, u64>,
+    /// Per-invariant run-wide ever-judged marker (survives per-episode
+    /// counter resets so an earlier episode prevents false vacuity).
+    pub ever_judged: std::collections::HashSet<String>,
 }
 
 impl DanglingRefSweep {
+    /// Start a fresh-App episode: findings and workload counters are
+    /// episode-local (the driver sums held evidence across episodes and
+    /// fresh Apps reuse entity ids, so old identities must not suppress
+    /// this episode's findings).
+    pub fn begin_episode(&mut self) {
+        self.reported.clear();
+        self.swept_instances.clear();
+        self.swept_types.clear();
+        self.frames_judged.clear();
+        self.first_judged.clear();
+    }
+
     /// Whether this run declared ANY dangling_entity_ref rule —
     /// the driver loop consults this before sweeping (a declared
     /// rule rides the belt; an undeclared one costs nothing).
@@ -400,6 +415,7 @@ pub fn record_dangling_entity_ref(world: &mut World, frame: u64, sweep: &mut Dan
                 .insert(inv.name.clone(), type_count.max(types.len() as u64));
             *sweep.frames_judged.entry(inv.name.clone()).or_default() += 1;
             sweep.first_judged.entry(inv.name.clone()).or_insert(frame);
+            sweep.ever_judged.insert(inv.name.clone());
         }
     }
     // APPLY PHASE — the immutable world borrow is over; report
@@ -498,8 +514,7 @@ pub fn audit_dangling_entity_ref(
         if sweep.config_errored.contains(&inv.name) {
             continue;
         }
-        let judged_instances = sweep.swept_instances.get(&inv.name).copied().unwrap_or(0);
-        if judged_instances == 0 {
+        if !sweep.ever_judged.contains(&inv.name) {
             entries.push(crate::state::ViolationEntry {
                 rule: crate::rules::Rule::VacuousInvariant.into(),
                 target: inv.name.clone(),
