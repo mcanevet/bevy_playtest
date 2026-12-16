@@ -455,6 +455,7 @@ pub(super) fn frozen_world_oracle_system(
     if state.phantom_streak_detail.is_some()
         && !state.phantom_streak_gating_reported
         && state.pending_phantom_crossing.is_none()
+        && !state.phantom_ui_activity_since_sample
     {
         let frames = state
             .phantom_consecutive_intervals
@@ -661,11 +662,20 @@ type UiNodeQuery<'w, 's> = Query<
         Option<&'static bevy_ui::prelude::BackgroundColor>,
         Option<&'static bevy_ui::prelude::BorderColor>,
         Option<&'static bevy_ui::widget::Text>,
+        Option<&'static bevy::text::TextColor>,
         Option<&'static bevy_ui::widget::ImageNode>,
         Option<&'static bevy_camera::visibility::Visibility>,
     ),
     UiNodeFilter,
 >;
+
+/// Digits stripped from UI text values before hashing (mirrors
+/// `reaction.rs`'s `without_digits`): a ticking counter, clock or score
+/// must not look like visible change on its own.
+#[cfg(feature = "takeover")]
+fn ui_text_without_digits(text: &str) -> String {
+    text.chars().filter(|c| !c.is_numeric()).collect()
+}
 
 /// Value hash over UI nodes' visible component values. Value-identity
 /// check: same-value rewrites through `Mut<T>` set Bevy's `Changed<T>`
@@ -676,9 +686,16 @@ type UiNodeQuery<'w, 's> = Query<
 fn ui_value_hash(q: &UiNodeQuery) -> u64 {
     let mut parts: Vec<String> = q
         .iter()
-        .map(|(transform, background, border, text, image, visibility)| {
-            format!("{transform:?}|{background:?}|{border:?}|{text:?}|{image:?}|{visibility:?}")
-        })
+        .map(
+            |(transform, background, border, text, text_color, image, visibility)| {
+                let text = text
+                    .map(|t| ui_text_without_digits(&t.0))
+                    .unwrap_or_default();
+                format!(
+                    "{transform:?}|{background:?}|{border:?}|{text}|{text_color:?}|{image:?}|{visibility:?}"
+                )
+            },
+        )
         .collect();
     parts.sort_unstable();
     let mut hasher = crate::digest::fnv_hasher();
@@ -932,7 +949,11 @@ mod frozen_world_classification_tests {
                     if f.is_multiple_of(3) {
                         for (mut bg, mut text) in q.iter_mut() {
                             *bg = BackgroundColor(bevy::color::Color::srgb(0.1, 0.2, 0.3));
-                            text.0 = format!("{f}");
+                            text.0 = if f.is_multiple_of(6) {
+                                "a".to_string()
+                            } else {
+                                "b".to_string()
+                            };
                         }
                     }
                 },
@@ -951,6 +972,159 @@ mod frozen_world_classification_tests {
                 .entries
                 .contains_key(&("frozen_world".to_string(), "world".to_string())),
             "UI visual changes must prevent gating frozen_world: {:?}",
+            violations.0.entries
+        );
+    }
+
+    #[cfg(feature = "takeover")]
+    #[test]
+    fn text_color_only_change_prevents_gating_frozen_world() {
+        use bevy::text::TextColor;
+        use bevy_ui::prelude::*;
+        let mut app = App::new();
+        app.world_mut().spawn((
+            Node::default(),
+            UiTransform::default(),
+            Text::new("label"),
+            TextColor::WHITE,
+        ));
+        let mut state = RunState::default();
+        state.frozen_grace_frames = 3;
+        app.insert_resource(state);
+        app.init_resource::<RunViolations>();
+        app.add_systems(
+            bevy_app::Update,
+            (
+                |mut q: Query<&mut TextColor>, mut frame: bevy_ecs::prelude::Local<u64>| {
+                    let f = *frame;
+                    *frame += 1;
+                    if f.is_multiple_of(3) {
+                        for mut tc in &mut q {
+                            tc.0 = if f.is_multiple_of(6) {
+                                bevy::color::Color::srgb(0.9, 0.1, 0.1)
+                            } else {
+                                bevy::color::Color::srgb(0.1, 0.1, 0.9)
+                            };
+                        }
+                    }
+                },
+                ui_liveness_system.before(frozen_world_oracle_system),
+                frozen_world_oracle_system,
+            ),
+        );
+        for _ in 0..40 {
+            app.update();
+            app.world_mut().resource_mut::<RunState>().frame += 1;
+        }
+        let violations = app.world().resource::<RunViolations>();
+        assert!(
+            !violations
+                .0
+                .entries
+                .contains_key(&("frozen_world".to_string(), "world".to_string())),
+            "TextColor-only UI changes must prevent gating frozen_world: {:?}",
+            violations.0.entries
+        );
+    }
+
+    #[cfg(feature = "takeover")]
+    #[test]
+    fn ticking_numeric_text_only_still_gates_frozen_world() {
+        use bevy_ui::prelude::*;
+        let mut app = App::new();
+        app.world_mut()
+            .spawn((Node::default(), UiTransform::default(), Text::new("0")));
+        let mut state = RunState::default();
+        state.frozen_grace_frames = 3;
+        app.insert_resource(state);
+        app.init_resource::<RunViolations>();
+        app.add_systems(
+            bevy_app::Update,
+            (
+                |mut q: Query<&mut Text>, mut frame: bevy_ecs::prelude::Local<u64>| {
+                    let f = *frame;
+                    *frame += 1;
+                    for mut text in q.iter_mut() {
+                        text.0 = f.to_string();
+                    }
+                },
+                ui_liveness_system.before(frozen_world_oracle_system),
+                frozen_world_oracle_system,
+            ),
+        );
+        for _ in 0..12 {
+            app.update();
+            app.world_mut().resource_mut::<RunState>().frame += 1;
+        }
+        let violations = app.world().resource::<RunViolations>();
+        assert!(
+            violations
+                .0
+                .entries
+                .contains_key(&("frozen_world".to_string(), "world".to_string())),
+            "ticking numeric Text alone must still gate frozen_world: {:?}",
+            violations.0.entries
+        );
+    }
+
+    #[cfg(feature = "takeover")]
+    #[test]
+    fn phantom_late_escalation_defers_while_ui_is_active() {
+        use bevy_ui::prelude::*;
+        let mut app = App::new();
+        app.world_mut().spawn(Transform::default());
+        app.world_mut().spawn((
+            Node::default(),
+            UiTransform::default(),
+            BackgroundColor::default(),
+        ));
+        let mut state = RunState::default();
+        state.frozen_grace_frames = 2;
+        state.phantom_grace_intervals = 0;
+        app.insert_resource(state);
+        app.init_resource::<RunViolations>();
+        app.add_systems(
+            bevy_app::Update,
+            (
+                |mut q: Query<&mut Transform>| {
+                    for mut t in &mut q {
+                        t.translation.x = 1.0;
+                    }
+                },
+                |mut q: Query<&mut BackgroundColor>, mut frame: bevy_ecs::prelude::Local<u64>| {
+                    let f = *frame;
+                    *frame += 1;
+                    // UI changes start after the phantom idle crossing.
+                    if f >= 40 {
+                        for mut bg in q.iter_mut() {
+                            bg.0 = if f.is_multiple_of(2) {
+                                bevy::color::Color::srgb(0.9, 0.1, 0.1)
+                            } else {
+                                bevy::color::Color::srgb(0.1, 0.1, 0.9)
+                            };
+                        }
+                    }
+                },
+                ui_liveness_system.before(frozen_world_oracle_system),
+                frozen_world_oracle_system,
+            ),
+        );
+        // Cross the phantom threshold as idle advisory, then exhaust
+        // candidates while the UI keeps changing visibly.
+        for _ in 0..(2 * RunState::PHANTOM_INTERVAL_FRAMES + 30) {
+            let frame = app.world().resource::<RunState>().frame;
+            app.update();
+            let (untried, recent) = if frame < 40 { (2, false) } else { (0, false) };
+            publish_signal(&mut app, frame, untried, recent);
+            app.world_mut().resource_mut::<RunState>().frame += 1;
+        }
+        let violations = app.world().resource::<RunViolations>();
+        assert!(
+            !violations
+                .0
+                .entries
+                .contains_key(&("frozen_world".to_string(), "world".to_string())),
+            "phantom late escalation must not gate while UI is active: {:?}",
             violations.0.entries
         );
     }
