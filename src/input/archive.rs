@@ -4,18 +4,25 @@
 //! The place signature is deliberately coarse and heuristic: settled state
 //! configuration + `ActionSurface::screen` + content digest quantized to a
 //! 32-unit grid (all numeric content, including reflected floats and
-//! integers, is coarsened by the same cell). State configuration prefers
-//! reflected `State<S>` resources and otherwise falls back to parsed schedule
-//! labels (single-machine common case; concurrent state machines with
-//! identical variant names or machines with only `OnExit` schedules can
-//! collapse). A game incrementing a counter every frame still crosses a
-//! bucket every 32 cells/units — accepted coarse behavior.
+//! integers, is coarsened by the same cell) + which non-engine resources have
+//! changed since the episode began. The resource-change set catches settings
+//! held in plain `#[derive(Resource)]` types (no `Reflect`) whose values are
+//! invisible to the reflected digest, so "setting changed" is a distinct
+//! place even when its small integer or enum value stays in one digest cell.
+//! State configuration prefers reflected `State<S>` resources and otherwise
+//! falls back to parsed schedule labels (single-machine common case;
+//! concurrent state machines with identical variant names or machines with
+//! only `OnExit` schedules can collapse). A game incrementing a counter every
+//! frame still crosses a bucket every 32 cells/units — accepted coarse
+//! behavior.
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use bevy_ecs::change_detection::Tick;
+
 use super::action::Action;
 use super::deliver::ActionRecord;
-use crate::digest::{fnv_hasher, hash_u64, hash_usize};
+use crate::digest::{fnv_hasher, hash_u64, hash_usize, resource_is_excluded};
 
 /// Maximum number of delivered actions in an archived sequence. Places
 /// first reached with a longer sequence are not archived.
@@ -136,20 +143,75 @@ pub(crate) struct ArchiveEntry {
     pub(crate) replay: ReplayOutcome,
 }
 
+/// Tracks which game resources (by full type path, engine/harness types
+/// excluded) have been written since this episode's first observation.
+/// Change ticks work for plain `Resource` types without `Reflect`, and a
+/// fresh replay App starts from the same baseline, so live and replay keys
+/// agree.
+#[derive(Default)]
+pub(crate) struct ResourceChangeTracker {
+    baseline: Option<Tick>,
+    changed: BTreeSet<String>,
+}
+
+impl ResourceChangeTracker {
+    fn fingerprint(&mut self, world: &bevy_ecs::world::World) -> u64 {
+        let now = world.read_change_tick();
+        let Some(baseline) = self.baseline else {
+            self.baseline = Some(now);
+            return self.hash();
+        };
+        for (id, info, _) in world.iter_resources() {
+            let name = info.name().to_string();
+            if resource_is_excluded(&name, &name) {
+                continue;
+            }
+            let Some(ticks) = world.get_resource_change_ticks_by_id(id) else {
+                continue;
+            };
+            if ticks.is_changed(baseline, now) {
+                self.changed.insert(name);
+            }
+        }
+        self.hash()
+    }
+
+    fn hash(&self) -> u64 {
+        let mut h = fnv_hasher();
+        h = hash_usize(h, self.changed.len());
+        for name in &self.changed {
+            h = hash_usize(h, name.len());
+            for b in name.bytes() {
+                h = hash_u64(h, b as u64);
+            }
+        }
+        h
+    }
+}
+
+/// Per-episode place-signature state: state configuration and the set of
+/// resources changed since episode start.
+#[derive(Default)]
+pub(crate) struct PlaceTracker {
+    state_config: StateConfigTracker,
+    resource_changes: ResourceChangeTracker,
+}
+
 /// Shared place-key recipe: settled state configuration (reflected
 /// `State<S>` resources, falling back to schedule labels), screen key,
-/// and quantized content digest (32-unit grid). Used by both live
-/// recording and replay matching so they cannot drift.
+/// quantized content digest (32-unit grid), and the changed-resource set.
+/// Used by both live recording and replay matching so they cannot drift.
 pub(crate) fn compute_place_key(
     world: &mut bevy_ecs::world::World,
-    state_config: &mut StateConfigTracker,
+    tracker: &mut PlaceTracker,
     ran_states: &[String],
     screen: u64,
 ) -> PlaceKey {
-    let digest = crate::digest::compute_content_digest_quantized(world, 32.0);
+    let mut digest = crate::digest::compute_content_digest_quantized(world, 32.0);
+    digest = hash_u64(digest, tracker.resource_changes.fingerprint(world));
     let state_config_hash = crate::digest::state_config_digest(world).unwrap_or_else(|| {
-        state_config.apply_labels(ran_states);
-        state_config.hash()
+        tracker.state_config.apply_labels(ran_states);
+        tracker.state_config.hash()
     });
     PlaceKey::new(state_config_hash, screen, digest)
 }

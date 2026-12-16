@@ -49,13 +49,109 @@ pub enum Check {
     /// their frames). Used to witness a conjunction such as "entered the
     /// game screen AND changed a setting".
     All(Vec<Check>),
-    /// Every nested check must hold AND their first-reach frames must be
-    /// non-decreasing in the listed order (the reach frame is the last
-    /// one). Used to witness ordering such as "changed a setting before
-    /// entering the game screen".
+    /// Every nested check must hold AND there must be witness frames for
+    /// them that are non-decreasing in the listed order (the reach frame is
+    /// the last one). A later occurrence of a repeated check (for example
+    /// re-entering `Game` after changing a setting) counts even if an
+    /// earlier occurrence happened before the preceding check.
     Ordered(Vec<Check>),
     /// Not decidable generically today; the reason is reported.
     Unmeasurable(String),
+}
+
+/// All frames at which a leaf check can be witnessed, sorted ascending.
+/// `None` means the check is unmeasurable; an empty vector means it never
+/// held. Composite checks use their first reach frame as a single witness.
+fn witness_frames(check: &Check, trace: &StateTrace) -> Option<Vec<u64>> {
+    let mut frames = match check {
+        Check::Entered(labels) => {
+            let mut per_label: Vec<Vec<u64>> = Vec::with_capacity(labels.len());
+            for label in labels {
+                let label_frames: Vec<u64> = trace
+                    .schedules_run
+                    .iter()
+                    .filter(|r| &r.label == label)
+                    .map(|r| r.frame)
+                    .collect();
+                if label_frames.is_empty() {
+                    return Some(Vec::new());
+                }
+                per_label.push(label_frames);
+            }
+            if per_label.is_empty() {
+                return Some(Vec::new());
+            }
+            let completion = per_label
+                .iter()
+                .filter_map(|f| f.first().copied())
+                .max()
+                .unwrap_or(0);
+            let mut all: Vec<u64> = per_label.into_iter().flatten().collect();
+            all.sort_unstable();
+            all.into_iter().filter(|f| *f >= completion).collect()
+        }
+        Check::EnteredTimes { label, at_least } => {
+            let all: Vec<u64> = trace
+                .schedules_run
+                .iter()
+                .filter(|r| &r.label == label)
+                .map(|r| r.frame)
+                .collect();
+            if *at_least == 0 || all.len() < *at_least {
+                Vec::new()
+            } else {
+                all[*at_least - 1..].to_vec()
+            }
+        }
+        Check::ResourceChangedAny(names) => {
+            let mut all = Vec::new();
+            for name in names {
+                if let Some(r) = trace
+                    .resource_changes
+                    .iter()
+                    .find(|r| r.name.ends_with(&format!("::{name}")) || r.name == *name)
+                {
+                    all.extend(r.change_frames.iter().copied());
+                    all.push(r.first_frame);
+                    all.push(r.last_frame);
+                }
+            }
+            all.sort_unstable();
+            all.dedup();
+            all
+        }
+        Check::ResourceChangedTimes {
+            resource: name,
+            at_least,
+        } => {
+            let Some(r) = trace
+                .resource_changes
+                .iter()
+                .find(|r| r.name.ends_with(&format!("::{name}")) || r.name == *name)
+            else {
+                return Some(Vec::new());
+            };
+            if *at_least == 0 || r.frames_changed < *at_least {
+                Vec::new()
+            } else if let Some(frame) = r.change_frames.get(*at_least as usize - 1) {
+                r.change_frames[*at_least as usize - 1..]
+                    .iter()
+                    .copied()
+                    .filter(|f| *f >= *frame)
+                    .collect()
+            } else {
+                vec![r.last_frame]
+            }
+        }
+        Check::All(_) | Check::Ordered(_) => match evaluate(check, trace) {
+            None => return None,
+            Some(None) => Vec::new(),
+            Some(Some(frame)) => vec![frame],
+        },
+        Check::Unmeasurable(_) => return None,
+    };
+    frames.sort_unstable();
+    Some(frames)
 }
 
 /// Outcome of one target on one run: `Some(frame)` when reached.
@@ -120,16 +216,14 @@ pub(crate) fn evaluate(check: &Check, trace: &StateTrace) -> Option<Option<u64>>
         Check::Ordered(checks) => {
             let mut last: Option<u64> = None;
             for check in checks {
-                match evaluate(check, trace) {
-                    None => return None,
-                    Some(None) => return Some(None),
-                    Some(Some(frame)) => {
-                        if last.is_some_and(|previous| frame < previous) {
-                            return Some(None);
-                        }
-                        last = Some(frame);
-                    }
-                }
+                let frames = witness_frames(check, trace)?;
+                let Some(frame) = frames
+                    .into_iter()
+                    .find(|frame| last.is_none_or(|previous| *frame >= previous))
+                else {
+                    return Some(None);
+                };
+                last = Some(frame);
             }
             last
         }
@@ -438,6 +532,26 @@ mod tests {
         ]);
         assert_eq!(evaluate(&wrong_order, &t), Some(None));
         assert_eq!(evaluate(&Check::Unmeasurable("x".into()), &t), None);
+    }
+
+    #[test]
+    fn ordered_accepts_a_later_occurrence_of_the_second_check() {
+        let mut t = trace();
+        t.schedules_run.push(ScheduleRun {
+            frame: 100,
+            label: "OnEnter(Game)".into(),
+        });
+        let ordered = Check::Ordered(vec![
+            Check::ResourceChangedAny(vec!["Volume".into()]),
+            Check::Entered(vec!["OnEnter(Game)".into()]),
+        ]);
+        assert_eq!(
+            evaluate(&ordered, &t),
+            Some(Some(100)),
+            "a setting change at 55 followed by re-entering Game at 100 is ordered"
+        );
+        t.schedules_run.pop();
+        assert_eq!(evaluate(&ordered, &t), Some(None));
     }
 
     #[test]
