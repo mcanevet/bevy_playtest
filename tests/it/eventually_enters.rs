@@ -30,7 +30,7 @@ use bevy_transform::prelude::Transform;
 /// short-name resolution is ambiguous across same-named types.
 #[derive(Component, Reflect, Default)]
 #[reflect(Component)]
-struct EeCourier;
+pub(crate) struct EeCourier;
 
 /// The order-scoped obligation marker: only courier entities
 /// carrying this are OBLIGATED to enter (the per-entity
