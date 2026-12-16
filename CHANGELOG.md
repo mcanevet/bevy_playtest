@@ -2,6 +2,93 @@
 
 ## [Unreleased]
 
+## [0.40.0](https://github.com/mcanevet/bevy_playtest/compare/v0.39.0...v0.40.0) - 2026-12-16
+
+### Added
+
+- make explorer v2 the default and remove the old exploration bot
+- replay under-explored archived places when exploration stalls
+- opt-in human run summary from the battery parent
+- report explorer v2 coverage and classify frozen_world idle vs soft-lock
+- explore with the gamepad in explorer v2
+- record explorer v2 place archive during runs
+- explorer v2 chords and combos from declarations
+- explorer v2 scheduler — candidate-first exploration driven by reactions
+- *(ensure)* lint-mode registry probe for ensure entries
+- *(ensure)* world-state seeding core — schema, resolve, apply at T1
+- add the explorer v2 reaction detector
+- one action surface, built from every evidence provider
+- one action language, compiled to timed input and delivered through the faithful writers
+
+### Fixed
+
+- align explorer replay encoding with action timelines and close review gaps
+- address explorer-v2 review findings
+- *(temporal)* reset L4 machines at fresh-App episode boundaries
+- harden replay episode carry and run-end audits
+- carry oracle and report state across replay episodes
+- finalize replay episodes on merged report state
+- make the summary's pure-ASCII promise literal
+- fold review r1 — seed in sweep-member summaries, emit seam pin
+- fit chord and gamepad candidates into the explorer scheduler
+- *(ensure)* keep the seed ahead of frame 0's observers, document and pin that timing
+- *(ensure)* reject sparse tuple-struct indices
+- *(ensure)* reject unknown keys in tuple-struct values
+- *(ensure)* reject partial spawns the type cannot complete
+- *(ensure)* reject patches on missing or immutable components
+- *(ensure)* apply the seed plan after frame 0 is fully recorded
+- resource entities are not spawns to the reaction detector
+- counters in labels are not look changes, and record_for skips actions that delivered no input
+- only an action's lasting effects settle, so a one-off reaction never masks the next
+- the reaction detector sees how things look and leaves waits and settling parts alone
+- the reaction baseline needs a rhythm and judges each window as it opened
+- reaction windows span the whole action and keep harness and post-action changes out
+- reaction windows close on their horizon, one-off changes stay out of the baseline
+
+### Other
+
+- regenerate explorer golden with replay archive bookkeeping fields
+- keep runaway extent fields private to driver/run.rs
+- turn driver.rs into the driver module directory
+- move run state and run loop into driver/run.rs
+- move explorer surface helpers into driver/explorer.rs
+- move driver oracle systems into driver/oracles.rs
+- move scripted input systems into driver/scripted.rs
+- move synthetic keyboard bot into driver/scheduled.rs
+- move chaos keyboard bot into driver/chaos_keyboard.rs
+- move chaos mouse bot into driver/chaos_mouse.rs
+- drop the per-frame InputMap count, poll only while unlatched
+- *(ensure)* schema section, report echo, seeding how-to, README line
+- drop the unused scenario parameter from per-rule invariant checks
+- move DanglingEntityRef arm into validate/invariants/dangling_entity_ref.rs
+- move ActionEffect arm into validate/invariants/action_effect.rs
+- move EventuallyEnters arm into validate/invariants/eventually_enters.rs
+- move OccupancyCap arm into validate/invariants/occupancy_cap.rs
+- move EntityStagnation arm into validate/invariants/entity_stagnation.rs
+- move SpawnSafety arm into validate/invariants/spawn_safety.rs
+- move DerivedTransformConsistency arm into validate/invariants/derived_transform.rs
+- move temporal-family arm into validate/invariants/temporal.rs
+- move Tracks arm into validate/invariants/tracks.rs
+- move EntityContainment arm into validate/invariants/entity_containment.rs
+- move ForbiddenRegion arm into validate/invariants/forbidden_region.rs
+- move StructureClearance arm into validate/invariants/structure_clearance.rs
+- move PairwiseSeparation arm into validate/invariants/pairwise_separation.rs
+- move ResourceCheck arm into validate/invariants/resource_check.rs
+- move NodesInBounds arm into validate/invariants/nodes_in_bounds.rs
+- move ComponentCheck arm into validate/invariants/component_check.rs
+- move oracle-selection check out of lint_scenario into validate/oracles.rs
+- move bot-set grammar out of lint_scenario into validate/bots.rs
+- move timing and liveness checks out of lint_scenario into validate/timing.rs
+- move capture validation out of validate/mod.rs into validate/captures.rs
+- move progress-config validation out of validate/mod.rs into validate/progress.rs
+- move invariant validation out of lint_scenario into validate/invariants.rs
+- move per-bot checks out of lint_scenario into validate/bots.rs
+- move bot input checks out of lint_scenario into validate/inputs.rs
+- split validate.rs into a module directory, move input-name helpers to inputs.rs
+- ci Update rust dependencies
+- share the ui node geometry and hittability checks
+- move the bot input writers into the input module
+
 ## [0.39.0](https://github.com/mcanevet/bevy_playtest/compare/v0.38.0...v0.39.0) - 2026-12-14
 
 ### Fixed
