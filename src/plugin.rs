@@ -430,6 +430,14 @@ fn run_takeover(app: &mut App, config: &TakeoverConfig) -> ! {
     // run; `None` for builtin literals and plain scenarios —
     // absence means "not parameterized", never "empty params".
     let mut effective_params: Option<crate::params::EffectiveParams> = None;
+    // Validate the external bot_overrides BEFORE the scenario
+    // literal/file dispatch so the legacy-explore migration rejection
+    // applies to builtin smoke/battery runs too, not only files.
+    if let Some(bot_overrides) = &config.params.bot_overrides {
+        if let Err(err) = bot_overrides.validate() {
+            reject(config, &err.to_string());
+        }
+    }
     let mut scenario = if config.scenario_path == SMOKE_LITERAL {
         match smoke_scenario() {
             Ok(s) => s,

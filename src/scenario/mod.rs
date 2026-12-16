@@ -83,6 +83,23 @@ impl BotOverrides {
             bot.policy = policy;
         }
     }
+
+    /// Validate a legacy `bot_overrides.explore` payload loudly, with
+    /// the same migration message as a scenario-level `bot.explore`.
+    pub fn validate(&self) -> Result<(), crate::scenario::ScenarioError> {
+        if let Some(explore) = self.explore {
+            let msg = if explore {
+                "bot_overrides.explore was removed — use \"type\": \"explorer\" \
+                 for the exploring bot"
+            } else {
+                "bot_overrides.explore was removed — the chaos bot is always \
+                 uniformly random; remove the field (use \"type\": \"explorer\" \
+                 for the exploring bot)"
+            };
+            return Err(crate::scenario::ScenarioError::Rejected(msg.to_string()));
+        }
+        Ok(())
+    }
 }
 
 /// A playtest scenario.
