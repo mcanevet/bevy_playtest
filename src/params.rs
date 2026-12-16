@@ -443,6 +443,36 @@ pub fn prepare(
     })
 }
 
+/// Apply an external `bot_overrides` layer to every effective bot in
+/// `scenario` (fleet lever: both `bots` entries and the singular `bot`).
+/// Shared by the takeover loader and the battery's effective-seed
+/// computation so both agree on the seed/arms that actually ran.
+pub fn apply_bot_overrides(
+    scenario: &mut crate::scenario::Scenario,
+    overrides: Option<&BotOverrides>,
+) {
+    let Some(overrides) = overrides else {
+        return;
+    };
+    for bot in scenario.bots.iter_mut().chain(scenario.bot.as_mut()) {
+        overrides.apply(bot);
+    }
+}
+
+/// Parse a raw scenario document through the SAME parameterization seam
+/// as the takeover loader (strip `preset`/`params`, merge layers,
+/// substitute tokens, strict-deserialize). Does not apply
+/// `bot_overrides`; callers apply them with [`apply_bot_overrides`].
+pub fn scenario_from_document(
+    doc: serde_json::Value,
+    external: &ScenarioOverrides,
+) -> Result<(crate::scenario::Scenario, Option<EffectiveParams>), String> {
+    let prepared = prepare(doc, external)?;
+    let scenario = serde_json::from_value::<crate::scenario::Scenario>(prepared.document)
+        .map_err(|err| err.to_string())?;
+    Ok((scenario, prepared.effective))
+}
+
 // ---------------------------------------------------------------------------
 // Substitution
 // ---------------------------------------------------------------------------
