@@ -378,8 +378,10 @@ pub fn replay_scenario_with_inputs(
 /// Errors from failure minimization.
 #[derive(Debug)]
 pub enum MinimizeError {
-    /// The recording contains no replayable inputs (all mouse
-    /// draws, or unlabeled key draws).
+    /// The recording contains no replayable inputs: `action_log` is
+    /// empty (e.g. a passive run) or every action entry is
+    /// unrepresentable in the scenario schema (hover, drag paths,
+    /// wait, text, or a rejected action).
     NoReplayableInputs,
     /// `max_replays` was zero: even the honor check cannot run.
     /// Loud rather than returning an unverifiable "outcome".

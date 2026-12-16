@@ -2037,9 +2037,6 @@ classic first-run mistake:
   cursor position parks at the first-appearance origin (0,0),
   still emitting no motion (first appearance is a teleport, not
   a movement — winit parity).
-  into the real window's logical size when one exists, else a
-  theoretical 1280×1280 viewport — so clicks stay plausible-on-screen
-  headless or not.
 
 #### The gamepad: `gamepad_connects` / `gamepad_buttons` / `gamepad_axes`
 

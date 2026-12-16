@@ -2022,14 +2022,10 @@ pub(super) fn run_scenario_inner(
         }
     }
 
-    // Action log: one entry per emitted input press, so a report's claim
-    // of bot activity is auditable. Only key draws appear here — mouse
-    // draws are not key presses. `details` carries the draw's label
-    // (canonical key name): the recorded `value` indexes the draw-time
-    // unheld-candidate list, which the report does not contain.
-    // Explorer v2's action log comes from the ActionQueue's own
-    // delivery log — same entry shape (frame, source, action, details)
-    // the report audit trail uses.
+    // Action log: one entry per emitted bot action, so a report's claim
+    // of bot activity is auditable. It comes from the ActionQueue's own
+    // delivery log — the same entry shape (frame, source, action,
+    // details) the report audit trail uses.
     let mut action_log: Vec<crate::state::ActionEntry> = Vec::new();
     if let Some(queue) = app
         .world()

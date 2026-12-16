@@ -119,7 +119,7 @@ enumerates clickable widgets as they appear, the `input-readers`
 feature reads Leafwing Input Manager `InputMap` bindings (and enhanced
 input bindings) by reflection, and archetypes that react to clicks are
 learned as targets. The scripted bot (`bot.type: "scripted"`) remains
-for explicit authored input in smoke checks and failure minimization.
+for explicit authored input in targeted scenarios and failure minimization.
 Details in the
 [report reference](docs/reference/report.md) and
 [declare your actions with Leafwing Input
