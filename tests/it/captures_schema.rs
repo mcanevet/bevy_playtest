@@ -418,7 +418,7 @@ fn explore_captures_above_cap_rejects_at_load() {
 /// vacuous — reject loudly, never parse into a silent no-op.
 #[test]
 fn explore_captures_without_explorer_rejects_at_load() {
-    let json = r#"{"bot":{"type":"chaos","seed":42},"duration_s":3.0,"tps":60,
+    let json = r#"{"bot":{"type":"scripted","seed":42,"passive":true},"duration_s":3.0,"tps":60,
         "explore_captures": 4}"#;
     let scenario: Scenario = serde_json::from_str(json).unwrap();
     let err = validate_scenario(&scenario).unwrap_err();
