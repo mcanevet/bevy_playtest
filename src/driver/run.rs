@@ -455,6 +455,26 @@ fn lw_fresh_read_wins(kept: usize, fresh: &[crate::discovery::lw::LwDeclaration]
 /// Explorer v2 replay: driver frames without a new archived place before
 /// live exploration is considered stalled (3 s at 60 tps).
 pub(super) const STALL_WINDOW_FRAMES: u64 = 180;
+
+/// Explore auto-captures: frames between the bot's first reach of
+/// a new place and the shot firing. The 2-frame default mirrors
+/// [`MATCH_SETTLE_FRAMES`]: two frames for transient visuals
+/// (flashes, wipes, the move's own landing shake) to drain before
+/// the PNG freezes the moment, while staying inside the replay
+/// liveness window so a stall-driven hand-back cannot orphan a
+/// queued shot late in the run.
+/// Wire sharing (r1 NIT 7, accepted residual): auto shots ride the
+/// SAME one-in-flight readback wire as authored captures; when a
+/// DUE authored capture appears during an in-flight auto readback
+/// the authored retry wins the NEXT slot (index order favors
+/// authored specs), but a readback already in flight cannot be
+/// preempted. In the razor-thin end-of-run race this can cost an
+/// authored capture its runway — an authored `capture_unfulfilled`
+/// induced by auto traffic. The window is bounded by one readback
+/// latency at run end; yielding the wire to authored specs over
+/// the last N frames was judged not worth the added scheduler
+/// state at this ceiling.
+pub(super) const EXPLORE_CAPTURE_SETTLE_FRAMES: u64 = 2;
 /// Explorer v2 replay: consecutive observed frames the target place key
 /// must match before a replay counts as landed.
 pub(super) const MATCH_SETTLE_FRAMES: u32 = 2;
@@ -947,7 +967,8 @@ pub(super) fn run_scenario_inner(
     // re-attempts every tick until served; adjacency queues, never
     // drops.
     #[cfg(feature = "screen")]
-    let mut capture_engine = (!scenario.captures.is_empty())
+    let mut capture_engine = (!scenario.captures.is_empty()
+        || scenario.explore_captures.is_some())
         .then(|| -> Result<crate::discovery::captures::CaptureEngine, crate::scenario::ScenarioError> {
         // on_event load resolution (memo-locked, M1-GENERIC): the
         // short names resolve against registered `Messages<T>`
@@ -1088,6 +1109,12 @@ pub(super) fn run_scenario_inner(
     let episode_signal = std::cell::RefCell::new(EpisodeSignal::Completed);
     let stalled_at_budget_end = std::cell::Cell::new(false);
     let replay_abandoned_at_budget_end = std::cell::Cell::new(false);
+    // Explore auto-captures ISSUED this run, hoisted to a Cell so
+    // the report (crafted AFTER the run loop closes) can read the
+    // count even though the hook lives inside the catch_unwind
+    // closure (r1 BLOCKER 3: the issued count must survive shots
+    // that never landed — no row exists for them).
+    let issued_explore_captures = std::cell::Cell::new(0u32);
     let loop_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         // Explorer v2 (the scheduler bot): driver-side state, no ECS.
         // The reaction detector and the scheduler sit beside the loop
@@ -1408,8 +1435,32 @@ pub(super) fn run_scenario_inner(
                             .world()
                             .get_resource::<crate::input::deliver::ActionQueue>()
                             .map_or(empty, |q| &q.log);
-                        if archive.record_identity(place, frame, log) {
+                        let is_new_place = archive.record_identity(place, frame, log);
+                        if is_new_place {
                             last_new_place_frame = frame;
+                            // Free-walkthrough auto-captures: the
+                            // explorer's first reach of a new
+                            // place is exactly the "see what the
+                            // bot saw" moment; enqueue a shot up
+                            // to the authored cap (N). Counting
+                            // only NEW places means revisits cost
+                            // nothing and the cap bounds the
+                            // run's screenshots by exploration
+                            // novelty, not visitation.
+                            #[cfg(feature = "screen")]
+                            if let Some(cap_n) = scenario.explore_captures {
+                                if (issued_explore_captures.get() as usize) < cap_n {
+                                    issued_explore_captures.set(issued_explore_captures.get() + 1);
+                                    let ordinal = issued_explore_captures.get() as usize;
+                                    if let Some(engine) = capture_engine.as_mut() {
+                                        engine.request_place_capture(
+                                            ordinal,
+                                            frame,
+                                            EXPLORE_CAPTURE_SETTLE_FRAMES,
+                                        );
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -2468,6 +2519,14 @@ pub(super) fn run_scenario_inner(
         // compatible). Crafted AFTER the run loop: pre-crash
         // landings ride the crash report (T10).
         captures: capture_rows,
+        // Explore auto-captures ISSUED (r1 BLOCKER 3 fold): the
+        // count survives even when a shot's readback races the
+        // run end and no row exists — issued minus landed-rows
+        // is the honest lost-to-the-runway disclosure.
+        explore_captures_issued: scenario
+            .explore_captures
+            .is_some()
+            .then(|| issued_explore_captures.get()),
         source_derived_keys: None,
         source_derived_notes: None,
         #[cfg(feature = "input-readers")]

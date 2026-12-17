@@ -124,6 +124,25 @@ pub(super) fn validate_captures(scenario: &Scenario, errors: &mut Vec<ScenarioEr
                     cap.tag
                 )));
             }
+            // Auto-tag reservation (r1 NIT 1): the engine mints
+            // `explore_<zero-padded digits>` tags for new-place
+            // auto-captures and filters its own traffic by that
+            // exact grammar (walkthrough header, manifest,
+            // summary). An AUTHORED tag in the reserved pattern
+            // would be misclassified as auto traffic in every
+            // downstream count (its PNG counted against the auto
+            // line while never appearing in the authored walk).
+            // Reserve the pattern; `explore_cave` and friends stay
+            // lawful for authors.
+            if crate::discovery::captures::is_auto_explore_tag(&cap.tag) {
+                errors.push(ScenarioError::Rejected(format!(
+                    "capture tag '{}' is reserved for explorer auto-captures \
+                 (explore_ followed by digits) — pick a different tag; \
+                 the harness mints tags of that shape at runtime and \
+                 would misattribute the PNG to the auto-capture ledger",
+                    cap.tag
+                )));
+            }
             // 3. Frame-budget discipline (frame triggers).
             if let Some(frame) = cap.frame {
                 let settle = cap.settle_frames.unwrap_or(0);
@@ -150,4 +169,58 @@ pub(super) fn validate_captures(scenario: &Scenario, errors: &mut Vec<ScenarioEr
             }
         }
     } // cfg(scenario-captures)
+}
+
+/// Explore-driven auto-captures: the SCENARIO-FIELD layer of the
+/// free-walkthrough feature. Runs BEFORE the (superblock) feature
+/// gate on purpose: an author who turns it on in a screen-less build
+/// gets the load rejection here, not silence later.
+pub(super) fn validate_explore_captures(scenario: &Scenario, errors: &mut Vec<ScenarioError>) {
+    let Some(n) = scenario.explore_captures else {
+        return; // Absent = off (additive-field doctrine).
+    };
+    if n == 0 {
+        errors.push(ScenarioError::Rejected(
+            "explore_captures 0 is a no-op masquerading as configuration — \
+             omit the field (off) or set >= 1"
+                .into(),
+        ));
+        return;
+    }
+    if n > 512 {
+        errors.push(ScenarioError::Rejected(format!(
+            "explore_captures {n} exceeds the sanity cap 512 — each capture is a \
+             real render; bound the walkthrough"
+        )));
+        return;
+    }
+    // Authoring honesty: the field promises NEW-PLACE auto-captures.
+    // Only an ACTIVE explorer bot first-reaches places; any other
+    // bot set — and equally a PASSIVE explorer (the driver's
+    // archive machinery runs only for non-passive explorers) —
+    // makes the promise vacuous. Reject loudly (loud-early
+    // doctrine) rather than parsing into a silent no-op (the
+    // component-names lesson): a configured-on knob that
+    // produces zero rows, zero findings and zero summary lines
+    // is the "believed it ran" failure mode at its purest.
+    let has_active_explorer = scenario
+        .effective_bots()
+        .any(|bot| bot.bot_type == crate::enums::BotType::Explorer && !bot.passive);
+    if !has_active_explorer {
+        errors.push(ScenarioError::Rejected(
+            "explore_captures is set but the scenario has no ACTIVE explorer \
+             bot — only a non-passive explorer first-reaches new places \
+             (a passive explorer archives nothing), so the promise \
+             is vacuous; add a \"type\": \"explorer\" bot without \
+             \"passive\": true, or remove the field"
+                .into(),
+        ));
+    }
+    if !cfg!(feature = "screen") {
+        errors.push(ScenarioError::Rejected(
+            "explore_captures is set but this bevy_playtest build lacks the \
+             `screen` feature: the capture engine is compiled out"
+                .into(),
+        ));
+    }
 }

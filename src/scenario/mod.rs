@@ -221,6 +221,22 @@ pub struct Scenario {
     /// reports (additive-field doctrine).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ensure: Option<EnsureSpec>,
+    /// Explorer-driven auto-captures: when N is set and the run's
+    /// bot set includes the explorer, each NEW place the explorer
+    /// first reaches enqueues an automatic screenshot capture
+    /// (auto tag `explore_<k>`, auto caption naming the place
+    /// ordinal and frame), up to N total. Pure presentation
+    /// evidence: auto-capture DIGESTS never gate (verdict-isolation
+    /// doctrine), and a late new-place whose capture cannot land
+    /// before run end is informational, never a `capture_unfulfilled`
+    /// failure (the bot DID reach the place; the shutter ran out of
+    /// runway). Absent = off, byte-identical behavior (additive-
+    /// field doctrine). Non-explorer scenarios that set it reject
+    /// at lint. The built-in battery scenario carries a two-phase
+    /// token so the battery parent can enable it without any
+    /// scenario file (see `params`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub explore_captures: Option<usize>,
     /// Broadened state digest recording: when true, record a u64
     /// per-frame digest covering entity/archetype counts, Transform/
     /// UiTransform translations, and reflected game resources, and

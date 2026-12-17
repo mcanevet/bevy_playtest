@@ -437,6 +437,18 @@ pub struct PlaytestReport {
     /// full attestation contract.
     #[serde(skip_serializing_if = "Vec::is_empty", default)]
     pub captures: Vec<ReportCapture>,
+    /// Explore auto-captures ISSUED this run (the informational
+    /// twin of the landed rows): every shot the new-place hook
+    /// enqueued under the `explore_captures` cap. A shot whose
+    /// readback races the run end produces NO row and NO finding
+    /// (auto shots are evidence, never duty) — this count is the
+    /// disclosure that makes the loss visible: landed rows with
+    /// `tag: "explore_<k>"` plus this number reconstruct the
+    /// whole story (`issued - landed` = lost to the runway).
+    /// Absent (None) = the knob was off; `Some(k)` = k issued.
+    /// Additive-field doctrine: pre-field reports read as None.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub explore_captures_issued: Option<u32>,
     /// Build profile of the GAME binary that produced this report.
     /// In-process and takeover runs alike stamp the reporting
     /// process's own `cfg!(debug_assertions)` — the report-writing
@@ -970,6 +982,8 @@ impl PlaytestReport {
             state_digest: vec![],
             progress_samples: vec![],
             held_invariants: vec![],
+            // Crashed-before-reporting stub: no shots were issued.
+            explore_captures_issued: None,
             captures: vec![],
             source_derived_keys: None,
             source_derived_notes: None,

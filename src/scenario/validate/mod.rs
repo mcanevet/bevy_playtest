@@ -16,7 +16,7 @@ use checks::*;
 mod progress;
 use progress::validate_progress_config;
 mod captures;
-use captures::validate_captures;
+use captures::{validate_captures, validate_explore_captures};
 mod timing;
 use bots::check_bot_set_grammar;
 mod oracles;
@@ -59,6 +59,7 @@ pub fn lint_scenario(scenario: &Scenario) -> Vec<ScenarioError> {
     validate_timing_and_liveness(scenario, &mut errors);
     validate_progress_config(&scenario.liveness.progress, scenario, &mut errors);
     validate_captures(scenario, &mut errors);
+    validate_explore_captures(scenario, &mut errors);
     validate_ensure(scenario, &mut errors);
     check_oracles(scenario, &mut errors);
     let total_ticks = check_total_ticks(scenario, &mut errors);
