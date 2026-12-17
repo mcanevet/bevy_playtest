@@ -1818,11 +1818,10 @@ pub fn battery_scenario_with_params(
     // silently drops — a caller who PREPARED a preset for the
     // battery would otherwise believe it acted.
     if external.preset.is_some() {
-        return Err(format!(
-            "the builtin battery scenario accepts no preset — its \
+        return Err("the builtin battery scenario accepts no preset — its \
              literal has no parameter tokens for a preset to substitute \
              into; remove the preset or target a file scenario"
-        ));
+            .to_string());
     }
     for (key, value) in &external.params {
         if key != "battery_explore_captures" {

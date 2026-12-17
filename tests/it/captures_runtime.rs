@@ -1497,3 +1497,108 @@ fn unlanded_explore_shots_are_never_gating_findings() {
     // a black-frame trip may still fire as capture_clear_trap
     // (a real finding) — allowed, never required.
 }
+
+/// r2 NIT 1 fold: the manifest's duty/capability split. With an
+/// AUTHORED capture landed AND explore auto-rows present, the
+/// manifest must keep `landed` denominated in the authored duty
+/// only (`expected`: 1, `landed`: 1) and report the auto rows in
+/// the SEPARATE `explore_landed` field — never inflated by (and
+/// never inflating) the authored ledger. A regression mixing the
+/// two shows `landed > expected` with no failing test today; this
+/// twin is the pin (RED-proved: neutering the auto-row exclusion
+/// makes it fail on the `landed` count).
+#[test]
+fn manifest_keeps_authored_duty_and_explore_capability_split() {
+    if gpu_tests_skipped() {
+        eprintln!("skipping: BEVY_PLAYTEST_TEST_SKIP_GPU set");
+        return;
+    }
+    let _slot = common::run_slot();
+    let root = std::env::temp_dir().join(format!(
+        "bp-manifest-split-{}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&root).unwrap();
+    // One AUTHORED capture (fires at frame 10, certainly inside
+    // the 60-frame budget) plus the knob ON: both kinds of rows
+    // land, so both ledgers are populated and the split is
+    // observable.
+    let json = format!(
+        r#""captures":[{{ "frame": 10, "tag": "authored_shot" }}],
+           "captures_root": "{}",
+           "explore_captures": 4"#,
+        root.display()
+    );
+    let scenario = explorer_scenario_with_knob(&json);
+    let mut app = gpu_app(|app| {
+        app.add_systems(Startup, |mut commands: Commands| {
+            commands.spawn(Camera2d);
+        });
+    });
+    let report = run_scenario(&mut app, &scenario).expect("run completes");
+    let authored_rows: Vec<_> = report
+        .captures
+        .iter()
+        .filter(|c| c.tag == "authored_shot")
+        .collect();
+    let explore_rows: Vec<_> = report
+        .captures
+        .iter()
+        .filter(|c| {
+            c.tag.starts_with("explore_")
+                && c.tag
+                    .strip_prefix("explore_")
+                    .is_some_and(|rest| rest.bytes().all(|b| b.is_ascii_digit()))
+        })
+        .collect();
+    assert!(
+        !authored_rows.is_empty() && !explore_rows.is_empty(),
+        "the twin needs BOTH ledgers populated (authored: {:?}, explore: {:?})",
+        authored_rows,
+        explore_rows
+    );
+    // Locate the run dir via a row's outdir and parse the
+    // manifest the engine wrote.
+    let dir = std::path::PathBuf::from(
+        report
+            .captures
+            .first()
+            .and_then(|c| c.outdir.clone())
+            .expect("rows record their outdir"),
+    );
+    let manifest: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(dir.join("captures.json")).expect("manifest exists"),
+    )
+    .expect("manifest parses");
+    assert_eq!(
+        manifest["expected"].as_u64(),
+        Some(1),
+        "expected is the AUTHORED count only: {manifest}"
+    );
+    assert_eq!(
+        manifest["landed"].as_u64(),
+        Some(1),
+        "landed must stay denominated in the authored duty (r2 NIT 1): \
+         mixing auto rows in would show 1 + N here: {manifest}"
+    );
+    let explore_landed = manifest["explore_landed"]
+        .as_u64()
+        .expect("explore_landed is stamped whenever auto rows exist");
+    let landed_auto_rows = explore_rows
+        .iter()
+        .filter(|c| c.png_file_name.is_some())
+        .count() as u64;
+    assert_eq!(
+        explore_landed, landed_auto_rows,
+        "explore_landed must count exactly the landed auto rows: {manifest}"
+    );
+    assert!(
+        explore_landed > 0,
+        "the twin's scene must land at least one auto row (else the \
+         split is unobservable): {manifest}"
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}
