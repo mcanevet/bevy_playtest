@@ -49,6 +49,7 @@ fn battery_params_override_flows_to_report_effective_params() {
         timeout_secs: 60,
         seed_override: None,
         params_override: Some(overrides),
+        explore_captures: None,
     })
     .expect("parameterized run completes");
 
@@ -89,6 +90,7 @@ fn battery_bot_overrides_stamp_the_report() {
         timeout_secs: 60,
         seed_override: None,
         params_override: Some(overrides),
+        explore_captures: None,
     })
     .expect("parameterized run completes");
 
@@ -107,6 +109,7 @@ fn builtin_scenario_applies_external_bot_overrides_seed_in_child_and_summary() {
         timeout_secs: 60,
         seed_override: None,
         params_override: Some(overrides),
+        explore_captures: None,
     })
     .expect("builtin smoke with bot_overrides completes");
     assert_eq!(report.effective_seeds, vec![77]);
@@ -136,6 +139,7 @@ fn builtin_scenario_applies_external_bot_overrides_seed_in_child_and_summary() {
         timeout_secs: 60,
         seed_override: Some(77),
         params_override: None,
+        explore_captures: None,
     })
     .expect("builtin smoke with seed_override completes");
     assert_eq!(report.effective_seeds, control.effective_seeds);
@@ -181,6 +185,7 @@ fn parameterized_scenario_file_reports_effective_seed_through_loader_seam() {
         timeout_secs: 60,
         seed_override: None,
         params_override: None,
+        explore_captures: None,
     })
     .expect("parameterized scenario completes");
     assert_eq!(report.effective_seeds, vec![13]);
@@ -218,6 +223,7 @@ fn battery_rejects_unknown_preset_in_layer() {
         timeout_secs: 60,
         seed_override: None,
         params_override: Some(overrides),
+        explore_captures: None,
     })
     .unwrap_err();
     // Since the rejection-skeleton slice (B3, roundtable v0.25) the
@@ -234,6 +240,73 @@ fn battery_rejects_unknown_preset_in_layer() {
         }
         other => panic!("expected ConfigRejected, got {other}"),
     }
+}
+
+#[test]
+fn battery_rejects_legacy_bot_overrides_explore_with_migration_message() {
+    // Legacy `{"bot_overrides":{"explore":true}}` must reach the
+    // ConfigRejected path (exit 3) with the migration pointer, not a
+    // bare serde unknown-field error.
+    let _slot = common::run_slot();
+    let dir = std::env::temp_dir().join(format!(
+        "bevy_playtest_params_explore_{}_{}",
+        std::process::id(),
+        line!()
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    let scenario = dir.join("scenario.json");
+    std::fs::write(&scenario, PARAMETERIZED_SCENARIO).unwrap();
+
+    let overrides = parse_env_params(r#"{"bot_overrides":{"explore":true}}"#).unwrap();
+    let err = run_with_config(&BatteryConfig {
+        binary: env!("CARGO_BIN_EXE_takeover_demo").to_string(),
+        scenario: scenario.to_string_lossy().into_owned(),
+        timeout_secs: 60,
+        seed_override: None,
+        params_override: Some(overrides),
+        explore_captures: None,
+    })
+    .unwrap_err();
+    match err {
+        BatteryError::ConfigRejected { reason, .. } => {
+            assert!(reason.contains("bot_overrides.explore"), "{reason}");
+            assert!(reason.contains("\"explorer\""), "{reason}");
+        }
+        other => panic!("expected ConfigRejected, got {other}"),
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn battery_builtin_literal_rejects_legacy_bot_overrides_explore() {
+    // Builtin scenario literals (smoke/battery) must validate
+    // bot_overrides too: legacy explore rejects with the migration
+    // message and config error (exit 3) before running anything.
+    let _slot = common::run_slot();
+    let dir = std::env::temp_dir().join(format!(
+        "bevy_playtest_params_builtin_explore_{}_{}",
+        std::process::id(),
+        line!()
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    let overrides = parse_env_params(r#"{"bot_overrides":{"explore":true}}"#).unwrap();
+    let err = run_with_config(&BatteryConfig {
+        binary: env!("CARGO_BIN_EXE_takeover_demo").to_string(),
+        scenario: "battery".to_string(),
+        timeout_secs: 60,
+        seed_override: None,
+        params_override: Some(overrides),
+        explore_captures: None,
+    })
+    .unwrap_err();
+    match err {
+        BatteryError::ConfigRejected { reason, .. } => {
+            assert!(reason.contains("bot_overrides.explore"), "{reason}");
+            assert!(reason.contains("\"explorer\""), "{reason}");
+        }
+        other => panic!("expected ConfigRejected, got {other}"),
+    }
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -280,3 +353,194 @@ fn registered_preset_via_api_contributates_lowest_layer() {
 // other subprocess tests via `common::run_slot()` where present.
 // (Kept off here: params tests use distinct temp dirs and env
 // payloads, and the harness strips stray env vars per child.)
+
+// ---------------------------------------------------------------------------
+// battery_explore_captures: the free-walkthrough knob's external
+// parameter channel (the scenario-free activation path).
+// ---------------------------------------------------------------------------
+
+#[test]
+fn battery_explore_captures_field_flows_to_report_provenance() {
+    // The full chain for the knob: BatteryConfig field -> child
+    // ENV_PARAMS -> builtin battery literal applies it ->
+    // effective_params stamps the provenance so the run is
+    // reproducible from its own report. (Landing actual PNGs is
+    // GPU territory — the captures_runtime suite owns that; this
+    // twin pins the WIRING and the provenance.)
+    let _slot = common::run_slot();
+    let dir = std::env::temp_dir().join(format!(
+        "bevy_playtest_params_explore_field_{}_{}",
+        std::process::id(),
+        line!()
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    let report = run_with_config(&BatteryConfig {
+        binary: env!("CARGO_BIN_EXE_takeover_demo").to_string(),
+        scenario: "battery".to_string(),
+        timeout_secs: 120,
+        seed_override: None,
+        params_override: None,
+        explore_captures: Some(2),
+    })
+    .expect("battery run with the knob completes");
+    let eff = report.effective_params.expect("run was parameterized");
+    assert_eq!(
+        eff.sources.get("battery_explore_captures"),
+        Some(&bevy_playtest::params::ParamSource::External),
+        "the knob must stamp External provenance: {:?}",
+        eff.sources
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn battery_rejects_unknown_builtin_param_and_bad_knob_values() {
+    // The builtin battery literal accepts ONLY
+    // battery_explore_captures as an external param: anything
+    // else would substitute nowhere (silently doing nothing),
+    // and a non-integer/out-of-range knob value rejects loudly —
+    // the unused-param guard's rationale applied to the builtin
+    // path. Pure seams, no child process needed: the parent
+    // serializes, the takeover parses strictly at config time.
+    let _slot = common::run_slot();
+
+    // Unknown key via the parent -> child path.
+    let overrides = parse_env_params(r#"{"params":{"battery_some_other_thing": 1}}"#).unwrap();
+    let dir = std::env::temp_dir().join(format!(
+        "bevy_playtest_params_explore_unknown_{}_{}",
+        std::process::id(),
+        line!()
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    let err = run_with_config(&BatteryConfig {
+        binary: env!("CARGO_BIN_EXE_takeover_demo").to_string(),
+        scenario: "battery".to_string(),
+        timeout_secs: 120,
+        seed_override: None,
+        params_override: Some(overrides),
+        explore_captures: None,
+    })
+    .unwrap_err();
+    match &err {
+        BatteryError::ConfigRejected { reason, .. } => {
+            assert!(reason.contains("battery_some_other_thing"), "{reason}");
+            assert!(reason.contains("battery_explore_captures"), "{reason}");
+        }
+        other => panic!("expected ConfigRejected, got {other}"),
+    }
+
+    // Bad values straight through the scenario builder seam
+    // (no process spawn: the parse+validate of the builtin with
+    // params is pure).
+    for raw in [
+        "{\"params\":{\"battery_explore_captures\": 0}}",
+        "{\"params\":{\"battery_explore_captures\": 513}}",
+        "{\"params\":{\"battery_explore_captures\": \"eight\"}}",
+    ] {
+        let overrides = parse_env_params(raw).unwrap();
+        let err = bevy_playtest::plugin::battery_scenario_with_params(&overrides).unwrap_err();
+        assert!(
+            err.contains("battery_explore_captures"),
+            "value rejection must name the key ({raw}): {err}"
+        );
+    }
+
+    // The good value parses and re-validates clean.
+    let overrides = parse_env_params(r#"{"params":{"battery_explore_captures": 8}}"#).unwrap();
+    let (scenario, provenance) = bevy_playtest::plugin::battery_scenario_with_params(&overrides)
+        .expect("8 is a legal knob value");
+    assert_eq!(scenario.explore_captures, Some(8));
+    let provenance = provenance.expect("applied knob stamps provenance");
+    assert_eq!(
+        provenance.sources.get("battery_explore_captures"),
+        Some(&bevy_playtest::params::ParamSource::External)
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// r1 BLOCKER 2 fold: when the battery knob AND an external
+/// bot_overrides layer are BOTH present, the report must carry
+/// BOTH in effective_params — the overrides provenance can no
+/// longer be clobbered by the knob's stamp (a member with a seed
+/// override plus captures stays reproducible from its own
+/// report). Runs the takeover path end-to-end.
+#[test]
+fn battery_knob_and_bot_overrides_both_stamp_provenance() {
+    let _slot = common::run_slot();
+    let dir = std::env::temp_dir().join(format!(
+        "bevy_playtest_params_explore_merge_{}_{}",
+        std::process::id(),
+        line!()
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    let overrides = parse_env_params(
+        r#"{"bot_overrides":{"seed":1234},"params":{"battery_explore_captures":2}}"#,
+    )
+    .unwrap();
+    let report = run_with_config(&BatteryConfig {
+        binary: env!("CARGO_BIN_EXE_takeover_demo").to_string(),
+        scenario: "battery".to_string(),
+        timeout_secs: 120,
+        seed_override: None,
+        params_override: Some(overrides),
+        explore_captures: None,
+    })
+    .expect("battery run with knob+overrides completes");
+    let eff = report.effective_params.expect("run was parameterized");
+    assert_eq!(
+        eff.sources.get("battery_explore_captures"),
+        Some(&bevy_playtest::params::ParamSource::External),
+        "the knob must stamp External provenance: {:?}",
+        eff.sources
+    );
+    let bot = eff
+        .bot_overrides
+        .as_ref()
+        .expect("bot_overrides must ride the SAME stamp (r1 BLOCKER 2): the seed override applied and must be reproducible from the report");
+    assert_eq!(bot.seed, Some(1234), "the override layer survived intact");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// r1 BLOCKER 1 fold (battery reach): a bot_overrides layer that
+/// flips the battery's explorer PASSIVE while the knob asks for
+/// captures must REJECT at child config load — the re-lint-after-
+/// overrides. The unmodified literal validates; only the EFFECTIVE
+/// (passive) bot makes the knob vacuous, so only the combined
+/// check catches it. Pure seam: apply + validate.
+#[test]
+fn battery_knob_with_passivizing_overrides_rejects_at_lint() {
+    let overrides = parse_env_params(
+        r#"{"bot_overrides":{"passive":true},"params":{"battery_explore_captures":8}}"#,
+    )
+    .unwrap();
+    // The knob's own application seam (params first — it sets the
+    // field), THEN the passivizing overrides — the exact order the
+    // takeover uses (apply-params, re-lint, apply-bot-overrides,
+    // re-lint). Only the SECOND lint can see the vacuous combo.
+    let (mut scenario, _) = bevy_playtest::plugin::battery_scenario_with_params(&overrides)
+        .expect("knob-applied literal validates while the bot is still active");
+    bevy_playtest::params::apply_bot_overrides(&mut scenario, overrides.bot_overrides.as_ref());
+    let err = bevy_playtest::scenario::validate_scenario(&scenario).unwrap_err();
+    let msg = err.to_string();
+    assert!(
+        msg.contains("ACTIVE"),
+        "post-override re-lint must reject the vacuous knob, got: {msg}"
+    );
+}
+
+/// r1 NIT 4 fold: an external PRESET on the battery literal can
+/// substitute nowhere (the literal declares no tokens) — the same
+/// honesty rule as an unknown param key. Must reject, never
+/// silently drop.
+#[test]
+fn battery_literal_rejects_external_preset() {
+    let overrides =
+        parse_env_params(r#"{"preset":"some_preset","params":{"battery_explore_captures":8}}"#)
+            .unwrap();
+    let err = bevy_playtest::plugin::battery_scenario_with_params(&overrides).unwrap_err();
+    assert!(
+        err.contains("preset") && err.contains("token"),
+        "preset rejection must name the offense: {err}"
+    );
+}

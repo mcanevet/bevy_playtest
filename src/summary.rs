@@ -95,6 +95,7 @@ pub fn render_summary_with(
     let mut out = String::new();
     out.push_str(&format!("playtest summary: {scenario}\n"));
     render_explored(&mut out, report);
+    render_explore_captures(&mut out, report);
     render_oracles(&mut out, report);
     render_verdict(&mut out, report, &seeds, report_path);
     out
@@ -381,6 +382,58 @@ fn run_completed_evidence(report: &PlaytestReport) -> bool {
         || report.capability_census.is_some()
         || report.finding_summary.is_some()
         || report.issue_gate.is_some()
+}
+
+/// Explore auto-captures: one compact presence line when the run
+/// produced any (K landed / L attempted, outdir pointer). Absent
+/// entirely when none were attempted - the additive convention;
+/// absence never claims "configured off", it just means this run
+/// has nothing to show.
+fn render_explore_captures(out: &mut String, report: &PlaytestReport) {
+    let rows: Vec<&crate::state::ReportCapture> = report
+        .captures
+        .iter()
+        .filter(|c| {
+            c.tag.starts_with("explore_")
+                && c.caption
+                    .as_deref()
+                    .is_some_and(|c| c.starts_with("explore auto-capture"))
+        })
+        .collect();
+    // Issued count (r1 BLOCKER 3 fold): the denominator is what
+    // the driver ENQUEUED, not what survived to a row -- a shot
+    // whose readback raced the run end leaves no row at all, so
+    // a rows-only denominator would launder the loss (7/7 while
+    // 8 were issued). `explore_captures_issued` carries the
+    // truth; the rows-only fallback serves legacy reports written
+    // before the field existed.
+    let issued = report
+        .explore_captures_issued
+        .map(|n| n as usize)
+        .unwrap_or(rows.len())
+        .max(rows.len());
+    if issued == 0 {
+        return;
+    }
+    let landed = rows.iter().filter(|c| c.png_file_name.is_some()).count();
+    let outdir = rows
+        .iter()
+        .find_map(|c| c.outdir.clone())
+        .unwrap_or_default();
+    let lost = issued - landed;
+    out.push_str(&format!(
+        "explore captures: {landed}/{issued} landed (PNGs in {}){}\n",
+        if outdir.is_empty() {
+            "(unavailable)"
+        } else {
+            &outdir
+        },
+        if lost > 0 {
+            format!(" [note: {lost} issued shot(s) did not land before run end]")
+        } else {
+            String::new()
+        }
+    ));
 }
 
 fn render_oracles(out: &mut String, report: &PlaytestReport) {
@@ -891,5 +944,61 @@ mod tests {
         assert!(text.contains("seeds: 42"), "{text}");
         let plain = render_summary(&report, "battery", None);
         assert!(plain.contains("seeds: scenario default"), "{plain}");
+    }
+
+    /// One landed explore row for the summary-line twins: tag in
+    /// the auto grammar, the auto caption prefix the renderer
+    /// double-checks, a PNG file (landed).
+    fn landed_explore_row(seq: u32) -> crate::state::ReportCapture {
+        serde_json::from_value(serde_json::json!({
+            "tag": format!("explore_{seq:03}"),
+            "requested_frame": seq, "landed_frame": seq,
+            "caption": format!("explore auto-capture: place #{seq} first reached at frame {seq}"),
+            "png_file_name": format!("explore_{seq:03}_{}.png", seq),
+            "outdir": "/tmp/caps"
+        }))
+        .expect("row parses")
+    }
+
+    #[test]
+    fn explore_captures_line_denominates_by_issued_and_notes_losses() {
+        // r1 BLOCKER 3 fold: 3 landed rows but 4 ISSUED — the
+        // denominator must be the issued count (rows-only would
+        // launder the lost shot as 3/3) and the loss must be
+        // called out explicitly.
+        let mut report = base_report();
+        report.captures = vec![
+            landed_explore_row(0),
+            landed_explore_row(1),
+            landed_explore_row(2),
+        ];
+        report.explore_captures_issued = Some(4);
+        let text = render_summary(&report, "battery", None);
+        assert!(
+            text.contains("explore captures: 3/4 landed"),
+            "denominator must be issued, not rows: {text}"
+        );
+        assert!(
+            text.contains("1 issued shot(s) did not land"),
+            "the lost shot must be named: {text}"
+        );
+    }
+
+    #[test]
+    fn explore_captures_line_absent_when_nothing_issued() {
+        // The knob off (field None, no rows) must render NO line —
+        // byte-identical pre-feature summaries.
+        let report = base_report();
+        let text = render_summary(&report, "battery", None);
+        assert!(!text.contains("explore captures"), "{text}");
+        // Issued-but-all-lost (no rows at all) still renders the
+        // honest line: 0/2 with the loss note.
+        let mut lost = base_report();
+        lost.explore_captures_issued = Some(2);
+        let text = render_summary(&lost, "battery", None);
+        assert!(
+            text.contains("explore captures: 0/2 landed"),
+            "issued-with-no-rows must still disclose: {text}"
+        );
     }
 }

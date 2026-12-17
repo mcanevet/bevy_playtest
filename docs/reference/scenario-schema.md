@@ -2411,6 +2411,56 @@ Two gating rules ride the findings surface:
   certainly a renders-nothing proxy or a fade to black — gating
   unless the scenario says `expect_clear: true`.
 
+## Explorer auto-captures (`explore_captures`)
+
+`"explore_captures": N` turns the explorer's free walkthrough into
+screenshots automatically: every NEW place the explorer first
+reaches enqueues a capture (auto tag `explore_<k>`, auto caption
+naming the place ordinal and the first-reach frame), up to N
+total. There is nothing to author beyond the number — no frames
+to guess, no event names to resolve; the bot's own exploration
+chooses the moments.
+
+Rules:
+
+- Absent = off (byte-identical behavior). `0` rejects (a no-op
+  masquerading as configuration); `> 512` rejects (each capture
+  is a real render; bound the walkthrough).
+- Requires an explorer bot: the field promises NEW-PLACE moments
+  and only the explorer first-reaches places; any other bot set
+  rejects at lint with a message saying exactly that. A PASSIVE
+  explorer is equally vacuous (passive bots archive nothing) and
+  rejects the same way — as does a battery run whose external
+  `bot_overrides` flip the bot passive (re-linted after overrides
+  act).
+- Requires the `screen` feature, like `captures` (the same
+  engine, the same load-time rejection without the feature).
+- Auto captures participate in the one-in-flight dispatch
+  discipline and the black-capture tripwire (a black explore
+  capture IS a real finding — the bot reached a place whose
+  screen never drew). They are INFORMATIONAL on unfulfillment:
+  a late new-place whose shot cannot land before run end never
+  becomes a gating `capture_unfulfilled` violation — the bot DID
+  reach the place; the shutter ran out of runway. The loss is
+  disclosed honestly instead: the report carries
+  `explore_captures_issued` (every shot enqueued), and the
+  SUMMARY prints `explore captures: K/L landed` — issued (L)
+  minus landed (K) is exactly the shots lost to the runway, with
+  an explicit `[note: ...]` when any were lost.
+- Tag reservation: the engine mints `explore_<zero-padded digits>`
+  (`explore_000`...) for auto captures. AUTHORED tags matching
+  that exact shape reject at lint (they would be misattributed to
+  the auto ledger); plain `explore_cave`-style tags stay lawful.
+- PNGs land under the same run-indexed outdir as authored
+  captures (`<captures_root>/<scenario>/<n>/explore_<k>_<frame>.png`).
+- The battery parent can enable the feature WITHOUT any scenario
+  document: `BatteryConfig { explore_captures: Some(N), .. }` in
+  code, or `BEVY_PLAYTEST_EXPLORE_CAPTURES=N` in the parent's
+  environment, both traveling to the child as the external
+  parameter `battery_explore_captures` (see
+  [Parameterization](#parameterization-params-preset-external-layer)).
+  Provenance is stamped on the report via `effective_params`.
+
 ## Informational consistency oracles
 
 Two built-in rules run without any authored declaration and ship

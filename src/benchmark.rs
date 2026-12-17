@@ -385,6 +385,7 @@ pub fn run_variant_with_policy(
                     timeout_secs: 900,
                     seed_override: Some(seed),
                     params_override: crate::params::policy_overrides(policy),
+                    explore_captures: None,
                 },
                 scenario_duration,
             );

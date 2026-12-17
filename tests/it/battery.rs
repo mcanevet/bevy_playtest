@@ -43,6 +43,7 @@ fn battery_child_runs_in_its_own_cwd_and_home() {
         scenario: BUILTIN_BATTERY.to_string(),
         timeout_secs: 30,
         params_override: None,
+        explore_captures: None,
     })
     .expect_err("marker child writes no report, so the run must fail");
     // The child exits 0 after its self-checks — that refusal to
@@ -89,6 +90,7 @@ fn gpu_panic_gets_named_failure_with_remediation() {
         scenario: BUILTIN_BATTERY.to_string(),
         timeout_secs: 30,
         params_override: None,
+        explore_captures: None,
     })
     .expect_err("GPU-panic child writes no report, so the run must fail");
     match &err {
@@ -122,6 +124,7 @@ fn generic_panic_keeps_plain_no_report_failure() {
         scenario: BUILTIN_BATTERY.to_string(),
         timeout_secs: 30,
         params_override: None,
+        explore_captures: None,
     })
     .expect_err("generic-panic child writes no report, so the run must fail");
     match &err {
@@ -148,6 +151,7 @@ fn bounded_drain_survives_a_held_pipe() {
         scenario: BUILTIN_BATTERY.to_string(),
         timeout_secs: 3,
         params_override: None,
+        explore_captures: None,
     })
     .expect_err("parking child writes no report, so the run must fail");
     match &err {
@@ -189,6 +193,7 @@ fn held_pipe_does_not_block_exit_diagnosis() {
         scenario: BUILTIN_BATTERY.to_string(),
         timeout_secs: 3,
         params_override: None,
+        explore_captures: None,
     })
     .expect_err("grandchild-spawning child writes no report, so the run must fail");
     match &err {
@@ -228,6 +233,7 @@ fn os_randomness_is_deterministic_per_seed() {
             timeout_secs: 60,
             seed_override,
             params_override: None,
+            explore_captures: None,
         })
         .expect("demo run completes")
     };
@@ -309,6 +315,7 @@ fn summary_is_written_by_default_with_stable_files() {
         timeout_secs: 60,
         seed_override: None,
         params_override: None,
+        explore_captures: None,
     })
     .expect("demo run completes");
     assert_eq!(
@@ -374,6 +381,7 @@ fn summary_opt_out_writes_no_artifacts_and_cleans_legacy_paths() {
         timeout_secs: 60,
         seed_override: None,
         params_override: None,
+        explore_captures: None,
     })
     .expect("demo run completes");
     assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
@@ -401,6 +409,7 @@ fn early_failure_cleans_stale_legacy_artifacts_without_writing_pass_summary() {
         timeout_secs: 1,
         seed_override: None,
         params_override: None,
+        explore_captures: None,
     })
     .expect_err("missing binary is an infrastructure error");
     assert!(matches!(
@@ -432,4 +441,117 @@ fn dummy_pass_report() -> bevy_playtest::state::PlaytestReport {
         }"#,
     )
     .expect("dummy report parses")
+}
+
+/// r1 NIT 3 fold: a `params_override` carrying
+/// `battery_explore_captures` COMPETES with the field/env knob for
+/// the same key. Ambiguity is a config error, never a silent
+/// ambient-beats-coded win.
+#[test]
+fn battery_knob_colliding_with_params_override_key_rejects() {
+    let _slot = common::run_slot();
+    let overrides =
+        bevy_playtest::params::parse_env_params(r#"{"params":{"battery_explore_captures": 3}}"#)
+            .unwrap();
+    let dir = std::env::temp_dir().join(format!(
+        "bevy_playtest_battery_knob_collision_{}_{}",
+        std::process::id(),
+        line!()
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    let err = run_with_config(&BatteryConfig {
+        seed_override: None,
+        binary: env!("CARGO_BIN_EXE_takeover_demo").to_string(),
+        scenario: BUILTIN_BATTERY.to_string(),
+        timeout_secs: 30,
+        params_override: Some(overrides),
+        explore_captures: Some(2),
+    })
+    .expect_err("two owners for one key must fail the run");
+    match &err {
+        BatteryError::ConfigRejected { reason, .. } => {
+            assert!(
+                reason.contains("battery_explore_captures") && reason.contains("compete"),
+                "collision rejection must name the competing key: {reason}"
+            );
+        }
+        other => panic!("collision must be a config error, got {other:?}"),
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// r1 NIT 2 + NIT 5 folds: a typo'd `BEVY_PLAYTEST_EXPLORE_CAPTURES`
+/// is a CONFIG error (never a spawn-shaped claim), and a knob set
+/// with a NON-battery scenario path (a file) is likewise a config
+/// error — the key would substitute nowhere (the duration-variant
+/// battery is a file from the child's perspective too).
+#[test]
+fn battery_knob_misconfigurations_fail_as_config_errors() {
+    let _slot = common::run_slot();
+    struct Restore;
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            // SAFETY: test env mutation, serialized by the run slot.
+            unsafe { std::env::remove_var(bevy_playtest::battery::ENV_EXPLORE_CAPTURES) };
+        }
+    }
+
+    // Typo'd env value -> ConfigRejected naming the env var.
+    // SAFETY: test env mutation, serialized by the run slot.
+    unsafe { std::env::set_var(bevy_playtest::battery::ENV_EXPLORE_CAPTURES, "many") };
+    let restore = Restore;
+    let err = run_with_config(&BatteryConfig {
+        seed_override: None,
+        binary: env!("CARGO_BIN_EXE_takeover_demo").to_string(),
+        scenario: BUILTIN_BATTERY.to_string(),
+        timeout_secs: 30,
+        params_override: None,
+        explore_captures: None,
+    })
+    .expect_err("typo'd knob must fail the run");
+    match &err {
+        BatteryError::ConfigRejected { reason, .. } => {
+            assert!(
+                reason.contains(bevy_playtest::battery::ENV_EXPLORE_CAPTURES),
+                "rejection must name the env var: {reason}"
+            );
+        }
+        other => panic!("typo'd knob must be a config error, got {other:?}"),
+    }
+    drop(restore);
+
+    // Legal value + NON-battery scenario -> ConfigRejected: the
+    // knob has no landing zone on a file scenario. A tiny file
+    // scenario suffices — the parent rejects BEFORE any spawn.
+    let dir = std::env::temp_dir().join(format!(
+        "bevy_playtest_battery_knob_route_{}_{}",
+        std::process::id(),
+        line!()
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    let scenario_path = dir.join("scenario.json");
+    std::fs::write(
+        &scenario_path,
+        r#"{"bot":{"type":"explorer","seed":42},"duration_s":0.05,"tps":60}"#,
+    )
+    .unwrap();
+    let err = run_with_config(&BatteryConfig {
+        seed_override: None,
+        binary: env!("CARGO_BIN_EXE_takeover_demo").to_string(),
+        scenario: scenario_path.to_string_lossy().into_owned(),
+        timeout_secs: 30,
+        params_override: None,
+        explore_captures: Some(2),
+    })
+    .expect_err("knob on a file scenario has no landing zone");
+    match &err {
+        BatteryError::ConfigRejected { reason, .. } => {
+            assert!(
+                reason.contains("builtin"),
+                "routing rejection must name the builtin-battery restriction: {reason}"
+            );
+        }
+        other => panic!("routing must be a config error, got {other:?}"),
+    }
+    let _ = std::fs::remove_dir_all(&dir);
 }

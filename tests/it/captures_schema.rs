@@ -371,3 +371,138 @@ fn capture_on_event_unresolvable_short_name_rejects_at_run_start() {
 /// `ObjectiveWhon`, so the resolution outcome is unambiguous).
 #[derive(bevy_ecs::prelude::Message)]
 struct TEvent4Channel;
+
+// ---------------------------------------------------------------------------
+// Explorer auto-captures (`explore_captures`): validation twins
+// (free-walkthrough build). Same litmus discipline as T1 above.
+// ---------------------------------------------------------------------------
+
+/// Minimal explorer scenario with the explore_captures knob.
+fn explorer_with_knob(knob: &str) -> Scenario {
+    let comma = if knob.is_empty() { "" } else { "," };
+    let json = format!(
+        r#"{{"bot":{{"type":"explorer","seed":42}},"duration_s":3.0,"tps":60{comma}{knob}}}"#
+    );
+    serde_json::from_str(&json).unwrap()
+}
+
+/// `explore_captures: 0` is a no-op masquerading as configuration.
+/// Off is ABSENT (additive-field doctrine); 0 is a typo-shaped
+/// mistake and must reject, never silently behave like absent.
+#[test]
+fn explore_captures_zero_rejects_at_load() {
+    let scenario = explorer_with_knob(r#""explore_captures": 0"#);
+    let err = validate_scenario(&scenario).unwrap_err();
+    let msg = err.to_string();
+    assert!(
+        msg.contains("explore_captures") && msg.contains("no-op"),
+        "rejection must name the field and the no-op offense, got: {msg}"
+    );
+}
+
+/// Above the sanity cap (512): each capture is a real render; a
+/// runaway cap would turn a walkthrough into a render farm.
+#[test]
+fn explore_captures_above_cap_rejects_at_load() {
+    let scenario = explorer_with_knob(r#""explore_captures": 513"#);
+    let err = validate_scenario(&scenario).unwrap_err();
+    let msg = err.to_string();
+    assert!(
+        msg.contains("explore_captures") && msg.contains("512"),
+        "rejection must name the field and the cap, got: {msg}"
+    );
+}
+
+/// The field promises NEW-PLACE moments; only the explorer
+/// first-reaches places. Any other bot set makes the promise
+/// vacuous — reject loudly, never parse into a silent no-op.
+#[test]
+fn explore_captures_without_explorer_rejects_at_load() {
+    let json = r#"{"bot":{"type":"chaos","seed":42},"duration_s":3.0,"tps":60,
+        "explore_captures": 4}"#;
+    let scenario: Scenario = serde_json::from_str(json).unwrap();
+    let err = validate_scenario(&scenario).unwrap_err();
+    let msg = err.to_string();
+    assert!(
+        msg.contains("explorer"),
+        "rejection must say the explorer is required, got: {msg}"
+    );
+}
+
+/// Boundary: the cap itself (512) is legal; a scenario author who
+/// really wants 512 shots may have them.
+#[test]
+fn explore_captures_at_cap_loads_clean() {
+    let scenario = explorer_with_knob(r#""explore_captures": 512"#);
+    validate_scenario(&scenario).expect("512 is the cap, not over it");
+}
+
+/// Sanity: absent stays off and clean — the additive-field doctrine
+/// pins that every pre-existing scenario keeps validating.
+#[test]
+fn explore_captures_absent_stays_clean() {
+    let scenario = explorer_with_knob("");
+    validate_scenario(&scenario).expect("absent = off, byte-identical");
+}
+
+/// A typo'd key must reject at PARSE (deny_unknown_fields seals
+/// the scenario root): "explore_capture" must never load as
+/// silently-absent explore_captures.
+#[test]
+fn explore_captures_typo_key_rejects_at_parse() {
+    let json = r#"{"bot":{"type":"explorer","seed":42},"duration_s":3.0,"tps":60,
+        "explore_capture": 4}"#;
+    let err = serde_json::from_str::<Scenario>(json).unwrap_err();
+    let msg = err.to_string();
+    assert!(
+        msg.contains("explore_capture"),
+        "parse rejection must echo the typo'd key, got: {msg}"
+    );
+}
+
+/// r1 BLOCKER 1 fold: a PASSIVE explorer is as vacuous as no
+/// explorer — passive bots archive nothing, so the knob would
+/// configure itself on and produce zero evidence, zero findings,
+/// zero summary lines: the believed-it-ran failure mode at its
+/// purest. Must reject at lint naming the passivity.
+#[test]
+fn explore_captures_with_passive_explorer_rejects_at_load() {
+    let json = r#"{"bot":{"type":"explorer","seed":42,"passive":true},
+        "duration_s":3.0,"tps":60,"explore_captures": 4}"#;
+    let scenario: Scenario = serde_json::from_str(json).unwrap();
+    let err = validate_scenario(&scenario).unwrap_err();
+    let msg = err.to_string();
+    assert!(
+        msg.contains("ACTIVE"),
+        "rejection must name the active-explorer requirement, got: {msg}"
+    );
+}
+
+/// Control for the passive fold: the same explorer WITHOUT the
+/// passive modifier still validates clean with the knob on.
+#[test]
+fn explore_captures_with_active_explorer_still_loads_clean() {
+    let scenario = explorer_with_knob(r#""explore_captures": 4"#);
+    validate_scenario(&scenario).expect("non-passive explorer keeps the knob valid");
+}
+
+/// r1 NIT 1 fold: authored tags matching the auto-tag grammar
+/// (explore_ followed by digits) would be misattributed to the
+/// auto ledger in every downstream count. Lint reserves the
+/// pattern; `explore_cave`-shaped authored tags stay lawful.
+#[test]
+fn authored_capture_tag_in_auto_pattern_rejects_at_load() {
+    let scenario = scenario_with_captures(r#"{ "frame": 10, "tag": "explore_001" }"#);
+    let err = validate_scenario(&scenario).unwrap_err();
+    let msg = err.to_string();
+    assert!(
+        msg.contains("reserved"),
+        "rejection must name the reservation, got: {msg}"
+    );
+}
+
+#[test]
+fn authored_capture_tag_explore_wordish_stays_lawful() {
+    let scenario = scenario_with_captures(r#"{ "frame": 10, "tag": "explore_cave" }"#);
+    validate_scenario(&scenario).expect("wordish explore_ tags belong to authors");
+}
