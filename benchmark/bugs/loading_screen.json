@@ -1,0 +1,52 @@
+{
+  "fixture": "loading_screen",
+  "manifest_dir": "fixtures/loading_screen",
+  "bugs": [
+    {
+      "id": "unload_leaks_level_entities",
+      "description": "Unloading a level sets LevelLoading but forgets to despawn LevelComponents entities, leaking levels across loads",
+      "patch": "benchmark/patches/loading_screen/unload_leaks_level_entities.patch",
+      "expected_rules": [],
+      "reach": {
+        "resource_changed_times": {
+          "resource": "LoadingState",
+          "at_least": 2
+        }
+      }
+    },
+    {
+      "id": "confirmation_counter_never_ticks",
+      "description": "The confirmation frame counter never increments, so LoadingState stays LevelLoading after the first level load",
+      "patch": "benchmark/patches/loading_screen/confirmation_counter_never_ticks.patch",
+      "expected_rules": [],
+      "reach": {
+        "unmeasurable": "the confirmation counter and the absence of a subsequent LevelReady transition are not exposed in the state trace"
+      }
+    },
+    {
+      "id": "display_loading_screen_wrong_visibility",
+      "description": "The loading screen visibility match arms are swapped, showing the overlay while ready and hiding it while loading",
+      "patch": "benchmark/patches/loading_screen/display_loading_screen_wrong_visibility.patch",
+      "expected_rules": [],
+      "reach": null
+    },
+    {
+      "id": "ready_message_nobody_reads",
+      "description": "A LevelLoaded message is written on transition to LevelReady but no system ever reads it",
+      "patch": "benchmark/patches/loading_screen/ready_message_nobody_reads.patch",
+      "expected_rules": [],
+      "reach": {
+        "unmeasurable": "the state trace cannot distinguish the LevelReady transition that writes the message from earlier writes to LoadingState"
+      }
+    },
+    {
+      "id": "premature_level_ready",
+      "description": "Loading completion uses AND instead of OR and >= target, switching to LevelReady before assets finish loading",
+      "patch": "benchmark/patches/loading_screen/premature_level_ready.patch",
+      "expected_rules": [],
+      "reach": {
+        "unmeasurable": "the state trace cannot distinguish the delayed premature LevelReady transition from earlier writes to LoadingState"
+      }
+    }
+  ]
+}

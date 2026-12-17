@@ -1,0 +1,15 @@
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -133,10 +133,10 @@
+         .register_type::<Demon>()
+         .register_type::<Player>()
+         .register_type::<PileTarget>()
+-        .add_systems(Startup, setup)
++        .add_systems(Startup, (setup, tick_frame))
+         .add_systems(
+             Update,
+-            (demon_dynamics, player_breathing, tick_frame).chain(),
++            (demon_dynamics, player_breathing).chain(),
+         )
+         .run();
+ }

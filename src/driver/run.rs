@@ -657,6 +657,11 @@ pub(super) fn run_scenario_inner(
         app.cleanup();
     }
 
+    // Wrap the app's fallback error handler only after plugin build/finish so
+    // a handler installed during game setup is what gets wrapped. The guard
+    // restores originals on every `?`/early return/unwind at scope exit.
+    let _error_handler_guard = crate::system_error::install_guard(app);
+
     if scenario.single_threaded {
         force_single_threaded(app)?;
     }
@@ -1089,6 +1094,8 @@ pub(super) fn run_scenario_inner(
     // run still reports the coverage accrued before the crash.
     let coverage_summary: std::cell::RefCell<Option<crate::state::CoverageSummary>> =
         std::cell::RefCell::new(None);
+    let learned_summary: std::cell::RefCell<Option<crate::state::LearnedSummary>> =
+        std::cell::RefCell::new(None);
     let replay_phase = matches!(config.phase, EpisodePhase::Replay { .. });
     let trigger_stall = matches!(
         config.phase,
@@ -1123,6 +1130,19 @@ pub(super) fn run_scenario_inner(
         let mut reaction_detector = crate::input::reaction::ReactionDetector::default();
         let mut scheduler = crate::input::scheduler::Scheduler::default();
         let mut place_tracker = crate::input::archive::PlaceTracker::default();
+        let policy = scenario
+            .bot
+            .as_ref()
+            .map(|b| b.policy)
+            .unwrap_or(crate::scenario::BotPolicy::Scheduler);
+        let explorer_seed = scenario.bot.as_ref().map(|b| b.seed).unwrap_or_default();
+        let mut learned_policy = (explorer_bot && policy == crate::scenario::BotPolicy::Learned)
+            .then(|| crate::input::learned::LearnedPolicy::new(explorer_seed));
+        let mut pending_learned: Option<(
+            crate::input::learned::PolicyStateKey,
+            String,
+            crate::input::surface::Evidence,
+        )> = None;
         let mut ingested = 0usize;
         // Explorer v2 coverage bookkeeping (harness-only; never feeds
         // back into the bot's choices or the reaction detector).
@@ -1340,6 +1360,19 @@ pub(super) fn run_scenario_inner(
                     surface.screen,
                 );
                 let place_key = place.key;
+                let policy_state = learned_policy.as_ref().map(|_| {
+                    crate::input::learned::policy_state_key(
+                        app.world_mut(),
+                        &mut place_tracker,
+                        &ran_states,
+                        surface.screen,
+                    )
+                });
+                if let (Some(policy), Some(state)) = (learned_policy.as_mut(), policy_state) {
+                    if replay_prefix.is_none() {
+                        policy.observe_state(state);
+                    }
+                }
                 if replay_action_pushed {
                     place_tracker.mark_action();
                 }
@@ -1443,6 +1476,20 @@ pub(super) fn run_scenario_inner(
                             explorer_learned.insert(archetype.clone());
                         }
                     }
+                    if let Some((state, key, evidence)) = pending_learned.take() {
+                        if let (Some(policy), Some(result_state)) =
+                            (learned_policy.as_mut(), policy_state)
+                        {
+                            policy.observe_outcome(
+                                state,
+                                &key,
+                                evidence,
+                                record.reacted(),
+                                result_state,
+                                record.end_frame,
+                            );
+                        }
+                    }
                 }
                 ingested += records.len();
                 // Coverage bookkeeping from this frame's fresh surface:
@@ -1467,8 +1514,32 @@ pub(super) fn run_scenario_inner(
                 // gets its quiet frames between actions.
                 if want_plan {
                     scheduler.plan(surface);
-                    if let Some(work) = scheduler.emit(surface) {
+                    let work = match (learned_policy.as_ref(), policy_state) {
+                        (Some(policy), Some(state)) => {
+                            let preferences = policy.rank_candidates(
+                                state,
+                                surface
+                                    .keyed()
+                                    .map(|(key, candidate)| (key, candidate.evidence)),
+                            );
+                            scheduler.emit_with_preference(surface, &preferences)
+                        }
+                        _ => scheduler.emit(surface),
+                    };
+                    if let Some(work) = work {
                         explorer_last_probe_frame = Some(i);
+                        if let Some(policy) = learned_policy.as_mut() {
+                            if let (Some(key), Some(state)) = (&work.key, policy_state) {
+                                let evidence = surface
+                                    .by_key(key)
+                                    .map(|candidate| candidate.evidence)
+                                    .unwrap_or(crate::input::surface::Evidence::Blind);
+                                policy.record_selected(state, key, evidence);
+                                pending_learned = Some((state, key.clone(), evidence));
+                            } else {
+                                pending_learned = None;
+                            }
+                        }
                         let action_frame = frame + 1;
                         reaction_detector.begin_action(action_frame, work.action.clone(), None);
                         if let Some(mut queue) = app
@@ -1532,6 +1603,8 @@ pub(super) fn run_scenario_inner(
                     scheduler.tried_keys(),
                     scheduler.reacted_keys(),
                 ));
+                *learned_summary.borrow_mut() =
+                    learned_policy.as_ref().map(|policy| policy.summary());
             }
             // Replay prefix outcome: on a landed place, reset the
             // exploration state fresh and resume live exploration in this
@@ -1549,6 +1622,10 @@ pub(super) fn run_scenario_inner(
                     sinks::suppress_capture(false);
                     reaction_detector = crate::input::reaction::ReactionDetector::default();
                     scheduler = crate::input::scheduler::Scheduler::default();
+                    if let Some(policy) = learned_policy.as_mut() {
+                        *policy = crate::input::learned::LearnedPolicy::new(explorer_seed);
+                        pending_learned = None;
+                    }
                     explorer_learned.clear();
                     ingested = 0;
                     last_new_place_frame = frame;
@@ -1816,9 +1893,11 @@ pub(super) fn run_scenario_inner(
                 scheduler.tried_keys(),
                 scheduler.reacted_keys(),
             ));
+            *learned_summary.borrow_mut() = learned_policy.as_ref().map(|policy| policy.summary());
         }
     }));
     let coverage_summary = coverage_summary.into_inner();
+    let learned_summary = learned_summary.into_inner();
     let crash_detected = loop_result.is_err();
     app.world_mut().remove_resource::<ReplayPrefixActive>();
     sinks::suppress_capture(false);
@@ -2468,6 +2547,7 @@ pub(super) fn run_scenario_inner(
         battery_report_path: None,
         archive: archive_summary,
         coverage: coverage_summary,
+        learned: learned_summary,
         capability_census: Some(capability_census),
         #[cfg(feature = "takeover")]
         ui_surface: ui_surface_tracker.into_result(),

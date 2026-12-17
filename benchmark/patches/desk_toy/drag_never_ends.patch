@@ -1,0 +1,13 @@
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -280,8 +280,8 @@
+ }
+ 
+ /// Stop the current drag operation
+-fn end_drag(mut commands: Commands) {
+-    commands.remove_resource::<DragOperation>();
++fn end_drag(_commands: Commands) {
++    // The drag operation is never cleared when the button is released.
+ }
+ 
+ /// Drag the Bevy logo

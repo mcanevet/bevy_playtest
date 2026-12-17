@@ -247,6 +247,23 @@ fn render_candidates(out: &mut String, report: &PlaytestReport) {
             ));
         }
     }
+    if let Some(learned) = &report.learned {
+        out.push_str(&format!(
+            "    learned policy: {} states seen / {} visited ({} repeats), \n      {} actions selected across {} candidates, {} updates ({} attributed), \n      table {}/{} entries ({} evicted), cell {} decay {} frames\n",
+            learned.states_seen,
+            learned.states_visited,
+            learned.states_repeated,
+            learned.actions_selected,
+            learned.candidates_tried,
+            learned.updates,
+            learned.attributed_reactions,
+            learned.table_entries,
+            learned.states_seen.max(learned.table_entries),
+            learned.evictions,
+            learned.place_quantization_cell,
+            learned.decay_frames,
+        ));
+    }
 }
 
 fn render_places(out: &mut String, report: &PlaytestReport) {
@@ -295,6 +312,10 @@ const CORE_FAMILIES: &[Family] = &[
     Family {
         name: "panic",
         rules: &["panic"],
+    },
+    Family {
+        name: "system errors",
+        rules: &["system_error"],
     },
     Family {
         name: "logs",
@@ -432,6 +453,10 @@ fn render_oracles(out: &mut String, report: &PlaytestReport) {
             "panic" => (
                 completed || report.metrics.crash_detected || has_any_rule(report, family.rules),
                 "run did not complete; panic capture not recorded",
+            ),
+            "system errors" => (
+                completed || has_any_rule(report, family.rules),
+                "run did not complete; system-error capture not recorded",
             ),
             "logs" => (
                 report.log_capture_available == Some(true)

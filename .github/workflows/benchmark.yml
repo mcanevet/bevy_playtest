@@ -30,6 +30,13 @@ on:
       frames:
         description: Frame budget per run
         default: "5000"
+      policy:
+        description: Explorer action-selection policy (scheduler or learned)
+        type: choice
+        options:
+          - scheduler
+          - learned
+        default: scheduler
 
 concurrency:
   group: benchmark-${{ github.ref }}
@@ -73,6 +80,30 @@ jobs:
           - { fixture: game_menu, variant: text_value_frozen }
           - { fixture: game_menu, variant: focus_marker_not_updated }
           - { fixture: game_menu, variant: wrong_volume_bounds }
+          - { fixture: alien_cake_addict, variant: clean }
+          - { fixture: alien_cake_addict, variant: restart_leaks_board }
+          - { fixture: alien_cake_addict, variant: stale_bonus_entity_despawn }
+          - { fixture: alien_cake_addict, variant: bonus_timer_never_ticks }
+          - { fixture: alien_cake_addict, variant: setup_in_update_schedule }
+          - { fixture: alien_cake_addict, variant: off_by_one_board_bounds }
+          - { fixture: demon_stack, variant: clean }
+          - { fixture: demon_stack, variant: tick_frame_in_startup }
+          - { fixture: demon_stack, variant: jitter_div_zero }
+          - { fixture: demon_stack, variant: reinforcement_entity_leak }
+          - { fixture: demon_stack, variant: runaway_homing_gain }
+          - { fixture: demon_stack, variant: missing_player_panic }
+          - { fixture: loading_screen, variant: clean }
+          - { fixture: loading_screen, variant: unload_leaks_level_entities }
+          - { fixture: loading_screen, variant: confirmation_counter_never_ticks }
+          - { fixture: loading_screen, variant: display_loading_screen_wrong_visibility }
+          - { fixture: loading_screen, variant: ready_message_nobody_reads }
+          - { fixture: loading_screen, variant: premature_level_ready }
+          - { fixture: desk_toy, variant: clean }
+          - { fixture: desk_toy, variant: quit_message_nobody_reads }
+          - { fixture: desk_toy, variant: drag_never_ends }
+          - { fixture: desk_toy, variant: pupil_escape_no_clamp }
+          - { fixture: desk_toy, variant: toggle_clear_color_not_restored }
+          - { fixture: desk_toy, variant: toggle_in_startup_wrong_schedule }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -127,12 +158,14 @@ jobs:
           VARIANT: ${{ matrix.variant }}
           SEEDS: ${{ inputs.seeds || (github.event_name == 'pull_request' && '2' || '20') }}
           FRAMES: ${{ inputs.frames || (github.event_name == 'pull_request' && '1500' || '5000') }}
+          POLICY: ${{ inputs.policy || 'scheduler' }}
         run: |
           ./target/debug/bevy_playtest_bench \
             --manifest "benchmark/bugs/$FIXTURE.json" \
             --binary "target/debug/fixture_$FIXTURE" \
             --variant "$VARIANT" \
             --seeds "$SEEDS" --frames "$FRAMES" \
+            --policy "$POLICY" \
             --json-out "bench-$FIXTURE-$VARIANT.json" \
             | tee -a "$GITHUB_STEP_SUMMARY"
 
@@ -154,6 +187,10 @@ jobs:
           - thetawave
           - breakout
           - game_menu
+          - alien_cake_addict
+          - demon_stack
+          - loading_screen
+          - desk_toy
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:

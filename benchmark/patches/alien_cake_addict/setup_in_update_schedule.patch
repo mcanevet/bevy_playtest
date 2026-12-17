@@ -1,0 +1,14 @@
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -43,10 +43,10 @@
+         )))
+         .init_state::<GameState>()
+         .add_systems(Startup, setup_cameras)
+-        .add_systems(OnEnter(GameState::Playing), setup)
+         .add_systems(
+             Update,
+             (
++                setup,
+                 move_player,
+                 focus_camera,
+                 rotate_bonus,

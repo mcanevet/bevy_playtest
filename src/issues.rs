@@ -94,7 +94,7 @@ pub fn is_universe_excluded(rule: &str) -> bool {
 /// the universe is the `(rule, target)` grain with an empty fourth
 /// field (Rows C/D/G).
 fn log_family(rule: &str) -> bool {
-    rule == "log_error" || rule == "log_warn"
+    rule == "log_error" || rule == "log_warn" || rule == "system_error"
 }
 
 /// Digit-normalize a message for the fourth identity field — the
@@ -305,9 +305,9 @@ pub struct IssueEntry {
     /// hand-edits by design — the mint saw the finding fresher).
     #[serde(default)]
     pub summary: String,
-    /// Identity input 4 for log rules (the digit-normalized
+    /// Identity input 4 for message-template rules (the digit-normalized
     /// message template) — REQUIRED at mint for `log_error`/
-    /// `log_warn` (the digest is unreconstructible without it).
+    /// `log_warn`/`system_error` (the digest is unreconstructible without it).
     /// Optional advisory for every other family (out-of-key drift
     /// notes), never affects the digest there.
     #[serde(skip_serializing_if = "Option::is_none", default)]

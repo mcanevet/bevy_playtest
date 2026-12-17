@@ -7,7 +7,7 @@
         "child_count": 0,
         "depth": 0,
         "description": null,
-        "entity": 4294966852,
+        "entity": 4294966851,
         "label": null,
         "parent": null,
         "rect": {
@@ -793,7 +793,7 @@
     }
   ],
   "entities_on_screen": {
-    "camera": 4294966851,
+    "camera": 4294966850,
     "cameras_eligible": 1,
     "complete": true,
     "entities": [],
@@ -1321,7 +1321,7 @@
           50.0
         ],
         "disabled": false,
-        "entity": 4294966852,
+        "entity": 4294966851,
         "focused": false,
         "kinds": [
           "pickable",

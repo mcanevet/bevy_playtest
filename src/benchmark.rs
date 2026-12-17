@@ -88,6 +88,11 @@ pub struct SeedRun {
     pub findings: Vec<RunFinding>,
     pub error: Option<String>,
     pub reach: Option<ReachResult>,
+    /// Learned novelty policy statistics (`bot.policy = "learned"` explorer
+    /// runs only), threaded through from the report so benchmark artifacts
+    /// expose the full learned block per seed/scenario.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub learned: Option<crate::state::LearnedSummary>,
 }
 
 /// Raw result of running one variant (clean or one planted bug) over
@@ -286,7 +291,7 @@ fn run_scenarios(manifest: &BugManifest, repo_root: &Path) -> Vec<(String, Strin
 }
 
 /// Run one variant (`"clean"` or a bug id) over `seeds` and `frames`
-/// using `binary`.
+/// using `binary` with the default scheduler policy.
 pub fn run_variant(
     manifest: &BugManifest,
     repo_root: &Path,
@@ -294,6 +299,28 @@ pub fn run_variant(
     variant: &str,
     seeds: &[u64],
     frames: u64,
+) -> Result<VariantResult, String> {
+    run_variant_with_policy(
+        manifest,
+        repo_root,
+        binary,
+        variant,
+        seeds,
+        frames,
+        crate::scenario::BotPolicy::Scheduler,
+    )
+}
+
+/// Run one variant with an explicit explorer policy applied through the
+/// external `bot_overrides` layer.
+pub fn run_variant_with_policy(
+    manifest: &BugManifest,
+    repo_root: &Path,
+    binary: &str,
+    variant: &str,
+    seeds: &[u64],
+    frames: u64,
+    policy: crate::scenario::BotPolicy,
 ) -> Result<VariantResult, String> {
     let is_clean = variant == "clean";
     let bug = if is_clean {
@@ -357,7 +384,7 @@ pub fn run_variant(
                     scenario: scenario.clone(),
                     timeout_secs: 900,
                     seed_override: Some(seed),
-                    params_override: None,
+                    params_override: crate::params::policy_overrides(policy),
                     explore_captures: None,
                 },
                 scenario_duration,
@@ -432,6 +459,7 @@ pub fn run_variant(
                         findings,
                         error: None,
                         reach: reach_result,
+                        learned: report.learned.clone(),
                     });
                 }
                 Err(e) => runs.push(SeedRun {
@@ -448,6 +476,7 @@ pub fn run_variant(
                         satisfied: false,
                         frame: None,
                     }),
+                    learned: None,
                 }),
             }
         }
@@ -1235,6 +1264,7 @@ mod tests {
                 findings,
                 error: None,
                 reach,
+                learned: None,
             }],
         }
     }
@@ -1266,6 +1296,7 @@ mod tests {
                 satisfied: true,
                 frame: Some(20),
             }),
+            learned: None,
         }
     }
 
@@ -2053,6 +2084,109 @@ mod tests {
     }
 
     #[test]
+    fn committed_manifests_are_consistent() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let bugs_dir = root.join("benchmark/bugs");
+        let mut manifests: Vec<(String, BugManifest)> = Vec::new();
+        for entry in std::fs::read_dir(&bugs_dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.extension().and_then(|e| e.to_str()) != Some("json") {
+                continue;
+            }
+            let fixture = path.file_stem().unwrap().to_string_lossy().into_owned();
+            let manifest: BugManifest =
+                serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+            assert_eq!(
+                manifest.fixture,
+                fixture,
+                "fixture name in {}",
+                path.display()
+            );
+            let mut ids = BTreeSet::new();
+            for bug in &manifest.bugs {
+                assert!(ids.insert(bug.id.clone()), "duplicate bug id {}", bug.id);
+                assert!(!bug.description.trim().is_empty());
+                let expected = format!("benchmark/patches/{fixture}/{}.patch", bug.id);
+                assert_eq!(bug.patch, expected);
+                let patch = root.join(&bug.patch);
+                assert!(patch.is_file(), "missing patch {}", patch.display());
+                assert!(!std::fs::read_to_string(&patch).unwrap().is_empty());
+                for rule in &bug.expected_rules {
+                    assert!(
+                        is_registered_rule(rule),
+                        "unknown expected rule {rule} in {fixture}/{}",
+                        bug.id
+                    );
+                }
+                if let Some(Check::Unmeasurable(reason)) = &bug.reach {
+                    assert!(!reason.trim().is_empty(), "empty unmeasurable reason");
+                }
+            }
+            manifests.push((fixture, manifest));
+        }
+        assert!(!manifests.is_empty());
+        assert!(manifests.iter().any(|(f, _)| f == "mines"));
+        assert!(manifests.iter().any(|(f, _)| f == "desk_toy"));
+    }
+
+    #[test]
+    fn benchmark_workflow_matrix_matches_manifests() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let workflow = std::fs::read_to_string(root.join(".github/workflows/benchmark.yml"))
+            .expect("benchmark workflow");
+        let (variant_part, combine_part) = workflow
+            .split_once("  combine:")
+            .expect("combine job in workflow");
+
+        let mut expected = BTreeSet::new();
+        let mut fixtures = BTreeSet::new();
+        for entry in std::fs::read_dir(root.join("benchmark/bugs")).unwrap() {
+            let path = entry.unwrap().path();
+            if path.extension().and_then(|e| e.to_str()) != Some("json") {
+                continue;
+            }
+            let manifest: BugManifest =
+                serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+            let fixture = manifest.fixture.clone();
+            fixtures.insert(fixture.clone());
+            expected.insert((fixture.clone(), "clean".to_string()));
+            for bug in manifest.bugs {
+                expected.insert((fixture.clone(), bug.id));
+            }
+        }
+
+        let mut actual = BTreeSet::new();
+        for line in variant_part.lines() {
+            let Some(rest) = line.trim().strip_prefix("- { fixture: ") else {
+                continue;
+            };
+            let (fixture, rest) = rest.split_once(", variant: ").expect("variant entry");
+            let variant = rest.trim_end_matches(" }");
+            actual.insert((fixture.to_string(), variant.to_string()));
+        }
+        assert_eq!(actual, expected, "variant matrix drift from manifests");
+
+        let mut combined = BTreeSet::new();
+        for line in combine_part.lines() {
+            let Some(fixture) = line.trim().strip_prefix("- ") else {
+                continue;
+            };
+            if fixtures.contains(fixture) {
+                combined.insert(fixture.to_string());
+            }
+        }
+        assert_eq!(combined, fixtures, "combine matrix drift from manifests");
+        assert!(
+            workflow.contains("github.event_name == 'pull_request' && '2'"),
+            "PR quick run should use 2 seeds"
+        );
+        assert!(
+            workflow.contains("default: \"20\""),
+            "workflow_dispatch should keep the 20-seed full run default"
+        );
+    }
+
+    #[test]
     fn report_serializes_and_renders_markdown() {
         // Keep PlaytestReport import exercised so the feature-gated
         // module stays honest about the report type it consumes.
@@ -2073,5 +2207,48 @@ mod tests {
         assert!(md.contains("Oracle rule scoreboard"));
         assert!(md.contains("Authored scenario/invariant rules"));
         assert!(md.contains("| bug | yes |"));
+    }
+
+    #[test]
+    fn seed_run_artifact_carries_full_learned_stats() {
+        let run = SeedRun {
+            seed: 1,
+            scenario: "battery".into(),
+            status: "Pass".into(),
+            wall_s: 0.1,
+            violation_rules: vec![],
+            gating_rules: vec![],
+            informational_rules: vec![],
+            findings: vec![],
+            error: None,
+            reach: None,
+            learned: Some(crate::input::learned::test_summary()),
+        };
+        let value = serde_json::to_value(&run).expect("serialize seed run");
+        let block = value.get("learned").expect("learned block present");
+        for field in [
+            "policy",
+            "states_seen",
+            "states_visited",
+            "states_repeated",
+            "actions_selected",
+            "candidates_tried",
+            "updates",
+            "attributed_reactions",
+            "table_entries",
+            "evictions",
+        ] {
+            assert!(
+                block.get(field).is_some(),
+                "missing learned.{field}: {block}"
+            );
+        }
+        assert_eq!(block["states_seen"], 2);
+        let no_learned = SeedRun {
+            learned: None,
+            ..run
+        };
+        let value = serde_json::to_value(&no_learned).expect("serialize seed run");
+        assert!(value.get("learned").is_none());
     }
 }

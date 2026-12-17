@@ -107,14 +107,16 @@ pub fn compute_digest(world: &mut World) -> u64 {
     // state — subtract them so capture churn cannot masquerade as
     // simulation activity.
     let entity_count = world.entities().count_spawned();
-    let injected = crate::injected::injected_count(world) as u32;
+    let injected = crate::injected::injected_count(world) as u32
+        + crate::system_error::inserted_handler_resource() as u32;
     hasher = hash_usize(hasher, (entity_count - injected) as usize);
 
     // --- Archetype count ---
     // Same probe hygiene: archetypes occupied ONLY by injected
     // entities would not exist without the harness rig.
     let archetype_count = world.archetypes().len();
-    let archetype_excess = crate::injected::archetype_excess(world);
+    let archetype_excess =
+        crate::injected::archetype_excess(world) + crate::system_error::inserted_handler_resource();
     hasher = hash_usize(hasher, archetype_count - archetype_excess);
 
     hash_world_content(world, hasher, None)
@@ -1182,9 +1184,12 @@ pub fn build_snapshot(world: &mut World) -> DigestSnapshot {
     // subtracted so capture churn cannot masquerade as spawn churn —
     // a snapshot that disagrees with its own digest defeats its
     // purpose (explaining a divergence).
-    let entity_count =
-        (world.entities().count_spawned() - crate::injected::injected_count(world) as u32) as usize;
-    let archetype_count = world.archetypes().len() - crate::injected::archetype_excess(world);
+    let entity_count = (world.entities().count_spawned()
+        - crate::injected::injected_count(world) as u32
+        - crate::system_error::inserted_handler_resource() as u32) as usize;
+    let archetype_count = world.archetypes().len()
+        - crate::injected::archetype_excess(world)
+        - crate::system_error::inserted_handler_resource();
 
     // Same probe hygiene as the digest's Transform walk: skip
     // HarnessInjected entities.

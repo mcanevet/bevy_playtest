@@ -1,0 +1,38 @@
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -47,6 +47,7 @@
+         .insert_resource(ClearColor(WINDOW_CLEAR_COLOR))
+         .insert_resource(WindowTransparency(false))
+         .insert_resource(CursorWorldPos(None))
++        .add_message::<QuitRequested>()
+         .add_systems(Startup, setup)
+         .add_systems(
+             Update,
+@@ -67,6 +68,9 @@
+         .add_plugins(playtest_plugins())
+         .run();
+ }
++
++#[derive(Message)]
++struct QuitRequested;
+ 
+ /// Whether the window is transparent
+ #[derive(Resource)]
+@@ -318,7 +322,7 @@
+ /// Quit when the user right clicks the Bevy logo
+ fn quit(
+     cursor_world_pos: Res<CursorWorldPos>,
+-    mut app_exit: MessageWriter<AppExit>,
++    mut quit_requested: MessageWriter<QuitRequested>,
+     bevy_logo_transform: Single<&Transform, With<BevyLogo>>,
+ ) {
+     // If the cursor is not within the primary window skip this system
+@@ -333,7 +337,7 @@
+         .distance(cursor_world_pos)
+         < BEVY_LOGO_RADIUS
+     {
+-        app_exit.write(AppExit::Success);
++        quit_requested.write(QuitRequested);
+     }
+ }
+ 

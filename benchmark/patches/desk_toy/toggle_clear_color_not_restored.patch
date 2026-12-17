@@ -1,0 +1,15 @@
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -369,8 +369,10 @@
+         (true, WindowLevel::Normal, WINDOW_CLEAR_COLOR)
+     };
+ 
+-    // Set the clear color
+-    commands.insert_resource(ClearColor(clear_color));
++    // Set the clear color only when transparency is enabled.
++    if window_transparency.0 {
++        commands.insert_resource(ClearColor(clear_color));
++    }
+ }
+ 
+ /// Move the pupils and bounce them around

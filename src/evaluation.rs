@@ -318,6 +318,11 @@ pub struct RunSummary {
     /// The explorer bot's per-run input coverage (`BotType::Explorer` runs).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub coverage: Option<crate::state::CoverageSummary>,
+    /// Learned novelty policy statistics (`bot.policy = "learned"` explorer
+    /// runs only): threaded through from the report so evaluation artifacts
+    /// expose states seen/visited, updates, candidates tried and table stats.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub learned: Option<crate::state::LearnedSummary>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -329,13 +334,35 @@ pub struct Evaluation {
     pub targets: Vec<TargetResult>,
 }
 
-/// Run `binary` once per seed for `frames` frames and score `targets`.
+/// Run `binary` once per seed for `frames` frames and score `targets`
+/// with the default scheduler policy.
 pub fn run_evaluation(
     targets: &TargetsFile,
     repo_root: &Path,
     binary: &str,
     seeds: &[u64],
     frames: u64,
+) -> Evaluation {
+    run_evaluation_with_policy(
+        targets,
+        repo_root,
+        binary,
+        seeds,
+        frames,
+        crate::scenario::BotPolicy::Scheduler,
+    )
+}
+
+/// Run `binary` once per seed with an explicit explorer policy applied
+/// through the external `bot_overrides` layer (the default scheduler
+/// emits no override layer, keeping default reports untouched).
+pub fn run_evaluation_with_policy(
+    targets: &TargetsFile,
+    repo_root: &Path,
+    binary: &str,
+    seeds: &[u64],
+    frames: u64,
+    policy: crate::scenario::BotPolicy,
 ) -> Evaluation {
     let tps = crate::plugin::battery_scenario()
         .map(|s| s.tps)
@@ -395,7 +422,7 @@ pub fn run_evaluation(
                 scenario: BUILTIN_BATTERY.to_string(),
                 timeout_secs: 900,
                 seed_override: Some(seed),
-                params_override: None,
+                params_override: crate::params::policy_overrides(policy),
                 explore_captures: None,
             },
             Some(duration_s),
@@ -421,6 +448,7 @@ pub fn run_evaluation(
                         .collect(),
                     trace: report.state_trace.clone(),
                     coverage: report.coverage.clone(),
+                    learned: report.learned.clone(),
                 });
                 traces.push(report.state_trace);
             }
@@ -434,6 +462,7 @@ pub fn run_evaluation(
                     findings: vec![],
                     trace: None,
                     coverage: None,
+                    learned: None,
                 });
                 traces.push(None);
             }
@@ -760,5 +789,54 @@ mod tests {
         let t = trace();
         let partial = Check::ResourceChangedAny(vec!["lume".into()]);
         assert_eq!(evaluate(&partial, &t), Some(None));
+    }
+
+    #[test]
+    fn run_summary_artifact_carries_full_learned_stats() {
+        let learned = crate::input::learned::test_summary();
+        let run = RunSummary {
+            seed: 1,
+            status: "Pass".into(),
+            wall_s: 0.1,
+            violation_rules: vec![],
+            error: None,
+            trace: None,
+            findings: vec![],
+            coverage: None,
+            learned: Some(learned),
+        };
+        let value = serde_json::to_value(&run).expect("serialize run summary");
+        let block = value.get("learned").expect("learned block present");
+        for field in [
+            "policy",
+            "states_seen",
+            "states_visited",
+            "states_repeated",
+            "actions_selected",
+            "candidates_tried",
+            "updates",
+            "attributed_reactions",
+            "table_entries",
+            "evictions",
+        ] {
+            assert!(
+                block.get(field).is_some(),
+                "missing learned.{field}: {block}"
+            );
+        }
+        assert_eq!(block["states_seen"], 2);
+        assert_eq!(block["states_visited"], 1);
+        assert_eq!(block["candidates_tried"], 1);
+        assert_eq!(block["attributed_reactions"], 1);
+
+        let no_learned = RunSummary {
+            learned: None,
+            ..run
+        };
+        let value = serde_json::to_value(&no_learned).expect("serialize run summary");
+        assert!(
+            value.get("learned").is_none(),
+            "scheduler/error runs omit the additive block"
+        );
     }
 }

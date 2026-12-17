@@ -1,0 +1,10 @@
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -157,7 +157,6 @@
+                 .map(|i| {
+                     let height = rng.random_range(-0.1..0.1);
+                     commands.spawn((
+-                        DespawnOnExit(GameState::Playing),
+                         Transform::from_xyz(i as f32, height - 0.2, j as f32),
+                         WorldAssetRoot(cell_scene.clone()),
+                     ));

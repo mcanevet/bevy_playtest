@@ -112,6 +112,16 @@ Public API surface for integrators.
   samples but no progress verdict. Per-run samples are exported in the
   report's `progress_samples` series.
 - **Panic capture** — crash → Crash (in-process)
+- **System errors** (`system_error`) — gating. Bevy ECS systems returning a
+  `BevyError` are captured by wrapping the app's fallback error handler
+  (`BevyError` + `ErrorContext::System`), naming the failing system as the
+  finding target; the original handler (warn/panic/custom/ignore) still runs
+  unchanged. Findings aggregate per system and digit-normalized error message.
+  The wrapper is installed after plugin build/finish and restored after the run
+  (including early returns and unwinds). Existing sub-apps are wrapped with
+  their own original handlers preserved, up to 16 worlds; a handler replaced
+  later directly on a world, a newly inserted sub-app, or worlds beyond the slot
+  cap are not wrapped (disclosed limitation).
 - **Vacuity guard** — if no entity with a `Transform` (or, under
   `takeover`, a `UiTransform`) existed at any point during the run,
   a Pass proves nothing; it fails loudly instead (the criterion is

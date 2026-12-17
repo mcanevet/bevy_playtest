@@ -38,6 +38,12 @@ pub enum Captured {
         message: String,
         frame: u64,
     },
+    SystemError {
+        system: String,
+        severity: String,
+        message: String,
+        frame: u64,
+    },
 }
 
 /// The exclusively-held active run: all captured events + the current
@@ -179,6 +185,19 @@ pub fn set_current_frame(frame: u64) {
     if let Some(run) = lock_active_run().as_mut() {
         run.frame = frame;
     }
+}
+
+/// Record a Bevy ECS system error surfaced through the wrapped error handler.
+/// The active run's suppression flag applies (replay-prefix events are
+/// dropped), and the current frame is stamped here on the calling thread.
+pub(crate) fn record_system_error(system: String, severity: String, message: String) {
+    let frame = current_frame();
+    push_event(Captured::SystemError {
+        system,
+        severity,
+        message,
+        frame,
+    });
 }
 
 /// Current frame stamp (read by the panic hook; any thread).
@@ -506,6 +525,17 @@ pub fn to_violation_entries(
                     None => message.clone(),
                 };
                 (Rule::Panic.name().to_string(), target, detail, frame)
+            }
+            Captured::SystemError {
+                system,
+                severity,
+                message,
+                frame,
+            } => {
+                let detail = format!(
+                    "system `{system}` returned a BevyError (severity {severity}): {message}"
+                );
+                (Rule::SystemError.name().to_string(), system, detail, frame)
             }
             Captured::Log {
                 level,

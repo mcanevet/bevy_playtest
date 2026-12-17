@@ -1,0 +1,21 @@
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -49,6 +49,10 @@
+         .insert_resource(CursorWorldPos(None))
+         .add_systems(Startup, setup)
+         .add_systems(
++            Startup,
++            toggle_transparency.run_if(input_just_pressed(KeyCode::Space)),
++        )
++        .add_systems(
+             Update,
+             (
+                 get_cursor_world_pos,
+@@ -58,7 +62,6 @@
+                     end_drag.run_if(input_just_released(MouseButton::Left)),
+                     drag.run_if(resource_exists::<DragOperation>),
+                     quit.run_if(input_just_pressed(MouseButton::Right)),
+-                    toggle_transparency.run_if(input_just_pressed(KeyCode::Space)),
+                     move_pupils.after(drag),
+                 ),
+             )
