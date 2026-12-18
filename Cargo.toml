@@ -423,6 +423,12 @@ screen = [
 # ids, which only serialize under that flag.
 input-readers = ["in-process", "bevy_ecs/serialize"]
 
+# Cargo-fuzz support: compact arbitrary-byte encoding/decoder for bot
+# actions plus a bounded action-delivery loop. Kept off by default so
+# normal builds and CI graphs are unchanged; see `fuzz/` for the
+# libFuzzer target and docs/how-to/fuzz-bot-operations.md.
+fuzz = ["in-process"]
+
 # Local dev speedup: line-tables-only debuginfo (fast link, much
 # smaller target/ — full debuginfo made each Bevy rlib 190-370 MB).
 # CI already sets the same flag via RUSTFLAGS.
