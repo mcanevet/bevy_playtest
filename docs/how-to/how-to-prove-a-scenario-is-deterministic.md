@@ -64,15 +64,26 @@ and hashes.
 Limits and semantics:
 
 - Requires `single_threaded: true` and `simulated_time: true`; cannot be
-  combined with `verify_replay` or `schedule_shuffle_seed`.
-- Seeded bots and simulated time exclude wall-clock and unseeded bot RNG noise;
-  single-threaded execution excludes engine thread scheduling. A divergence
-  therefore points at observable behavior that depends on unconstrained system
-  order (missing `before`/`after`/`.chain()` constraints).
+  combined with `verify_replay` or `schedule_shuffle_seed`. The takeover path
+  enforces the same validation before dispatching.
+- Seeded bots, simulated engine time and single-threaded execution pin bot
+  RNG, the harness clock and engine thread scheduling. Game-owned OS
+  randomness (`rand::rng()`, `getrandom`) and direct wall-clock/`SystemTime`
+  reads are NOT universally intercepted; the battery preloads a deterministic
+  OS-randomness shim on Linux, but in-process and plain takeover runs do not.
+- To guard against false accusations, the check first runs a same-order
+  canonical control pass in a fresh App/subprocess. If repeating canonical
+  order diverges, hidden nondeterminism is present even without shuffling:
+  the report carries an informational `order_fragility_inconclusive`
+  disclosure (target `run`) and withholds per-seed `order_fragility`
+  findings. Otherwise, divergence points at observable behavior depending on
+  unconstrained system order (missing `before`/`after`/`.chain()` constraints).
+- A canonical crash is crash-exempt: no shuffled passes run and
+  `order_fragility_checked` is `false` (never a false `true` attestation).
 - It only compares runs of the same binary and scenario, using the broadened
   digest surface; state hidden from reflection or outside the digest may be
   invisible.
-- The rule is informational initially and never gates; promotion requires
+- The rules are informational initially and never gate; promotion requires
   validation on clean fixtures and planted order-dependency bugs.
 - For a single shuffled run without the dual-run comparison, use the
   lower-level `"schedule_shuffle_seed": 1` scenario field. Its report records

@@ -813,3 +813,150 @@ fn takeover_rejects_knob_passivized_after_override_application() {
         "passivity without the knob must stay a legal run"
     );
 }
+
+#[test]
+fn takeover_order_fragility_validation_matches_in_process() {
+    let _slot = common::run_slot();
+    let dir = unique_dir("order_fragility_validation");
+    let too_many = (0..33).map(|n| n.to_string()).collect::<Vec<_>>().join(",");
+    let cases = [
+        (
+            r#"{"bot":{"type":"explorer","seed":1},"duration_s":0.05,"tps":60,"order_fragility":{"seeds":[]}}"#.to_string(),
+            "at least one",
+        ),
+        (
+            r#"{"bot":{"type":"explorer","seed":1},"duration_s":0.05,"tps":60,"order_fragility":{"seeds":[3,3]}}"#.to_string(),
+            "duplicate",
+        ),
+        (
+            format!(r#"{{"bot":{{"type":"explorer","seed":1}},"duration_s":0.05,"tps":60,"order_fragility":{{"seeds":[{too_many}]}}}}"#),
+            "maximum is 32",
+        ),
+        (
+            r#"{"bot":{"type":"explorer","seed":1},"duration_s":0.05,"tps":60,"simulated_time":false,"order_fragility":{}}"#.to_string(),
+            "simulated_time",
+        ),
+        (
+            r#"{"bot":{"type":"explorer","seed":1},"duration_s":0.05,"tps":60,"single_threaded":false,"order_fragility":{}}"#.to_string(),
+            "single_threaded",
+        ),
+        (
+            r#"{"bot":{"type":"explorer","seed":1},"duration_s":0.05,"tps":60,"verify_replay":true,"order_fragility":{}}"#.to_string(),
+            "verify_replay",
+        ),
+        (
+            r#"{"bot":{"type":"explorer","seed":1},"duration_s":0.05,"tps":60,"schedule_shuffle_seed":1,"order_fragility":{}}"#.to_string(),
+            "schedule_shuffle_seed",
+        ),
+    ];
+    for (idx, (body, needle)) in cases.iter().enumerate() {
+        let scenario_path = dir.join(format!("invalid_{idx}.json"));
+        let report_path = dir.join(format!("invalid_{idx}.report.json"));
+        std::fs::write(&scenario_path, body).unwrap();
+        let out = spawn_game(
+            Some(scenario_path.to_str().unwrap()),
+            Some(report_path.to_str().unwrap()),
+            &[],
+        );
+        assert_eq!(
+            out.status.code(),
+            Some(exit_code::CONFIG_ERROR),
+            "case {idx} must reject: stdout={} stderr={}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert_stderr_contains(&out, needle);
+    }
+
+    // A child marker must not bypass validation of the ORIGINAL
+    // scenario before order_fragility is cleared.
+    let scenario_path = dir.join("marker_bypass.json");
+    let report_path = dir.join("marker_bypass.report.json");
+    std::fs::write(
+        &scenario_path,
+        r#"{"bot":{"type":"explorer","seed":1},"duration_s":0.05,"tps":60,"single_threaded":false,"order_fragility":{}}"#,
+    )
+    .unwrap();
+    let out = spawn_game(
+        Some(scenario_path.to_str().unwrap()),
+        Some(report_path.to_str().unwrap()),
+        &[("BEVY_PLAYTEST_ORDER_SHUFFLE_SEED", "1")],
+    );
+    assert_eq!(out.status.code(), Some(exit_code::CONFIG_ERROR));
+    assert_stderr_contains(&out, "single_threaded");
+}
+
+#[test]
+fn takeover_order_fragility_crash_is_exempt_without_child_runs() {
+    let _slot = common::run_slot();
+    let dir = unique_dir("order_fragility_crash");
+    let scenario_path = dir.join("crash.json");
+    let report_path = dir.join("crash.report.json");
+    std::fs::write(
+        &scenario_path,
+        r#"{"bot":{"type":"explorer","seed":1},"duration_s":0.05,"tps":60,"order_fragility":{"seeds":[1,2]}}"#,
+    )
+    .unwrap();
+    let crash_bin = PathBuf::from(env!("CARGO_BIN_EXE_takeover_demo_crash"));
+    let out = Command::new(crash_bin)
+        .env(ENV_SCENARIO, scenario_path.to_str().unwrap())
+        .env(ENV_REPORT, report_path.to_str().unwrap())
+        .output()
+        .unwrap();
+    assert_eq!(
+        out.status.code(),
+        Some(exit_code::CRASH),
+        "stdout={} stderr={}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let report: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&report_path).unwrap()).unwrap();
+    assert_eq!(report["status"], "crash", "{report}");
+    assert_eq!(report["order_fragility_checked"], false, "{report}");
+    assert!(
+        !all_rules(&report).contains(&"order_fragility")
+            && !all_rules(&report).contains(&"order_fragility_inconclusive"),
+        "{report}"
+    );
+    for entry in std::fs::read_dir(&dir).unwrap() {
+        let name = entry.unwrap().file_name().to_string_lossy().into_owned();
+        assert!(
+            !name.contains(".order-series-"),
+            "crash-exempt run spawned a seed/control child: {name}"
+        );
+    }
+}
+
+#[test]
+fn takeover_order_fragility_subprocess_path_passes_and_stamps_checked() {
+    let _slot = common::run_slot();
+    let dir = unique_dir("order_fragility_pass");
+    let scenario_path = dir.join("order.json");
+    let report_path = dir.join("order.report.json");
+    std::fs::write(
+        &scenario_path,
+        r#"{"bot":{"type":"explorer","seed":42},"duration_s":0.05,"tps":60,"order_fragility":{"seeds":[1]}}"#,
+    )
+    .unwrap();
+    let out = spawn_game(
+        Some(scenario_path.to_str().unwrap()),
+        Some(report_path.to_str().unwrap()),
+        &[],
+    );
+    assert_eq!(
+        out.status.code(),
+        Some(exit_code::PASS),
+        "stdout={} stderr={}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let report: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&report_path).unwrap()).unwrap();
+    assert_eq!(report["status"], "pass", "{report}");
+    assert_eq!(report["order_fragility_checked"], true, "{report}");
+    assert!(
+        !all_rules(&report).contains(&"order_fragility_inconclusive"),
+        "{report}"
+    );
+}
