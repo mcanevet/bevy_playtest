@@ -149,10 +149,12 @@ shape as `evaluate.yml`) and upload artifacts only.
    matrix. Use **Actions → Oracle benchmark → Run workflow** for the full
    20-seed × 5,000-frame run. Results are uploaded as artifacts, never a
    required check.
-   Full-run sizing: the slowest fixture (thetawave) costs roughly
-   160 s per 5,000-frame seed, so 20 seeds are ~53 min of game runs per
-   variant job; the job timeout is 180 minutes to leave ample room for
-   checkout, fetch, build and upload.
+   Full-run sizing: ordinary fixtures cost well under 180 min for 20
+   seeds (thetawave ~160 s/seed ≈ 53 min); the `loading_screen`
+   `unload_leaks_level_entities` leak variant costs ~15 min/seed
+   (~5 h for 20 seeds), so the variant job timeout is 360 minutes
+   (GitHub's hosted-runner maximum) to leave ample room for checkout,
+   fetch, build and upload.
 
 To exercise a single variant locally (after building the patched fixture
 binary with `--features playtest`):
