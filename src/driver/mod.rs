@@ -54,6 +54,36 @@ pub(crate) fn install_panic_hook() {
 // Single-threaded executor enforcement
 // ---------------------------------------------------------------------------
 
+/// Apply a deterministic shuffle seed to every schedule currently in
+/// the App. Must run before schedules are first initialized: Bevy
+/// applies `shuffle_seed` while building the schedule graph, and an
+/// already-built schedule is rejected loudly rather than silently
+/// retaining its canonical order.
+fn apply_schedule_shuffle_seed(app: &mut App, seed: u64) -> Result<(), ScenarioError> {
+    let Some(mut schedules) = app.world_mut().remove_resource::<Schedules>() else {
+        return Err(ScenarioError::Rejected(
+            "schedule_shuffle_seed: Schedules not found".into(),
+        ));
+    };
+    let mut error = None;
+    for (label, schedule) in schedules.iter_mut() {
+        if schedule.systems().is_ok() {
+            error = Some(ScenarioError::Rejected(format!(
+                "schedule_shuffle_seed {seed} cannot apply to schedule                  {label:?}: it was already initialized before the run                  driver configured shuffle settings"
+            )));
+            break;
+        }
+        let mut settings = schedule.get_build_settings();
+        settings.shuffle_seed = Some(seed);
+        schedule.set_build_settings(settings);
+    }
+    app.world_mut().insert_resource(schedules);
+    if let Some(error) = error {
+        return Err(error);
+    }
+    Ok(())
+}
+
 fn force_single_threaded(app: &mut App) -> Result<(), ScenarioError> {
     let Some(mut schedules) = app.world_mut().remove_resource::<Schedules>() else {
         return Err(ScenarioError::Rejected(

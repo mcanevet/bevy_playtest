@@ -59,6 +59,12 @@
   bevy_ui/bevy_ui_widgets linkage); it reports a
   `RadioGroup`/sibling radio group with more than one `Checked`
   `RadioButton` after the frame settles, `target` `"radio_group"`.
+  `order_fragility` (opt-in) is also informational initially: one finding
+  per diverging shuffle seed, target `seed:<n>`, detail naming the first
+  differing state-digest frame and canonical-vs-shuffled hashes. It compares
+  single-threaded, seeded-bot, simulated-time runs, so divergence indicates a
+  game system-ordering dependency, not thread or wall-clock nondeterminism.
+  Promotion requires validation on clean fixtures and planted bugs.
   Both require benchmark validation on clean fixtures and planted bugs
   before any promotion to gating.
 - `finding_summary`: top-level skim-guard block (absent on crash
@@ -630,6 +636,14 @@ recorded key substituted at least one token; unused keys reject at load), and
 - `game_build_profile` (absent on stubs and old reports): the
   reporting game binary's own debug/release profile — dev-profile
   behavior differs from release (`#[cfg(debug_assertions)]` keys)
+- `schedule_shuffle_seed` (absent when canonical order): the deterministic
+  shuffle seed actually applied to every Bevy schedule on this single run.
+- `order_fragility_checked` (absent when not requested): whether the
+  scenario's `order_fragility` canonical-vs-shuffled comparison actually ran
+  on the code path that wrote this report. `Some(false)` means requested but
+  this single-pass path did not perform the comparison; `Some(true)` attests
+  the comparison executed for every configured seed (performance, not outcome
+  — check `order_fragility` findings for the result).
 - `replay_verified` (absent when not applicable): whether the
   scenario's `verify_replay: true` request was actually honored by
   the code path that wrote this report. `true` = the two-pass

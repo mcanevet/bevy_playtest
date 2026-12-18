@@ -391,6 +391,22 @@ pub struct PlaytestReport {
     /// outcome. Absent on stubs and pre-field reports.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub replay_verified: Option<bool>,
+    /// The deterministic schedule shuffle seed actually applied to
+    /// this single run (`schedule_shuffle_seed` scenario knob), if
+    /// any. Absent = canonical schedule order (no shuffle).
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub schedule_shuffle_seed: Option<u64>,
+    /// Whether the scenario's opt-in order-fragility comparison was
+    /// actually performed by the code path that wrote this report.
+    /// `None` = not requested; `Some(false)` = requested but this
+    /// single-pass report path did not run the canonical-vs-shuffled
+    /// comparison; `Some(true)` = the canonical pass and every
+    /// requested shuffle seed ran in fresh Apps/subprocesses and
+    /// their per-frame state-digest series were compared. Attests
+    /// performance, not a clean result (an `order_fragility` finding
+    /// means the comparison ran and found an ordering dependency).
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub order_fragility_checked: Option<bool>,
     /// Per-frame broadened state digests (opt-in via `record_digest: true`).
     /// Covers entity/archetype counts, Transform/UiTransform translations,
     /// and reflected game resources. Skipped when empty to keep reports
@@ -962,6 +978,8 @@ impl PlaytestReport {
             // Crashed-before-reporting stub: no game run ever
             // completed, so no replay verification either.
             replay_verified: None,
+            schedule_shuffle_seed: None,
+            order_fragility_checked: None,
             // Crashed-before-reporting stub: no game run ever
             // completed, so no profile is claimable.
             game_build_profile: None,

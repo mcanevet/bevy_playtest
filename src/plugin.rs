@@ -549,6 +549,25 @@ fn run_takeover(app: &mut App, config: &TakeoverConfig) -> ! {
             ),
         }
     }
+    // Order-fragility shuffled child: apply the parent-selected seed
+    // to the single run, disable the dual-run wrapper to avoid
+    // recursion, and force digest recording for the parent compare.
+    if let Some(value) = std::env::var_os(ENV_ORDER_SHUFFLE_SEED) {
+        match value.to_string_lossy().parse::<u64>() {
+            Ok(seed) => {
+                scenario.schedule_shuffle_seed = Some(seed);
+                scenario.order_fragility = None;
+                scenario.record_digest = true;
+            }
+            Err(_) => reject(
+                config,
+                &format!(
+                    "{ENV_ORDER_SHUFFLE_SEED} is not a u64 ('{}')",
+                    value.to_string_lossy()
+                ),
+            ),
+        }
+    }
     // Lint mode intercept: with BEVY_PLAYTEST_LINT set, aggregate
     // every scenario error and exit — never reaching the frame loop.
     // Intercept BEFORE the verify_replay/run_scenario dispatch so
@@ -565,7 +584,12 @@ fn run_takeover(app: &mut App, config: &TakeoverConfig) -> ! {
     // the child runs one pass and writes its fingerprint series to a
     // file, which the parent compares against pass A. This is a true
     // rebuild — no mutable runtime state is shared between passes.
-    let mut report = if scenario.verify_replay {
+    let mut report = if scenario.order_fragility.is_some() {
+        match verify_order_fragility_subprocess(app, &scenario, &config.report_path) {
+            Ok(report) => report,
+            Err(err) => reject(config, &err),
+        }
+    } else if scenario.verify_replay {
         match verify_replay_subprocess(app, &scenario, &config.report_path) {
             Ok(report) => report,
             Err(err) => reject(config, &err),
@@ -592,6 +616,29 @@ fn run_takeover(app: &mut App, config: &TakeoverConfig) -> ! {
             }
         }
     };
+    // Order-fragility shuffled child: write (status, digest series)
+    // for the parent to compare, then exit without writing a report.
+    if let Some(series_path) = std::env::var_os(ENV_ORDER_PASS_SERIES) {
+        let payload = crate::order_fragility::OrderPassSeries {
+            status: report.status,
+            digests: report.state_digest.clone(),
+        };
+        let bytes = match serde_json::to_vec(&payload) {
+            Ok(bytes) => bytes,
+            Err(err) => {
+                eprintln!("bevy_playtest: cannot serialize order-fragility series: {err}");
+                std::process::exit(1);
+            }
+        };
+        if let Err(err) = std::fs::write(&series_path, bytes) {
+            eprintln!(
+                "bevy_playtest: cannot write order-fragility series '{}': {err}",
+                series_path.to_string_lossy()
+            );
+            std::process::exit(1);
+        }
+        std::process::exit(0);
+    }
     report.scenario_source = Some(source.to_string());
     // Parameterization stamp: the run's effective merged
     // parameters, preset name, and applied bot overrides —
@@ -1869,6 +1916,10 @@ pub fn battery_scenario_with_params(
 /// writes the fingerprint series to the path in the value, and exits.
 const ENV_REPLAY_PASS_B: &str = "BEVY_PLAYTEST_REPLAY_PASS_B_SERIES";
 const ENV_REPLAY_PASS_B_DIGEST: &str = "BEVY_PLAYTEST_REPLAY_PASS_B_DIGEST";
+/// Order-fragility shuffled child markers: the seed to apply and the
+/// path where the child writes its serialized [`OrderPassSeries`].
+const ENV_ORDER_SHUFFLE_SEED: &str = "BEVY_PLAYTEST_ORDER_SHUFFLE_SEED";
+const ENV_ORDER_PASS_SERIES: &str = "BEVY_PLAYTEST_ORDER_PASS_SERIES";
 
 /// Replay verification on the takeover path: pass A runs in this
 /// process, writing its fingerprint series to a file; a child process
@@ -1991,6 +2042,76 @@ fn verify_replay_subprocess(
         scenario.liveness.progress.require_surface,
     );
     Ok(report)
+}
+
+/// Order-fragility verification on the takeover path: the canonical
+/// pass runs in this process; each shuffle seed re-runs the game binary
+/// as a fresh child process and returns its status + digest series for
+/// comparison. The returned report is the canonical pass with one
+/// informational `order_fragility` finding per diverging seed.
+fn verify_order_fragility_subprocess(
+    app: &mut App,
+    scenario: &crate::scenario::Scenario,
+    report_path: &str,
+) -> Result<crate::state::PlaytestReport, String> {
+    let config = scenario
+        .order_fragility
+        .clone()
+        .ok_or_else(|| "order_fragility config missing".to_string())?;
+    let mut canonical_scenario = scenario.clone();
+    canonical_scenario.order_fragility = None;
+    canonical_scenario.schedule_shuffle_seed = None;
+    canonical_scenario.verify_replay = false;
+    canonical_scenario.record_digest = true;
+
+    let canonical_report = crate::driver::run_scenario(app, &canonical_scenario)
+        .map_err(|err| format!("order-fragility canonical pass failed: {err}"))?;
+    let canonical_digest = canonical_report.state_digest.clone();
+    let canonical_status = canonical_report.status;
+
+    let exe = std::env::current_exe().map_err(|err| {
+        format!("cannot locate current executable for order-fragility pass: {err}")
+    })?;
+    let mut findings = Vec::new();
+    for seed in &config.seeds {
+        let series_path = format!("{report_path}.order-series-{seed}.json");
+        let output = std::process::Command::new(&exe)
+            .env_remove("BEVY_PLAYTEST_REPORT")
+            .env_remove("BEVY_PLAYTEST_HEADLESS")
+            .env(ENV_ORDER_SHUFFLE_SEED, seed.to_string())
+            .env(ENV_ORDER_PASS_SERIES, &series_path)
+            .output()
+            .map_err(|err| format!("cannot spawn order-fragility child ({exe:?}): {err}"))?;
+        if !output.status.success() {
+            return Err(format!(
+                "order-fragility child for seed {seed} exited with {}: {}",
+                output.status,
+                String::from_utf8_lossy(&output.stderr)
+            ));
+        }
+        let bytes = std::fs::read(&series_path)
+            .map_err(|err| format!("cannot read order-fragility series: {err}"))?;
+        let shuffled: crate::order_fragility::OrderPassSeries = serde_json::from_slice(&bytes)
+            .map_err(|err| format!("corrupt order-fragility series: {err}"))?;
+        let _ = std::fs::remove_file(&series_path);
+        if canonical_status != crate::enums::PlaytestStatus::Crash {
+            let digest = crate::replay::compare(&canonical_digest, &shuffled.digests).err();
+            if let Some(finding) = crate::order_fragility::order_fragility_violation(
+                *seed,
+                digest.as_ref(),
+                canonical_status,
+                shuffled.status,
+            ) {
+                findings.push(finding);
+            }
+        }
+    }
+
+    let mut report = canonical_report;
+    report.violations.extend(findings);
+    Ok(crate::order_fragility::finalize_order_report(
+        report, scenario,
+    ))
 }
 
 enum LoadedScenario {

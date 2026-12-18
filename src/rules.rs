@@ -237,6 +237,7 @@ impl Rule {
             Self::InputUndelivered => "An injected input press never registered on the engine channel the harness seeds (ButtonInput<KeyCode>/<MouseButton>): the frame after injection, the key/button was neither just_pressed nor pressed. The input went blind between the harness and ButtonInput-reading game code — the classic causes are a missing InputPlugin (or a double registration wiping just_pressed), or game logic consuming and clearing the channel. Informational — never gates: a game reading only raw messages (a chat console) legitimately ignores ButtonInput, so the trace names the channel fact, not a verdict.",
             Self::UnconsumedMessages => "A game-owned Message channel with writer systems but zero reader systems (structural read of every initialized schedule's access sets): dead wiring between systems — the message is written, nothing ever consumes it. Informational: observer-held and exclusive-held consumption is invisible in bevy 0.20, so every blindness withholds the per-channel findings behind an unconsumed_messages_blind memo instead of risking a false accusation.",
             Self::UnconsumedMessagesBlind => "The unconsumed_messages audit found a blindness (observers, exclusive systems, read-all access, uninitialized schedules, or masked names in the build) and withheld its per-channel findings: an observer or &mut World system may read any channel at runtime and bevy 0.20 does not expose their access. The memo names the candidate channels — informational disclosure, never a verdict.",
+            Self::OrderFragility => "Game behavior must not depend on unconstrained Bevy system order: a deterministic single-threaded, seeded-bot, simulated-time run with ScheduleBuildSettings::shuffle_seed must match the canonical-order per-frame state digest. Divergence means systems whose relative order is not constrained by before/after/.chain() change observable state; it does not blame thread scheduling or wall clock because both are pinned. Informational initially (never gating); promotion requires validation on clean fixtures and planted order-dependency bugs.",
             Self::ResourceWorldMismatch => "Run-self-learned resource/world consistency: generic game-only resource changes (reflected canonical values or plain ECS change ticks) and component-kind lifecycles (ECS archetype counts) that normally change together stop agreeing. Each direction is established independently with at least 4 events and >=90% coincidence within ±1 frame. Informational initially (never gating); zero-evidence pairs stay silent, and gating promotion requires benchmark validation.",
             Self::RadioGroupSelection => "Radio-group single selection: after the frame settles, a RadioGroup (or sibling radio selection group) must have at most one RadioButton carrying bevy_ui::Checked. A second Checked marker means the app updated the selection without clearing the previous button. Informational initially (never gating); evaluated only under the `takeover` feature (no-op in in-process-only builds where bevy_ui/bevy_ui_widgets are not linked); promotion requires validation on clean fixtures and planted bugs.",
         }
@@ -263,6 +264,7 @@ impl Rule {
             | Self::UnconsumedMessagesBlind
             | Self::EventuallyEntersAdvisory
             | Self::FrozenWorldIdle
+            | Self::OrderFragility
             | Self::ResourceWorldMismatch
             | Self::RadioGroupSelection => true,
             #[cfg(feature = "render")]
@@ -558,6 +560,7 @@ declare_rules! {
 
     // Verification depth.
     ReplayDivergence => "replay_divergence",
+    OrderFragility => "order_fragility",
 
     // Progress-liveness oracle (progress.rs): a churning-but-dead world.
     StalledProgress => "stalled_progress",
