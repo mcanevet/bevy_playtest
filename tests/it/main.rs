@@ -92,6 +92,7 @@ mod a11y_tree;
 mod entities_on_screen;
 mod negative_validation;
 mod occupancy_cap;
+mod order_fragility;
 mod pairwise_global_frame;
 mod pairwise_separation;
 mod params;

@@ -18,8 +18,8 @@ use super::scripted::{
     GamepadHoldState,
 };
 use super::{
-    force_single_threaded, install_panic_hook, is_scripted_bot, undelivered_input_findings,
-    vacuity_findings, RunViolations, ScenarioResource,
+    apply_schedule_shuffle_seed, force_single_threaded, install_panic_hook, is_scripted_bot,
+    undelivered_input_findings, vacuity_findings, RunViolations, ScenarioResource,
 };
 use crate::discovery::source_scan;
 use crate::enums::{BotType, PlaytestStatus};
@@ -661,6 +661,9 @@ pub(super) fn run_scenario_inner(
     // restores originals on every `?`/early return/unwind at scope exit.
     let _error_handler_guard = crate::system_error::install_guard(app);
 
+    if let Some(seed) = scenario.schedule_shuffle_seed {
+        apply_schedule_shuffle_seed(app, seed)?;
+    }
     if scenario.single_threaded {
         force_single_threaded(app)?;
     }
@@ -2438,6 +2441,12 @@ pub(super) fn run_scenario_inner(
         // reader must never mistake a single-pass report for a
         // verified one. No request means Nothing to disclose: None.
         replay_verified: if scenario.verify_replay {
+            Some(false)
+        } else {
+            None
+        },
+        schedule_shuffle_seed: scenario.schedule_shuffle_seed,
+        order_fragility_checked: if scenario.order_fragility.is_some() {
             Some(false)
         } else {
             None

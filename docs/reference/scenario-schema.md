@@ -107,6 +107,10 @@ scripted-input families, and every class of load-time rejection.
     ]
   },
   "record_digest": boolean,       // default false; record per-frame broadened state digest
+  "schedule_shuffle_seed": 1,     // optional deterministic ScheduleBuildSettings::shuffle_seed for every schedule; needs single_threaded
+  "order_fragility": {            // optional canonical-vs-shuffled comparison (informational oracle)
+    "seeds": [1]                  // default [1]; non-empty, unique, max 32; needs single_threaded + simulated_time
+  },
   "invariants": [
     {
       "name": "string",
@@ -2468,6 +2472,22 @@ Two built-in rules run without any authored declaration and ship
 `Pass` report, never gate, are not escalated by `strict_warnings`, and
 are excluded from benchmark recall/false-alarm scoring):
 
+- `order_fragility` — opt-in order-fragility check (`order_fragility` scenario
+  field). Runs the scenario once in canonical schedule order and once per
+  deterministic `ScheduleBuildSettings::shuffle_seed` in fresh Apps (in-process
+  via `bevy_playtest::order_fragility::run_scenario_order_checked`, takeover via
+  fresh child subprocesses), comparing broadened per-frame state digests and
+  pass statuses. A divergence reports one informational finding per seed with
+  target `seed:<n>` and the first differing frame + hashes, naming the likely
+  cause: systems whose relative order is unconstrained by
+  `before`/`after`/`.chain()`. The check requires `single_threaded: true` and
+  `simulated_time: true`, rejects combination with `verify_replay` or
+  `schedule_shuffle_seed`, and pins seeded bots so wall-clock, thread scheduling
+  and unseeded RNG are excluded from the comparison. Informational initially
+  (never gates); promotion requires validation on clean fixtures and planted
+  order-dependency bugs. `schedule_shuffle_seed` is the lower-level single-run
+  knob that applies one seed without the dual-run comparison. Absent = no
+  shuffle and no extra runs; default reports stay byte-identical.
 - `resource_world_mismatch` — always-on, run-self-learned resource/world
   consistency. It observes generic game-only resource changes (reflected
   canonical value hashes, plus ECS change ticks for plain unreflected
