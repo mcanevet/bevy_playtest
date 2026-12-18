@@ -2454,10 +2454,9 @@ Rules:
 - PNGs land under the same run-indexed outdir as authored
   captures (`<captures_root>/<scenario>/<n>/explore_<k>_<frame>.png`).
 - The battery parent can enable the feature WITHOUT any scenario
-  document: `BatteryConfig { explore_captures: Some(N), .. }` in
-  code, or `BEVY_PLAYTEST_EXPLORE_CAPTURES=N` in the parent's
-  environment, both traveling to the child as the external
-  parameter `battery_explore_captures` (see
+  document: `BEVY_PLAYTEST_EXPLORE_CAPTURES=N` in the parent's
+  environment, traveling to the child as the external parameter
+  `battery_explore_captures` (see
   [Parameterization](#parameterization-params-preset-external-layer)).
   Provenance is stamped on the report via `effective_params`.
 
