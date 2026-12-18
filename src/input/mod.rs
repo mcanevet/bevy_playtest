@@ -1,12 +1,12 @@
 //! The input channels the harness bots write.
 //!
 //! Bots write Bevy's own input messages (keyboard, mouse, scroll,
-//! gamepad, window events) the way winit or gilrs would. [`prepare_channels`]
-//! makes sure every channel and the `ButtonInput` / accumulator resources
+//! gamepad, window events) the way winit or gilrs would. The internal
+//! `prepare_channels` helper makes sure every channel and the `ButtonInput` / accumulator resources
 //! games read exist, and runs Bevy's translation systems on apps that
 //! have no `InputPlugin` (e.g. `MinimalPlugins`).
 
-pub(crate) mod action;
+pub mod action;
 pub(crate) mod archive;
 pub(crate) mod deliver;
 pub(crate) mod learned;

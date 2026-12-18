@@ -1,0 +1,21 @@
+[package]
+name = "bevy_playtest-fuzz"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+bevy_playtest = { path = "..", default-features = false, features = ["fuzz"] }
+
+[[bin]]
+name = "encoded_ops"
+path = "fuzz_targets/encoded_ops.rs"
+test = false
+bench = false
+doc = false
+
+[workspace]
