@@ -10,7 +10,7 @@ use bevy_transform::prelude::*;
 
 fn scenario_json(extra: &str) -> Scenario {
     serde_json::from_str(&format!(
-        r#"{{"bot":{{"type":"chaos","seed":42}},"duration_s":0.1,"tps":60{extra}}}"#
+        r#"{{"bot":{{"type":"explorer","seed":42}},"duration_s":0.1,"tps":60{extra}}}"#
     ))
     .unwrap()
 }
@@ -93,7 +93,7 @@ fn replay_divergence_fires_on_nondeterministic_app() {
                 // The negative control: a counter SHARED between the two
                 // Apps (process-global static), i.e. state that differs
                 // between passes — the nondeterminism users hide in games
-                // (wall clock, global RNG). NOT via the ChoiceStream.
+                // (wall clock, global RNG).
                 let j = CALLS.fetch_add(1, Ordering::SeqCst) as f32;
                 for mut t in q.iter_mut() {
                     t.translation.y = j;
@@ -198,58 +198,6 @@ fn replay_fingerprint_is_stable_across_identical_constructions() {
     bevy_playtest::replay::compare(&sa, &sb).expect("identical constructions must agree");
 }
 
-/// Mouse draws must not pollute key telemetry: a mouse-only chaos
-/// surface must leave the action log free of fake key presses, and
-/// mouse button-index draws must not be counted as exercised keys.
-#[test]
-fn mouse_only_chaos_does_not_fabricate_key_activity() {
-    let _slot = common::run_slot();
-    // Mouse-only surface (keys explicitly emptied) exercising clicks.
-    let scenario: Scenario = serde_json::from_str(
-        r#"{"bot":{"type":"chaos","seed":7,"raw_surface":{"keys":[],"mouse_buttons":["left","right","middle"]}},
-            "duration_s":0.2,"tps":60}"#,
-    )
-    .unwrap();
-    let mut app = App::new();
-    app.world_mut().spawn(Transform::default());
-    app.add_systems(
-        bevy_app::Update,
-        |mut q: bevy_ecs::prelude::Query<&mut Transform>| {
-            for mut t in q.iter_mut() {
-                t.translation.x += 0.1;
-            }
-        },
-    );
-    let report = run_scenario(&mut app, &scenario).unwrap();
-    crate::golden::check(
-        "verification_depth__mouse_only_chaos_does_not_fabricate_key_activity",
-        &report,
-    );
-    // No key draws occurred: no fake key_press action-log entries, even
-    // though the mouse bot clicked (input_count > 0).
-    assert!(
-        report
-            .action_log
-            .iter()
-            .all(|a| !a.action.starts_with("key_press:")),
-        "mouse-only chaos must not fabricate key_press action-log entries: {:?}",
-        report.action_log
-    );
-    assert!(
-        report.metrics.input_count > 0,
-        "the mouse bot must have clicked"
-    );
-    // Every recorded choice must be a mouse draw, never a key draw.
-    assert!(
-        report
-            .choices
-            .iter()
-            .all(|c| c.kind != bevy_playtest::choice::ChoiceKind::Key),
-        "mouse-only chaos must record no key draws: {:?}",
-        report.choices
-    );
-}
-
 /// End-to-end: `record_digest: true` alone (no verify_replay) must
 /// populate `report.state_digest`, one entry per frame starting at 0,
 /// and the digests must evolve as game state changes.
@@ -258,7 +206,7 @@ fn digest_recording_opt_in_populates_report() {
     let _slot = common::run_slot();
 
     let scenario: Scenario = serde_json::from_str(
-        r#"{"bot":{"type":"chaos","seed":42},"duration_s":0.05,"tps":60,"record_digest":true}"#,
+        r#"{"bot":{"type":"explorer","seed":42},"duration_s":0.05,"tps":60,"record_digest":true}"#,
     )
     .unwrap();
 

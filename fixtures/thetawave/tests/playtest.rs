@@ -26,7 +26,7 @@
 /// completes well before any input; keep this margin when editing.
 const MENU_DRIVE_SCENARIO: &str = r#"{
   "bot": {
-    "type": "synthetic_keyboard",
+    "type": "scripted",
     "key_presses": [
       {"frame": 270, "key": "Enter", "hold_frames": 3},
       {"frame": 330, "key": "Enter", "hold_frames": 3},

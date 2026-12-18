@@ -1,6 +1,5 @@
 //! Runtime state resources: violations and metrics.
 
-use crate::choice::Choice;
 use crate::rules::Rule;
 use serde::{Deserialize, Serialize};
 
@@ -341,7 +340,6 @@ pub struct PlaytestReport {
     /// "all delivered".
     #[serde(default)]
     pub input_trace: Vec<InputTraceEntry>,
-    pub choices: Vec<Choice>,
     /// Mode that produced this report.
     pub harness_mode: String,
     /// Provenance of the executed scenario: `"file"`, `"builtin_smoke"`, or
@@ -459,17 +457,6 @@ pub struct PlaytestReport {
     /// reports).
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub game_build_profile: Option<crate::discovery::surface::BuildProfile>,
-    /// Reserved legacy field: the battery parent no longer layers a
-    /// scan-derived chaos surface onto runs (the explorer scans sources
-    /// at runtime in the child as its `code` evidence tier), so this is
-    /// always `None` on reports produced today. Kept for v1 report
-    /// schema compatibility.
-    #[serde(skip_serializing_if = "Option::is_none", default)]
-    pub source_derived_keys: Option<Vec<String>>,
-    /// Reserved legacy field companion to [`Self::source_derived_keys`];
-    /// always `None` on reports produced today.
-    #[serde(skip_serializing_if = "Option::is_none", default)]
-    pub source_derived_notes: Option<Vec<String>>,
     /// Leafwing declared bindings read from the game's `InputMap`s
     /// during this run (`input-readers` feature; `None` when the
     /// feature is off or the game spawns no Leafwing state).
@@ -967,7 +954,6 @@ impl PlaytestReport {
             error: None,
             action_log: vec![],
             input_trace: vec![],
-            choices: vec![],
             harness_mode: "in_process".to_string(),
             scenario_source: None,
             effective_params: None,
@@ -985,8 +971,6 @@ impl PlaytestReport {
             // Crashed-before-reporting stub: no shots were issued.
             explore_captures_issued: None,
             captures: vec![],
-            source_derived_keys: None,
-            source_derived_notes: None,
             #[cfg(feature = "input-readers")]
             lw_declared: vec![],
             #[cfg(feature = "input-readers")]

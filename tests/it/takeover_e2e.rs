@@ -78,7 +78,7 @@ fn takeover_end_to_end_pass_and_fail() {
     let report_path = dir.join("report.json");
     std::fs::write(
         &scenario_path,
-        r#"{"bot":{"type":"chaos","seed":42},"duration_s":0.05,"tps":60}"#,
+        r#"{"bot":{"type":"explorer","seed":42},"duration_s":0.05,"tps":60}"#,
     )
     .unwrap();
     let out = spawn_game(
@@ -107,7 +107,7 @@ fn takeover_end_to_end_pass_and_fail() {
     let report_path = dir.join("fail.report.json");
     std::fs::write(
         &scenario_path,
-        r#"{"bot":{"type":"chaos","seed":42},"duration_s":0.05,"tps":60,
+        r#"{"bot":{"type":"explorer","seed":42},"duration_s":0.05,"tps":60,
             "invariants":[{"name":"bounds","rule":"nodes_in_bounds",
                           "min_x":-1.0,"max_x":1.0}]}"#,
     )
@@ -150,7 +150,7 @@ fn takeover_config_errors() {
     let mut f = std::fs::File::create(&bad).unwrap();
     writeln!(
         f,
-        r#"{{"bot":{{"type":"chaos","seed":1}},"duration_s":-1.0,"tps":60}}"#
+        r#"{{"bot":{{"type":"explorer","seed":1}},"duration_s":-1.0,"tps":60}}"#
     )
     .unwrap();
     let out = spawn_game(Some(bad.to_str().unwrap()), None, &[]);
@@ -184,7 +184,7 @@ fn takeover_rejection_writes_skeleton_report() {
     let mut f = std::fs::File::create(&bad).unwrap();
     writeln!(
         f,
-        r#"{{"bot":{{"type":"chaos","seed":1}},"duration_s":-1.0,"tps":60}}"#
+        r#"{{"bot":{{"type":"explorer","seed":1}},"duration_s":-1.0,"tps":60}}"#
     )
     .unwrap();
     let report_path = dir.join("rejected.json.report.json");
@@ -224,7 +224,7 @@ fn takeover_rejection_writes_skeleton_report() {
     let good = dir.join("good.json");
     std::fs::write(
         &good,
-        r#"{"bot":{"type":"chaos","seed":1},"duration_s":0.5,"tps":60}"#,
+        r#"{"bot":{"type":"explorer","seed":1},"duration_s":0.5,"tps":60}"#,
     )
     .unwrap();
     let good_report = dir.join("good.json.report.json");
@@ -444,7 +444,7 @@ fn all_selector_runs_on_stock_game_without_annotations() {
     let report_path = dir.join("report.json");
     std::fs::write(
         &scenario_path,
-        r#"{"bot":{"type":"chaos","seed":42},"duration_s":0.05,"tps":60,
+        r#"{"bot":{"type":"explorer","seed":42},"duration_s":0.05,"tps":60,
             "invariants":[{"name":"bounds","rule":"nodes_in_bounds",
                           "target_selector":"all",
                           "min_x":-5.0,"max_x":5.0}]}"#,
@@ -470,7 +470,7 @@ fn all_selector_runs_on_stock_game_without_annotations() {
     let tight_report = dir.join("tight.report.json");
     std::fs::write(
         &tight,
-        r#"{"bot":{"type":"chaos","seed":42},"duration_s":0.05,"tps":60,
+        r#"{"bot":{"type":"explorer","seed":42},"duration_s":0.05,"tps":60,
             "invariants":[{"name":"bounds","rule":"nodes_in_bounds",
                           "target_selector":"all",
                           "min_x":-0.5,"max_x":0.5}]}"#,
@@ -497,7 +497,7 @@ fn invariant_with_zero_entities_fires_vacuous_invariant() {
     let report_path = dir.join("report.json");
     std::fs::write(
         &scenario_path,
-        r#"{"bot":{"type":"chaos","seed":42},"duration_s":0.05,"tps":60,
+        r#"{"bot":{"type":"explorer","seed":42},"duration_s":0.05,"tps":60,
             "invariants":[{"name":"bounds","rule":"nodes_in_bounds"}]}"#,
     )
     .unwrap();
@@ -529,7 +529,7 @@ fn replay_verification_passes_on_deterministic_stock_game() {
     let report_path = dir.join("report.json");
     std::fs::write(
         &scenario_path,
-        r#"{"bot":{"type":"chaos","seed":42},"duration_s":0.05,"tps":60,
+        r#"{"bot":{"type":"explorer","seed":42},"duration_s":0.05,"tps":60,
             "verify_replay":true}"#,
     )
     .unwrap();
@@ -562,7 +562,7 @@ fn replay_divergence_fails_on_nondeterministic_stock_game() {
     let report_path = dir.join("report.json");
     std::fs::write(
         &scenario_path,
-        r#"{"bot":{"type":"chaos","seed":42},"duration_s":0.05,"tps":60,
+        r#"{"bot":{"type":"explorer","seed":42},"duration_s":0.05,"tps":60,
             "verify_replay":true}"#,
     )
     .unwrap();
@@ -616,7 +616,7 @@ fn digest_divergence_fires_on_resource_nondeterminism_in_takeover() {
     let report_control = dir.join("report_control.json");
     std::fs::write(
         &scenario_control,
-        r#"{"bot":{"type":"chaos","seed":42},"duration_s":0.05,"tps":60,
+        r#"{"bot":{"type":"explorer","seed":42},"duration_s":0.05,"tps":60,
             "verify_replay":true,"record_digest":false}"#,
     )
     .unwrap();
@@ -640,7 +640,7 @@ fn digest_divergence_fires_on_resource_nondeterminism_in_takeover() {
     let report_digest = dir.join("report_digest.json");
     std::fs::write(
         &scenario_digest,
-        r#"{"bot":{"type":"chaos","seed":42},"duration_s":0.05,"tps":60,
+        r#"{"bot":{"type":"explorer","seed":42},"duration_s":0.05,"tps":60,
             "verify_replay":true,"record_digest":true}"#,
     )
     .unwrap();

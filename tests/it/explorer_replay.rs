@@ -215,9 +215,10 @@ fn unreproducible_place_is_abandoned_and_not_retried() {
 #[test]
 fn non_explorer_path_is_unchanged() {
     let _slot = common::run_slot();
-    let scenario: bevy_playtest::scenario::Scenario =
-        serde_json::from_str(r#"{"bot":{"type":"chaos","seed":1},"duration_s":0.2,"tps":60}"#)
-            .unwrap();
+    let scenario: bevy_playtest::scenario::Scenario = serde_json::from_str(
+        r#"{"bot":{"type":"scripted","seed":1,"passive":true},"duration_s":0.2,"tps":60}"#,
+    )
+    .unwrap();
     let mut app = game();
     let report = run_scenario(&mut app, &scenario).expect("run completes");
     assert!(
@@ -431,9 +432,10 @@ fn replay_setup_logging_produces_no_finding() {
 #[test]
 fn archive_driver_reports_no_archive_for_non_explorer() {
     let _slot = common::run_slot();
-    let scenario: bevy_playtest::scenario::Scenario =
-        serde_json::from_str(r#"{"bot":{"type":"chaos","seed":1},"duration_s":0.2,"tps":60}"#)
-            .unwrap();
+    let scenario: bevy_playtest::scenario::Scenario = serde_json::from_str(
+        r#"{"bot":{"type":"scripted","seed":1,"passive":true},"duration_s":0.2,"tps":60}"#,
+    )
+    .unwrap();
     let report = run_scenario_with_archive(game, &scenario).expect("archived run completes");
     assert!(
         report.archive.is_none(),

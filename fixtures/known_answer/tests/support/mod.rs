@@ -255,7 +255,7 @@ pub const REQUIRED_MARKERS: &[&str] = &[
 /// arm.
 const LW_LENS_SCENARIO: &str = r#"{
   "bot": {
-    "type": "synthetic_keyboard",
+    "type": "scripted",
     "key_presses": [
       {"frame": 10, "key": "KeyW", "hold_frames": 3},
       {"frame": 25, "key": "KeyS", "hold_frames": 3},

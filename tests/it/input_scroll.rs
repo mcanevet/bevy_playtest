@@ -73,7 +73,7 @@ fn scroll_probe(
 fn scripted_scrolls_reach_accumulated_mouse_scroll_raw_form() {
     let _slot = common::run_slot();
     let scenario: Scenario = serde_json::from_str(
-        r#"{"name":"scroll-raw","bot":{"type":"synthetic_keyboard","seed":1,"raw_surface":{"keys":[],"mouse_buttons":[]},"mouse_scrolls":[{"frame":10,"dx":0.0,"dy":3.0},{"frame":30,"dx":2.0,"dy":0.0},{"frame":50,"dx":-2.0,"dy":-3.0}]},"duration_s":2.0,"tps":60,"invariants":[]}"#,
+        r#"{"name":"scroll-raw","bot":{"type":"scripted","seed":1,"raw_surface":{"keys":[],"mouse_buttons":[]},"mouse_scrolls":[{"frame":10,"dx":0.0,"dy":3.0},{"frame":30,"dx":2.0,"dy":0.0},{"frame":50,"dx":-2.0,"dy":-3.0}]},"duration_s":2.0,"tps":60,"invariants":[]}"#,
     )
     .expect("scenario parses");
 
@@ -141,7 +141,7 @@ fn scripted_scrolls_reach_accumulated_mouse_scroll_raw_form() {
 fn scripted_scrolls_reach_wrapped_window_event_and_picking() {
     let _slot = common::run_slot();
     let scenario: Scenario = serde_json::from_str(
-        r#"{"name":"scroll-wrapped","bot":{"type":"synthetic_keyboard","seed":1,"raw_surface":{"keys":[],"mouse_buttons":[]},"mouse_motion":[{"frame":5,"dx":640.0,"dy":360.0}],"mouse_scrolls":[{"frame":10,"dx":0.0,"dy":3.0},{"frame":30,"dx":2.0,"dy":0.0},{"frame":50,"dx":-2.0,"dy":-3.0}]},"duration_s":2.0,"tps":60,"invariants":[]}"#,
+        r#"{"name":"scroll-wrapped","bot":{"type":"scripted","seed":1,"raw_surface":{"keys":[],"mouse_buttons":[]},"mouse_motion":[{"frame":5,"dx":640.0,"dy":360.0}],"mouse_scrolls":[{"frame":10,"dx":0.0,"dy":3.0},{"frame":30,"dx":2.0,"dy":0.0},{"frame":50,"dx":-2.0,"dy":-3.0}]},"duration_s":2.0,"tps":60,"invariants":[]}"#,
     )
     .expect("scenario parses");
 
@@ -285,7 +285,7 @@ fn scripted_scrolls_reach_wrapped_window_event_and_picking() {
 fn scripted_pixel_unit_scrolls_arrive_in_pixel_unit() {
     let _slot = common::run_slot();
     let scenario: Scenario = serde_json::from_str(
-        r#"{"name":"scroll-pixel","bot":{"type":"synthetic_keyboard","seed":1,"raw_surface":{"keys":[],"mouse_buttons":[]},"mouse_scrolls":[{"frame":10,"dx":0.0,"dy":0.25,"unit":"pixel"},{"frame":30,"dx":0.0,"dy":-0.25,"unit":"pixel"}]},"duration_s":2.0,"tps":60,"invariants":[]}"#,
+        r#"{"name":"scroll-pixel","bot":{"type":"scripted","seed":1,"raw_surface":{"keys":[],"mouse_buttons":[]},"mouse_scrolls":[{"frame":10,"dx":0.0,"dy":0.25,"unit":"pixel"},{"frame":30,"dx":0.0,"dy":-0.25,"unit":"pixel"}]},"duration_s":2.0,"tps":60,"invariants":[]}"#,
     )
     .expect("scenario parses");
 

@@ -356,10 +356,11 @@ fn explorer_coverage_is_deterministic_and_non_explorer_is_none() {
         );
         assert!(row.reacted <= row.tried, "reacted implies tried: {row:?}");
     }
-    let chaos: bevy_playtest::scenario::Scenario =
-        serde_json::from_str(r#"{"bot":{"type":"chaos","seed":1},"duration_s":1.0,"tps":60}"#)
-            .unwrap();
-    let report = run_scenario(&mut game(), &chaos).expect("run completes");
+    let scripted: bevy_playtest::scenario::Scenario = serde_json::from_str(
+        r#"{"bot":{"type":"scripted","seed":1,"passive":true},"duration_s":1.0,"tps":60}"#,
+    )
+    .unwrap();
+    let report = run_scenario(&mut game(), &scripted).expect("run completes");
     assert!(
         report.coverage.is_none(),
         "non-explorer runs carry no coverage"

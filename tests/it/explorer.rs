@@ -116,12 +116,13 @@ fn explorer_reaches_every_screen_and_reports_it() {
 }
 
 #[test]
-fn plain_chaos_runs_carry_no_explorer_summaries() {
+fn non_explorer_runs_carry_no_explorer_summaries() {
     let _slot = common::run_slot();
     let mut app = menu_game();
-    let scenario: Scenario =
-        serde_json::from_str(r#"{"bot":{"type":"chaos","seed":3},"duration_s":1.0,"tps":60}"#)
-            .expect("scenario parses");
+    let scenario: Scenario = serde_json::from_str(
+        r#"{"bot":{"type":"scripted","seed":3,"passive":true},"duration_s":1.0,"tps":60}"#,
+    )
+    .expect("scenario parses");
     let report = run_scenario(&mut app, &scenario).expect("run completes");
     assert!(report.coverage.is_none());
     assert!(report.archive.is_none());

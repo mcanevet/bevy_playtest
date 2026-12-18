@@ -1749,14 +1749,14 @@ pub use crate::state::HARNESS_MODE_LINT;
 /// value.
 pub const BATTERY_LITERAL: &str = "battery";
 
-/// The built-in smoke scenario: chaos bot (a minimal 5s check of the
-/// chaos input path), no authored invariants (the global oracles still
+/// The built-in smoke scenario: explorer bot (a minimal 5s check of the
+/// explorer input path), no authored invariants (the global oracles still
 /// run), ~5s at default tps. Constructed in code
 /// through the same `validate_scenario` path as a parsed file so it can
 /// never drift from the schema contract.
 pub fn smoke_scenario() -> Result<crate::scenario::Scenario, String> {
     let scenario: crate::scenario::Scenario = serde_json::from_str(
-        r#"{"name":"smoke","bot":{"type":"chaos","seed":42},"duration_s":5.0,"liveness":{"progress":{"mode":"off"}}}"#,
+        r#"{"name":"smoke","bot":{"type":"explorer","seed":42},"duration_s":5.0,"liveness":{"progress":{"mode":"off"}}}"#,
     )
     .map_err(|err| format!("built-in smoke scenario failed to parse: {err}"))?;
     crate::scenario::validate_scenario(&scenario)
@@ -2238,7 +2238,10 @@ mod tests {
     #[test]
     fn smoke_literal_resolves_to_valid_scenario() {
         let scenario = smoke_scenario().expect("smoke validates");
-        assert_eq!(scenario.single_bot().bot_type, crate::enums::BotType::Chaos);
+        assert_eq!(
+            scenario.single_bot().bot_type,
+            crate::enums::BotType::Explorer
+        );
         assert_eq!(scenario.duration_s, 5.0);
         assert_eq!(scenario.name.as_deref(), Some("smoke"));
     }
@@ -2257,9 +2260,10 @@ mod tests {
     fn scenario_json_round_trips_into_config() {
         let dir = std::env::temp_dir();
         let path = dir.join("bevy_playtest_takeover_unit.json");
-        let scenario: crate::scenario::Scenario =
-            serde_json::from_str(r#"{"bot":{"type":"chaos","seed":3},"duration_s":0.1,"tps":60}"#)
-                .unwrap();
+        let scenario: crate::scenario::Scenario = serde_json::from_str(
+            r#"{"bot":{"type":"scripted","seed":3,"passive":true},"duration_s":0.1,"tps":60}"#,
+        )
+        .unwrap();
         std::fs::write(&path, serde_json::to_vec(&scenario).unwrap()).unwrap();
         let loaded = match load_scenario(
             path.to_str().unwrap(),
@@ -2334,7 +2338,7 @@ mod tests {
 
     fn probe_json(invariants: serde_json::Value) -> crate::scenario::Scenario {
         let json = serde_json::json!({
-            "bot": { "type": "chaos", "seed": 1 },
+            "bot": { "type": "explorer", "seed": 1 },
             "duration_s": 1.0,
             "invariants": invariants,
         });

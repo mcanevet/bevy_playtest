@@ -11,90 +11,93 @@
   },
   "action_log": [
     {
-      "action": "key_press:0",
-      "details": "Escape",
-      "frame": 0,
+      "action": "key_press",
+      "details": "Escape hold=1",
+      "frame": 13,
       "source": "bot"
     },
     {
-      "action": "key_press:0",
-      "details": "Escape",
-      "frame": 12,
+      "action": "key_press",
+      "details": "Escape hold=30",
+      "frame": 29,
       "source": "bot"
     },
     {
-      "action": "key_press:0",
-      "details": "Escape",
-      "frame": 36,
+      "action": "key_press",
+      "details": "Escape hold=1",
+      "frame": 74,
       "source": "bot"
     },
     {
-      "action": "key_press:0",
-      "details": "Escape",
-      "frame": 60,
+      "action": "key_press",
+      "details": "Escape hold=1",
+      "frame": 90,
       "source": "bot"
     },
     {
-      "action": "key_press:0",
-      "details": "Escape",
-      "frame": 72,
+      "action": "key_press",
+      "details": "Escape hold=1",
+      "frame": 106,
       "source": "bot"
     },
     {
-      "action": "key_press:0",
-      "details": "Escape",
-      "frame": 78,
+      "action": "key_press",
+      "details": "Escape hold=1",
+      "frame": 122,
       "source": "bot"
     },
     {
-      "action": "key_press:0",
-      "details": "Escape",
-      "frame": 102,
+      "action": "key_press",
+      "details": "Escape hold=1",
+      "frame": 138,
       "source": "bot"
     },
     {
-      "action": "key_press:0",
-      "details": "Escape",
-      "frame": 132,
+      "action": "key_press",
+      "details": "Escape hold=1",
+      "frame": 154,
       "source": "bot"
     },
     {
-      "action": "key_press:0",
-      "details": "Escape",
-      "frame": 156,
+      "action": "key_press",
+      "details": "Escape hold=1",
+      "frame": 170,
       "source": "bot"
     },
     {
-      "action": "key_press:0",
-      "details": "Escape",
-      "frame": 168,
+      "action": "key_press",
+      "details": "Escape hold=1",
+      "frame": 186,
       "source": "bot"
     },
     {
-      "action": "key_press:0",
-      "details": "Escape",
-      "frame": 192,
+      "action": "key_press",
+      "details": "Escape hold=1",
+      "frame": 202,
       "source": "bot"
     },
     {
-      "action": "key_press:0",
-      "details": "Escape",
-      "frame": 210,
+      "action": "key_press",
+      "details": "Escape hold=1",
+      "frame": 218,
       "source": "bot"
     },
     {
-      "action": "key_press:0",
-      "details": "Escape",
-      "frame": 222,
-      "source": "bot"
-    },
-    {
-      "action": "key_press:0",
-      "details": "Escape",
-      "frame": 228,
+      "action": "key_press",
+      "details": "Escape hold=1",
+      "frame": 234,
       "source": "bot"
     }
   ],
+  "archive": {
+    "dropped_too_long": 0,
+    "places_archived": 8,
+    "places_explored": 7,
+    "places_seen": 8,
+    "replays_abandoned": 0,
+    "replays_attempted": 0,
+    "replays_landed": 0
+  },
   "capability_census": {
     "notes": [],
     "rows": [
@@ -136,190 +139,50 @@
       }
     ]
   },
-  "choices": [
-    {
-      "bound": 1,
-      "frame": 0,
-      "kind": "key",
-      "label": "Escape",
-      "value": 0
-    },
-    {
-      "bound": 29,
-      "frame": 0,
-      "kind": "key_hold_frames",
-      "value": 8
-    },
-    {
-      "bound": 1,
-      "frame": 12,
-      "kind": "key",
-      "label": "Escape",
-      "value": 0
-    },
-    {
-      "bound": 29,
-      "frame": 12,
-      "kind": "key_hold_frames",
-      "value": 19
-    },
-    {
-      "bound": 1,
-      "frame": 36,
-      "kind": "key",
-      "label": "Escape",
-      "value": 0
-    },
-    {
-      "bound": 29,
-      "frame": 36,
-      "kind": "key_hold_frames",
-      "value": 21
-    },
-    {
-      "bound": 1,
-      "frame": 60,
-      "kind": "key",
-      "label": "Escape",
-      "value": 0
-    },
-    {
-      "bound": 29,
-      "frame": 60,
-      "kind": "key_hold_frames",
-      "value": 8
-    },
-    {
-      "bound": 1,
-      "frame": 72,
-      "kind": "key",
-      "label": "Escape",
-      "value": 0
-    },
-    {
-      "bound": 29,
-      "frame": 72,
-      "kind": "key_hold_frames",
-      "value": 1
-    },
-    {
-      "bound": 1,
-      "frame": 78,
-      "kind": "key",
-      "label": "Escape",
-      "value": 0
-    },
-    {
-      "bound": 29,
-      "frame": 78,
-      "kind": "key_hold_frames",
-      "value": 22
-    },
-    {
-      "bound": 1,
-      "frame": 102,
-      "kind": "key",
-      "label": "Escape",
-      "value": 0
-    },
-    {
-      "bound": 29,
-      "frame": 102,
-      "kind": "key_hold_frames",
-      "value": 23
-    },
-    {
-      "bound": 1,
-      "frame": 132,
-      "kind": "key",
-      "label": "Escape",
-      "value": 0
-    },
-    {
-      "bound": 29,
-      "frame": 132,
-      "kind": "key_hold_frames",
-      "value": 19
-    },
-    {
-      "bound": 1,
-      "frame": 156,
-      "kind": "key",
-      "label": "Escape",
-      "value": 0
-    },
-    {
-      "bound": 29,
-      "frame": 156,
-      "kind": "key_hold_frames",
-      "value": 9
-    },
-    {
-      "bound": 1,
-      "frame": 168,
-      "kind": "key",
-      "label": "Escape",
-      "value": 0
-    },
-    {
-      "bound": 29,
-      "frame": 168,
-      "kind": "key_hold_frames",
-      "value": 21
-    },
-    {
-      "bound": 1,
-      "frame": 192,
-      "kind": "key",
-      "label": "Escape",
-      "value": 0
-    },
-    {
-      "bound": 29,
-      "frame": 192,
-      "kind": "key_hold_frames",
-      "value": 14
-    },
-    {
-      "bound": 1,
-      "frame": 210,
-      "kind": "key",
-      "label": "Escape",
-      "value": 0
-    },
-    {
-      "bound": 29,
-      "frame": 210,
-      "kind": "key_hold_frames",
-      "value": 5
-    },
-    {
-      "bound": 1,
-      "frame": 222,
-      "kind": "key",
-      "label": "Escape",
-      "value": 0
-    },
-    {
-      "bound": 29,
-      "frame": 222,
-      "kind": "key_hold_frames",
-      "value": 4
-    },
-    {
-      "bound": 1,
-      "frame": 228,
-      "kind": "key",
-      "label": "Escape",
-      "value": 0
-    },
-    {
-      "bound": 29,
-      "frame": 228,
-      "kind": "key_hold_frames",
-      "value": 21
-    }
-  ],
+  "coverage": {
+    "by_evidence": [
+      {
+        "evidence": "declared",
+        "never_tried": 0,
+        "reacted": 0,
+        "seen": 1,
+        "tried": 1
+      },
+      {
+        "evidence": "code",
+        "never_tried": 0,
+        "reacted": 0,
+        "seen": 0,
+        "tried": 0
+      },
+      {
+        "evidence": "learned",
+        "never_tried": 0,
+        "reacted": 0,
+        "seen": 0,
+        "tried": 0
+      },
+      {
+        "evidence": "hittable",
+        "never_tried": 0,
+        "reacted": 0,
+        "seen": 0,
+        "tried": 0
+      },
+      {
+        "evidence": "blind",
+        "never_tried": 0,
+        "reacted": 0,
+        "seen": 0,
+        "tried": 0
+      }
+    ],
+    "candidates_never_tried": 0,
+    "candidates_reacted": 0,
+    "candidates_seen": 1,
+    "candidates_tried": 1,
+    "places_reached": 1
+  },
   "entities_on_screen": {
     "camera": null,
     "cameras_eligible": 0,
@@ -346,85 +209,79 @@
   "input_trace": [
     {
       "code": "Escape",
-      "frame": 0,
+      "frame": 13,
       "kind": "key",
       "status": "delivered"
     },
     {
       "code": "Escape",
-      "frame": 12,
+      "frame": 29,
       "kind": "key",
       "status": "delivered"
     },
     {
       "code": "Escape",
-      "frame": 36,
+      "frame": 74,
       "kind": "key",
       "status": "delivered"
     },
     {
       "code": "Escape",
-      "frame": 60,
+      "frame": 90,
       "kind": "key",
       "status": "delivered"
     },
     {
       "code": "Escape",
-      "frame": 72,
+      "frame": 106,
       "kind": "key",
       "status": "delivered"
     },
     {
       "code": "Escape",
-      "frame": 78,
+      "frame": 122,
       "kind": "key",
       "status": "delivered"
     },
     {
       "code": "Escape",
-      "frame": 102,
+      "frame": 138,
       "kind": "key",
       "status": "delivered"
     },
     {
       "code": "Escape",
-      "frame": 132,
+      "frame": 154,
       "kind": "key",
       "status": "delivered"
     },
     {
       "code": "Escape",
-      "frame": 156,
+      "frame": 170,
       "kind": "key",
       "status": "delivered"
     },
     {
       "code": "Escape",
-      "frame": 168,
+      "frame": 186,
       "kind": "key",
       "status": "delivered"
     },
     {
       "code": "Escape",
-      "frame": 192,
+      "frame": 202,
       "kind": "key",
       "status": "delivered"
     },
     {
       "code": "Escape",
-      "frame": 210,
+      "frame": 218,
       "kind": "key",
       "status": "delivered"
     },
     {
       "code": "Escape",
-      "frame": 222,
-      "kind": "key",
-      "status": "delivered"
-    },
-    {
-      "code": "Escape",
-      "frame": 228,
+      "frame": 234,
       "kind": "key",
       "status": "delivered"
     }
@@ -434,7 +291,7 @@
   "metrics": {
     "crash_detected": false,
     "frame_count": 240,
-    "input_count": 14,
+    "input_count": 26,
     "worst_frame_ms": "<masked>"
   },
   "progress_samples": [
@@ -442,97 +299,97 @@
       "channels": 2,
       "churn": false,
       "frame": 0,
-      "surface_hash": 13323697584041326340
+      "surface_hash": 16170867903218160852
     },
     {
       "channels": 2,
       "churn": true,
       "frame": 15,
-      "surface_hash": 13323697584041326340
+      "surface_hash": 16170867903218160852
     },
     {
       "channels": 2,
       "churn": true,
       "frame": 30,
-      "surface_hash": 13323697584041326340
+      "surface_hash": 16170867903218160852
     },
     {
       "channels": 2,
       "churn": true,
       "frame": 45,
-      "surface_hash": 13323697584041326340
+      "surface_hash": 16170867903218160852
     },
     {
       "channels": 2,
       "churn": true,
       "frame": 60,
-      "surface_hash": 13323697584041326340
+      "surface_hash": 16170867903218160852
     },
     {
       "channels": 2,
       "churn": true,
       "frame": 75,
-      "surface_hash": 13323697584041326340
+      "surface_hash": 16170867903218160852
     },
     {
       "channels": 2,
       "churn": true,
       "frame": 90,
-      "surface_hash": 13323697584041326340
+      "surface_hash": 16170867903218160852
     },
     {
       "channels": 2,
       "churn": true,
       "frame": 105,
-      "surface_hash": 13323697584041326340
+      "surface_hash": 16170867903218160852
     },
     {
       "channels": 2,
       "churn": true,
       "frame": 120,
-      "surface_hash": 13323697584041326340
+      "surface_hash": 16170867903218160852
     },
     {
       "channels": 2,
       "churn": true,
       "frame": 135,
-      "surface_hash": 13323697584041326340
+      "surface_hash": 16170867903218160852
     },
     {
       "channels": 2,
       "churn": true,
       "frame": 150,
-      "surface_hash": 13323697584041326340
+      "surface_hash": 16170867903218160852
     },
     {
       "channels": 2,
       "churn": true,
       "frame": 165,
-      "surface_hash": 13323697584041326340
+      "surface_hash": 16170867903218160852
     },
     {
       "channels": 2,
       "churn": true,
       "frame": 180,
-      "surface_hash": 13323697584041326340
+      "surface_hash": 16170867903218160852
     },
     {
       "channels": 2,
       "churn": true,
       "frame": 195,
-      "surface_hash": 13323697584041326340
+      "surface_hash": 16170867903218160852
     },
     {
       "channels": 2,
       "churn": true,
       "frame": 210,
-      "surface_hash": 13323697584041326340
+      "surface_hash": 16170867903218160852
     },
     {
       "channels": 2,
       "churn": true,
       "frame": 225,
-      "surface_hash": 13323697584041326340
+      "surface_hash": 16170867903218160852
     }
   ],
   "scenario_name": "takeover",
@@ -556,7 +413,7 @@
       "deprecated bevy_ui Interaction/Button widgets are excluded; games still on the legacy marker under-report here",
       "third-party action-map crates need their own readers (see the input-readers feature)",
       "periodic capture: the driver recaptures this surface on a fixed tick interval; a surface alive for less than one interval may be missed",
-      "aim freshness: the chaos mouse targets centers from the latest recapture, so between recaptures it can briefly aim at a moved or despawned widget's old position"
+      "recapture freshness: enumerated centers reflect the latest recapture, so surface changes are observed at the next recapture boundary"
     ]
   },
   "violations": [],

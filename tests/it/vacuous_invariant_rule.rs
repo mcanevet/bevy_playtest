@@ -10,7 +10,7 @@ use bevy_playtest::driver::run_scenario;
 use bevy_playtest::rules::Rule;
 fn scenario() -> bevy_playtest::scenario::Scenario {
     serde_json::from_str(
-        r#"{"bot":{"type":"chaos","seed":42},"duration_s":0.05,"tps":60,
+        r#"{"bot":{"type":"explorer","seed":42},"duration_s":0.05,"tps":60,
             "invariants":[{"name":"bounds","rule":"nodes_in_bounds"}]}"#,
     )
     .unwrap()

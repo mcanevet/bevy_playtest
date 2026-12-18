@@ -3,11 +3,11 @@
 //! `verify_replay: true` runs the scenario twice against freshly built
 //! Apps and compares per-frame fingerprints of the observable world.
 //!
-//! Fingerprint per frame: hash of (choice draws recorded that frame,
-//! all Transform translations in sorted order). Query iteration order
-//! over archetypes is stable for identical construction on the
-//! single-threaded executor, but the fingerprint sorts translations
-//! anyway so the guarantee is structural, not assumed.
+//! Fingerprint per frame: hash of (frame, all Transform translations in
+//! sorted order). Query iteration order over archetypes is stable for
+//! identical construction on the single-threaded executor, but the
+//! fingerprint sorts translations anyway so the guarantee is
+//! structural, not assumed.
 //!
 
 use bevy_app::prelude::*;
@@ -32,17 +32,10 @@ pub struct Divergence {
     pub pass_b_hash: u64,
 }
 
-/// Compute the fingerprint for the current world state at `frame`,
-/// plus the choice draws recorded for that frame.
-pub fn fingerprint_frame(frame: u64, choices: &[crate::choice::Choice], world: &mut World) -> u64 {
+/// Compute the fingerprint for the current world state at `frame`.
+pub fn fingerprint_frame(frame: u64, world: &mut World) -> u64 {
     let mut hasher = fnv_hasher();
     hasher = hash_u64(hasher, frame);
-    let draws: Vec<&crate::choice::Choice> = choices.iter().filter(|c| c.frame == frame).collect();
-    hasher = hash_usize(hasher, draws.len());
-    for d in draws {
-        hasher = hash_u64(hasher, d.value);
-        hasher = hash_u64(hasher, d.bound);
-    }
     // Canonical order: collect and sort all translations, so Query
     // iteration order never leaks into the fingerprint.
     // Harness-injected probe entities (the screen-liveness rig) are
@@ -271,22 +264,13 @@ pub fn run_scenario_verified(
 pub struct ReplaySeries(pub Vec<FrameFingerprint>);
 
 /// System run each frame by the driver when verify_replay is set:
-/// records the fingerprint of the current world + this frame's draws.
+/// records the fingerprint of the current world.
 pub fn fingerprint_system(world: &mut World) {
     let frame = world
         .get_resource::<crate::driver::RunState>()
         .map(|s| s.frame)
         .unwrap_or(0);
-    let recorded: Vec<crate::choice::Choice> = world
-        .get_resource::<crate::driver::RunChoices>()
-        .map(|c| c.0.recorded.clone())
-        .unwrap_or_default();
-    let draws: Vec<crate::choice::Choice> = recorded
-        .iter()
-        .filter(|c| c.frame == frame)
-        .cloned()
-        .collect();
-    let hash = fingerprint_frame(frame, &draws, world);
+    let hash = fingerprint_frame(frame, world);
     if let Some(mut series) = world.get_resource_mut::<ReplaySeries>() {
         series.0.push(FrameFingerprint { frame, hash });
     }

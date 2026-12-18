@@ -19,7 +19,8 @@ use bevy_app::{App, Plugin};
 use bevy_playtest::scenario::Scenario;
 
 fn scenario() -> Scenario {
-    serde_json::from_str(r#"{"bot":{"type":"chaos","seed":42},"duration_s":0.3,"tps":60}"#).unwrap()
+    serde_json::from_str(r#"{"bot":{"type":"explorer","seed":42},"duration_s":0.3,"tps":60}"#)
+        .unwrap()
 }
 
 /// Blinds the `log` crate once (first tick only), then keeps warning

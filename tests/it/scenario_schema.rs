@@ -13,9 +13,9 @@ fn parse(json: serde_json::Value) -> Scenario {
 }
 
 #[test]
-fn parses_minimal_chaos_scenario() {
-    let s = parse(minimal_scenario("chaos"));
-    assert_eq!(s.single_bot().bot_type, BotType::Chaos);
+fn parses_minimal_explorer_scenario() {
+    let s = parse(minimal_scenario("explorer"));
+    assert_eq!(s.single_bot().bot_type, BotType::Explorer);
     assert_eq!(s.tps, 60);
     assert_eq!(s.duration_s, 1.0);
     assert!(s.simulated_time);
@@ -24,16 +24,9 @@ fn parses_minimal_chaos_scenario() {
 }
 
 #[test]
-fn parses_minimal_explorer_scenario() {
-    let s = parse(minimal_scenario("explorer"));
-    assert_eq!(s.single_bot().bot_type, BotType::Explorer);
-    validate_scenario(&s).expect("valid");
-}
-
-#[test]
 fn rejects_zero_and_negative_duration() {
     for dur in [0.0, -1.0] {
-        let mut json = minimal_scenario("chaos");
+        let mut json = minimal_scenario("explorer");
         json["duration_s"] = serde_json::json!(dur);
         let s = parse(json);
         match validate_scenario(&s) {
@@ -42,7 +35,7 @@ fn rejects_zero_and_negative_duration() {
         }
     }
     // NaN/inf are not representable in JSON; test the runtime float path.
-    let mut s = parse(minimal_scenario("chaos"));
+    let mut s = parse(minimal_scenario("explorer"));
     s.duration_s = f32::NAN;
     assert!(matches!(
         validate_scenario(&s),
@@ -57,7 +50,7 @@ fn rejects_zero_and_negative_duration() {
 
 #[test]
 fn rejects_dos_oversize_scenarios() {
-    let mut json = minimal_scenario("chaos");
+    let mut json = minimal_scenario("explorer");
     json["tps"] = serde_json::json!(100_000);
     let s = parse(json);
     assert!(matches!(
@@ -65,7 +58,7 @@ fn rejects_dos_oversize_scenarios() {
         Err(ScenarioError::Rejected(_))
     ));
 
-    let mut json = minimal_scenario("chaos");
+    let mut json = minimal_scenario("explorer");
     json["duration_s"] = serde_json::json!(10_000.0);
     let s = parse(json);
     assert!(matches!(
@@ -76,7 +69,7 @@ fn rejects_dos_oversize_scenarios() {
 
 #[test]
 fn rejects_low_tps_distorting_dt() {
-    let mut json = minimal_scenario("chaos");
+    let mut json = minimal_scenario("explorer");
     json["tps"] = serde_json::json!(2);
     let s = parse(json);
     let err = validate_scenario(&s).unwrap_err().to_string();
@@ -85,7 +78,7 @@ fn rejects_low_tps_distorting_dt() {
 
 #[test]
 fn rejects_path_traversal_in_name() {
-    let mut json = minimal_scenario("chaos");
+    let mut json = minimal_scenario("explorer");
     json["name"] = serde_json::json!("../../etc/passwd");
     let s = parse(json);
     let err = validate_scenario(&s).unwrap_err().to_string();
@@ -102,6 +95,8 @@ fn rejects_removed_bot_types_loudly() {
         "custom",
         "synthetic_pointer",
         "replay",
+        "chaos",
+        "synthetic_keyboard",
     ] {
         let err = serde_json::from_value::<Scenario>(minimal_scenario(bot))
             .expect_err("removed bot type must not parse");
@@ -116,7 +111,7 @@ fn rejects_removed_bot_types_loudly() {
 fn rejects_liveness_off_loudly() {
     // The mode knob is not implemented; "off" must reject instead of
     // silently behaving like real_time (never a vacuous pass).
-    let mut json = minimal_scenario("chaos");
+    let mut json = minimal_scenario("explorer");
     json["liveness"] = serde_json::json!({ "mode": "off", "timeout_s": 2.0 });
     let s = parse(json);
     match validate_scenario(&s) {
@@ -131,7 +126,7 @@ fn rejects_liveness_off_loudly() {
 fn rejects_oracles_selection_loudly() {
     // Oracle selection is not implemented; a populated list would
     // silently change nothing.
-    let mut json = minimal_scenario("chaos");
+    let mut json = minimal_scenario("explorer");
     json["oracles"] = serde_json::json!(["finite_transforms"]);
     let s = parse(json);
     match validate_scenario(&s) {
@@ -147,7 +142,7 @@ fn empty_oracles_list_rejects_like_any_selection() {
     // Oracle selection is not implemented at all: `[]` is as much a
     // selection as a populated list (and reads as "none" to a human
     // author). Any non-None oracles value must reject.
-    let mut json = minimal_scenario("chaos");
+    let mut json = minimal_scenario("explorer");
     json["oracles"] = serde_json::json!([]);
     let s = parse(json);
     match validate_scenario(&s) {
@@ -158,7 +153,7 @@ fn empty_oracles_list_rejects_like_any_selection() {
 
 #[test]
 fn accepts_real_time_liveness_mode() {
-    let mut json = minimal_scenario("chaos");
+    let mut json = minimal_scenario("explorer");
     json["liveness"] = serde_json::json!({ "mode": "real_time", "timeout_s": 3.0 });
     let s = parse(json);
     validate_scenario(&s).expect("real_time mode is valid");
@@ -166,7 +161,7 @@ fn accepts_real_time_liveness_mode() {
 
 #[test]
 fn rejects_unknown_fields() {
-    let mut json = minimal_scenario("chaos");
+    let mut json = minimal_scenario("explorer");
     json["compare_golden"] = serde_json::json!("goldens/");
     let err = serde_json::from_value::<Scenario>(json).unwrap_err();
     assert!(err.to_string().contains("compare_golden"));
@@ -174,7 +169,7 @@ fn rejects_unknown_fields() {
 
 #[test]
 fn rejects_duplicate_invariant_names() {
-    let mut json = minimal_scenario("chaos");
+    let mut json = minimal_scenario("explorer");
     json["invariants"] = serde_json::json!([
         { "name": "hp", "rule": "nodes_in_bounds" },
         { "name": "hp", "rule": "nodes_in_bounds" }
@@ -189,7 +184,7 @@ fn rejects_invariant_names_that_break_regression_lines() {
     // The name is the finding target, half of a regression-file line:
     // '#' starts a comment and a line break splits the line.
     for name in ["hp<=100 #boss", "two\nlines", "cr\r"] {
-        let mut json = minimal_scenario("chaos");
+        let mut json = minimal_scenario("explorer");
         json["invariants"] = serde_json::json!([
             { "name": name, "rule": "nodes_in_bounds" }
         ]);
@@ -209,7 +204,7 @@ fn rejects_entity_shaped_nodes_in_bounds_invariant_names() {
     // authored invariant AND the global oracle's finding. Reject at
     // validation so the collision is unreachable.
     for name in ["3v1", "entity", "17v3", "0v0"] {
-        let mut json = minimal_scenario("chaos");
+        let mut json = minimal_scenario("explorer");
         json["invariants"] = serde_json::json!([
             { "name": name, "rule": "nodes_in_bounds" }
         ]);
@@ -223,7 +218,7 @@ fn rejects_entity_shaped_nodes_in_bounds_invariant_names() {
     // Sanity: the same names stay legal for component_check (its
     // rule string differs, so no canonicalization applies) and
     // ordinary bounds names stay legal.
-    let mut json = minimal_scenario("chaos");
+    let mut json = minimal_scenario("explorer");
     json["invariants"] = serde_json::json!([
         { "name": "3v1", "rule": "component_check", "target_selector": {"with_component": {"name": "Hp"}},
           "path": "current", "check": "le", "value": 100 },
@@ -342,7 +337,7 @@ fn pairwise_separation_declared_rate_must_fit_the_run() {
 fn rejects_custom_invariants_at_parse_time() {
     // "custom" is removed from InvariantRule: it fails deserialization
     // with an unknown-variant error.
-    let mut json = minimal_scenario("chaos");
+    let mut json = minimal_scenario("explorer");
     json["invariants"] = serde_json::json!([
         { "name": "phase", "rule": "custom" }
     ]);
@@ -368,7 +363,7 @@ fn forbidden_json(
         None => serde_json::json!(null),
     };
     serde_json::json!({
-        "bot": { "type": "chaos" },
+        "bot": { "type": "explorer" },
         "duration_s": 10.0,
         "invariants": [{
             "name": "no_rail_tunneling",
@@ -555,7 +550,7 @@ fn forbidden_region_rejects_foreign_fields() {
     }
 
     // And the reverse: `region` on another rule rejects too.
-    let mut json = minimal_scenario("chaos");
+    let mut json = minimal_scenario("explorer");
     json["invariants"] = serde_json::json!([{
         "name": "hp_floor",
         "rule": "component_check",
@@ -582,7 +577,7 @@ fn pairwise_json(
         None => serde_json::json!(null),
     };
     serde_json::json!({
-        "bot": { "type": "chaos" },
+        "bot": { "type": "explorer" },
         "duration_s": 10.0,
         "invariants": [{
             "name": "no_coincident_enemies",
@@ -771,8 +766,8 @@ fn key_normalization_common_forms() {
 }
 
 #[test]
-fn synthetic_keyboard_requires_valid_keys() {
-    let mut json = minimal_scenario("synthetic_keyboard");
+fn scripted_requires_valid_keys() {
+    let mut json = minimal_scenario("scripted");
     json["bot"]["key_presses"] = serde_json::json!([
         { "frame": 0, "key": "space", "hold_frames": 2 },
         { "frame": 10, "key": "spce" }
@@ -784,17 +779,17 @@ fn synthetic_keyboard_requires_valid_keys() {
 }
 
 #[test]
-fn synthetic_keyboard_requires_nonempty() {
-    let s = parse(minimal_scenario("synthetic_keyboard"));
+fn scripted_requires_nonempty() {
+    let s = parse(minimal_scenario("scripted"));
     let err = validate_scenario(&s).unwrap_err().to_string();
     assert!(err.contains("non-empty"), "{err}");
 }
 
 #[test]
-fn synthetic_keyboard_accepts_mouse_only() {
+fn scripted_accepts_mouse_only() {
     // `mouse_clicks` is documented as orthogonal to the bot type: a
     // scripted scenario with clicks but no key presses is valid.
-    let mut json = minimal_scenario("synthetic_keyboard");
+    let mut json = minimal_scenario("scripted");
     json["bot"]["mouse_clicks"] =
         serde_json::json!([{ "frame": 0, "button": "left", "x": 10.0, "y": 10.0 }]);
     let s = parse(json);
@@ -816,7 +811,7 @@ fn mouse_button_normalization_common_forms() {
 
 #[test]
 fn mouse_clicks_require_valid_buttons() {
-    let mut json = minimal_scenario("chaos");
+    let mut json = minimal_scenario("explorer");
     json["bot"]["mouse_clicks"] = serde_json::json!([
         { "frame": 0, "button": "left", "x": 100.0, "y": 50.0 },
         { "frame": 10, "button": "lift" }
@@ -829,7 +824,7 @@ fn mouse_clicks_require_valid_buttons() {
 
 #[test]
 fn mouse_clicks_reject_zero_hold() {
-    let mut json = minimal_scenario("chaos");
+    let mut json = minimal_scenario("explorer");
     json["bot"]["mouse_clicks"] =
         serde_json::json!([{ "frame": 0, "button": "left", "hold_frames": 0 }]);
     let s = parse(json);
@@ -839,9 +834,9 @@ fn mouse_clicks_reject_zero_hold() {
 
 #[test]
 fn mouse_clicks_default_hold_and_position() {
-    // Minimal click: frame + button only; position defaults to (0,0),
-    // hold to 2 frames (same-frame press+release would cancel).
-    let mut json = minimal_scenario("chaos");
+    // Minimal click: frame + button only; position defaults to absent
+    // (click in place), hold to 1 frame.
+    let mut json = minimal_scenario("scripted");
     json["bot"]["mouse_clicks"] = serde_json::json!([{ "frame": 3, "button": "right" }]);
     let s: Scenario = serde_json::from_value(json).unwrap();
     assert_eq!(s.single_bot().mouse_clicks.len(), 1);
@@ -859,9 +854,9 @@ fn mouse_clicks_default_hold_and_position() {
 #[test]
 fn mouse_motion_defaults_and_parses() {
     // Minimal motion: frame + deltas only; repeat defaults to 1
-    // frame. Motion alone satisfies the synthetic_keyboard non-empty
+    // frame. Motion alone satisfies the scripted non-empty
     // check (orthogonal input channel, same doctrine as clicks).
-    let mut json = minimal_scenario("synthetic_keyboard");
+    let mut json = minimal_scenario("scripted");
     json["bot"]["mouse_motion"] = serde_json::json!([{ "frame": 3, "dx": 10.0, "dy": -5.0 }]);
     let s: Scenario = serde_json::from_value(json).unwrap();
     assert_eq!(s.single_bot().mouse_motion.len(), 1);
@@ -874,7 +869,7 @@ fn mouse_motion_defaults_and_parses() {
 
 #[test]
 fn mouse_motion_rejects_zero_repeat() {
-    let mut json = minimal_scenario("synthetic_keyboard");
+    let mut json = minimal_scenario("scripted");
     json["bot"]["mouse_motion"] =
         serde_json::json!([{ "frame": 0, "dx": 1.0, "dy": 0.0, "repeat_frames": 0 }]);
     let s = parse(json);
@@ -888,7 +883,7 @@ fn mouse_motion_rejects_non_finite_deltas() {
     // precision / non-standard sources can deliver huge exponents
     // that overflow f32 to infinity — the finiteness guard is what
     // stands between them and poisoned cursor arithmetic.
-    let mut json = minimal_scenario("synthetic_keyboard");
+    let mut json = minimal_scenario("scripted");
     json["bot"]["mouse_motion"] =
         serde_json::json!([{ "frame": 0, "dx": 1.0e40, "dy": 0.0, "repeat_frames": 5 }]);
     let s = parse(json);
@@ -903,7 +898,7 @@ fn mouse_motion_rejects_entry_past_run_end() {
     // same silent no-op zero-repeat guards against. Also covers the
     // driver's window-bound arithmetic with huge frames: the
     // rejection keeps author-controlled u64s out of it entirely.
-    let mut json = minimal_scenario("synthetic_keyboard");
+    let mut json = minimal_scenario("scripted");
     json["bot"]["mouse_motion"] = serde_json::json!([{ "frame": 60, "dx": 1.0, "dy": 0.0 }]);
     let s = parse(json);
     let err = validate_scenario(&s).unwrap_err().to_string();
@@ -913,7 +908,7 @@ fn mouse_motion_rejects_entry_past_run_end() {
     // overflowed the driver's `frame + repeat_frames` bound before
     // the saturating_add fix; the validation now keeps such entries
     // out of the driver entirely.
-    let mut json = minimal_scenario("synthetic_keyboard");
+    let mut json = minimal_scenario("scripted");
     json["bot"]["mouse_motion"] =
         serde_json::json!([{ "frame": u64::MAX, "dx": 1.0, "dy": 0.0, "repeat_frames": u64::MAX }]);
     let s = parse(json);
@@ -922,7 +917,7 @@ fn mouse_motion_rejects_entry_past_run_end() {
 }
 
 #[test]
-fn explorer_surface_checks_match_chaos() {
+fn explorer_surface_checks() {
     // Unknown key rejected.
     let mut json = minimal_scenario("explorer");
     json["bot"]["raw_surface"] = serde_json::json!({ "keys": ["qwerty"] });
@@ -956,8 +951,10 @@ fn raw_surface_pads_validate_and_round_trip() {
     });
     let s: Scenario = serde_json::from_value(json).unwrap();
     let surface = s.single_bot().raw_surface.clone().unwrap();
-    assert_eq!(surface.pads, vec!["south", "left_stick_x"]);
-    assert!(surface.pads_given);
+    assert_eq!(
+        surface.pads.as_deref(),
+        Some(&["south".to_string(), "left_stick_x".to_string()][..])
+    );
     validate_scenario(&s).unwrap();
     let json = serde_json::to_string(&surface).unwrap();
     assert!(json.contains("pads"), "{json}");
@@ -972,7 +969,7 @@ fn raw_surface_pads_validate_and_round_trip() {
     // Omitted pads stays omitted when written back out.
     let surface: bevy_playtest::scenario::RawSurface =
         serde_json::from_str(r#"{"keys": ["KeyN"]}"#).unwrap();
-    assert!(!surface.pads_given);
+    assert!(surface.pads.is_none());
     let json = serde_json::to_string(&surface).unwrap();
     assert!(!json.contains("pads"), "{json}");
 }
@@ -990,27 +987,8 @@ fn explorer_bot_rejects_scripted_input_lists() {
 }
 
 #[test]
-fn legacy_explore_switch_rejects_with_pointer_to_explorer() {
-    for (bot_type, value) in [
-        ("chaos", true),
-        ("explorer", true),
-        ("synthetic_keyboard", false),
-    ] {
-        let mut json = minimal_scenario(bot_type);
-        if bot_type == "synthetic_keyboard" {
-            json["bot"]["key_presses"] = serde_json::json!([{ "frame": 0, "key": "w" }]);
-        }
-        json["bot"]["explore"] = serde_json::json!(value);
-        let s = parse(json);
-        let err = validate_scenario(&s).unwrap_err().to_string();
-        assert!(err.contains("bot.explore"), "{err}");
-        assert!(err.contains("\"explorer\""), "{err}");
-    }
-}
-
-#[test]
-fn chaos_surface_mouse_buttons_must_be_known() {
-    let mut json = minimal_scenario("chaos");
+fn explorer_surface_mouse_buttons_must_be_known() {
+    let mut json = minimal_scenario("explorer");
     json["bot"]["raw_surface"] =
         serde_json::json!({ "keys": ["w", "space"], "mouse_buttons": ["left", "midle"] });
     let s = parse(json);
@@ -1023,8 +1001,8 @@ fn chaos_surface_mouse_buttons_must_be_known() {
 fn raw_surface_defaults_include_mouse_buttons() {
     // An explicit-but-empty raw_surface object takes the serde field
     // defaults: default key set + all three primary buttons (both halves
-    // of the chaos bot default on).
-    let mut json = minimal_scenario("chaos");
+    // of the explorer bot default on).
+    let mut json = minimal_scenario("explorer");
     json["bot"]["raw_surface"] = serde_json::json!({});
     let s: Scenario = serde_json::from_value(json).unwrap();
     let surface = s
@@ -1032,19 +1010,7 @@ fn raw_surface_defaults_include_mouse_buttons() {
         .raw_surface
         .clone()
         .expect("raw_surface present");
-    assert_eq!(
-        surface.keys,
-        vec![
-            "KeyW".to_string(),
-            "KeyA".to_string(),
-            "KeyS".to_string(),
-            "KeyD".to_string(),
-            "ArrowUp".to_string(),
-            "ArrowDown".to_string(),
-            "ArrowLeft".to_string(),
-            "ArrowRight".to_string()
-        ]
-    );
+    assert!(surface.keys.is_none(), "omitted keys stay undeclared");
     assert_eq!(
         surface.mouse_buttons,
         vec![
@@ -1056,12 +1022,12 @@ fn raw_surface_defaults_include_mouse_buttons() {
     validate_scenario(&s).unwrap();
 }
 
-/// Mouse-only chaos: an explicitly empty `keys` list opts out of chaos
-/// keys while keeping chaos clicks — the inverse of the documented
+/// Mouse-only explorer: an explicitly empty `keys` list opts out of explorer
+/// keys while keeping explorer clicks — the inverse of the documented
 /// `mouse_buttons: []` click opt-out.
 #[test]
-fn mouse_only_chaos_surface_is_valid() {
-    let mut json = minimal_scenario("chaos");
+fn mouse_only_explorer_surface_is_valid() {
+    let mut json = minimal_scenario("explorer");
     json["bot"]["raw_surface"] = serde_json::json!({ "keys": [] });
     let s: Scenario = serde_json::from_value(json).unwrap();
     let surface = s
@@ -1069,7 +1035,11 @@ fn mouse_only_chaos_surface_is_valid() {
         .raw_surface
         .clone()
         .expect("raw_surface present");
-    assert!(surface.keys.is_empty(), "keys explicitly emptied");
+    assert_eq!(
+        surface.keys.as_deref(),
+        Some(&[][..]),
+        "keys explicitly emptied"
+    );
     assert_eq!(surface.mouse_buttons.len(), 3, "mouse defaults retained");
     validate_scenario(&s).unwrap();
 }
@@ -1090,7 +1060,7 @@ fn check_op_boundary_semantics() {
 fn roundtrips_through_serde() {
     let json = serde_json::json!({
         "name": "basic-suite",
-        "bot": { "type": "chaos", "seed": 7, "input_rate_hz": 20 },
+        "bot": { "type": "explorer", "seed": 7 },
         "tps": 30,
         "duration_s": 5.0,
         "invariants": [
@@ -1106,7 +1076,7 @@ fn roundtrips_through_serde() {
 
 #[test]
 fn target_selector_all_parses() {
-    let mut json = minimal_scenario("chaos");
+    let mut json = minimal_scenario("explorer");
     json["invariants"] = serde_json::json!([
         { "name": "bounds", "rule": "nodes_in_bounds", "target_selector": "all",
           "min_x": -1.0, "max_x": 1.0 }
@@ -1120,7 +1090,7 @@ fn target_selector_all_parses() {
 
 #[test]
 fn target_selector_unknown_rejects() {
-    let mut json = minimal_scenario("chaos");
+    let mut json = minimal_scenario("explorer");
     json["invariants"] = serde_json::json!([
         { "name": "b", "rule": "nodes_in_bounds", "target_selector": "al" }
     ]);
@@ -1132,7 +1102,7 @@ fn target_selector_unknown_rejects() {
 fn target_selector_gameplay_now_rejects() {
     // The `gameplay` selector was removed with the Gameplay marker:
     // scenarios using it must fail loudly rather than silently degrade.
-    let mut json = minimal_scenario("chaos");
+    let mut json = minimal_scenario("explorer");
     json["invariants"] = serde_json::json!([
         { "name": "b", "rule": "nodes_in_bounds", "target_selector": "gameplay" }
     ]);
@@ -1142,7 +1112,7 @@ fn target_selector_gameplay_now_rejects() {
 
 #[test]
 fn legacy_targets_field_now_rejects() {
-    let mut json = minimal_scenario("chaos");
+    let mut json = minimal_scenario("explorer");
     json["invariants"] = serde_json::json!([
         { "name": "b", "rule": "nodes_in_bounds", "targets": ["a"] }
     ]);
@@ -1154,7 +1124,7 @@ fn legacy_targets_field_now_rejects() {
 fn target_selector_named_rejects_at_parse() {
     // named targets are roadmap: not a variant, so any form of it fails
     // deserialization loudly rather than silently degrading.
-    let mut json = minimal_scenario("chaos");
+    let mut json = minimal_scenario("explorer");
     json["invariants"] = serde_json::json!([
         { "name": "b", "rule": "nodes_in_bounds", "target_selector": "named" }
     ]);
@@ -1165,12 +1135,12 @@ fn target_selector_named_rejects_at_parse() {
 #[test]
 fn verify_replay_defaults_false_and_parses() {
     let s: Scenario =
-        serde_json::from_str(r#"{"bot":{"type":"chaos","seed":1},"duration_s":1.0,"tps":60}"#)
+        serde_json::from_str(r#"{"bot":{"type":"explorer","seed":1},"duration_s":1.0,"tps":60}"#)
             .unwrap();
     assert!(!s.verify_replay);
 
     let s: Scenario = serde_json::from_str(
-        r#"{"bot":{"type":"chaos","seed":1},"duration_s":1.0,"tps":60,
+        r#"{"bot":{"type":"explorer","seed":1},"duration_s":1.0,"tps":60,
             "verify_replay":true}"#,
     )
     .unwrap();
@@ -1187,7 +1157,7 @@ fn dtc_json(selector: Option<&str>, window_s: serde_json::Value) -> serde_json::
         None => serde_json::json!(null),
     };
     serde_json::json!({
-        "bot": { "type": "chaos" },
+        "bot": { "type": "explorer" },
         "duration_s": 10.0,
         "invariants": [{
             "name": "globals_follow_parents",
@@ -1204,7 +1174,7 @@ fn dtc_parses_and_lints_the_full_authoring_surface() {
     // recorder evaluates it at run time — so the shape lint must
     // collect NOTHING: the grammar is sound and the rule is live.
     let full = serde_json::json!({
-        "bot": { "type": "chaos" },
+        "bot": { "type": "explorer" },
         "duration_s": 10.0,
         "invariants": [{
             "name": "globals_follow_parents",
@@ -1349,7 +1319,7 @@ fn dtc_grace_and_window_must_share_the_frame_budget() {
     // frames; grace 150 (2.5s) leaves 0.5s judged; a 1.0s window
     // can never be elapsed.
     let json = serde_json::json!({
-        "bot": { "type": "chaos" },
+        "bot": { "type": "explorer" },
         "duration_s": 3.0,
         "tps": 60,
         "invariants": [{
@@ -1369,7 +1339,7 @@ fn dtc_grace_and_window_must_share_the_frame_budget() {
     // The fix that fits: a window the grace-adjusted run can
     // elapse lints clean.
     let json = serde_json::json!({
-        "bot": { "type": "chaos" },
+        "bot": { "type": "explorer" },
         "duration_s": 3.0,
         "tps": 60,
         "invariants": [{
@@ -1487,7 +1457,7 @@ fn dtc_owned_fields_reject_on_foreign_rules() {
             "stagnant_resource",
         ] {
             let mut json = serde_json::json!({
-                "bot": { "type": "chaos" },
+                "bot": { "type": "explorer" },
                 "duration_s": 10.0,
                 "invariants": [{
                     "name": "foreign_knob",
@@ -1553,7 +1523,7 @@ fn spawn_safety_json(
         None => serde_json::json!(null),
     };
     serde_json::json!({
-        "bot": { "type": "chaos" },
+        "bot": { "type": "explorer" },
         "duration_s": 10.0,
         "invariants": [{
             "name": "safe_respawns",
@@ -1571,7 +1541,7 @@ fn spawn_safety_parses_and_validates_clean() {
     // shape lint is clean, and validation accepts the scenario —
     // the diff/judge recorder evaluates the rule at run time.
     let full = serde_json::json!({
-        "bot": { "type": "chaos" },
+        "bot": { "type": "explorer" },
         "duration_s": 10.0,
         "invariants": [{
             "name": "safe_respawns",
@@ -1744,7 +1714,7 @@ fn spawn_safety_fields_are_foreign_on_other_rules() {
         ),
     ] {
         for field in ["min_distance_from", "spawn_only"] {
-            let mut json = minimal_scenario("chaos");
+            let mut json = minimal_scenario("explorer");
             let mut inv = serde_json::json!({
                 "name": "inv",
                 "rule": rule,
@@ -1776,7 +1746,7 @@ fn stag_json(
         None => serde_json::json!(null),
     };
     serde_json::json!({
-        "bot": { "type": "chaos" },
+        "bot": { "type": "explorer" },
         "duration_s": 10.0,
         "invariants": [{
             "name": "ride_queue_must_not_stall",
@@ -2138,7 +2108,7 @@ fn other_rules_reject_entity_stagnation_knobs() {
         ("driver", serde_json::json!("resource")),
         ("sampling_s", serde_json::json!(1.0)),
     ] {
-        let mut json = minimal_scenario("chaos");
+        let mut json = minimal_scenario("explorer");
         json["invariants"] = serde_json::json!([
             { "name": "hp_cap", "rule": "component_check",
               "target_selector": {"with_component": {"name": "Hp"}},

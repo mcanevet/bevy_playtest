@@ -95,7 +95,7 @@ fn freeze_economy(_: ResMut<RcEconomy>) {}
 
 fn scenario_with_invariants(invariants: &str) -> bevy_playtest::scenario::Scenario {
     let json = format!(
-        r#"{{"bot":{{"type":"chaos","seed":42}},"duration_s":4.0,"tps":60,
+        r#"{{"bot":{{"type":"explorer","seed":42}},"duration_s":4.0,"tps":60,
             "invariants":[{{{invariants}}}]}}"#
     );
     serde_json::from_str(&json).unwrap()
@@ -523,7 +523,7 @@ fn resource_invariant_validation_rejections() {
     use bevy_playtest::scenario::{validate_scenario, Scenario, ScenarioError};
     let parse = |invariants: &str| -> Result<(), ScenarioError> {
         let json = format!(
-            r#"{{"bot":{{"type":"chaos","seed":42}},"duration_s":4.0,"tps":60,
+            r#"{{"bot":{{"type":"explorer","seed":42}},"duration_s":4.0,"tps":60,
                 "invariants":[{invariants}]}}"#
         );
         let s: Scenario = serde_json::from_str(&json).unwrap();
@@ -1227,7 +1227,7 @@ fn window_boundary_is_strictly_greater() {
     let report = run_scenario(
         &mut app,
         &serde_json::from_str(
-            r#"{"bot":{"type":"chaos","seed":42},"duration_s":1.0,"tps":60,
+            r#"{"bot":{"type":"explorer","seed":42},"duration_s":1.0,"tps":60,
                 "invariants":[{"name":"exact_window","rule":"stagnant_resource",
                 "resource":"ExactState","path":"watched","driver_path":"driver",
                 "window_s":1.0}]}"#,
@@ -1674,7 +1674,7 @@ fn declared_rate_fit_check_rejects_unelapsible_window_at_load() {
 #[test]
 fn conflicting_declared_rates_on_one_driver_reject() {
     let _slot = common::run_slot();
-    let json = r#"{"bot":{"type":"chaos","seed":42},"duration_s":4.0,"tps":60,
+    let json = r#"{"bot":{"type":"explorer","seed":42},"duration_s":4.0,"tps":60,
         "invariants":[
           {"name":"a","rule":"stagnant_resource","resource":"R","path":"x",
            "driver_resource":"Sim","driver_path":"tick","window_s":10.0,
@@ -1698,7 +1698,7 @@ fn conflicting_declared_rates_on_one_driver_reject() {
 #[test]
 fn conflicting_declared_rates_through_full_path_alias_reject() {
     let _slot = common::run_slot();
-    let json = r#"{"bot":{"type":"chaos","seed":42},"duration_s":4.0,"tps":60,
+    let json = r#"{"bot":{"type":"explorer","seed":42},"duration_s":4.0,"tps":60,
         "invariants":[
           {"name":"a","rule":"stagnant_resource","resource":"R","path":"x",
            "driver_resource":"my_game::clock::TickCount","driver_path":"ticks",

@@ -45,9 +45,9 @@ struct TkPile;
 fn scenario_with_invariant(inv: &str) -> Scenario {
     // "passive": observe-only — the bot promises no inputs, so
     // the behavioral fixtures are pure game-system stories (the
-    // chaos keyboard can't spawn rogue focus holders).
+    // scripted keyboard can't spawn rogue focus holders).
     let json = format!(
-        r#"{{"bot":{{"type":"chaos","seed":42,"passive":true}},"duration_s":4.0,"tps":60,
+        r#"{{"bot":{{"type":"explorer","seed":42,"passive":true}},"duration_s":4.0,"tps":60,
             "invariants":[{{{inv}}}]}}"#
     );
     serde_json::from_str(&json).unwrap()
@@ -107,7 +107,7 @@ const PILE_SELF_PAIR_MARKER_INV: &str = r#"
 
 fn tracks_json(inv: serde_json::Value) -> serde_json::Value {
     serde_json::json!({
-        "bot": { "type": "chaos" },
+        "bot": { "type": "explorer" },
         "duration_s": 10.0,
         "invariants": [inv],
     })

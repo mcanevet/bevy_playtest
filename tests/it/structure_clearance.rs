@@ -104,7 +104,7 @@ fn app_fixture(movement: fn(Query<(&ScKind, &mut Transform)>)) -> App {
 
 fn scenario_with_invariant(inv: &str) -> bevy_playtest::scenario::Scenario {
     let json = format!(
-        r#"{{"bot":{{"type":"chaos","seed":42}},"duration_s":4.0,"tps":60,
+        r#"{{"bot":{{"type":"explorer","seed":42}},"duration_s":4.0,"tps":60,
             "invariants":[{{{inv}}}]}}"#
     );
     serde_json::from_str(&json).unwrap()
@@ -544,7 +544,7 @@ fn load_validation_rejects_malformed_invariants() {
 /// load-validation battery (raw strings keep the JSON readable).
 fn json_for(name: &str, tail: &str) -> String {
     format!(
-        r#"{{"bot":{{"type":"chaos","seed":42}},"duration_s":4.0,"tps":60,
+        r#"{{"bot":{{"type":"explorer","seed":42}},"duration_s":4.0,"tps":60,
         "invariants":[{{"name": "{name}", "rule": "structure_clearance", {tail}}}]}}"#
     )
 }

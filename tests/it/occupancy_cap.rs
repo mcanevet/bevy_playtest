@@ -36,7 +36,7 @@ struct CrowdMember;
 
 fn scenario_with_invariant(inv: &str) -> bevy_playtest::scenario::Scenario {
     let json = format!(
-        r#"{{"bot":{{"type":"chaos","seed":42}},"duration_s":6.0,"tps":60,
+        r#"{{"bot":{{"type":"explorer","seed":42}},"duration_s":6.0,"tps":60,
             "invariants":[{{{inv}}}]}}"#
     );
     serde_json::from_str(&json).unwrap()
@@ -147,7 +147,7 @@ fn strict_warnings_do_not_escalate_occupancy() {
     let mut app = base_app();
     spawn_standing_crowd(app.world_mut());
     let scenario: bevy_playtest::scenario::Scenario = serde_json::from_str(
-        r#"{"bot":{"type":"chaos","seed":42},"duration_s":6.0,"tps":60,
+        r#"{"bot":{"type":"explorer","seed":42},"duration_s":6.0,"tps":60,
             "strict_warnings":true,
             "invariants":[{"name": "no_more_than_three_in_a_room",
                            "rule": "occupancy_cap",
@@ -529,7 +529,7 @@ fn slot_recycled_successor_is_a_fresh_identity() {
 
 fn occupancy_spec(json_invariant: &str) -> Scenario {
     let json = format!(
-        r#"{{"bot":{{"type":"chaos","seed":42}},"duration_s":6.0,"tps":60,
+        r#"{{"bot":{{"type":"explorer","seed":42}},"duration_s":6.0,"tps":60,
             "invariants":[{{{json_invariant}}} ]}}"#
     );
     serde_json::from_str(&json).unwrap()
@@ -554,7 +554,7 @@ fn cap_zero_is_rejected() {
 fn cap_fraction_is_rejected_by_parse() {
     // cap is Option<u32>: serde rejects 3.5 and 3.0 at PARSE
     // time — never a float floor.
-    let json = r#"{"bot":{"type":"chaos","seed":42},"duration_s":6.0,"tps":60,
+    let json = r#"{"bot":{"type":"explorer","seed":42},"duration_s":6.0,"tps":60,
         "invariants":[{"name": "t", "rule": "occupancy_cap",
            "target_selector": {"with_component": {"name": "CrowdMember"}},
            "radius": 1.0, "cap": 3.5, "window_s": 3.0}]}"#;

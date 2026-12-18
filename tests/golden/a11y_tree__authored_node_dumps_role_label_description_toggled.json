@@ -7,7 +7,7 @@
         "child_count": 0,
         "depth": 0,
         "description": "Launches the drone",
-        "entity": 4294966855,
+        "entity": 4294966858,
         "label": "Deploy",
         "parent": null,
         "rect": null,
@@ -61,9 +61,8 @@
       }
     ]
   },
-  "choices": [],
   "entities_on_screen": {
-    "camera": 4294966853,
+    "camera": 4294966856,
     "cameras_eligible": 1,
     "complete": true,
     "entities": [],
@@ -93,25 +92,25 @@
       "channels": 2,
       "churn": true,
       "frame": 0,
-      "surface_hash": 10994250268772005337
+      "surface_hash": 2068453549700438951
     },
     {
       "channels": 2,
       "churn": true,
       "frame": 15,
-      "surface_hash": 10994250268772005337
+      "surface_hash": 2068453549700438951
     },
     {
       "channels": 2,
       "churn": true,
       "frame": 30,
-      "surface_hash": 10994250268772005337
+      "surface_hash": 2068453549700438951
     },
     {
       "channels": 2,
       "churn": true,
       "frame": 45,
-      "surface_hash": 10994250268772005337
+      "surface_hash": 2068453549700438951
     }
   ],
   "render_liveness": {
@@ -143,7 +142,7 @@
       "deprecated bevy_ui Interaction/Button widgets are excluded; games still on the legacy marker under-report here",
       "third-party action-map crates need their own readers (see the input-readers feature)",
       "periodic capture: the driver recaptures this surface on a fixed tick interval; a surface alive for less than one interval may be missed",
-      "aim freshness: the chaos mouse targets centers from the latest recapture, so between recaptures it can briefly aim at a moved or despawned widget's old position"
+      "recapture freshness: enumerated centers reflect the latest recapture, so surface changes are observed at the next recapture boundary"
     ]
   },
   "violations": [

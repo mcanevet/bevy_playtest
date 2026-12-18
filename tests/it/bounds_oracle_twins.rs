@@ -30,7 +30,7 @@ use bevy_transform::prelude::Transform;
 /// the default. Mirrors the measured evidence shape exactly.
 const DECLARED_WIDE_SCENARIO: &str = r#"{
     "name": "declared-bounds",
-    "bot": { "type": "chaos", "seed": 42 },
+    "bot": { "type": "explorer", "seed": 42 },
     "duration_s": 3.0,
     "tps": 60,
     "invariants": [
@@ -182,7 +182,7 @@ fn byte_compat_undeclared_still_fires() {
     let scenario: Scenario = serde_json::from_str(
         r#"{
             "name": "no-bounds",
-            "bot": { "type": "chaos", "seed": 42 },
+            "bot": { "type": "explorer", "seed": 42 },
             "duration_s": 3.0,
             "tps": 60,
             "invariants": []
@@ -247,7 +247,7 @@ fn union_of_two_boxes_widens_per_axis() {
     let scenario: Scenario = serde_json::from_str(
         r#"{
             "name": "union-bounds",
-            "bot": { "type": "chaos", "seed": 42 },
+            "bot": { "type": "explorer", "seed": 42 },
             "duration_s": 3.0,
             "tps": 60,
             "invariants": [
@@ -317,7 +317,7 @@ fn partial_declaration_keeps_undeclared_axes_default() {
     let scenario: Scenario = serde_json::from_str(
         r#"{
             "name": "partial-bounds",
-            "bot": { "type": "chaos", "seed": 42 },
+            "bot": { "type": "explorer", "seed": 42 },
             "duration_s": 3.0,
             "tps": 60,
             "invariants": [
@@ -375,7 +375,7 @@ fn t_union_fold_is_not_last_wins_3_boxes() {
     let scenario: Scenario = serde_json::from_str(
         r#"{
             "name": "union-3-boxes",
-            "bot": { "type": "chaos", "seed": 42 },
+            "bot": { "type": "explorer", "seed": 42 },
             "duration_s": 3.0,
             "tps": 60,
             "invariants": [
@@ -433,7 +433,7 @@ fn t_negative_direction_walker_in_declared_bounds() {
     let scenario: Scenario = serde_json::from_str(
         r#"{
             "name": "negative-bounds",
-            "bot": { "type": "chaos", "seed": 42 },
+            "bot": { "type": "explorer", "seed": 42 },
             "duration_s": 3.0,
             "tps": 60,
             "invariants": [

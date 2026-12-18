@@ -114,7 +114,7 @@ fn aim_scenario(body: serde_json::Value) -> serde_json::Value {
     json!({
         "name": "aim_walk",
         "bot": {
-            "type": "synthetic_keyboard",
+            "type": "scripted",
             "raw_surface": {"keys": [], "mouse_buttons": []},
             "mouse_motion": [body],
         },
@@ -331,7 +331,7 @@ fn successive_turns_compose_via_accumulated_yaw() {
         let mut s: bevy_playtest::scenario::Scenario = serde_json::from_value(json!({
             "name": "compose",
             "bot": {
-                "type": "synthetic_keyboard",
+                "type": "scripted",
                 "raw_surface": {"keys": [], "mouse_buttons": []},
                 "mouse_motion": programs,
             },
@@ -477,7 +477,7 @@ fn raw_steering_mix_rejects() {
     let scenario: bevy_playtest::scenario::Scenario = serde_json::from_value(json!({
         "name": "mix",
         "bot": {
-            "type": "synthetic_keyboard",
+            "type": "scripted",
             "raw_surface": {"keys": [], "mouse_buttons": []},
             "mouse_motion": [
                 {"frame": 10, "dx": 5.0, "dy": 0.0, "repeat_frames": 10},

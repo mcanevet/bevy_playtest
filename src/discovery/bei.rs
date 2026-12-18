@@ -109,7 +109,7 @@ pub struct BeiBinding {
     /// Canonical key name (`"Space"`, `"KeyW"`, ...) for
     /// Keyboard/MouseButton bindings; `None` for ineligible kinds
     /// (motion/wheel/gamepad/custom/anykey/none). Joins the
-    /// sweep/chaos canonical spaces.
+    /// sweep canonical spaces.
     pub canonical_key_name: Option<String>,
     /// The enum variant kind (`"Keyboard"`, `"MouseButton"`,
     /// `"MouseMotion"`, `"MouseWheel"`, `"GamepadButton"`,
@@ -296,26 +296,6 @@ pub fn declared_key_pool(declared: &[BeiDeclaration]) -> Vec<String> {
         .filter(|b| b.eligible)
         .filter_map(|b| b.canonical_key_name.clone())
         .collect()
-}
-
-/// The chaos keyboard candidate pool with BEI seeding (T-BEI-5):
-/// when the scenario authored NO `raw_surface` and the reader
-/// published a non-empty declared pool, the pool REPLACES the
-/// blind backbone fallback — the chaos bot starts from the
-/// game's real intent surface. Authored surfaces stay
-/// authoritative (§3.4 precedence: `raw_surface` wins over the
-/// declared tier); an empty declared pool (game declares no
-/// key-eligible bindings, or a bei-off build) keeps the
-/// backbone. Pure function: byte-stable output.
-pub fn chaos_key_candidates<'a>(
-    authored: Option<&[&'a str]>,
-    declared_pool: Option<&'a [String]>,
-) -> Vec<&'a str> {
-    match (authored, declared_pool) {
-        (Some(keys), _) => keys.to_vec(),
-        (None, Some(pool)) if !pool.is_empty() => pool.iter().map(String::as_str).collect(),
-        _ => crate::scenario::BACKBONE_KEYS.to_vec(),
-    }
 }
 
 /// The keys/mouse-buttons the driver effectively pressed THIS
@@ -1131,7 +1111,7 @@ mod tests {
     /// T-BEI-5: explorer seeding. The declared KEY-ELIGIBLE pool is
     /// exactly the bare key bindings (modded/conditioned/gamepad/
     /// motion/wheel/none never seed a key-press pool — memo N4),
-    /// and the chaos candidates REPLACE the backbone only when no
+    /// and the declared pool REPLACES the backbone only when no
     /// surface is authored and the pool is non-empty. Authoring
     /// precedence: `raw_surface` wins over the declared tier.
     #[test]
@@ -1171,7 +1151,7 @@ mod tests {
         let pool = declared_key_pool(&declared);
         assert_eq!(pool, vec!["KeyW".to_string(), "Space".to_string()]);
         // Deduped? The pool may hold duplicates if two actions bind
-        // the same key — chaos sampling does not care (it samples
+        // the same key — surface sampling does not care (it samples
         // uniformly), so the pool is ROW-FAITHFUL, not deduped.
         // Pin that too: two eligible rows both contribute.
         let declared_dup = vec![
@@ -1181,35 +1161,6 @@ mod tests {
         assert_eq!(
             declared_key_pool(&declared_dup),
             vec!["KeyW".to_string(), "KeyW".to_string()]
-        );
-    }
-
-    /// T-BEI-5 precedence: authored surface beats declared pool;
-    /// empty declared pool keeps the backbone; declared pool with
-    /// no authored surface replaces the backbone. Deterministic
-    /// (byte-stable) output.
-    #[test]
-    fn chaos_candidate_precedence() {
-        let backbone: Vec<&str> = crate::scenario::BACKBONE_KEYS.to_vec();
-        let pool = vec!["KeyW".to_string(), "Space".to_string()];
-
-        // Authored wins.
-        let authored: Vec<&str> = vec!["KeyK"];
-        assert_eq!(
-            chaos_key_candidates(Some(authored.as_slice()), Some(pool.as_slice())),
-            vec!["KeyK"]
-        );
-        // No authoring + non-empty pool: the pool.
-        let out = chaos_key_candidates(None, Some(pool.as_slice()));
-        assert_eq!(out, vec!["KeyW", "Space"]);
-        // No authoring + empty pool: the backbone.
-        assert_eq!(chaos_key_candidates(None, Some(&[])), backbone);
-        // No authoring + no reader (bei-off build): the backbone.
-        assert_eq!(chaos_key_candidates(None, None), backbone);
-        // Byte-stable across calls.
-        assert_eq!(
-            chaos_key_candidates(None, Some(pool.as_slice())),
-            chaos_key_candidates(None, Some(pool.as_slice()))
         );
     }
 

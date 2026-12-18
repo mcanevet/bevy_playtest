@@ -673,7 +673,7 @@ mod tests {
         // replacement, not text), and the post-substitution doc
         // deserializes strict-typed.
         let doc = json!({
-            "bot": {"type": "chaos", "seed": "{{count}}"},
+            "bot": {"type": "scripted", "seed": "{{count}}", "key_presses": [{"frame": 0, "key": "w"}]},
             "duration_s": 0.1,
             "tps": 60,
             "params": {"count": 4},
@@ -852,7 +852,7 @@ mod tests {
 
     #[test]
     fn plain_scenario_carries_no_effective_block() {
-        let doc = json!({"bot": {"type": "chaos", "seed": 3}, "duration_s": 0.1, "tps": 60});
+        let doc = json!({"bot": {"type": "scripted", "seed": 3, "key_presses": [{"frame": 0, "key": "w"}]}, "duration_s": 0.1, "tps": 60});
         let prepared = prepare(doc, &ScenarioOverrides::default()).unwrap();
         assert!(prepared.effective.is_none());
     }
@@ -952,9 +952,8 @@ mod tests {
         // from JSON and applied via BotOverrides::apply.
         let o: ScenarioOverrides = serde_json::from_str(r#"{"bot_overrides":{"seed":7}}"#).unwrap();
         let mut bot = crate::scenario::BotConfig {
-            bot_type: crate::enums::BotType::Chaos,
+            bot_type: crate::enums::BotType::Explorer,
             seed: 3,
-            input_rate_hz: 10,
             key_presses: vec![],
             mouse_clicks: vec![],
             mouse_motion: vec![],

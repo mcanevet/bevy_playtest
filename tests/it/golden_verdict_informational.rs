@@ -37,13 +37,13 @@
 // Shared test harness (run-slot serialization)
 use crate::common;
 
-/// The litmus scenario: a chaos-bot run with TWO legacy-form x/y
+/// The litmus scenario: a scripted run with TWO legacy-form x/y
 /// clicks (the second teleports the parked cursor → one merged
 /// `cursor_teleport` disclosure entry) and a `nodes_in_bounds`
 /// invariant the moving entity violates from the first Update — a
 /// guaranteed GATING finding to pin.
 const TELEPORT_AND_BOUNDS_SCENARIO: &str = r#"{
-    "bot": {"type": "chaos", "seed": 42,
+    "bot": {"type": "scripted", "seed": 42,
             "mouse_clicks": [{"frame": 2, "x": 10.0, "y": 10.0},
                               {"frame": 5, "x": 40.0, "y": 30.0}]},
     "duration_s": 0.3,
@@ -58,7 +58,7 @@ const TELEPORT_AND_BOUNDS_SCENARIO: &str = r#"{
 /// `progress_surface_empty` note, but no GATING finding. A clean
 /// golden-verdict target whose only surprises can be informational.
 const TELEPORT_ONLY_SCENARIO: &str = r#"{
-    "bot": {"type": "chaos", "seed": 42,
+    "bot": {"type": "scripted", "seed": 42,
             "mouse_clicks": [{"frame": 2, "x": 10.0, "y": 10.0},
                               {"frame": 5, "x": 40.0, "y": 30.0}]},
     "duration_s": 0.3,
@@ -94,10 +94,9 @@ fn golden_verdict_tolerates_informational_noise() {
 
 /// Presence is NOT weakened by the exemption: a pinned informational
 /// finding that never occurred still fails the pin with "is missing".
-/// Under a synthetic_keyboard bot (fully scripted — no autonomous
-/// cursor motion, unlike the chaos bot whose own clicks park the
-/// cursor and make even a first positioned click disclose), one
-/// positioned click only parks the cursor (no delta to disclose), so
+/// Under a scripted bot (fully authored — no autonomous cursor
+/// motion), one positioned click only parks the cursor (no delta to
+/// disclose), so
 /// pinning cursor_teleport here is pinning an absent finding — the
 /// pin must reject it. The "is missing" message is asserted, not
 /// just any panic: an exemption bug that silently dropped presence
@@ -107,7 +106,7 @@ fn pinned_informational_finding_must_actually_be_present() {
     let _slot = common::run_slot();
     let scenario = write_scenario(
         r#"{
-        "bot": {"type": "synthetic_keyboard", "seed": 42,
+        "bot": {"type": "scripted", "seed": 42,
                 "mouse_clicks": [{"frame": 2, "x": 10.0, "y": 10.0}]},
         "duration_s": 0.3,
         "tps": 60}"#,
@@ -213,7 +212,7 @@ fn crashed_run_fails_golden_verdict_regardless_of_pins() {
     let _slot = common::run_slot();
     let scenario = write_scenario(
         r#"{
-        "bot": {"type": "chaos", "seed": 42},
+        "bot": {"type": "explorer", "seed": 42},
         "duration_s": 0.3,
         "tps": 60}"#,
     );

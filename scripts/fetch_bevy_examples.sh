@@ -215,7 +215,7 @@ PYEOF
     #       is JSON that references sibling files ("uri" entries:
     #       .bin buffers, textures); the fetch loop below parses each
     #       fetched .gltf and pulls its dependencies too, so a .gltf
-    #       is no longer "tolerated missing" — a chaos bot pressing
+    #       is no longer "tolerated missing" — a bot pressing
     #       the level that loads it must not rack up log_error
     #       findings for assets the fixture simply failed to fetch.
     python3 - "${target_dir}/src" > "${target_dir}/.assets.list" << 'PYEOF'
@@ -426,7 +426,7 @@ done
 # NOTE: the escape hatch deliberately avoids the `BEVY_PLAYTEST_`
 # prefix — game binaries reject unknown `BEVY_PLAYTEST_*` vars
 # (exit 3), so a leaked value must not poison test children.
-THETAWAVE_REV="720051496a4de1925d807330e28d45ee0278719d"
+THETAWAVE_REV="78fe353b07d5abeacf60af814e4a302883f23d21"
 echo "Processing: thetawave (fork port @ ${THETAWAVE_REV})"
 target_dir="${FIXTURES_DIR}/thetawave"
 tmp_dir="$(mktemp -d)"

@@ -16,7 +16,7 @@
 //! JSON shapes (e.g. the known-answer methods object) that belong to
 //! different schemas. Scenario-shaped blocks are validated either as
 //! a complete scenario (top-level `bot`) or — when the block is a
-//! lone invariant object — wrapped into a minimal chaos scenario with
+//! lone invariant object — wrapped into a minimal scripted scenario with
 //! a duration large enough for any `window_s`/`eventually_s` the
 //! block declares, so authoring snippets stay terse in prose.
 
@@ -124,7 +124,7 @@ fn strip_trailing_commas(text: &str) -> String {
     out
 }
 
-/// Wrap a lone invariant object into a minimal chaos scenario whose
+/// Wrap a lone invariant object into a minimal scripted scenario whose
 /// duration accommodates any `window_s`/`eventually_s` in the block.
 fn envelope_for_fragment(inv: &serde_json::Value) -> serde_json::Value {
     let mut needed = 0.0f64;
@@ -134,7 +134,7 @@ fn envelope_for_fragment(inv: &serde_json::Value) -> serde_json::Value {
         }
     }
     serde_json::json!({
-        "bot": { "type": "chaos" },
+        "bot": { "type": "explorer" },
         "duration_s": (needed + 1.0).max(1.0),
         "invariants": [inv],
     })

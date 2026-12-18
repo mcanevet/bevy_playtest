@@ -28,7 +28,7 @@ mod ui_tests {
 
     fn passive_scenario() -> Scenario {
         serde_json::from_str(
-            r#"{"name":"takeover","bot":{"type":"chaos","seed":1,"raw_surface":{"keys":["Escape"],"mouse_buttons":[]}},"duration_s":4.0,"tps":60,"invariants":[]}"#,
+            r#"{"name":"takeover","bot":{"type":"explorer","seed":1,"raw_surface":{"keys":["Escape"],"mouse_buttons":[]}},"duration_s":4.0,"tps":60,"invariants":[]}"#,
         )
         .expect("scenario parses")
     }

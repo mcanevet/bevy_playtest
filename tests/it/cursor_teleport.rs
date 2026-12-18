@@ -89,7 +89,7 @@ fn observed_mouse_app() -> App {
 fn click_in_place_writes_no_motion() {
     let _slot = common::run_slot();
     let scenario: Scenario = serde_json::from_str(
-        r#"{"bot":{"type":"synthetic_keyboard","seed":1,
+        r#"{"bot":{"type":"scripted","seed":1,
              "mouse_clicks":[{"frame":2,"button":"left"},
                               {"frame":4,"button":"left"}]},
            "duration_s":0.2,"tps":60}"#,
@@ -127,7 +127,7 @@ fn click_in_place_writes_no_motion() {
 fn click_in_place_after_motion_writes_no_motion() {
     let _slot = common::run_slot();
     let scenario: Scenario = serde_json::from_str(
-        r#"{"bot":{"type":"synthetic_keyboard","seed":1,
+        r#"{"bot":{"type":"scripted","seed":1,
              "mouse_motion":[{"frame":1,"dx":100.0,"dy":50.0}],
              "mouse_clicks":[{"frame":5,"button":"left"}]},
            "duration_s":0.2,"tps":60}"#,
@@ -163,7 +163,7 @@ fn click_in_place_after_motion_writes_no_motion() {
 fn teleport_form_discloses_synthesized_delta() {
     let _slot = common::run_slot();
     let scenario: Scenario = serde_json::from_str(
-        r#"{"bot":{"type":"synthetic_keyboard","seed":1,
+        r#"{"bot":{"type":"scripted","seed":1,
              "mouse_motion":[{"frame":1,"dx":10.0,"dy":10.0}],
              "mouse_clicks":[{"frame":3,"x":200.0,"y":100.0,"button":"left"}]},
            "duration_s":0.2,"tps":60}"#,
@@ -218,7 +218,7 @@ fn teleport_form_discloses_synthesized_delta() {
 fn first_positioned_click_has_no_delta_and_no_disclosure() {
     let _slot = common::run_slot();
     let scenario: Scenario = serde_json::from_str(
-        r#"{"bot":{"type":"synthetic_keyboard","seed":1,
+        r#"{"bot":{"type":"scripted","seed":1,
              "mouse_clicks":[{"frame":2,"x":300.0,"y":300.0,"button":"left"}]},
            "duration_s":0.2,"tps":60}"#,
     )
@@ -250,7 +250,7 @@ fn first_positioned_click_has_no_delta_and_no_disclosure() {
 fn half_specified_position_rejects() {
     let _slot = common::run_slot();
     let scenario: Scenario = serde_json::from_str(
-        r#"{"bot":{"type":"synthetic_keyboard","seed":1,
+        r#"{"bot":{"type":"scripted","seed":1,
              "mouse_clicks":[{"frame":2,"x":10.0,"button":"left"}]},
            "duration_s":0.2,"tps":60}"#,
     )

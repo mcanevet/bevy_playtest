@@ -34,9 +34,11 @@ use rand::{SeedableRng, rngs::StdRng};
 app.insert_resource(MyRng(StdRng::seed_from_u64(seed)));
 ```
 
-The harness's own bots are seeded the same way (see the scenario
-`bot.seed` field) — one seeded stream per process is what makes a
-`chaos` scenario replayable at all.
+The harness's own bots are deterministic by construction: scripted inputs
+are authored at fixed frames and the explorer scheduler is a pure
+function of observed state. The scenario's `bot.seed` is the seed the
+battery's deterministic OS-randomness shim applies to the game process
+(and the seed override seed sweeps vary), not a hidden bot draw stream.
 
 ## What unseeded RNG does to your results
 

@@ -5,9 +5,9 @@
 //! doc comment at its head — that did-you-mean suggestions are
 //! "capped at 2" Levenshtein distance. That constant is LOAD-BEARING
 //! PROSE: the pre-existing suggestion pins
-//! (scenario_schema::synthetic_keyboard_requires_valid_keys' "spce",
-//! ::mouse_clicks_require_valid_buttons' "lift",
-//! ::chaos_surface_mouse_buttons_must_be_known' "midle") all probe
+//! (scenario_schema::scripted_requires_valid_keys' "spce",
+//! ::mouse_clicks_require_valid_buttons' "lift", and
+//! ::explorer_surface_mouse_buttons_must_be_known' "midle") all probe
 //! DISTANCE-1 typos only. A cap narrowed 2 -> 1 would sail through
 //! the battery green (benign UX direction, nothing crashes) while
 //! silently breaking the documented behavior — every distance-2
@@ -79,7 +79,7 @@ fn distance_2_typos_still_receive_suggestions() {
 /// still names the intended key in its rejection.
 #[test]
 fn distance_2_typo_scenario_error_names_intended_key() {
-    let mut json = minimal_scenario("synthetic_keyboard");
+    let mut json = minimal_scenario("scripted");
     json["bot"]["key_presses"] =
         serde_json::json!([{ "frame": 0, "key": "spcae", "hold_frames": 1 }]);
     let s = parse(json);

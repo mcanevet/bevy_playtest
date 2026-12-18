@@ -1,22 +1,8 @@
 #![cfg(feature = "takeover")]
 
 //! Seed-sweep integration: the sweep's end-to-end contract on REAL
-//! battery subprocesses, against two demo children whose verdicts
-//! differ in exactly the ways the gate distinguishes:
-//!
-//! - `takeover_demo_input` — the Digit1-only game. Its default
-//!   chaos surface (WASD+arrows) never presses Digit1, the world
-//!   never awakens, and `frozen_world` fires on EVERY seed: a
-//!   DETERMINISTIC failure, the shape an issue exists to remember.
-//! - `takeover_demo_motion` — the mouse-pan game; mouse motion
-//!   (sampled from the default surface) keeps it alive: a CLEAN
-//!   child for the healed/verdict paths.
-//!
-//! Beyond verdicts, the sweep must PROVE the seed override reached
-//! the bot: two seeds on the same scenario must produce DIFFERENT
-//! recorded draw streams (same draws would mean the override never
-//! traveled to the child, silently degenerating the sweep into five
-//! copies of the seed-42 run).
+//! battery subprocesses — deterministic finding gating, issue recording,
+//! healing, and crash handling.
 
 use crate::common;
 
@@ -32,7 +18,8 @@ use std::path::PathBuf;
 
 /// Short scenario (the built-in battery's 20 s/member would dominate
 /// CI time; the sweep contract does not depend on run length).
-const SHORT_SCENARIO: &str = r#"{"name":"sweep-short","bot":{"type":"chaos","seed":42},
+const SHORT_SCENARIO: &str = r#"{"name":"sweep-short","bot":{"type":"scripted","seed":42,
+    "key_presses":[{"frame":0,"key":"Digit1"}]},
     "duration_s":2.0,"liveness":{"timeout_s":1.0}}"#;
 
 fn temp_dir(tag: &str) -> PathBuf {
@@ -50,74 +37,18 @@ fn temp_dir(tag: &str) -> PathBuf {
     ))
 }
 
-// The draw-digest assertions below assume no stale seed override
-// leaks from a sibling test's environment (it would corrupt every
-// member identically, masking a broken override as
-// "deterministic"). The battery strips `BEVY_PLAYTEST_*` from
-// children wholesale at the spawn boundary; the digests pin that
-// defense from the OUTSIDE.
-
-#[test]
-fn sweep_proves_seed_override_changes_draws() {
-    let _slot = common::run_slot();
-    let dir = temp_dir("draws");
-    std::fs::create_dir_all(&dir).unwrap();
-    let scenario_path = dir.join("short.json");
-    std::fs::write(&scenario_path, SHORT_SCENARIO).unwrap();
-
-    let config = SweepConfig::new(env!("CARGO_BIN_EXE_takeover_demo_motion"))
-        .scenario(scenario_path.to_string_lossy().into_owned())
-        .seeds(vec![42, 99])
-        .parallel(2);
-    let report = run_sweep(&config).expect("sweep must run");
-    assert_eq!(report.members.len(), 2, "one member per seed");
-    for m in &report.members {
-        assert!(
-            m.status.is_ok(),
-            "clean child must complete: {:?}",
-            m.status
-        );
-    }
-
-    // The override reached the bot INSIDE the sweep — asserted on
-    // the sweep's own per-member digests, not on hand-re-run
-    // members: distinct seeds must yield distinct draw-stream
-    // digests. Equal digests would mean `seed_override` never
-    // traveled and the sweep silently degenerated into N copies of
-    // the declared-seed run.
-    let d42 = report.members[0].draw_digest.expect("member 42 drew");
-    let d99 = report.members[1].draw_digest.expect("member 99 drew");
-    assert_ne!(d42, d99, "seed override must change the bot's draws");
-    assert!(
-        d42 != 0 || d99 != 0,
-        "degenerate digests: members must draw"
-    );
-
-    // Negative control on the same digests: re-running the SAME
-    // seed must reproduce the SAME digest, so the inequality above
-    // is attributable to the seed, not run-to-run noise.
-    let again = run_sweep(&config).expect("second sweep");
-    assert_eq!(
-        again.members[0].draw_digest.expect("member 42 drew"),
-        d42,
-        "same seed must redraw identically"
-    );
-    assert_eq!(
-        again.members[1].draw_digest.expect("member 99 drew"),
-        d99,
-        "same seed must redraw identically"
-    );
-
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
 #[test]
 fn sweep_gates_on_new_findings_then_accepts_them_once_known() {
     let _slot = common::run_slot();
     let dir = temp_dir("gate");
     std::fs::create_dir_all(&dir).unwrap();
     let scenario_path = dir.join("short.json");
-    std::fs::write(&scenario_path, SHORT_SCENARIO).unwrap();
+    std::fs::write(
+        &scenario_path,
+        r#"{"name":"sweep-short","bot":{"type":"scripted","seed":42,"passive":true},
+            "duration_s":2.0,"liveness":{"timeout_s":1.0}}"#,
+    )
+    .unwrap();
     let issues_file = dir.join("bevy_playtest.issues.json");
 
     // Phase 1 — no issues yet: the deterministic frozen_world finding
@@ -178,7 +109,8 @@ fn sweep_gates_on_new_findings_then_accepts_them_once_known() {
     // Phase 4 — healing: sweep the clean child against the same
     // issues file. Every open issue is now absent — the report must
     // surface them as healed, and the verdict is Clean.
-    let clean_config = SweepConfig::new(env!("CARGO_BIN_EXE_takeover_demo_motion"))
+    std::fs::write(&scenario_path, SHORT_SCENARIO).unwrap();
+    let clean_config = SweepConfig::new(env!("CARGO_BIN_EXE_takeover_demo_input"))
         .scenario(scenario_path.to_string_lossy().into_owned())
         .seeds(vec![42, 43])
         .parallel(2)
@@ -274,7 +206,12 @@ fn crashed_member_gates_even_when_an_issues_file_exists() {
     let dir = temp_dir("crash-db");
     std::fs::create_dir_all(&dir).unwrap();
     let scenario_path = dir.join("short.json");
-    std::fs::write(&scenario_path, SHORT_SCENARIO).unwrap();
+    std::fs::write(
+        &scenario_path,
+        r#"{"name":"sweep-short","bot":{"type":"scripted","seed":42,"passive":true},
+            "duration_s":2.0,"liveness":{"timeout_s":1.0}}"#,
+    )
+    .unwrap();
     let issues_file = dir.join("bevy_playtest.issues.json");
     let entry = IssueEntry {
         id: "BP-001".into(),
@@ -334,7 +271,7 @@ fn real_run_entity_targets_collapse_in_fingerprints() {
     // (tests/driver_smoke.rs: nan_transform_yields_finite_transforms_
     // violation), here pinned into the FINGERPRINT layer.
     let scenario: Scenario =
-        serde_json::from_str(r#"{"bot":{"type":"chaos","seed":7},"duration_s":0.1,"tps":60}"#)
+        serde_json::from_str(r#"{"bot":{"type":"explorer","seed":7},"duration_s":0.1,"tps":60}"#)
             .unwrap();
     bevy_playtest::sinks::ensure_global_subscriber();
     let mut app = App::new();
@@ -368,7 +305,7 @@ fn real_run_entity_targets_collapse_in_fingerprints() {
     // would be the identical string and the merge claim would pass
     // vacuously.
     let scenario_b: Scenario =
-        serde_json::from_str(r#"{"bot":{"type":"chaos","seed":99},"duration_s":0.1,"tps":60}"#)
+        serde_json::from_str(r#"{"bot":{"type":"explorer","seed":99},"duration_s":0.1,"tps":60}"#)
             .unwrap();
     let mut app_b = App::new();
     app_b.add_systems(
@@ -418,7 +355,7 @@ fn non_u64_seed_env_exits_config_error() {
     let scenario_path = dir.join("scenario.json");
     std::fs::write(
         &scenario_path,
-        r#"{"bot":{"type":"chaos","seed":1},"duration_s":0.1,"tps":60}"#,
+        r#"{"bot":{"type":"explorer","seed":1},"duration_s":0.1,"tps":60}"#,
     )
     .unwrap();
     // Scrub any playtest env leaked into the test-runner's own

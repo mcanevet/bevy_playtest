@@ -19,33 +19,33 @@ fn parse(json: serde_json::Value) -> Scenario {
 }
 
 // ---------------------------------------------------------------------------
-// Chaos bot input surface
+// Explorer bot input surface
 // ---------------------------------------------------------------------------
 
-/// Bogus key names in a chaos scenario's raw_surface must be rejected —
+/// Bogus key names in a explorer scenario's raw_surface must be rejected —
 /// otherwise the bot silently presses nothing and the run passes
 /// vacuously.
 #[test]
-fn rejects_invalid_chaos_keys() {
-    let mut json = minimal_scenario("chaos");
+fn rejects_invalid_explorer_keys() {
+    let mut json = minimal_scenario("explorer");
     json["bot"]["raw_surface"] = serde_json::json!({ "keys": ["qwerty", "nope"] });
     let s = parse(json);
     match validate_scenario(&s) {
         Err(ScenarioError::Rejected(msg)) => assert!(msg.contains("key"), "{msg}"),
-        other => panic!("expected Rejected for bogus chaos keys, got {other:?}"),
+        other => panic!("expected Rejected for bogus explorer keys, got {other:?}"),
     }
 }
 
-/// A chaos bot with a fully-empty surface (no keys, no mouse buttons)
+/// A explorer bot with a fully-empty surface (no keys, no mouse buttons)
 /// can do nothing; it must reject rather than produce a vacuous pass.
 #[test]
-fn rejects_empty_chaos_keys() {
-    let mut json = minimal_scenario("chaos");
+fn rejects_empty_explorer_keys() {
+    let mut json = minimal_scenario("explorer");
     json["bot"]["raw_surface"] = serde_json::json!({ "keys": [], "mouse_buttons": [] });
     let s = parse(json);
     assert!(
         matches!(validate_scenario(&s), Err(ScenarioError::Rejected(_))),
-        "a chaos bot with a fully-empty surface must reject, not no-op"
+        "a explorer bot with a fully-empty surface must reject, not no-op"
     );
 }
 
@@ -70,7 +70,7 @@ fn removed_bot_fields_reject_at_parse_time() {
             serde_json::json!([{"frame": 0, "intent": {"intent": "move", "dir": [0.0, 1.0]}}]),
         ),
     ] {
-        let mut json = minimal_scenario("chaos");
+        let mut json = minimal_scenario("explorer");
         json["bot"][field] = value;
         let err =
             serde_json::from_value::<Scenario>(json).expect_err("removed bot field must not parse");
@@ -83,12 +83,12 @@ fn removed_bot_fields_reject_at_parse_time() {
 
 /// Removed gamepad/wheel surface knobs: declaring them must fail at
 /// parse time, not yield a silently keyboard-only bot. (`mouse_buttons`
-/// is now a REAL knob — the chaos mouse bot samples it — and has its
+/// is now a REAL knob — the explorer mouse bot samples it — and has its
 /// own schema tests in scenario_schema.rs.)
 #[test]
 fn removed_surface_kinds_reject_at_parse_time() {
     for field in ["mouse_motion", "wheel", "gamepad"] {
-        let mut json = minimal_scenario("chaos");
+        let mut json = minimal_scenario("explorer");
         json["bot"]["raw_surface"] = serde_json::json!({ field: true });
         let err = serde_json::from_value::<Scenario>(json)
             .expect_err("removed surface knob must not parse");
@@ -104,15 +104,15 @@ fn removed_surface_kinds_reject_at_parse_time() {
 // ---------------------------------------------------------------------------
 
 /// Without the opt-in, the empty-input guard keeps firing (an empty
-/// synthetic_keyboard is usually a typo, not an intent).
+/// scripted is usually a typo, not an intent).
 #[test]
-fn empty_synthetic_keyboard_still_rejects_without_passive() {
-    let json = minimal_scenario("synthetic_keyboard");
+fn empty_scripted_still_rejects_without_passive() {
+    let json = minimal_scenario("scripted");
     let s = parse(json);
     assert!(
         matches!(validate_scenario(&s), Err(ScenarioError::Rejected(msg))
             if msg.contains("\"passive\": true")),
-        "empty synthetic_keyboard must keep rejecting and must point at \
+        "empty scripted must keep rejecting and must point at \
          the escape hatch: {:?}",
         validate_scenario(&s)
     );
@@ -123,8 +123,8 @@ fn empty_synthetic_keyboard_still_rejects_without_passive() {
 /// authoring shape this guards: judge a boot/menu/attract
 /// screen with no inputs at all.
 #[test]
-fn passive_allows_empty_synthetic_keyboard() {
-    let mut json = minimal_scenario("synthetic_keyboard");
+fn passive_allows_empty_scripted() {
+    let mut json = minimal_scenario("scripted");
     json["bot"]["passive"] = serde_json::json!(true);
     let s = parse(json);
     assert!(
@@ -134,17 +134,17 @@ fn passive_allows_empty_synthetic_keyboard() {
     );
 }
 
-/// Passive chaos: an empty surface opts into observation instead of the
+/// Passive explorer: an empty surface opts into observation instead of the
 /// vacuous-bot rejection.
 #[test]
-fn passive_allows_empty_chaos_surface() {
-    let mut json = minimal_scenario("chaos");
+fn passive_allows_empty_explorer_surface() {
+    let mut json = minimal_scenario("explorer");
     json["bot"]["raw_surface"] = serde_json::json!({ "keys": [], "mouse_buttons": [] });
     json["bot"]["passive"] = serde_json::json!(true);
     let s = parse(json);
     assert!(
         validate_scenario(&s).is_ok(),
-        "passive must permit a no-surface chaos run: {:?}",
+        "passive must permit a no-surface explorer run: {:?}",
         validate_scenario(&s)
     );
 }
@@ -154,8 +154,8 @@ fn passive_allows_empty_chaos_surface() {
 /// parse and be silently skipped.
 #[test]
 fn passive_with_scripted_inputs_rejects() {
-    // synthetic_keyboard with a declared key press.
-    let mut json = minimal_scenario("synthetic_keyboard");
+    // scripted with a declared key press.
+    let mut json = minimal_scenario("scripted");
     json["bot"]["passive"] = serde_json::json!(true);
     json["bot"]["key_presses"] =
         serde_json::json!([{ "frame": 0, "key": "Space", "hold_frames": 1 }]);
@@ -167,8 +167,8 @@ fn passive_with_scripted_inputs_rejects() {
         other => panic!("passive + key_presses must reject: {other:?}"),
     }
 
-    // chaos with a declared surface.
-    let mut json = minimal_scenario("chaos");
+    // explorer with a declared surface.
+    let mut json = minimal_scenario("explorer");
     json["bot"]["passive"] = serde_json::json!(true);
     json["bot"]["raw_surface"] = serde_json::json!({ "keys": ["Space"], "mouse_buttons": [] });
     let s = parse(json);
@@ -181,23 +181,11 @@ fn passive_with_scripted_inputs_rejects() {
 }
 
 /// The HOISTED matrix corners: `passive` promises no inputs, and
-/// the promise is BOT-INDEPENDENT. Before the hoist the honesty
-/// guards were per-bot-type — synthetic_keyboard rejected
-/// passive+scripted-lists, chaos rejected passive+raw_surface —
-/// and the cross corners loaded silently:
-/// - passive CHAOS + mouse_clicks/mouse_motion: the scripted mouse
-///   system is scheduled unconditionally, so the clicks/moves
-///   STILL FIRED while the report claimed an observe-only run —
-///   the loud lie.
-/// - passive CHAOS + key_presses: the synthetic keyboard system
-///   runs only for the synthetic_keyboard bot, so the keys were
-///   silently discarded — a quieter lie, but the scenario still
-///   declared a contradiction the loader swallowed.
-/// - passive SYNTHETIC_KEYBOARD + raw_surface: the mirror corner —
-///   the chaos-side surface guard did not apply.
+/// the promise is BOT-INDEPENDENT. Every bot type rejects declaring
+/// scripted inputs or an input surface alongside `passive`.
 #[test]
-fn passive_chaos_with_mouse_clicks_rejects() {
-    let mut json = minimal_scenario("chaos");
+fn passive_explorer_with_mouse_clicks_rejects() {
+    let mut json = minimal_scenario("explorer");
     json["bot"]["passive"] = serde_json::json!(true);
     json["bot"]["mouse_clicks"] =
         serde_json::json!([{ "frame": 0, "button": "left", "x": 10.0, "y": 10.0 }]);
@@ -207,13 +195,13 @@ fn passive_chaos_with_mouse_clicks_rejects() {
             assert!(msg.contains("passive"), "{msg}");
             assert!(msg.contains("scripted inputs"), "{msg}");
         }
-        other => panic!("passive chaos + mouse_clicks must reject, got {other:?}"),
+        other => panic!("passive explorer + mouse_clicks must reject, got {other:?}"),
     }
 }
 
 #[test]
-fn passive_chaos_with_key_presses_rejects() {
-    let mut json = minimal_scenario("chaos");
+fn passive_explorer_with_key_presses_rejects() {
+    let mut json = minimal_scenario("explorer");
     json["bot"]["passive"] = serde_json::json!(true);
     json["bot"]["key_presses"] = serde_json::json!([{ "frame": 0, "key": "w", "hold_frames": 1 }]);
     let s = parse(json);
@@ -222,13 +210,13 @@ fn passive_chaos_with_key_presses_rejects() {
             assert!(msg.contains("passive"), "{msg}");
             assert!(msg.contains("scripted inputs"), "{msg}");
         }
-        other => panic!("passive chaos + key_presses must reject, got {other:?}"),
+        other => panic!("passive explorer + key_presses must reject, got {other:?}"),
     }
 }
 
 #[test]
-fn passive_chaos_with_mouse_motion_rejects() {
-    let mut json = minimal_scenario("chaos");
+fn passive_explorer_with_mouse_motion_rejects() {
+    let mut json = minimal_scenario("explorer");
     json["bot"]["passive"] = serde_json::json!(true);
     json["bot"]["mouse_motion"] =
         serde_json::json!([{ "frame": 0, "dx": 1.0, "dy": 0.0, "repeat_frames": 10 }]);
@@ -238,7 +226,7 @@ fn passive_chaos_with_mouse_motion_rejects() {
             assert!(msg.contains("passive"), "{msg}");
             assert!(msg.contains("scripted inputs"), "{msg}");
         }
-        other => panic!("passive chaos + mouse_motion must reject, got {other:?}"),
+        other => panic!("passive explorer + mouse_motion must reject, got {other:?}"),
     }
 }
 
@@ -246,8 +234,8 @@ fn passive_chaos_with_mouse_motion_rejects() {
 /// passive runs emit no inputs, and a scripted scroll contradicts the
 /// promise whoever declares it.
 #[test]
-fn passive_chaos_with_mouse_scrolls_rejects() {
-    let mut json = minimal_scenario("chaos");
+fn passive_explorer_with_mouse_scrolls_rejects() {
+    let mut json = minimal_scenario("explorer");
     json["bot"]["passive"] = serde_json::json!(true);
     json["bot"]["mouse_scrolls"] = serde_json::json!([{ "frame": 0, "dx": 0.0, "dy": 1.0 }]);
     let s = parse(json);
@@ -256,7 +244,7 @@ fn passive_chaos_with_mouse_scrolls_rejects() {
             assert!(msg.contains("passive"), "{msg}");
             assert!(msg.contains("mouse_scrolls"), "{msg}");
         }
-        other => panic!("passive chaos + mouse_scrolls must reject, got {other:?}"),
+        other => panic!("passive explorer + mouse_scrolls must reject, got {other:?}"),
     }
 }
 
@@ -265,7 +253,7 @@ fn passive_chaos_with_mouse_scrolls_rejects() {
 /// default), and past-the-run-end (fires on no frame).
 #[test]
 fn zero_delta_scroll_rejects() {
-    let mut json = minimal_scenario("synthetic_keyboard");
+    let mut json = minimal_scenario("scripted");
     json["bot"]["mouse_scrolls"] = serde_json::json!([{ "frame": 0, "dx": 0.0, "dy": 0.0 }]);
     let s = parse(json);
     match validate_scenario(&s) {
@@ -285,7 +273,7 @@ fn zero_delta_scroll_rejects() {
 
 #[test]
 fn unknown_scroll_unit_rejects() {
-    let mut json = minimal_scenario("synthetic_keyboard");
+    let mut json = minimal_scenario("scripted");
     json["bot"]["mouse_scrolls"] =
         serde_json::json!([{ "frame": 0, "dx": 1.0, "dy": 1.0, "unit": "lines" }]);
     let s = parse(json);
@@ -300,7 +288,7 @@ fn unknown_scroll_unit_rejects() {
 
 #[test]
 fn scroll_past_run_end_rejects() {
-    let mut json = minimal_scenario("synthetic_keyboard");
+    let mut json = minimal_scenario("scripted");
     json["bot"]["mouse_scrolls"] = serde_json::json!([{ "frame": 9999, "dx": 0.0, "dy": 1.0 }]);
     let s = parse(json);
     match validate_scenario(&s) {
@@ -311,17 +299,18 @@ fn scroll_past_run_end_rejects() {
     }
 }
 
-/// Hoist inversion guard for scroll: a NON-passive chaos bot may
+/// Hoist inversion guard for scroll: a NON-passive explorer bot may
 /// script scrolls (any bot type may) — only the passive combination
 /// rejects.
 #[test]
-fn non_passive_chaos_with_mouse_scrolls_loads() {
-    let mut json = minimal_scenario("chaos");
+fn non_passive_scripted_with_mouse_scrolls_loads() {
+    let mut json = minimal_scenario("scripted");
+    json["bot"]["key_presses"] = serde_json::json!([{ "frame": 0, "key": "w", "hold_frames": 1 }]);
     json["bot"]["mouse_scrolls"] = serde_json::json!([{ "frame": 0, "dx": 0.0, "dy": 1.0 }]);
     let s = parse(json);
     assert!(
         validate_scenario(&s).is_ok(),
-        "non-passive chaos + mouse_scrolls must load: {:?}",
+        "non-passive explorer + mouse_scrolls must load: {:?}",
         validate_scenario(&s)
     );
 }
@@ -330,8 +319,8 @@ fn non_passive_chaos_with_mouse_scrolls_loads() {
 /// kinds — passive runs emit no inputs, and a scripted pad
 /// (connect, button or axis) contradicts the promise.
 #[test]
-fn passive_chaos_with_gamepad_connects_rejects() {
-    let mut json = minimal_scenario("chaos");
+fn passive_explorer_with_gamepad_connects_rejects() {
+    let mut json = minimal_scenario("explorer");
     json["bot"]["passive"] = serde_json::json!(true);
     json["bot"]["gamepad_connects"] = serde_json::json!([{ "frame": 0 }]);
     let s = parse(json);
@@ -340,7 +329,7 @@ fn passive_chaos_with_gamepad_connects_rejects() {
             assert!(msg.contains("passive"), "{msg}");
             assert!(msg.contains("gamepad"), "{msg}");
         }
-        other => panic!("passive chaos + gamepad_connects must reject, got {other:?}"),
+        other => panic!("passive explorer + gamepad_connects must reject, got {other:?}"),
     }
 }
 
@@ -349,7 +338,7 @@ fn passive_chaos_with_gamepad_connects_rejects() {
 /// "suth" is Levenshtein-1 from "south").
 #[test]
 fn unknown_gamepad_button_rejects_with_suggestion() {
-    let mut json = minimal_scenario("synthetic_keyboard");
+    let mut json = minimal_scenario("scripted");
     json["bot"]["gamepad_connects"] = serde_json::json!([{ "frame": 0 }]);
     json["bot"]["gamepad_buttons"] =
         serde_json::json!([{ "frame": 2, "button": "suth", "hold_frames": 1 }]);
@@ -368,7 +357,7 @@ fn unknown_gamepad_button_rejects_with_suggestion() {
 /// Levenshtein-1 from "left_stick_x").
 #[test]
 fn unknown_gamepad_axis_rejects_with_suggestion() {
-    let mut json = minimal_scenario("synthetic_keyboard");
+    let mut json = minimal_scenario("scripted");
     json["bot"]["gamepad_connects"] = serde_json::json!([{ "frame": 0 }]);
     json["bot"]["gamepad_axes"] =
         serde_json::json!([{ "frame": 2, "axis": "left_stick", "value": 0.5 }]);
@@ -388,7 +377,7 @@ fn unknown_gamepad_axis_rejects_with_suggestion() {
 /// PreUpdate connect+1) and must reject naming the frames.
 #[test]
 fn gamepad_button_at_or_before_connect_rejects() {
-    let mut json = minimal_scenario("synthetic_keyboard");
+    let mut json = minimal_scenario("scripted");
     json["bot"]["gamepad_connects"] = serde_json::json!([{ "frame": 5 }]);
     json["bot"]["gamepad_buttons"] = serde_json::json!([{ "frame": 5, "button": "south" }]);
     json["bot"]["key_presses"] = serde_json::json!([{ "frame": 6, "key": "w" }]);
@@ -407,7 +396,7 @@ fn gamepad_button_at_or_before_connect_rejects() {
 /// connect.
 #[test]
 fn gamepad_inputs_without_connect_reject() {
-    let mut json = minimal_scenario("synthetic_keyboard");
+    let mut json = minimal_scenario("scripted");
     json["bot"]["gamepad_buttons"] = serde_json::json!([{ "frame": 2, "button": "south" }]);
     let s = parse(json);
     match validate_scenario(&s) {
@@ -422,7 +411,7 @@ fn gamepad_inputs_without_connect_reject() {
 /// no-op doctrine as the mouse lists).
 #[test]
 fn gamepad_connect_past_run_end_rejects() {
-    let mut json = minimal_scenario("synthetic_keyboard");
+    let mut json = minimal_scenario("scripted");
     json["bot"]["gamepad_connects"] = serde_json::json!([{ "frame": 9999 }]);
     json["bot"]["key_presses"] = serde_json::json!([{ "frame": 1, "key": "w" }]);
     let s = parse(json);
@@ -434,12 +423,13 @@ fn gamepad_connect_past_run_end_rejects() {
     }
 }
 
-/// Hoist inversion guard: a NON-passive chaos bot may script a full
+/// Hoist inversion guard: a NON-passive explorer bot may script a full
 /// pad script (connect + button + axis) — only the passive
 /// combination rejects.
 #[test]
-fn non_passive_chaos_with_full_pad_script_loads() {
-    let mut json = minimal_scenario("chaos");
+fn non_passive_scripted_with_full_pad_script_loads() {
+    let mut json = minimal_scenario("scripted");
+    json["bot"]["key_presses"] = serde_json::json!([{ "frame": 1, "key": "w", "hold_frames": 1 }]);
     json["bot"]["gamepad_connects"] = serde_json::json!([{ "frame": 0 }]);
     json["bot"]["gamepad_buttons"] = serde_json::json!([{ "frame": 2, "button": "south" }]);
     json["bot"]["gamepad_axes"] =
@@ -447,14 +437,14 @@ fn non_passive_chaos_with_full_pad_script_loads() {
     let s = parse(json);
     assert!(
         validate_scenario(&s).is_ok(),
-        "non-passive chaos + gamepad script must load: {:?}",
+        "non-passive explorer + gamepad script must load: {:?}",
         validate_scenario(&s)
     );
 }
 
 #[test]
-fn passive_synthetic_keyboard_with_raw_surface_rejects() {
-    let mut json = minimal_scenario("synthetic_keyboard");
+fn passive_scripted_with_raw_surface_rejects() {
+    let mut json = minimal_scenario("scripted");
     json["bot"]["passive"] = serde_json::json!(true);
     json["bot"]["raw_surface"] = serde_json::json!({ "keys": ["Space"], "mouse_buttons": [] });
     let s = parse(json);
@@ -463,36 +453,37 @@ fn passive_synthetic_keyboard_with_raw_surface_rejects() {
             assert!(msg.contains("passive"), "{msg}");
             assert!(msg.contains("input surface"), "{msg}");
         }
-        other => panic!("passive synthetic_keyboard + raw_surface must reject, got {other:?}"),
+        other => panic!("passive scripted + raw_surface must reject, got {other:?}"),
     }
 }
 
 /// Hoist inversion guard: the honesty guards fire ONLY on passive
-/// scenarios — a NON-passive chaos bot declaring scripted mouse
+/// scenarios — a NON-passive explorer bot declaring scripted mouse
 /// clicks is a legal combination (the scripted mouse system
 /// serves any bot type) and must keep loading. Pins the hoisted
 /// guard's polarity against a future over-broad condition that
 /// would push the rejection into legal territory, where only
 /// slow runtime fixtures would notice.
 #[test]
-fn non_passive_chaos_with_mouse_clicks_loads() {
-    let mut json = minimal_scenario("chaos");
+fn non_passive_scripted_with_mouse_clicks_loads() {
+    let mut json = minimal_scenario("scripted");
+    json["bot"]["key_presses"] = serde_json::json!([{ "frame": 0, "key": "w", "hold_frames": 1 }]);
     json["bot"]["mouse_clicks"] =
         serde_json::json!([{ "frame": 0, "button": "left", "x": 10.0, "y": 10.0 }]);
     let s = parse(json);
     assert!(
         validate_scenario(&s).is_ok(),
-        "non-passive chaos + mouse_clicks must load: {:?}",
+        "non-passive explorer + mouse_clicks must load: {:?}",
         validate_scenario(&s)
     );
 }
 
 /// Hoist inversion guard, surface side: a NON-passive
-/// synthetic_keyboard bot declaring an (empty) raw_surface loads —
+/// scripted bot declaring an (empty) raw_surface loads —
 /// only the passive+surface contradiction rejects.
 #[test]
-fn non_passive_synthetic_keyboard_with_empty_surface_loads() {
-    let mut json = minimal_scenario("synthetic_keyboard");
+fn non_passive_scripted_with_empty_surface_loads() {
+    let mut json = minimal_scenario("scripted");
     json["bot"]["key_presses"] = serde_json::json!([{ "frame": 0, "key": "w", "hold_frames": 1 }]);
     json["bot"]["raw_surface"] = serde_json::json!({ "keys": [], "mouse_buttons": [] });
     let s = parse(json);
@@ -508,7 +499,7 @@ fn non_passive_synthetic_keyboard_with_empty_surface_loads() {
 /// implemented. Until it is, the empty list must reject.
 #[test]
 fn rejects_empty_oracles_list() {
-    let mut json = minimal_scenario("chaos");
+    let mut json = minimal_scenario("explorer");
     json["oracles"] = serde_json::json!([]);
     let s = parse(json);
     match validate_scenario(&s) {
@@ -532,10 +523,10 @@ fn explorer_policy_learned_is_accepted_and_non_explorer_rejects_it() {
     scheduler["bot"]["policy"] = serde_json::json!("scheduler");
     validate_scenario(&parse(scheduler)).expect("explicit scheduler is valid");
 
-    let mut chaos = minimal_scenario("chaos");
-    chaos["bot"]["policy"] = serde_json::json!("learned");
-    let chaos = parse(chaos);
-    let err = validate_scenario(&chaos).expect_err("chaos + learned must reject");
+    let mut scripted = minimal_scenario("scripted");
+    scripted["bot"]["policy"] = serde_json::json!("learned");
+    let scripted = parse(scripted);
+    let err = validate_scenario(&scripted).expect_err("scripted + learned must reject");
     assert!(
         err.to_string().contains("policy") && err.to_string().contains("explorer"),
         "{err}"
@@ -557,13 +548,13 @@ fn explorer_policy_learned_is_accepted_and_non_explorer_rejects_it() {
 fn bot_overrides_policy_applies_and_validates_on_non_explorer() {
     let overrides: bevy_playtest::params::ScenarioOverrides =
         serde_json::from_str(r#"{"bot_overrides":{"policy":"learned"}}"#).unwrap();
-    let mut chaos = parse(minimal_scenario("chaos"));
-    bevy_playtest::params::apply_bot_overrides(&mut chaos, overrides.bot_overrides.as_ref());
+    let mut scripted = parse(minimal_scenario("scripted"));
+    bevy_playtest::params::apply_bot_overrides(&mut scripted, overrides.bot_overrides.as_ref());
     assert_eq!(
-        chaos.single_bot().policy,
+        scripted.single_bot().policy,
         bevy_playtest::scenario::BotPolicy::Learned
     );
-    let err = validate_scenario(&chaos).expect_err("override must be validated too");
+    let err = validate_scenario(&scripted).expect_err("override must be validated too");
     assert!(err.to_string().contains("explorer"), "{err}");
 
     let mut explorer = parse(minimal_scenario("explorer"));

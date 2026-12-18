@@ -1,4 +1,4 @@
-use super::chaos_mouse::{CursorInputResource, MouseHoldState};
+use super::mouse::{CursorInputResource, MouseHoldState};
 use super::run::RunState;
 use super::{RunViolations, ScenarioResource};
 use crate::input::writers::*;
@@ -438,7 +438,7 @@ fn cursor_teleport_disclosure(
 #[cfg(test)]
 mod passive_backstop_tests {
     use super::*;
-    use crate::driver::scheduled::{synthetic_keyboard_bot_system, ScheduledHoldState};
+    use crate::driver::scheduled::{scripted_bot_system, ScheduledHoldState};
     use crate::scenario::Scenario;
     use bevy_input::keyboard::KeyboardInput;
 
@@ -449,7 +449,7 @@ mod passive_backstop_tests {
     /// ANY scenario value, not only validated ones.
     fn passive_with_scripted() -> Scenario {
         let mut s: Scenario = serde_json::from_str(
-            r#"{"bot":{"type":"synthetic_keyboard","passive":true,
+            r#"{"bot":{"type":"scripted","passive":true,
             "key_presses":[{"frame":0,"key":"KeyW"}],
             "mouse_clicks":[{"frame":0,"x":10.0,"y":10.0,"button":"Left"}],
             "mouse_motion":[{"frame":0,"dx":5.0,"dy":5.0}]}}"#,
@@ -494,7 +494,7 @@ mod passive_backstop_tests {
     #[test]
     fn passive_backstop_blocks_synth_keys() {
         let mut app = app_with_bots();
-        app.add_systems(Update, synthetic_keyboard_bot_system);
+        app.add_systems(Update, scripted_bot_system);
         app.update();
         // No hold bookkeeping: an unguarded frame-0 KeyW press would
         // land in `held` for its hold_frames duration. The state is a

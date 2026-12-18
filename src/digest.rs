@@ -15,8 +15,8 @@
 //! Recording is opt-in: inserting [`StateDigestRecorder`] makes
 //! [`record_digest_system`] append one [`StateDigest`] per frame (plus
 //! expensive debug [`DigestSnapshot`]s behind `with_snapshots`).
-//! Compared to the narrow replay fingerprint (Transform translations +
-//! bot choices only), this digest additionally sees spawns/despawns,
+//! Compared to the narrow replay fingerprint (Transform translations
+//! only), this digest additionally sees spawns/despawns,
 //! structural archetype changes, marker-component flips, and resource
 //! state — the coverage the probe pool's double-control determinism
 //! gate and the discovery divergence diffs consume.
@@ -309,7 +309,7 @@ pub(crate) fn state_config_digest(world: &World) -> Option<u64> {
 }
 
 /// Harness bookkeeping resources that must be excluded from the digest:
-/// they change independently of the game (recording state, bot choices)
+/// they change independently of the game (recording state, bot actions)
 /// and would flag harness behavior as divergence.
 ///
 /// Matching is by FULL type path prefix `bevy_playtest::`, so a game
@@ -1599,12 +1599,9 @@ mod tests {
 
     #[test]
     fn app_wired_digest_recording() {
-        use crate::choice::ChoiceStream;
-        use crate::driver::RunChoices;
         use crate::driver::RunState;
 
         let mut app = App::new();
-        app.insert_resource(RunChoices(ChoiceStream::from_seed(42)));
         app.insert_resource(StateDigestRecorder {
             with_snapshots: true,
             stop_after: Some(5),

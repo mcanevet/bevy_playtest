@@ -32,7 +32,7 @@ suites grow, the tiers do not.
 
 Fast, no `App` needed: JUnit XML generation and its hardening (control-char
 replacement, `CDATA` splitting, U+FFFE/U+FFFF substitution), plugin
-internals, battery defaults, choice/RNG draw logic,
+internals, battery defaults, bot scheduling,
 rule classification, report sinks, and run-state accounting. Doc-tests cover
 the battery's public examples.
 

@@ -1,6 +1,6 @@
 //! Zero-annotation demo "game" with HIDDEN NONDETERMINISM: a system
-//! consults the wall clock (not the ChoiceStream). Used by e2e tests
-//! as the replay-divergence negative control.
+//! consults the wall clock. Used by e2e tests as the replay-divergence
+//! negative control.
 fn main() {
     use bevy_app::prelude::*;
     use bevy_ecs::prelude::*;

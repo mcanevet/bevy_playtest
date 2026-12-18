@@ -54,7 +54,7 @@ mod a11y_tests {
 
     fn scenario(seconds: f64) -> Scenario {
         serde_json::from_str(&format!(
-            r#"{{"bot":{{"type":"chaos","seed":42,"passive":true}},"duration_s":{seconds},"tps":60,"invariants":[]}}"#
+            r#"{{"bot":{{"type":"explorer","seed":42,"passive":true}},"duration_s":{seconds},"tps":60,"invariants":[]}}"#
         ))
         .expect("scenario parses")
     }
@@ -62,7 +62,7 @@ mod a11y_tests {
     /// App skeleton: DefaultPlugins minus winit (the bot_seam
     /// bootstrap) plus a mover so frozen_world cannot distract,
     /// a Camera2d so UI geometry resolves, and an empty raw
-    /// surface so the chaos bot cannot mutate anything.
+    /// surface so the scripted bot cannot mutate anything.
     fn app_shell() -> App {
         let mut app = App::new();
         app.add_plugins(

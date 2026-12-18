@@ -17,7 +17,7 @@ use std::sync::Mutex;
 
 fn scenario() -> Scenario {
     serde_json::from_str(
-        r#"{"bot":{"type":"chaos","seed":42,"passive":true},
+        r#"{"bot":{"type":"scripted","seed":42,"passive":true},
             "duration_s":0.2,"tps":60}"#,
     )
     .expect("scenario parses")
@@ -261,7 +261,7 @@ fn early_return_restores_handler_resource_absence_or_value() {
     let before = app.world().fallback_error_handler();
     let named: Scenario = serde_json::from_str(
         r#"{"name":"early_return_restores",
-            "bot":{"type":"chaos","seed":42,"passive":true},
+            "bot":{"type":"scripted","seed":42,"passive":true},
             "duration_s":0.2,"tps":60}"#,
     )
     .expect("scenario parses");
@@ -293,7 +293,7 @@ fn setup_panic_restores_handler() {
     let before = app.world().fallback_error_handler();
     let scenario: Scenario = serde_json::from_str(
         r#"{"name":"panic_restore",
-            "bot":{"type":"chaos","seed":42,"passive":true},
+            "bot":{"type":"scripted","seed":42,"passive":true},
             "duration_s":0.2,"tps":60,
             "ensure":{"entries":[{"name":"x","op":{"resource":{
                 "resource":"Whatever","value":{}}}}]}}"#,

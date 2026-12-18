@@ -159,7 +159,7 @@ struct TimerForTicker(u64);
 
 fn scenario(progress_json: &str) -> bevy_playtest::scenario::Scenario {
     let json = format!(
-        r#"{{"name":"progtest","bot":{{"type":"chaos","seed":42}},"duration_s":12.0,"tps":60,
+        r#"{{"name":"progtest","bot":{{"type":"explorer","seed":42}},"duration_s":12.0,"tps":60,
             "liveness":{{"timeout_s":3.0,"progress":{progress_json}}}}}"#
     );
     serde_json::from_str(&json).unwrap()
@@ -1049,7 +1049,7 @@ fn blank_progress_entries_rejected() {
 /// untouched `progress:{}` (or omitted) must validate at odd tps.
 #[test]
 fn default_config_rides_along_at_non_integral_tps() {
-    let json = r#"{"name":"progrid","bot":{"type":"chaos","seed":42},
+    let json = r#"{"name":"progrid","bot":{"type":"explorer","seed":42},
         "duration_s":12.0,"tps":66,"liveness":{"progress":{"require_surface":false}}}"#;
     let scen: bevy_playtest::scenario::Scenario = serde_json::from_str(json).unwrap();
     assert!(
@@ -1067,7 +1067,7 @@ fn default_config_rides_along_at_non_integral_tps() {
 /// sample_s values the author left untouched.
 #[test]
 fn non_timing_field_toggle_keeps_grid_exemption_at_odd_tps() {
-    let json = r#"{"name":"progrid3","bot":{"type":"chaos","seed":42},
+    let json = r#"{"name":"progrid3","bot":{"type":"explorer","seed":42},
         "duration_s":12.0,"tps":66,"liveness":{"progress":{"require_surface":true}}}"#;
     let scen: bevy_playtest::scenario::Scenario = serde_json::from_str(json).unwrap();
     assert!(
@@ -1084,7 +1084,7 @@ fn non_timing_field_toggle_keeps_grid_exemption_at_odd_tps() {
 /// genuinely authored; the sample_s diagnosis is what must fire.)
 #[test]
 fn authored_non_integral_sample_rejected_at_odd_tps() {
-    let json = r#"{"name":"progrid2","bot":{"type":"chaos","seed":42},
+    let json = r#"{"name":"progrid2","bot":{"type":"explorer","seed":42},
         "duration_s":12.0,"tps":66,
         "liveness":{"progress":{"mode":"auto","window_s":8.5,"sample_s":0.25}}}"#;
     let scen: bevy_playtest::scenario::Scenario = serde_json::from_str(json).unwrap();

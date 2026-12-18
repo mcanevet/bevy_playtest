@@ -52,7 +52,8 @@ fn game() -> App {
 }
 
 fn scenario() -> bevy_playtest::scenario::Scenario {
-    serde_json::from_str(r#"{"bot":{"type":"chaos","seed":1},"duration_s":0.5,"tps":60}"#).unwrap()
+    serde_json::from_str(r#"{"bot":{"type":"explorer","seed":1},"duration_s":0.5,"tps":60}"#)
+        .unwrap()
 }
 
 #[test]

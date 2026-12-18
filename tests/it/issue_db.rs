@@ -77,7 +77,7 @@ fn runaway_app() -> App {
 fn runaway_scenario_named(name: &str) -> Scenario {
     serde_json::from_str(&format!(
         r#"{{"name": "{name}",
-             "bot": {{"type": "chaos", "seed": 42}},
+             "bot": {{"type": "explorer", "seed": 42}},
              "duration_s": 1.0, "tps": 60}}"#
     ))
     .expect("scenario parses")
@@ -319,7 +319,7 @@ fn t_issue_3a_distinct_log_templates_do_not_share_an_issue() {
         &mut app,
         &serde_json::from_str(
             r#"{"name": "issue-t3a",
-                "bot": {"type": "chaos", "seed": 42},
+                "bot": {"type": "explorer", "seed": 42},
                 "duration_s": 0.5, "tps": 60}"#,
         )
         .unwrap(),
@@ -415,7 +415,7 @@ fn t_issue_3b_same_named_invariant_across_scenarios_stays_distinct() {
         &mut app,
         &serde_json::from_str(
             r#"{"name": "beta",
-                "bot": {"type": "chaos", "seed": 7},
+                "bot": {"type": "explorer", "seed": 7},
                 "duration_s": 0.1, "tps": 60,
                 "invariants": [
                   {"name": "health_positive", "rule": "resource_check",
@@ -872,7 +872,7 @@ fn t_issue_5_mint_refusals_crash_vacuity_lint() {
             &mut app,
             &serde_json::from_str(
                 r#"{"name": "issue-t5-crash",
-                    "bot": {"type": "chaos", "seed": 42},
+                    "bot": {"type": "explorer", "seed": 42},
                     "duration_s": 0.5, "tps": 60}"#,
             )
             .unwrap(),
@@ -911,7 +911,7 @@ fn t_issue_5_mint_refusals_crash_vacuity_lint() {
             &mut app,
             &serde_json::from_str(
                 r#"{"name": "issue-t5-vac",
-                    "bot": {"type": "chaos", "seed": 42},
+                    "bot": {"type": "explorer", "seed": 42},
                     "duration_s": 0.1, "tps": 60,
                     "invariants": [
                       {"name": "health_positive", "rule": "resource_check",
@@ -1054,7 +1054,7 @@ fn t_issue_7_open_issue_softens_escalated_log_warn_witnessed() {
         &mut app,
         &serde_json::from_str(
             r#"{"name": "issue-t7",
-                "bot": {"type": "chaos", "seed": 42},
+                "bot": {"type": "explorer", "seed": 42},
                 "duration_s": 0.5, "tps": 60,
                 "strict_warnings": true}"#,
         )
@@ -1126,7 +1126,7 @@ fn t_issue_8_hand_authored_vacuous_issue_is_orphan_not_softener() {
         &mut app,
         &serde_json::from_str(
             r#"{"name": "issue-t8",
-                "bot": {"type": "chaos", "seed": 42},
+                "bot": {"type": "explorer", "seed": 42},
                 "duration_s": 0.1, "tps": 60,
                 "invariants": [
                   {"name": "health_positive", "rule": "resource_check",
@@ -1208,7 +1208,7 @@ fn t_issue_9_unnamed_scenario_with_shared_file_is_refused_loudly() {
 
     let mut app = runaway_app();
     let unnamed: Scenario = serde_json::from_str(
-        r#"{"bot": {"type": "chaos", "seed": 42},
+        r#"{"bot": {"type": "explorer", "seed": 42},
             "duration_s": 1.0, "tps": 60}"#,
     )
     .expect("scenario parses (no name field)");
@@ -1261,7 +1261,7 @@ fn crashing_app_with_prefinding(template: &'static str) -> App {
 fn crash_scenario(name: &str) -> Scenario {
     serde_json::from_str(&format!(
         r#"{{"name": "{name}",
-             "bot": {{"type": "chaos", "seed": 42}},
+             "bot": {{"type": "explorer", "seed": 42}},
              "duration_s": 1.0, "tps": 60}}"#
     ))
     .expect("scenario parses")
@@ -1477,7 +1477,7 @@ fn t_issue_system_error_distinct_templates_mint_separately() {
         &mut app,
         &serde_json::from_str(
             r#"{"name": "issue-system-error-templates",
-                "bot": {"type": "chaos", "seed": 42, "passive": true},
+                "bot": {"type": "scripted", "seed": 42, "passive": true},
                 "duration_s": 0.3, "tps": 60}"#,
         )
         .unwrap(),
@@ -1664,7 +1664,7 @@ fn t_issue_13_next_to_scenario_file_resolution_arm_works_when_driven() {
     let _slot = common::run_slot();
     let dir = unique_dir("t13");
     let scenario_path = dir.join("scenario.json");
-    std::fs::write(&scenario_path, r#"{"bot":{"type":"chaos","seed":42}}"#).unwrap();
+    std::fs::write(&scenario_path, r#"{"bot":{"type":"explorer","seed":42}}"#).unwrap();
 
     // Issues file next to the scenario, with an entry seeded for
     // the runaway finding under this run's key (fingerprint

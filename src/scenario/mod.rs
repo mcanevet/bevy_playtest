@@ -1,8 +1,8 @@
 //! Scenario schema: DTOs, defaults, and load-time validation.
 //!
 //! Deferred subsystems (golden trajectories, determinism checks,
-//! planner goals, choice-replay, ambiguity gates, expert-rule
-//! invariants, synthetic-pointer) are absent from the schema entirely
+//! planner goals, ambiguity gates, expert-rule invariants,
+//! synthetic-pointer) are absent from the schema entirely
 //! rather than accepted-and-ignored. Scenarios carrying those
 //! fields are rejected by `deny_unknown_fields` with a clear message.
 
@@ -23,9 +23,6 @@ fn default_duration() -> f32 {
 fn default_seed() -> u64 {
     42
 }
-fn default_rate() -> u32 {
-    10
-}
 fn default_hold_frames() -> u64 {
     1
 }
@@ -37,8 +34,8 @@ fn default_liveness_timeout() -> f32 {
 /// (roadmap item #13). Applied AFTER scenario deserialization, so
 /// it adjusts an otherwise-complete `BotConfig` without the
 /// scenario's cooperation: external callers (the battery parent,
-/// a sweep, `BEVY_PLAYTEST_PARAMS`) flip the bot passive, change
-/// its seed or input rate for one member of a fleet. Every field is optional; `None` means "leave the
+/// a sweep, `BEVY_PLAYTEST_PARAMS`) flip the bot passive or change
+/// its seed for one member of a fleet. Every field is optional; `None` means "leave the
 /// scenario's value" — an absent arm is never a change, and an
 /// empty override is a no-op that still rejects unknown fields.
 ///
@@ -52,8 +49,6 @@ fn default_liveness_timeout() -> f32 {
 pub struct BotOverrides {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seed: Option<u64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub input_rate_hz: Option<u32>,
     /// Flip the bot passive: an input-free, purely observational
     /// run regardless of what the scenario scripted. The passive
     /// class of bugs (stalls invisible under active input) needs
@@ -77,16 +72,9 @@ impl BotOverrides {
     /// Apply onto a `BotConfig`, arm by arm. `None` arms leave the
     /// config untouched. Serialization-safe (all default), so an
     /// applied override round-trips in the report verbatim.
-    ///
-    /// A legacy `explore` override is rejected loudly by
-    /// [`Self::validate`] before any run starts, so `apply` never
-    /// needs to propagate it onto the bot.
     pub fn apply(&self, bot: &mut BotConfig) {
         if let Some(seed) = self.seed {
             bot.seed = seed;
-        }
-        if let Some(rate) = self.input_rate_hz {
-            bot.input_rate_hz = rate;
         }
         if let Some(passive) = self.passive {
             bot.passive = passive;
@@ -139,7 +127,7 @@ pub struct Scenario {
     /// The scenario's bots — the co-op form: each entry is one
     /// scripted player, with its OWN keyboard timeline
     /// (independent frame indices, no cross-bot arbitration).
-    /// v1 restricts entries to `synthetic_keyboard` bots with
+    /// v1 restricts entries to `scripted` bots with
     /// keyboard-only input (no `mouse_clicks`/`mouse_motion`),
     /// validated at load naming the entry index. Non-empty AND a
     /// singular `bot` rejects; the singular form stays valid
@@ -425,14 +413,10 @@ pub struct BotConfig {
     pub bot_type: BotType,
     #[serde(default = "default_seed")]
     pub seed: u64,
-    #[serde(default = "default_rate")]
-    pub input_rate_hz: u32,
-    /// synthetic_keyboard: frame-indexed raw key presses.
+    /// scripted: frame-indexed raw key presses.
     #[serde(default)]
     pub key_presses: Vec<KeyPressInput>,
-    /// synthetic_mouse (any bot): frame-indexed mouse clicks. Unlike
-    /// keys, clicks work for both bot types — they are injected at the
-    /// same layer the chaos bot samples.
+    /// Frame-indexed scripted mouse clicks (any bot).
     #[serde(default)]
     pub mouse_clicks: Vec<MouseClickInput>,
     /// Frame-indexed scripted mouse motion (any bot), orthogonal to
@@ -466,7 +450,7 @@ pub struct BotConfig {
     /// [`GamepadAxisInput`].
     #[serde(default)]
     pub gamepad_axes: Vec<GamepadAxisInput>,
-    /// Input surface for the chaos bot: which keys it may press.
+    /// Input surface for the explorer bot: which keys/buttons/pads it may try.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub raw_surface: Option<RawSurface>,
     /// Explorer action-selection policy (default `scheduler`). An
@@ -480,14 +464,11 @@ pub struct BotConfig {
     pub explore: Option<bool>,
     /// Opt in to an input-free run: the bot emits NO inputs, making
     /// the scenario purely observational. Without this flag an empty
-    /// synthetic_keyboard input list is rejected at load (a bot that
-    /// never acts is usually an authoring slip — a typo'd list, a
-    /// dropped key), so observe-only scenarios were unexpressible.
-    /// Explicit opt-in keeps the guard for the accidental case while
-    /// making intentional observation expressible (the same
-    /// unjudgeable-vs-rejected trade as the window_s fix). Chaos bots
-    /// may also declare it, though an idle chaos bot is equivalent
-    /// to an empty synthetic_keyboard.
+    /// scripted input list is rejected at load (a bot that never acts
+    /// is usually an authoring slip — a typo'd list, a dropped key),
+    /// so observe-only scenarios were unexpressible. Explicit opt-in
+    /// keeps the guard for the accidental case while making
+    /// intentional observation expressible.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub passive: bool,
 }
@@ -519,8 +500,7 @@ pub struct MouseClickInput {
     /// Button name: "left", "right", "middle", "back", "forward".
     #[serde(default = "default_click_button")]
     pub button: String,
-    /// Hold the button for N frames (default 1, mirroring key_presses;
-    /// chaos holds 2 to avoid same-frame press+release cancellation).
+    /// Hold the button for N frames (default 1, mirroring key_presses).
     #[serde(default = "default_hold_frames")]
     pub hold_frames: u64,
 }
@@ -918,81 +898,35 @@ impl Default for ProgressConfig {
     }
 }
 
-/// Raw input surface declaration. Defines what raw inputs are available
-/// for the chaos bot to sample from.
+/// Raw input surface declaration: defines what raw inputs are available
+/// for the explorer bot to try.
 #[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(from = "RawSurfaceRepr", into = "RawSurfaceRepr")]
-pub struct RawSurface {
-    /// Keys for chaos sampling. Default: the standard WASD+arrows
-    /// surface — an explicitly empty list opts out of chaos keys
-    /// (mouse-only chaos).
-    pub keys: Vec<String>,
-    /// Mouse buttons for chaos sampling. Default: all three primary
-    /// buttons; an explicitly empty list opts out of chaos clicks.
-    pub mouse_buttons: Vec<String>,
-    /// Gamepad button/axis names the explorer may use. Unlike `keys`,
-    /// this has no sampling default: omitted means the explorer keeps
-    /// its scanned and bound pad candidates; an explicit list (even
-    /// empty) narrows pad candidates to those names.
-    pub pads: Vec<String>,
-    /// Whether `keys` was written in the scenario. The chaos bot does
-    /// not care (an omitted list samples the WASD+arrows default), but
-    /// for the explorer an omitted list must not narrow it to that
-    /// default: it keeps its code and bound tiers.
-    pub keys_given: bool,
-    /// Whether `pads` was written in the scenario. Omitted keeps the
-    /// explorer's scanned/bound pads; explicit narrows them.
-    pub pads_given: bool,
-}
-
-/// The wire shape of [`RawSurface`]: `keys` is optional so an omitted
-/// list can be told apart from an explicit one, and stays omitted when
-/// the scenario is written back out.
-#[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct RawSurfaceRepr {
+pub struct RawSurface {
+    /// Explicit key allowlist. `None` leaves the explorer's code/bound/
+    /// blind tiers intact; `Some([])` narrows keys to none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    keys: Option<Vec<String>>,
+    pub keys: Option<Vec<String>>,
+    /// Mouse buttons for explorer sampling. Default: all three primary
+    /// buttons; an explicitly empty list opts out of mouse clicks.
     #[serde(default = "default_mouse_buttons")]
-    mouse_buttons: Vec<String>,
+    pub mouse_buttons: Vec<String>,
+    /// Gamepad button/axis names the explorer may use. `None` keeps the
+    /// explorer's scanned and bound pad candidates; an explicit list
+    /// (even empty) narrows pad candidates to those names.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pads: Option<Vec<String>>,
-}
-
-impl From<RawSurfaceRepr> for RawSurface {
-    fn from(repr: RawSurfaceRepr) -> Self {
-        Self {
-            keys_given: repr.keys.is_some(),
-            keys: repr.keys.unwrap_or_else(default_surface_keys),
-            mouse_buttons: repr.mouse_buttons,
-            pads_given: repr.pads.is_some(),
-            pads: repr.pads.unwrap_or_default(),
-        }
-    }
-}
-
-impl From<RawSurface> for RawSurfaceRepr {
-    fn from(surface: RawSurface) -> Self {
-        Self {
-            keys: surface.keys_given.then_some(surface.keys),
-            mouse_buttons: surface.mouse_buttons,
-            pads: surface.pads_given.then_some(surface.pads),
-        }
-    }
+    pub pads: Option<Vec<String>>,
 }
 
 fn default_mouse_buttons() -> Vec<String> {
     vec!["Left".into(), "Right".into(), "Middle".into()]
 }
 
-/// The default chaos keyboard backbone: WASD + arrows. Movement keys
+/// The default blind keyboard backbone: WASD + arrows. Movement keys
 /// reward repetition (position integration compounds), so this is
-/// the FALLBACK surface — what the bot samples when no better
+/// the FALLBACK surface — what the explorer samples when no better
 /// information exists: no source scan, a failed/empty scan, or a
-/// scan yielding no usable keys. Single source of truth for the
-/// runtime default surface, the driver's inline default, and
-/// [`crate::discovery::source_scan::layered_chaos_keys`] (whose
-/// scan-hit arm builds the surface INSTEAD of this one).
+/// scan yielding no usable keys.
 pub const BACKBONE_KEYS: &[&str] = &[
     "KeyW",
     "KeyA",
@@ -1004,25 +938,17 @@ pub const BACKBONE_KEYS: &[&str] = &[
     "ArrowRight",
 ];
 
-/// Default chaos keyboard surface: WASD + arrows (kept in lockstep with
-/// the runtime default).
-fn default_surface_keys() -> Vec<String> {
-    BACKBONE_KEYS.iter().map(|s| s.to_string()).collect()
-}
-
 impl Default for RawSurface {
     fn default() -> Self {
         Self {
-            keys: default_surface_keys(),
+            keys: None,
             mouse_buttons: default_mouse_buttons(),
-            pads: Vec::new(),
-            keys_given: false,
-            pads_given: false,
+            pads: None,
         }
     }
 }
 
-/// synthetic_keyboard: press+release a key at a given frame, through the
+/// scripted: press+release a key at a given frame, through the
 /// real keyboard input chain.
 #[derive(Deserialize, Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -1644,12 +1570,12 @@ impl Scenario {
         !self.bots.is_empty()
     }
 
-    /// The SINGULAR bot, for the single-owner systems (chaos,
-    /// scripted mouse, scripted motion). Validation guarantees a
-    /// scenario reaching the driver has at least one effective bot
-    /// (lint rule 4), and every chaos/mouse-armed bot is singular
-    /// in v1 (lint rules 6/7 reject multi-bot chaos and multi-bot
-    /// mouse inputs), so a validated scenario never hits the
+    /// The SINGULAR bot, for the single-owner systems (scripted
+    /// mouse, scripted motion). Validation guarantees a scenario
+    /// reaching the driver has at least one effective bot (lint
+    /// rule 4), and every mouse-armed bot is singular in v1 (lint
+    /// rules 6/7 reject multi-bot mouse inputs), so a validated
+    /// scenario never hits the
     /// `expect` here. Loud panic over silent no-op (the
     /// component-names lesson: silent holes are the enemy).
     /// Multi-bot consumers must NOT use this — they iterate

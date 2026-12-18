@@ -14,7 +14,7 @@ use bevy_playtest::scenario::{validate_scenario, Scenario};
 /// for a top-level `captures` list instead of `invariants`).
 fn scenario_with_captures(caps: &str) -> Scenario {
     let json = format!(
-        r#"{{"bot":{{"type":"chaos","seed":42}},"duration_s":3.0,"tps":60,
+        r#"{{"bot":{{"type":"explorer","seed":42}},"duration_s":3.0,"tps":60,
             "captures":[{caps}]}}"#
     );
     serde_json::from_str(&json).unwrap()
@@ -46,7 +46,7 @@ fn capture_without_trigger_rejects_at_load() {
 /// must NAME the known trigger kinds so the author can fix it.
 #[test]
 fn capture_unknown_trigger_kind_rejects_naming_it() {
-    let json = r#"{"bot":{"type":"chaos","seed":42},"duration_s":3.0,"tps":60,
+    let json = r#"{"bot":{"type":"explorer","seed":42},"duration_s":3.0,"tps":60,
         "captures":[{ "frames": 60, "tag": "typo-trigger" }]}"#;
     let err = serde_json::from_str::<Scenario>(json).unwrap_err();
     let msg = err.to_string();
@@ -210,7 +210,6 @@ fn report_without_captures_field_deserializes_clean() {
         "wall_time_s": 0.2,
         "error": null,
         "action_log": [],
-        "choices": [],
         "harness_mode": "in_process"
     }"#;
     let report: bevy_playtest::state::PlaytestReport =
@@ -249,7 +248,7 @@ fn captureless_report_serializes_without_captures_key() {
 /// the parent of `<scenario>/<n>/` run directories.
 #[test]
 fn captures_root_parses_as_scenario_field() {
-    let json = r#"{"bot":{"type":"chaos","seed":42},"duration_s":3.0,"tps":60,
+    let json = r#"{"bot":{"type":"explorer","seed":42},"duration_s":3.0,"tps":60,
         "captures":[{"frame":60,"tag":"rooted"}],
         "captures_root":"/tmp/bp-root-pin"}"#;
     let scenario: Scenario = serde_json::from_str(json).unwrap();
@@ -264,7 +263,7 @@ fn captures_root_parses_as_scenario_field() {
 /// (the default stays 1280x720 when absent — D3c).
 #[test]
 fn captures_resolution_parses_when_authored() {
-    let json = r#"{"bot":{"type":"chaos","seed":42},"duration_s":3.0,"tps":60,
+    let json = r#"{"bot":{"type":"explorer","seed":42},"duration_s":3.0,"tps":60,
         "captures":[{"frame":60,"tag":"hi-res"}],
         "captures_resolution":[1920,1080]}"#;
     let scenario: Scenario = serde_json::from_str(json).unwrap();
@@ -419,7 +418,7 @@ fn explore_captures_above_cap_rejects_at_load() {
 /// vacuous — reject loudly, never parse into a silent no-op.
 #[test]
 fn explore_captures_without_explorer_rejects_at_load() {
-    let json = r#"{"bot":{"type":"chaos","seed":42},"duration_s":3.0,"tps":60,
+    let json = r#"{"bot":{"type":"scripted","seed":42,"passive":true},"duration_s":3.0,"tps":60,
         "explore_captures": 4}"#;
     let scenario: Scenario = serde_json::from_str(json).unwrap();
     let err = validate_scenario(&scenario).unwrap_err();

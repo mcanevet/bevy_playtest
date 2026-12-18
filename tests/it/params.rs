@@ -18,7 +18,7 @@ use bevy_playtest::params::{
 /// A minimal scenario file that substitutes: the bot seed is a
 /// parameterized slot.
 const PARAMETERIZED_SCENARIO: &str = r#"{
-    "bot": {"type": "chaos", "seed": "{{member_seed}}"},
+    "bot": {"type": "explorer", "seed": "{{member_seed}}"},
     "duration_s": 0.1,
     "tps": 60,
     "name": "fleet-member-{{index}}",
@@ -83,7 +83,7 @@ fn battery_bot_overrides_stamp_the_report() {
     std::fs::write(&scenario, PARAMETERIZED_SCENARIO).unwrap();
 
     let overrides: ScenarioOverrides =
-        serde_json::from_str(r#"{"bot_overrides":{"input_rate_hz": 7}}"#).unwrap();
+        serde_json::from_str(r#"{"bot_overrides":{"passive": true}}"#).unwrap();
     let report = run_with_config(&BatteryConfig {
         binary: env!("CARGO_BIN_EXE_takeover_demo").to_string(),
         scenario: scenario.to_string_lossy().into_owned(),
@@ -96,7 +96,7 @@ fn battery_bot_overrides_stamp_the_report() {
 
     let eff = report.effective_params.expect("run was parameterized");
     let bot = eff.bot_overrides.expect("bot_overrides recorded");
-    assert_eq!(bot.input_rate_hz, Some(7));
+    assert_eq!(bot.passive, Some(true));
 }
 
 #[test]
@@ -143,7 +143,6 @@ fn builtin_scenario_applies_external_bot_overrides_seed_in_child_and_summary() {
     })
     .expect("builtin smoke with seed_override completes");
     assert_eq!(report.effective_seeds, control.effective_seeds);
-    assert_eq!(report.choices, control.choices);
     assert_eq!(
         serde_json::to_value(&report.action_log).unwrap(),
         serde_json::to_value(&control.action_log).unwrap()
@@ -173,7 +172,7 @@ fn parameterized_scenario_file_reports_effective_seed_through_loader_seam() {
         r#"{
             "preset": "spatial_bracket",
             "params": {"member_seed": 13, "index": 2},
-            "bot": {"type": "chaos", "seed": "{{member_seed}}"},
+            "bot": {"type": "explorer", "seed": "{{member_seed}}"},
             "duration_s": 0.1,
             "tps": 60,
             "name": "fleet-{{index}}"

@@ -7,7 +7,7 @@ as a regression scenario.
 ## Steps
 
 1. **Run the scenario and keep the report.** The recorded input log —
-   chaos draws in `report.choices`, or the explorer's delivered actions
+   the explorer's delivered actions
    in `report.action_log` — is the minimizer's raw material; keep the
    `Scenario` that produced it too.
 
@@ -61,7 +61,7 @@ as a regression scenario.
   mouse (cursor positions are not recorded — the minimizer counts
   them in `dropped_inputs`). Fix the nondeterminism first; the
   minimizer will not pretend.
-- `NoReplayableInputs`: the run was passive, mouse-only chaos, or its
+- `NoReplayableInputs`: the run was passive or its
   explorer action log contained only actions the scripted schema
   cannot express — nothing to shrink.
 - `Scenario(...)`: the replay pipeline itself failed to load

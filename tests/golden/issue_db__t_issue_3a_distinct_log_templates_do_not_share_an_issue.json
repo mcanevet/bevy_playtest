@@ -11,24 +11,27 @@
   },
   "action_log": [
     {
-      "action": "key_press:2",
-      "details": "KeyS",
-      "frame": 0,
+      "action": "key_press",
+      "details": "KeyW hold=1",
+      "frame": 13,
       "source": "bot"
     },
     {
-      "action": "key_press:5",
-      "details": "ArrowLeft",
-      "frame": 6,
-      "source": "bot"
-    },
-    {
-      "action": "key_press:6",
-      "details": "ArrowRight",
-      "frame": 24,
+      "action": "key_press",
+      "details": "KeyA hold=1",
+      "frame": 29,
       "source": "bot"
     }
   ],
+  "archive": {
+    "dropped_too_long": 0,
+    "places_archived": 1,
+    "places_explored": 1,
+    "places_seen": 1,
+    "replays_abandoned": 0,
+    "replays_attempted": 0,
+    "replays_landed": 0
+  },
   "capability_census": {
     "notes": [],
     "rows": [
@@ -70,107 +73,80 @@
       }
     ]
   },
-  "choices": [
-    {
-      "bound": 8,
-      "frame": 0,
-      "kind": "key",
-      "label": "KeyS",
-      "value": 2
-    },
-    {
-      "bound": 29,
-      "frame": 0,
-      "kind": "key_hold_frames",
-      "value": 22
-    },
-    {
-      "bound": 4294967296,
-      "frame": 0,
-      "kind": "mouse_position",
-      "value": 3393612768
-    },
-    {
-      "bound": 3,
-      "frame": 0,
-      "kind": "mouse_button",
-      "value": 2
-    },
-    {
-      "bound": 7,
-      "frame": 6,
-      "kind": "key",
-      "label": "ArrowLeft",
-      "value": 5
-    },
-    {
-      "bound": 29,
-      "frame": 6,
-      "kind": "key_hold_frames",
-      "value": 24
-    },
-    {
-      "bound": 4294967296,
-      "frame": 6,
-      "kind": "mouse_position",
-      "value": 877116966
-    },
-    {
-      "bound": 3,
-      "frame": 6,
-      "kind": "mouse_button",
-      "value": 1
-    },
-    {
-      "bound": 4294967296,
-      "frame": 12,
-      "kind": "mouse_position",
-      "value": 1301281637
-    },
-    {
-      "bound": 3,
-      "frame": 12,
-      "kind": "mouse_button",
-      "value": 2
-    },
-    {
-      "bound": 4294967296,
-      "frame": 18,
-      "kind": "mouse_position",
-      "value": 1823857479
-    },
-    {
-      "bound": 3,
-      "frame": 18,
-      "kind": "mouse_button",
-      "value": 1
-    },
-    {
-      "bound": 7,
-      "frame": 24,
-      "kind": "key",
-      "label": "ArrowRight",
-      "value": 6
-    },
-    {
-      "bound": 29,
-      "frame": 24,
-      "kind": "key_hold_frames",
-      "value": 5
-    },
-    {
-      "bound": 4294967296,
-      "frame": 24,
-      "kind": "mouse_position",
-      "value": 316690910
-    },
-    {
-      "bound": 3,
-      "frame": 24,
-      "kind": "mouse_button",
-      "value": 1
-    }
-  ],
+  "coverage": {
+    "by_evidence": [
+      {
+        "evidence": "declared",
+        "never_tried": 0,
+        "reacted": 0,
+        "seen": 0,
+        "tried": 0
+      },
+      {
+        "evidence": "code",
+        "never_tried": 0,
+        "reacted": 0,
+        "seen": 0,
+        "tried": 0
+      },
+      {
+        "evidence": "learned",
+        "never_tried": 0,
+        "reacted": 0,
+        "seen": 0,
+        "tried": 0
+      },
+      {
+        "evidence": "hittable",
+        "never_tried": 0,
+        "reacted": 0,
+        "seen": 0,
+        "tried": 0
+      },
+      {
+        "evidence": "blind",
+        "never_tried": 28,
+        "reacted": 0,
+        "seen": 30,
+        "tried": 2
+      }
+    ],
+    "candidates_never_tried": 28,
+    "candidates_reacted": 0,
+    "candidates_seen": 30,
+    "candidates_tried": 2,
+    "never_tried": [
+      "click:Left|anywhere:Left|",
+      "click:Middle|anywhere:Middle|",
+      "click:Right|anywhere:Right|",
+      "key:AltLeft|key:AltLeft|",
+      "key:ArrowDown|key:ArrowDown|",
+      "key:ArrowLeft|key:ArrowLeft|",
+      "key:ArrowRight|key:ArrowRight|",
+      "key:ArrowUp|key:ArrowUp|",
+      "key:Backspace|key:Backspace|",
+      "key:ControlLeft|key:ControlLeft|",
+      "key:Digit0|key:Digit|",
+      "key:Digit1|key:Digit|",
+      "key:Digit2|key:Digit|",
+      "key:Digit3|key:Digit|",
+      "key:Digit4|key:Digit|",
+      "key:Digit5|key:Digit|",
+      "key:Digit6|key:Digit|",
+      "key:Digit7|key:Digit|",
+      "key:Digit8|key:Digit|",
+      "key:Digit9|key:Digit|",
+      "key:Enter|key:Enter|",
+      "key:KeyD|key:KeyD|",
+      "key:KeyE|key:KeyE|",
+      "key:KeyF|key:KeyF|",
+      "key:KeyR|key:KeyR|",
+      "key:KeyS|key:KeyS|",
+      "key:ShiftLeft|key:ShiftLeft|",
+      "key:Space|key:Space|"
+    ],
+    "places_reached": 1
+  },
   "entities_on_screen": {
     "camera": null,
     "cameras_eligible": 0,
@@ -196,52 +172,17 @@
   "harness_mode": "in_process",
   "input_trace": [
     {
-      "code": "KeyS",
-      "frame": 0,
+      "code": "KeyW",
+      "frame": 13,
       "kind": "key",
       "status": "delivered"
     },
     {
-      "code": "middle",
-      "frame": 0,
-      "kind": "mouse_button",
-      "status": "delivered"
-    },
-    {
-      "code": "ArrowLeft",
-      "frame": 6,
+      "code": "KeyA",
+      "detail": "run ended before the check frame elapsed — delivery unknown, honestly",
+      "frame": 29,
       "kind": "key",
-      "status": "delivered"
-    },
-    {
-      "code": "right",
-      "frame": 6,
-      "kind": "mouse_button",
-      "status": "delivered"
-    },
-    {
-      "code": "middle",
-      "frame": 12,
-      "kind": "mouse_button",
-      "status": "delivered"
-    },
-    {
-      "code": "right",
-      "frame": 18,
-      "kind": "mouse_button",
-      "status": "delivered"
-    },
-    {
-      "code": "ArrowRight",
-      "frame": 24,
-      "kind": "key",
-      "status": "delivered"
-    },
-    {
-      "code": "right",
-      "frame": 24,
-      "kind": "mouse_button",
-      "status": "delivered"
+      "status": "unresolved"
     }
   ],
   "issue_gate": {
@@ -266,7 +207,7 @@
   "metrics": {
     "crash_detected": false,
     "frame_count": 30,
-    "input_count": 8,
+    "input_count": 3,
     "worst_frame_ms": "<masked>"
   },
   "progress_samples": [
@@ -274,13 +215,13 @@
       "channels": 2,
       "churn": false,
       "frame": 0,
-      "surface_hash": 15441706125542933356
+      "surface_hash": 12524216738397473156
     },
     {
       "channels": 2,
       "churn": false,
       "frame": 15,
-      "surface_hash": 15441706125542933356
+      "surface_hash": 12524216738397473156
     }
   ],
   "scenario_name": "issue-t3a",
@@ -304,7 +245,7 @@
       "deprecated bevy_ui Interaction/Button widgets are excluded; games still on the legacy marker under-report here",
       "third-party action-map crates need their own readers (see the input-readers feature)",
       "periodic capture: the driver recaptures this surface on a fixed tick interval; a surface alive for less than one interval may be missed",
-      "aim freshness: the chaos mouse targets centers from the latest recapture, so between recaptures it can briefly aim at a moved or despawned widget's old position"
+      "recapture freshness: enumerated centers reflect the latest recapture, so surface changes are observed at the next recapture boundary"
     ]
   },
   "violations": [

@@ -1,11 +1,11 @@
-# Script keys instead of chaos
+# Script keys instead of the explorer
 
-For deterministic replays, use `synthetic_keyboard` with a frame-indexed
+For deterministic replays, use `scripted` with a frame-indexed
 key schedule:
 
 ```json
 "bot": {
-  "type": "synthetic_keyboard",
+  "type": "scripted",
   "key_presses": [
     { "frame": 0, "key": "left", "hold_frames": 60 },
     { "frame": 120, "key": "space" }
@@ -18,12 +18,13 @@ accept `KeyCode` spellings (`ArrowLeft`, `KeyW`) or shortcuts (`left`,
 `w`); unknown names are rejected at load with a did-you-mean suggestion.
 `hold_frames` defaults to 1.
 
-To script mouse clicks instead (works with any bot type — clicks layer
-orthogonally over chaos or synthetic keyboards):
+To script mouse clicks alongside keys (the `scripted` bot plays keys,
+clicks, motion, scroll and gamepad):
 
 ```json
 "bot": {
-  "type": "chaos",
+  "type": "scripted",
+  "key_presses": [ { "frame": 0, "key": "space" } ],
   "mouse_clicks": [
     { "frame": 60, "button": "left", "x": 640.0, "y": 360.0, "hold_frames": 3 }
   ]
@@ -35,28 +36,27 @@ of `left`, `right`, `middle`, `back`, `forward` (default `left`), and
 `hold_frames` defaults to 1 — set it to 2+ if the game reads
 `ButtonInput` and polls on a frame boundary.
 
-To keep chaos keys but disable chaos clicks (or vice versa), declare an
-explicit surface:
+For the explorer, narrow what it may try with an explicit surface:
 
 ```json
 "raw_surface": { "keys": ["KeyW"], "mouse_buttons": [] }
 ```
 
-An omitted field keeps its default (full WASD+arrows key set, three
-primary mouse buttons); only an explicitly empty list opts that half
-out. Disabling both halves is rejected at load (a chaos bot that can do
-nothing is a vacuous run).
+An omitted `keys` keeps the explorer's code/bound/blind tiers; an
+explicit list (even empty) narrows keys to those names. An explicitly
+empty `mouse_buttons` opts out of clicks. A fully empty surface is
+rejected at load (a bot that can do nothing is a vacuous run).
 
 For co-op — TWO or more scripted players on one keyboard (each with
 its own frame-indexed schedule, merged onto one input stream) — use a
 `bots` list instead of the singular `bot`; entries are
-`synthetic_keyboard`-only in v1:
+`scripted`-only in v1:
 
 ```json
 "bots": [
-  { "type": "synthetic_keyboard",
+  { "type": "scripted",
     "key_presses": [ { "frame": 0, "key": "d", "hold_frames": 60 } ] },
-  { "type": "synthetic_keyboard",
+  { "type": "scripted",
     "key_presses": [ { "frame": 0, "key": "right", "hold_frames": 60 } ] }
 ]
 ```

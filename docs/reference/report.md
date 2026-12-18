@@ -143,14 +143,14 @@
   disabled by its own logic (a console swallowing a frame's clicks)
   still shows `delivered` on the channel — per-reader attribution is
   deliberately not built
-- `choices` (the chaos bot's recorded random draws): `{ frame, value,
-  bound, kind, label }` — `kind` separates key-index draws (`key`),
-  per-press hold-duration draws (`key_hold_frames`), and mouse draws
-  (`mouse_position`, `mouse_button`); `label` (present on key-index
-  draws) names the selected key. Explorer runs emit no `choices`; their
-  action log comes from the action queue instead, and the failure
-  minimizer encodes that action log when `choices` is empty (see the
-  [minimizer reference](minimize.md#input-encoding-recovery-from-the-recording))
+- **Breaking schema history**: the legacy `choices` field (and its
+  `ChoiceStream`/`Choice`/`ChoiceKind`/`Continuation` types) has been
+  removed. Scripted runs are authored timelines and explorer runs are
+  deterministic schedulers, with no random draw stream to record; the
+  bot's record is `action_log`, which the failure minimizer encodes (see
+  the [minimizer reference](minimize.md#input-encoding-recovery-from-the-recording)).
+  New reports omit `choices`; older reports carrying it still
+  deserialize (unknown fields are ignored).
 - `state_digest`: `[{ frame, hash }]` — per-frame broadened state digests,
   present only when the scenario sets `record_digest: true`; omitted
   (empty) otherwise
@@ -647,10 +647,6 @@ recorded key substituted at least one token; unused keys reject at load), and
   it away. Absent = verification was not requested, or the report
   is a stub that never ran one (including a lint-mode stub, which
   runs zero game passes, not one).
-- `source_derived_keys` / `source_derived_notes` (reserved legacy
-  fields): the battery no longer layers a scan-derived chaos surface
-  onto the built-in battery (the explorer reads the source scan itself
-  as its `code` evidence tier), so both stay `None`
 - `lw_declared`, `lw_tap_stats` (`input-readers` builds): the game's
   declared Leafwing bindings as read from its `InputMap`s, and the
   per-run intent-tap press/fire statistics
