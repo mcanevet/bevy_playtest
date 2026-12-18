@@ -36,6 +36,7 @@
 
 use bevy_app::{App, Update};
 use bevy_ecs::prelude::*;
+use bevy_time::{Time, TimeUpdateStrategy};
 use bevy_transform::prelude::Transform;
 
 use crate::input::action::Action;
@@ -393,6 +394,15 @@ where
     app.insert_resource(crate::driver::CursorInputResource::default());
     app.insert_resource(crate::input::writers::KeyboardModifierState::default());
     app.insert_resource(crate::input::writers::InputDeliveryLedger::default());
+    // Mirror run_scenario's resource seeding so game systems installed by
+    // the callback can read Time and the standard input resources without
+    // parameter-validation panics.
+    if app.world().get_resource::<Time>().is_none() {
+        app.insert_resource(Time::<()>::default());
+    }
+    app.insert_resource(TimeUpdateStrategy::ManualDuration(
+        std::time::Duration::from_secs_f64(1.0 / 60.0),
+    ));
     crate::input::prepare_channels(&mut app);
     let mut queue = ActionQueue::default();
     queue.set_frame_base(0);
@@ -609,6 +619,35 @@ mod tests {
         assert_eq!(summary.decoded_actions, 3);
         assert_eq!(summary.decode_error, None);
         assert!(summary.frames_run >= 3);
+    }
+
+    #[test]
+    fn callback_game_system_can_read_time_and_input_resources() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::sync::Arc;
+
+        let saw_loop_resources = Arc::new(AtomicBool::new(false));
+        let flag = Arc::clone(&saw_loop_resources);
+        let bytes = encode_actions(&[Action::Wait { frames: 1 }]);
+        let summary = fuzz_encoded_ops_with(&bytes, move |app| {
+            app.add_systems(
+                Update,
+                move |time: Res<Time>,
+                      keys: Res<
+                    bevy_input::prelude::ButtonInput<bevy_input::keyboard::KeyCode>,
+                >,
+                      cursor: Res<crate::driver::CursorInputResource>| {
+                    let _ = (
+                        time.delta(),
+                        keys.pressed(bevy_input::keyboard::KeyCode::KeyW),
+                    );
+                    let _ = cursor.position();
+                    flag.store(true, Ordering::SeqCst);
+                },
+            );
+        });
+        assert_eq!(summary.decoded_actions, 1);
+        assert!(saw_loop_resources.load(Ordering::SeqCst));
     }
 
     #[test]
