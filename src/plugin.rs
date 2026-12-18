@@ -563,6 +563,12 @@ fn run_takeover(app: &mut App, config: &TakeoverConfig) -> ! {
     let lint_mode = std::env::var_os(ENV_LINT).is_some();
     if !lint_mode {
         if let Err(err) = crate::scenario::validate_scenario(&scenario) {
+            if crate::scenario::lint_scenario(&scenario).first() == Some(&err) {
+                eprintln!(
+                    "bevy_playtest: run with {}=1 to see all scenario errors at once",
+                    ENV_LINT
+                );
+            }
             reject(config, &err.to_string());
         }
     }
@@ -596,6 +602,12 @@ fn run_takeover(app: &mut App, config: &TakeoverConfig) -> ! {
     // supplied shuffle marker on a non-single-threaded scenario).
     if !lint_mode {
         if let Err(err) = crate::scenario::validate_scenario(&scenario) {
+            if crate::scenario::lint_scenario(&scenario).first() == Some(&err) {
+                eprintln!(
+                    "bevy_playtest: run with {}=1 to see all scenario errors at once",
+                    ENV_LINT
+                );
+            }
             reject(config, &err.to_string());
         }
     }
