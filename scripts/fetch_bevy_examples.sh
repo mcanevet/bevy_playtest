@@ -426,7 +426,7 @@ done
 # NOTE: the escape hatch deliberately avoids the `BEVY_PLAYTEST_`
 # prefix — game binaries reject unknown `BEVY_PLAYTEST_*` vars
 # (exit 3), so a leaked value must not poison test children.
-THETAWAVE_REV="78fe353b07d5abeacf60af814e4a302883f23d21"
+THETAWAVE_REV="1d6d2885cae631b985cf6dab78209c5c412f3371"
 echo "Processing: thetawave (fork port @ ${THETAWAVE_REV})"
 target_dir="${FIXTURES_DIR}/thetawave"
 tmp_dir="$(mktemp -d)"
