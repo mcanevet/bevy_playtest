@@ -6,7 +6,10 @@
 //! games read exist, and runs Bevy's translation systems on apps that
 //! have no `InputPlugin` (e.g. `MinimalPlugins`).
 
+#[cfg(feature = "fuzz")]
 pub mod action;
+#[cfg(not(feature = "fuzz"))]
+pub(crate) mod action;
 pub(crate) mod archive;
 pub(crate) mod deliver;
 pub(crate) mod learned;
