@@ -244,7 +244,6 @@ pub fn run(binary: &str, scenario: &str) -> Result<PlaytestReport, BatteryError>
         timeout_secs: DEFAULT_TIMEOUT_SECS,
         seed_override: None,
         params_override: None,
-        explore_captures: None,
     })
 }
 
@@ -287,16 +286,6 @@ pub struct BatteryConfig {
     /// parameterized sweep member is reproducible from its own
     /// report without the parent's invocation.
     pub params_override: Option<crate::params::ScenarioOverrides>,
-    /// Explorer auto-captures (the free-walkthrough feature):
-    /// screenshot each NEW place the explorer first reaches, up to
-    /// N total. Applied as an external parameter on the builtin
-    /// battery literal (and rejected as an unknown parameter for
-    /// any other scenario path — a document wanting it authors the
-    /// `explore_captures` field directly). `None` = off. Also
-    /// settable without code via [`ENV_EXPLORE_CAPTURES`] in the
-    /// parent's environment; the env knob loses to this field when
-    /// both are set (explicit code beats ambient env).
-    pub explore_captures: Option<usize>,
 }
 
 /// Parent-side env knob for the free walkthrough:
@@ -327,7 +316,6 @@ impl BatteryConfig {
             timeout_secs: DEFAULT_TIMEOUT_SECS,
             seed_override: None,
             params_override: None,
-            explore_captures: None,
         }
     }
 }
@@ -464,19 +452,16 @@ pub fn run_with_config(config: &BatteryConfig) -> Result<PlaytestReport, Battery
 /// changes nothing.
 /// Resolve the effective external-parameter layer for a run:
 /// the caller's `params_override`, merged with the explore-captures
-/// knob ([`BatteryConfig::explore_captures`] or the
-/// [`ENV_EXPLORE_CAPTURES`] env) expressed as a
-/// `battery_explore_captures` param. Precedence: the explicit
-/// config field beats the ambient env (code over environment, the
-/// seed contract's shape); both travel to the child INSIDE the
-/// existing [`crate::params::ENV_PARAMS`] payload, so the child's
-/// strict env contract is untouched. `None` when the run carries
-/// no parameterization at all (byte-identical child invocation).
+/// env knob ([`ENV_EXPLORE_CAPTURES`]) expressed as a
+/// `battery_explore_captures` param. The knob travels to the child
+/// INSIDE the existing [`crate::params::ENV_PARAMS`] payload, so the
+/// child's strict env contract is untouched. `None` when the run
+/// carries no parameterization at all (byte-identical child
+/// invocation).
 fn effective_overrides(
     config: &BatteryConfig,
     scenario_arg: &str,
 ) -> Result<Option<crate::params::ScenarioOverrides>, String> {
-    let from_field = config.explore_captures;
     let from_env = match std::env::var_os(ENV_EXPLORE_CAPTURES) {
         None => None,
         Some(raw) => {
@@ -493,11 +478,6 @@ fn effective_overrides(
             }
         }
     };
-    let chosen = match (from_field, from_env) {
-        // Explicit code beats ambient env (the seed contract's shape).
-        (Some(field), _) => Some(field),
-        (None, from_env) => from_env,
-    };
     // Route by the EFFECTIVE scenario (r1 NIT 5 fold): the knob's
     // child-side landing zone (`battery_explore_captures` inside
     // ENV_PARAMS) is honored ONLY on the builtin battery literal
@@ -509,37 +489,32 @@ fn effective_overrides(
     // stamped into effective_params for something the run never
     // used). Loud config error instead — the strict env contract's
     // shape.
-    if let Some(n) = chosen {
+    if let Some(n) = from_env {
         if scenario_arg != BUILTIN_BATTERY {
             return Err(format!(
-                "explore_captures ({n}) is set (field or \
-                 {ENV_EXPLORE_CAPTURES}) but the scenario is not the builtin \
-                 battery literal ('{scenario_arg}') — the knob only applies \
-                 to the built-in battery; drop the knob or change the \
-                 scenario, and note a duration-specified battery run \
-                 materializes a variant file the knob cannot target"
+                "explore_captures ({n}) is set via {ENV_EXPLORE_CAPTURES} but \
+                 the scenario is not the builtin battery literal \
+                 ('{scenario_arg}') — the knob only applies to the built-in \
+                 battery; drop the knob or change the scenario, and note a \
+                 duration-specified battery run materializes a variant file \
+                 the knob cannot target"
             ));
         }
     }
-    Ok(match chosen {
+    Ok(match from_env {
         None => config.params_override.clone(),
         Some(n) => {
             let mut merged = config.params_override.clone().unwrap_or_default();
-            // Collision disclosure (r1 NIT 3): an explicitly coded
+            // Collision disclosure: an explicitly coded
             // `battery_explore_captures` inside `params_override`
-            // and the field/env knob are TWO owners for one key.
-            // Silently letting the knob win would be ambient-
-            // beats-coded precedence — the opposite of every
-            // knob contract in this harness. A collision is a
-            // CONFIG ERROR: the operator gets to resolve it, not
-            // discover the loser after the run.
+            // and the env knob are TWO owners for one key. A
+            // collision is a CONFIG ERROR: the operator gets to
+            // resolve it, not discover the loser after the run.
             if merged.params.contains_key("battery_explore_captures") {
                 return Err(format!(
-                    "battery_explore_captures is set both in \
-                     BatteryConfig.explore_captures (or {ENV_EXPLORE_CAPTURES}) \
-                     and in params_override — the two compete for the same \
-                     key; remove one of them (explicit code wins nothing \
-                     until the ambiguity is gone)"
+                    "battery_explore_captures is set both via \
+                     {ENV_EXPLORE_CAPTURES} and in params_override — the two \
+                     compete for the same key; remove one of them"
                 ));
             }
             merged
@@ -1713,7 +1688,6 @@ mod tests {
             timeout_secs: 1,
             seed_override: None,
             params_override: None,
-            explore_captures: None,
         };
         assert_eq!(effective_seeds(&config), vec![42], "builtin default");
         config.params_override = Some(overrides);
@@ -1734,7 +1708,6 @@ mod tests {
             timeout_secs: 1,
             seed_override: None,
             params_override: None,
-            explore_captures: None,
         };
         assert_eq!(effective_seeds(&file_config), vec![5], "scenario seed");
         let _ = std::fs::remove_file(&path);
@@ -1754,7 +1727,6 @@ mod tests {
             timeout_secs: 1,
             seed_override: None,
             params_override: None,
-            explore_captures: None,
         };
         assert_eq!(
             effective_seeds(&param_config),

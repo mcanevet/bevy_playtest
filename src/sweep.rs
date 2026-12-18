@@ -385,7 +385,6 @@ fn run_member(config: &SweepConfig, seed: u64) -> MemberOutcome {
         // Sweep members parameterize via ENV_PARAMS by hand today;
         // a SweepConfig params axis can follow demand.
         params_override: None,
-        explore_captures: None,
     });
     match result {
         Ok(report) => MemberOutcome {

@@ -49,7 +49,6 @@ fn battery_params_override_flows_to_report_effective_params() {
         timeout_secs: 60,
         seed_override: None,
         params_override: Some(overrides),
-        explore_captures: None,
     })
     .expect("parameterized run completes");
 
@@ -90,7 +89,6 @@ fn battery_bot_overrides_stamp_the_report() {
         timeout_secs: 60,
         seed_override: None,
         params_override: Some(overrides),
-        explore_captures: None,
     })
     .expect("parameterized run completes");
 
@@ -109,7 +107,6 @@ fn builtin_scenario_applies_external_bot_overrides_seed_in_child_and_summary() {
         timeout_secs: 60,
         seed_override: None,
         params_override: Some(overrides),
-        explore_captures: None,
     })
     .expect("builtin smoke with bot_overrides completes");
     assert_eq!(report.effective_seeds, vec![77]);
@@ -139,7 +136,6 @@ fn builtin_scenario_applies_external_bot_overrides_seed_in_child_and_summary() {
         timeout_secs: 60,
         seed_override: Some(77),
         params_override: None,
-        explore_captures: None,
     })
     .expect("builtin smoke with seed_override completes");
     assert_eq!(report.effective_seeds, control.effective_seeds);
@@ -185,7 +181,6 @@ fn parameterized_scenario_file_reports_effective_seed_through_loader_seam() {
         timeout_secs: 60,
         seed_override: None,
         params_override: None,
-        explore_captures: None,
     })
     .expect("parameterized scenario completes");
     assert_eq!(report.effective_seeds, vec![13]);
@@ -223,7 +218,6 @@ fn battery_rejects_unknown_preset_in_layer() {
         timeout_secs: 60,
         seed_override: None,
         params_override: Some(overrides),
-        explore_captures: None,
     })
     .unwrap_err();
     // Since the rejection-skeleton slice (B3, roundtable v0.25) the
@@ -264,7 +258,6 @@ fn battery_rejects_legacy_bot_overrides_explore_with_migration_message() {
         timeout_secs: 60,
         seed_override: None,
         params_override: Some(overrides),
-        explore_captures: None,
     })
     .unwrap_err();
     match err {
@@ -296,7 +289,6 @@ fn battery_builtin_literal_rejects_legacy_bot_overrides_explore() {
         timeout_secs: 60,
         seed_override: None,
         params_override: Some(overrides),
-        explore_captures: None,
     })
     .unwrap_err();
     match err {
@@ -360,16 +352,25 @@ fn registered_preset_via_api_contributates_lowest_layer() {
 // ---------------------------------------------------------------------------
 
 #[test]
-fn battery_explore_captures_field_flows_to_report_provenance() {
-    // The full chain for the knob: BatteryConfig field -> child
-    // ENV_PARAMS -> builtin battery literal applies it ->
-    // effective_params stamps the provenance so the run is
-    // reproducible from its own report. (Landing actual PNGs is
-    // GPU territory — the captures_runtime suite owns that; this
-    // twin pins the WIRING and the provenance.)
+fn battery_explore_captures_env_flows_to_report_provenance() {
+    // The full chain for the knob: parent env -> child ENV_PARAMS ->
+    // builtin battery literal applies it -> effective_params stamps
+    // the provenance so the run is reproducible from its own report.
+    // (Landing actual PNGs is GPU territory — the captures_runtime
+    // suite owns that; this twin pins the WIRING and provenance.)
     let _slot = common::run_slot();
+    struct Restore;
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            // SAFETY: test env mutation, serialized by the run slot.
+            unsafe { std::env::remove_var(bevy_playtest::battery::ENV_EXPLORE_CAPTURES) };
+        }
+    }
+    // SAFETY: test env mutation, serialized by the run slot.
+    unsafe { std::env::set_var(bevy_playtest::battery::ENV_EXPLORE_CAPTURES, "2") };
+    let _restore = Restore;
     let dir = std::env::temp_dir().join(format!(
-        "bevy_playtest_params_explore_field_{}_{}",
+        "bevy_playtest_params_explore_env_{}_{}",
         std::process::id(),
         line!()
     ));
@@ -380,7 +381,6 @@ fn battery_explore_captures_field_flows_to_report_provenance() {
         timeout_secs: 120,
         seed_override: None,
         params_override: None,
-        explore_captures: Some(2),
     })
     .expect("battery run with the knob completes");
     let eff = report.effective_params.expect("run was parameterized");
@@ -418,7 +418,6 @@ fn battery_rejects_unknown_builtin_param_and_bad_knob_values() {
         timeout_secs: 120,
         seed_override: None,
         params_override: Some(overrides),
-        explore_captures: None,
     })
     .unwrap_err();
     match &err {
@@ -484,7 +483,6 @@ fn battery_knob_and_bot_overrides_both_stamp_provenance() {
         timeout_secs: 120,
         seed_override: None,
         params_override: Some(overrides),
-        explore_captures: None,
     })
     .expect("battery run with knob+overrides completes");
     let eff = report.effective_params.expect("run was parameterized");
