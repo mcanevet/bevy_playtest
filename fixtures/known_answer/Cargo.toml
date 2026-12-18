@@ -34,7 +34,7 @@ leafwing-input-manager = "0.22"
 # `Actionlike` enums must be serde-serializable (Leafwing's InputMap
 # derives Serialize/Deserialize, propagating the bound onto A) and one
 # map is loaded from a RON asset string at startup.
-serde = { version = "1.0.229", features = ["derive"] }
+serde = { version = "1.0.230", features = ["derive"] }
 ron = "0.12.3"
 # Bei-reader declared-tier plant: real bevy_enhanced_input 0.27
 # (lockstep with our Bevy ^0.20 pin — same compat note as Leafwing
