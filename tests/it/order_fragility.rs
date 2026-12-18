@@ -4,7 +4,9 @@
 
 use crate::common;
 
-use bevy_app::{App, Update};
+use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
+
+use bevy_app::{App, Startup, Update};
 use bevy_ecs::prelude::*;
 use bevy_playtest::order_fragility::run_scenario_order_checked;
 use bevy_playtest::rules::Rule;
@@ -23,6 +25,12 @@ fn bump(mut counter: ResMut<OrderCounter>) {
 
 fn double(mut counter: ResMut<OrderCounter>) {
     counter.0 *= 2;
+}
+
+static NONDET_CALLS: AtomicI64 = AtomicI64::new(0);
+
+fn nondeterministic_counter(mut counter: ResMut<OrderCounter>) {
+    counter.0 = NONDET_CALLS.fetch_add(1, Ordering::SeqCst);
 }
 
 fn reflect_counter(app: &mut App) {
@@ -50,6 +58,24 @@ fn order_deterministic_app() -> App {
     let mut app = App::new();
     reflect_counter(&mut app);
     app.add_systems(Update, (bump, double).chain());
+    app
+}
+
+fn nondeterministic_app() -> App {
+    bevy_playtest::sinks::ensure_global_subscriber();
+    let mut app = App::new();
+    reflect_counter(&mut app);
+    app.add_systems(Update, nondeterministic_counter);
+    app
+}
+
+fn crashing_app() -> App {
+    bevy_playtest::sinks::ensure_global_subscriber();
+    let mut app = App::new();
+    app.add_systems(Startup, |mut commands: Commands| {
+        commands.spawn(Transform::default());
+    });
+    app.add_systems(Update, || panic!("order fragility crash fixture"));
     app
 }
 
@@ -182,6 +208,79 @@ fn direct_shuffle_seed_knob_applies_deterministically() {
     let report = bevy_playtest::driver::run_scenario(&mut app, &scenario).unwrap();
     assert_eq!(report.schedule_shuffle_seed, Some(1));
     assert_eq!(report.order_fragility_checked, None);
+}
+
+#[test]
+fn hidden_nondeterminism_is_inconclusive_not_an_order_accusation() {
+    let _slot = common::run_slot();
+    NONDET_CALLS.store(0, Ordering::SeqCst);
+    let scenario = scenario(r#","order_fragility":{"seeds":[1,2]}"#);
+    let builds = AtomicUsize::new(0);
+    let report = run_scenario_order_checked(
+        || {
+            builds.fetch_add(1, Ordering::SeqCst);
+            nondeterministic_app()
+        },
+        &scenario,
+    )
+    .unwrap();
+    assert_eq!(report.order_fragility_checked, Some(false));
+    assert!(
+        order_findings(&report).is_empty(),
+        "nondeterminism must not be misattributed to system order: {:?}",
+        order_findings(&report)
+            .iter()
+            .map(|v| &v.detail)
+            .collect::<Vec<_>>()
+    );
+    let inconclusive: Vec<_> = report
+        .violations
+        .iter()
+        .filter(|v| v.rule == "order_fragility_inconclusive")
+        .collect();
+    assert_eq!(inconclusive.len(), 1, "{:?}", report.violations);
+    assert_eq!(inconclusive[0].target, "run");
+    assert!(
+        inconclusive[0].detail.contains("canonical control")
+            || inconclusive[0].detail.contains("canonical-repeat"),
+        "{}",
+        inconclusive[0].detail
+    );
+    assert!(
+        inconclusive[0].detail.contains("withheld"),
+        "{}",
+        inconclusive[0].detail
+    );
+    assert_eq!(
+        builds.load(Ordering::SeqCst),
+        2,
+        "canonical + control only; seed runs are skipped once inconclusive"
+    );
+    let rule = Rule::from_name("order_fragility_inconclusive").expect("registered rule");
+    assert!(rule.is_informational());
+}
+
+#[test]
+fn canonical_crash_is_exempt_and_never_stamps_checked_true() {
+    let _slot = common::run_slot();
+    let scenario = scenario(r#","order_fragility":{"seeds":[1,2]}"#);
+    let builds = AtomicUsize::new(0);
+    let report = run_scenario_order_checked(
+        || {
+            builds.fetch_add(1, Ordering::SeqCst);
+            crashing_app()
+        },
+        &scenario,
+    )
+    .unwrap();
+    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Crash);
+    assert_eq!(report.order_fragility_checked, Some(false));
+    assert!(order_findings(&report).is_empty());
+    assert_eq!(
+        builds.load(Ordering::SeqCst),
+        1,
+        "crash-exempt: no control or seed passes run"
+    );
 }
 
 #[test]

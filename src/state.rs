@@ -398,10 +398,13 @@ pub struct PlaytestReport {
     pub schedule_shuffle_seed: Option<u64>,
     /// Whether the scenario's opt-in order-fragility comparison was
     /// actually performed by the code path that wrote this report.
-    /// `None` = not requested; `Some(false)` = requested but this
-    /// single-pass report path did not run the canonical-vs-shuffled
-    /// comparison; `Some(true)` = the canonical pass and every
-    /// requested shuffle seed ran in fresh Apps/subprocesses and
+    /// `None` = not requested; `Some(false)` = requested but the full
+    /// comparison did NOT complete (single-pass report path, canonical
+    /// crash-exempt run where no seeds were compared, or a divergent
+    /// same-order canonical control pass that produced an
+    /// `order_fragility_inconclusive` disclosure instead of per-seed
+    /// findings); `Some(true)` = a matching canonical control pass and
+    /// every requested shuffle seed ran in fresh Apps/subprocesses and
     /// their per-frame state-digest series were compared. Attests
     /// performance, not a clean result (an `order_fragility` finding
     /// means the comparison ran and found an ordering dependency).

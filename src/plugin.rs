@@ -93,12 +93,15 @@ pub const ENV_DETRNG_SEED: &str = "BEVY_PLAYTEST_DETRNG_SEED";
 /// parent. Listed as known so an inherited value is never rejected.
 pub const ENV_DETRNG_DISABLE: &str = "BEVY_PLAYTEST_DETRNG_DISABLE";
 
-const KNOWN_ENV_VARS: [&str; 16] = [
+const KNOWN_ENV_VARS: [&str; 19] = [
     ENV_SCENARIO,
     ENV_REPORT,
     ENV_HEADLESS,
     ENV_REPLAY_PASS_B,
     ENV_REPLAY_PASS_B_DIGEST,
+    ENV_ORDER_SHUFFLE_SEED,
+    ENV_ORDER_PASS_SERIES,
+    ENV_ORDER_CANONICAL_PASS,
     ENV_ALLOW_MISSING_LOG_CAPTURE,
     ENV_DETRNG_SEED,
     // Battery-parent opt-out for the shim; harmless if inherited.
@@ -549,14 +552,30 @@ fn run_takeover(app: &mut App, config: &TakeoverConfig) -> ! {
             ),
         }
     }
-    // Order-fragility shuffled child: apply the parent-selected seed
-    // to the single run, disable the dual-run wrapper to avoid
-    // recursion, and force digest recording for the parent compare.
+    // Validate the ORIGINAL scenario constraints before any child
+    // marker clears order_fragility / schedule_shuffle_seed /
+    // verify_replay and before dispatching to a wrapper. Driver
+    // validation runs after those clears, so without this the
+    // takeover path would silently accept empty/duplicate seeds,
+    // simulated_time false, single_threaded false, or conflicting
+    // verify_replay/schedule_shuffle_seed that in-process rejects.
+    // Lint mode keeps its own aggregate walker below.
+    let lint_mode = std::env::var_os(ENV_LINT).is_some();
+    if !lint_mode {
+        if let Err(err) = crate::scenario::validate_scenario(&scenario) {
+            reject(config, &err.to_string());
+        }
+    }
+
+    // Order-fragility child passes: apply the parent-selected marker to
+    // the single run, disable the dual-run wrapper to avoid recursion,
+    // and force digest recording for the parent compare.
     if let Some(value) = std::env::var_os(ENV_ORDER_SHUFFLE_SEED) {
         match value.to_string_lossy().parse::<u64>() {
             Ok(seed) => {
                 scenario.schedule_shuffle_seed = Some(seed);
                 scenario.order_fragility = None;
+                scenario.verify_replay = false;
                 scenario.record_digest = true;
             }
             Err(_) => reject(
@@ -567,12 +586,24 @@ fn run_takeover(app: &mut App, config: &TakeoverConfig) -> ! {
                 ),
             ),
         }
+    } else if std::env::var_os(ENV_ORDER_CANONICAL_PASS).is_some() {
+        scenario.order_fragility = None;
+        scenario.schedule_shuffle_seed = None;
+        scenario.verify_replay = false;
+        scenario.record_digest = true;
+    }
+    // Validate the effective child scenario too (e.g. a manually
+    // supplied shuffle marker on a non-single-threaded scenario).
+    if !lint_mode {
+        if let Err(err) = crate::scenario::validate_scenario(&scenario) {
+            reject(config, &err.to_string());
+        }
     }
     // Lint mode intercept: with BEVY_PLAYTEST_LINT set, aggregate
     // every scenario error and exit — never reaching the frame loop.
     // Intercept BEFORE the verify_replay/run_scenario dispatch so
     // lint covers replay scenarios too.
-    if std::env::var_os(ENV_LINT).is_some() {
+    if lint_mode {
         run_lint(app, &scenario, &config.report_path, source);
     }
     // Replay verification needs TWO freshly built Apps. The takeover
@@ -1920,6 +1951,8 @@ const ENV_REPLAY_PASS_B_DIGEST: &str = "BEVY_PLAYTEST_REPLAY_PASS_B_DIGEST";
 /// path where the child writes its serialized [`OrderPassSeries`].
 const ENV_ORDER_SHUFFLE_SEED: &str = "BEVY_PLAYTEST_ORDER_SHUFFLE_SEED";
 const ENV_ORDER_PASS_SERIES: &str = "BEVY_PLAYTEST_ORDER_PASS_SERIES";
+/// Marker for the canonical-order control child (no shuffle seed).
+const ENV_ORDER_CANONICAL_PASS: &str = "BEVY_PLAYTEST_ORDER_CANONICAL_PASS";
 
 /// Replay verification on the takeover path: pass A runs in this
 /// process, writing its fingerprint series to a file; a child process
@@ -2068,49 +2101,94 @@ fn verify_order_fragility_subprocess(
         .map_err(|err| format!("order-fragility canonical pass failed: {err}"))?;
     let canonical_digest = canonical_report.state_digest.clone();
     let canonical_status = canonical_report.status;
+    if canonical_status == crate::enums::PlaytestStatus::Crash {
+        // Crash-exempt: never run children, never claim seeds were
+        // compared; checked=false honestly discloses the gap.
+        return Ok(crate::order_fragility::finalize_order_report(
+            canonical_report,
+            scenario,
+            false,
+        ));
+    }
 
     let exe = std::env::current_exe().map_err(|err| {
         format!("cannot locate current executable for order-fragility pass: {err}")
     })?;
-    let mut findings = Vec::new();
-    for seed in &config.seeds {
-        let series_path = format!("{report_path}.order-series-{seed}.json");
-        let output = std::process::Command::new(&exe)
-            .env_remove("BEVY_PLAYTEST_REPORT")
+    let spawn_series_child = |seed: Option<u64>,
+                              series_path: &str|
+     -> Result<crate::order_fragility::OrderPassSeries, String> {
+        let mut cmd = std::process::Command::new(&exe);
+        cmd.env_remove("BEVY_PLAYTEST_REPORT")
             .env_remove("BEVY_PLAYTEST_HEADLESS")
-            .env(ENV_ORDER_SHUFFLE_SEED, seed.to_string())
-            .env(ENV_ORDER_PASS_SERIES, &series_path)
+            .env_remove(ENV_ORDER_SHUFFLE_SEED)
+            .env_remove(ENV_ORDER_CANONICAL_PASS)
+            .env(ENV_ORDER_PASS_SERIES, series_path);
+        match seed {
+            Some(seed) => {
+                cmd.env(ENV_ORDER_SHUFFLE_SEED, seed.to_string());
+            }
+            None => {
+                cmd.env(ENV_ORDER_CANONICAL_PASS, "1");
+            }
+        }
+        let output = cmd
             .output()
             .map_err(|err| format!("cannot spawn order-fragility child ({exe:?}): {err}"))?;
         if !output.status.success() {
             return Err(format!(
-                "order-fragility child for seed {seed} exited with {}: {}",
+                "order-fragility child for {} exited with {}: {}",
+                seed.map(|s| format!("seed {s}"))
+                    .unwrap_or_else(|| "canonical control".to_string()),
                 output.status,
                 String::from_utf8_lossy(&output.stderr)
             ));
         }
-        let bytes = std::fs::read(&series_path)
+        let bytes = std::fs::read(series_path)
             .map_err(|err| format!("cannot read order-fragility series: {err}"))?;
-        let shuffled: crate::order_fragility::OrderPassSeries = serde_json::from_slice(&bytes)
+        let series = serde_json::from_slice(&bytes)
             .map_err(|err| format!("corrupt order-fragility series: {err}"))?;
-        let _ = std::fs::remove_file(&series_path);
-        if canonical_status != crate::enums::PlaytestStatus::Crash {
-            let digest = crate::replay::compare(&canonical_digest, &shuffled.digests).err();
-            if let Some(finding) = crate::order_fragility::order_fragility_violation(
-                *seed,
-                digest.as_ref(),
-                canonical_status,
-                shuffled.status,
-            ) {
-                findings.push(finding);
-            }
+        let _ = std::fs::remove_file(series_path);
+        Ok(series)
+    };
+
+    // Same-order canonical control in a fresh process: if it diverges,
+    // disclose inconclusive and skip seed children instead of falsely
+    // blaming system order.
+    let control_path = format!("{report_path}.order-series-control.json");
+    let control = spawn_series_child(None, &control_path)?;
+    let control_divergence = crate::replay::compare(&canonical_digest, &control.digests).err();
+    if control_divergence.is_some() || control.status != canonical_status {
+        let finding = crate::order_fragility::order_fragility_inconclusive_violation(
+            control_divergence.as_ref(),
+            canonical_status,
+            control.status,
+        );
+        let mut report = canonical_report;
+        report.violations.push(finding);
+        return Ok(crate::order_fragility::finalize_order_report(
+            report, scenario, false,
+        ));
+    }
+
+    let mut findings = Vec::new();
+    for seed in &config.seeds {
+        let series_path = format!("{report_path}.order-series-{seed}.json");
+        let shuffled = spawn_series_child(Some(*seed), &series_path)?;
+        let digest = crate::replay::compare(&canonical_digest, &shuffled.digests).err();
+        if let Some(finding) = crate::order_fragility::order_fragility_violation(
+            *seed,
+            digest.as_ref(),
+            canonical_status,
+            shuffled.status,
+        ) {
+            findings.push(finding);
         }
     }
 
     let mut report = canonical_report;
     report.violations.extend(findings);
     Ok(crate::order_fragility::finalize_order_report(
-        report, scenario,
+        report, scenario, true,
     ))
 }
 

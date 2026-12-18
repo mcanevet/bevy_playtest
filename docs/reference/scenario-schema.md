@@ -2476,14 +2476,23 @@ are excluded from benchmark recall/false-alarm scoring):
   deterministic `ScheduleBuildSettings::shuffle_seed` in fresh Apps (in-process
   via `bevy_playtest::order_fragility::run_scenario_order_checked`, takeover via
   fresh child subprocesses), comparing broadened per-frame state digests and
-  pass statuses. A divergence reports one informational finding per seed with
-  target `seed:<n>` and the first differing frame + hashes, naming the likely
-  cause: systems whose relative order is unconstrained by
-  `before`/`after`/`.chain()`. The check requires `single_threaded: true` and
-  `simulated_time: true`, rejects combination with `verify_replay` or
-  `schedule_shuffle_seed`, and pins seeded bots so wall-clock, thread scheduling
-  and unseeded RNG are excluded from the comparison. Informational initially
-  (never gates); promotion requires validation on clean fixtures and planted
+  pass statuses. Before seed runs, a same-order canonical control pass repeats
+  canonical order in a fresh App: if that diverges, hidden nondeterminism is
+  present even without schedule-order changes, so per-seed findings are
+  withheld and one informational `order_fragility_inconclusive` disclosure
+  explains why. When the control matches, a divergence reports one
+  informational `order_fragility` finding per seed with target `seed:<n>` and
+  the first differing frame + hashes, naming the likely cause: systems whose
+  relative order is unconstrained by `before`/`after`/`.chain()`. The check
+  requires `single_threaded: true` and `simulated_time: true`, rejects
+  combination with `verify_replay` or `schedule_shuffle_seed`, and pins seeded
+  bots, single-threaded execution and simulated engine time. Game-owned
+  randomness and direct wall-clock/SystemTime reads are NOT universally
+  intercepted (unless the deterministic OS-randomness shim is preloaded); the
+  same-order control is the false-accusation guard and finding details say
+  this explicitly. Canonical crashes are crash-exempt: no seed children run
+  and `order_fragility_checked` is `false`. Informational initially (never
+  gates); promotion requires validation on clean fixtures and planted
   order-dependency bugs. `schedule_shuffle_seed` is the lower-level single-run
   knob that applies one seed without the dual-run comparison. Absent = no
   shuffle and no extra runs; default reports stay byte-identical.
