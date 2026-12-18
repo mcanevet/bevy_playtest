@@ -16,8 +16,13 @@ pub mod enums;
 pub mod episode;
 #[cfg(feature = "takeover")]
 pub mod evaluation;
+#[cfg(feature = "fuzz")]
+pub mod fuzz;
 pub mod held;
 pub mod injected;
+#[cfg(feature = "fuzz")]
+pub mod input;
+#[cfg(not(feature = "fuzz"))]
 mod input;
 pub mod invariant_eval;
 pub mod issues;

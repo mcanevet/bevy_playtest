@@ -82,7 +82,6 @@ fn run_menu_drive(tag: &str) -> bevy_playtest::state::PlaytestReport {
     let config = bevy_playtest::battery::BatteryConfig {
         seed_override: None,
         params_override: None,
-        explore_captures: None,
         binary: env!("CARGO_BIN_EXE_fixture_thetawave").to_string(),
         scenario: scenario.to_string_lossy().into_owned(),
         timeout_secs: 300,

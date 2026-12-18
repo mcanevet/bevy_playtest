@@ -3,9 +3,9 @@
 //! An [`Action`] is one thing a player does: press keys (one key, a
 //! chord, or a hold of a given length), click (once or a double-click),
 //! drag along a path, hover, scroll, use a gamepad, or type text. A bot
-//! decides WHICH action to take; [`compile`] turns it into a timeline of
-//! low-level [`Op`]s, one or more per frame, that the delivery system
-//! writes through the faithful input writers ([`super::writers`]).
+//! decides WHICH action to take; the internal `compile` step turns it
+//! into a timeline of low-level `Op`s, one or more per frame, that the
+//! delivery system writes through the faithful input writers.
 //!
 //! Actions are plain data: the sequence a run took is its replay, its
 //! minimizer input and its repro, whichever bot chose it.
