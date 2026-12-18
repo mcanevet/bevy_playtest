@@ -3,6 +3,7 @@
 //! quiet on deterministic ordering, and leave the default path untouched.
 
 use crate::common;
+use crate::engine_clock_drivers::EcScoreboard;
 
 use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
 
@@ -12,33 +13,28 @@ use bevy_playtest::order_fragility::run_scenario_order_checked;
 use bevy_playtest::rules::Rule;
 use bevy_playtest::scenario::Scenario;
 use bevy_playtest::state::PlaytestReport;
-use bevy_reflect::Reflect;
 use bevy_transform::prelude::Transform;
 
-#[derive(Resource, Default, Reflect)]
-#[reflect(Resource)]
-struct OrderCounter(i64);
-
-fn bump(mut counter: ResMut<OrderCounter>) {
-    counter.0 += 1;
+fn bump(mut counter: ResMut<EcScoreboard>) {
+    counter.home += 1;
 }
 
-fn double(mut counter: ResMut<OrderCounter>) {
-    counter.0 *= 2;
+fn double(mut counter: ResMut<EcScoreboard>) {
+    counter.home *= 2;
 }
 
 static NONDET_CALLS: AtomicI64 = AtomicI64::new(0);
 
-fn nondeterministic_counter(mut counter: ResMut<OrderCounter>) {
-    counter.0 = NONDET_CALLS.fetch_add(1, Ordering::SeqCst);
+fn nondeterministic_counter(mut counter: ResMut<EcScoreboard>) {
+    counter.home = NONDET_CALLS.fetch_add(1, Ordering::SeqCst);
 }
 
 fn reflect_counter(app: &mut App) {
-    app.init_resource::<OrderCounter>();
+    app.init_resource::<EcScoreboard>();
     app.init_resource::<bevy_ecs::reflect::AppTypeRegistry>();
     {
         let registry = app.world().resource::<bevy_ecs::reflect::AppTypeRegistry>();
-        registry.0.write().register::<OrderCounter>();
+        registry.0.write().register::<EcScoreboard>();
     }
     app.world_mut().spawn(Transform::default());
 }
