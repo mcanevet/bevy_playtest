@@ -2,7 +2,7 @@
 //!
 //! Bots write Bevy's own input messages (keyboard, mouse, scroll,
 //! gamepad, window events) the way winit or gilrs would, THROUGH the
-//! port [`adapter`] — the one module that owns every
+//! port adapter (`input::adapter`) — the one module that owns every
 //! Bevy-version-volatile injection and interaction assumption (see its
 //! doc comment for the 0.21 swap inventory). The internal
 //! `prepare_channels` helper makes sure every channel and the `ButtonInput` / accumulator resources
