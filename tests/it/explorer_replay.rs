@@ -842,3 +842,134 @@ fn replay_waits_the_response_window_before_the_next_archived_action() {
         "replay must land after waiting out the first action's delayed-write window: {archive:?}"
     );
 }
+
+// ---------------------------------------------------------------------------
+// Opt-in snapshot replay: verification failure at frame 0 must fall back to
+// the promised input replay for the SAME target and continue the budget.
+// ---------------------------------------------------------------------------
+
+#[cfg(feature = "snapshot")]
+mod snapshot_replay_fallback {
+    use super::*;
+
+    #[derive(States, Default, Debug, Clone, PartialEq, Eq, Hash)]
+    enum SnapshotPhase {
+        #[default]
+        Menu,
+        Level,
+        Dead,
+        Won,
+    }
+
+    #[derive(Resource, Reflect, Default, Debug)]
+    #[reflect(Resource, no_auto_register)]
+    struct SnapshotLevelFrames(u32);
+
+    #[derive(Resource, Reflect, Debug)]
+    #[reflect(Resource, no_auto_register)]
+    struct SnapshotGeneration(usize);
+
+    fn snapshot_open_level(
+        keys: Res<ButtonInput<KeyCode>>,
+        mut next: ResMut<NextState<SnapshotPhase>>,
+    ) {
+        if keys.just_pressed(OPEN_KEY) {
+            next.set(SnapshotPhase::Level);
+        }
+    }
+
+    fn snapshot_level_logic(
+        keys: Res<ButtonInput<KeyCode>>,
+        phase: Res<State<SnapshotPhase>>,
+        generation: Res<SnapshotGeneration>,
+        mut frames: ResMut<SnapshotLevelFrames>,
+        mut next: ResMut<NextState<SnapshotPhase>>,
+    ) {
+        if *phase.get() != SnapshotPhase::Level {
+            return;
+        }
+        frames.0 += 1;
+        let ttl = if generation.0 <= 1 { 8 } else { 100 };
+        if keys.just_pressed(WIN_KEY) {
+            next.set(SnapshotPhase::Won);
+        } else if frames.0 >= ttl {
+            next.set(SnapshotPhase::Dead);
+        }
+    }
+
+    fn snapshot_reset_level(mut frames: ResMut<SnapshotLevelFrames>) {
+        frames.0 = 0;
+    }
+
+    fn snapshot_setup(mut commands: Commands) {
+        commands.spawn(Camera2d);
+    }
+
+    fn snapshot_game() -> App {
+        static GENERATION: AtomicUsize = AtomicUsize::new(0);
+        let generation = GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
+        let mut app = App::new();
+        app.add_plugins(
+            bevy::DefaultPlugins
+                .build()
+                .disable::<bevy_winit::WinitPlugin>(),
+        );
+        app.register_type::<SnapshotLevelFrames>()
+            .register_type::<SnapshotGeneration>()
+            .init_state::<SnapshotPhase>()
+            .insert_resource(SnapshotLevelFrames(0))
+            .insert_resource(SnapshotGeneration(generation))
+            .add_systems(Startup, snapshot_setup)
+            .add_systems(Update, (snapshot_open_level, snapshot_level_logic))
+            .add_systems(OnEnter(SnapshotPhase::Menu), snapshot_reset_level)
+            .add_systems(OnEnter(SnapshotPhase::Level), snapshot_reset_level)
+            .add_systems(OnEnter(SnapshotPhase::Dead), snapshot_reset_level)
+            .add_systems(OnEnter(SnapshotPhase::Won), || {});
+        app
+    }
+
+    fn snapshot_explore_scenario() -> bevy_playtest::scenario::Scenario {
+        serde_json::from_str(
+            r#"{"bot":{"type":"explorer","seed":1,"raw_surface":{"keys":["KeyM","KeyN"],"mouse_buttons":[]}},"duration_s":12.0,"tps":60,"snapshot_replay":true}"#,
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn snapshot_verification_failure_at_frame_zero_falls_back_to_input_replay() {
+        let _slot = common::run_slot();
+        let scenario = snapshot_explore_scenario();
+        let report =
+            run_scenario_with_archive(snapshot_game, &scenario).expect("archived run completes");
+        let archive = report.archive.expect("explorer archive summary");
+        assert!(
+            archive.replays_snapshot_used == 0,
+            "time-divergent fresh App must never be marked snapshot-used: {archive:?}"
+        );
+        assert!(
+            archive.replays_snapshot_fallback >= 1,
+            "the failed snapshot attempt must disclose an actual input-replay fallback: {archive:?}"
+        );
+        assert!(
+            archive.replays_landed >= 1,
+            "input replay for the same target must proceed after snapshot failure: {archive:?}"
+        );
+        assert_eq!(
+            archive.replays_abandoned, 0,
+            "the fallback input replay must land, not abandon: {archive:?}"
+        );
+        let trace = report.state_trace.expect("state trace");
+        assert!(
+            trace
+                .schedules_run
+                .iter()
+                .any(|s| s.label == "OnEnter(Won)"),
+            "exploration continued from the fallback replay and reached Won: {:?}",
+            trace
+                .schedules_run
+                .iter()
+                .map(|s| s.label.as_str())
+                .collect::<Vec<_>>()
+        );
+    }
+}

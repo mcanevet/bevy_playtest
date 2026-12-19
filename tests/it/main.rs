@@ -52,6 +52,8 @@ mod dangling_ref;
 mod derived_transform_consistency;
 mod doc_examples;
 mod driver_smoke;
+#[cfg(feature = "snapshot")]
+mod dynamic_world_snapshots;
 mod engine_clock_drivers;
 mod ensure;
 mod entity_containment;

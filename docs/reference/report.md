@@ -687,8 +687,12 @@ recorded key substituted at least one token; unused keys reject at load), and
   still in progress when the shared budget ended), `replays_landed`
   (replay matched the place and live exploration resumed from there),
   and `replays_abandoned` (replay timed out without matching; never
-  retried). Absent on non-explorer
-  runs. The episode driver `driver::run_scenario_with_archive` runs live
+  retried). When `snapshot_replay: true` (opt-in), additive fields omit
+  when zero: `replays_snapshot_used` (replays that landed via verified
+  DynamicWorld snapshot restore) and `replays_snapshot_fallback` (opt-in
+  snapshot attempts that fell back to input replay because the world was
+  not reflect-complete or restore verification failed). Absent on
+  non-explorer runs. The episode driver `driver::run_scenario_with_archive` runs live
   exploration, and when it stalls for 180 driver frames without a new
   archived place, replays the under-explored archive entry with the
   shortest action sequence (ties: fewest visits, then lowest place key)

@@ -16,6 +16,9 @@ Public API surface for integrators.
 - [Battery](battery.md) — entry points (`run_scenario`,
   verified replay, JUnit output), the `run`/`run_and_expect_*`
   helpers, the plugins, and the takeover runner's exit codes
+- [DynamicWorld snapshots](dynamic-world-snapshots.md) — opt-in,
+  reflect-complete world snapshot/restore with digest verification, input
+  replay fallback, and `snapshot_replay` provenance
 - [Minimizer](minimize.md) — delta-debug a failing run's recorded
   inputs down to a load-bearing minimum plus a check-in-ready
   regression scenario; hold-duration recovery, signature matching,
