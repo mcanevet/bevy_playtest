@@ -392,8 +392,8 @@ where
     let mut app = App::new();
     app.insert_resource(crate::driver::RunState::default());
     app.insert_resource(crate::driver::CursorInputResource::default());
-    app.insert_resource(crate::input::writers::KeyboardModifierState::default());
-    app.insert_resource(crate::input::writers::InputDeliveryLedger::default());
+    app.insert_resource(crate::input::adapter::KeyboardModifierState::default());
+    app.insert_resource(crate::input::adapter::InputDeliveryLedger::default());
     // Mirror run_scenario's resource seeding so game systems installed by
     // the callback can read Time and the standard input resources without
     // parameter-validation panics.

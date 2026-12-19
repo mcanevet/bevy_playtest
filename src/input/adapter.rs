@@ -1,16 +1,129 @@
-//! The faithful input writers every bot delivers through: keyboard
-//! (raw and window-wrapped forms, tracked modifiers, derived
-//! `logical_key`/`text`), mouse (raw button, motion, wheel, the wrapped
-//! window forms bevy_picking reads, and the window cursor position
-//! `Interaction` reads) and gamepad (the backend role: connection and
-//! raw button/axis events), plus the canonical-name lookups and the
-//! delivery ledger they feed.
+//! The port adapter: the ONE module that knows how Bevy 0.20.x wants
+//! synthetic input injected and interaction surfaces declared. Every
+//! Bevy-version-volatile assumption lives here so the move to 0.21 is
+//! a rewrite of this file (plus what its inventory names), not a
+//! hunt through the harness. Nothing outside this module names
+//! `bevy_ui::Interaction` or writes a raw `bevy_window::WindowEvent`
+//! (pinned by the `port_gate_confines_version_volatile_names` test
+//! below, which walks the crate's input/driver/discovery sources and
+//! `tests/it/*.rs` at test time). The only sanctioned exceptions, all
+//! explicit gate exemptions, live in `tests/it`: the
+//! `bevy::ui::Interaction` widget probe in `input_delivery.rs` and the
+//! wrapped `bevy_window::WindowEvent` readers in `input_delivery.rs`,
+//! `wrapped_keyboard.rs` and `input_scroll.rs`. The gate is textual
+//! and matches qualified spellings only — a glob import feeding a
+//! bare identifier (`use bevy_ui::prelude::*;` then `Interaction`)
+//! slips past it, so keep the volatile names written out in full.
+//!
+//! # What this module owns on 0.20.x
+//!
+//! - The faithful input writers every bot delivers through: keyboard
+//!   (raw and window-wrapped forms, tracked modifiers, derived
+//!   `logical_key`/`text`), mouse (raw button, motion, wheel, the
+//!   wrapped window forms bevy_picking reads, and the window cursor
+//!   position `Interaction` reads) and gamepad (the backend role:
+//!   connection and raw button/axis events), plus the
+//!   canonical-name lookups and the delivery ledger they feed.
+//! - The discovery-facing interaction probes (feature `takeover`):
+//!   the deprecated `bevy_ui::Interaction` widget census
+//!   ([`interaction_entities`]), the disabled-marker re-export
+//!   ([`InteractionDisabled`]) and the `TabIndex`-means-focusable
+//!   marker ([`tabindex_entities`]).
+//!
+//! # The 0.21 swap (bevy_dev_tools::synthetic_input)
+//!
+//! When the harness moves past 0.20, each item below is DELETED or
+//! rewritten here; the callers (bots, delivery, surface, discovery)
+//! keep their shapes and re-point at the new primitives:
+//!
+//! 1. **Dual-form injection → `WindowEvent` only.** The raw
+//!    `KeyboardInput` / `MouseButtonInput` / `MouseMotion` /
+//!    `MouseWheel` writers exist because 0.20's `InputPlugin`
+//!    translation systems read the raw forms and bevy_picking reads
+//!    the wrapped ones; 0.21's synthetic_input writes the wrapped
+//!    `WindowEvent` forms and the engine derives the rest, so the
+//!    `raw`/`motion`/`wheel` fields and their seeding in
+//!    `input::prepare_channels` go (~180 loc here + ~60 loc there),
+//!    keeping only the `window` arms of `key_event`, `click`,
+//!    `cursor_moved`, `scroll`.
+//! 2. **Writers → synthetic_input handle.** `BotKeyboardWriters`,
+//!    `BotMouseWriters`, `BotGamepadWriters` and the cursor-position
+//!    third form (`Window::set_cursor_position`, the
+//!    `ui_focus_system`/`Interaction` channel) are replaced by the
+//!    `bevy_dev_tools::synthetic_input` API; the gilrs-parity gamepad
+//!    dual-channel block and `connect_pad`'s message plumbing are
+//!    absorbed by it.
+//! 3. **Virtual pointers.** `CursorInputResource`'s position bookkeeping
+//!    (which callers combine with the deltas above) and the
+//!    teleport-disclosure interactions around it stay, but their
+//!    delivery becomes the tool's pointer API.
+//! 4. **Widget events → real events.** 0.20's hover/press state is the
+//!    deprecated `bevy_ui::Interaction` component fed by
+//!    `ui_focus_system` + the window cursor position; 0.21's widgets
+//!    observe real `Pointer*` events, so `interaction_entities` and
+//!    the `With<bevy_ui::Interaction>` leg go, and discovery
+//!    reclassifies around `Focusable` + widget components.
+//! 5. **Focus discovery: `TabIndex` → `Focusable`.** 0.21 grows a
+//!    `Focusable` marker via `#[require]` (bevy#25675), so
+//!    `tabindex_entities` becomes a `Focusable` query and the
+//!    "TabIndex means interactable" assumption dies with the marker.
+//! 6. **`bevy_annotations` ranges.** Value-range evidence (slider/
+//!    spin-button bounds) becomes readable from `bevy_annotations`;
+//!    nothing here implements it yet — the inventory line reserves
+//!    the swap site next to the widget-role probes.
+//!
+//! # Deletion inventory (evidence-backed, measured on the 0.20 tree)
+//!
+//! Per planned swap: the concrete files/functions that shrink, and
+//! the approximate line counts (read off `wc -l` and the spans, not
+//! guessed) for what will be deleted or rewritten ON TOP of this
+//! module's own swap:
+//!
+//! - `src/input/adapter.rs` (this file, 599 loc baseline): the raw
+//!   message fields and arms of all three writer bundles, the derived
+//!   `logical_key`/`text` synthesis (`logical_key_for_code`, ~40 loc),
+//!   the canonical-name→`KeyCode` tables consumed by raw injection
+//!   (~90 loc), the window cursor-position arm of `cursor_moved`
+//!   (~12 loc) and the gamepad dual-channel machinery (~65 loc) —
+//!   roughly 350 of 599 loc deleted or replaced by thin synthetic_input
+//!   delegation; the delivery ledger, the modifier state and the
+//!   canonical-name PUBLIC surface (schema-facing lookups used by
+//!   `action`/`surface`/drivers) survive as-is.
+//! - `src/input/mod.rs::prepare_channels` (~127 loc file): the raw
+//!   message registrations + `ButtonInput` seeding + the six
+//!   translation systems behind the `!InputPlugin` guard (~70 loc)
+//!   delete; wrapped `WindowEvent` registration and the gamepad raw
+//!   channels stay until 0.21 proves the tool writes them.
+//! - `src/discovery/ui_surface.rs` (1210 loc): the
+//!   `With<bevy_ui::Interaction>` widget census leg (~10 loc incl.
+//!   its comment) deletes outright; the `TabIndex` leg (~6 loc)
+//!   rewrites to `Focusable`; the forward-hazard doc block about
+//!   bevy#25675 (~6 loc) deletes. The rest of the file (geometry,
+//!   observers, tracking) is version-stable.
+//! - `src/input/surface.rs::ui_candidates` cluster (the declared-UI →
+//!   candidate translation, ~490 loc across `ui_candidates`,
+//!   `on_screen_candidates`, `OffUi`, `nearest_ancestor`,
+//!   `renders_to_primary_window` and the helper predicates): the
+//!   hit-test/geometry translation survives as calls into
+//!   discovery, but the `Interaction`-era portions (disabled-marker
+//!   special-casing tied to the deprecated widget state) rewrite to
+//!   widget-event reality; net expected deletion ~100–150 loc.
+//! - Test scaffolding that seeds the raw channels by hand
+//!   (`src/driver/scripted.rs::tests::app_with_bots`'s message
+//!   registrations, ~10 loc; `src/fuzz.rs`'s two writer-resource
+//!   inserts) shrinks when the tool owns seeding.
+//!
+//! The 0.21 pre-port plan names synthetic_input, Focusable-based
+//! discovery and `bevy_annotations` ranges; this inventory is the
+//! file-level receipt for that plan.
 
 use bevy_ecs::prelude::*;
+use bevy_ecs::query::QueryState;
 use bevy_ecs::system::SystemParam;
 use bevy_input::keyboard::{KeyCode, KeyboardInput};
 use bevy_input::ButtonState;
 use bevy_math::Vec2;
+use std::collections::HashSet;
 
 /// Placeholder logical key for synthetic events (physical keycode drives
 /// behavior; the game's input handling reads key_code/`text`).
@@ -596,4 +709,330 @@ pub(crate) struct PendingDelivery {
     /// Resolved `KeyCode` / `MouseButton` for the channel check.
     pub(crate) key: Option<bevy_input::keyboard::KeyCode>,
     pub(crate) button: Option<bevy_input::mouse::MouseButton>,
+}
+
+/// Register the wrapped window-event channel the adapter's writers
+/// deliver through: bevy_picking's mouse backend reads
+/// `WindowEvent::CursorMoved`/`WindowEvent::MouseButtonInput` (what
+/// winit writes). The mouse bots write these alongside the raw forms
+/// so pointer-driven games (bevy_ui picking) see bot input. Owned by
+/// the adapter so the raw-writer↔`WindowEvent` coupling is stated in
+/// one place; on 0.21 the wrapped form IS the injection form.
+///
+/// Callers: `input::prepare_channels` (production) and the scripted
+/// bot test rig (bare App has no plugins to do it).
+pub(crate) fn add_window_event_channel(app: &mut bevy_app::App) {
+    app.add_message::<bevy_window::WindowEvent>();
+}
+
+/// Tests that must resolve the adapter's param types on a bare App
+/// call this instead of seeding the raw channels one by one: it
+/// registers the writer-param message subset of `prepare_channels`'s
+/// registration set — no gamepad channels, and none of the
+/// `AccumulatedMouseMotion`/`AccumulatedMouseScroll`/`ButtonInput`
+/// seeding (a test App carries no plugins, so the plugin-graph
+/// dependencies do not apply either).
+#[cfg(test)]
+pub(crate) fn add_adapter_channels_for_test(app: &mut bevy_app::App) {
+    use bevy_input::keyboard::{KeyboardFocusLost, KeyboardInput};
+    use bevy_input::mouse::{MouseButtonInput, MouseMotion, MouseWheel};
+    app.add_message::<KeyboardInput>();
+    app.add_message::<KeyboardFocusLost>();
+    app.add_message::<MouseButtonInput>();
+    app.add_message::<MouseMotion>();
+    app.add_message::<MouseWheel>();
+    add_window_event_channel(app);
+}
+
+// ---------------------------------------------------------------------------
+// Discovery-facing interaction probes (`takeover`): the OTHER
+// version-volatile surface. These are the only places in the crate
+// that name `bevy_ui::Interaction` or the disabled marker, and the
+// only place that encodes "TabIndex means keyboard-focusable" — the
+// assumptions the 0.21 swap reclassifies (see the module docs).
+// ---------------------------------------------------------------------------
+
+/// Deprecated 0.20 hover/press state of the legacy `Button` path,
+/// re-exported so the adapter is the single naming site: consumers
+/// (discovery test rigs) see the marker through this alias and the
+/// 0.21 swap deletes it here and nowhere else.
+///
+/// [`interaction_entities`] explains why the census must still exist
+/// on 0.20.
+#[cfg(feature = "takeover")]
+#[allow(unused_imports)]
+pub(crate) use bevy_ui::InteractionDisabled;
+
+/// Entities carrying the deprecated [`InteractionDisabled`] marker:
+/// the adapter's single handle on "this widget claims to be off".
+#[cfg(feature = "takeover")]
+pub(crate) fn interaction_disabled_present(world: &World, entity: Entity) -> bool {
+    #[allow(deprecated)]
+    {
+        world.get::<bevy_ui::InteractionDisabled>(entity).is_some()
+    }
+}
+
+/// The entities carrying the deprecated 0.20 `bevy_ui::Interaction`
+/// component (the hover/press state of the older `Button` path,
+/// deprecated in 0.20 but common): a node carrying it reacts to
+/// clicks, so it is a widget too. Without this, games built that way
+/// (thetawave's menus) showed no clickable surface at all.
+///
+/// **0.21 swap:** deleted outright — 0.21's widgets react to real
+/// `Pointer*` events, the component is gone, and discovery
+/// reclassifies around widget components + `Focusable`. Empty set
+/// when the component is not registered (never here after the swap).
+#[cfg(feature = "takeover")]
+#[allow(deprecated)]
+pub(crate) fn interaction_entities(world: &World) -> HashSet<Entity> {
+    QueryState::<Entity, With<bevy_ui::Interaction>>::try_new(world)
+        .map(|mut state| state.iter(world).collect())
+        .unwrap_or_default()
+}
+
+/// The `TabIndex`-carrying entities: on 0.20 this marker IS the
+/// keyboard-focusable declaration (the tab/directional navigation
+/// systems key off it), so "TabIndex means interactable" is a
+/// version-shaped assumption, encoded here and nowhere else.
+///
+/// **0.21 swap:** the query rewrites to `Focusable` (`TabIndex` grows
+/// a `Focusable` marker via `#[require]`, bevy#25675): worlds built
+/// against 0.21 can hold focusable entities WITHOUT an explicit
+/// `TabIndex`, which the `With<TabIndex>` query alone would
+/// under-report.
+#[cfg(feature = "takeover")]
+pub(crate) fn tabindex_entities(world: &World) -> HashSet<Entity> {
+    use bevy_input_focus::tab_navigation::TabIndex;
+    QueryState::<Entity, With<TabIndex>>::try_new(world)
+        .map(|mut state| state.iter(world).collect())
+        .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod port_gate_tests {
+    //! Port-readiness gate: pins the confinement contract that makes
+    //! the 0.21 port mechanical — no file outside this module names
+    //! `bevy_ui::Interaction`/`InteractionDisabled` or writes a raw
+    //! `bevy_window::WindowEvent`. Textual by design: the volatile
+    //! surface is the SPELLING, and a compile-time check cannot see
+    //! a name that appears only in cfg'd-out code or docs. The gate
+    //! also cannot catch a glob import feeding a bare identifier
+    //! (`use bevy_ui::prelude::*;` then `Interaction`): the needles
+    //! only match qualified/spelled names, so keep the volatile names
+    //! written out in full.
+
+    /// Source directories walked recursively (manifest-relative);
+    /// every `.rs` file found — minus [`EXCLUDED_PATHS`] — is scanned,
+    /// so a newly added file cannot silently escape the gate.
+    const SCAN_DIRS: &[&str] = &["src/input", "src/driver", "src/discovery"];
+
+    /// Files never scanned even inside [`SCAN_DIRS`]: this module, the
+    /// sanctioned site itself.
+    const EXCLUDED_PATHS: &[&str] = &["src/input/adapter.rs"];
+
+    const FORBIDDEN: &[&str] = &[
+        "bevy_ui::Interaction",
+        "InteractionDisabled",
+        "bevy_window::WindowEvent",
+    ];
+
+    /// Integration tests are scanned too, with one extra needle: the
+    /// umbrella-crate `Interaction` spelling the sanctioned widget
+    /// probe uses.
+    const TEST_IT_DIR: &str = "tests/it";
+    const TEST_IT_EXTRA_NEEDLE: &str = "bevy::ui::Interaction";
+
+    /// Explicit, deliberate exemptions under tests/it: each entry names
+    /// the sanctioned probe file and the exact needles it may contain —
+    /// the `bevy::ui::Interaction` widget probe in `input_delivery.rs`
+    /// and the wrapped `bevy_window::WindowEvent` readers in
+    /// `input_delivery.rs`, `wrapped_keyboard.rs` and `input_scroll.rs`.
+    /// Any OTHER test file gaining a volatile name fails the gate, and
+    /// a listed file that drops a name makes its exemption stale (the
+    /// teeth test fails until the entry is pruned).
+    const TEST_IT_EXEMPT: &[(&str, &[&str])] = &[
+        (
+            "tests/it/input_delivery.rs",
+            &["bevy::ui::Interaction", "bevy_window::WindowEvent"],
+        ),
+        (
+            "tests/it/wrapped_keyboard.rs",
+            &["bevy_window::WindowEvent"],
+        ),
+        ("tests/it/input_scroll.rs", &["bevy_window::WindowEvent"]),
+    ];
+
+    /// Recursively collects `.rs` files under `dir`, sorted for stable
+    /// failure output; unreadable directories or entries panic (the
+    /// gate must see everything it claims to cover).
+    fn walk_rs_files(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+        let mut entries: Vec<std::fs::DirEntry> = std::fs::read_dir(dir)
+            .unwrap_or_else(|err| panic!("port gate: cannot read {}: {err}", dir.display()))
+            .collect::<Result<_, _>>()
+            .unwrap_or_else(|err| panic!("port gate: cannot read {}: {err}", dir.display()));
+        entries.sort_by_key(|entry| entry.file_name());
+        for entry in entries {
+            let path = entry.path();
+            if path.is_dir() {
+                walk_rs_files(&path, out);
+            } else if path.extension().is_some_and(|ext| ext == "rs") {
+                out.push(path);
+            }
+        }
+    }
+
+    /// Occurrences of `needle` in `source`, ignoring matches written as
+    /// the adapter's canonical re-export path (`crate::input::adapter::`
+    /// prefix) — the one spelling the gate is there to force.
+    fn count_outside_adapter_prefix(source: &str, needle: &str) -> usize {
+        let mut hits = 0;
+        let mut rest = source;
+        while let Some(idx) = rest.find(needle) {
+            if !rest[..idx].ends_with("crate::input::adapter::") {
+                hits += 1;
+            }
+            rest = &rest[idx + needle.len()..];
+        }
+        hits
+    }
+
+    /// Violations of the volatile-name ban in one file: every needle
+    /// not listed in `allowed` for that file.
+    fn violations_in(rel: &str, source: &str, needles: &[&str], allowed: &[&str]) -> Vec<String> {
+        needles
+            .iter()
+            .filter(|needle| !allowed.contains(needle))
+            .filter_map(|needle| {
+                let hits = count_outside_adapter_prefix(source, needle);
+                (hits > 0).then(|| format!("{rel}: {needle} ({hits})"))
+            })
+            .collect()
+    }
+
+    #[test]
+    fn port_gate_confines_version_volatile_names() {
+        let manifest = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+
+        // Sources: enumerated at test time so the gate tracks the tree,
+        // not a hand-maintained list.
+        let mut files = Vec::new();
+        for dir in SCAN_DIRS {
+            walk_rs_files(&manifest.join(dir), &mut files);
+        }
+        files.retain(|path| {
+            !EXCLUDED_PATHS
+                .iter()
+                .any(|excluded| path.ends_with(excluded))
+        });
+
+        let mut violations = Vec::new();
+        for path in &files {
+            let rel = path
+                .strip_prefix(manifest)
+                .unwrap_or(path)
+                .to_string_lossy()
+                .into_owned();
+            let source = std::fs::read_to_string(path)
+                .unwrap_or_else(|err| panic!("port gate: cannot read {}: {err}", path.display()));
+            violations.extend(violations_in(&rel, &source, FORBIDDEN, &[]));
+        }
+
+        // Integration tests: probes may legitimately read the volatile
+        // names; every exemption is explicit (see TEST_IT_EXEMPT), and
+        // any test file without an entry must stay entirely clean.
+        let it_needles: Vec<&str> = FORBIDDEN
+            .iter()
+            .copied()
+            .chain([TEST_IT_EXTRA_NEEDLE])
+            .collect();
+        let mut it_entries: Vec<std::path::PathBuf> = std::fs::read_dir(manifest.join(TEST_IT_DIR))
+            .unwrap_or_else(|err| panic!("port gate: cannot read {TEST_IT_DIR}: {err}"))
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap_or_else(|err| panic!("port gate: cannot read {TEST_IT_DIR}: {err}"))
+            .into_iter()
+            .map(|entry| entry.path())
+            .filter(|path| path.extension().is_some_and(|ext| ext == "rs"))
+            .collect();
+        it_entries.sort();
+        for path in &it_entries {
+            let rel = path
+                .strip_prefix(manifest)
+                .unwrap_or(path)
+                .to_string_lossy()
+                .into_owned();
+            let source = std::fs::read_to_string(path)
+                .unwrap_or_else(|err| panic!("port gate: cannot read {}: {err}", path.display()));
+            let allowed = TEST_IT_EXEMPT
+                .iter()
+                .find(|(file, _)| *file == rel)
+                .map(|(_, needles)| *needles)
+                .unwrap_or(&[]);
+            violations.extend(violations_in(&rel, &source, &it_needles, allowed));
+        }
+
+        assert!(
+            violations.is_empty(),
+            "version-volatile names leaked outside the adapter \
+             (the 0.21 port must stay a one-module swap; add a \
+             deliberate TEST_IT_EXEMPT entry only for a sanctioned \
+             probe): {violations:#?}"
+        );
+    }
+
+    /// The adapter itself still names every volatile surface: the gate
+    /// must not pass because the names vanished from the whole crate
+    /// (e.g. an accidental bulk edit), or the isolation stopped
+    /// protecting anything.
+    #[test]
+    fn port_gate_has_teeth() {
+        let adapter = include_str!("adapter.rs");
+        for needle in FORBIDDEN {
+            assert!(
+                adapter.contains(needle),
+                "adapter no longer contains '{needle}' — the gate is \
+                 vacuous; either restore the sanctioned use site or fix \
+                 the gate"
+            );
+        }
+        // And the discovery-facing probes exist as the single call sites.
+        assert!(adapter.contains("fn interaction_entities"));
+        assert!(adapter.contains("fn tabindex_entities"));
+
+        // The exemption list stays anchored to reality: every sanctioned
+        // tests/it file really contains every name exempted for it —
+        // proving the gate reads those files and sees the names — and a
+        // needle outside any exemption is still flagged.
+        for (file, needles) in TEST_IT_EXEMPT {
+            let source = std::fs::read_to_string(
+                std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(file),
+            )
+            .unwrap_or_else(|err| panic!("port gate: cannot read {file}: {err}"));
+            for needle in *needles {
+                assert!(
+                    source.contains(needle),
+                    "stale exemption: {file} no longer contains \
+                     '{needle}' — prune the exemption"
+                );
+            }
+        }
+        let leak = violations_in(
+            "hypothetical.rs",
+            "reads bevy_window::WindowEvent here",
+            FORBIDDEN,
+            &[],
+        );
+        assert_eq!(
+            leak.len(),
+            1,
+            "scanner stopped flagging an uncovered needle — the gate is vacuous"
+        );
+        assert!(violations_in(
+            "hypothetical.rs",
+            "reads bevy_window::WindowEvent here",
+            FORBIDDEN,
+            &["bevy_window::WindowEvent"],
+        )
+        .is_empty());
+    }
 }

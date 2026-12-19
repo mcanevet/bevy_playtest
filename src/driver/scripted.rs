@@ -1,7 +1,7 @@
 use super::mouse::{CursorInputResource, MouseHoldState};
 use super::run::RunState;
 use super::{RunViolations, ScenarioResource};
-use crate::input::writers::*;
+use crate::input::adapter::*;
 #[cfg(test)]
 use bevy_app::{App, Update};
 use bevy_ecs::prelude::*;
@@ -440,7 +440,6 @@ mod passive_backstop_tests {
     use super::*;
     use crate::driver::scheduled::{scripted_bot_system, ScheduledHoldState};
     use crate::scenario::Scenario;
-    use bevy_input::keyboard::KeyboardInput;
 
     /// The invalid-by-validation shape: `passive: true` WITH scripted
     /// inputs — the exact object the loader would reject. Building it
@@ -465,13 +464,9 @@ mod passive_backstop_tests {
         // resolves with an empty world plus the inserts below).
         let mut app = App::new();
         // Message flows the writer params declare (a bare App has
-        // none): initialize them so the systems' params validate.
-        app.add_message::<KeyboardInput>();
-        app.add_message::<bevy_input::keyboard::KeyboardFocusLost>();
-        app.add_message::<bevy_input::mouse::MouseButtonInput>();
-        app.add_message::<bevy_input::mouse::MouseMotion>();
-        app.add_message::<bevy_input::mouse::MouseWheel>();
-        app.add_message::<bevy_window::WindowEvent>();
+        // none): the adapter registers them so the systems' params
+        // validate.
+        crate::input::adapter::add_adapter_channels_for_test(&mut app);
         app.init_resource::<KeyboardModifierState>();
         app.insert_resource(RunState::default());
         // Delivery ledger (B1 trace): the writer params require it

@@ -20,7 +20,7 @@ use bevy_input::ButtonState;
 use bevy_window::PrimaryWindow;
 
 use super::action::{compile, Action, Op, Timeline};
-use super::writers::{BotGamepadWriters, BotKeyboardWriters, BotMouseWriters};
+use super::adapter::{BotGamepadWriters, BotKeyboardWriters, BotMouseWriters};
 use crate::driver::{CursorInputResource, RunState};
 
 /// One action as delivered: the queue frame it started on, and why it
@@ -207,7 +207,7 @@ fn connect_pad(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::input::writers::{InputDeliveryLedger, KeyboardModifierState};
+    use crate::input::adapter::{InputDeliveryLedger, KeyboardModifierState};
     use bevy_app::{App, Update};
     use bevy_input::gamepad::{Gamepad, GamepadButton};
     use bevy_input::keyboard::KeyCode;
