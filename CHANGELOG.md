@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [0.42.0](https://github.com/mcanevet/bevy_playtest/compare/v0.41.0...v0.42.0) - 2026-12-19
+
+### Fixed
+
+- *(benchmark)* classify all-timeout variants as starved, 240s seed kill switch
+
+### Other
+
+- *(input)* confine Bevy-version-volatile injection and interaction assumptions to one port adapter ([#289](https://github.com/mcanevet/bevy_playtest/pull/289))
+
 ## [0.41.0](https://github.com/mcanevet/bevy_playtest/compare/v0.40.0...v0.41.0) - 2026-12-19
 
 ### Added
