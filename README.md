@@ -125,6 +125,12 @@ Details in the
 [declare your actions with Leafwing Input
 Manager](docs/how-to/declare-actions-leafwing.md).
 
+How much the bot actually explores is measured, not asserted: each
+fixture game has committed, falsifiable reach targets, and on the
+committed baseline the default bot reaches every required target on
+20/20 seeds — the per-target table lives in
+[exploration targets](docs/explanation/exploration-targets.md).
+
 The oracles watching every run:
 
 - **NaN transforms** — any non-finite `Transform.translation` fails.
@@ -178,6 +184,19 @@ itself](docs/explanation/how-the-harness-proves-itself.md) — and
 every strict JSON example in the reference docs is parsed and
 validated against the current grammar in CI, so those examples
 cannot rot silently.
+
+How much the oracles catch on realistic planted bugs is measured the
+same way: the committed
+[oracle benchmark](benchmark/README.md) baseline (8 fixture games,
+20 seeds × 5,000 frames, scheduler bot) catches 14 of 40 planted
+bugs — demon_stack 4/5, breakout 2/5, loading_screen 2/5, mines 2/5,
+alien_cake_addict, desk_toy, game_menu and thetawave 1/5 each
+(`benchmark/baseline/*.json`) — and missed bugs are classified
+(`exploration_gap`, `oracle_gap`, `indeterminate`, `error`) rather
+than hidden.
+Clean controls fire one gating finding only on unpatched thetawave
+(`nodes_in_bounds` on 4 of 20 clean seeds: entities in the
+unmodified game drift past the default ±1000 box).
 
 ## Going further
 
