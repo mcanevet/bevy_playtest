@@ -150,11 +150,13 @@ shape as `evaluate.yml`) and upload artifacts only.
    20-seed × 5,000-frame run. Results are uploaded as artifacts, never a
    required check.
    Full-run sizing: ordinary fixtures cost well under 180 min for 20
-   seeds (thetawave ~160 s/seed ≈ 53 min); the `loading_screen`
-   `unload_leaks_level_entities` leak variant costs ~15 min/seed
-   (~5 h for 20 seeds), so the variant job timeout is 360 minutes
-   (GitHub's hosted-runner maximum) to leave ample room for checkout,
-   fetch, build and upload.
+   seeds (thetawave ~160 s/seed ≈ 53 min). Each seed run has a 240 s
+   wall-clock kill switch: a planted bug that slows the game so much
+   it cannot simulate the frame budget in time is classified `starved`
+   in the combined report (a measurement failure, distinct from
+   `error`), and the variant job's 360-minute timeout (GitHub's
+   hosted-runner maximum) is sized for checkout, fetch, build and
+   upload, not for hung seeds.
 
 To exercise a single variant locally (after building the patched fixture
 binary with `--features playtest`):

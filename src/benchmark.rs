@@ -122,6 +122,11 @@ pub enum BugClassification {
     /// The bug was missed and its reach could not be decided from the
     /// state trace (manifest declared an honest `unmeasurable` reach).
     Indeterminate,
+    /// Every seed run hit the battery's wall-clock kill switch: the
+    /// planted bug slowed the game so much (e.g. a compounding entity
+    /// leak) that the frame budget could not be simulated at all. A
+    /// measurement failure, not evidence about catch/miss.
+    Starved,
     Error,
 }
 
@@ -382,7 +387,13 @@ pub fn run_variant_with_policy(
                 &BatteryConfig {
                     binary: binary.clone(),
                     scenario: scenario.clone(),
-                    timeout_secs: 900,
+                    // Below `DEFAULT_TIMEOUT_SECS`'s 300 s: a healthy
+                    // seed finishes in minutes; anything at the cap is
+                    // a stalled game (classified `starved`) and must
+                    // not eat the variant job's budget. Sized to cover
+                    // the slowest honest seed plus software-renderer
+                    // variance (observed ~110 s worst) with margin.
+                    timeout_secs: 240,
                     seed_override: Some(seed),
                     params_override: crate::params::policy_overrides(policy),
                 },
@@ -854,7 +865,14 @@ pub fn combine(
                 .any(|r| r.reach.as_ref().is_some_and(|reach| reach.satisfied));
         let reach_unmeasurable = matches!(&bug.reach, Some(Check::Unmeasurable(_)));
         let all_errors = !variant.runs.is_empty() && variant.runs.iter().all(|r| r.error.is_some());
-        let classification = if all_errors {
+        let all_starved = all_errors
+            && variant
+                .runs
+                .iter()
+                .all(|r| r.error.as_deref().is_some_and(|e| e.contains("timed out")));
+        let classification = if all_starved {
+            BugClassification::Starved
+        } else if all_errors {
             BugClassification::Error
         } else if caught {
             BugClassification::Caught
@@ -1520,6 +1538,19 @@ mod tests {
         bug.runs[0].status = "error".into();
         let report = combine(&m, vec![clean, bug]).unwrap();
         assert_eq!(report.bugs[0].classification, BugClassification::Error);
+    }
+
+    #[test]
+    fn all_run_timeouts_classify_as_starved() {
+        let m = manifest(&[("leaky", &[])]);
+        let clean = variant("clean", true, &[], vec![], None);
+        let mut bug = variant("leaky", false, &[], vec![], None);
+        for run in &mut bug.runs {
+            run.error = Some("run timed out after 240s (hung game?)".into());
+            run.status = "error".into();
+        }
+        let report = combine(&m, vec![clean, bug]).unwrap();
+        assert_eq!(report.bugs[0].classification, BugClassification::Starved);
     }
 
     #[test]
