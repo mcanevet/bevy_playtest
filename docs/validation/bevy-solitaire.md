@@ -71,7 +71,9 @@ the game at `/tmp/opencode/heldout/bevy-solitaire`:
    ```
 
 The tutorial's claim of a three-file integration held: `Cargo.toml`,
-`src/main.rs`, `tests/playtest.rs` and nothing else. No deviation from the
+`src/main.rs`, `tests/playtest.rs` and nothing else (plus the `cargo
+add`-regenerated `Cargo.lock` and the smoke scenario per tutorial step 6).
+No deviation from the
 documented steps; the `cargo add` auto-feature rename is the same docs
 improvement opportunity recorded in the [sokoban report](sokoban-rs.md).
 

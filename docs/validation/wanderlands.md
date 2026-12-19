@@ -146,8 +146,9 @@ single-member path). 2 seeds.
 | 43 | PASS | 1500 | 10.1 s | 0 gating; 30 warn-only |
 
 The bot walked the real game flow on both seeds: `MainMenu → NewWorld →
-InGame` (seed 42 entered the game at frame 271, seed 43 at 203; seed 43 also
-opened the `Inventory` screen at frame 1300) — i.e. the explorer generated a
+InGame` (seed 42 entered the game at frame 271, seed 43 at 203; seed 42 also
+opened the `Inventory` screen at frame 889 and seed 43 at frame 1300) —
+i.e. the explorer generated a
 new world from the menu and played inside a streamed voxel world, including
 world-gen mesh churn, day/night, fluids and crop growth.
 
@@ -174,7 +175,7 @@ stalled_progress_advisory run | f 0 n 1
   deliberately bursty: chunks stream in/out as the player moves
   (`src/world/streaming.rs`), so spawn/despawn deltas land in bursts and
   coincide with a per-tick resource change only by chance. The learned
-  associations sit just under the 100% confidence bar (83%–99%), which is
+  associations sit just under the 100% confidence bar (80%–99%), which is
   the signature of a heuristic stretched across two genuinely decoupled
   update disciplines, not of a game bug. Confirmed by read-only inspection:
   chunk streaming is the game's designed asynchronous path, and nothing in

@@ -96,7 +96,9 @@ at `/tmp/opencode/heldout/slay-the-crypt`:
    ```
 
 The tutorial's claim of a three-file integration held: `Cargo.toml`,
-`src/main.rs`, `tests/playtest.rs` and nothing else. **Zero game-shape
+`src/main.rs`, `tests/playtest.rs` and nothing else (plus the `cargo
+add`-regenerated `Cargo.lock` and the smoke scenario per tutorial step 6).
+**Zero game-shape
 deviations** — single `run()` site, the two-`.set()` chain passes through
 `PlaytestDefaultPlugins` unchanged, no `AssetPlugin::file_path` override
 (the game ships no assets), no build-script or workspace quirks. The
@@ -157,10 +159,14 @@ Scenario `playtests/smoke.json` (explorer bot, `duration_s: 25.0` →
 `BEVY_PLAYTEST_SCENARIO` + `BEVY_PLAYTEST_SEED` (the documented manual
 single-member path), report path on the home volume. 2 seeds.
 
-| seed | verdict | frames | wall | findings (gating) |
+| seed | verdict | frames | run-loop wall¹ | findings (gating) |
 |---|---|---|---|---|
-| 42 | FAIL | 1500 | 11.7 s | 1 × `frozen_world` (gating), 1 × `frozen_world_idle` (informational), 1 × `stalled_progress_advisory` (informational) |
-| 43 | FAIL | 1500 | 4.2 s | 1 × `frozen_world` (gating), 1 × `frozen_world_idle` (informational), 1 × `stalled_progress_advisory` (informational) |
+| 42 | FAIL | 1500 | 8.44 s | 1 × `frozen_world` (gating), 1 × `frozen_world_idle` (informational), 1 × `stalled_progress_advisory` (informational) |
+| 43 | FAIL | 1500 | 4.03 s | 1 × `frozen_world` (gating), 1 × `frozen_world_idle` (informational), 1 × `stalled_progress_advisory` (informational) |
+
+¹ Run-loop wall (the simulation loop only, excluding game boot): seed 42's
+boot-inclusive figure was 11.7 s and seed 43's 4.2 s. Basis kept consistent
+with the wall-vs-simulated-time note below.
 
 Both seeds produced **byte-identical verdicts, findings, and bot schedules**
 (same 72 actions at the same frames, 187 inputs, 35 candidates all tried,

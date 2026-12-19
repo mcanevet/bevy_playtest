@@ -10,7 +10,7 @@ integrator side and no game-code changes beyond the documented entry points.
 - **Upstream project**: [gjmoyer/atelier-chess](https://github.com/gjmoyer/atelier-chess)
   — "A cinematic, handcrafted chess atelier built with Bevy", MIT.
 - **Commit integrated**: `e228b76ac56389412292f92d729a5f4cb4fd7d76` (upstream
-  `main`, shallow clone, 2026-12-19).
+  `main`, shallow clone; commit dated 2026-12-12, integrated 2026-12-19).
 - **Bevy version**: 0.20.1 (game uses `bevy = "0.20.1"`, default features +
   `wav`/`dds`; harness release 0.42.0, also Bevy 0.20 — versions match, no
   override needed). Also a path workspace member (`engine/`, the chess +
@@ -85,7 +85,9 @@ at `/tmp/opencode/heldout/atelier-chess`:
    ```
 
 The tutorial's claim of a three-file integration held: `Cargo.toml`,
-`src/main.rs`, `tests/playtest.rs` and nothing else. One in-game placement
+`src/main.rs`, `tests/playtest.rs` and nothing else (plus the `cargo
+add`-regenerated `Cargo.lock` and the smoke scenario per tutorial step 6).
+One in-game placement
 choice counted as a (logged, documented) deviation — see below. The
 `cargo add` auto-feature rename is the same docs improvement opportunity
 recorded in both prior held-out reports.
@@ -146,7 +148,10 @@ volume; `/tmp` at 96%):
 - No compile errors of any kind in the playtest wiring. Despite the game's
   heavier render/audio feature set (double-precision deps: `bevy_atmosphere`-
   style backdrop, audio, dds textures), the 16 GiB virtual-memory ulimit held
-  on all three gates — no retry at the escalated 24 GiB ceiling was needed.
+  on all three gates — no retry at the escalated 24 GiB ceiling was needed
+  (the escalation headroom existed because a lower ulimit had SIGABRT'd
+  `bevy_pbr` LLVM compilation on a prior held-out game — sokoban-rs, at the
+  prescribed 8 GiB; chess itself stayed within 16 GiB).
 
 ## Smoke run results
 

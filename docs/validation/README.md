@@ -44,13 +44,18 @@ as unseen fixtures for the final evaluation.
 All games used harness release 0.42.0, integration via tutorial steps 1–4,
 two smoke seeds (42, 43), explorer bot, 25 s / 1500 frames per seed.
 
-| Game | Minutes to integrate | Game-side files touched | Deviations from the docs | Smoke verdicts (seed 42 / 43) | Gating findings |
+| Game | Minutes to integrate | Documented entry points (3)¹ | Deviations from the docs | Smoke verdicts (seed 42 / 43) | Gating findings |
 |---|---|---|---|---|---|
 | sokoban-rs | ~30 | 3 (`Cargo.toml`, `src/main.rs`, `tests/playtest.rs`) | none; `cargo add` auto-feature rename nit only | PASS / FAIL | 4 × `nodes_in_bounds` (seed 43) → true positive |
 | bevy-solitaire | ~15 | 3 (`Cargo.toml`, `src/main.rs`, `tests/playtest.rs`) | none; auto-feature rename nit only | PASS / PASS | 0 |
 | atelier-chess | ~35 | 3 (`Cargo.toml`, `src/main.rs`, `tests/playtest.rs`) | one documented judgment call: single `playtest_plugins()` insertion before the env-var branch, because `main()` has two `app.run()` sites; game's own `AssetPlugin::file_path` override bypasses `BEVY_ASSET_ROOT` | PASS / PASS | 0 |
 | slay-the-crypt | ~50 | 3 (`Cargo.toml`, `src/main.rs`, `tests/playtest.rs`) | zero game-shape deviations; one self-inflicted duplicate `[features]` key during fix-up (~1 min) | FAIL / FAIL (byte-identical) | 1 × `frozen_world` per seed → false-alarm candidate |
 | Wanderlands | ~55 | 3 (`Cargo.toml`, `src/app.rs` — the `DefaultPlugins` wiring lives there, not the one-line `main.rs` shim — and `tests/playtest.rs`), plus the `cargo add` side-effect `Cargo.lock` bump it chose to flag | structural, not doc conflicts: helper pair placement moved to `src/app.rs`; game offers its own `WANDERLANDS_DATA_DIR` override for data-folder containment | PASS / PASS | 0 gating; 29–30 warn-only |
+
+¹ The column counts the 3 documented entry points; every game's working tree
+also gained `playtests/smoke.json` and a regenerated `Cargo.lock` from
+`cargo add` — 4 files created (Wanderlands' report discloses the `Cargo.lock`
+bump; the other integrations' logs list `playtests/smoke.json` too).
 
 ## Findings across the five
 
@@ -80,7 +85,7 @@ two smoke seeds (42, 43), explorer bot, 25 s / 1500 frames per seed.
   findings)**: per-tick resources (`PlayTime`, `PointedAt`, `Water`, …)
   paired against burstily-(de)spawning chunk-mesh components (`WorldMesh<_>`,
   `CaveLayer`) whose lifecycle is the game's designed asynchronous chunk
-  streaming (`src/world/streaming.rs`); associations sit at 83–99%, just
+  streaming (`src/world/streaming.rs`); associations sit at 80–99%, just
   under the confidence bar. Pure-oracle-side candidate (low-frequency or
   known-bursty exclusions), not a game bug. See
   [wanderlands.md](wanderlands.md#smoke-triage-notes).
@@ -124,9 +129,10 @@ them (none are harness bugs):
 
 ## Bottom line
 
-Quick-start-only integration met the ≤30-minute target on 3 of 5 games
-(~15 / ~30 / ~35 / ~50 / ~55 — sokoban-rs sat exactly on the line and
-atelier-chess at ~35 were the border cases), **zero harness changes were
+Quick-start-only integration met the 30-minute integration guideline from
+the plan on 2 of 5 games (~15 / ~30 / ~35 / ~50 / ~55 — solitaire ~15 and
+sokoban-rs ~30 met it; atelier-chess ~35 was just over; crypt ~50 and
+Wanderlands ~55 were well over), **zero harness changes were
 needed on any game**, and day one surfaced **1 real bug candidate**
 (sokoban-rs' `auto_solve` zip-ordering drift). All five reports remain at
 status *integration + smoke done; full evaluation TODO*: the 20-seed sweeps,

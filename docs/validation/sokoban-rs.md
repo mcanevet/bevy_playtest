@@ -70,7 +70,9 @@ the game at `/tmp/opencode/heldout/sokoban-rs`:
    ```
 
 The tutorial's claim of a three-file integration held: `Cargo.toml`,
-`src/main.rs`, `tests/playtest.rs` and nothing else. No deviation from the
+`src/main.rs`, `tests/playtest.rs` and nothing else (plus the `cargo
+add`-regenerated `Cargo.lock` and the smoke scenario per tutorial step 6).
+No deviation from the
 documented steps; the `cargo add` auto-feature rename is arguably a doc
 improvement opportunity (see obstacles).
 
@@ -155,7 +157,9 @@ Interesting-not-yet-adjudicated observations, candidates for the full pass:
   (0 sec) … Solution: dllUdrruLLUluurDDlDRddlUrrruL…") and the level was
   marked solved — the explorer can finish levels by driving the solver UI.
 - On seed 43 the solver logged `Solver: No solution (0 sec)` twice — playing
-  imported/malformed levels may reach unsolvable states reachable by a player.
+  imported/malformed levels may reach unsolvable states reachable by a player
+  (count reconstructed from the state trace's five `AutoSolve` entries, since
+  raw stdout logs were not persisted).
 - The game logs `Loading levels from files` and reads its bundled `assets/`
   relative to the executable directory (worked from the cargo target dir;
   `cargo package`-style relocation is untested).
@@ -179,9 +183,10 @@ Evidence from read-only inspection of the unmodified game source
   tick while `AutoSolve` is active, and `smooth_tile_motion`
   (`src/systems/render.rs`) lerps every `(Transform, GridPosition)` entity
   toward its (changing) grid target.
-- Seed 43 logged `Solver: No solution` twice, i.e. the game entered
-  `AutoSolve` repeatedly — matching the frame-1124 onset after the frame-13
-  click.
+- Seed 43 logged `Solver: No solution` twice (count reconstructed from the
+  state trace's five `AutoSolve` entries; raw stdout logs were not
+  persisted), i.e. the game entered `AutoSolve` repeatedly — matching the
+  frame-1124 onset after the frame-13 click.
 
 Severity: visual/progress-display bug during auto-solve playback
 (cosmetic-leaning but on the unmodified game's real code path); flagged for
