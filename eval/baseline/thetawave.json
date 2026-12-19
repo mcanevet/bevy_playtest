@@ -26,206 +26,1967 @@
   "runs": [
     {
       "seed": 1,
-      "status": "Pass",
-      "wall_s": 160.2,
+      "status": "Fail",
+      "wall_s": 121.498740558,
       "violation_rules": [
         "log_warn",
+        "nodes_in_bounds",
+        "resource_world_mismatch",
         "stalled_progress_advisory"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "log_warn (bevy_core_pipeline::tonemapping): Camera 537v0 has `Tonemapping::None` with `DebandDither::Enabled`, so dithering has no effect. Use `Tonemapping::Linear` to keep dithering, or set `DebandDither::Disabled`. (x2)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> fixture_thetawave::animation::AnimationComponent): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `AnimationComponent` (fixture_thetawave::animation::AnimationComponent) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> fixture_thetawave::background::PlanetComponent): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `PlanetComponent` (fixture_thetawave::background::PlanetComponent) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> fixture_thetawave::background::StarLightComponent): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `StarLightComponent` (fixture_thetawave::background::StarLightComponent) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> thetawave_interface::states::CharacterSelectionCleanup): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `CharacterSelectionCleanup` (thetawave_interface::states::CharacterSelectionCleanup) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> thetawave_interface::states::GameCleanup): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `GameCleanup` (thetawave_interface::states::GameCleanup) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "log_warn (log): Encountered an error in command `<bevy_ecs::system::commands::entity_command::despawn::{{closure}} as bevy_ecs::system::commands::entity_command::EntityCommand>::with_entity::{{closure}}`: Entity despawned: The entity with ID 577v8 is invalid; its index now has generation 9.\nNote that interacting with a despawned entity is the most common cause of this error but there are others\n\n    If you were attempting to apply a command to this entity,\n    and want to handle this error gracefully, consider using `EntityCommands::queue_handled` or `queue_silenced`.\n (x5)",
+        "nodes_in_bounds (606v13): entity 606v13 out of bounds and still moving away after 30 frames: (1.28, 1074.56, 5.00)",
+        "stalled_progress_advisory (world): churning-but-dead: the frame loop stayed alive (frozen_world never triggered) across 8 complete windows of 8.0s, the first starting at frame 480 and the last at frame 4320, while no verifiable game state changed; ticker-suppressed (heartbeat) channels: none; advisory: the scenario does not declare what progress means (markers, include_paths or require_surface), so this window may be a quiet stretch rather than a dead game"
+      ],
+      "coverage": {
+        "places_reached": 26,
+        "candidates_seen": 102,
+        "candidates_tried": 73,
+        "candidates_reacted": 36,
+        "candidates_never_tried": 29,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 23,
+            "tried": 17,
+            "reacted": 7,
+            "never_tried": 6
+          },
+          {
+            "evidence": "code",
+            "seen": 2,
+            "tried": 2,
+            "reacted": 1,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 21,
+            "tried": 21,
+            "reacted": 21,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 27,
+            "tried": 4,
+            "reacted": 3,
+            "never_tried": 23
+          },
+          {
+            "evidence": "blind",
+            "seen": 29,
+            "tried": 29,
+            "reacted": 4,
+            "never_tried": 0
+          }
+        ],
+        "never_tried": [
+          "click:left#e572v0",
+          "click:left#e575v0",
+          "click:left#e578v0",
+          "click:left#e609v2",
+          "click:left#e642v2",
+          "click:left#e643v2",
+          "click:left||[107, 108, 109, 243, 244, 245, 246, 247, 248, 249, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 396, 606, 640, 660]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 654]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 655]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 656]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 657]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 658]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 659]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 661]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 662]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 663]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 590, 593, 604, 615, 616, 621, 668, 697, 700, 701, 710, 711, 713, 714, 728, 733, 734, 736, 738, 742, 809, 829]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 590, 593, 604, 615, 616, 668, 697, 700, 701, 710, 711, 713, 714, 728, 733, 734, 736, 738, 742, 809, 829]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 604, 809, 829]",
+          "click:left||[23, 105, 106, 107, 108, 109, 165, 166, 363, 668, 676, 809, 857]",
+          "click:left||[23, 105, 106, 107, 108, 109, 165, 166, 363, 809, 857, 951]",
+          "click:left||[83, 107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 604, 648, 649, 847]",
+          "click:left||[83, 107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 648, 649, 664]",
+          "click:left||[83, 107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 648, 649]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 590, 593, 604, 615, 616, 621, 668, 697, 700, 701, 710, 711, 713, 714, 728, 733, 734, 736, 738, 742, 809, 829]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 590, 593, 604, 615, 616, 668, 697, 700, 701, 710, 711, 713, 714, 728, 733, 734, 736, 738, 742, 809, 829]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 604, 809, 829]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 165, 166, 363, 668, 676, 809, 857]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 165, 166, 363, 809, 857, 951]"
+        ]
+      }
     },
     {
       "seed": 2,
       "status": "Pass",
-      "wall_s": 159.4,
+      "wall_s": 123.425533836,
       "violation_rules": [
         "log_warn",
+        "resource_world_mismatch",
         "stalled_progress_advisory"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "log_warn (bevy_core_pipeline::tonemapping): Camera 537v0 has `Tonemapping::None` with `DebandDither::Enabled`, so dithering has no effect. Use `Tonemapping::Linear` to keep dithering, or set `DebandDither::Disabled`. (x2)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> fixture_thetawave::animation::AnimationComponent): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `AnimationComponent` (fixture_thetawave::animation::AnimationComponent) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> fixture_thetawave::background::PlanetComponent): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `PlanetComponent` (fixture_thetawave::background::PlanetComponent) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> fixture_thetawave::background::StarLightComponent): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `StarLightComponent` (fixture_thetawave::background::StarLightComponent) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> thetawave_interface::states::CharacterSelectionCleanup): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `CharacterSelectionCleanup` (thetawave_interface::states::CharacterSelectionCleanup) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> thetawave_interface::states::GameCleanup): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `GameCleanup` (thetawave_interface::states::GameCleanup) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "log_warn (log): Encountered an error in command `<bevy_ecs::system::commands::entity_command::despawn::{{closure}} as bevy_ecs::system::commands::entity_command::EntityCommand>::with_entity::{{closure}}`: Entity despawned: The entity with ID 602v41 is invalid; its index now has generation 42.\nNote that interacting with a despawned entity is the most common cause of this error but there are others\n\n    If you were attempting to apply a command to this entity,\n    and want to handle this error gracefully, consider using `EntityCommands::queue_handled` or `queue_silenced`.\n (x5)",
+        "stalled_progress_advisory (world): churning-but-dead: the frame loop stayed alive (frozen_world never triggered) across 8 complete windows of 8.0s, the first starting at frame 480 and the last at frame 4320, while no verifiable game state changed; ticker-suppressed (heartbeat) channels: none; advisory: the scenario does not declare what progress means (markers, include_paths or require_surface), so this window may be a quiet stretch rather than a dead game"
+      ],
+      "coverage": {
+        "places_reached": 30,
+        "candidates_seen": 106,
+        "candidates_tried": 75,
+        "candidates_reacted": 39,
+        "candidates_never_tried": 31,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 23,
+            "tried": 16,
+            "reacted": 8,
+            "never_tried": 7
+          },
+          {
+            "evidence": "code",
+            "seen": 2,
+            "tried": 2,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 23,
+            "tried": 23,
+            "reacted": 23,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 29,
+            "tried": 5,
+            "reacted": 4,
+            "never_tried": 24
+          },
+          {
+            "evidence": "blind",
+            "seen": 29,
+            "tried": 29,
+            "reacted": 4,
+            "never_tried": 0
+          }
+        ],
+        "never_tried": [
+          "click:left#e572v0",
+          "click:left#e575v0",
+          "click:left#e578v0",
+          "click:left#e610v2",
+          "click:left#e638v2",
+          "click:left#e641v2",
+          "click:left#e645v2",
+          "click:left||[107, 108, 109, 243, 244, 245, 246, 247, 248, 249, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 396, 606, 639, 659]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 653]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 654]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 655]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 656]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 657]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 658]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 660]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 661]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 662]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 590, 593, 604, 614, 615, 620, 667, 695, 698, 699, 708, 709, 711, 712, 726, 731, 732, 734, 736, 740, 798, 818]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 593, 603, 604, 614, 667, 695, 699, 708, 709, 726, 798, 818]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 593, 603, 604, 614, 667, 708, 709, 726, 798, 818]",
+          "click:left||[23, 105, 106, 107, 108, 109, 165, 166, 363, 667, 668, 798, 846]",
+          "click:left||[23, 105, 106, 107, 108, 109, 165, 166, 363, 798, 846, 951]",
+          "click:left||[83, 107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 604, 647, 648, 836]",
+          "click:left||[83, 107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 647, 648, 663]",
+          "click:left||[83, 107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 647, 648]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 590, 593, 604, 614, 615, 620, 667, 695, 698, 699, 708, 709, 711, 712, 726, 731, 732, 734, 736, 740, 798, 818]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 590, 593, 604, 614, 615, 667, 695, 698, 699, 708, 709, 711, 712, 726, 731, 732, 734, 736, 740, 798, 818]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 593, 603, 604, 614, 667, 695, 699, 708, 709, 726, 798, 818]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 593, 603, 604, 614, 667, 708, 709, 726, 798, 818]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 165, 166, 363, 667, 668, 798, 846]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 165, 166, 363, 798, 846, 951]"
+        ]
+      }
     },
     {
       "seed": 3,
       "status": "Pass",
-      "wall_s": 159.0,
+      "wall_s": 123.071249043,
       "violation_rules": [
         "log_warn",
+        "resource_world_mismatch",
         "stalled_progress_advisory"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "log_warn (bevy_core_pipeline::tonemapping): Camera 537v0 has `Tonemapping::None` with `DebandDither::Enabled`, so dithering has no effect. Use `Tonemapping::Linear` to keep dithering, or set `DebandDither::Disabled`. (x3)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> fixture_thetawave::animation::AnimationComponent): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `AnimationComponent` (fixture_thetawave::animation::AnimationComponent) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> fixture_thetawave::background::PlanetComponent): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `PlanetComponent` (fixture_thetawave::background::PlanetComponent) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> fixture_thetawave::background::StarLightComponent): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `StarLightComponent` (fixture_thetawave::background::StarLightComponent) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> thetawave_interface::states::CharacterSelectionCleanup): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `CharacterSelectionCleanup` (thetawave_interface::states::CharacterSelectionCleanup) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> thetawave_interface::states::GameCleanup): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `GameCleanup` (thetawave_interface::states::GameCleanup) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "log_warn (log): Encountered an error in command `<bevy_ecs::system::commands::entity_command::despawn::{{closure}} as bevy_ecs::system::commands::entity_command::EntityCommand>::with_entity::{{closure}}`: Entity despawned: The entity with ID 587v9 is invalid; its index now has generation 10.\nNote that interacting with a despawned entity is the most common cause of this error but there are others\n\n    If you were attempting to apply a command to this entity,\n    and want to handle this error gracefully, consider using `EntityCommands::queue_handled` or `queue_silenced`.\n (x8)",
+        "resource_world_mismatch (thetawave_interface::game::historical_metrics::UserStatsByPlayerForCurrentGameCache <-> fixture_thetawave::animation::AnimationComponent): component `AnimationComponent` (fixture_thetawave::animation::AnimationComponent) had lifecycle delta +1 (spawn/despawn) at frame 4646 but resource `UserStatsByPlayerForCurrentGameCache` (thetawave_interface::game::historical_metrics::UserStatsByPlayerForCurrentGameCache) did not change within \u00b11 frame (resource delta 0); learned lifecycle->resource association: 27/30 events coincident (90%) at establishment (current 417/421, 99%; MIN_EVENTS=4)",
+        "resource_world_mismatch (thetawave_interface::game::historical_metrics::UserStatsByPlayerForCurrentGameCache <-> thetawave_interface::states::GameCleanup): component `GameCleanup` (thetawave_interface::states::GameCleanup) had lifecycle delta +3 (spawn/despawn) at frame 4646 but resource `UserStatsByPlayerForCurrentGameCache` (thetawave_interface::game::historical_metrics::UserStatsByPlayerForCurrentGameCache) did not change within \u00b11 frame (resource delta 0); learned lifecycle->resource association: 9/10 events coincident (90%) at establishment (current 448/450, 100%; MIN_EVENTS=4)",
+        "stalled_progress_advisory (world): churning-but-dead: the frame loop stayed alive (frozen_world never triggered) across 7 complete windows of 8.0s, the first starting at frame 480 and the last at frame 3840, while no verifiable game state changed; ticker-suppressed (heartbeat) channels: none; advisory: the scenario does not declare what progress means (markers, include_paths or require_surface), so this window may be a quiet stretch rather than a dead game"
+      ],
+      "coverage": {
+        "places_reached": 32,
+        "candidates_seen": 115,
+        "candidates_tried": 80,
+        "candidates_reacted": 29,
+        "candidates_never_tried": 35,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 31,
+            "tried": 23,
+            "reacted": 11,
+            "never_tried": 8
+          },
+          {
+            "evidence": "code",
+            "seen": 2,
+            "tried": 2,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 17,
+            "tried": 17,
+            "reacted": 17,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 36,
+            "tried": 9,
+            "reacted": 0,
+            "never_tried": 27
+          },
+          {
+            "evidence": "blind",
+            "seen": 29,
+            "tried": 29,
+            "reacted": 1,
+            "never_tried": 0
+          }
+        ],
+        "never_tried": [
+          "click:left#e572v0",
+          "click:left#e575v0",
+          "click:left#e578v0",
+          "click:left#e610v2",
+          "click:left#e638v2",
+          "click:left#e641v2",
+          "click:left#e645v2",
+          "click:left#e750v81",
+          "click:left||[107, 108, 109, 243, 244, 245, 246, 247, 248, 249, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 396, 605, 638, 658]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 652]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 653]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 654]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 655]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 656]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 657]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 659]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 660]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 661]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 589, 592, 603, 613, 614, 619, 693, 695, 698, 699, 708, 709, 711, 712, 726, 731, 732, 734, 736, 740, 799, 819]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 589, 592, 603, 613, 614, 693, 695, 698, 699, 708, 709, 711, 712, 726, 731, 732, 734, 736, 740, 799, 819]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 592, 602, 603, 613, 693, 695, 699, 708, 709, 726, 799, 819]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 592, 602, 603, 613, 693, 708, 709, 726, 799, 819]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 603, 799, 819]",
+          "click:left||[23, 105, 106, 107, 108, 109, 165, 166, 363, 666, 693, 799, 847]",
+          "click:left||[23, 105, 106, 107, 108, 109, 165, 166, 363, 799, 847, 951]",
+          "click:left||[83, 107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 603, 646, 647, 837]",
+          "click:left||[83, 107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 646, 647, 662]",
+          "click:left||[83, 107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 646, 647]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 589, 592, 603, 613, 614, 619, 693, 695, 698, 699, 708, 709, 711, 712, 726, 731, 732, 734, 736, 740, 799, 819]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 589, 592, 603, 613, 614, 693, 695, 698, 699, 708, 709, 711, 712, 726, 731, 732, 734, 736, 740, 799, 819]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 592, 602, 603, 613, 693, 695, 699, 708, 709, 726, 799, 819]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 592, 602, 603, 613, 693, 708, 709, 726, 799, 819]"
+        ]
+      }
     },
     {
       "seed": 4,
-      "status": "Fail",
-      "wall_s": 164.1,
+      "status": "Pass",
+      "wall_s": 127.632963785,
       "violation_rules": [
         "log_warn",
-        "nodes_in_bounds",
+        "resource_world_mismatch",
         "stalled_progress_advisory"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "log_warn (bevy_core_pipeline::tonemapping): Camera 537v0 has `Tonemapping::None` with `DebandDither::Enabled`, so dithering has no effect. Use `Tonemapping::Linear` to keep dithering, or set `DebandDither::Disabled`. (x2)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> fixture_thetawave::animation::AnimationComponent): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `AnimationComponent` (fixture_thetawave::animation::AnimationComponent) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> fixture_thetawave::background::PlanetComponent): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `PlanetComponent` (fixture_thetawave::background::PlanetComponent) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> fixture_thetawave::background::StarLightComponent): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `StarLightComponent` (fixture_thetawave::background::StarLightComponent) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> thetawave_interface::states::CharacterSelectionCleanup): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `CharacterSelectionCleanup` (thetawave_interface::states::CharacterSelectionCleanup) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> thetawave_interface::states::GameCleanup): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `GameCleanup` (thetawave_interface::states::GameCleanup) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "log_warn (log): Encountered an error in command `<bevy_ecs::system::commands::entity_command::despawn::{{closure}} as bevy_ecs::system::commands::entity_command::EntityCommand>::with_entity::{{closure}}`: Entity despawned: The entity with ID 583v19 is invalid; its index now has generation 20.\nNote that interacting with a despawned entity is the most common cause of this error but there are others\n\n    If you were attempting to apply a command to this entity,\n    and want to handle this error gracefully, consider using `EntityCommands::queue_handled` or `queue_silenced`.\n (x4)",
+        "stalled_progress_advisory (world): churning-but-dead: the frame loop stayed alive (frozen_world never triggered) across 8 complete windows of 8.0s, the first starting at frame 480 and the last at frame 4320, while no verifiable game state changed; ticker-suppressed (heartbeat) channels: none; advisory: the scenario does not declare what progress means (markers, include_paths or require_surface), so this window may be a quiet stretch rather than a dead game"
+      ],
+      "coverage": {
+        "places_reached": 28,
+        "candidates_seen": 102,
+        "candidates_tried": 72,
+        "candidates_reacted": 36,
+        "candidates_never_tried": 30,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 23,
+            "tried": 16,
+            "reacted": 8,
+            "never_tried": 7
+          },
+          {
+            "evidence": "code",
+            "seen": 2,
+            "tried": 2,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 21,
+            "tried": 21,
+            "reacted": 21,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 27,
+            "tried": 4,
+            "reacted": 3,
+            "never_tried": 23
+          },
+          {
+            "evidence": "blind",
+            "seen": 29,
+            "tried": 29,
+            "reacted": 4,
+            "never_tried": 0
+          }
+        ],
+        "never_tried": [
+          "click:left#e572v0",
+          "click:left#e575v0",
+          "click:left#e578v0",
+          "click:left#e610v2",
+          "click:left#e638v2",
+          "click:left#e641v2",
+          "click:left#e645v2",
+          "click:left||[107, 108, 109, 243, 244, 245, 246, 247, 248, 249, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 396, 610, 641, 661]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 655]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 656]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 657]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 658]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 659]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 660]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 662]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 663]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 664]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 594, 597, 608, 618, 619, 624, 688, 697, 700, 701, 710, 711, 713, 714, 728, 733, 734, 736, 738, 742, 809, 829]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 594, 597, 608, 618, 619, 688, 697, 700, 701, 710, 711, 713, 714, 728, 733, 734, 736, 738, 742, 809, 829]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 608, 809, 829]",
+          "click:left||[23, 105, 106, 107, 108, 109, 165, 166, 363, 676, 688, 809, 857]",
+          "click:left||[23, 105, 106, 107, 108, 109, 165, 166, 363, 809, 857, 951]",
+          "click:left||[83, 107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 608, 649, 650, 847]",
+          "click:left||[83, 107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 649, 650, 665]",
+          "click:left||[83, 107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 649, 650]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 594, 597, 608, 618, 619, 624, 688, 697, 700, 701, 710, 711, 713, 714, 728, 733, 734, 736, 738, 742, 809, 829]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 594, 597, 608, 618, 619, 688, 697, 700, 701, 710, 711, 713, 714, 728, 733, 734, 736, 738, 742, 809, 829]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 608, 809, 829]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 165, 166, 363, 676, 688, 809, 857]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 165, 166, 363, 809, 857, 951]"
+        ]
+      }
     },
     {
       "seed": 5,
-      "status": "Fail",
-      "wall_s": 162.8,
+      "status": "Pass",
+      "wall_s": 136.495449792,
       "violation_rules": [
         "log_warn",
-        "nodes_in_bounds",
+        "resource_world_mismatch",
         "stalled_progress_advisory"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "log_warn (bevy_core_pipeline::tonemapping): Camera 537v0 has `Tonemapping::None` with `DebandDither::Enabled`, so dithering has no effect. Use `Tonemapping::Linear` to keep dithering, or set `DebandDither::Disabled`. (x2)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> fixture_thetawave::animation::AnimationComponent): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `AnimationComponent` (fixture_thetawave::animation::AnimationComponent) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> fixture_thetawave::background::PlanetComponent): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `PlanetComponent` (fixture_thetawave::background::PlanetComponent) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> fixture_thetawave::background::StarLightComponent): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `StarLightComponent` (fixture_thetawave::background::StarLightComponent) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> thetawave_interface::states::CharacterSelectionCleanup): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `CharacterSelectionCleanup` (thetawave_interface::states::CharacterSelectionCleanup) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> thetawave_interface::states::GameCleanup): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `GameCleanup` (thetawave_interface::states::GameCleanup) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "log_warn (log): Encountered an error in command `<bevy_ecs::system::commands::entity_command::despawn::{{closure}} as bevy_ecs::system::commands::entity_command::EntityCommand>::with_entity::{{closure}}`: Entity despawned: The entity with ID 657v8 is invalid; its index now has generation 9.\nNote that interacting with a despawned entity is the most common cause of this error but there are others\n\n    If you were attempting to apply a command to this entity,\n    and want to handle this error gracefully, consider using `EntityCommands::queue_handled` or `queue_silenced`.\n (x7)",
+        "stalled_progress_advisory (world): churning-but-dead: the frame loop stayed alive (frozen_world never triggered) across 8 complete windows of 8.0s, the first starting at frame 480 and the last at frame 4320, while no verifiable game state changed; ticker-suppressed (heartbeat) channels: none; advisory: the scenario does not declare what progress means (markers, include_paths or require_surface), so this window may be a quiet stretch rather than a dead game"
+      ],
+      "coverage": {
+        "places_reached": 29,
+        "candidates_seen": 106,
+        "candidates_tried": 72,
+        "candidates_reacted": 32,
+        "candidates_never_tried": 34,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 23,
+            "tried": 16,
+            "reacted": 7,
+            "never_tried": 7
+          },
+          {
+            "evidence": "code",
+            "seen": 2,
+            "tried": 2,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 20,
+            "tried": 20,
+            "reacted": 20,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 32,
+            "tried": 5,
+            "reacted": 3,
+            "never_tried": 27
+          },
+          {
+            "evidence": "blind",
+            "seen": 29,
+            "tried": 29,
+            "reacted": 2,
+            "never_tried": 0
+          }
+        ],
+        "never_tried": [
+          "click:left#e572v0",
+          "click:left#e575v0",
+          "click:left#e578v0",
+          "click:left#e610v2",
+          "click:left#e638v2",
+          "click:left#e641v2",
+          "click:left#e645v2",
+          "click:left||[107, 108, 109, 243, 244, 245, 246, 247, 248, 249, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 396, 620, 651, 671]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 665]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 666]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 667]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 668]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 669]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 670]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 672]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 673]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 674]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 604, 607, 618, 628, 629, 698, 707, 710, 711, 720, 721, 723, 724, 738, 743, 744, 746, 748, 752, 809, 829]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 607, 617, 618, 628, 698, 707, 711, 720, 721, 738, 809, 829]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 607, 617, 618, 628, 698, 720, 721, 738, 809, 829]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 607, 618, 628, 636, 640, 698, 707, 710, 711, 720, 721, 723, 724, 727, 738, 748, 809, 829]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 618, 809, 829]",
+          "click:left||[23, 105, 106, 107, 108, 109, 165, 166, 363, 585, 698, 809, 857]",
+          "click:left||[23, 105, 106, 107, 108, 109, 165, 166, 363, 809, 857, 951]",
+          "click:left||[83, 107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 618, 659, 660, 847]",
+          "click:left||[83, 107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 659, 660, 675]",
+          "click:left||[83, 107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 659, 660]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 604, 607, 618, 628, 629, 698, 707, 710, 711, 720, 721, 723, 724, 738, 743, 744, 746, 748, 752, 809, 829]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 607, 617, 618, 628, 698, 707, 711, 720, 721, 738, 809, 829]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 607, 617, 618, 628, 698, 720, 721, 738, 809, 829]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 607, 618, 628, 636, 640, 698, 707, 710, 711, 720, 721, 723, 724, 727, 738, 748, 809, 829]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 618, 809, 829]"
+        ]
+      }
     },
     {
       "seed": 6,
-      "status": "Pass",
-      "wall_s": 162.2,
+      "status": "Fail",
+      "wall_s": 117.853496221,
       "violation_rules": [
         "log_warn",
+        "nodes_in_bounds",
+        "resource_world_mismatch",
         "stalled_progress_advisory"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "log_warn (bevy_core_pipeline::tonemapping): Camera 537v0 has `Tonemapping::None` with `DebandDither::Enabled`, so dithering has no effect. Use `Tonemapping::Linear` to keep dithering, or set `DebandDither::Disabled`. (x2)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> fixture_thetawave::animation::AnimationComponent): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `AnimationComponent` (fixture_thetawave::animation::AnimationComponent) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> fixture_thetawave::background::PlanetComponent): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `PlanetComponent` (fixture_thetawave::background::PlanetComponent) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> fixture_thetawave::background::StarLightComponent): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `StarLightComponent` (fixture_thetawave::background::StarLightComponent) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> thetawave_interface::states::CharacterSelectionCleanup): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `CharacterSelectionCleanup` (thetawave_interface::states::CharacterSelectionCleanup) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> thetawave_interface::states::GameCleanup): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `GameCleanup` (thetawave_interface::states::GameCleanup) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "log_warn (log): Encountered an error in command `<bevy_ecs::system::commands::entity_command::despawn::{{closure}} as bevy_ecs::system::commands::entity_command::EntityCommand>::with_entity::{{closure}}`: Entity despawned: The entity with ID 746v13 is invalid; its index now has generation 14.\nNote that interacting with a despawned entity is the most common cause of this error but there are others\n\n    If you were attempting to apply a command to this entity,\n    and want to handle this error gracefully, consider using `EntityCommands::queue_handled` or `queue_silenced`.\n (x4)",
+        "nodes_in_bounds (574v13): entity 574v13 out of bounds and still moving away after 30 frames: (0.23, 1126.50, 5.00)",
+        "stalled_progress_advisory (world): churning-but-dead: the frame loop stayed alive (frozen_world never triggered) across 8 complete windows of 8.0s, the first starting at frame 480 and the last at frame 4320, while no verifiable game state changed; ticker-suppressed (heartbeat) channels: none; advisory: the scenario does not declare what progress means (markers, include_paths or require_surface), so this window may be a quiet stretch rather than a dead game"
+      ],
+      "coverage": {
+        "places_reached": 26,
+        "candidates_seen": 100,
+        "candidates_tried": 72,
+        "candidates_reacted": 34,
+        "candidates_never_tried": 28,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 23,
+            "tried": 16,
+            "reacted": 8,
+            "never_tried": 7
+          },
+          {
+            "evidence": "code",
+            "seen": 2,
+            "tried": 2,
+            "reacted": 2,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 19,
+            "tried": 19,
+            "reacted": 19,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 27,
+            "tried": 6,
+            "reacted": 2,
+            "never_tried": 21
+          },
+          {
+            "evidence": "blind",
+            "seen": 29,
+            "tried": 29,
+            "reacted": 3,
+            "never_tried": 0
+          }
+        ],
+        "never_tried": [
+          "click:left#e572v0",
+          "click:left#e575v0",
+          "click:left#e578v0",
+          "click:left#e610v2",
+          "click:left#e638v2",
+          "click:left#e641v2",
+          "click:left#e645v2",
+          "click:left||[107, 108, 109, 243, 244, 245, 246, 247, 248, 249, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 396, 606, 639, 659]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 653]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 654]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 655]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 656]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 657]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 658]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 660]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 661]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 662]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 590, 593, 604, 614, 615, 675, 696, 699, 700, 709, 710, 712, 713, 727, 732, 733, 735, 737, 741, 809, 829]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 604, 809, 829]",
+          "click:left||[23, 105, 106, 107, 108, 109, 165, 166, 363, 582, 675, 809, 857]",
+          "click:left||[23, 105, 106, 107, 108, 109, 165, 166, 363, 809, 857, 951]",
+          "click:left||[83, 107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 604, 647, 648, 847]",
+          "click:left||[83, 107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 647, 648, 663]",
+          "click:left||[83, 107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 647, 648]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 590, 593, 604, 614, 615, 675, 696, 699, 700, 709, 710, 712, 713, 727, 732, 733, 735, 737, 741, 809, 829]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 604, 809, 829]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 165, 166, 363, 582, 675, 809, 857]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 165, 166, 363, 809, 857, 951]"
+        ]
+      }
     },
     {
       "seed": 7,
       "status": "Pass",
-      "wall_s": 163.3,
+      "wall_s": 126.928886752,
       "violation_rules": [
         "log_warn",
+        "resource_world_mismatch",
         "stalled_progress_advisory"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "log_warn (bevy_core_pipeline::tonemapping): Camera 537v0 has `Tonemapping::None` with `DebandDither::Enabled`, so dithering has no effect. Use `Tonemapping::Linear` to keep dithering, or set `DebandDither::Disabled`. (x2)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> fixture_thetawave::animation::AnimationComponent): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `AnimationComponent` (fixture_thetawave::animation::AnimationComponent) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> fixture_thetawave::background::PlanetComponent): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `PlanetComponent` (fixture_thetawave::background::PlanetComponent) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> fixture_thetawave::background::StarLightComponent): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `StarLightComponent` (fixture_thetawave::background::StarLightComponent) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> thetawave_interface::states::CharacterSelectionCleanup): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `CharacterSelectionCleanup` (thetawave_interface::states::CharacterSelectionCleanup) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> thetawave_interface::states::GameCleanup): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `GameCleanup` (thetawave_interface::states::GameCleanup) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "log_warn (log): Encountered an error in command `<bevy_ecs::system::commands::entity_command::despawn::{{closure}} as bevy_ecs::system::commands::entity_command::EntityCommand>::with_entity::{{closure}}`: Entity despawned: The entity with ID 592v15 is invalid; its index now has generation 16.\nNote that interacting with a despawned entity is the most common cause of this error but there are others\n\n    If you were attempting to apply a command to this entity,\n    and want to handle this error gracefully, consider using `EntityCommands::queue_handled` or `queue_silenced`.\n (x5)",
+        "stalled_progress_advisory (world): churning-but-dead: the frame loop stayed alive (frozen_world never triggered) across 8 complete windows of 8.0s, the first starting at frame 480 and the last at frame 4320, while no verifiable game state changed; ticker-suppressed (heartbeat) channels: none; advisory: the scenario does not declare what progress means (markers, include_paths or require_surface), so this window may be a quiet stretch rather than a dead game"
+      ],
+      "coverage": {
+        "places_reached": 31,
+        "candidates_seen": 106,
+        "candidates_tried": 74,
+        "candidates_reacted": 39,
+        "candidates_never_tried": 32,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 23,
+            "tried": 16,
+            "reacted": 9,
+            "never_tried": 7
+          },
+          {
+            "evidence": "code",
+            "seen": 2,
+            "tried": 2,
+            "reacted": 2,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 22,
+            "tried": 22,
+            "reacted": 22,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 30,
+            "tried": 5,
+            "reacted": 2,
+            "never_tried": 25
+          },
+          {
+            "evidence": "blind",
+            "seen": 29,
+            "tried": 29,
+            "reacted": 4,
+            "never_tried": 0
+          }
+        ],
+        "never_tried": [
+          "click:left#e572v0",
+          "click:left#e575v0",
+          "click:left#e578v0",
+          "click:left#e610v2",
+          "click:left#e638v2",
+          "click:left#e641v2",
+          "click:left#e645v2",
+          "click:left||[107, 108, 109, 243, 244, 245, 246, 247, 248, 249, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 396, 610, 641, 661]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 655]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 656]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 657]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 658]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 659]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 660]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 662]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 663]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 664]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 594, 597, 608, 618, 619, 624, 694, 695, 698, 699, 708, 709, 711, 712, 726, 731, 732, 734, 736, 740, 809, 829]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 597, 607, 608, 618, 694, 695, 699, 708, 709, 726, 809, 829]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 597, 607, 608, 618, 694, 708, 709, 726, 809, 829]",
+          "click:left||[23, 105, 106, 107, 108, 109, 165, 166, 363, 587, 694, 809, 857]",
+          "click:left||[23, 105, 106, 107, 108, 109, 165, 166, 363, 809, 857, 951]",
+          "click:left||[83, 107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 608, 649, 650, 847]",
+          "click:left||[83, 107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 649, 650, 665]",
+          "click:left||[83, 107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 649, 650]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 594, 597, 608, 618, 619, 624, 694, 695, 698, 699, 708, 709, 711, 712, 726, 731, 732, 734, 736, 740, 809, 829]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 594, 597, 608, 618, 619, 694, 695, 698, 699, 708, 709, 711, 712, 726, 731, 732, 734, 736, 740, 809, 829]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 597, 607, 608, 618, 694, 695, 699, 708, 709, 726, 809, 829]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 597, 607, 608, 618, 694, 708, 709, 726, 809, 829]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 608, 809, 829]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 165, 166, 363, 587, 694, 809, 857]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 165, 166, 363, 809, 857, 951]"
+        ]
+      }
     },
     {
       "seed": 8,
       "status": "Fail",
-      "wall_s": 164.3,
+      "wall_s": 122.316681972,
       "violation_rules": [
         "log_warn",
         "nodes_in_bounds",
+        "resource_world_mismatch",
         "stalled_progress_advisory"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "log_warn (bevy_core_pipeline::tonemapping): Camera 537v0 has `Tonemapping::None` with `DebandDither::Enabled`, so dithering has no effect. Use `Tonemapping::Linear` to keep dithering, or set `DebandDither::Disabled`. (x2)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> fixture_thetawave::animation::AnimationComponent): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `AnimationComponent` (fixture_thetawave::animation::AnimationComponent) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> fixture_thetawave::background::PlanetComponent): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `PlanetComponent` (fixture_thetawave::background::PlanetComponent) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> fixture_thetawave::background::StarLightComponent): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `StarLightComponent` (fixture_thetawave::background::StarLightComponent) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> thetawave_interface::states::CharacterSelectionCleanup): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `CharacterSelectionCleanup` (thetawave_interface::states::CharacterSelectionCleanup) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> thetawave_interface::states::GameCleanup): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `GameCleanup` (thetawave_interface::states::GameCleanup) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "log_warn (log): Encountered an error in command `<bevy_ecs::system::commands::entity_command::despawn::{{closure}} as bevy_ecs::system::commands::entity_command::EntityCommand>::with_entity::{{closure}}`: Entity despawned: The entity with ID 571v13 is invalid; its index now has generation 14.\nNote that interacting with a despawned entity is the most common cause of this error but there are others\n\n    If you were attempting to apply a command to this entity,\n    and want to handle this error gracefully, consider using `EntityCommands::queue_handled` or `queue_silenced`.\n (x7)",
+        "nodes_in_bounds (782v2): entity 782v2 out of bounds and still moving away after 30 frames: (-28.92, 1317.40, 6.00)",
+        "stalled_progress_advisory (world): churning-but-dead: the frame loop stayed alive (frozen_world never triggered) across 8 complete windows of 8.0s, the first starting at frame 480 and the last at frame 4320, while no verifiable game state changed; ticker-suppressed (heartbeat) channels: none; advisory: the scenario does not declare what progress means (markers, include_paths or require_surface), so this window may be a quiet stretch rather than a dead game"
+      ],
+      "coverage": {
+        "places_reached": 34,
+        "candidates_seen": 108,
+        "candidates_tried": 72,
+        "candidates_reacted": 36,
+        "candidates_never_tried": 36,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 23,
+            "tried": 16,
+            "reacted": 7,
+            "never_tried": 7
+          },
+          {
+            "evidence": "code",
+            "seen": 2,
+            "tried": 2,
+            "reacted": 1,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 21,
+            "tried": 21,
+            "reacted": 21,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 33,
+            "tried": 4,
+            "reacted": 3,
+            "never_tried": 29
+          },
+          {
+            "evidence": "blind",
+            "seen": 29,
+            "tried": 29,
+            "reacted": 4,
+            "never_tried": 0
+          }
+        ],
+        "never_tried": [
+          "click:left#e572v0",
+          "click:left#e575v0",
+          "click:left#e578v0",
+          "click:left#e610v2",
+          "click:left#e638v2",
+          "click:left#e641v2",
+          "click:left#e645v2",
+          "click:left||[107, 108, 109, 243, 244, 245, 246, 247, 248, 249, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 396, 619, 650, 670]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 664]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 665]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 666]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 667]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 668]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 669]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 671]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 672]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 673]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 603, 606, 617, 627, 628, 633, 703, 704, 707, 708, 717, 718, 720, 721, 735, 740, 741, 743, 745, 749, 807, 827]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 603, 606, 617, 627, 628, 703, 704, 707, 708, 717, 718, 720, 721, 735, 740, 741, 743, 745, 749, 807, 827]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 606, 616, 617, 627, 703, 704, 708, 717, 718, 735, 807, 827]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 606, 616, 617, 627, 703, 717, 718, 735, 807, 827]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 606, 617, 627, 635, 639, 703, 704, 707, 708, 717, 718, 720, 721, 724, 735, 745, 807, 827]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 617, 807, 827]",
+          "click:left||[23, 105, 106, 107, 108, 109, 165, 166, 363, 590, 703, 807, 855]",
+          "click:left||[23, 105, 106, 107, 108, 109, 165, 166, 363, 807, 855, 951]",
+          "click:left||[83, 107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 617, 658, 659, 845]",
+          "click:left||[83, 107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 658, 659, 674]",
+          "click:left||[83, 107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 658, 659]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 603, 606, 617, 627, 628, 633, 703, 704, 707, 708, 717, 718, 720, 721, 735, 740, 741, 743, 745, 749, 807, 827]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 603, 606, 617, 627, 628, 703, 704, 707, 708, 717, 718, 720, 721, 735, 740, 741, 743, 745, 749, 807, 827]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 606, 616, 617, 627, 703, 704, 708, 717, 718, 735, 807, 827]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 606, 616, 617, 627, 703, 717, 718, 735, 807, 827]"
+        ]
+      }
     },
     {
       "seed": 9,
       "status": "Pass",
-      "wall_s": 168.6,
+      "wall_s": 125.926035359,
       "violation_rules": [
         "log_warn",
+        "resource_world_mismatch",
         "stalled_progress_advisory"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "log_warn (bevy_core_pipeline::tonemapping): Camera 537v0 has `Tonemapping::None` with `DebandDither::Enabled`, so dithering has no effect. Use `Tonemapping::Linear` to keep dithering, or set `DebandDither::Disabled`. (x2)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> fixture_thetawave::animation::AnimationComponent): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `AnimationComponent` (fixture_thetawave::animation::AnimationComponent) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> fixture_thetawave::background::PlanetComponent): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `PlanetComponent` (fixture_thetawave::background::PlanetComponent) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> fixture_thetawave::background::StarLightComponent): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `StarLightComponent` (fixture_thetawave::background::StarLightComponent) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> thetawave_interface::states::CharacterSelectionCleanup): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `CharacterSelectionCleanup` (thetawave_interface::states::CharacterSelectionCleanup) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> thetawave_interface::states::GameCleanup): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `GameCleanup` (thetawave_interface::states::GameCleanup) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "log_warn (log): Encountered an error in command `<bevy_ecs::system::commands::entity_command::despawn::{{closure}} as bevy_ecs::system::commands::entity_command::EntityCommand>::with_entity::{{closure}}`: Entity despawned: The entity with ID 597v5 is invalid; its index now has generation 6.\nNote that interacting with a despawned entity is the most common cause of this error but there are others\n\n    If you were attempting to apply a command to this entity,\n    and want to handle this error gracefully, consider using `EntityCommands::queue_handled` or `queue_silenced`.\n (x1)",
+        "stalled_progress_advisory (world): churning-but-dead: the frame loop stayed alive (frozen_world never triggered) across 8 complete windows of 8.0s, the first starting at frame 480 and the last at frame 4320, while no verifiable game state changed; ticker-suppressed (heartbeat) channels: none; advisory: the scenario does not declare what progress means (markers, include_paths or require_surface), so this window may be a quiet stretch rather than a dead game"
+      ],
+      "coverage": {
+        "places_reached": 45,
+        "candidates_seen": 112,
+        "candidates_tried": 76,
+        "candidates_reacted": 37,
+        "candidates_never_tried": 36,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 23,
+            "tried": 18,
+            "reacted": 8,
+            "never_tried": 5
+          },
+          {
+            "evidence": "code",
+            "seen": 2,
+            "tried": 2,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 22,
+            "tried": 22,
+            "reacted": 22,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 36,
+            "tried": 5,
+            "reacted": 4,
+            "never_tried": 31
+          },
+          {
+            "evidence": "blind",
+            "seen": 29,
+            "tried": 29,
+            "reacted": 3,
+            "never_tried": 0
+          }
+        ],
+        "never_tried": [
+          "click:left#e572v0",
+          "click:left#e575v0",
+          "click:left#e578v0",
+          "click:left#e607v2",
+          "click:left#e609v2",
+          "click:left||[107, 108, 109, 243, 244, 245, 246, 247, 248, 249, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 396, 621, 652, 672]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 666]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 667]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 668]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 669]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 670]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 671]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 673]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 674]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 675]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 605, 608, 619, 629, 630, 635, 679, 707, 710, 711, 720, 721, 723, 724, 738, 743, 744, 746, 748, 752, 809, 829]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 605, 608, 619, 629, 630, 679, 707, 710, 711, 720, 721, 723, 724, 738, 743, 744, 746, 748, 752, 809, 829]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 608, 618, 619, 629, 679, 707, 711, 720, 721, 738, 809, 829]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 608, 618, 619, 629, 679, 720, 721, 738, 809, 829]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 608, 619, 629, 636, 679, 707, 710, 711, 720, 721, 723, 724, 727, 738, 746, 748, 809, 829]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 608, 619, 629, 636, 679, 720, 721, 723, 724, 727, 738, 746, 748, 809, 829]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 608, 619, 629, 637, 641, 679, 707, 710, 711, 720, 721, 723, 724, 727, 738, 748, 809, 829]",
+          "click:left||[23, 105, 106, 107, 108, 109, 165, 166, 363, 597, 679, 809, 857]",
+          "click:left||[23, 105, 106, 107, 108, 109, 165, 166, 363, 809, 857, 951]",
+          "click:left||[83, 107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 619, 660, 661, 847]",
+          "click:left||[83, 107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 660, 661, 676]",
+          "click:left||[83, 107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 660, 661]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 605, 608, 619, 629, 630, 635, 679, 707, 710, 711, 720, 721, 723, 724, 738, 743, 744, 746, 748, 752, 809, 829]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 605, 608, 619, 629, 630, 679, 707, 710, 711, 720, 721, 723, 724, 738, 743, 744, 746, 748, 752, 809, 829]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 608, 618, 619, 629, 679, 707, 711, 720, 721, 738, 809, 829]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 608, 618, 619, 629, 679, 720, 721, 738, 809, 829]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 608, 619, 629, 636, 679, 707, 710, 711, 720, 721, 723, 724, 727, 738, 746, 748, 809, 829]"
+        ]
+      }
     },
     {
       "seed": 10,
       "status": "Pass",
-      "wall_s": 163.3,
+      "wall_s": 125.028953072,
       "violation_rules": [
         "log_warn",
+        "resource_world_mismatch",
         "stalled_progress_advisory"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "log_warn (bevy_core_pipeline::tonemapping): Camera 537v0 has `Tonemapping::None` with `DebandDither::Enabled`, so dithering has no effect. Use `Tonemapping::Linear` to keep dithering, or set `DebandDither::Disabled`. (x2)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> fixture_thetawave::animation::AnimationComponent): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `AnimationComponent` (fixture_thetawave::animation::AnimationComponent) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> fixture_thetawave::background::PlanetComponent): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `PlanetComponent` (fixture_thetawave::background::PlanetComponent) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> fixture_thetawave::background::StarLightComponent): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `StarLightComponent` (fixture_thetawave::background::StarLightComponent) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> thetawave_interface::states::CharacterSelectionCleanup): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `CharacterSelectionCleanup` (thetawave_interface::states::CharacterSelectionCleanup) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> thetawave_interface::states::GameCleanup): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `GameCleanup` (thetawave_interface::states::GameCleanup) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "log_warn (log): Encountered an error in command `<bevy_ecs::system::commands::entity_command::despawn::{{closure}} as bevy_ecs::system::commands::entity_command::EntityCommand>::with_entity::{{closure}}`: Entity despawned: The entity with ID 654v12 is invalid; its index now has generation 13.\nNote that interacting with a despawned entity is the most common cause of this error but there are others\n\n    If you were attempting to apply a command to this entity,\n    and want to handle this error gracefully, consider using `EntityCommands::queue_handled` or `queue_silenced`.\n (x2)",
+        "stalled_progress_advisory (world): churning-but-dead: the frame loop stayed alive (frozen_world never triggered) across 8 complete windows of 8.0s, the first starting at frame 480 and the last at frame 4320, while no verifiable game state changed; ticker-suppressed (heartbeat) channels: none; advisory: the scenario does not declare what progress means (markers, include_paths or require_surface), so this window may be a quiet stretch rather than a dead game"
+      ],
+      "coverage": {
+        "places_reached": 46,
+        "candidates_seen": 113,
+        "candidates_tried": 74,
+        "candidates_reacted": 38,
+        "candidates_never_tried": 39,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 23,
+            "tried": 17,
+            "reacted": 8,
+            "never_tried": 6
+          },
+          {
+            "evidence": "code",
+            "seen": 2,
+            "tried": 2,
+            "reacted": 1,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 22,
+            "tried": 22,
+            "reacted": 22,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 37,
+            "tried": 4,
+            "reacted": 3,
+            "never_tried": 33
+          },
+          {
+            "evidence": "blind",
+            "seen": 29,
+            "tried": 29,
+            "reacted": 4,
+            "never_tried": 0
+          }
+        ],
+        "never_tried": [
+          "click:left#e572v0",
+          "click:left#e575v0",
+          "click:left#e578v0",
+          "click:left#e609v2",
+          "click:left#e642v2",
+          "click:left#e643v2",
+          "click:left||[107, 108, 109, 243, 244, 245, 246, 247, 248, 249, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 396, 614, 648, 668]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 662]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 663]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 664]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 665]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 666]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 667]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 669]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 670]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 671]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 598, 601, 612, 623, 624, 629, 705, 706, 709, 710, 719, 720, 722, 723, 737, 742, 743, 745, 747, 751, 809, 829]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 598, 601, 612, 623, 624, 705, 706, 709, 710, 719, 720, 722, 723, 737, 742, 743, 745, 747, 751, 809, 829]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 598, 601, 612, 623, 624, 705, 706, 709, 710, 719, 720, 722, 723, 742, 743, 745, 747, 751, 809, 829]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 601, 611, 612, 623, 705, 706, 710, 719, 720, 737, 809, 829]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 601, 611, 612, 623, 705, 719, 720, 737, 809, 829]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 601, 612, 623, 630, 705, 706, 709, 710, 719, 720, 722, 723, 726, 737, 745, 747, 809, 829]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 601, 612, 623, 630, 705, 719, 720, 722, 723, 726, 737, 745, 747, 809, 829]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 612, 809, 829]",
+          "click:left||[23, 105, 106, 107, 108, 109, 165, 166, 363, 704, 705, 809, 857]",
+          "click:left||[23, 105, 106, 107, 108, 109, 165, 166, 363, 809, 857, 951]",
+          "click:left||[83, 107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 612, 656, 657, 847]",
+          "click:left||[83, 107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 656, 657, 672]",
+          "click:left||[83, 107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 656, 657]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 598, 601, 612, 623, 624, 629, 705, 706, 709, 710, 719, 720, 722, 723, 737, 742, 743, 745, 747, 751, 809, 829]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 598, 601, 612, 623, 624, 705, 706, 709, 710, 719, 720, 722, 723, 737, 742, 743, 745, 747, 751, 809, 829]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 598, 601, 612, 623, 624, 705, 706, 709, 710, 719, 720, 722, 723, 742, 743, 745, 747, 751, 809, 829]"
+        ]
+      }
     },
     {
       "seed": 11,
       "status": "Pass",
-      "wall_s": 157.0,
+      "wall_s": 129.238996064,
       "violation_rules": [
         "log_warn",
+        "resource_world_mismatch",
         "stalled_progress_advisory"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "log_warn (bevy_core_pipeline::tonemapping): Camera 537v0 has `Tonemapping::None` with `DebandDither::Enabled`, so dithering has no effect. Use `Tonemapping::Linear` to keep dithering, or set `DebandDither::Disabled`. (x2)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> fixture_thetawave::animation::AnimationComponent): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `AnimationComponent` (fixture_thetawave::animation::AnimationComponent) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> fixture_thetawave::background::PlanetComponent): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `PlanetComponent` (fixture_thetawave::background::PlanetComponent) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> fixture_thetawave::background::StarLightComponent): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `StarLightComponent` (fixture_thetawave::background::StarLightComponent) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> thetawave_interface::states::CharacterSelectionCleanup): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `CharacterSelectionCleanup` (thetawave_interface::states::CharacterSelectionCleanup) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> thetawave_interface::states::GameCleanup): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `GameCleanup` (thetawave_interface::states::GameCleanup) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "log_warn (log): Encountered an error in command `<bevy_ecs::system::commands::entity_command::despawn::{{closure}} as bevy_ecs::system::commands::entity_command::EntityCommand>::with_entity::{{closure}}`: Entity despawned: The entity with ID 657v8 is invalid; its index now has generation 9.\nNote that interacting with a despawned entity is the most common cause of this error but there are others\n\n    If you were attempting to apply a command to this entity,\n    and want to handle this error gracefully, consider using `EntityCommands::queue_handled` or `queue_silenced`.\n (x3)",
+        "stalled_progress_advisory (world): churning-but-dead: the frame loop stayed alive (frozen_world never triggered) across 8 complete windows of 8.0s, the first starting at frame 480 and the last at frame 4320, while no verifiable game state changed; ticker-suppressed (heartbeat) channels: none; advisory: the scenario does not declare what progress means (markers, include_paths or require_surface), so this window may be a quiet stretch rather than a dead game"
+      ],
+      "coverage": {
+        "places_reached": 22,
+        "candidates_seen": 100,
+        "candidates_tried": 72,
+        "candidates_reacted": 35,
+        "candidates_never_tried": 28,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 23,
+            "tried": 16,
+            "reacted": 7,
+            "never_tried": 7
+          },
+          {
+            "evidence": "code",
+            "seen": 2,
+            "tried": 2,
+            "reacted": 1,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 21,
+            "tried": 21,
+            "reacted": 21,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 25,
+            "tried": 4,
+            "reacted": 2,
+            "never_tried": 21
+          },
+          {
+            "evidence": "blind",
+            "seen": 29,
+            "tried": 29,
+            "reacted": 4,
+            "never_tried": 0
+          }
+        ],
+        "never_tried": [
+          "click:left#e572v0",
+          "click:left#e575v0",
+          "click:left#e578v0",
+          "click:left#e610v2",
+          "click:left#e638v2",
+          "click:left#e641v2",
+          "click:left#e645v2",
+          "click:left||[107, 108, 109, 243, 244, 245, 246, 247, 248, 249, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 396, 608, 639, 659]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 653]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 654]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 655]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 656]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 657]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 658]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 660]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 661]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 662]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 595, 605, 606, 616, 676, 697, 701, 710, 711, 728, 809, 829]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 595, 605, 606, 616, 676, 710, 711, 728, 809, 829]",
+          "click:left||[23, 105, 106, 107, 108, 109, 165, 166, 363, 666, 676, 809, 857]",
+          "click:left||[23, 105, 106, 107, 108, 109, 165, 166, 363, 809, 857, 951]",
+          "click:left||[83, 107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 606, 647, 648, 847]",
+          "click:left||[83, 107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 647, 648, 663]",
+          "click:left||[83, 107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 647, 648]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 595, 605, 606, 616, 676, 697, 701, 710, 711, 728, 809, 829]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 595, 605, 606, 616, 676, 710, 711, 728, 809, 829]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 165, 166, 363, 666, 676, 809, 857]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 165, 166, 363, 809, 857, 951]"
+        ]
+      }
     },
     {
       "seed": 12,
       "status": "Pass",
-      "wall_s": 158.9,
+      "wall_s": 125.521950409,
       "violation_rules": [
         "log_warn",
+        "resource_world_mismatch",
         "stalled_progress_advisory"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "log_warn (bevy_core_pipeline::tonemapping): Camera 537v0 has `Tonemapping::None` with `DebandDither::Enabled`, so dithering has no effect. Use `Tonemapping::Linear` to keep dithering, or set `DebandDither::Disabled`. (x2)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> fixture_thetawave::animation::AnimationComponent): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `AnimationComponent` (fixture_thetawave::animation::AnimationComponent) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> fixture_thetawave::background::PlanetComponent): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `PlanetComponent` (fixture_thetawave::background::PlanetComponent) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> fixture_thetawave::background::StarLightComponent): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `StarLightComponent` (fixture_thetawave::background::StarLightComponent) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> thetawave_interface::states::CharacterSelectionCleanup): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `CharacterSelectionCleanup` (thetawave_interface::states::CharacterSelectionCleanup) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> thetawave_interface::states::GameCleanup): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `GameCleanup` (thetawave_interface::states::GameCleanup) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "stalled_progress_advisory (world): churning-but-dead: the frame loop stayed alive (frozen_world never triggered) across 8 complete windows of 8.0s, the first starting at frame 480 and the last at frame 4320, while no verifiable game state changed; ticker-suppressed (heartbeat) channels: none; advisory: the scenario does not declare what progress means (markers, include_paths or require_surface), so this window may be a quiet stretch rather than a dead game"
+      ],
+      "coverage": {
+        "places_reached": 32,
+        "candidates_seen": 108,
+        "candidates_tried": 73,
+        "candidates_reacted": 33,
+        "candidates_never_tried": 35,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 23,
+            "tried": 18,
+            "reacted": 8,
+            "never_tried": 5
+          },
+          {
+            "evidence": "code",
+            "seen": 2,
+            "tried": 2,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 20,
+            "tried": 20,
+            "reacted": 20,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 34,
+            "tried": 4,
+            "reacted": 2,
+            "never_tried": 30
+          },
+          {
+            "evidence": "blind",
+            "seen": 29,
+            "tried": 29,
+            "reacted": 3,
+            "never_tried": 0
+          }
+        ],
+        "never_tried": [
+          "click:left#e572v0",
+          "click:left#e575v0",
+          "click:left#e578v0",
+          "click:left#e607v2",
+          "click:left#e609v2",
+          "click:left||[107, 108, 109, 243, 244, 245, 246, 247, 248, 249, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 396, 605, 638, 658]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 652]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 653]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 654]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 655]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 656]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 657]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 659]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 660]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 661]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 592, 602, 603, 613, 666, 704, 708, 717, 718, 735, 808, 828]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 592, 602, 603, 613, 666, 717, 718, 735, 808, 828]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 592, 603, 613, 620, 666, 704, 707, 708, 717, 718, 720, 721, 724, 735, 743, 745, 808, 828]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 592, 603, 613, 620, 666, 717, 718, 720, 721, 724, 735, 743, 745, 808, 828]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 592, 603, 613, 621, 625, 666, 704, 707, 708, 717, 718, 720, 721, 724, 735, 745, 808, 828]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 603, 808, 828]",
+          "click:left||[23, 105, 106, 107, 108, 109, 165, 166, 363, 666, 703, 808, 856]",
+          "click:left||[23, 105, 106, 107, 108, 109, 165, 166, 363, 808, 856, 951]",
+          "click:left||[83, 107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 603, 646, 647, 846]",
+          "click:left||[83, 107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 646, 647, 662]",
+          "click:left||[83, 107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 646, 647]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 589, 592, 603, 613, 614, 666, 704, 707, 708, 717, 718, 720, 721, 735, 740, 741, 743, 745, 749, 808, 828]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 592, 602, 603, 613, 666, 704, 708, 717, 718, 735, 808, 828]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 592, 602, 603, 613, 666, 717, 718, 735, 808, 828]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 592, 603, 613, 620, 666, 704, 707, 708, 717, 718, 720, 721, 724, 735, 743, 745, 808, 828]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 592, 603, 613, 620, 666, 717, 718, 720, 721, 724, 735, 743, 745, 808, 828]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 592, 603, 613, 621, 625, 666, 704, 707, 708, 717, 718, 720, 721, 724, 735, 745, 808, 828]"
+        ]
+      }
     },
     {
       "seed": 13,
       "status": "Pass",
-      "wall_s": 158.0,
+      "wall_s": 117.902119348,
       "violation_rules": [
         "log_warn",
+        "resource_world_mismatch",
         "stalled_progress_advisory"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "log_warn (bevy_core_pipeline::tonemapping): Camera 537v0 has `Tonemapping::None` with `DebandDither::Enabled`, so dithering has no effect. Use `Tonemapping::Linear` to keep dithering, or set `DebandDither::Disabled`. (x2)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> fixture_thetawave::animation::AnimationComponent): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `AnimationComponent` (fixture_thetawave::animation::AnimationComponent) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> fixture_thetawave::background::PlanetComponent): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `PlanetComponent` (fixture_thetawave::background::PlanetComponent) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> fixture_thetawave::background::StarLightComponent): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `StarLightComponent` (fixture_thetawave::background::StarLightComponent) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> thetawave_interface::states::CharacterSelectionCleanup): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `CharacterSelectionCleanup` (thetawave_interface::states::CharacterSelectionCleanup) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> thetawave_interface::states::GameCleanup): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `GameCleanup` (thetawave_interface::states::GameCleanup) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "log_warn (log): Encountered an error in command `<bevy_ecs::system::commands::entity_command::despawn::{{closure}} as bevy_ecs::system::commands::entity_command::EntityCommand>::with_entity::{{closure}}`: Entity despawned: The entity with ID 685v14 is invalid; its index now has generation 15.\nNote that interacting with a despawned entity is the most common cause of this error but there are others\n\n    If you were attempting to apply a command to this entity,\n    and want to handle this error gracefully, consider using `EntityCommands::queue_handled` or `queue_silenced`.\n (x5)",
+        "stalled_progress_advisory (world): churning-but-dead: the frame loop stayed alive (frozen_world never triggered) across 8 complete windows of 8.0s, the first starting at frame 480 and the last at frame 4320, while no verifiable game state changed; ticker-suppressed (heartbeat) channels: none; advisory: the scenario does not declare what progress means (markers, include_paths or require_surface), so this window may be a quiet stretch rather than a dead game"
+      ],
+      "coverage": {
+        "places_reached": 26,
+        "candidates_seen": 102,
+        "candidates_tried": 73,
+        "candidates_reacted": 38,
+        "candidates_never_tried": 29,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 23,
+            "tried": 17,
+            "reacted": 10,
+            "never_tried": 6
+          },
+          {
+            "evidence": "code",
+            "seen": 2,
+            "tried": 2,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 21,
+            "tried": 21,
+            "reacted": 21,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 27,
+            "tried": 4,
+            "reacted": 3,
+            "never_tried": 23
+          },
+          {
+            "evidence": "blind",
+            "seen": 29,
+            "tried": 29,
+            "reacted": 4,
+            "never_tried": 0
+          }
+        ],
+        "never_tried": [
+          "click:left#e572v0",
+          "click:left#e575v0",
+          "click:left#e578v0",
+          "click:left#e609v2",
+          "click:left#e642v2",
+          "click:left#e643v2",
+          "click:left||[107, 108, 109, 243, 244, 245, 246, 247, 248, 249, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 396, 606, 639, 659]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 653]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 654]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 655]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 656]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 657]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 658]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 660]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 661]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 662]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 590, 593, 604, 614, 615, 620, 693, 706, 709, 710, 719, 720, 722, 723, 737, 742, 743, 745, 747, 751, 808, 828]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 590, 593, 604, 614, 615, 693, 706, 709, 710, 719, 720, 722, 723, 737, 742, 743, 745, 747, 751, 808, 828]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 604, 808, 828]",
+          "click:left||[23, 105, 106, 107, 108, 109, 165, 166, 363, 685, 693, 808, 856]",
+          "click:left||[23, 105, 106, 107, 108, 109, 165, 166, 363, 808, 856, 951]",
+          "click:left||[83, 107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 604, 647, 648, 846]",
+          "click:left||[83, 107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 647, 648, 663]",
+          "click:left||[83, 107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 647, 648]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 590, 593, 604, 614, 615, 620, 693, 706, 709, 710, 719, 720, 722, 723, 737, 742, 743, 745, 747, 751, 808, 828]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 590, 593, 604, 614, 615, 693, 706, 709, 710, 719, 720, 722, 723, 737, 742, 743, 745, 747, 751, 808, 828]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 604, 808, 828]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 165, 166, 363, 685, 693, 808, 856]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 165, 166, 363, 808, 856, 951]"
+        ]
+      }
     },
     {
       "seed": 14,
       "status": "Pass",
-      "wall_s": 160.3,
+      "wall_s": 111.736229682,
       "violation_rules": [
         "log_warn",
+        "resource_world_mismatch",
         "stalled_progress_advisory"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "log_warn (bevy_core_pipeline::tonemapping): Camera 537v0 has `Tonemapping::None` with `DebandDither::Enabled`, so dithering has no effect. Use `Tonemapping::Linear` to keep dithering, or set `DebandDither::Disabled`. (x2)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> fixture_thetawave::animation::AnimationComponent): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `AnimationComponent` (fixture_thetawave::animation::AnimationComponent) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> fixture_thetawave::background::PlanetComponent): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `PlanetComponent` (fixture_thetawave::background::PlanetComponent) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> fixture_thetawave::background::StarLightComponent): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `StarLightComponent` (fixture_thetawave::background::StarLightComponent) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> thetawave_interface::states::CharacterSelectionCleanup): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `CharacterSelectionCleanup` (thetawave_interface::states::CharacterSelectionCleanup) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> thetawave_interface::states::GameCleanup): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `GameCleanup` (thetawave_interface::states::GameCleanup) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "log_warn (log): Encountered an error in command `<bevy_ecs::system::commands::entity_command::despawn::{{closure}} as bevy_ecs::system::commands::entity_command::EntityCommand>::with_entity::{{closure}}`: Entity despawned: The entity with ID 764v22 is invalid; its index now has generation 23.\nNote that interacting with a despawned entity is the most common cause of this error but there are others\n\n    If you were attempting to apply a command to this entity,\n    and want to handle this error gracefully, consider using `EntityCommands::queue_handled` or `queue_silenced`.\n (x4)",
+        "stalled_progress_advisory (world): churning-but-dead: the frame loop stayed alive (frozen_world never triggered) across 8 complete windows of 8.0s, the first starting at frame 480 and the last at frame 4320, while no verifiable game state changed; ticker-suppressed (heartbeat) channels: none; advisory: the scenario does not declare what progress means (markers, include_paths or require_surface), so this window may be a quiet stretch rather than a dead game"
+      ],
+      "coverage": {
+        "places_reached": 30,
+        "candidates_seen": 104,
+        "candidates_tried": 74,
+        "candidates_reacted": 39,
+        "candidates_never_tried": 30,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 23,
+            "tried": 17,
+            "reacted": 11,
+            "never_tried": 6
+          },
+          {
+            "evidence": "code",
+            "seen": 2,
+            "tried": 2,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 22,
+            "tried": 22,
+            "reacted": 22,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 28,
+            "tried": 4,
+            "reacted": 3,
+            "never_tried": 24
+          },
+          {
+            "evidence": "blind",
+            "seen": 29,
+            "tried": 29,
+            "reacted": 3,
+            "never_tried": 0
+          }
+        ],
+        "never_tried": [
+          "click:left#e572v0",
+          "click:left#e575v0",
+          "click:left#e578v0",
+          "click:left#e609v2",
+          "click:left#e642v2",
+          "click:left#e643v2",
+          "click:left||[107, 108, 109, 243, 244, 245, 246, 247, 248, 249, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 396, 606, 639, 659]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 653]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 654]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 655]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 656]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 657]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 658]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 660]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 661]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 662]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 574, 590, 593, 604, 614, 615, 620, 706, 709, 710, 719, 720, 722, 723, 737, 742, 743, 745, 747, 751, 809, 829]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 574, 590, 593, 604, 614, 615, 706, 709, 710, 719, 720, 722, 723, 737, 742, 743, 745, 747, 751, 809, 829]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 574, 590, 593, 604, 614, 615, 706, 709, 710, 719, 720, 722, 723, 742, 743, 745, 747, 751, 809, 829]",
+          "click:left||[23, 105, 106, 107, 108, 109, 165, 166, 363, 574, 796, 809, 857]",
+          "click:left||[23, 105, 106, 107, 108, 109, 165, 166, 363, 809, 857, 951]",
+          "click:left||[83, 107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 604, 647, 648, 847]",
+          "click:left||[83, 107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 647, 648, 663]",
+          "click:left||[83, 107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 647, 648]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 574, 590, 593, 604, 614, 615, 620, 706, 709, 710, 719, 720, 722, 723, 737, 742, 743, 745, 747, 751, 809, 829]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 574, 590, 593, 604, 614, 615, 706, 709, 710, 719, 720, 722, 723, 737, 742, 743, 745, 747, 751, 809, 829]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 574, 590, 593, 604, 614, 615, 706, 709, 710, 719, 720, 722, 723, 742, 743, 745, 747, 751, 809, 829]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 604, 809, 829]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 165, 166, 363, 574, 796, 809, 857]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 165, 166, 363, 809, 857, 951]"
+        ]
+      }
     },
     {
       "seed": 15,
-      "status": "Pass",
-      "wall_s": 163.4,
+      "status": "Fail",
+      "wall_s": 114.946044212,
       "violation_rules": [
         "log_warn",
+        "nodes_in_bounds",
+        "resource_world_mismatch",
         "stalled_progress_advisory"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "log_warn (bevy_core_pipeline::tonemapping): Camera 537v0 has `Tonemapping::None` with `DebandDither::Enabled`, so dithering has no effect. Use `Tonemapping::Linear` to keep dithering, or set `DebandDither::Disabled`. (x2)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> fixture_thetawave::animation::AnimationComponent): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `AnimationComponent` (fixture_thetawave::animation::AnimationComponent) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> fixture_thetawave::background::PlanetComponent): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `PlanetComponent` (fixture_thetawave::background::PlanetComponent) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> fixture_thetawave::background::StarLightComponent): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `StarLightComponent` (fixture_thetawave::background::StarLightComponent) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> thetawave_interface::states::CharacterSelectionCleanup): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `CharacterSelectionCleanup` (thetawave_interface::states::CharacterSelectionCleanup) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> thetawave_interface::states::GameCleanup): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `GameCleanup` (thetawave_interface::states::GameCleanup) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "log_warn (log): Encountered an error in command `<bevy_ecs::system::commands::entity_command::despawn::{{closure}} as bevy_ecs::system::commands::entity_command::EntityCommand>::with_entity::{{closure}}`: Entity despawned: The entity with ID 595v9 is invalid; its index now has generation 10.\nNote that interacting with a despawned entity is the most common cause of this error but there are others\n\n    If you were attempting to apply a command to this entity,\n    and want to handle this error gracefully, consider using `EntityCommands::queue_handled` or `queue_silenced`.\n (x6)",
+        "nodes_in_bounds (576v13): entity 576v13 out of bounds and still moving away after 30 frames: (-0.00, 1028.17, 5.00)",
+        "stalled_progress_advisory (world): churning-but-dead: the frame loop stayed alive (frozen_world never triggered) across 8 complete windows of 8.0s, the first starting at frame 480 and the last at frame 4320, while no verifiable game state changed; ticker-suppressed (heartbeat) channels: none; advisory: the scenario does not declare what progress means (markers, include_paths or require_surface), so this window may be a quiet stretch rather than a dead game"
+      ],
+      "coverage": {
+        "places_reached": 35,
+        "candidates_seen": 110,
+        "candidates_tried": 72,
+        "candidates_reacted": 33,
+        "candidates_never_tried": 38,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 23,
+            "tried": 16,
+            "reacted": 7,
+            "never_tried": 7
+          },
+          {
+            "evidence": "code",
+            "seen": 2,
+            "tried": 2,
+            "reacted": 1,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 20,
+            "tried": 20,
+            "reacted": 20,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 36,
+            "tried": 5,
+            "reacted": 2,
+            "never_tried": 31
+          },
+          {
+            "evidence": "blind",
+            "seen": 29,
+            "tried": 29,
+            "reacted": 3,
+            "never_tried": 0
+          }
+        ],
+        "never_tried": [
+          "click:left#e572v0",
+          "click:left#e575v0",
+          "click:left#e578v0",
+          "click:left#e610v2",
+          "click:left#e638v2",
+          "click:left#e641v2",
+          "click:left#e645v2",
+          "click:left||[107, 108, 109, 243, 244, 245, 246, 247, 248, 249, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 396, 611, 642, 662]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 656]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 657]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 658]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 659]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 660]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 661]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 663]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 664]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 665]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 587, 595, 598, 609, 619, 620, 625, 706, 709, 710, 719, 720, 722, 723, 737, 742, 743, 745, 747, 751, 808, 828]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 587, 595, 598, 609, 619, 620, 706, 709, 710, 719, 720, 722, 723, 737, 742, 743, 745, 747, 751, 808, 828]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 587, 595, 598, 609, 619, 620, 706, 709, 710, 719, 720, 722, 723, 742, 743, 745, 747, 751, 808, 828]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 587, 598, 608, 609, 619, 706, 710, 719, 720, 737, 808, 828]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 587, 598, 608, 609, 619, 719, 720, 737, 808, 828]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 587, 598, 609, 619, 626, 706, 709, 710, 719, 720, 722, 723, 726, 737, 745, 747, 808, 828]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 609, 808, 828]",
+          "click:left||[23, 105, 106, 107, 108, 109, 165, 166, 363, 587, 676, 808, 856]",
+          "click:left||[23, 105, 106, 107, 108, 109, 165, 166, 363, 808, 856, 951]",
+          "click:left||[83, 107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 609, 650, 651, 846]",
+          "click:left||[83, 107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 650, 651, 666]",
+          "click:left||[83, 107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 650, 651]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 587, 595, 598, 609, 619, 620, 625, 706, 709, 710, 719, 720, 722, 723, 737, 742, 743, 745, 747, 751, 808, 828]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 587, 595, 598, 609, 619, 620, 706, 709, 710, 719, 720, 722, 723, 737, 742, 743, 745, 747, 751, 808, 828]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 587, 595, 598, 609, 619, 620, 706, 709, 710, 719, 720, 722, 723, 742, 743, 745, 747, 751, 808, 828]"
+        ]
+      }
     },
     {
       "seed": 16,
       "status": "Pass",
-      "wall_s": 167.9,
+      "wall_s": 113.588339705,
       "violation_rules": [
         "log_warn",
+        "resource_world_mismatch",
         "stalled_progress_advisory"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "log_warn (bevy_core_pipeline::tonemapping): Camera 537v0 has `Tonemapping::None` with `DebandDither::Enabled`, so dithering has no effect. Use `Tonemapping::Linear` to keep dithering, or set `DebandDither::Disabled`. (x2)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> fixture_thetawave::animation::AnimationComponent): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `AnimationComponent` (fixture_thetawave::animation::AnimationComponent) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> fixture_thetawave::background::PlanetComponent): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `PlanetComponent` (fixture_thetawave::background::PlanetComponent) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> fixture_thetawave::background::StarLightComponent): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `StarLightComponent` (fixture_thetawave::background::StarLightComponent) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> thetawave_interface::states::CharacterSelectionCleanup): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `CharacterSelectionCleanup` (thetawave_interface::states::CharacterSelectionCleanup) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> thetawave_interface::states::GameCleanup): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `GameCleanup` (thetawave_interface::states::GameCleanup) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "log_warn (log): Encountered an error in command `<bevy_ecs::system::commands::entity_command::despawn::{{closure}} as bevy_ecs::system::commands::entity_command::EntityCommand>::with_entity::{{closure}}`: Entity despawned: The entity with ID 570v8 is invalid; its index now has generation 9.\nNote that interacting with a despawned entity is the most common cause of this error but there are others\n\n    If you were attempting to apply a command to this entity,\n    and want to handle this error gracefully, consider using `EntityCommands::queue_handled` or `queue_silenced`.\n (x2)",
+        "stalled_progress_advisory (world): churning-but-dead: the frame loop stayed alive (frozen_world never triggered) across 8 complete windows of 8.0s, the first starting at frame 480 and the last at frame 4320, while no verifiable game state changed; ticker-suppressed (heartbeat) channels: none; advisory: the scenario does not declare what progress means (markers, include_paths or require_surface), so this window may be a quiet stretch rather than a dead game"
+      ],
+      "coverage": {
+        "places_reached": 37,
+        "candidates_seen": 110,
+        "candidates_tried": 72,
+        "candidates_reacted": 32,
+        "candidates_never_tried": 38,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 23,
+            "tried": 16,
+            "reacted": 9,
+            "never_tried": 7
+          },
+          {
+            "evidence": "code",
+            "seen": 2,
+            "tried": 2,
+            "reacted": 1,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 17,
+            "tried": 17,
+            "reacted": 17,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 39,
+            "tried": 8,
+            "reacted": 2,
+            "never_tried": 31
+          },
+          {
+            "evidence": "blind",
+            "seen": 29,
+            "tried": 29,
+            "reacted": 3,
+            "never_tried": 0
+          }
+        ],
+        "never_tried": [
+          "click:left#e572v0",
+          "click:left#e575v0",
+          "click:left#e578v0",
+          "click:left#e610v2",
+          "click:left#e638v2",
+          "click:left#e641v2",
+          "click:left#e645v2",
+          "click:left||[107, 108, 109, 243, 244, 245, 246, 247, 248, 249, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 396, 606, 639, 659]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 653]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 654]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 655]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 656]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 657]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 658]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 660]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 661]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 662]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 579, 590, 593, 604, 614, 615, 620, 694, 697, 698, 707, 708, 710, 711, 725, 730, 731, 733, 735, 739, 808, 828]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 579, 590, 593, 604, 614, 615, 694, 697, 698, 707, 708, 710, 711, 725, 730, 731, 733, 735, 739, 808, 828]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 579, 590, 593, 604, 614, 616, 617, 618, 694, 697, 698, 706, 707, 708, 710, 711, 730, 731, 733, 735, 739, 808, 828]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 579, 593, 603, 604, 614, 694, 698, 707, 708, 725, 808, 828]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 579, 593, 603, 604, 614, 707, 708, 725, 808, 828]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 579, 593, 604, 614, 621, 694, 697, 698, 707, 708, 710, 711, 714, 725, 733, 735, 808, 828]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 604, 808, 828]",
+          "click:left||[23, 105, 106, 107, 108, 109, 165, 166, 363, 579, 795, 808, 856]",
+          "click:left||[23, 105, 106, 107, 108, 109, 165, 166, 363, 808, 856, 951]",
+          "click:left||[83, 107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 604, 647, 648, 846]",
+          "click:left||[83, 107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 647, 648, 663]",
+          "click:left||[83, 107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 647, 648]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 579, 590, 593, 604, 614, 615, 620, 694, 697, 698, 707, 708, 710, 711, 725, 730, 731, 733, 735, 739, 808, 828]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 579, 590, 593, 604, 614, 615, 694, 697, 698, 707, 708, 710, 711, 725, 730, 731, 733, 735, 739, 808, 828]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 579, 590, 593, 604, 614, 616, 617, 618, 694, 697, 698, 706, 707, 708, 710, 711, 730, 731, 733, 735, 739, 808, 828]"
+        ]
+      }
     },
     {
       "seed": 17,
       "status": "Pass",
-      "wall_s": 164.3,
+      "wall_s": 108.821394677,
       "violation_rules": [
         "log_warn",
+        "resource_world_mismatch",
         "stalled_progress_advisory"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "log_warn (bevy_core_pipeline::tonemapping): Camera 537v0 has `Tonemapping::None` with `DebandDither::Enabled`, so dithering has no effect. Use `Tonemapping::Linear` to keep dithering, or set `DebandDither::Disabled`. (x2)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> fixture_thetawave::animation::AnimationComponent): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `AnimationComponent` (fixture_thetawave::animation::AnimationComponent) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> fixture_thetawave::background::PlanetComponent): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `PlanetComponent` (fixture_thetawave::background::PlanetComponent) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> fixture_thetawave::background::StarLightComponent): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `StarLightComponent` (fixture_thetawave::background::StarLightComponent) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> thetawave_interface::states::CharacterSelectionCleanup): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `CharacterSelectionCleanup` (thetawave_interface::states::CharacterSelectionCleanup) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> thetawave_interface::states::GameCleanup): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `GameCleanup` (thetawave_interface::states::GameCleanup) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "log_warn (log): Encountered an error in command `<bevy_ecs::system::commands::entity_command::despawn::{{closure}} as bevy_ecs::system::commands::entity_command::EntityCommand>::with_entity::{{closure}}`: Entity despawned: The entity with ID 601v17 is invalid; its index now has generation 18.\nNote that interacting with a despawned entity is the most common cause of this error but there are others\n\n    If you were attempting to apply a command to this entity,\n    and want to handle this error gracefully, consider using `EntityCommands::queue_handled` or `queue_silenced`.\n (x1)",
+        "stalled_progress_advisory (world): churning-but-dead: the frame loop stayed alive (frozen_world never triggered) across 8 complete windows of 8.0s, the first starting at frame 480 and the last at frame 4320, while no verifiable game state changed; ticker-suppressed (heartbeat) channels: none; advisory: the scenario does not declare what progress means (markers, include_paths or require_surface), so this window may be a quiet stretch rather than a dead game"
+      ],
+      "coverage": {
+        "places_reached": 41,
+        "candidates_seen": 110,
+        "candidates_tried": 75,
+        "candidates_reacted": 40,
+        "candidates_never_tried": 35,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 23,
+            "tried": 16,
+            "reacted": 12,
+            "never_tried": 7
+          },
+          {
+            "evidence": "code",
+            "seen": 2,
+            "tried": 2,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 21,
+            "tried": 21,
+            "reacted": 21,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 35,
+            "tried": 7,
+            "reacted": 4,
+            "never_tried": 28
+          },
+          {
+            "evidence": "blind",
+            "seen": 29,
+            "tried": 29,
+            "reacted": 3,
+            "never_tried": 0
+          }
+        ],
+        "never_tried": [
+          "click:left#e572v0",
+          "click:left#e575v0",
+          "click:left#e578v0",
+          "click:left#e610v2",
+          "click:left#e638v2",
+          "click:left#e641v2",
+          "click:left#e645v2",
+          "click:left||[107, 108, 109, 243, 244, 245, 246, 247, 248, 249, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 396, 616, 649, 669]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 663]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 664]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 665]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 666]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 667]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 668]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 670]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 671]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 672]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 600, 603, 614, 624, 625, 630, 684, 705, 708, 709, 718, 719, 721, 722, 736, 741, 742, 744, 746, 750, 809, 829]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 600, 603, 614, 624, 626, 627, 628, 684, 705, 708, 709, 717, 718, 719, 721, 722, 741, 742, 744, 746, 750, 809, 829]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 603, 613, 614, 624, 684, 705, 709, 718, 719, 736, 809, 829]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 603, 613, 614, 624, 684, 718, 719, 736, 809, 829]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 603, 614, 624, 631, 684, 705, 708, 709, 718, 719, 721, 722, 725, 736, 744, 746, 809, 829]",
+          "click:left||[23, 105, 106, 107, 108, 109, 165, 166, 363, 684, 696, 809, 857]",
+          "click:left||[23, 105, 106, 107, 108, 109, 165, 166, 363, 809, 857, 951]",
+          "click:left||[83, 107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 614, 657, 658, 847]",
+          "click:left||[83, 107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 657, 658, 673]",
+          "click:left||[83, 107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 657, 658]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 600, 603, 614, 624, 625, 630, 684, 705, 708, 709, 718, 719, 721, 722, 736, 741, 742, 744, 746, 750, 809, 829]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 600, 603, 614, 624, 626, 627, 628, 684, 705, 708, 709, 717, 718, 719, 721, 722, 741, 742, 744, 746, 750, 809, 829]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 603, 613, 614, 624, 684, 705, 709, 718, 719, 736, 809, 829]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 603, 613, 614, 624, 684, 718, 719, 736, 809, 829]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 603, 614, 624, 631, 684, 705, 708, 709, 718, 719, 721, 722, 725, 736, 744, 746, 809, 829]"
+        ]
+      }
     },
     {
       "seed": 18,
       "status": "Pass",
-      "wall_s": 165.9,
+      "wall_s": 115.1894418,
       "violation_rules": [
         "log_warn",
+        "resource_world_mismatch",
         "stalled_progress_advisory"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "log_warn (bevy_core_pipeline::tonemapping): Camera 537v0 has `Tonemapping::None` with `DebandDither::Enabled`, so dithering has no effect. Use `Tonemapping::Linear` to keep dithering, or set `DebandDither::Disabled`. (x2)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> fixture_thetawave::animation::AnimationComponent): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `AnimationComponent` (fixture_thetawave::animation::AnimationComponent) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> fixture_thetawave::background::PlanetComponent): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `PlanetComponent` (fixture_thetawave::background::PlanetComponent) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> fixture_thetawave::background::StarLightComponent): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `StarLightComponent` (fixture_thetawave::background::StarLightComponent) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> thetawave_interface::states::CharacterSelectionCleanup): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `CharacterSelectionCleanup` (thetawave_interface::states::CharacterSelectionCleanup) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> thetawave_interface::states::GameCleanup): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `GameCleanup` (thetawave_interface::states::GameCleanup) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "log_warn (log): Encountered an error in command `<bevy_ecs::system::commands::entity_command::despawn::{{closure}} as bevy_ecs::system::commands::entity_command::EntityCommand>::with_entity::{{closure}}`: Entity despawned: The entity with ID 792v5 is invalid; its index now has generation 6.\nNote that interacting with a despawned entity is the most common cause of this error but there are others\n\n    If you were attempting to apply a command to this entity,\n    and want to handle this error gracefully, consider using `EntityCommands::queue_handled` or `queue_silenced`.\n (x7)",
+        "stalled_progress_advisory (world): churning-but-dead: the frame loop stayed alive (frozen_world never triggered) across 8 complete windows of 8.0s, the first starting at frame 480 and the last at frame 4320, while no verifiable game state changed; ticker-suppressed (heartbeat) channels: none; advisory: the scenario does not declare what progress means (markers, include_paths or require_surface), so this window may be a quiet stretch rather than a dead game"
+      ],
+      "coverage": {
+        "places_reached": 24,
+        "candidates_seen": 102,
+        "candidates_tried": 73,
+        "candidates_reacted": 36,
+        "candidates_never_tried": 29,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 23,
+            "tried": 16,
+            "reacted": 8,
+            "never_tried": 7
+          },
+          {
+            "evidence": "code",
+            "seen": 2,
+            "tried": 2,
+            "reacted": 1,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 21,
+            "tried": 21,
+            "reacted": 21,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 27,
+            "tried": 5,
+            "reacted": 3,
+            "never_tried": 22
+          },
+          {
+            "evidence": "blind",
+            "seen": 29,
+            "tried": 29,
+            "reacted": 3,
+            "never_tried": 0
+          }
+        ],
+        "never_tried": [
+          "click:left#e572v0",
+          "click:left#e575v0",
+          "click:left#e578v0",
+          "click:left#e610v2",
+          "click:left#e638v2",
+          "click:left#e641v2",
+          "click:left#e645v2",
+          "click:left||[107, 108, 109, 243, 244, 245, 246, 247, 248, 249, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 396, 607, 640, 660]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 654]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 655]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 656]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 657]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 658]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 659]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 661]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 662]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 663]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 581, 594, 604, 605, 615, 719, 720, 737, 808, 828]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 581, 594, 605, 615, 622, 706, 709, 710, 719, 720, 722, 723, 726, 737, 745, 747, 808, 828]",
+          "click:left||[23, 105, 106, 107, 108, 109, 165, 166, 363, 581, 698, 808, 856]",
+          "click:left||[23, 105, 106, 107, 108, 109, 165, 166, 363, 808, 856, 951]",
+          "click:left||[83, 107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 605, 648, 649, 846]",
+          "click:left||[83, 107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 648, 649, 664]",
+          "click:left||[83, 107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 648, 649]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 581, 594, 604, 605, 615, 706, 710, 719, 720, 737, 808, 828]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 581, 594, 604, 605, 615, 719, 720, 737, 808, 828]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 581, 594, 605, 615, 622, 706, 709, 710, 719, 720, 722, 723, 726, 737, 745, 747, 808, 828]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 165, 166, 363, 581, 698, 808, 856]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 165, 166, 363, 808, 856, 951]"
+        ]
+      }
     },
     {
       "seed": 19,
       "status": "Pass",
-      "wall_s": 155.9,
+      "wall_s": 111.686130386,
       "violation_rules": [
         "log_warn",
+        "resource_world_mismatch",
         "stalled_progress_advisory"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "log_warn (bevy_core_pipeline::tonemapping): Camera 537v0 has `Tonemapping::None` with `DebandDither::Enabled`, so dithering has no effect. Use `Tonemapping::Linear` to keep dithering, or set `DebandDither::Disabled`. (x2)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> fixture_thetawave::animation::AnimationComponent): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `AnimationComponent` (fixture_thetawave::animation::AnimationComponent) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> fixture_thetawave::background::PlanetComponent): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `PlanetComponent` (fixture_thetawave::background::PlanetComponent) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> fixture_thetawave::background::StarLightComponent): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `StarLightComponent` (fixture_thetawave::background::StarLightComponent) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> thetawave_interface::states::CharacterSelectionCleanup): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `CharacterSelectionCleanup` (thetawave_interface::states::CharacterSelectionCleanup) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> thetawave_interface::states::GameCleanup): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `GameCleanup` (thetawave_interface::states::GameCleanup) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "log_warn (log): Encountered an error in command `<bevy_ecs::system::commands::entity_command::despawn::{{closure}} as bevy_ecs::system::commands::entity_command::EntityCommand>::with_entity::{{closure}}`: Entity despawned: The entity with ID 569v21 is invalid; its index now has generation 22.\nNote that interacting with a despawned entity is the most common cause of this error but there are others\n\n    If you were attempting to apply a command to this entity,\n    and want to handle this error gracefully, consider using `EntityCommands::queue_handled` or `queue_silenced`.\n (x5)",
+        "stalled_progress_advisory (world): churning-but-dead: the frame loop stayed alive (frozen_world never triggered) across 8 complete windows of 8.0s, the first starting at frame 480 and the last at frame 4320, while no verifiable game state changed; ticker-suppressed (heartbeat) channels: none; advisory: the scenario does not declare what progress means (markers, include_paths or require_surface), so this window may be a quiet stretch rather than a dead game"
+      ],
+      "coverage": {
+        "places_reached": 32,
+        "candidates_seen": 102,
+        "candidates_tried": 72,
+        "candidates_reacted": 36,
+        "candidates_never_tried": 30,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 23,
+            "tried": 16,
+            "reacted": 7,
+            "never_tried": 7
+          },
+          {
+            "evidence": "code",
+            "seen": 2,
+            "tried": 2,
+            "reacted": 2,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 21,
+            "tried": 21,
+            "reacted": 21,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 27,
+            "tried": 4,
+            "reacted": 3,
+            "never_tried": 23
+          },
+          {
+            "evidence": "blind",
+            "seen": 29,
+            "tried": 29,
+            "reacted": 3,
+            "never_tried": 0
+          }
+        ],
+        "never_tried": [
+          "click:left#e572v0",
+          "click:left#e575v0",
+          "click:left#e578v0",
+          "click:left#e610v2",
+          "click:left#e638v2",
+          "click:left#e641v2",
+          "click:left#e645v2",
+          "click:left||[107, 108, 109, 243, 244, 245, 246, 247, 248, 249, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 396, 604, 638, 658]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 652]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 653]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 654]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 655]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 656]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 657]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 659]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 660]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 661]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 588, 591, 602, 613, 614, 619, 706, 709, 710, 719, 720, 722, 723, 737, 742, 743, 745, 747, 751, 808, 828, 895]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 588, 591, 602, 613, 614, 706, 709, 710, 719, 720, 722, 723, 737, 742, 743, 745, 747, 751, 808, 828, 895]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 602, 808, 828]",
+          "click:left||[23, 105, 106, 107, 108, 109, 165, 166, 363, 694, 808, 856, 895]",
+          "click:left||[23, 105, 106, 107, 108, 109, 165, 166, 363, 808, 856, 951]",
+          "click:left||[83, 107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 602, 646, 647, 846]",
+          "click:left||[83, 107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 646, 647, 662]",
+          "click:left||[83, 107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 646, 647]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 588, 591, 602, 613, 614, 619, 706, 709, 710, 719, 720, 722, 723, 737, 742, 743, 745, 747, 751, 808, 828, 895]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 588, 591, 602, 613, 614, 706, 709, 710, 719, 720, 722, 723, 737, 742, 743, 745, 747, 751, 808, 828, 895]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 602, 808, 828]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 165, 166, 363, 694, 808, 856, 895]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 165, 166, 363, 808, 856, 951]"
+        ]
+      }
     },
     {
       "seed": 20,
       "status": "Pass",
-      "wall_s": 153.9,
+      "wall_s": 116.198087272,
       "violation_rules": [
         "log_warn",
+        "resource_world_mismatch",
         "stalled_progress_advisory"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "log_warn (bevy_core_pipeline::tonemapping): Camera 537v0 has `Tonemapping::None` with `DebandDither::Enabled`, so dithering has no effect. Use `Tonemapping::Linear` to keep dithering, or set `DebandDither::Disabled`. (x2)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> fixture_thetawave::animation::AnimationComponent): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `AnimationComponent` (fixture_thetawave::animation::AnimationComponent) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> fixture_thetawave::background::PlanetComponent): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `PlanetComponent` (fixture_thetawave::background::PlanetComponent) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> fixture_thetawave::background::StarLightComponent): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `StarLightComponent` (fixture_thetawave::background::StarLightComponent) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> thetawave_interface::states::CharacterSelectionCleanup): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `CharacterSelectionCleanup` (thetawave_interface::states::CharacterSelectionCleanup) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "resource_world_mismatch (fixture_thetawave::run::CurrentRunProgressResource <-> thetawave_interface::states::GameCleanup): resource `CurrentRunProgressResource` (fixture_thetawave::run::CurrentRunProgressResource) changed at frame 89 but component `GameCleanup` (thetawave_interface::states::GameCleanup) had no spawn/despawn within \u00b11 frame (component delta 0); learned resource->lifecycle association: 4/4 events coincident (100%) at establishment (current 4/5, 80%; MIN_EVENTS=4)",
+        "log_warn (log): Encountered an error in command `<bevy_ecs::system::commands::entity_command::despawn::{{closure}} as bevy_ecs::system::commands::entity_command::EntityCommand>::with_entity::{{closure}}`: Entity despawned: The entity with ID 686v29 is invalid; its index now has generation 30.\nNote that interacting with a despawned entity is the most common cause of this error but there are others\n\n    If you were attempting to apply a command to this entity,\n    and want to handle this error gracefully, consider using `EntityCommands::queue_handled` or `queue_silenced`.\n (x5)",
+        "stalled_progress_advisory (world): churning-but-dead: the frame loop stayed alive (frozen_world never triggered) across 8 complete windows of 8.0s, the first starting at frame 480 and the last at frame 4320, while no verifiable game state changed; ticker-suppressed (heartbeat) channels: none; advisory: the scenario does not declare what progress means (markers, include_paths or require_surface), so this window may be a quiet stretch rather than a dead game"
+      ],
+      "coverage": {
+        "places_reached": 18,
+        "candidates_seen": 100,
+        "candidates_tried": 69,
+        "candidates_reacted": 29,
+        "candidates_never_tried": 31,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 23,
+            "tried": 16,
+            "reacted": 7,
+            "never_tried": 7
+          },
+          {
+            "evidence": "code",
+            "seen": 2,
+            "tried": 2,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 19,
+            "tried": 19,
+            "reacted": 19,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 27,
+            "tried": 6,
+            "reacted": 2,
+            "never_tried": 21
+          },
+          {
+            "evidence": "blind",
+            "seen": 29,
+            "tried": 26,
+            "reacted": 1,
+            "never_tried": 3
+          }
+        ],
+        "never_tried": [
+          "click:Left|anywhere:Left|",
+          "click:Middle|anywhere:Middle|",
+          "click:Right|anywhere:Right|",
+          "click:left#e572v0",
+          "click:left#e575v0",
+          "click:left#e578v0",
+          "click:left#e610v2",
+          "click:left#e638v2",
+          "click:left#e641v2",
+          "click:left#e645v2",
+          "click:left||[107, 108, 109, 243, 244, 245, 246, 247, 248, 249, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 396, 607, 640, 660]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 654]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 655]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 656]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 657]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 658]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 659]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 661]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 662]",
+          "click:left||[107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 663]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 594, 604, 605, 615, 688, 706, 710, 719, 720, 737, 809, 829]",
+          "click:left||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 594, 604, 605, 615, 688, 719, 720, 737, 809, 829]",
+          "click:left||[23, 105, 106, 107, 108, 109, 165, 166, 363, 668, 688, 809, 857]",
+          "click:left||[23, 105, 106, 107, 108, 109, 165, 166, 363, 809, 857, 951]",
+          "click:left||[83, 107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 605, 648, 649, 847]",
+          "click:left||[83, 107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 648, 649, 664]",
+          "click:left||[83, 107, 108, 109, 253, 256, 379, 380, 381, 382, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 648, 649]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 594, 604, 605, 615, 688, 706, 710, 719, 720, 737, 809, 829]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 125, 126, 166, 167, 226, 227, 363, 594, 604, 605, 615, 688, 719, 720, 737, 809, 829]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 165, 166, 363, 668, 688, 809, 857]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 165, 166, 363, 809, 857, 951]"
+        ]
+      }
     }
   ],
   "targets": [
@@ -262,5 +2023,5 @@
       "unmeasurable_reason": null
     }
   ],
-  "note": "Baseline: explorer v2 default bot on main after #256 (old bot deleted), measured by the Exploration evaluation workflow on GitHub runners (run 49739427006, commit f982d678ed8d5b5ebb597b06aa83d740207f6a33); 5,000 frames x 20 seeds; raw traces omitted."
+  "note": "Baseline: explorer v2 default bot on main at 7d10a75, measured by the Exploration evaluation workflow on GitHub runners (run 50249721023); 5,000 frames x 20 seeds; raw traces omitted."
 }

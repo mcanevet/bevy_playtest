@@ -27,182 +27,1802 @@
     {
       "seed": 1,
       "status": "Pass",
-      "wall_s": 77.5,
+      "wall_s": 67.722322583,
       "violation_rules": [
-        "progress_surface_empty"
+        "stalled_progress_advisory"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "stalled_progress_advisory (run): no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] \u2014 plus app.register_type in both cases), or declare markers/include_paths naming the game's observable state; advisory: the scenario does not declare what progress means"
+      ],
+      "coverage": {
+        "places_reached": 7,
+        "candidates_seen": 204,
+        "candidates_tried": 117,
+        "candidates_reacted": 52,
+        "candidates_never_tried": 87,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 170,
+            "tried": 85,
+            "reacted": 44,
+            "never_tried": 85
+          },
+          {
+            "evidence": "code",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 4,
+            "tried": 2,
+            "reacted": 0,
+            "never_tried": 2
+          },
+          {
+            "evidence": "blind",
+            "seen": 30,
+            "tried": 30,
+            "reacted": 8,
+            "never_tried": 0
+          }
+        ],
+        "never_tried": [
+          "click:left#e464v2",
+          "click:left#e465v1",
+          "click:left#e466v0",
+          "click:left#e466v3",
+          "click:left#e468v2",
+          "click:left#e469v0",
+          "click:left#e470v1",
+          "click:left#e470v3",
+          "click:left#e477v1",
+          "click:left#e478v3",
+          "click:left#e484v3",
+          "click:left#e486v0",
+          "click:left#e489v0",
+          "click:left#e489v2",
+          "click:left#e489v3",
+          "click:left#e494v3",
+          "click:left#e496v1",
+          "click:left#e496v2",
+          "click:left#e505v0",
+          "click:left#e505v2",
+          "click:left#e507v1",
+          "click:left#e508v0",
+          "click:left#e509v1",
+          "click:left#e514v1",
+          "click:left#e515v2",
+          "click:left#e516v1",
+          "click:left#e520v1",
+          "click:left#e523v3",
+          "click:left#e524v0",
+          "click:left#e524v1",
+          "click:left#e524v2",
+          "click:left#e526v3"
+        ]
+      }
     },
     {
       "seed": 2,
       "status": "Pass",
-      "wall_s": 75.9,
+      "wall_s": 68.909129686,
       "violation_rules": [
-        "progress_surface_empty"
+        "stalled_progress_advisory"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "stalled_progress_advisory (run): no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] \u2014 plus app.register_type in both cases), or declare markers/include_paths naming the game's observable state; advisory: the scenario does not declare what progress means"
+      ],
+      "coverage": {
+        "places_reached": 7,
+        "candidates_seen": 204,
+        "candidates_tried": 117,
+        "candidates_reacted": 52,
+        "candidates_never_tried": 87,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 170,
+            "tried": 85,
+            "reacted": 44,
+            "never_tried": 85
+          },
+          {
+            "evidence": "code",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 4,
+            "tried": 2,
+            "reacted": 0,
+            "never_tried": 2
+          },
+          {
+            "evidence": "blind",
+            "seen": 30,
+            "tried": 30,
+            "reacted": 8,
+            "never_tried": 0
+          }
+        ],
+        "never_tried": [
+          "click:left#e464v2",
+          "click:left#e465v1",
+          "click:left#e466v0",
+          "click:left#e466v3",
+          "click:left#e468v2",
+          "click:left#e469v0",
+          "click:left#e470v1",
+          "click:left#e470v3",
+          "click:left#e477v1",
+          "click:left#e478v3",
+          "click:left#e484v3",
+          "click:left#e486v0",
+          "click:left#e489v0",
+          "click:left#e489v2",
+          "click:left#e489v3",
+          "click:left#e494v3",
+          "click:left#e496v1",
+          "click:left#e496v2",
+          "click:left#e505v0",
+          "click:left#e505v2",
+          "click:left#e507v1",
+          "click:left#e508v0",
+          "click:left#e509v1",
+          "click:left#e514v1",
+          "click:left#e515v2",
+          "click:left#e516v1",
+          "click:left#e520v1",
+          "click:left#e523v3",
+          "click:left#e524v0",
+          "click:left#e524v1",
+          "click:left#e524v2",
+          "click:left#e526v3"
+        ]
+      }
     },
     {
       "seed": 3,
       "status": "Pass",
-      "wall_s": 75.3,
+      "wall_s": 65.898133148,
       "violation_rules": [
-        "progress_surface_empty"
+        "stalled_progress_advisory"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "stalled_progress_advisory (run): no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] \u2014 plus app.register_type in both cases), or declare markers/include_paths naming the game's observable state; advisory: the scenario does not declare what progress means"
+      ],
+      "coverage": {
+        "places_reached": 7,
+        "candidates_seen": 204,
+        "candidates_tried": 117,
+        "candidates_reacted": 52,
+        "candidates_never_tried": 87,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 170,
+            "tried": 85,
+            "reacted": 44,
+            "never_tried": 85
+          },
+          {
+            "evidence": "code",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 4,
+            "tried": 2,
+            "reacted": 0,
+            "never_tried": 2
+          },
+          {
+            "evidence": "blind",
+            "seen": 30,
+            "tried": 30,
+            "reacted": 8,
+            "never_tried": 0
+          }
+        ],
+        "never_tried": [
+          "click:left#e464v2",
+          "click:left#e465v1",
+          "click:left#e466v0",
+          "click:left#e466v3",
+          "click:left#e468v2",
+          "click:left#e469v0",
+          "click:left#e470v1",
+          "click:left#e470v3",
+          "click:left#e477v1",
+          "click:left#e478v3",
+          "click:left#e484v3",
+          "click:left#e486v0",
+          "click:left#e489v0",
+          "click:left#e489v2",
+          "click:left#e489v3",
+          "click:left#e494v3",
+          "click:left#e496v1",
+          "click:left#e496v2",
+          "click:left#e505v0",
+          "click:left#e505v2",
+          "click:left#e507v1",
+          "click:left#e508v0",
+          "click:left#e509v1",
+          "click:left#e514v1",
+          "click:left#e515v2",
+          "click:left#e516v1",
+          "click:left#e520v1",
+          "click:left#e523v3",
+          "click:left#e524v0",
+          "click:left#e524v1",
+          "click:left#e524v2",
+          "click:left#e526v3"
+        ]
+      }
     },
     {
       "seed": 4,
       "status": "Pass",
-      "wall_s": 76.4,
+      "wall_s": 70.65510128,
       "violation_rules": [
-        "progress_surface_empty"
+        "stalled_progress_advisory"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "stalled_progress_advisory (run): no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] \u2014 plus app.register_type in both cases), or declare markers/include_paths naming the game's observable state; advisory: the scenario does not declare what progress means"
+      ],
+      "coverage": {
+        "places_reached": 7,
+        "candidates_seen": 204,
+        "candidates_tried": 117,
+        "candidates_reacted": 52,
+        "candidates_never_tried": 87,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 170,
+            "tried": 85,
+            "reacted": 44,
+            "never_tried": 85
+          },
+          {
+            "evidence": "code",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 4,
+            "tried": 2,
+            "reacted": 0,
+            "never_tried": 2
+          },
+          {
+            "evidence": "blind",
+            "seen": 30,
+            "tried": 30,
+            "reacted": 8,
+            "never_tried": 0
+          }
+        ],
+        "never_tried": [
+          "click:left#e464v2",
+          "click:left#e465v1",
+          "click:left#e466v0",
+          "click:left#e466v3",
+          "click:left#e468v2",
+          "click:left#e469v0",
+          "click:left#e470v1",
+          "click:left#e470v3",
+          "click:left#e477v1",
+          "click:left#e478v3",
+          "click:left#e484v3",
+          "click:left#e486v0",
+          "click:left#e489v0",
+          "click:left#e489v2",
+          "click:left#e489v3",
+          "click:left#e494v3",
+          "click:left#e496v1",
+          "click:left#e496v2",
+          "click:left#e505v0",
+          "click:left#e505v2",
+          "click:left#e507v1",
+          "click:left#e508v0",
+          "click:left#e509v1",
+          "click:left#e514v1",
+          "click:left#e515v2",
+          "click:left#e516v1",
+          "click:left#e520v1",
+          "click:left#e523v3",
+          "click:left#e524v0",
+          "click:left#e524v1",
+          "click:left#e524v2",
+          "click:left#e526v3"
+        ]
+      }
     },
     {
       "seed": 5,
       "status": "Pass",
-      "wall_s": 75.8,
+      "wall_s": 67.059632851,
       "violation_rules": [
-        "progress_surface_empty"
+        "stalled_progress_advisory"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "stalled_progress_advisory (run): no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] \u2014 plus app.register_type in both cases), or declare markers/include_paths naming the game's observable state; advisory: the scenario does not declare what progress means"
+      ],
+      "coverage": {
+        "places_reached": 7,
+        "candidates_seen": 204,
+        "candidates_tried": 117,
+        "candidates_reacted": 52,
+        "candidates_never_tried": 87,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 170,
+            "tried": 85,
+            "reacted": 44,
+            "never_tried": 85
+          },
+          {
+            "evidence": "code",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 4,
+            "tried": 2,
+            "reacted": 0,
+            "never_tried": 2
+          },
+          {
+            "evidence": "blind",
+            "seen": 30,
+            "tried": 30,
+            "reacted": 8,
+            "never_tried": 0
+          }
+        ],
+        "never_tried": [
+          "click:left#e464v2",
+          "click:left#e465v1",
+          "click:left#e466v0",
+          "click:left#e466v3",
+          "click:left#e468v2",
+          "click:left#e469v0",
+          "click:left#e470v1",
+          "click:left#e470v3",
+          "click:left#e477v1",
+          "click:left#e478v3",
+          "click:left#e484v3",
+          "click:left#e486v0",
+          "click:left#e489v0",
+          "click:left#e489v2",
+          "click:left#e489v3",
+          "click:left#e494v3",
+          "click:left#e496v1",
+          "click:left#e496v2",
+          "click:left#e505v0",
+          "click:left#e505v2",
+          "click:left#e507v1",
+          "click:left#e508v0",
+          "click:left#e509v1",
+          "click:left#e514v1",
+          "click:left#e515v2",
+          "click:left#e516v1",
+          "click:left#e520v1",
+          "click:left#e523v3",
+          "click:left#e524v0",
+          "click:left#e524v1",
+          "click:left#e524v2",
+          "click:left#e526v3"
+        ]
+      }
     },
     {
       "seed": 6,
       "status": "Pass",
-      "wall_s": 74.7,
+      "wall_s": 67.611392085,
       "violation_rules": [
-        "progress_surface_empty"
+        "stalled_progress_advisory"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "stalled_progress_advisory (run): no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] \u2014 plus app.register_type in both cases), or declare markers/include_paths naming the game's observable state; advisory: the scenario does not declare what progress means"
+      ],
+      "coverage": {
+        "places_reached": 7,
+        "candidates_seen": 204,
+        "candidates_tried": 117,
+        "candidates_reacted": 52,
+        "candidates_never_tried": 87,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 170,
+            "tried": 85,
+            "reacted": 44,
+            "never_tried": 85
+          },
+          {
+            "evidence": "code",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 4,
+            "tried": 2,
+            "reacted": 0,
+            "never_tried": 2
+          },
+          {
+            "evidence": "blind",
+            "seen": 30,
+            "tried": 30,
+            "reacted": 8,
+            "never_tried": 0
+          }
+        ],
+        "never_tried": [
+          "click:left#e464v2",
+          "click:left#e465v1",
+          "click:left#e466v0",
+          "click:left#e466v3",
+          "click:left#e468v2",
+          "click:left#e469v0",
+          "click:left#e470v1",
+          "click:left#e470v3",
+          "click:left#e477v1",
+          "click:left#e478v3",
+          "click:left#e484v3",
+          "click:left#e486v0",
+          "click:left#e489v0",
+          "click:left#e489v2",
+          "click:left#e489v3",
+          "click:left#e494v3",
+          "click:left#e496v1",
+          "click:left#e496v2",
+          "click:left#e505v0",
+          "click:left#e505v2",
+          "click:left#e507v1",
+          "click:left#e508v0",
+          "click:left#e509v1",
+          "click:left#e514v1",
+          "click:left#e515v2",
+          "click:left#e516v1",
+          "click:left#e520v1",
+          "click:left#e523v3",
+          "click:left#e524v0",
+          "click:left#e524v1",
+          "click:left#e524v2",
+          "click:left#e526v3"
+        ]
+      }
     },
     {
       "seed": 7,
       "status": "Pass",
-      "wall_s": 73.2,
+      "wall_s": 67.898512514,
       "violation_rules": [
-        "progress_surface_empty"
+        "stalled_progress_advisory"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "stalled_progress_advisory (run): no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] \u2014 plus app.register_type in both cases), or declare markers/include_paths naming the game's observable state; advisory: the scenario does not declare what progress means"
+      ],
+      "coverage": {
+        "places_reached": 7,
+        "candidates_seen": 204,
+        "candidates_tried": 117,
+        "candidates_reacted": 52,
+        "candidates_never_tried": 87,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 170,
+            "tried": 85,
+            "reacted": 44,
+            "never_tried": 85
+          },
+          {
+            "evidence": "code",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 4,
+            "tried": 2,
+            "reacted": 0,
+            "never_tried": 2
+          },
+          {
+            "evidence": "blind",
+            "seen": 30,
+            "tried": 30,
+            "reacted": 8,
+            "never_tried": 0
+          }
+        ],
+        "never_tried": [
+          "click:left#e464v2",
+          "click:left#e465v1",
+          "click:left#e466v0",
+          "click:left#e466v3",
+          "click:left#e468v2",
+          "click:left#e469v0",
+          "click:left#e470v1",
+          "click:left#e470v3",
+          "click:left#e477v1",
+          "click:left#e478v3",
+          "click:left#e484v3",
+          "click:left#e486v0",
+          "click:left#e489v0",
+          "click:left#e489v2",
+          "click:left#e489v3",
+          "click:left#e494v3",
+          "click:left#e496v1",
+          "click:left#e496v2",
+          "click:left#e505v0",
+          "click:left#e505v2",
+          "click:left#e507v1",
+          "click:left#e508v0",
+          "click:left#e509v1",
+          "click:left#e514v1",
+          "click:left#e515v2",
+          "click:left#e516v1",
+          "click:left#e520v1",
+          "click:left#e523v3",
+          "click:left#e524v0",
+          "click:left#e524v1",
+          "click:left#e524v2",
+          "click:left#e526v3"
+        ]
+      }
     },
     {
       "seed": 8,
       "status": "Pass",
-      "wall_s": 72.9,
+      "wall_s": 68.336398378,
       "violation_rules": [
-        "progress_surface_empty"
+        "stalled_progress_advisory"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "stalled_progress_advisory (run): no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] \u2014 plus app.register_type in both cases), or declare markers/include_paths naming the game's observable state; advisory: the scenario does not declare what progress means"
+      ],
+      "coverage": {
+        "places_reached": 7,
+        "candidates_seen": 204,
+        "candidates_tried": 117,
+        "candidates_reacted": 52,
+        "candidates_never_tried": 87,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 170,
+            "tried": 85,
+            "reacted": 44,
+            "never_tried": 85
+          },
+          {
+            "evidence": "code",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 4,
+            "tried": 2,
+            "reacted": 0,
+            "never_tried": 2
+          },
+          {
+            "evidence": "blind",
+            "seen": 30,
+            "tried": 30,
+            "reacted": 8,
+            "never_tried": 0
+          }
+        ],
+        "never_tried": [
+          "click:left#e464v2",
+          "click:left#e465v1",
+          "click:left#e466v0",
+          "click:left#e466v3",
+          "click:left#e468v2",
+          "click:left#e469v0",
+          "click:left#e470v1",
+          "click:left#e470v3",
+          "click:left#e477v1",
+          "click:left#e478v3",
+          "click:left#e484v3",
+          "click:left#e486v0",
+          "click:left#e489v0",
+          "click:left#e489v2",
+          "click:left#e489v3",
+          "click:left#e494v3",
+          "click:left#e496v1",
+          "click:left#e496v2",
+          "click:left#e505v0",
+          "click:left#e505v2",
+          "click:left#e507v1",
+          "click:left#e508v0",
+          "click:left#e509v1",
+          "click:left#e514v1",
+          "click:left#e515v2",
+          "click:left#e516v1",
+          "click:left#e520v1",
+          "click:left#e523v3",
+          "click:left#e524v0",
+          "click:left#e524v1",
+          "click:left#e524v2",
+          "click:left#e526v3"
+        ]
+      }
     },
     {
       "seed": 9,
       "status": "Pass",
-      "wall_s": 76.8,
+      "wall_s": 67.145261593,
       "violation_rules": [
-        "progress_surface_empty"
+        "stalled_progress_advisory"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "stalled_progress_advisory (run): no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] \u2014 plus app.register_type in both cases), or declare markers/include_paths naming the game's observable state; advisory: the scenario does not declare what progress means"
+      ],
+      "coverage": {
+        "places_reached": 7,
+        "candidates_seen": 204,
+        "candidates_tried": 117,
+        "candidates_reacted": 52,
+        "candidates_never_tried": 87,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 170,
+            "tried": 85,
+            "reacted": 44,
+            "never_tried": 85
+          },
+          {
+            "evidence": "code",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 4,
+            "tried": 2,
+            "reacted": 0,
+            "never_tried": 2
+          },
+          {
+            "evidence": "blind",
+            "seen": 30,
+            "tried": 30,
+            "reacted": 8,
+            "never_tried": 0
+          }
+        ],
+        "never_tried": [
+          "click:left#e464v2",
+          "click:left#e465v1",
+          "click:left#e466v0",
+          "click:left#e466v3",
+          "click:left#e468v2",
+          "click:left#e469v0",
+          "click:left#e470v1",
+          "click:left#e470v3",
+          "click:left#e477v1",
+          "click:left#e478v3",
+          "click:left#e484v3",
+          "click:left#e486v0",
+          "click:left#e489v0",
+          "click:left#e489v2",
+          "click:left#e489v3",
+          "click:left#e494v3",
+          "click:left#e496v1",
+          "click:left#e496v2",
+          "click:left#e505v0",
+          "click:left#e505v2",
+          "click:left#e507v1",
+          "click:left#e508v0",
+          "click:left#e509v1",
+          "click:left#e514v1",
+          "click:left#e515v2",
+          "click:left#e516v1",
+          "click:left#e520v1",
+          "click:left#e523v3",
+          "click:left#e524v0",
+          "click:left#e524v1",
+          "click:left#e524v2",
+          "click:left#e526v3"
+        ]
+      }
     },
     {
       "seed": 10,
       "status": "Pass",
-      "wall_s": 74.8,
+      "wall_s": 67.450152562,
       "violation_rules": [
-        "progress_surface_empty"
+        "stalled_progress_advisory"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "stalled_progress_advisory (run): no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] \u2014 plus app.register_type in both cases), or declare markers/include_paths naming the game's observable state; advisory: the scenario does not declare what progress means"
+      ],
+      "coverage": {
+        "places_reached": 7,
+        "candidates_seen": 204,
+        "candidates_tried": 117,
+        "candidates_reacted": 52,
+        "candidates_never_tried": 87,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 170,
+            "tried": 85,
+            "reacted": 44,
+            "never_tried": 85
+          },
+          {
+            "evidence": "code",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 4,
+            "tried": 2,
+            "reacted": 0,
+            "never_tried": 2
+          },
+          {
+            "evidence": "blind",
+            "seen": 30,
+            "tried": 30,
+            "reacted": 8,
+            "never_tried": 0
+          }
+        ],
+        "never_tried": [
+          "click:left#e464v2",
+          "click:left#e465v1",
+          "click:left#e466v0",
+          "click:left#e466v3",
+          "click:left#e468v2",
+          "click:left#e469v0",
+          "click:left#e470v1",
+          "click:left#e470v3",
+          "click:left#e477v1",
+          "click:left#e478v3",
+          "click:left#e484v3",
+          "click:left#e486v0",
+          "click:left#e489v0",
+          "click:left#e489v2",
+          "click:left#e489v3",
+          "click:left#e494v3",
+          "click:left#e496v1",
+          "click:left#e496v2",
+          "click:left#e505v0",
+          "click:left#e505v2",
+          "click:left#e507v1",
+          "click:left#e508v0",
+          "click:left#e509v1",
+          "click:left#e514v1",
+          "click:left#e515v2",
+          "click:left#e516v1",
+          "click:left#e520v1",
+          "click:left#e523v3",
+          "click:left#e524v0",
+          "click:left#e524v1",
+          "click:left#e524v2",
+          "click:left#e526v3"
+        ]
+      }
     },
     {
       "seed": 11,
       "status": "Pass",
-      "wall_s": 74.9,
+      "wall_s": 68.198508472,
       "violation_rules": [
-        "progress_surface_empty"
+        "stalled_progress_advisory"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "stalled_progress_advisory (run): no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] \u2014 plus app.register_type in both cases), or declare markers/include_paths naming the game's observable state; advisory: the scenario does not declare what progress means"
+      ],
+      "coverage": {
+        "places_reached": 7,
+        "candidates_seen": 204,
+        "candidates_tried": 117,
+        "candidates_reacted": 52,
+        "candidates_never_tried": 87,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 170,
+            "tried": 85,
+            "reacted": 44,
+            "never_tried": 85
+          },
+          {
+            "evidence": "code",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 4,
+            "tried": 2,
+            "reacted": 0,
+            "never_tried": 2
+          },
+          {
+            "evidence": "blind",
+            "seen": 30,
+            "tried": 30,
+            "reacted": 8,
+            "never_tried": 0
+          }
+        ],
+        "never_tried": [
+          "click:left#e464v2",
+          "click:left#e465v1",
+          "click:left#e466v0",
+          "click:left#e466v3",
+          "click:left#e468v2",
+          "click:left#e469v0",
+          "click:left#e470v1",
+          "click:left#e470v3",
+          "click:left#e477v1",
+          "click:left#e478v3",
+          "click:left#e484v3",
+          "click:left#e486v0",
+          "click:left#e489v0",
+          "click:left#e489v2",
+          "click:left#e489v3",
+          "click:left#e494v3",
+          "click:left#e496v1",
+          "click:left#e496v2",
+          "click:left#e505v0",
+          "click:left#e505v2",
+          "click:left#e507v1",
+          "click:left#e508v0",
+          "click:left#e509v1",
+          "click:left#e514v1",
+          "click:left#e515v2",
+          "click:left#e516v1",
+          "click:left#e520v1",
+          "click:left#e523v3",
+          "click:left#e524v0",
+          "click:left#e524v1",
+          "click:left#e524v2",
+          "click:left#e526v3"
+        ]
+      }
     },
     {
       "seed": 12,
       "status": "Pass",
-      "wall_s": 70.9,
+      "wall_s": 67.949609673,
       "violation_rules": [
-        "progress_surface_empty"
+        "stalled_progress_advisory"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "stalled_progress_advisory (run): no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] \u2014 plus app.register_type in both cases), or declare markers/include_paths naming the game's observable state; advisory: the scenario does not declare what progress means"
+      ],
+      "coverage": {
+        "places_reached": 7,
+        "candidates_seen": 204,
+        "candidates_tried": 117,
+        "candidates_reacted": 52,
+        "candidates_never_tried": 87,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 170,
+            "tried": 85,
+            "reacted": 44,
+            "never_tried": 85
+          },
+          {
+            "evidence": "code",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 4,
+            "tried": 2,
+            "reacted": 0,
+            "never_tried": 2
+          },
+          {
+            "evidence": "blind",
+            "seen": 30,
+            "tried": 30,
+            "reacted": 8,
+            "never_tried": 0
+          }
+        ],
+        "never_tried": [
+          "click:left#e464v2",
+          "click:left#e465v1",
+          "click:left#e466v0",
+          "click:left#e466v3",
+          "click:left#e468v2",
+          "click:left#e469v0",
+          "click:left#e470v1",
+          "click:left#e470v3",
+          "click:left#e477v1",
+          "click:left#e478v3",
+          "click:left#e484v3",
+          "click:left#e486v0",
+          "click:left#e489v0",
+          "click:left#e489v2",
+          "click:left#e489v3",
+          "click:left#e494v3",
+          "click:left#e496v1",
+          "click:left#e496v2",
+          "click:left#e505v0",
+          "click:left#e505v2",
+          "click:left#e507v1",
+          "click:left#e508v0",
+          "click:left#e509v1",
+          "click:left#e514v1",
+          "click:left#e515v2",
+          "click:left#e516v1",
+          "click:left#e520v1",
+          "click:left#e523v3",
+          "click:left#e524v0",
+          "click:left#e524v1",
+          "click:left#e524v2",
+          "click:left#e526v3"
+        ]
+      }
     },
     {
       "seed": 13,
       "status": "Pass",
-      "wall_s": 74.3,
+      "wall_s": 68.055078701,
       "violation_rules": [
-        "progress_surface_empty"
+        "stalled_progress_advisory"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "stalled_progress_advisory (run): no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] \u2014 plus app.register_type in both cases), or declare markers/include_paths naming the game's observable state; advisory: the scenario does not declare what progress means"
+      ],
+      "coverage": {
+        "places_reached": 7,
+        "candidates_seen": 204,
+        "candidates_tried": 117,
+        "candidates_reacted": 52,
+        "candidates_never_tried": 87,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 170,
+            "tried": 85,
+            "reacted": 44,
+            "never_tried": 85
+          },
+          {
+            "evidence": "code",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 4,
+            "tried": 2,
+            "reacted": 0,
+            "never_tried": 2
+          },
+          {
+            "evidence": "blind",
+            "seen": 30,
+            "tried": 30,
+            "reacted": 8,
+            "never_tried": 0
+          }
+        ],
+        "never_tried": [
+          "click:left#e464v2",
+          "click:left#e465v1",
+          "click:left#e466v0",
+          "click:left#e466v3",
+          "click:left#e468v2",
+          "click:left#e469v0",
+          "click:left#e470v1",
+          "click:left#e470v3",
+          "click:left#e477v1",
+          "click:left#e478v3",
+          "click:left#e484v3",
+          "click:left#e486v0",
+          "click:left#e489v0",
+          "click:left#e489v2",
+          "click:left#e489v3",
+          "click:left#e494v3",
+          "click:left#e496v1",
+          "click:left#e496v2",
+          "click:left#e505v0",
+          "click:left#e505v2",
+          "click:left#e507v1",
+          "click:left#e508v0",
+          "click:left#e509v1",
+          "click:left#e514v1",
+          "click:left#e515v2",
+          "click:left#e516v1",
+          "click:left#e520v1",
+          "click:left#e523v3",
+          "click:left#e524v0",
+          "click:left#e524v1",
+          "click:left#e524v2",
+          "click:left#e526v3"
+        ]
+      }
     },
     {
       "seed": 14,
       "status": "Pass",
-      "wall_s": 76.5,
+      "wall_s": 65.8978039,
       "violation_rules": [
-        "progress_surface_empty"
+        "stalled_progress_advisory"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "stalled_progress_advisory (run): no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] \u2014 plus app.register_type in both cases), or declare markers/include_paths naming the game's observable state; advisory: the scenario does not declare what progress means"
+      ],
+      "coverage": {
+        "places_reached": 7,
+        "candidates_seen": 204,
+        "candidates_tried": 117,
+        "candidates_reacted": 52,
+        "candidates_never_tried": 87,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 170,
+            "tried": 85,
+            "reacted": 44,
+            "never_tried": 85
+          },
+          {
+            "evidence": "code",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 4,
+            "tried": 2,
+            "reacted": 0,
+            "never_tried": 2
+          },
+          {
+            "evidence": "blind",
+            "seen": 30,
+            "tried": 30,
+            "reacted": 8,
+            "never_tried": 0
+          }
+        ],
+        "never_tried": [
+          "click:left#e464v2",
+          "click:left#e465v1",
+          "click:left#e466v0",
+          "click:left#e466v3",
+          "click:left#e468v2",
+          "click:left#e469v0",
+          "click:left#e470v1",
+          "click:left#e470v3",
+          "click:left#e477v1",
+          "click:left#e478v3",
+          "click:left#e484v3",
+          "click:left#e486v0",
+          "click:left#e489v0",
+          "click:left#e489v2",
+          "click:left#e489v3",
+          "click:left#e494v3",
+          "click:left#e496v1",
+          "click:left#e496v2",
+          "click:left#e505v0",
+          "click:left#e505v2",
+          "click:left#e507v1",
+          "click:left#e508v0",
+          "click:left#e509v1",
+          "click:left#e514v1",
+          "click:left#e515v2",
+          "click:left#e516v1",
+          "click:left#e520v1",
+          "click:left#e523v3",
+          "click:left#e524v0",
+          "click:left#e524v1",
+          "click:left#e524v2",
+          "click:left#e526v3"
+        ]
+      }
     },
     {
       "seed": 15,
       "status": "Pass",
-      "wall_s": 75.3,
+      "wall_s": 64.39225861,
       "violation_rules": [
-        "progress_surface_empty"
+        "stalled_progress_advisory"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "stalled_progress_advisory (run): no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] \u2014 plus app.register_type in both cases), or declare markers/include_paths naming the game's observable state; advisory: the scenario does not declare what progress means"
+      ],
+      "coverage": {
+        "places_reached": 7,
+        "candidates_seen": 204,
+        "candidates_tried": 117,
+        "candidates_reacted": 52,
+        "candidates_never_tried": 87,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 170,
+            "tried": 85,
+            "reacted": 44,
+            "never_tried": 85
+          },
+          {
+            "evidence": "code",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 4,
+            "tried": 2,
+            "reacted": 0,
+            "never_tried": 2
+          },
+          {
+            "evidence": "blind",
+            "seen": 30,
+            "tried": 30,
+            "reacted": 8,
+            "never_tried": 0
+          }
+        ],
+        "never_tried": [
+          "click:left#e464v2",
+          "click:left#e465v1",
+          "click:left#e466v0",
+          "click:left#e466v3",
+          "click:left#e468v2",
+          "click:left#e469v0",
+          "click:left#e470v1",
+          "click:left#e470v3",
+          "click:left#e477v1",
+          "click:left#e478v3",
+          "click:left#e484v3",
+          "click:left#e486v0",
+          "click:left#e489v0",
+          "click:left#e489v2",
+          "click:left#e489v3",
+          "click:left#e494v3",
+          "click:left#e496v1",
+          "click:left#e496v2",
+          "click:left#e505v0",
+          "click:left#e505v2",
+          "click:left#e507v1",
+          "click:left#e508v0",
+          "click:left#e509v1",
+          "click:left#e514v1",
+          "click:left#e515v2",
+          "click:left#e516v1",
+          "click:left#e520v1",
+          "click:left#e523v3",
+          "click:left#e524v0",
+          "click:left#e524v1",
+          "click:left#e524v2",
+          "click:left#e526v3"
+        ]
+      }
     },
     {
       "seed": 16,
       "status": "Pass",
-      "wall_s": 75.8,
+      "wall_s": 66.851115942,
       "violation_rules": [
-        "progress_surface_empty"
+        "stalled_progress_advisory"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "stalled_progress_advisory (run): no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] \u2014 plus app.register_type in both cases), or declare markers/include_paths naming the game's observable state; advisory: the scenario does not declare what progress means"
+      ],
+      "coverage": {
+        "places_reached": 7,
+        "candidates_seen": 204,
+        "candidates_tried": 117,
+        "candidates_reacted": 52,
+        "candidates_never_tried": 87,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 170,
+            "tried": 85,
+            "reacted": 44,
+            "never_tried": 85
+          },
+          {
+            "evidence": "code",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 4,
+            "tried": 2,
+            "reacted": 0,
+            "never_tried": 2
+          },
+          {
+            "evidence": "blind",
+            "seen": 30,
+            "tried": 30,
+            "reacted": 8,
+            "never_tried": 0
+          }
+        ],
+        "never_tried": [
+          "click:left#e464v2",
+          "click:left#e465v1",
+          "click:left#e466v0",
+          "click:left#e466v3",
+          "click:left#e468v2",
+          "click:left#e469v0",
+          "click:left#e470v1",
+          "click:left#e470v3",
+          "click:left#e477v1",
+          "click:left#e478v3",
+          "click:left#e484v3",
+          "click:left#e486v0",
+          "click:left#e489v0",
+          "click:left#e489v2",
+          "click:left#e489v3",
+          "click:left#e494v3",
+          "click:left#e496v1",
+          "click:left#e496v2",
+          "click:left#e505v0",
+          "click:left#e505v2",
+          "click:left#e507v1",
+          "click:left#e508v0",
+          "click:left#e509v1",
+          "click:left#e514v1",
+          "click:left#e515v2",
+          "click:left#e516v1",
+          "click:left#e520v1",
+          "click:left#e523v3",
+          "click:left#e524v0",
+          "click:left#e524v1",
+          "click:left#e524v2",
+          "click:left#e526v3"
+        ]
+      }
     },
     {
       "seed": 17,
       "status": "Pass",
-      "wall_s": 72.0,
+      "wall_s": 66.595437009,
       "violation_rules": [
-        "progress_surface_empty"
+        "stalled_progress_advisory"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "stalled_progress_advisory (run): no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] \u2014 plus app.register_type in both cases), or declare markers/include_paths naming the game's observable state; advisory: the scenario does not declare what progress means"
+      ],
+      "coverage": {
+        "places_reached": 7,
+        "candidates_seen": 204,
+        "candidates_tried": 117,
+        "candidates_reacted": 52,
+        "candidates_never_tried": 87,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 170,
+            "tried": 85,
+            "reacted": 44,
+            "never_tried": 85
+          },
+          {
+            "evidence": "code",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 4,
+            "tried": 2,
+            "reacted": 0,
+            "never_tried": 2
+          },
+          {
+            "evidence": "blind",
+            "seen": 30,
+            "tried": 30,
+            "reacted": 8,
+            "never_tried": 0
+          }
+        ],
+        "never_tried": [
+          "click:left#e464v2",
+          "click:left#e465v1",
+          "click:left#e466v0",
+          "click:left#e466v3",
+          "click:left#e468v2",
+          "click:left#e469v0",
+          "click:left#e470v1",
+          "click:left#e470v3",
+          "click:left#e477v1",
+          "click:left#e478v3",
+          "click:left#e484v3",
+          "click:left#e486v0",
+          "click:left#e489v0",
+          "click:left#e489v2",
+          "click:left#e489v3",
+          "click:left#e494v3",
+          "click:left#e496v1",
+          "click:left#e496v2",
+          "click:left#e505v0",
+          "click:left#e505v2",
+          "click:left#e507v1",
+          "click:left#e508v0",
+          "click:left#e509v1",
+          "click:left#e514v1",
+          "click:left#e515v2",
+          "click:left#e516v1",
+          "click:left#e520v1",
+          "click:left#e523v3",
+          "click:left#e524v0",
+          "click:left#e524v1",
+          "click:left#e524v2",
+          "click:left#e526v3"
+        ]
+      }
     },
     {
       "seed": 18,
       "status": "Pass",
-      "wall_s": 71.8,
+      "wall_s": 64.794439263,
       "violation_rules": [
-        "progress_surface_empty"
+        "stalled_progress_advisory"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "stalled_progress_advisory (run): no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] \u2014 plus app.register_type in both cases), or declare markers/include_paths naming the game's observable state; advisory: the scenario does not declare what progress means"
+      ],
+      "coverage": {
+        "places_reached": 7,
+        "candidates_seen": 204,
+        "candidates_tried": 117,
+        "candidates_reacted": 52,
+        "candidates_never_tried": 87,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 170,
+            "tried": 85,
+            "reacted": 44,
+            "never_tried": 85
+          },
+          {
+            "evidence": "code",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 4,
+            "tried": 2,
+            "reacted": 0,
+            "never_tried": 2
+          },
+          {
+            "evidence": "blind",
+            "seen": 30,
+            "tried": 30,
+            "reacted": 8,
+            "never_tried": 0
+          }
+        ],
+        "never_tried": [
+          "click:left#e464v2",
+          "click:left#e465v1",
+          "click:left#e466v0",
+          "click:left#e466v3",
+          "click:left#e468v2",
+          "click:left#e469v0",
+          "click:left#e470v1",
+          "click:left#e470v3",
+          "click:left#e477v1",
+          "click:left#e478v3",
+          "click:left#e484v3",
+          "click:left#e486v0",
+          "click:left#e489v0",
+          "click:left#e489v2",
+          "click:left#e489v3",
+          "click:left#e494v3",
+          "click:left#e496v1",
+          "click:left#e496v2",
+          "click:left#e505v0",
+          "click:left#e505v2",
+          "click:left#e507v1",
+          "click:left#e508v0",
+          "click:left#e509v1",
+          "click:left#e514v1",
+          "click:left#e515v2",
+          "click:left#e516v1",
+          "click:left#e520v1",
+          "click:left#e523v3",
+          "click:left#e524v0",
+          "click:left#e524v1",
+          "click:left#e524v2",
+          "click:left#e526v3"
+        ]
+      }
     },
     {
       "seed": 19,
       "status": "Pass",
-      "wall_s": 71.9,
+      "wall_s": 67.45350774,
       "violation_rules": [
-        "progress_surface_empty"
+        "stalled_progress_advisory"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "stalled_progress_advisory (run): no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] \u2014 plus app.register_type in both cases), or declare markers/include_paths naming the game's observable state; advisory: the scenario does not declare what progress means"
+      ],
+      "coverage": {
+        "places_reached": 7,
+        "candidates_seen": 204,
+        "candidates_tried": 117,
+        "candidates_reacted": 52,
+        "candidates_never_tried": 87,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 170,
+            "tried": 85,
+            "reacted": 44,
+            "never_tried": 85
+          },
+          {
+            "evidence": "code",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 4,
+            "tried": 2,
+            "reacted": 0,
+            "never_tried": 2
+          },
+          {
+            "evidence": "blind",
+            "seen": 30,
+            "tried": 30,
+            "reacted": 8,
+            "never_tried": 0
+          }
+        ],
+        "never_tried": [
+          "click:left#e464v2",
+          "click:left#e465v1",
+          "click:left#e466v0",
+          "click:left#e466v3",
+          "click:left#e468v2",
+          "click:left#e469v0",
+          "click:left#e470v1",
+          "click:left#e470v3",
+          "click:left#e477v1",
+          "click:left#e478v3",
+          "click:left#e484v3",
+          "click:left#e486v0",
+          "click:left#e489v0",
+          "click:left#e489v2",
+          "click:left#e489v3",
+          "click:left#e494v3",
+          "click:left#e496v1",
+          "click:left#e496v2",
+          "click:left#e505v0",
+          "click:left#e505v2",
+          "click:left#e507v1",
+          "click:left#e508v0",
+          "click:left#e509v1",
+          "click:left#e514v1",
+          "click:left#e515v2",
+          "click:left#e516v1",
+          "click:left#e520v1",
+          "click:left#e523v3",
+          "click:left#e524v0",
+          "click:left#e524v1",
+          "click:left#e524v2",
+          "click:left#e526v3"
+        ]
+      }
     },
     {
       "seed": 20,
       "status": "Pass",
-      "wall_s": 73.7,
+      "wall_s": 66.046065966,
       "violation_rules": [
-        "progress_surface_empty"
+        "stalled_progress_advisory"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "stalled_progress_advisory (run): no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] \u2014 plus app.register_type in both cases), or declare markers/include_paths naming the game's observable state; advisory: the scenario does not declare what progress means"
+      ],
+      "coverage": {
+        "places_reached": 7,
+        "candidates_seen": 204,
+        "candidates_tried": 117,
+        "candidates_reacted": 52,
+        "candidates_never_tried": 87,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 170,
+            "tried": 85,
+            "reacted": 44,
+            "never_tried": 85
+          },
+          {
+            "evidence": "code",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 4,
+            "tried": 2,
+            "reacted": 0,
+            "never_tried": 2
+          },
+          {
+            "evidence": "blind",
+            "seen": 30,
+            "tried": 30,
+            "reacted": 8,
+            "never_tried": 0
+          }
+        ],
+        "never_tried": [
+          "click:left#e464v2",
+          "click:left#e465v1",
+          "click:left#e466v0",
+          "click:left#e466v3",
+          "click:left#e468v2",
+          "click:left#e469v0",
+          "click:left#e470v1",
+          "click:left#e470v3",
+          "click:left#e477v1",
+          "click:left#e478v3",
+          "click:left#e484v3",
+          "click:left#e486v0",
+          "click:left#e489v0",
+          "click:left#e489v2",
+          "click:left#e489v3",
+          "click:left#e494v3",
+          "click:left#e496v1",
+          "click:left#e496v2",
+          "click:left#e505v0",
+          "click:left#e505v2",
+          "click:left#e507v1",
+          "click:left#e508v0",
+          "click:left#e509v1",
+          "click:left#e514v1",
+          "click:left#e515v2",
+          "click:left#e516v1",
+          "click:left#e520v1",
+          "click:left#e523v3",
+          "click:left#e524v0",
+          "click:left#e524v1",
+          "click:left#e524v2",
+          "click:left#e526v3"
+        ]
+      }
     }
   ],
   "targets": [
@@ -247,5 +1867,5 @@
       "unmeasurable_reason": "phase 1: needs the explorer's own report"
     }
   ],
-  "note": "Baseline: explorer v2 default bot on main after #256 (old bot deleted), measured by the Exploration evaluation workflow on GitHub runners (run 49739427006, commit f982d678ed8d5b5ebb597b06aa83d740207f6a33); 5,000 frames x 20 seeds; raw traces omitted."
+  "note": "Baseline: explorer v2 default bot on main at 7d10a75, measured by the Exploration evaluation workflow on GitHub runners (run 50249721023); 5,000 frames x 20 seeds; raw traces omitted."
 }
