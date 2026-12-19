@@ -2,6 +2,61 @@
 
 ## [Unreleased]
 
+## [0.41.0](https://github.com/mcanevet/bevy_playtest/compare/v0.40.0...v0.41.0) - 2026-12-19
+
+### Added
+
+- *(snapshot)* add opt-in DynamicWorldBuilder snapshot replay
+- add deterministic schedule order-fragility oracle
+- add cargo-fuzz mode for encoded bot operations
+- *(oracles)* report Bevy ECS system errors as system_error findings
+- *(benchmark)* add four fixtures and planted bug manifests
+- *(explorer)* add opt-in learned novelty policy slices 1-2
+- *(captures)* explorer auto-captures and scenario-free activation
+- *(oracles)* add resource/world consistency and radio group selection
+- *(summary)* compact default end-of-run summary with stable files
+- *(benchmark)* add planted-bug oracle benchmark harness
+
+### Fixed
+
+- *(plugin)* keep lint-mode hint on takeover scenario validation
+- harden order-fragility validation, attestation, and false-accusation guard
+- *(fuzz)* seed Time and gate public input exposure
+- *(captures)* close r2 review findings (clippy gate, manifest pin, e2e re-lint)
+- *(captures)* close r1 review blockers (silence, provenance, disclosure)
+- *(oracles)* harden system_error handler restoration and issue identity
+- *(explorer)* keep learned distinct counts conservative on mixed merge
+- *(explorer)* preserve learned stats across episodes and CI artifacts
+- *(oracles)* observe unreflected state and refine consistency learning
+- *(params)* apply bot overrides to builtins and share scenario loader
+- *(summary)* make artifacts per-run and align coverage/attestations
+- *(exploration)* start replay timeout at delivery, not response-window end
+- *(exploration)* resolve rekeyed replay targets, merge collisions, ignore pre-action writes
+- *(exploration)* classify autonomous resources outside action windows and seed replay
+- *(exploration)* preserve replay action windows and filter autonomous resource noise
+- *(exploration)* make place resource signatures action-scoped and finish ordered witnesses
+- *(exploration)* distinguish unreflected setting changes and ordered reach
+- *(benchmark)* require usable clean control and score per scenario
+- *(benchmark)* normalize finding identity and require consistent catches
+- *(oracles)* bound probing idle advisory before gating
+- *(oracles)* keep exhausted active explorer probes idle-advisory
+- *(progress)* fold undeclared empty-surface noise into advisory
+- *(benchmark)* make planted NaN reachable, identity baseline, ordered reach
+- *(benchmark)* harden scoring, reach honesty, and CI sizing
+- *(oracles)* don't treat first UI observation as liveness
+- *(oracles)* include TextSpan in UI liveness value hash
+- *(oracles)* guard phantom escalation on UI activity, hash TextColor, strip text digits
+- *(oracles)* harden UI liveness value identity and phantom late escalation
+- *(oracles)* treat visible UI responses as liveness and classify phantom writes with explorer signal
+- soften the os-randomness stamp on non-Linux hosts and document seed field-type pitfalls
+
+### Other
+
+- ci Update rust dependencies
+- *(battery)* activate explore captures only via env knob
+- remove chaos bot and legacy paths; rename synthetic_keyboard to scripted
+- Merge remote-tracking branch 'origin/main' into explore-captures
+
 ## [0.40.0](https://github.com/mcanevet/bevy_playtest/compare/v0.39.0...v0.40.0) - 2026-12-16
 
 ### Added
