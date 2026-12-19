@@ -495,6 +495,9 @@ pub(super) enum EpisodePhase {
     Replay {
         target: crate::input::archive::PlaceKey,
         actions: Vec<crate::input::action::Action>,
+        /// Optional reflected-world snapshot for the opt-in restore path.
+        #[cfg(feature = "snapshot")]
+        snapshot: Option<crate::snapshot::WorldSnapshot>,
     },
 }
 
@@ -535,6 +538,10 @@ pub(super) enum EpisodeSignal {
     Stalled,
     /// A replay prefix timed out without matching.
     ReplayAbandoned,
+    /// Opt-in snapshot restore failed verification: retry the same target
+    /// with the ordinary input-replay path in a fresh App.
+    #[cfg(feature = "snapshot")]
+    SnapshotFallback,
 }
 
 /// Run one scenario against an already-built `App`.
@@ -584,6 +591,15 @@ pub(super) fn run_scenario_inner(
     carry: &mut EpisodeCarry,
 ) -> Result<(PlaytestReport, EpisodeSignal), ScenarioError> {
     validate_scenario(scenario)?;
+    #[cfg(feature = "snapshot")]
+    let mut config = config;
+    #[cfg(feature = "snapshot")]
+    let snapshot_to_restore = match &mut config.phase {
+        EpisodePhase::Replay { snapshot, .. } => snapshot.take(),
+        EpisodePhase::Live { .. } => None,
+    };
+    #[cfg(feature = "snapshot")]
+    let snapshot_restore_mode = snapshot_to_restore.is_some();
 
     // Issue-DB resolution (memo §2.1/2.5): the env-override +
     // UNNAMED-scenario combination is refused LOUDLY, before any
@@ -1137,8 +1153,17 @@ pub(super) fn run_scenario_inner(
         // outside a replay prefix).
         let mut last_new_place_frame = episode_start_frame;
         let mut replay_prefix: Option<ReplayPrefix> = match &config.phase {
-            EpisodePhase::Replay { target, actions } => Some(ReplayPrefix {
+            EpisodePhase::Replay {
+                target, actions, ..
+            } => Some(ReplayPrefix {
                 target: *target,
+                #[cfg(feature = "snapshot")]
+                actions: if snapshot_restore_mode {
+                    std::collections::VecDeque::new()
+                } else {
+                    std::collections::VecDeque::from(actions.clone())
+                },
+                #[cfg(not(feature = "snapshot"))]
                 actions: std::collections::VecDeque::from(actions.clone()),
                 match_streak: 0,
                 delivered_frame: None,
@@ -1235,6 +1260,15 @@ pub(super) fn run_scenario_inner(
                         ensure_apply_error = Some(ScenarioError::Rejected(format!(
                             "ensure application failed: {e}"
                         )));
+                        break;
+                    }
+                }
+            }
+            #[cfg(feature = "snapshot")]
+            if i == 0 {
+                if let Some(snapshot) = snapshot_to_restore.as_ref() {
+                    if snapshot.restore_verified(app.world_mut()).is_err() {
+                        *episode_signal.borrow_mut() = EpisodeSignal::SnapshotFallback;
                         break;
                     }
                 }
@@ -1409,12 +1443,33 @@ pub(super) fn run_scenario_inner(
                 }
                 if replay_prefix.is_none() {
                     if let Some(archive) = explorer_archive.borrow_mut().as_mut() {
-                        let empty: &[crate::input::deliver::ActionRecord] = &[];
-                        let log = app
-                            .world()
-                            .get_resource::<crate::input::deliver::ActionQueue>()
-                            .map_or(empty, |q| &q.log);
-                        let is_new_place = archive.record_identity(place, frame, log);
+                        #[cfg(feature = "snapshot")]
+                        let is_new_place = if scenario.snapshot_replay {
+                            let log_owned: Vec<_> = app
+                                .world()
+                                .get_resource::<crate::input::deliver::ActionQueue>()
+                                .map(|q| q.log.clone())
+                                .unwrap_or_default();
+                            archive.record_identity_with_snapshot(place, frame, &log_owned, || {
+                                crate::snapshot::capture(app.world_mut()).ok()
+                            })
+                        } else {
+                            let empty: &[crate::input::deliver::ActionRecord] = &[];
+                            let log = app
+                                .world()
+                                .get_resource::<crate::input::deliver::ActionQueue>()
+                                .map_or(empty, |q| &q.log);
+                            archive.record_identity(place, frame, log)
+                        };
+                        #[cfg(not(feature = "snapshot"))]
+                        let is_new_place = {
+                            let empty: &[crate::input::deliver::ActionRecord] = &[];
+                            let log = app
+                                .world()
+                                .get_resource::<crate::input::deliver::ActionQueue>()
+                                .map_or(empty, |q| &q.log);
+                            archive.record_identity(place, frame, log)
+                        };
                         if is_new_place {
                             last_new_place_frame = frame;
                             // Free-walkthrough auto-captures: the
@@ -1595,6 +1650,10 @@ pub(super) fn run_scenario_inner(
                     if let Some(archive) = explorer_archive.borrow_mut().as_mut() {
                         if let Some(prefix) = &config_phase_target {
                             archive.mark_replay_landed(*prefix);
+                            #[cfg(feature = "snapshot")]
+                            if snapshot_restore_mode {
+                                archive.mark_snapshot_used(*prefix);
+                            }
                         }
                     }
                     app.world_mut().remove_resource::<ReplayPrefixActive>();
@@ -1613,7 +1672,15 @@ pub(super) fn run_scenario_inner(
                         state.frame += 1;
                     }
                     replay_abandoned_at_budget_end.set(i + 1 >= total_ticks);
-                    *episode_signal.borrow_mut() = EpisodeSignal::ReplayAbandoned;
+                    #[cfg(feature = "snapshot")]
+                    let signal = if snapshot_restore_mode {
+                        EpisodeSignal::SnapshotFallback
+                    } else {
+                        EpisodeSignal::ReplayAbandoned
+                    };
+                    #[cfg(not(feature = "snapshot"))]
+                    let signal = EpisodeSignal::ReplayAbandoned;
+                    *episode_signal.borrow_mut() = signal;
                     break;
                 }
             }
@@ -1886,6 +1953,8 @@ pub(super) fn run_scenario_inner(
                         .is_some_and(|a| a.has_frontier())
             }
             EpisodeSignal::ReplayAbandoned => replay_abandoned_at_budget_end.get(),
+            #[cfg(feature = "snapshot")]
+            EpisodeSignal::SnapshotFallback => replay_abandoned_at_budget_end.get(),
         };
     if !final_episode {
         if let Some(recorder) = app

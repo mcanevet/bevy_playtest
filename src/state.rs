@@ -803,6 +803,21 @@ pub struct ArchiveSummary {
     /// Replay episodes abandoned on timeout; never retried.
     #[serde(default)]
     pub replays_abandoned: usize,
+    /// Replay episodes that landed via DynamicWorld snapshot restore
+    /// (opt-in `snapshot_replay`; provenance distinct from input replay).
+    #[cfg(feature = "snapshot")]
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub replays_snapshot_used: usize,
+    /// Opt-in snapshot replays that fell back to input replay because the
+    /// world was not reflect-complete or restore verification failed.
+    #[cfg(feature = "snapshot")]
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub replays_snapshot_fallback: usize,
+}
+
+#[cfg(feature = "snapshot")]
+fn is_zero(n: &usize) -> bool {
+    *n == 0
 }
 
 /// The top-level finding-summary block: per-verdict-class entry

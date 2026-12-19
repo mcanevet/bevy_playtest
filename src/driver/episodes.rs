@@ -76,6 +76,8 @@ pub fn run_scenario_with_archive(
     let mut worst_frame_ms = 0f64;
     let mut last_report: Option<PlaytestReport> = None;
     let mut pending_replay: Option<(PlaceKey, Vec<Action>)> = None;
+    #[cfg(feature = "snapshot")]
+    let mut pending_snapshot: Option<crate::snapshot::WorldSnapshot> = None;
     let mut merged_trace: Option<crate::discovery::state_trace::StateTrace> = None;
     let mut merged_digest = Vec::new();
     let mut merged_progress = Vec::new();
@@ -112,7 +114,22 @@ pub fn run_scenario_with_archive(
                 if let Some(archive) = archive.as_mut() {
                     archive.mark_replay_attempted(target);
                 }
-                EpisodePhase::Replay { target, actions }
+                #[cfg(feature = "snapshot")]
+                let snapshot = {
+                    let snapshot = pending_snapshot.take();
+                    if scenario.snapshot_replay && snapshot.is_none() {
+                        if let Some(archive) = archive.as_mut() {
+                            archive.note_snapshot_fallback();
+                        }
+                    }
+                    snapshot
+                };
+                EpisodePhase::Replay {
+                    target,
+                    actions,
+                    #[cfg(feature = "snapshot")]
+                    snapshot,
+                }
             }
             None => EpisodePhase::Live {
                 trigger_stall: true,
@@ -197,6 +214,16 @@ pub fn run_scenario_with_archive(
             }
             EpisodeSignal::Stalled => {
                 pending_replay = archive.as_ref().and_then(Archive::next_frontier);
+                #[cfg(feature = "snapshot")]
+                if let Some((target, _)) = &pending_replay {
+                    pending_snapshot = if scenario.snapshot_replay {
+                        archive
+                            .as_mut()
+                            .and_then(|archive| archive.take_snapshot(*target))
+                    } else {
+                        None
+                    };
+                }
                 if pending_replay.is_none() {
                     break;
                 }
@@ -209,8 +236,33 @@ pub fn run_scenario_with_archive(
                     break;
                 }
                 pending_replay = archive.as_ref().and_then(Archive::next_frontier);
+                #[cfg(feature = "snapshot")]
+                if let Some((target, _)) = &pending_replay {
+                    pending_snapshot = if scenario.snapshot_replay {
+                        archive
+                            .as_mut()
+                            .and_then(|archive| archive.take_snapshot(*target))
+                    } else {
+                        None
+                    };
+                }
                 // No frontier left: `None` means the next iteration runs
                 // a fresh live episode.
+            }
+            #[cfg(feature = "snapshot")]
+            EpisodeSignal::SnapshotFallback => {
+                // Snapshot restore verification failed after mutating the
+                // episode world; retry the SAME target with ordinary input
+                // replay in a fresh App, and disclose the fallback.
+                if let Some(target) = current_target {
+                    if let Some(archive) = archive.as_mut() {
+                        let actions = archive.actions_for(target).unwrap_or_default();
+                        pending_replay = Some((target, actions));
+                    }
+                    pending_snapshot = None;
+                } else if advanced == 0 {
+                    break;
+                }
             }
         }
     }

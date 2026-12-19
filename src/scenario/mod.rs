@@ -234,6 +234,15 @@ pub struct Scenario {
     /// a divergence fails the run.
     #[serde(default)]
     pub record_digest: bool,
+    /// Opt-in DynamicWorld snapshot replay (explorer archive replay path).
+    /// When true, reflect-complete archived places are snapshotted during
+    /// live exploration and restored (verified against state/content digests)
+    /// in replay episodes; any unreflected state, capture refusal, or
+    /// verification mismatch falls back to the existing input replay. Default
+    /// false: default behavior and reports are byte-identical. Non-explorer or
+    /// non-applicable runs are a no-op.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub snapshot_replay: bool,
     /// Low-level deterministic schedule-order knob: when set, every
     /// Bevy schedule is built with
     /// `ScheduleBuildSettings::shuffle_seed = Some(seed)`, shuffling

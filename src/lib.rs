@@ -43,6 +43,8 @@ mod resource_world;
 pub mod rules;
 pub mod scenario;
 pub mod sinks;
+#[cfg(feature = "snapshot")]
+pub mod snapshot;
 pub mod state;
 pub mod summary;
 #[cfg(feature = "takeover")]

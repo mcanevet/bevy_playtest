@@ -1553,6 +1553,7 @@ dependencies = [
  "bevy_ui_widgets",
  "bevy_window",
  "bevy_winit",
+ "bevy_world_serialization",
  "libc",
  "serde",
  "serde_json",

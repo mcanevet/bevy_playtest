@@ -46,6 +46,11 @@ use super::action::Action;
 use super::deliver::ActionRecord;
 use crate::digest::{fnv_hasher, hash_u64, hash_usize, resource_is_excluded};
 
+#[cfg(feature = "snapshot")]
+type SnapshotSlot = crate::snapshot::WorldSnapshot;
+#[cfg(not(feature = "snapshot"))]
+type SnapshotSlot = ();
+
 /// Maximum number of delivered actions in an archived sequence. Places
 /// first reached with a longer sequence are not archived.
 pub(crate) const MAX_ARCHIVE_SEQUENCE_LEN: usize = 256;
@@ -213,7 +218,6 @@ pub(crate) enum ReplayOutcome {
 
 /// One archived place: the action sequence that first reached it and its
 /// first frame.
-#[derive(Clone, Debug)]
 pub(crate) struct ArchiveEntry {
     pub(crate) actions: Vec<Action>,
     pub(crate) first_frame: u64,
@@ -225,6 +229,11 @@ pub(crate) struct ArchiveEntry {
     pub(crate) explored: bool,
     /// Replay attempt outcome (see [`ReplayOutcome`]).
     pub(crate) replay: ReplayOutcome,
+    /// Optional per-place snapshot for reflect-complete worlds (opt-in).
+    #[cfg(feature = "snapshot")]
+    pub(crate) snapshot: Option<crate::snapshot::WorldSnapshot>,
+    /// Whether this entry's replay landed via snapshot restore (provenance).
+    pub(crate) snapshot_used: bool,
 }
 
 /// How many observations after an action are attributed to it: the action
@@ -440,7 +449,12 @@ fn merge_entry(existing: &mut ArchiveEntry, incoming: ArchiveEntry) {
     existing.visits = existing.visits.saturating_add(incoming.visits);
     existing.explored |= incoming.explored;
     existing.parts = existing.parts.take().or(incoming.parts);
+    #[cfg(feature = "snapshot")]
+    if existing.snapshot.is_none() {
+        existing.snapshot = incoming.snapshot;
+    }
     existing.replay = merge_replay_outcome(existing.explored, existing.replay, incoming.replay);
+    existing.snapshot_used |= incoming.snapshot_used;
 }
 
 /// Place archive for one explorer run.
@@ -451,6 +465,8 @@ pub(crate) struct Archive {
     dropped_too_long: usize,
     autonomous_resources: BTreeSet<String>,
     key_aliases: BTreeMap<PlaceKey, PlaceKey>,
+    #[cfg(feature = "snapshot")]
+    snapshot_fallbacks: usize,
 }
 
 impl Archive {
@@ -534,7 +550,7 @@ impl Archive {
         expect(dead_code, reason = "test helper; live recording passes the identity")
     )]
     pub(crate) fn record(&mut self, key: PlaceKey, frame: u64, log: &[ActionRecord]) -> bool {
-        self.record_entry(key, None, frame, log)
+        self.record_entry(key, None, frame, log, None)
     }
 
     pub(crate) fn record_identity(
@@ -543,7 +559,28 @@ impl Archive {
         frame: u64,
         log: &[ActionRecord],
     ) -> bool {
-        self.record_entry(identity.key, Some(identity.parts), frame, log)
+        self.record_entry(identity.key, Some(identity.parts), frame, log, None)
+    }
+
+    /// Like [`Self::record_identity`], but invokes `capture_snapshot` only
+    /// when this is a first-reach place that will actually be inserted. The
+    /// closure returns `None` when the world is not reflect-complete (or the
+    /// feature is disabled), which is an honest input-replay fallback.
+    #[cfg(feature = "snapshot")]
+    pub(crate) fn record_identity_with_snapshot(
+        &mut self,
+        identity: PlaceIdentity,
+        frame: u64,
+        log: &[ActionRecord],
+        capture_snapshot: impl FnOnce() -> Option<SnapshotSlot>,
+    ) -> bool {
+        self.record_entry_with_capture(
+            identity.key,
+            Some(identity.parts),
+            frame,
+            log,
+            Some(capture_snapshot),
+        )
     }
 
     fn record_entry(
@@ -552,6 +589,18 @@ impl Archive {
         parts: Option<PlaceParts>,
         frame: u64,
         log: &[ActionRecord],
+        snapshot: Option<SnapshotSlot>,
+    ) -> bool {
+        self.record_entry_with_capture(key, parts, frame, log, snapshot.map(|s| move || Some(s)))
+    }
+
+    fn record_entry_with_capture(
+        &mut self,
+        key: PlaceKey,
+        parts: Option<PlaceParts>,
+        frame: u64,
+        log: &[ActionRecord],
+        capture_snapshot: Option<impl FnOnce() -> Option<SnapshotSlot>>,
     ) -> bool {
         if let Some(entry) = self.entries.get_mut(&key) {
             entry.visits += 1;
@@ -571,6 +620,10 @@ impl Archive {
             return false;
         }
         let actions = delivered().map(|r| r.action.clone()).collect();
+        #[cfg(feature = "snapshot")]
+        let snapshot = capture_snapshot.and_then(|capture| capture());
+        #[cfg(not(feature = "snapshot"))]
+        let _ = capture_snapshot;
         self.entries.insert(
             key,
             ArchiveEntry {
@@ -580,9 +633,41 @@ impl Archive {
                 parts,
                 explored: false,
                 replay: ReplayOutcome::Pending,
+                #[cfg(feature = "snapshot")]
+                snapshot,
+                snapshot_used: false,
             },
         );
         true
+    }
+
+    /// Actions of an archived place (for explicit input-replay fallback).
+    #[cfg(feature = "snapshot")]
+    pub(crate) fn actions_for(&self, key: PlaceKey) -> Option<Vec<Action>> {
+        self.entries
+            .get(&self.resolve_key(key))
+            .map(|entry| entry.actions.clone())
+    }
+
+    /// Take the archived snapshot for `key`, if the snapshot feature is on
+    /// and capture succeeded for that place. Taking consumes it: a failed
+    /// restore must fall back to input replay, not retry the snapshot.
+    #[cfg(feature = "snapshot")]
+    pub(crate) fn take_snapshot(
+        &mut self,
+        key: PlaceKey,
+    ) -> Option<crate::snapshot::WorldSnapshot> {
+        let key = self.resolve_key(key);
+        self.entries
+            .get_mut(&key)
+            .and_then(|entry| entry.snapshot.take())
+    }
+
+    /// Record that an opt-in snapshot replay could not be used (capture
+    /// unavailable or restore verification failed) and input replay ran.
+    #[cfg(feature = "snapshot")]
+    pub(crate) fn note_snapshot_fallback(&mut self) {
+        self.snapshot_fallbacks += 1;
     }
 
     /// Mark a place as explored from (an action was emitted while
@@ -607,6 +692,15 @@ impl Archive {
         let key = self.resolve_key(key);
         if let Some(entry) = self.entries.get_mut(&key) {
             entry.replay = ReplayOutcome::Landed;
+        }
+    }
+
+    /// Mark a landed replay as having used snapshot restore (provenance).
+    #[cfg(feature = "snapshot")]
+    pub(crate) fn mark_snapshot_used(&mut self, key: PlaceKey) {
+        let key = self.resolve_key(key);
+        if let Some(entry) = self.entries.get_mut(&key) {
+            entry.snapshot_used = true;
         }
     }
 
@@ -663,6 +757,14 @@ impl Archive {
             replays_attempted,
             replays_landed,
             replays_abandoned,
+            #[cfg(feature = "snapshot")]
+            replays_snapshot_used: self
+                .entries
+                .values()
+                .filter(|e| e.replay == ReplayOutcome::Landed && e.snapshot_used)
+                .count(),
+            #[cfg(feature = "snapshot")]
+            replays_snapshot_fallback: self.snapshot_fallbacks,
         }
     }
 }

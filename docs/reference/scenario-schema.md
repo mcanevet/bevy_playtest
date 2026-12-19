@@ -107,6 +107,7 @@ scripted-input families, and every class of load-time rejection.
     ]
   },
   "record_digest": boolean,       // default false; record per-frame broadened state digest
+  "snapshot_replay": boolean,     // default false; opt-in verified DynamicWorld snapshot replay (explorer archive path; unreflected/unsafe cases fall back to input replay; non-explorer is a no-op)
   "schedule_shuffle_seed": 1,     // optional deterministic ScheduleBuildSettings::shuffle_seed for every schedule; needs single_threaded
   "order_fragility": {            // optional canonical-vs-shuffled comparison (informational oracle)
     "seeds": [1]                  // default [1]; non-empty, unique, max 32; needs single_threaded + simulated_time
