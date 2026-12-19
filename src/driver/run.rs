@@ -23,7 +23,7 @@ use super::{
 };
 use crate::discovery::source_scan;
 use crate::enums::{BotType, PlaytestStatus};
-use crate::input::writers::*;
+use crate::input::adapter::*;
 use crate::rules::Rule;
 use crate::scenario::{validate_scenario, Scenario, ScenarioError};
 use crate::sinks;

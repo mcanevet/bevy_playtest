@@ -1,6 +1,6 @@
 use super::run::RunState;
 use super::ScenarioResource;
-use crate::input::writers::*;
+use crate::input::adapter::*;
 use bevy_ecs::prelude::*;
 use bevy_input::ButtonState;
 

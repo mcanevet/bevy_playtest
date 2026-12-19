@@ -347,8 +347,8 @@ fn restrict_to_declared(
     mouse_buttons: &[String],
     pads: Option<&[String]>,
 ) {
+    use crate::input::adapter::mouse_button_from_canonical;
     use crate::input::surface::Gesture;
-    use crate::input::writers::mouse_button_from_canonical;
     let buttons: Vec<_> = mouse_buttons
         .iter()
         .filter_map(|b| mouse_button_from_canonical(b))

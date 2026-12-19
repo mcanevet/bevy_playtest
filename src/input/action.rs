@@ -18,7 +18,7 @@ use bevy_input::mouse::MouseButton;
 use bevy_math::Vec2;
 use serde::{Deserialize, Serialize};
 
-use super::writers::{
+use super::adapter::{
     gamepad_axis_from_canonical, gamepad_button_from_canonical, keycode_from_canonical,
     mouse_button_from_canonical,
 };

@@ -31,7 +31,7 @@ use bevy_ecs::prelude::*;
 use bevy_math::{Rect, Vec2};
 
 use super::action::Action;
-use super::writers::{
+use super::adapter::{
     gamepad_axis_from_canonical, gamepad_button_from_canonical, keycode_from_canonical,
     mouse_button_from_canonical,
 };
@@ -2068,7 +2068,7 @@ mod tests {
         let disabled = world
             .spawn((
                 node(500.0, 600.0, 60.0, 30.0),
-                bevy_ui::InteractionDisabled,
+                crate::input::adapter::InteractionDisabled,
                 ChildOf(backdrop),
             ))
             .observe(|_: On<bevy_picking::events::PointerClick>| {})
@@ -2356,7 +2356,7 @@ mod tests {
                 .spawn((
                     Sprite::from_color(Color::WHITE, Vec2::new(40., 30.)),
                     Transform::from_xyz(-300., 200., 0.),
-                    bevy_ui::InteractionDisabled,
+                    crate::input::adapter::InteractionDisabled,
                 ))
                 .observe(|_: On<bevy_picking::events::PointerClick>| {});
             // An observer on a parent with no renderable (a scene

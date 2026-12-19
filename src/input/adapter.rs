@@ -1,16 +1,121 @@
-//! The faithful input writers every bot delivers through: keyboard
-//! (raw and window-wrapped forms, tracked modifiers, derived
-//! `logical_key`/`text`), mouse (raw button, motion, wheel, the wrapped
-//! window forms bevy_picking reads, and the window cursor position
-//! `Interaction` reads) and gamepad (the backend role: connection and
-//! raw button/axis events), plus the canonical-name lookups and the
-//! delivery ledger they feed.
+//! The port adapter: the ONE module that knows how Bevy 0.20.x wants
+//! synthetic input injected and interaction surfaces declared. Every
+//! Bevy-version-volatile assumption lives here so the move to 0.21 is
+//! a rewrite of this file (plus what its inventory names), not a
+//! hunt through the harness. Nothing outside this module names
+//! `bevy_ui::Interaction` or writes a raw `bevy_window::WindowEvent`
+//! (pinned by the `port_gate_confines_version_volatile_names` test
+//! below over the crate's input/driver/discovery sources).
+//!
+//! # What this module owns on 0.20.x
+//!
+//! - The faithful input writers every bot delivers through: keyboard
+//!   (raw and window-wrapped forms, tracked modifiers, derived
+//!   `logical_key`/`text`), mouse (raw button, motion, wheel, the
+//!   wrapped window forms bevy_picking reads, and the window cursor
+//!   position `Interaction` reads) and gamepad (the backend role:
+//!   connection and raw button/axis events), plus the
+//!   canonical-name lookups and the delivery ledger they feed.
+//! - The discovery-facing interaction probes (feature `takeover`):
+//!   the deprecated `bevy_ui::Interaction` widget census
+//!   ([`interaction_entities`]), the disabled-marker re-export
+//!   ([`InteractionDisabled`]) and the `TabIndex`-means-focusable
+//!   marker ([`tabindex_entities`]).
+//!
+//! # The 0.21 swap (bevy_dev_tools::synthetic_input)
+//!
+//! When the harness moves past 0.20, each item below is DELETED or
+//! rewritten here; the callers (bots, delivery, surface, discovery)
+//! keep their shapes and re-point at the new primitives:
+//!
+//! 1. **Dual-form injection → `WindowEvent` only.** The raw
+//!    `KeyboardInput` / `MouseButtonInput` / `MouseMotion` /
+//!    `MouseWheel` writers exist because 0.20's `InputPlugin`
+//!    translation systems read the raw forms and bevy_picking reads
+//!    the wrapped ones; 0.21's synthetic_input writes the wrapped
+//!    `WindowEvent` forms and the engine derives the rest, so the
+//!    `raw`/`motion`/`wheel` fields and their seeding in
+//!    `input::prepare_channels` go (~180 loc here + ~60 loc there),
+//!    keeping only the `window` arms of `key_event`, `click`,
+//!    `cursor_moved`, `scroll`.
+//! 2. **Writers → synthetic_input handle.** `BotKeyboardWriters`,
+//!    `BotMouseWriters`, `BotGamepadWriters` and the cursor-position
+//!    third form (`Window::set_cursor_position`, the
+//!    `ui_focus_system`/`Interaction` channel) are replaced by the
+//!    `bevy_dev_tools::synthetic_input` API; the gilrs-parity gamepad
+//!    dual-channel block and `connect_pad`'s message plumbing are
+//!    absorbed by it.
+//! 3. **Virtual pointers.** `CursorInputResource`'s position bookkeeping
+//!    (which callers combine with the deltas above) and the
+//!    teleport-disclosure interactions around it stay, but their
+//!    delivery becomes the tool's pointer API.
+//! 4. **Widget events → real events.** 0.20's hover/press state is the
+//!    deprecated `bevy_ui::Interaction` component fed by
+//!    `ui_focus_system` + the window cursor position; 0.21's widgets
+//!    observe real `Pointer*` events, so `interaction_entities` and
+//!    the `With<bevy_ui::Interaction>` leg go, and discovery
+//!    reclassifies around `Focusable` + widget components.
+//! 5. **Focus discovery: `TabIndex` → `Focusable`.** 0.21 grows a
+//!    `Focusable` marker via `#[require]` (bevy#25675), so
+//!    `tabindex_entities` becomes a `Focusable` query and the
+//!    "TabIndex means interactable" assumption dies with the marker.
+//! 6. **`bevy_annotations` ranges.** Value-range evidence (slider/
+//!    spin-button bounds) becomes readable from `bevy_annotations`;
+//!    nothing here implements it yet — the inventory line reserves
+//!    the swap site next to the widget-role probes.
+//!
+//! # Deletion inventory (evidence-backed, measured on the 0.20 tree)
+//!
+//! Per planned swap: the concrete files/functions that shrink, and
+//! the approximate line counts (read off `wc -l` and the spans, not
+//! guessed) for what will be deleted or rewritten ON TOP of this
+//! module's own swap:
+//!
+//! - `src/input/adapter.rs` (this file, 599 loc baseline): the raw
+//!   message fields and arms of all three writer bundles, the derived
+//!   `logical_key`/`text` synthesis (`logical_key_for_code`, ~40 loc),
+//!   the canonical-name→`KeyCode` tables consumed by raw injection
+//!   (~90 loc), the window cursor-position arm of `cursor_moved`
+//!   (~12 loc) and the gamepad dual-channel machinery (~65 loc) —
+//!   roughly 350 of 599 loc deleted or replaced by thin synthetic_input
+//!   delegation; the delivery ledger, the modifier state and the
+//!   canonical-name PUBLIC surface (schema-facing lookups used by
+//!   `action`/`surface`/drivers) survive as-is.
+//! - `src/input/mod.rs::prepare_channels` (~127 loc file): the raw
+//!   message registrations + `ButtonInput` seeding + the six
+//!   translation systems behind the `!InputPlugin` guard (~70 loc)
+//!   delete; wrapped `WindowEvent` registration and the gamepad raw
+//!   channels stay until 0.21 proves the tool writes them.
+//! - `src/discovery/ui_surface.rs` (1211 loc): the
+//!   `With<bevy_ui::Interaction>` widget census leg (~10 loc incl.
+//!   its comment) deletes outright; the `TabIndex` leg (~6 loc)
+//!   rewrites to `Focusable`; the forward-hazard doc block about
+//!   bevy#25675 (~6 loc) deletes. The rest of the file (geometry,
+//!   observers, tracking) is version-stable.
+//! - `src/input/surface.rs::ui_candidates` cluster (the declared-UI →
+//!   candidate translation, ~490 loc across `ui_candidates`,
+//!   `on_screen_candidates`, `OffUi`, `nearest_ancestor`,
+//!   `renders_to_primary_window` and the helper predicates): the
+//!   hit-test/geometry translation survives as calls into
+//!   discovery, but the `Interaction`-era portions (disabled-marker
+//!   special-casing tied to the deprecated widget state) rewrite to
+//!   widget-event reality; net expected deletion ~100–150 loc.
+//! - Test scaffolding that seeds the raw channels by hand
+//!   (`src/driver/scripted.rs::tests::app_with_bots`'s message
+//!   registrations, ~10 loc; `src/fuzz.rs`'s two writer-resource
+//!   inserts) shrinks when the tool owns seeding.
+//!
+//! Ledger item of record: the 0.21 pre-port plan names synthetic_input,
+//! Focusable-based discovery and `bevy_annotations` ranges; this
+//! inventory is the file-level receipt for that plan.
 
 use bevy_ecs::prelude::*;
+use bevy_ecs::query::QueryState;
 use bevy_ecs::system::SystemParam;
 use bevy_input::keyboard::{KeyCode, KeyboardInput};
 use bevy_input::ButtonState;
 use bevy_math::Vec2;
+use std::collections::HashSet;
 
 /// Placeholder logical key for synthetic events (physical keycode drives
 /// behavior; the game's input handling reads key_code/`text`).
@@ -596,4 +701,193 @@ pub(crate) struct PendingDelivery {
     /// Resolved `KeyCode` / `MouseButton` for the channel check.
     pub(crate) key: Option<bevy_input::keyboard::KeyCode>,
     pub(crate) button: Option<bevy_input::mouse::MouseButton>,
+}
+
+/// Register the wrapped window-event channel the adapter's writers
+/// deliver through: bevy_picking's mouse backend reads
+/// `WindowEvent::CursorMoved`/`WindowEvent::MouseButtonInput` (what
+/// winit writes). The mouse bots write these alongside the raw forms
+/// so pointer-driven games (bevy_ui picking) see bot input. Owned by
+/// the adapter so the raw-writer↔`WindowEvent` coupling is stated in
+/// one place; on 0.21 the wrapped form IS the injection form.
+///
+/// Callers: `input::prepare_channels` (production) and the scripted
+/// bot test rig (bare App has no plugins to do it).
+pub(crate) fn add_window_event_channel(app: &mut bevy_app::App) {
+    app.add_message::<bevy_window::WindowEvent>();
+}
+
+/// Tests that must resolve the adapter's param types on a bare App
+/// call this instead of seeding the raw channels one by one: it is
+/// the same registration set `prepare_channels` performs, without
+/// the plugin-graph dependencies (a test App carries no plugins).
+#[cfg(test)]
+pub(crate) fn add_adapter_channels_for_test(app: &mut bevy_app::App) {
+    use bevy_input::keyboard::{KeyboardFocusLost, KeyboardInput};
+    use bevy_input::mouse::{MouseButtonInput, MouseMotion, MouseWheel};
+    app.add_message::<KeyboardInput>();
+    app.add_message::<KeyboardFocusLost>();
+    app.add_message::<MouseButtonInput>();
+    app.add_message::<MouseMotion>();
+    app.add_message::<MouseWheel>();
+    add_window_event_channel(app);
+}
+
+// ---------------------------------------------------------------------------
+// Discovery-facing interaction probes (`takeover`): the OTHER
+// version-volatile surface. These are the only places in the crate
+// that name `bevy_ui::Interaction` or the disabled marker, and the
+// only place that encodes "TabIndex means keyboard-focusable" — the
+// assumptions the 0.21 swap reclassifies (see the module docs).
+// ---------------------------------------------------------------------------
+
+/// Deprecated 0.20 hover/press state of the legacy `Button` path,
+/// re-exported so the adapter is the single naming site: consumers
+/// (discovery test rigs) see the marker through this alias and the
+/// 0.21 swap deletes it here and nowhere else.
+///
+/// [`interaction_entities`] explains why the census must still exist
+/// on 0.20.
+#[cfg(feature = "takeover")]
+#[allow(unused_imports)]
+pub(crate) use bevy_ui::InteractionDisabled;
+
+/// Entities carrying the deprecated [`InteractionDisabled`] marker:
+/// the adapter's single handle on "this widget claims to be off".
+#[cfg(feature = "takeover")]
+pub(crate) fn interaction_disabled_present(world: &World, entity: Entity) -> bool {
+    #[allow(deprecated)]
+    {
+        world.get::<bevy_ui::InteractionDisabled>(entity).is_some()
+    }
+}
+
+/// The entities carrying the deprecated 0.20 `bevy_ui::Interaction`
+/// component (the hover/press state of the older `Button` path,
+/// deprecated in 0.20 but common): a node carrying it reacts to
+/// clicks, so it is a widget too. Without this, games built that way
+/// (thetawave's menus) showed no clickable surface at all.
+///
+/// **0.21 swap:** deleted outright — 0.21's widgets react to real
+/// `Pointer*` events, the component is gone, and discovery
+/// reclassifies around widget components + `Focusable`. Empty set
+/// when the component is not registered (never here after the swap).
+#[cfg(feature = "takeover")]
+#[allow(deprecated)]
+pub(crate) fn interaction_entities(world: &World) -> HashSet<Entity> {
+    QueryState::<Entity, With<bevy_ui::Interaction>>::try_new(world)
+        .map(|mut state| state.iter(world).collect())
+        .unwrap_or_default()
+}
+
+/// The `TabIndex`-carrying entities: on 0.20 this marker IS the
+/// keyboard-focusable declaration (the tab/directional navigation
+/// systems key off it), so "TabIndex means interactable" is a
+/// version-shaped assumption, encoded here and nowhere else.
+///
+/// **0.21 swap:** the query rewrites to `Focusable` (`TabIndex` grows
+/// a `Focusable` marker via `#[require]`, bevy#25675): worlds built
+/// against 0.21 can hold focusable entities WITHOUT an explicit
+/// `TabIndex`, which the `With<TabIndex>` query alone would
+/// under-report.
+#[cfg(feature = "takeover")]
+pub(crate) fn tabindex_entities(world: &World) -> HashSet<Entity> {
+    use bevy_input_focus::tab_navigation::TabIndex;
+    QueryState::<Entity, With<TabIndex>>::try_new(world)
+        .map(|mut state| state.iter(world).collect())
+        .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod port_gate_tests {
+    //! Port-readiness gate: pins the confinement contract that makes
+    //! the 0.21 port mechanical — no file outside this module names
+    //! `bevy_ui::Interaction`/`InteractionDisabled` or writes a raw
+    //! `bevy_window::WindowEvent`. Textual by design: the volatile
+    //! surface is the SPELLING, and a compile-time check cannot see
+    //! a name that appears only in cfg'd-out code or docs.
+
+    /// Files that must stay free of the version-volatile spellings.
+    /// `src/input/adapter.rs` (this module) is the sanctioned site.
+    const SCAN: &[&str] = &[
+        "src/input/mod.rs",
+        "src/input/action.rs",
+        "src/input/deliver.rs",
+        "src/input/scheduler.rs",
+        "src/input/surface.rs",
+        "src/input/reaction.rs",
+        "src/input/archive.rs",
+        "src/input/learned.rs",
+        "src/driver/mod.rs",
+        "src/driver/mouse.rs",
+        "src/driver/scheduled.rs",
+        "src/driver/scripted.rs",
+        "src/driver/explorer.rs",
+        "src/driver/run.rs",
+        "src/discovery/ui_surface.rs",
+        "src/discovery/mod.rs",
+    ];
+
+    const FORBIDDEN: &[&str] = &[
+        "bevy_ui::Interaction",
+        "InteractionDisabled",
+        "bevy_window::WindowEvent",
+    ];
+
+    #[test]
+    fn port_gate_confines_version_volatile_names() {
+        let manifest = env!("CARGO_MANIFEST_DIR");
+        let mut violations = Vec::new();
+        for file in SCAN {
+            let path = std::path::Path::new(manifest).join(file);
+            let Ok(source) = std::fs::read_to_string(&path) else {
+                panic!("port gate: cannot read {}", path.display());
+            };
+            // Every volatile spelling is adapter-only, as written. The
+            // qualified WindowEvent form is what raw injection names;
+            // the probe fns are what discovery calls. `InteractionDisabled`
+            // is matched except when written as the adapter's re-export
+            // (`crate::input::adapter::InteractionDisabled`) — the one
+            // spelling the gate is there to force.
+            for needle in FORBIDDEN {
+                let mut hits = 0;
+                let mut rest = source.as_str();
+                while let Some(idx) = rest.find(needle) {
+                    let preceded_by_adapter = rest[..idx].ends_with("crate::input::adapter::");
+                    if !preceded_by_adapter {
+                        hits += 1;
+                    }
+                    rest = &rest[idx + needle.len()..];
+                }
+                if hits > 0 {
+                    violations.push(format!("{file}: {needle} ({hits})"));
+                }
+            }
+        }
+        assert!(
+            violations.is_empty(),
+            "version-volatile names leaked outside the adapter \
+             (the 0.21 port must stay a one-module swap): {violations:#?}"
+        );
+    }
+
+    /// The adapter itself still names every volatile surface: the gate
+    /// must not pass because the names vanished from the whole crate
+    /// (e.g. an accidental bulk edit), or the isolation stopped
+    /// protecting anything.
+    #[test]
+    fn port_gate_has_teeth() {
+        let adapter = include_str!("adapter.rs");
+        for needle in FORBIDDEN {
+            assert!(
+                adapter.contains(needle),
+                "adapter no longer contains '{needle}' — the gate is \
+                 vacuous; either restore the sanctioned use site or fix \
+                 the gate"
+            );
+        }
+        // And the discovery-facing probes exist as the single call sites.
+        assert!(adapter.contains("fn interaction_entities"));
+        assert!(adapter.contains("fn tabindex_entities"));
+    }
 }

@@ -1,7 +1,10 @@
 //! The input channels the harness bots write.
 //!
 //! Bots write Bevy's own input messages (keyboard, mouse, scroll,
-//! gamepad, window events) the way winit or gilrs would. The internal
+//! gamepad, window events) the way winit or gilrs would, THROUGH the
+//! port [`adapter`] — the one module that owns every
+//! Bevy-version-volatile injection and interaction assumption (see its
+//! doc comment for the 0.21 swap inventory). The internal
 //! `prepare_channels` helper makes sure every channel and the `ButtonInput` / accumulator resources
 //! games read exist, and runs Bevy's translation systems on apps that
 //! have no `InputPlugin` (e.g. `MinimalPlugins`).
@@ -10,6 +13,7 @@
 pub mod action;
 #[cfg(not(feature = "fuzz"))]
 pub(crate) mod action;
+pub(crate) mod adapter;
 pub(crate) mod archive;
 pub(crate) mod deliver;
 pub(crate) mod learned;
@@ -23,7 +27,6 @@ pub(crate) mod learned;
 pub(crate) mod reaction;
 pub(crate) mod scheduler;
 pub(crate) mod surface;
-pub(crate) mod writers;
 
 use bevy_app::App;
 use bevy_ecs::schedule::IntoScheduleConfigs;
@@ -89,11 +92,12 @@ pub(crate) fn prepare_channels(app: &mut App) {
     app.add_message::<bevy_input::gamepad::GamepadButtonChangedEvent>();
     app.add_message::<bevy_input::gamepad::GamepadButtonStateChangedEvent>();
     app.add_message::<bevy_input::gamepad::GamepadAxisChangedEvent>();
-    // Wrapped window-event forms: bevy_picking's mouse backend reads
-    // `WindowEvent::CursorMoved`/`WindowEvent::MouseButtonInput` (what
-    // winit writes). The mouse bots write these alongside the raw
-    // forms so pointer-driven games (bevy_ui picking) see bot input.
-    app.add_message::<bevy_window::WindowEvent>();
+    // Wrapped window-event forms: owned by the adapter (bevy_picking's
+    // mouse backend reads `WindowEvent::CursorMoved`/
+    // `WindowEvent::MouseButtonInput`, what winit writes; the mouse
+    // bots write these alongside the raw forms so pointer-driven games
+    // see bot input).
+    adapter::add_window_event_channel(app);
     // Order: translate BEFORE game systems in Update so games observe the
     // same-frame state (matching InputPlugin's placement in PreUpdate).
     // ONLY register when the app has no input plugin of its own: a second

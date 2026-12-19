@@ -87,7 +87,6 @@ use bevy_camera::{visibility::InheritedVisibility, Camera};
 use bevy_ecs::entity::Entity;
 use bevy_ecs::prelude::*;
 use bevy_ecs::query::QueryState;
-use bevy_input_focus::tab_navigation::TabIndex;
 use bevy_math::Vec2;
 use bevy_picking::events::{
     PointerClick, PointerDrag, PointerDragDrop, PointerDragEnd, PointerDragStart, PointerPress,
@@ -95,14 +94,17 @@ use bevy_picking::events::{
 };
 use bevy_picking::Pickable;
 use bevy_ui::{
-    prelude::AccessibleLabel, widget::Text, ComputedNode, ComputedUiTargetCamera,
-    InteractionDisabled as UiInteractionDisabled, UiGlobalTransform,
+    prelude::AccessibleLabel, widget::Text, ComputedNode, ComputedUiTargetCamera, UiGlobalTransform,
 };
 use bevy_ui_widgets::{
     Button, Checkbox, ListBox, MenuButton, MenuItem, RadioButton, ScrollArea, Slider, Tab,
     TextInput,
 };
 use serde::{Deserialize, Serialize};
+
+use crate::input::adapter::{
+    interaction_disabled_present, interaction_entities, tabindex_entities,
+};
 
 /// How an interactable was declared.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -222,7 +224,8 @@ pub struct Interactable {
     /// Screen-space axis-aligned bounding rect (min/max corners,
     /// physical pixels), if resolvable. Always in window space.
     pub rect: Option<Rect>,
-    /// Disabled flag: `InteractionDisabled` (`bevy_ui`) present.
+    /// Disabled flag: the disabled marker (`bevy_ui`) present; the
+    /// adapter owns the marker's name.
     pub disabled: bool,
     /// Best-effort label: accessible label > child `Text` text > `Name`.
     pub label: Option<String>,
@@ -439,15 +442,11 @@ pub fn enumerate_ui_with(world: &World, learned: &LearnedArchetypes) -> UiSurfac
     >::try_new(world)
     .map(|mut state| state.iter(world).collect())
     .unwrap_or_default();
-    // bevy_ui's own `Interaction` (the hover/press state of the older
-    // `Button` path, deprecated in 0.20 but common): a node carrying it
-    // reacts to clicks, so it is a widget too. Without this, games built
-    // that way (thetawave's menus) showed no clickable surface at all.
-    #[allow(deprecated)]
-    let interaction_entities: HashSet<Entity> =
-        QueryState::<Entity, With<bevy_ui::Interaction>>::try_new(world)
-            .map(|mut state| state.iter(world).collect())
-            .unwrap_or_default();
+    // The deprecated 0.20 hover/press component census: the adapter
+    // owns the volatile marker (see its 0.21 swap inventory); without
+    // this leg, games built on the legacy `Button` path (thetawave's
+    // menus) showed no clickable surface at all.
+    let interaction_entities = interaction_entities(world);
     widget_entities.extend(interaction_entities);
     // Only HOVERABLE `Pickable`s declare a target: `Pickable::IGNORE`
     // (and any `is_hoverable: false`) is the opposite declaration, a
@@ -462,9 +461,9 @@ pub fn enumerate_ui_with(world: &World, learned: &LearnedArchetypes) -> UiSurfac
                 .collect()
         })
         .unwrap_or_default();
-    let tabindex_entities: HashSet<Entity> = QueryState::<Entity, With<TabIndex>>::try_new(world)
-        .map(|mut state| state.iter(world).collect())
-        .unwrap_or_default();
+    // The `TabIndex`-means-focusable probe is the adapter's too (the
+    // 0.21 swap rewrites it to `Focusable`, bevy#25675).
+    let tabindex_entities = tabindex_entities(world);
     let a11y_entities: HashSet<Entity> =
         QueryState::<Entity, Or<(With<AccessibilityNode>, With<AccessibleLabel>)>>::try_new(world)
             .map(|mut state| state.iter(world).collect())
@@ -524,7 +523,7 @@ pub fn enumerate_ui_with(world: &World, learned: &LearnedArchetypes) -> UiSurfac
                 role: role_for_entity(world, entity),
                 center: None,
                 rect: None,
-                disabled: world.get::<UiInteractionDisabled>(entity).is_some(),
+                disabled: interaction_disabled_present(world, entity),
                 label: best_label(world, entity),
                 focused: focused == Some(entity),
             });
@@ -538,7 +537,7 @@ pub fn enumerate_ui_with(world: &World, learned: &LearnedArchetypes) -> UiSurfac
                 role: role_for_entity(world, entity),
                 center: None,
                 rect: None,
-                disabled: world.get::<UiInteractionDisabled>(entity).is_some(),
+                disabled: interaction_disabled_present(world, entity),
                 label: best_label(world, entity),
                 focused: focused == Some(entity),
             });
@@ -566,7 +565,7 @@ pub fn enumerate_ui_with(world: &World, learned: &LearnedArchetypes) -> UiSurfac
             role,
             center,
             rect,
-            disabled: world.get::<UiInteractionDisabled>(entity).is_some(),
+            disabled: interaction_disabled_present(world, entity),
             label: best_label(world, entity),
             focused: focused == Some(entity),
         });
