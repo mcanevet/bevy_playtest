@@ -57,7 +57,7 @@ because it never had such a yardstick.)
 ## Baseline (explorer v2 default bot)
 
 Measured by the `Exploration evaluation` workflow on GitHub runners
-(run 49739427006, commit `f982d67`: after #256 made explorer v2 the
+(run 50249721023, commit `7d10a75`: after #256 made explorer v2 the
 default and deleted the old chaos/explore bot; 5,000 frames × 20 seeds,
 all runs completed); results in `eval/baseline/*.json` (raw traces
 omitted). Compare explorer runs against it on the same kind of machine:
@@ -78,7 +78,7 @@ see "Determinism" below.
 | | T1 character selection | 20/20 | 17 |
 | | T2 in game (stretch) | 20/20 | 87 |
 | | T3 Victory (expected never) | 0/20 | — |
-| loading_screen | L1 load levels (passive) | 20/20 | 128 |
+| loading_screen | L1 load levels (passive) | 20/20 | 129 |
 | alien_cake_addict | A2 game over (passive) | 20/20 | 901 |
 | | A3 restart with Space | 20/20 | 2,296 |
 | breakout | B1 score (passive) | 20/20 | 112 |
@@ -90,7 +90,7 @@ G4 3/5; mines M1 5/5, M2 3/5, M3 5/5, M4 4/5, M5 0/5; thetawave T1 5/5,
 T2 5/5; all hit counts unchanged. Explorer v2 lost no target; A3
 (restart after game over) is reached on every seed but later (2,296 vs
 920 — the bot no longer mashes Space as fast as random input did), and
-L1's median frame moved 114 -> 128 (software-renderer loading speed).
+L1's median frame moved 114 -> 129 (software-renderer loading speed).
 
 Passive targets are reached without meaningful input (a timer, the
 ball, or the source scan already aiming the bot); they are regression

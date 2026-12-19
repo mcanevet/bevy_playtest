@@ -26,203 +26,1163 @@
   "runs": [
     {
       "seed": 1,
-      "status": "Fail",
-      "wall_s": 36.4,
+      "status": "Pass",
+      "wall_s": 85.097382768,
       "violation_rules": [
-        "frozen_world",
+        "frozen_world_idle",
         "render_liveness"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "frozen_world_idle (world): no Transform or UI change for 901 frames \u2014 idle with 0 untried candidates \u2014 input reacted recently; waiting for input?",
+        "render_liveness (world): simulation was observed active during the run (167 samples) but no camera ever existed in any of them: the game has nothing wired up to display its state"
+      ],
+      "coverage": {
+        "places_reached": 1,
+        "candidates_seen": 39,
+        "candidates_tried": 39,
+        "candidates_reacted": 10,
+        "candidates_never_tried": 0,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 1,
+            "tried": 1,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "code",
+            "seen": 25,
+            "tried": 25,
+            "reacted": 8,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "blind",
+            "seen": 13,
+            "tried": 13,
+            "reacted": 2,
+            "never_tried": 0
+          }
+        ]
+      }
     },
     {
       "seed": 2,
-      "status": "Fail",
-      "wall_s": 35.7,
+      "status": "Pass",
+      "wall_s": 78.578671843,
       "violation_rules": [
-        "frozen_world",
+        "frozen_world_idle",
         "render_liveness"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "frozen_world_idle (world): no Transform or UI change for 901 frames \u2014 idle with 0 untried candidates \u2014 input reacted recently; waiting for input?",
+        "render_liveness (world): simulation was observed active during the run (167 samples) but no camera ever existed in any of them: the game has nothing wired up to display its state"
+      ],
+      "coverage": {
+        "places_reached": 1,
+        "candidates_seen": 39,
+        "candidates_tried": 39,
+        "candidates_reacted": 10,
+        "candidates_never_tried": 0,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 1,
+            "tried": 1,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "code",
+            "seen": 25,
+            "tried": 25,
+            "reacted": 8,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "blind",
+            "seen": 13,
+            "tried": 13,
+            "reacted": 2,
+            "never_tried": 0
+          }
+        ]
+      }
     },
     {
       "seed": 3,
-      "status": "Fail",
-      "wall_s": 35.4,
+      "status": "Pass",
+      "wall_s": 77.780618783,
       "violation_rules": [
-        "frozen_world",
+        "frozen_world_idle",
         "render_liveness"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "frozen_world_idle (world): no Transform or UI change for 901 frames \u2014 idle with 0 untried candidates \u2014 input reacted recently; waiting for input?",
+        "render_liveness (world): simulation was observed active during the run (167 samples) but no camera ever existed in any of them: the game has nothing wired up to display its state"
+      ],
+      "coverage": {
+        "places_reached": 1,
+        "candidates_seen": 39,
+        "candidates_tried": 39,
+        "candidates_reacted": 10,
+        "candidates_never_tried": 0,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 1,
+            "tried": 1,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "code",
+            "seen": 25,
+            "tried": 25,
+            "reacted": 8,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "blind",
+            "seen": 13,
+            "tried": 13,
+            "reacted": 2,
+            "never_tried": 0
+          }
+        ]
+      }
     },
     {
       "seed": 4,
-      "status": "Fail",
-      "wall_s": 35.5,
+      "status": "Pass",
+      "wall_s": 80.430939718,
       "violation_rules": [
-        "frozen_world",
+        "frozen_world_idle",
         "render_liveness"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "frozen_world_idle (world): no Transform or UI change for 901 frames \u2014 idle with 0 untried candidates \u2014 input reacted recently; waiting for input?",
+        "render_liveness (world): simulation was observed active during the run (167 samples) but no camera ever existed in any of them: the game has nothing wired up to display its state"
+      ],
+      "coverage": {
+        "places_reached": 1,
+        "candidates_seen": 39,
+        "candidates_tried": 39,
+        "candidates_reacted": 10,
+        "candidates_never_tried": 0,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 1,
+            "tried": 1,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "code",
+            "seen": 25,
+            "tried": 25,
+            "reacted": 8,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "blind",
+            "seen": 13,
+            "tried": 13,
+            "reacted": 2,
+            "never_tried": 0
+          }
+        ]
+      }
     },
     {
       "seed": 5,
-      "status": "Fail",
-      "wall_s": 35.8,
+      "status": "Pass",
+      "wall_s": 82.085035208,
       "violation_rules": [
-        "frozen_world",
+        "frozen_world_idle",
         "render_liveness"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "frozen_world_idle (world): no Transform or UI change for 901 frames \u2014 idle with 0 untried candidates \u2014 input reacted recently; waiting for input?",
+        "render_liveness (world): simulation was observed active during the run (167 samples) but no camera ever existed in any of them: the game has nothing wired up to display its state"
+      ],
+      "coverage": {
+        "places_reached": 1,
+        "candidates_seen": 39,
+        "candidates_tried": 39,
+        "candidates_reacted": 10,
+        "candidates_never_tried": 0,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 1,
+            "tried": 1,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "code",
+            "seen": 25,
+            "tried": 25,
+            "reacted": 8,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "blind",
+            "seen": 13,
+            "tried": 13,
+            "reacted": 2,
+            "never_tried": 0
+          }
+        ]
+      }
     },
     {
       "seed": 6,
-      "status": "Fail",
-      "wall_s": 35.9,
+      "status": "Pass",
+      "wall_s": 82.228633362,
       "violation_rules": [
-        "frozen_world",
+        "frozen_world_idle",
         "render_liveness"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "frozen_world_idle (world): no Transform or UI change for 901 frames \u2014 idle with 0 untried candidates \u2014 input reacted recently; waiting for input?",
+        "render_liveness (world): simulation was observed active during the run (167 samples) but no camera ever existed in any of them: the game has nothing wired up to display its state"
+      ],
+      "coverage": {
+        "places_reached": 1,
+        "candidates_seen": 39,
+        "candidates_tried": 39,
+        "candidates_reacted": 10,
+        "candidates_never_tried": 0,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 1,
+            "tried": 1,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "code",
+            "seen": 25,
+            "tried": 25,
+            "reacted": 8,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "blind",
+            "seen": 13,
+            "tried": 13,
+            "reacted": 2,
+            "never_tried": 0
+          }
+        ]
+      }
     },
     {
       "seed": 7,
-      "status": "Fail",
-      "wall_s": 35.8,
+      "status": "Pass",
+      "wall_s": 79.627253036,
       "violation_rules": [
-        "frozen_world",
+        "frozen_world_idle",
         "render_liveness"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "frozen_world_idle (world): no Transform or UI change for 901 frames \u2014 idle with 0 untried candidates \u2014 input reacted recently; waiting for input?",
+        "render_liveness (world): simulation was observed active during the run (167 samples) but no camera ever existed in any of them: the game has nothing wired up to display its state"
+      ],
+      "coverage": {
+        "places_reached": 1,
+        "candidates_seen": 39,
+        "candidates_tried": 39,
+        "candidates_reacted": 10,
+        "candidates_never_tried": 0,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 1,
+            "tried": 1,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "code",
+            "seen": 25,
+            "tried": 25,
+            "reacted": 8,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "blind",
+            "seen": 13,
+            "tried": 13,
+            "reacted": 2,
+            "never_tried": 0
+          }
+        ]
+      }
     },
     {
       "seed": 8,
-      "status": "Fail",
-      "wall_s": 35.4,
+      "status": "Pass",
+      "wall_s": 79.027997245,
       "violation_rules": [
-        "frozen_world",
+        "frozen_world_idle",
         "render_liveness"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "frozen_world_idle (world): no Transform or UI change for 901 frames \u2014 idle with 0 untried candidates \u2014 input reacted recently; waiting for input?",
+        "render_liveness (world): simulation was observed active during the run (167 samples) but no camera ever existed in any of them: the game has nothing wired up to display its state"
+      ],
+      "coverage": {
+        "places_reached": 1,
+        "candidates_seen": 39,
+        "candidates_tried": 39,
+        "candidates_reacted": 10,
+        "candidates_never_tried": 0,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 1,
+            "tried": 1,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "code",
+            "seen": 25,
+            "tried": 25,
+            "reacted": 8,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "blind",
+            "seen": 13,
+            "tried": 13,
+            "reacted": 2,
+            "never_tried": 0
+          }
+        ]
+      }
     },
     {
       "seed": 9,
-      "status": "Fail",
-      "wall_s": 36.2,
+      "status": "Pass",
+      "wall_s": 80.430899351,
       "violation_rules": [
-        "frozen_world",
+        "frozen_world_idle",
         "render_liveness"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "frozen_world_idle (world): no Transform or UI change for 901 frames \u2014 idle with 0 untried candidates \u2014 input reacted recently; waiting for input?",
+        "render_liveness (world): simulation was observed active during the run (167 samples) but no camera ever existed in any of them: the game has nothing wired up to display its state"
+      ],
+      "coverage": {
+        "places_reached": 1,
+        "candidates_seen": 39,
+        "candidates_tried": 39,
+        "candidates_reacted": 10,
+        "candidates_never_tried": 0,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 1,
+            "tried": 1,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "code",
+            "seen": 25,
+            "tried": 25,
+            "reacted": 8,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "blind",
+            "seen": 13,
+            "tried": 13,
+            "reacted": 2,
+            "never_tried": 0
+          }
+        ]
+      }
     },
     {
       "seed": 10,
-      "status": "Fail",
-      "wall_s": 35.6,
+      "status": "Pass",
+      "wall_s": 80.382368874,
       "violation_rules": [
-        "frozen_world",
+        "frozen_world_idle",
         "render_liveness"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "frozen_world_idle (world): no Transform or UI change for 901 frames \u2014 idle with 0 untried candidates \u2014 input reacted recently; waiting for input?",
+        "render_liveness (world): simulation was observed active during the run (167 samples) but no camera ever existed in any of them: the game has nothing wired up to display its state"
+      ],
+      "coverage": {
+        "places_reached": 1,
+        "candidates_seen": 39,
+        "candidates_tried": 39,
+        "candidates_reacted": 10,
+        "candidates_never_tried": 0,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 1,
+            "tried": 1,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "code",
+            "seen": 25,
+            "tried": 25,
+            "reacted": 8,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "blind",
+            "seen": 13,
+            "tried": 13,
+            "reacted": 2,
+            "never_tried": 0
+          }
+        ]
+      }
     },
     {
       "seed": 11,
-      "status": "Fail",
-      "wall_s": 35.7,
+      "status": "Pass",
+      "wall_s": 84.987928555,
       "violation_rules": [
-        "frozen_world",
+        "frozen_world_idle",
         "render_liveness"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "frozen_world_idle (world): no Transform or UI change for 901 frames \u2014 idle with 0 untried candidates \u2014 input reacted recently; waiting for input?",
+        "render_liveness (world): simulation was observed active during the run (167 samples) but no camera ever existed in any of them: the game has nothing wired up to display its state"
+      ],
+      "coverage": {
+        "places_reached": 1,
+        "candidates_seen": 39,
+        "candidates_tried": 39,
+        "candidates_reacted": 10,
+        "candidates_never_tried": 0,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 1,
+            "tried": 1,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "code",
+            "seen": 25,
+            "tried": 25,
+            "reacted": 8,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "blind",
+            "seen": 13,
+            "tried": 13,
+            "reacted": 2,
+            "never_tried": 0
+          }
+        ]
+      }
     },
     {
       "seed": 12,
-      "status": "Fail",
-      "wall_s": 35.7,
+      "status": "Pass",
+      "wall_s": 82.129833585,
       "violation_rules": [
-        "frozen_world",
+        "frozen_world_idle",
         "render_liveness"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "frozen_world_idle (world): no Transform or UI change for 901 frames \u2014 idle with 0 untried candidates \u2014 input reacted recently; waiting for input?",
+        "render_liveness (world): simulation was observed active during the run (167 samples) but no camera ever existed in any of them: the game has nothing wired up to display its state"
+      ],
+      "coverage": {
+        "places_reached": 1,
+        "candidates_seen": 39,
+        "candidates_tried": 39,
+        "candidates_reacted": 10,
+        "candidates_never_tried": 0,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 1,
+            "tried": 1,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "code",
+            "seen": 25,
+            "tried": 25,
+            "reacted": 8,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "blind",
+            "seen": 13,
+            "tried": 13,
+            "reacted": 2,
+            "never_tried": 0
+          }
+        ]
+      }
     },
     {
       "seed": 13,
-      "status": "Fail",
-      "wall_s": 35.7,
+      "status": "Pass",
+      "wall_s": 82.630931333,
       "violation_rules": [
-        "frozen_world",
+        "frozen_world_idle",
         "render_liveness"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "frozen_world_idle (world): no Transform or UI change for 901 frames \u2014 idle with 0 untried candidates \u2014 input reacted recently; waiting for input?",
+        "render_liveness (world): simulation was observed active during the run (167 samples) but no camera ever existed in any of them: the game has nothing wired up to display its state"
+      ],
+      "coverage": {
+        "places_reached": 1,
+        "candidates_seen": 39,
+        "candidates_tried": 39,
+        "candidates_reacted": 10,
+        "candidates_never_tried": 0,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 1,
+            "tried": 1,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "code",
+            "seen": 25,
+            "tried": 25,
+            "reacted": 8,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "blind",
+            "seen": 13,
+            "tried": 13,
+            "reacted": 2,
+            "never_tried": 0
+          }
+        ]
+      }
     },
     {
       "seed": 14,
-      "status": "Fail",
-      "wall_s": 35.6,
+      "status": "Pass",
+      "wall_s": 85.984199296,
       "violation_rules": [
-        "frozen_world",
+        "frozen_world_idle",
         "render_liveness"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "frozen_world_idle (world): no Transform or UI change for 901 frames \u2014 idle with 0 untried candidates \u2014 input reacted recently; waiting for input?",
+        "render_liveness (world): simulation was observed active during the run (167 samples) but no camera ever existed in any of them: the game has nothing wired up to display its state"
+      ],
+      "coverage": {
+        "places_reached": 1,
+        "candidates_seen": 39,
+        "candidates_tried": 39,
+        "candidates_reacted": 10,
+        "candidates_never_tried": 0,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 1,
+            "tried": 1,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "code",
+            "seen": 25,
+            "tried": 25,
+            "reacted": 8,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "blind",
+            "seen": 13,
+            "tried": 13,
+            "reacted": 2,
+            "never_tried": 0
+          }
+        ]
+      }
     },
     {
       "seed": 15,
-      "status": "Fail",
-      "wall_s": 35.8,
+      "status": "Pass",
+      "wall_s": 84.489407286,
       "violation_rules": [
-        "frozen_world",
+        "frozen_world_idle",
         "render_liveness"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "frozen_world_idle (world): no Transform or UI change for 901 frames \u2014 idle with 0 untried candidates \u2014 input reacted recently; waiting for input?",
+        "render_liveness (world): simulation was observed active during the run (167 samples) but no camera ever existed in any of them: the game has nothing wired up to display its state"
+      ],
+      "coverage": {
+        "places_reached": 1,
+        "candidates_seen": 39,
+        "candidates_tried": 39,
+        "candidates_reacted": 10,
+        "candidates_never_tried": 0,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 1,
+            "tried": 1,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "code",
+            "seen": 25,
+            "tried": 25,
+            "reacted": 8,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "blind",
+            "seen": 13,
+            "tried": 13,
+            "reacted": 2,
+            "never_tried": 0
+          }
+        ]
+      }
     },
     {
       "seed": 16,
-      "status": "Fail",
-      "wall_s": 35.4,
+      "status": "Pass",
+      "wall_s": 87.247688428,
       "violation_rules": [
-        "frozen_world",
+        "frozen_world_idle",
         "render_liveness"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "frozen_world_idle (world): no Transform or UI change for 901 frames \u2014 idle with 0 untried candidates \u2014 input reacted recently; waiting for input?",
+        "render_liveness (world): simulation was observed active during the run (167 samples) but no camera ever existed in any of them: the game has nothing wired up to display its state"
+      ],
+      "coverage": {
+        "places_reached": 1,
+        "candidates_seen": 39,
+        "candidates_tried": 39,
+        "candidates_reacted": 10,
+        "candidates_never_tried": 0,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 1,
+            "tried": 1,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "code",
+            "seen": 25,
+            "tried": 25,
+            "reacted": 8,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "blind",
+            "seen": 13,
+            "tried": 13,
+            "reacted": 2,
+            "never_tried": 0
+          }
+        ]
+      }
     },
     {
       "seed": 17,
-      "status": "Fail",
-      "wall_s": 36.0,
+      "status": "Pass",
+      "wall_s": 87.140842394,
       "violation_rules": [
-        "frozen_world",
+        "frozen_world_idle",
         "render_liveness"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "frozen_world_idle (world): no Transform or UI change for 901 frames \u2014 idle with 0 untried candidates \u2014 input reacted recently; waiting for input?",
+        "render_liveness (world): simulation was observed active during the run (167 samples) but no camera ever existed in any of them: the game has nothing wired up to display its state"
+      ],
+      "coverage": {
+        "places_reached": 1,
+        "candidates_seen": 39,
+        "candidates_tried": 39,
+        "candidates_reacted": 10,
+        "candidates_never_tried": 0,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 1,
+            "tried": 1,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "code",
+            "seen": 25,
+            "tried": 25,
+            "reacted": 8,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "blind",
+            "seen": 13,
+            "tried": 13,
+            "reacted": 2,
+            "never_tried": 0
+          }
+        ]
+      }
     },
     {
       "seed": 18,
-      "status": "Fail",
-      "wall_s": 35.5,
+      "status": "Pass",
+      "wall_s": 82.52724515,
       "violation_rules": [
-        "frozen_world",
+        "frozen_world_idle",
         "render_liveness"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "frozen_world_idle (world): no Transform or UI change for 901 frames \u2014 idle with 0 untried candidates \u2014 input reacted recently; waiting for input?",
+        "render_liveness (world): simulation was observed active during the run (167 samples) but no camera ever existed in any of them: the game has nothing wired up to display its state"
+      ],
+      "coverage": {
+        "places_reached": 1,
+        "candidates_seen": 39,
+        "candidates_tried": 39,
+        "candidates_reacted": 10,
+        "candidates_never_tried": 0,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 1,
+            "tried": 1,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "code",
+            "seen": 25,
+            "tried": 25,
+            "reacted": 8,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "blind",
+            "seen": 13,
+            "tried": 13,
+            "reacted": 2,
+            "never_tried": 0
+          }
+        ]
+      }
     },
     {
       "seed": 19,
-      "status": "Fail",
-      "wall_s": 36.0,
+      "status": "Pass",
+      "wall_s": 80.773658919,
       "violation_rules": [
-        "frozen_world",
+        "frozen_world_idle",
         "render_liveness"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "frozen_world_idle (world): no Transform or UI change for 901 frames \u2014 idle with 0 untried candidates \u2014 input reacted recently; waiting for input?",
+        "render_liveness (world): simulation was observed active during the run (167 samples) but no camera ever existed in any of them: the game has nothing wired up to display its state"
+      ],
+      "coverage": {
+        "places_reached": 1,
+        "candidates_seen": 39,
+        "candidates_tried": 39,
+        "candidates_reacted": 10,
+        "candidates_never_tried": 0,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 1,
+            "tried": 1,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "code",
+            "seen": 25,
+            "tried": 25,
+            "reacted": 8,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "blind",
+            "seen": 13,
+            "tried": 13,
+            "reacted": 2,
+            "never_tried": 0
+          }
+        ]
+      }
     },
     {
       "seed": 20,
-      "status": "Fail",
-      "wall_s": 35.5,
+      "status": "Pass",
+      "wall_s": 85.190320303,
       "violation_rules": [
-        "frozen_world",
+        "frozen_world_idle",
         "render_liveness"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "frozen_world_idle (world): no Transform or UI change for 901 frames \u2014 idle with 0 untried candidates \u2014 input reacted recently; waiting for input?",
+        "render_liveness (world): simulation was observed active during the run (167 samples) but no camera ever existed in any of them: the game has nothing wired up to display its state"
+      ],
+      "coverage": {
+        "places_reached": 1,
+        "candidates_seen": 39,
+        "candidates_tried": 39,
+        "candidates_reacted": 10,
+        "candidates_never_tried": 0,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 1,
+            "tried": 1,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "code",
+            "seen": 25,
+            "tried": 25,
+            "reacted": 8,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "blind",
+            "seen": 13,
+            "tried": 13,
+            "reacted": 2,
+            "never_tried": 0
+          }
+        ]
+      }
     }
   ],
   "targets": [
@@ -259,5 +1219,5 @@
       "unmeasurable_reason": "phase 1: needs the explorer's own report (per-input attribution)"
     }
   ],
-  "note": "Baseline: explorer v2 default bot on main after #256 (old bot deleted), measured by the Exploration evaluation workflow on GitHub runners (run 49739427006, commit f982d678ed8d5b5ebb597b06aa83d740207f6a33); 5,000 frames x 20 seeds; raw traces omitted."
+  "note": "Baseline: explorer v2 default bot on main at 7d10a75, measured by the Exploration evaluation workflow on GitHub runners (run 50249721023); 5,000 frames x 20 seeds; raw traces omitted."
 }

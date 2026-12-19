@@ -26,203 +26,1243 @@
   "runs": [
     {
       "seed": 1,
-      "status": "Fail",
-      "wall_s": 145.2,
+      "status": "Pass",
+      "wall_s": 96.827763098,
       "violation_rules": [
-        "frozen_world",
-        "progress_surface_empty"
+        "frozen_world_idle",
+        "stalled_progress_advisory"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "frozen_world_idle (world): no Transform or UI change for 901 frames \u2014 idle with 0 untried candidates \u2014 input reacted recently; waiting for input?",
+        "stalled_progress_advisory (run): no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] \u2014 plus app.register_type in both cases), or declare markers/include_paths naming the game's observable state; advisory: the scenario does not declare what progress means"
+      ],
+      "coverage": {
+        "places_reached": 5,
+        "candidates_seen": 37,
+        "candidates_tried": 35,
+        "candidates_reacted": 16,
+        "candidates_never_tried": 2,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "code",
+            "seen": 5,
+            "tried": 5,
+            "reacted": 5,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 2,
+            "tried": 2,
+            "reacted": 2,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 5,
+            "tried": 3,
+            "reacted": 1,
+            "never_tried": 2
+          },
+          {
+            "evidence": "blind",
+            "seen": 25,
+            "tried": 25,
+            "reacted": 8,
+            "never_tried": 0
+          }
+        ],
+        "never_tried": [
+          "click:left||[23, 105, 106, 107, 108, 109, 165, 166, 363, 502, 567, 635, 636]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 165, 166, 363, 502, 567, 635, 636]"
+        ]
+      }
     },
     {
       "seed": 2,
-      "status": "Fail",
-      "wall_s": 139.7,
+      "status": "Pass",
+      "wall_s": 95.762883049,
       "violation_rules": [
-        "frozen_world",
-        "progress_surface_empty"
+        "frozen_world_idle",
+        "stalled_progress_advisory"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "frozen_world_idle (world): no Transform or UI change for 901 frames \u2014 idle with 0 untried candidates \u2014 input reacted recently; waiting for input?",
+        "stalled_progress_advisory (run): no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] \u2014 plus app.register_type in both cases), or declare markers/include_paths naming the game's observable state; advisory: the scenario does not declare what progress means"
+      ],
+      "coverage": {
+        "places_reached": 5,
+        "candidates_seen": 37,
+        "candidates_tried": 35,
+        "candidates_reacted": 16,
+        "candidates_never_tried": 2,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "code",
+            "seen": 5,
+            "tried": 5,
+            "reacted": 5,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 2,
+            "tried": 2,
+            "reacted": 2,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 5,
+            "tried": 3,
+            "reacted": 1,
+            "never_tried": 2
+          },
+          {
+            "evidence": "blind",
+            "seen": 25,
+            "tried": 25,
+            "reacted": 8,
+            "never_tried": 0
+          }
+        ],
+        "never_tried": [
+          "click:left||[23, 105, 106, 107, 108, 109, 165, 166, 363, 502, 567, 671, 672]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 165, 166, 363, 502, 567, 671, 672]"
+        ]
+      }
     },
     {
       "seed": 3,
-      "status": "Fail",
-      "wall_s": 138.9,
+      "status": "Pass",
+      "wall_s": 94.708060995,
       "violation_rules": [
-        "frozen_world",
-        "progress_surface_empty"
+        "frozen_world_idle",
+        "stalled_progress_advisory"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "frozen_world_idle (world): no Transform or UI change for 901 frames \u2014 idle with 0 untried candidates \u2014 input reacted recently; waiting for input?",
+        "stalled_progress_advisory (run): no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] \u2014 plus app.register_type in both cases), or declare markers/include_paths naming the game's observable state; advisory: the scenario does not declare what progress means"
+      ],
+      "coverage": {
+        "places_reached": 5,
+        "candidates_seen": 37,
+        "candidates_tried": 35,
+        "candidates_reacted": 16,
+        "candidates_never_tried": 2,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "code",
+            "seen": 5,
+            "tried": 5,
+            "reacted": 5,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 2,
+            "tried": 2,
+            "reacted": 2,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 5,
+            "tried": 3,
+            "reacted": 1,
+            "never_tried": 2
+          },
+          {
+            "evidence": "blind",
+            "seen": 25,
+            "tried": 25,
+            "reacted": 8,
+            "never_tried": 0
+          }
+        ],
+        "never_tried": [
+          "click:left||[23, 105, 106, 107, 108, 109, 165, 166, 363, 502, 567, 671, 672]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 165, 166, 363, 502, 567, 671, 672]"
+        ]
+      }
     },
     {
       "seed": 4,
-      "status": "Fail",
-      "wall_s": 145.1,
+      "status": "Pass",
+      "wall_s": 100.494872772,
       "violation_rules": [
-        "frozen_world",
-        "progress_surface_empty"
+        "frozen_world_idle",
+        "stalled_progress_advisory"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "frozen_world_idle (world): no Transform or UI change for 901 frames \u2014 idle with 0 untried candidates \u2014 input reacted recently; waiting for input?",
+        "stalled_progress_advisory (run): no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] \u2014 plus app.register_type in both cases), or declare markers/include_paths naming the game's observable state; advisory: the scenario does not declare what progress means"
+      ],
+      "coverage": {
+        "places_reached": 5,
+        "candidates_seen": 37,
+        "candidates_tried": 35,
+        "candidates_reacted": 16,
+        "candidates_never_tried": 2,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "code",
+            "seen": 5,
+            "tried": 5,
+            "reacted": 5,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 2,
+            "tried": 2,
+            "reacted": 2,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 5,
+            "tried": 3,
+            "reacted": 1,
+            "never_tried": 2
+          },
+          {
+            "evidence": "blind",
+            "seen": 25,
+            "tried": 25,
+            "reacted": 8,
+            "never_tried": 0
+          }
+        ],
+        "never_tried": [
+          "click:left||[23, 105, 106, 107, 108, 109, 165, 166, 363, 502, 567, 671, 672]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 165, 166, 363, 502, 567, 671, 672]"
+        ]
+      }
     },
     {
       "seed": 5,
-      "status": "Fail",
-      "wall_s": 143.9,
+      "status": "Pass",
+      "wall_s": 98.472741157,
       "violation_rules": [
-        "frozen_world",
-        "progress_surface_empty"
+        "frozen_world_idle",
+        "stalled_progress_advisory"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "frozen_world_idle (world): no Transform or UI change for 901 frames \u2014 idle with 0 untried candidates \u2014 input reacted recently; waiting for input?",
+        "stalled_progress_advisory (run): no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] \u2014 plus app.register_type in both cases), or declare markers/include_paths naming the game's observable state; advisory: the scenario does not declare what progress means"
+      ],
+      "coverage": {
+        "places_reached": 5,
+        "candidates_seen": 37,
+        "candidates_tried": 35,
+        "candidates_reacted": 16,
+        "candidates_never_tried": 2,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "code",
+            "seen": 5,
+            "tried": 5,
+            "reacted": 5,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 2,
+            "tried": 2,
+            "reacted": 2,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 5,
+            "tried": 3,
+            "reacted": 1,
+            "never_tried": 2
+          },
+          {
+            "evidence": "blind",
+            "seen": 25,
+            "tried": 25,
+            "reacted": 8,
+            "never_tried": 0
+          }
+        ],
+        "never_tried": [
+          "click:left||[23, 105, 106, 107, 108, 109, 165, 166, 363, 502, 567, 671, 672]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 165, 166, 363, 502, 567, 671, 672]"
+        ]
+      }
     },
     {
       "seed": 6,
-      "status": "Fail",
-      "wall_s": 142.2,
+      "status": "Pass",
+      "wall_s": 96.915795224,
       "violation_rules": [
-        "frozen_world",
-        "progress_surface_empty"
+        "frozen_world_idle",
+        "stalled_progress_advisory"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "frozen_world_idle (world): no Transform or UI change for 901 frames \u2014 idle with 0 untried candidates \u2014 input reacted recently; waiting for input?",
+        "stalled_progress_advisory (run): no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] \u2014 plus app.register_type in both cases), or declare markers/include_paths naming the game's observable state; advisory: the scenario does not declare what progress means"
+      ],
+      "coverage": {
+        "places_reached": 5,
+        "candidates_seen": 37,
+        "candidates_tried": 35,
+        "candidates_reacted": 16,
+        "candidates_never_tried": 2,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "code",
+            "seen": 5,
+            "tried": 5,
+            "reacted": 5,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 2,
+            "tried": 2,
+            "reacted": 2,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 5,
+            "tried": 3,
+            "reacted": 1,
+            "never_tried": 2
+          },
+          {
+            "evidence": "blind",
+            "seen": 25,
+            "tried": 25,
+            "reacted": 8,
+            "never_tried": 0
+          }
+        ],
+        "never_tried": [
+          "click:left||[23, 105, 106, 107, 108, 109, 165, 166, 363, 502, 567, 671, 672]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 165, 166, 363, 502, 567, 671, 672]"
+        ]
+      }
     },
     {
       "seed": 7,
-      "status": "Fail",
-      "wall_s": 140.8,
+      "status": "Pass",
+      "wall_s": 100.494167398,
       "violation_rules": [
-        "frozen_world",
-        "progress_surface_empty"
+        "frozen_world_idle",
+        "stalled_progress_advisory"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "frozen_world_idle (world): no Transform or UI change for 901 frames \u2014 idle with 0 untried candidates \u2014 input reacted recently; waiting for input?",
+        "stalled_progress_advisory (run): no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] \u2014 plus app.register_type in both cases), or declare markers/include_paths naming the game's observable state; advisory: the scenario does not declare what progress means"
+      ],
+      "coverage": {
+        "places_reached": 5,
+        "candidates_seen": 37,
+        "candidates_tried": 35,
+        "candidates_reacted": 16,
+        "candidates_never_tried": 2,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "code",
+            "seen": 5,
+            "tried": 5,
+            "reacted": 5,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 2,
+            "tried": 2,
+            "reacted": 2,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 5,
+            "tried": 3,
+            "reacted": 1,
+            "never_tried": 2
+          },
+          {
+            "evidence": "blind",
+            "seen": 25,
+            "tried": 25,
+            "reacted": 8,
+            "never_tried": 0
+          }
+        ],
+        "never_tried": [
+          "click:left||[23, 105, 106, 107, 108, 109, 165, 166, 363, 502, 567, 671, 672]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 165, 166, 363, 502, 567, 671, 672]"
+        ]
+      }
     },
     {
       "seed": 8,
-      "status": "Fail",
-      "wall_s": 143.9,
+      "status": "Pass",
+      "wall_s": 96.367270707,
       "violation_rules": [
-        "frozen_world",
-        "progress_surface_empty"
+        "frozen_world_idle",
+        "stalled_progress_advisory"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "frozen_world_idle (world): no Transform or UI change for 901 frames \u2014 idle with 0 untried candidates \u2014 input reacted recently; waiting for input?",
+        "stalled_progress_advisory (run): no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] \u2014 plus app.register_type in both cases), or declare markers/include_paths naming the game's observable state; advisory: the scenario does not declare what progress means"
+      ],
+      "coverage": {
+        "places_reached": 5,
+        "candidates_seen": 37,
+        "candidates_tried": 35,
+        "candidates_reacted": 16,
+        "candidates_never_tried": 2,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "code",
+            "seen": 5,
+            "tried": 5,
+            "reacted": 5,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 2,
+            "tried": 2,
+            "reacted": 2,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 5,
+            "tried": 3,
+            "reacted": 1,
+            "never_tried": 2
+          },
+          {
+            "evidence": "blind",
+            "seen": 25,
+            "tried": 25,
+            "reacted": 8,
+            "never_tried": 0
+          }
+        ],
+        "never_tried": [
+          "click:left||[23, 105, 106, 107, 108, 109, 165, 166, 363, 502, 567, 671, 672]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 165, 166, 363, 502, 567, 671, 672]"
+        ]
+      }
     },
     {
       "seed": 9,
-      "status": "Fail",
-      "wall_s": 143.4,
+      "status": "Pass",
+      "wall_s": 94.603204916,
       "violation_rules": [
-        "frozen_world",
-        "progress_surface_empty"
+        "frozen_world_idle",
+        "stalled_progress_advisory"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "frozen_world_idle (world): no Transform or UI change for 901 frames \u2014 idle with 0 untried candidates \u2014 input reacted recently; waiting for input?",
+        "stalled_progress_advisory (run): no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] \u2014 plus app.register_type in both cases), or declare markers/include_paths naming the game's observable state; advisory: the scenario does not declare what progress means"
+      ],
+      "coverage": {
+        "places_reached": 5,
+        "candidates_seen": 37,
+        "candidates_tried": 35,
+        "candidates_reacted": 16,
+        "candidates_never_tried": 2,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "code",
+            "seen": 5,
+            "tried": 5,
+            "reacted": 5,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 2,
+            "tried": 2,
+            "reacted": 2,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 5,
+            "tried": 3,
+            "reacted": 1,
+            "never_tried": 2
+          },
+          {
+            "evidence": "blind",
+            "seen": 25,
+            "tried": 25,
+            "reacted": 8,
+            "never_tried": 0
+          }
+        ],
+        "never_tried": [
+          "click:left||[23, 105, 106, 107, 108, 109, 165, 166, 363, 502, 567, 671, 672]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 165, 166, 363, 502, 567, 671, 672]"
+        ]
+      }
     },
     {
       "seed": 10,
-      "status": "Fail",
-      "wall_s": 135.6,
+      "status": "Pass",
+      "wall_s": 94.696776741,
       "violation_rules": [
-        "frozen_world",
-        "progress_surface_empty"
+        "frozen_world_idle",
+        "stalled_progress_advisory"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "frozen_world_idle (world): no Transform or UI change for 901 frames \u2014 idle with 0 untried candidates \u2014 input reacted recently; waiting for input?",
+        "stalled_progress_advisory (run): no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] \u2014 plus app.register_type in both cases), or declare markers/include_paths naming the game's observable state; advisory: the scenario does not declare what progress means"
+      ],
+      "coverage": {
+        "places_reached": 5,
+        "candidates_seen": 37,
+        "candidates_tried": 35,
+        "candidates_reacted": 16,
+        "candidates_never_tried": 2,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "code",
+            "seen": 5,
+            "tried": 5,
+            "reacted": 5,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 2,
+            "tried": 2,
+            "reacted": 2,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 5,
+            "tried": 3,
+            "reacted": 1,
+            "never_tried": 2
+          },
+          {
+            "evidence": "blind",
+            "seen": 25,
+            "tried": 25,
+            "reacted": 8,
+            "never_tried": 0
+          }
+        ],
+        "never_tried": [
+          "click:left||[23, 105, 106, 107, 108, 109, 165, 166, 363, 502, 567, 671, 672]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 165, 166, 363, 502, 567, 671, 672]"
+        ]
+      }
     },
     {
       "seed": 11,
-      "status": "Fail",
-      "wall_s": 135.3,
+      "status": "Pass",
+      "wall_s": 94.601412058,
       "violation_rules": [
-        "frozen_world",
-        "progress_surface_empty"
+        "frozen_world_idle",
+        "stalled_progress_advisory"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "frozen_world_idle (world): no Transform or UI change for 901 frames \u2014 idle with 0 untried candidates \u2014 input reacted recently; waiting for input?",
+        "stalled_progress_advisory (run): no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] \u2014 plus app.register_type in both cases), or declare markers/include_paths naming the game's observable state; advisory: the scenario does not declare what progress means"
+      ],
+      "coverage": {
+        "places_reached": 5,
+        "candidates_seen": 37,
+        "candidates_tried": 35,
+        "candidates_reacted": 16,
+        "candidates_never_tried": 2,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "code",
+            "seen": 5,
+            "tried": 5,
+            "reacted": 5,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 2,
+            "tried": 2,
+            "reacted": 2,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 5,
+            "tried": 3,
+            "reacted": 1,
+            "never_tried": 2
+          },
+          {
+            "evidence": "blind",
+            "seen": 25,
+            "tried": 25,
+            "reacted": 8,
+            "never_tried": 0
+          }
+        ],
+        "never_tried": [
+          "click:left||[23, 105, 106, 107, 108, 109, 165, 166, 363, 502, 567, 671, 672]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 165, 166, 363, 502, 567, 671, 672]"
+        ]
+      }
     },
     {
       "seed": 12,
-      "status": "Fail",
-      "wall_s": 141.4,
+      "status": "Pass",
+      "wall_s": 94.502758911,
       "violation_rules": [
-        "frozen_world",
-        "progress_surface_empty"
+        "frozen_world_idle",
+        "stalled_progress_advisory"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "frozen_world_idle (world): no Transform or UI change for 901 frames \u2014 idle with 0 untried candidates \u2014 input reacted recently; waiting for input?",
+        "stalled_progress_advisory (run): no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] \u2014 plus app.register_type in both cases), or declare markers/include_paths naming the game's observable state; advisory: the scenario does not declare what progress means"
+      ],
+      "coverage": {
+        "places_reached": 5,
+        "candidates_seen": 37,
+        "candidates_tried": 35,
+        "candidates_reacted": 16,
+        "candidates_never_tried": 2,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "code",
+            "seen": 5,
+            "tried": 5,
+            "reacted": 5,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 2,
+            "tried": 2,
+            "reacted": 2,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 5,
+            "tried": 3,
+            "reacted": 1,
+            "never_tried": 2
+          },
+          {
+            "evidence": "blind",
+            "seen": 25,
+            "tried": 25,
+            "reacted": 8,
+            "never_tried": 0
+          }
+        ],
+        "never_tried": [
+          "click:left||[23, 105, 106, 107, 108, 109, 165, 166, 363, 502, 567, 671, 672]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 165, 166, 363, 502, 567, 671, 672]"
+        ]
+      }
     },
     {
       "seed": 13,
-      "status": "Fail",
-      "wall_s": 138.0,
+      "status": "Pass",
+      "wall_s": 95.969076488,
       "violation_rules": [
-        "frozen_world",
-        "progress_surface_empty"
+        "frozen_world_idle",
+        "stalled_progress_advisory"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "frozen_world_idle (world): no Transform or UI change for 901 frames \u2014 idle with 0 untried candidates \u2014 input reacted recently; waiting for input?",
+        "stalled_progress_advisory (run): no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] \u2014 plus app.register_type in both cases), or declare markers/include_paths naming the game's observable state; advisory: the scenario does not declare what progress means"
+      ],
+      "coverage": {
+        "places_reached": 5,
+        "candidates_seen": 37,
+        "candidates_tried": 35,
+        "candidates_reacted": 16,
+        "candidates_never_tried": 2,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "code",
+            "seen": 5,
+            "tried": 5,
+            "reacted": 5,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 2,
+            "tried": 2,
+            "reacted": 2,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 5,
+            "tried": 3,
+            "reacted": 1,
+            "never_tried": 2
+          },
+          {
+            "evidence": "blind",
+            "seen": 25,
+            "tried": 25,
+            "reacted": 8,
+            "never_tried": 0
+          }
+        ],
+        "never_tried": [
+          "click:left||[23, 105, 106, 107, 108, 109, 165, 166, 363, 502, 567, 671, 672]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 165, 166, 363, 502, 567, 671, 672]"
+        ]
+      }
     },
     {
       "seed": 14,
-      "status": "Fail",
-      "wall_s": 139.0,
+      "status": "Pass",
+      "wall_s": 95.113612547,
       "violation_rules": [
-        "frozen_world",
-        "progress_surface_empty"
+        "frozen_world_idle",
+        "stalled_progress_advisory"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "frozen_world_idle (world): no Transform or UI change for 901 frames \u2014 idle with 0 untried candidates \u2014 input reacted recently; waiting for input?",
+        "stalled_progress_advisory (run): no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] \u2014 plus app.register_type in both cases), or declare markers/include_paths naming the game's observable state; advisory: the scenario does not declare what progress means"
+      ],
+      "coverage": {
+        "places_reached": 5,
+        "candidates_seen": 37,
+        "candidates_tried": 35,
+        "candidates_reacted": 16,
+        "candidates_never_tried": 2,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "code",
+            "seen": 5,
+            "tried": 5,
+            "reacted": 5,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 2,
+            "tried": 2,
+            "reacted": 2,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 5,
+            "tried": 3,
+            "reacted": 1,
+            "never_tried": 2
+          },
+          {
+            "evidence": "blind",
+            "seen": 25,
+            "tried": 25,
+            "reacted": 8,
+            "never_tried": 0
+          }
+        ],
+        "never_tried": [
+          "click:left||[23, 105, 106, 107, 108, 109, 165, 166, 363, 502, 567, 671, 672]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 165, 166, 363, 502, 567, 671, 672]"
+        ]
+      }
     },
     {
       "seed": 15,
-      "status": "Fail",
-      "wall_s": 144.9,
+      "status": "Pass",
+      "wall_s": 94.558678288,
       "violation_rules": [
-        "frozen_world",
-        "progress_surface_empty"
+        "frozen_world_idle",
+        "stalled_progress_advisory"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "frozen_world_idle (world): no Transform or UI change for 901 frames \u2014 idle with 0 untried candidates \u2014 input reacted recently; waiting for input?",
+        "stalled_progress_advisory (run): no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] \u2014 plus app.register_type in both cases), or declare markers/include_paths naming the game's observable state; advisory: the scenario does not declare what progress means"
+      ],
+      "coverage": {
+        "places_reached": 5,
+        "candidates_seen": 37,
+        "candidates_tried": 35,
+        "candidates_reacted": 16,
+        "candidates_never_tried": 2,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "code",
+            "seen": 5,
+            "tried": 5,
+            "reacted": 5,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 2,
+            "tried": 2,
+            "reacted": 2,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 5,
+            "tried": 3,
+            "reacted": 1,
+            "never_tried": 2
+          },
+          {
+            "evidence": "blind",
+            "seen": 25,
+            "tried": 25,
+            "reacted": 8,
+            "never_tried": 0
+          }
+        ],
+        "never_tried": [
+          "click:left||[23, 105, 106, 107, 108, 109, 165, 166, 363, 502, 567, 671, 672]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 165, 166, 363, 502, 567, 671, 672]"
+        ]
+      }
     },
     {
       "seed": 16,
-      "status": "Fail",
-      "wall_s": 141.2,
+      "status": "Pass",
+      "wall_s": 94.458132519,
       "violation_rules": [
-        "frozen_world",
-        "progress_surface_empty"
+        "frozen_world_idle",
+        "stalled_progress_advisory"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "frozen_world_idle (world): no Transform or UI change for 901 frames \u2014 idle with 0 untried candidates \u2014 input reacted recently; waiting for input?",
+        "stalled_progress_advisory (run): no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] \u2014 plus app.register_type in both cases), or declare markers/include_paths naming the game's observable state; advisory: the scenario does not declare what progress means"
+      ],
+      "coverage": {
+        "places_reached": 5,
+        "candidates_seen": 37,
+        "candidates_tried": 35,
+        "candidates_reacted": 16,
+        "candidates_never_tried": 2,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "code",
+            "seen": 5,
+            "tried": 5,
+            "reacted": 5,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 2,
+            "tried": 2,
+            "reacted": 2,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 5,
+            "tried": 3,
+            "reacted": 1,
+            "never_tried": 2
+          },
+          {
+            "evidence": "blind",
+            "seen": 25,
+            "tried": 25,
+            "reacted": 8,
+            "never_tried": 0
+          }
+        ],
+        "never_tried": [
+          "click:left||[23, 105, 106, 107, 108, 109, 165, 166, 363, 502, 567, 671, 672]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 165, 166, 363, 502, 567, 671, 672]"
+        ]
+      }
     },
     {
       "seed": 17,
-      "status": "Fail",
-      "wall_s": 141.1,
+      "status": "Pass",
+      "wall_s": 95.149917506,
       "violation_rules": [
-        "frozen_world",
-        "progress_surface_empty"
+        "frozen_world_idle",
+        "stalled_progress_advisory"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "frozen_world_idle (world): no Transform or UI change for 901 frames \u2014 idle with 0 untried candidates \u2014 input reacted recently; waiting for input?",
+        "stalled_progress_advisory (run): no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] \u2014 plus app.register_type in both cases), or declare markers/include_paths naming the game's observable state; advisory: the scenario does not declare what progress means"
+      ],
+      "coverage": {
+        "places_reached": 5,
+        "candidates_seen": 37,
+        "candidates_tried": 35,
+        "candidates_reacted": 16,
+        "candidates_never_tried": 2,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "code",
+            "seen": 5,
+            "tried": 5,
+            "reacted": 5,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 2,
+            "tried": 2,
+            "reacted": 2,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 5,
+            "tried": 3,
+            "reacted": 1,
+            "never_tried": 2
+          },
+          {
+            "evidence": "blind",
+            "seen": 25,
+            "tried": 25,
+            "reacted": 8,
+            "never_tried": 0
+          }
+        ],
+        "never_tried": [
+          "click:left||[23, 105, 106, 107, 108, 109, 165, 166, 363, 502, 567, 671, 672]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 165, 166, 363, 502, 567, 671, 672]"
+        ]
+      }
     },
     {
       "seed": 18,
-      "status": "Fail",
-      "wall_s": 149.7,
+      "status": "Pass",
+      "wall_s": 94.351557762,
       "violation_rules": [
-        "frozen_world",
-        "progress_surface_empty"
+        "frozen_world_idle",
+        "stalled_progress_advisory"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "frozen_world_idle (world): no Transform or UI change for 901 frames \u2014 idle with 0 untried candidates \u2014 input reacted recently; waiting for input?",
+        "stalled_progress_advisory (run): no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] \u2014 plus app.register_type in both cases), or declare markers/include_paths naming the game's observable state; advisory: the scenario does not declare what progress means"
+      ],
+      "coverage": {
+        "places_reached": 5,
+        "candidates_seen": 37,
+        "candidates_tried": 35,
+        "candidates_reacted": 16,
+        "candidates_never_tried": 2,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "code",
+            "seen": 5,
+            "tried": 5,
+            "reacted": 5,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 2,
+            "tried": 2,
+            "reacted": 2,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 5,
+            "tried": 3,
+            "reacted": 1,
+            "never_tried": 2
+          },
+          {
+            "evidence": "blind",
+            "seen": 25,
+            "tried": 25,
+            "reacted": 8,
+            "never_tried": 0
+          }
+        ],
+        "never_tried": [
+          "click:left||[23, 105, 106, 107, 108, 109, 165, 166, 363, 502, 567, 671, 672]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 165, 166, 363, 502, 567, 671, 672]"
+        ]
+      }
     },
     {
       "seed": 19,
-      "status": "Fail",
-      "wall_s": 146.8,
+      "status": "Pass",
+      "wall_s": 95.317726705,
       "violation_rules": [
-        "frozen_world",
-        "progress_surface_empty"
+        "frozen_world_idle",
+        "stalled_progress_advisory"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "frozen_world_idle (world): no Transform or UI change for 901 frames \u2014 idle with 0 untried candidates \u2014 input reacted recently; waiting for input?",
+        "stalled_progress_advisory (run): no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] \u2014 plus app.register_type in both cases), or declare markers/include_paths naming the game's observable state; advisory: the scenario does not declare what progress means"
+      ],
+      "coverage": {
+        "places_reached": 5,
+        "candidates_seen": 37,
+        "candidates_tried": 35,
+        "candidates_reacted": 16,
+        "candidates_never_tried": 2,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "code",
+            "seen": 5,
+            "tried": 5,
+            "reacted": 5,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 2,
+            "tried": 2,
+            "reacted": 2,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 5,
+            "tried": 3,
+            "reacted": 1,
+            "never_tried": 2
+          },
+          {
+            "evidence": "blind",
+            "seen": 25,
+            "tried": 25,
+            "reacted": 8,
+            "never_tried": 0
+          }
+        ],
+        "never_tried": [
+          "click:left||[23, 105, 106, 107, 108, 109, 165, 166, 363, 502, 567, 671, 672]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 165, 166, 363, 502, 567, 671, 672]"
+        ]
+      }
     },
     {
       "seed": 20,
-      "status": "Fail",
-      "wall_s": 141.3,
+      "status": "Pass",
+      "wall_s": 95.712615392,
       "violation_rules": [
-        "frozen_world",
-        "progress_surface_empty"
+        "frozen_world_idle",
+        "stalled_progress_advisory"
       ],
-      "error": null
+      "error": null,
+      "findings": [
+        "frozen_world_idle (world): no Transform or UI change for 901 frames \u2014 idle with 0 untried candidates \u2014 input reacted recently; waiting for input?",
+        "stalled_progress_advisory (run): no verifiable progress surface: 2 channels ('entity_count', ...) matched the progress configuration (mode Auto); register game state types with BOTH the reflect trait and their ECS role (components: #[derive(Reflect)] with #[reflect(Component)]; resources: #[derive(Reflect)] with #[reflect(Resource)] \u2014 plus app.register_type in both cases), or declare markers/include_paths naming the game's observable state; advisory: the scenario does not declare what progress means"
+      ],
+      "coverage": {
+        "places_reached": 5,
+        "candidates_seen": 37,
+        "candidates_tried": 35,
+        "candidates_reacted": 16,
+        "candidates_never_tried": 2,
+        "by_evidence": [
+          {
+            "evidence": "declared",
+            "seen": 0,
+            "tried": 0,
+            "reacted": 0,
+            "never_tried": 0
+          },
+          {
+            "evidence": "code",
+            "seen": 5,
+            "tried": 5,
+            "reacted": 5,
+            "never_tried": 0
+          },
+          {
+            "evidence": "learned",
+            "seen": 2,
+            "tried": 2,
+            "reacted": 2,
+            "never_tried": 0
+          },
+          {
+            "evidence": "hittable",
+            "seen": 5,
+            "tried": 3,
+            "reacted": 1,
+            "never_tried": 2
+          },
+          {
+            "evidence": "blind",
+            "seen": 25,
+            "tried": 25,
+            "reacted": 8,
+            "never_tried": 0
+          }
+        ],
+        "never_tried": [
+          "click:left||[23, 105, 106, 107, 108, 109, 165, 166, 363, 502, 567, 671, 672]",
+          "drag:left:all||[23, 105, 106, 107, 108, 109, 165, 166, 363, 502, 567, 671, 672]"
+        ]
+      }
     }
   ],
   "targets": [
@@ -251,5 +1291,5 @@
       "unmeasurable_reason": null
     }
   ],
-  "note": "Baseline: explorer v2 default bot on main after #256 (old bot deleted), measured by the Exploration evaluation workflow on GitHub runners (run 49739427006, commit f982d678ed8d5b5ebb597b06aa83d740207f6a33); 5,000 frames x 20 seeds; raw traces omitted."
+  "note": "Baseline: explorer v2 default bot on main at 7d10a75, measured by the Exploration evaluation workflow on GitHub runners (run 50249721023); 5,000 frames x 20 seeds; raw traces omitted."
 }
