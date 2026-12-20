@@ -204,7 +204,12 @@ bounds findings are attributed to the game.
 - [ ] Full 20-seed evaluation (default sweep seed set, full battery duration)
       via `run_sweep_and_gate`, adjudicating the nodes_in_bounds cluster and
       collecting the verbatim findings into an issues file.
-- [ ] 2 planted bugs in a scratch fork (game logic untouched in this tree).
+- [x] 2 planted bugs — **done, see
+      [planted-bugs.md](planted-bugs.md)**: `spawn_board_skips_despawn`
+      caught at frame 1 by panic+`system_error` on both seeds;
+      `level_solved_event_never_written` missed, classified `oracle_gap`
+      (suppressed `LevelSolved` path proven exercised via runtime-log
+      equivalence: 36 solver cycles vs 34 clean, zero `#N Solved!` vs 4).
 - [ ] Decide whether a vendored fixture or a fetch-script entry is warranted,
       or whether this stays a documentation-driven external validation only.
 - [ ] Doc feedback upstream in this repo: the `cargo add` auto-generated

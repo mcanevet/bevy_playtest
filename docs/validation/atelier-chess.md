@@ -245,7 +245,15 @@ bugs found in smoke** (two seeds, 25 s each).
       status fields registered as reflected types, or scenario
       `markers`/`include_paths`) so progress is verifiable and the
       ambient-motion camouflage noted above cannot mask a true stall.
-- [ ] 2 planted bugs in a scratch fork (game logic untouched in this tree).
+- [x] 2 planted bugs — **done, see
+      [planted-bugs.md](planted-bugs.md)**: both missed —
+      `undo_leaves_stale_pieces` classified `indeterminate` (reach provably
+      unsatisfiable headless: undo gated behind `can_undo` and the bot
+      completes zero chess moves — drag-input limitation, no Escape key,
+      `FocusPolicy::Block` scrim); `inverted_motion_blend_target` classified
+      `oracle_gap` (reach satisfied from frame 0, but `frozen_world` is
+      structurally unreachable as a gate — untried candidates + UI churn
+      reset the stillness streak).
 - [ ] Decide whether a vendored fixture or a fetch-script entry is warranted,
       or whether this stays a documentation-driven external validation only.
 - [ ] Doc feedback upstream in this repo (shared with the sokoban/solitaire
