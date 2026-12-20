@@ -627,7 +627,7 @@ fn merge_held(
             existing.worst_episode_span = entry.worst_episode_span;
             existing.worst_episode_frame = entry.worst_episode_frame;
         }
-        // Headroom / crowd extremums.
+        // Headroom extremums.
         if let (Some(a), Some(b)) = (existing.closest_approach, entry.closest_approach) {
             if b < a {
                 existing.closest_approach = Some(b);
@@ -636,15 +636,6 @@ fn merge_held(
         } else if existing.closest_approach.is_none() {
             existing.closest_approach = entry.closest_approach;
             existing.closest_approach_frame = entry.closest_approach_frame;
-        }
-        if let (Some(a), Some(b)) = (existing.peak_witness_count, entry.peak_witness_count) {
-            if b > a {
-                existing.peak_witness_count = Some(b);
-                existing.peak_witness_frame = entry.peak_witness_frame;
-            }
-        } else if existing.peak_witness_count.is_none() {
-            existing.peak_witness_count = entry.peak_witness_count;
-            existing.peak_witness_frame = entry.peak_witness_frame;
         }
     }
 }
@@ -681,8 +672,6 @@ mod tests {
             pair_judgments: None,
             closest_approach: None,
             closest_approach_frame: None,
-            peak_witness_count: None,
-            peak_witness_frame: None,
             entries_clean: None,
             ee_entry_frame: None,
             ee_entry_position: None,

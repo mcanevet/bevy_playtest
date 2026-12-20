@@ -282,55 +282,6 @@ fn cross_population_only_without_union_rejects_at_load() {
     assert!(matches!(err, ScenarioError::Rejected(_)), "got {err:?}");
 }
 
-// ---------------------------------------------------------------------------
-// Dedup twin: dual-marker entities judged ONCE
-// ---------------------------------------------------------------------------
-
-/// One entity carrying BOTH named markers must be judged once:
-/// the occupancy crowd census counts bodies, not memberships.
-#[test]
-fn dual_marker_entity_counts_once_in_occupancy() {
-    let _slot = common::run_slot();
-    let mut app = App::new();
-    app.register_type::<MuA>();
-    app.register_type::<MuB>();
-    app.register_type::<Transform>();
-    // Four bodies: two carry MuA only, one carries MuB only, one
-    // carries BOTH (a dual-marker staffer). All within radius.
-    for (marker, x) in [(0u32, 0.0), (0u32, 0.1), (1u32, 0.2), (1u32, 0.3)] {
-        let mut e = app.world_mut().spawn(Transform::from_xyz(x, 0.0, 0.0));
-        if marker == 0 {
-            e.insert(MuA(0.0));
-        } else {
-            e.insert(MuB(0.0));
-        }
-    }
-    // Spawn the dual marker LAST so the union walk visits MuA's
-    // set (the first tier) first — forcing the dedup path.
-    app.world_mut()
-        .spawn((MuA(0.0), MuB(0.0), Transform::from_xyz(0.05, 0.0, 0.0)));
-    add_moving_background(&mut app);
-    let inv = r#"
-        "name": "gate_staff_density",
-        "rule": "occupancy_cap",
-        "target_selector": {"with_component_any": {"names": ["MuA", "MuB"]}},
-        "radius": 2.0,
-        "cap": 6,
-        "window_s": 1.0"#;
-    let report = run_scenario(&mut app, &scenario_with_invariant(inv)).unwrap();
-    // Five DISTINCT bodies is within cap 6 — GREEN; a multiset
-    // double-count (6 memberships) would trip the cap and fail.
-    assert_eq!(
-        report.status,
-        bevy_playtest::enums::PlaytestStatus::Pass,
-        "dual-marker body must count once: counts>distinct implies a multiset bug"
-    );
-}
-
-// ---------------------------------------------------------------------------
-// Registered-but-never-instantiated twin (zero contribution)
-// ---------------------------------------------------------------------------
-
 /// A union member registered in the game but never spawned
 /// contributes zero entities — not an error, and the remaining
 /// name still runs the rule normally.

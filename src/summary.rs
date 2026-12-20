@@ -362,7 +362,6 @@ const INVARIANT_RULES: &[&str] = &[
     "derived_transform_consistency",
     "forbidden_region",
     "entity_stagnation",
-    "occupancy_cap",
     "eventually_enters",
     "eventually_enters_advisory",
     "entity_containment",

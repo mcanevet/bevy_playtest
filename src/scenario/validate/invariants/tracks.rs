@@ -192,8 +192,6 @@ pub(super) fn check(scenario: &Scenario, rule: &Invariant, errors: &mut Vec<Scen
         || rule.signal_path.is_some()
         || rule.restore_to.is_some()
         || rule.min_distance.is_some()
-        || rule.radius.is_some()
-        || rule.cap.is_some()
         || rule.grace_frames.is_some()
         || !rule.exclude_components.is_empty()
     {
@@ -203,7 +201,7 @@ pub(super) fn check(scenario: &Scenario, rule: &Invariant, errors: &mut Vec<Scen
              (resource, path, check, value, target_selector, \
              anchor_selector, anchor_half_extents, must_stay, \
              arm_above, drop, signal_path, restore_to, \
-             min_distance, radius, cap, grace_frames, \
+             min_distance, grace_frames, \
              exclude_components) — its authoring surface is \
              leader_selector, follower_selector, leader_path, \
              follower_path, tolerance, window_s and the driver \

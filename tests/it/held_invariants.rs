@@ -261,8 +261,6 @@ fn held_section_round_trips_through_serde() {
         pair_judgments: None,
         closest_approach: None,
         closest_approach_frame: None,
-        peak_witness_count: None,
-        peak_witness_frame: None,
         entries_clean: None,
         ee_entry_frame: None,
         ee_entry_position: None,
@@ -320,8 +318,6 @@ fn held_section_round_trips_through_serde() {
         pair_judgments: None,
         closest_approach: None,
         closest_approach_frame: None,
-        peak_witness_count: None,
-        peak_witness_frame: None,
         entries_clean: None,
         ee_entry_frame: None,
         ee_entry_position: None,
@@ -374,8 +370,6 @@ fn held_section_round_trips_through_serde() {
         pair_judgments: Some(282_015),
         closest_approach: Some(0.05),
         closest_approach_frame: Some(14),
-        peak_witness_count: None,
-        peak_witness_frame: None,
         entries_clean: None,
         ee_entry_frame: None,
         ee_entry_position: None,
@@ -399,56 +393,6 @@ fn held_section_round_trips_through_serde() {
     assert_eq!(back.closest_approach_frame, Some(14));
     assert_eq!(back.window_s, Some(1.0));
     assert_eq!(back.predicate.as_deref(), Some("ge 0.5"));
-
-    // The occupancy wire pair: peak_witness_count/_frame with
-    // Some values (the pairwise pair above covers its family;
-    // the derive alone should not carry these wire names).
-    let occ_entry = HeldInvariant {
-        name: "crowd".to_string(),
-        rule: "occupancy_cap".to_string(),
-        target: "CrowdMember".to_string(),
-        predicate: Some("count le 3".to_string()),
-        frames_matched: 360,
-        observed_min: None,
-        observed_max: None,
-        worst_frame: None,
-        met_at_frame: None,
-        deadline_frame: None,
-        episodes_fired: None,
-        driver_advanced: None,
-        driver: None,
-        eventually_s: None,
-        window_s: Some(3.0),
-        entity_judgments: Some(720),
-        peak_entities: None,
-        peak_entities_frame: None,
-        nearest_margin: None,
-        nearest_margin_frame: None,
-        episodes_observed: Some(1),
-        worst_episode_span: Some(1.68),
-        worst_episode_frame: Some(0),
-        pair_judgments: None,
-        closest_approach: None,
-        closest_approach_frame: None,
-        peak_witness_count: Some(4),
-        peak_witness_frame: Some(0),
-        entries_clean: None,
-        ee_entry_frame: None,
-        ee_entry_position: None,
-        ee_entry_span_frames: None,
-        ae_action_frame: None,
-        ae_entity_judgments: None,
-        ae_frames_judged: None,
-        ae_obligated_count: None,
-        ae_ambient_count: None,
-        ae_satisfied_at_frame: None,
-        ae_best_delta: None,
-        ae_best_delta_frame: None,
-    };
-    let json = serde_json::to_string(&occ_entry).unwrap();
-    let back: HeldInvariant = serde_json::from_str(&json).unwrap();
-    assert_eq!(back.peak_witness_count, Some(4));
-    assert_eq!(back.peak_witness_frame, Some(0));
 }
 
 // ---------------------------------------------------------------------------
@@ -996,8 +940,6 @@ fn twenty_held_invariants_serialize_under_4kb() {
             pair_judgments: None,
             closest_approach: None,
             closest_approach_frame: None,
-            peak_witness_count: None,
-            peak_witness_frame: None,
             entries_clean: None,
             ee_entry_frame: None,
             ee_entry_position: None,
@@ -1171,9 +1113,6 @@ fn pairwise_clean_pass_reports_workload_without_span() {
         ca_frame, 0,
         "monotonic drift: the first frame is the closest"
     );
-    // Occupancy fields never ship for a pairwise rule.
-    assert!(held.peak_witness_count.is_none());
-    assert!(held.peak_witness_frame.is_none());
     // Pairwise never carries the entity fields.
     assert!(held.entity_judgments.is_none());
     assert!(held.nearest_margin.is_none());
@@ -1235,9 +1174,6 @@ fn pairwise_subsoak_nearmiss_gets_span_witness() {
         (90..110).contains(&ca_frame),
         "the closest approach lands near the crossing point: frame {ca_frame}"
     );
-    // Occupancy fields never ship for a pairwise rule.
-    assert!(held.peak_witness_count.is_none());
-    assert!(held.peak_witness_frame.is_none());
 }
 
 /// A pairwise invariant with nothing to pair (a single marker) is

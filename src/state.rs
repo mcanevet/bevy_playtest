@@ -396,20 +396,6 @@ pub struct PlaytestReport {
     /// any. Absent = canonical schedule order (no shuffle).
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub schedule_shuffle_seed: Option<u64>,
-    /// Whether the scenario's opt-in order-fragility comparison was
-    /// actually performed by the code path that wrote this report.
-    /// `None` = not requested; `Some(false)` = requested but the full
-    /// comparison did NOT complete (single-pass report path, canonical
-    /// crash-exempt run where no seeds were compared, or a divergent
-    /// same-order canonical control pass that produced an
-    /// `order_fragility_inconclusive` disclosure instead of per-seed
-    /// findings); `Some(true)` = a matching canonical control pass and
-    /// every requested shuffle seed ran in fresh Apps/subprocesses and
-    /// their per-frame state-digest series were compared. Attests
-    /// performance, not a clean result (an `order_fragility` finding
-    /// means the comparison ran and found an ordering dependency).
-    #[serde(skip_serializing_if = "Option::is_none", default)]
-    pub order_fragility_checked: Option<bool>,
     /// Per-frame broadened state digests (opt-in via `record_digest: true`).
     /// Covers entity/archetype counts, Transform/UiTransform translations,
     /// and reflected game resources. Skipped when empty to keep reports
@@ -837,7 +823,7 @@ pub struct FindingSummary {
     /// Fail/Crash report these are the findings that failed it.
     pub gating: u64,
     /// Entries the run did NOT gate on: informational notes and
-    /// warn-only rules' findings (`occupancy_cap` today), plus
+    /// warn-only escalated findings (`log_warn` etc.), plus
     /// `log_warn`/`progress_surface_empty`/`stalled_progress_advisory`
     /// when the scenario did NOT escalate them. Reported, never gating THIS run.
     pub warn_only: u64,
@@ -997,7 +983,7 @@ impl PlaytestReport {
             // completed, so no replay verification either.
             replay_verified: None,
             schedule_shuffle_seed: None,
-            order_fragility_checked: None,
+
             // Crashed-before-reporting stub: no game run ever
             // completed, so no profile is claimable.
             game_build_profile: None,

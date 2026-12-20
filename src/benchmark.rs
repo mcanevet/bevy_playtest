@@ -228,7 +228,6 @@ const AUTHORED_RULE_NAMES: &[&str] = &[
     "forbidden_region",
     "growing_since",
     "hierarchy_absent",
-    "occupancy_cap",
     "pairwise_separation",
     "resource_check",
     "response",

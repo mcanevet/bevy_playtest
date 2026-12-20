@@ -109,9 +109,6 @@ scripted-input families, and every class of load-time rejection.
   "record_digest": boolean,       // default false; record per-frame broadened state digest
   "snapshot_replay": boolean,     // default false; opt-in verified DynamicWorld snapshot replay (explorer archive path; unreflected/unsafe cases fall back to input replay; non-explorer is a no-op)
   "schedule_shuffle_seed": 1,     // optional deterministic ScheduleBuildSettings::shuffle_seed for every schedule; needs single_threaded
-  "order_fragility": {            // optional canonical-vs-shuffled comparison (informational oracle)
-    "seeds": [1]                  // default [1]; non-empty, unique, max 32; needs single_threaded + simulated_time
-  },
   "invariants": [
     {
       "name": "string",
@@ -611,12 +608,13 @@ including nested invariant arms, bot arms, and array elements:
 ```json
 {
   "preset": "spatial_bracket",
-  "params": { "member_seed": 11, "crowd": 5 },
+  "params": { "member_seed": 11, "epsilon": 0.45 },
   "name": "member-3",
   "bot": { "type": "explorer", "seed": "{{member_seed}}" },
   "invariants": [
-    { "name": "dense-crowd", "rule": "occupancy_cap",
-      "radius": 1.5, "cap": "{{crowd}}" }
+    { "name": "coincident-bodies", "rule": "pairwise_separation",
+      "target_selector": {"with_component": {"name": "Bumper"}},
+      "min_distance": "{{epsilon}}", "window_s": 2.0 }
   ]
 }
 ```
@@ -658,12 +656,10 @@ a key outright):
 
 **Presets** are parameter bundles only — never rule or bot fields —
 so the expanded document is ordinary scenario JSON and every strict
-rejection still applies. The crate ships two built-in genre seeds:
+rejection still applies. The crate ships one built-in genre seed:
 `spatial_bracket` (coincident-body bracket pair for arcade/spatial
 games: `clean_min_distance`, `firing_min_distance`,
-`pair_soak_seconds`) and `crowd_density` (local-density bracket
-for tycoon/park sims: `crowd_radius`, `crowd_cap`,
-`crowd_soak_seconds`). A game registers its own via
+`pair_soak_seconds`). A game registers its own via
 `bevy_playtest::params::register_preset` — idempotent per name,
 called from `PlaytestPlugin::build` (which runs before any scenario
 loads). Using part of a bundle is the designed use: preset keys are
@@ -865,8 +861,8 @@ single-name form exactly, with the union walked per name:
 
 Which sides accept a union: `pairwise_separation`
 (`target_selector`), `forbidden_region` (`target_selector`),
-`nodes_in_bounds` (`target_selector`), `occupancy_cap`
-(`target_selector`), `entity_containment` (both the target
+`nodes_in_bounds` (`target_selector`),
+`entity_containment` (both the target
 and the anchor selector), `eventually_enters` (both the target
 and the `order_selector` - the obligated subset is the union
 of both lists' populations, and the enter ORDER is judged
@@ -1696,66 +1692,6 @@ member.
   `min_distance`/`region`/`tolerance` and the bounds fields
   are rejected at load; `watch_path`/`leaf_where`/`sampling_s`
   on other rules are rejected too (foreign fields).
-- `occupancy_cap`: the local-density crowd oracle — the rule for
-  the congestion incident class, and the first WARN-ONLY
-  invariant (see the proposal §1/§8 ship-gate honesty: the
-  round-1–round-4 record contains no measured crowding
-  litmus, so the vocabulary ships WITHOUT fail-power; the
-  park sim's queued-at-entrance crowds are the natural first
-  owner). `target_selector` is REQUIRED (`with_component`
-  only; an explicit `all` rejects at load) and names the
-  counted crowd — marker plus `Transform` (a marked entity
-  without a `Transform` is not checkable, the family
-  doctrine). `radius` is required, finite and > 0; `cap` is
-  required, an INTEGER ≥ 1 (`cap: 0` rejects — self-inclusive
-  counting means the count is always ≥ 1, so a zero cap
-  degenerates to "fire whenever any entity is selected").
-  The QUESTION is per-entity density: at most `cap` selected
-  entities (SELF-INCLUSIVE — everyone counts themselves) within
-  `radius` of a selected entity's position, INCLUSIVE on the
-  boundary (distance exactly radius counts as within, the
-  squared-distance compare `d² ≤ r²` with no sqrt).
-  Enumeration is ENTITY-WITNESSED, not point-sampled: the
-  count runs over entities (a spatial hash buckets positions
-  for counting only), so a wide-spaced ring around an empty
-  center — adjacent members within radius, diagonals outside —
-  is a documented NON-FIRING case when each member's
-  self-inclusive count stays at cap. `window_s` is REQUIRED
-  and is the SOAK: a crowd — a maximal connected stretch of
-  over-cap witnesses, UNION TIMELINE (witness-set changes
-  never close an episode; only a frame with no witnesses, a
-  non-finite driver sample, or a driver gap does) — only
-  becomes a finding when its span soaks past `window_s`;
-  sub-soak gatherings are discarded as transients. `driver`
-  picks the clock the soak is measured against: the frame
-  clock (default) or a game leaf via `driver_resource` +
-  `driver_path` + optional `driver_units_per_second`, the
-  same both-halves-or-neither grammar and fit checks as
-  `pairwise_separation` (rate without a declared leaf, a
-  window exceeding the run, sub-frame budgets). Evaluation
-  is EVERY FRAME (no sampling cadence — density reads are
-  the cost being paid). The finding is WARN-ONLY: it renders
-  as an ordinary `violations[]` entry on a status `"Pass"`
-  report (there is no informational section), with
-  `_meta.unpromoted_rule: true` marking the posture, the
-  detail sentence carrying the warn-only disclosure, and an
-  `occupancy_episode` block (`sampled_entities`, `radius`,
-  `cap`, roster of distinct WITNESSING entities — index AND
-  generation, first/worst frames, worst self-inclusive count,
-  violating frames — worst-first, capped at 32 with
-  `roster_truncated` disclosed). NOTHING about the rule can
-  flip run status: `strict_warnings` does not touch it, and
-  the rule is excluded from every gating path by
-  construction. Vacuity is split: a selector that never
-  offered a checkable entity over the whole run emits a
-  never-a-crowd NOTE under `occupancy_cap`'s own
-  (informational) name — NEVER `vacuous_invariant`, which
-  gates — while a within-cap population is simply silent.
-  `check`/`value`/`eventually_s`/`path`/`resource`/
-  `min_distance`/`region`/`tolerance`/`watch_path`/
-  `sampling_s`/`spawn_only` and the bounds fields are
-  rejected at load; `radius`/`cap`/`window_s` on other rules
-  are rejected too (foreign fields, both directions).
 - `eventually_enters`: the at-least-once region-membership
   oracle — the PASS-SIDE counterpart of `forbidden_region`
   (the same inclusive-box grammar: `center` +
@@ -1985,7 +1921,6 @@ second prerequisite:
 | `derived_transform_consistency` | archetype (child pairs, parents) | **No** — registration alone |
 | `nodes_in_bounds` | archetype | **No** — registration alone |
 | `spawn_safety` (member and anchor) | archetype | **No** — registration alone |
-| `occupancy_cap` | archetype | **In practice, yes** — membership is archetype-decided, but the walker additionally rejects a registration carrying no ReflectComponent data (supplied by `#[reflect(Component)]` — or automatically for `#[reflect(Resource)]` types, which Bevy 0.20 registers the data for), so a plain component type is effectively required to carry the attribute |
 | `component_check` | archetype | **Yes — required**: the rule READS component values through reflected-data access; a registered type without ReflectComponent data is an `oracle_error` naming `#[reflect(Component)]` |
 | `entity_stagnation` | archetype | **Yes — required**: the digest reads reflected field values the same way |
 | `resource_check` / `stagnant_resource` | n/a (`resource` field) | n/a — resources need `#[derive(Reflect)]` + `#[reflect(Resource)]`, which auto-registers the ReflectComponent data the read goes through (Bevy 0.20 reads reflected resources via the component registration); the `#[reflect(Component)]` attribute itself is not the resource-side requirement |
@@ -2467,49 +2402,11 @@ Rules:
 
 ## Informational consistency oracles
 
-Two built-in rules run without any authored declaration and ship
-**informational** (they render ordinary `violations[]` entries on a
-`Pass` report, never gate, are not escalated by `strict_warnings`, and
-are excluded from benchmark recall/false-alarm scoring):
+One built-in rule runs without any authored declaration and ships
+**informational** (it renders ordinary `violations[]` entries on a
+`Pass` report, never gates, is not escalated by `strict_warnings`, and
+is excluded from benchmark recall/false-alarm scoring):
 
-- `order_fragility` — opt-in order-fragility check (`order_fragility` scenario
-  field). Runs the scenario once in canonical schedule order and once per
-  deterministic `ScheduleBuildSettings::shuffle_seed` in fresh Apps (in-process
-  via `bevy_playtest::order_fragility::run_scenario_order_checked`, takeover via
-  fresh child subprocesses), comparing broadened per-frame state digests and
-  pass statuses. Before seed runs, a same-order canonical control pass repeats
-  canonical order in a fresh App: if that diverges, hidden nondeterminism is
-  present even without schedule-order changes, so per-seed findings are
-  withheld and one informational `order_fragility_inconclusive` disclosure
-  explains why. When the control matches, a divergence reports one
-  informational `order_fragility` finding per seed with target `seed:<n>` and
-  the first differing frame + hashes, naming the likely cause: systems whose
-  relative order is unconstrained by `before`/`after`/`.chain()`. The check
-  requires `single_threaded: true` and `simulated_time: true`, rejects
-  combination with `verify_replay` or `schedule_shuffle_seed`, and pins seeded
-  bots, single-threaded execution and simulated engine time. Game-owned
-  randomness and direct wall-clock/SystemTime reads are NOT universally
-  intercepted (unless the deterministic OS-randomness shim is preloaded); the
-  same-order control is the false-accusation guard and finding details say
-  this explicitly. Canonical crashes are crash-exempt: no seed children run
-  and `order_fragility_checked` is `false`. Informational initially (never
-  gates); promotion requires validation on clean fixtures and planted
-  order-dependency bugs. `schedule_shuffle_seed` is the lower-level single-run
-  knob that applies one seed without the dual-run comparison. Absent = no
-  shuffle and no extra runs; default reports stay byte-identical.
-- `resource_world_mismatch` — always-on, run-self-learned resource/world
-  consistency. It observes generic game-only resource changes (reflected
-  canonical value hashes, plus ECS change ticks for plain unreflected
-  resources) and component-kind lifecycle deltas (ECS archetype entity
-  counts, so no `Reflect` registration is required; engine `bevy_*` and
-  harness `bevy_playtest::` types are ignored). Resource→lifecycle and
-  lifecycle→resource associations are learned independently: each
-  direction needs at least 4 of its own events with >=90% coincidence in
-  the same or ±1 frame (covering Commands-flushed despawns). Only
-  established directions are checked, so a pair may have one direction
-  established and the other not; drift reports resource, component kind,
-  frame, delta, and learned coincidence evidence. Pairs with no
-  established direction stay silent (zero-evidence silence).
 - `radio_group_selection` — **`takeover` feature only** (no-op in
   in-process-only builds where bevy_ui/bevy_ui_widgets are not linked).
   After each settled frame, a `RadioGroup` (or sibling `RadioButton`
@@ -2518,9 +2415,9 @@ are excluded from benchmark recall/false-alarm scoring):
   new selection without clearing the old marker (the game_menu
   `focus_marker_not_updated` bug class).
 
-Both rules require CI benchmark validation (clean fixtures must have
-zero informational mismatches; recall measured on the healthy-phase
-breakout patches) before any separate decision to promote them to
+It requires CI benchmark validation (clean fixtures must have zero
+informational mismatches; recall measured on the healthy-phase
+breakout patches) before any separate decision to promote it to
 gating.
 
 ## World-state seeding (`ensure`, the walkthrough build)

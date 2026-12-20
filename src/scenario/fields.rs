@@ -42,8 +42,6 @@ const OWNED: &[(&str, &[R])] = &[
     ("leaf_where", &[R::EntityStagnation]),
     ("driver", &[R::EntityStagnation]),
     ("sampling_s", &[R::EntityStagnation]),
-    ("radius", &[R::OccupancyCap]),
-    ("cap", &[R::OccupancyCap]),
     // warn_only is not a generic posture knob: eventually_enters is the
     // one rule whose finding is a positive obligation an author may
     // want on the record without the teeth.
@@ -88,8 +86,6 @@ fn is_set(inv: &Invariant, field: &str) -> bool {
         "leaf_where" => inv.leaf_where.is_some(),
         "driver" => inv.driver.is_some(),
         "sampling_s" => inv.sampling_s.is_some(),
-        "radius" => inv.radius.is_some(),
-        "cap" => inv.cap.is_some(),
         "order_selector" => inv.order_selector.is_some(),
         "warn_only" => inv.warn_only.is_some(),
         "region" => inv.region.is_some(),
@@ -124,8 +120,9 @@ fn and_list(items: &[String]) -> String {
 }
 
 /// One error per group of fields `inv` sets but its rule does not own,
-/// grouped by owners: "invariant 't': 'radius', 'cap' are not supported
-/// by pairwise_separation — these fields belong to occupancy_cap only".
+/// grouped by owners: "invariant 't': 'region' is not supported by
+/// component_check — this field belongs to forbidden_region and
+/// eventually_enters only".
 pub(super) fn foreign_field_errors(inv: &Invariant) -> Vec<String> {
     let mut groups: Vec<(&[R], Vec<String>)> = Vec::new();
     for &(field, owners) in OWNED {
@@ -180,14 +177,15 @@ mod tests {
     fn foreign_fields_group_by_owner() {
         let inv: Invariant = serde_json::from_value(serde_json::json!({
             "name": "t", "rule": "pairwise_separation",
-            "radius": 2.0, "cap": 5, "region": {"center": [0.0, 0.0, 0.0], "half_extents": [1.0, 1.0, 1.0]}
+            "min_distance_from": {"with_component": {"name": "Anchor"}},
+            "region": {"center": [0.0, 0.0, 0.0], "half_extents": [1.0, 1.0, 1.0]}
         }))
         .unwrap();
         assert_eq!(
             foreign_field_errors(&inv),
             [
-                "invariant 't': 'radius', 'cap' are not supported by pairwise_separation \
-                 — these fields belong to occupancy_cap only",
+                "invariant 't': 'min_distance_from' is not supported by pairwise_separation \
+                 — this field belongs to spawn_safety only",
                 "invariant 't': 'region' is not supported by pairwise_separation \
                  — this field belongs to forbidden_region and eventually_enters only",
             ]

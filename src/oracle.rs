@@ -162,42 +162,6 @@ impl Oracle for Dangling {
     }
 }
 
-/// `resource_world_mismatch`: run-self-learned resource/world
-/// consistency. Always-on, informational; bookkeeping lives outside the
-/// world (zero-taint: no harness resource is inserted).
-#[derive(Default)]
-struct ResourceWorld {
-    state: crate::resource_world::ResourceWorldOracle,
-}
-
-impl Oracle for ResourceWorld {
-    fn record(&mut self, app: &mut App, ctx: &FrameCtx) {
-        let findings = self.state.observe(app.world(), ctx.frame);
-        report_resource_world(app, findings);
-    }
-
-    fn close(&mut self, app: &mut App, _run: &RunEnd) {
-        let findings = self.state.close();
-        report_resource_world(app, findings);
-    }
-}
-
-fn report_resource_world(app: &mut App, findings: Vec<crate::resource_world::ReportedMismatch>) {
-    if findings.is_empty() {
-        return;
-    }
-    if let Some(mut violations) = app.world_mut().get_resource_mut::<RunViolations>() {
-        for finding in findings {
-            violations.0.report(
-                Rule::ResourceWorldMismatch,
-                &finding.target,
-                finding.detail,
-                finding.frame,
-            );
-        }
-    }
-}
-
 /// `radio_group_selection`: >1 Checked RadioButton in one group after the
 /// frame settles. Always-on, informational; no-op without `takeover`
 /// (bevy_ui/bevy_ui_widgets types are only linked there).
@@ -488,7 +452,6 @@ pub(crate) fn oracles(scenario: &Scenario) -> Vec<Box<dyn Oracle>> {
         sweep: ie::DanglingRefSweep::wanted(scenario).then(ie::DanglingRefSweep::default),
     }));
     list.push(Box::new(UnconsumedMessages));
-    list.push(Box::new(ResourceWorld::default()));
     list.push(Box::new(RadioGroupSelection));
     list.extend([
         Box::new(Family::<ie::StagnationBookkeeping> {
@@ -498,13 +461,6 @@ pub(crate) fn oracles(scenario: &Scenario) -> Vec<Box<dyn Oracle>> {
             close: Some(|w, _| ie::close_stagnation_episodes(w)),
             audit: Some(|r, b| ie::audit_entity_stagnation(r.invariants, b, r.last_frame)),
         }) as Box<dyn Oracle>,
-        Box::new(Family::<ie::OccupancyBookkeeping> {
-            rules: &[InvariantRule::OccupancyCap],
-            install: None,
-            record: |w, c| ie::record_occupancy_cap(w, c.frame, c.tps),
-            close: Some(|w, _| ie::close_occupancy_episodes(w)),
-            audit: Some(|r, b| ie::audit_occupancy_cap(r.invariants, b, r.last_frame)),
-        }),
         Box::new(Family::<ie::EventuallyEntersBookkeeping> {
             rules: &[],
             install: Some(|s, w| {

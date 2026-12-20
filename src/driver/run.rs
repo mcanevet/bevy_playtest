@@ -2074,7 +2074,6 @@ pub(super) fn run_scenario_inner(
         crate::invariant_eval::close_entity_containment_episodes(world);
         crate::invariant_eval::close_tracks_episodes(world);
         crate::invariant_eval::close_stagnation_episodes(world);
-        crate::invariant_eval::close_occupancy_episodes(world);
         // Judge the temporal operators' still-open stretches on this
         // episode's own driver span; the fresh App's machine state is
         // reset in HeldBooks::restore so spans never merge across Apps.
@@ -2515,11 +2514,6 @@ pub(super) fn run_scenario_inner(
             None
         },
         schedule_shuffle_seed: scenario.schedule_shuffle_seed,
-        order_fragility_checked: if scenario.order_fragility.is_some() {
-            Some(false)
-        } else {
-            None
-        },
         // The report-writing code runs in the game's own binary
         // (in-process here, takeover child elsewhere), so the
         // reporting process's profile IS the game's profile.

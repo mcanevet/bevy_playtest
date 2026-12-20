@@ -251,37 +251,8 @@ pub struct Scenario {
     /// Requires `single_threaded: true` (the executor must respect
     /// the shuffled topological order) and is applied before the
     /// first frame. Absent = no shuffle (byte-identical default).
-    /// Most authors want `order_fragility` instead, which compares
-    /// canonical vs seeded shuffled runs automatically.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub schedule_shuffle_seed: Option<u64>,
-    /// Opt-in order-fragility check: run the scenario once in the
-    /// canonical schedule order and once per deterministic shuffle
-    /// seed in a fresh App (or fresh takeover subprocess), comparing
-    /// broadened per-frame state digests. Divergence reports an
-    /// informational `order_fragility` finding naming the seed and
-    /// first differing frame. Requires `single_threaded: true` and
-    /// `simulated_time: true` so comparison isolates system order
-    /// from thread scheduling and wall-clock nondeterminism; cannot
-    /// be combined with `verify_replay` or `schedule_shuffle_seed`.
-    /// Absent = off (byte-identical default).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub order_fragility: Option<OrderFragilityConfig>,
-}
-
-/// Configuration for the opt-in order-fragility oracle.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct OrderFragilityConfig {
-    /// Deterministic Bevy schedule shuffle seeds to compare against
-    /// the canonical order. Defaults to `[1]`; must be non-empty,
-    /// duplicate-free, and at most 32 entries.
-    #[serde(default = "default_order_fragility_seeds")]
-    pub seeds: Vec<u64>,
-}
-
-fn default_order_fragility_seeds() -> Vec<u64> {
-    vec![1]
 }
 
 /// One authored screenshot capture (the walkthrough grammar).
@@ -1373,27 +1344,6 @@ pub struct Invariant {
     /// samples and is never stuck at all).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sampling_s: Option<f32>,
-    /// Crowd radius (`occupancy_cap` only): the neighborhood
-    /// size a crowd judgment counts within. Counting is
-    /// entity-witnessed (settlement §1): more than `cap`
-    /// selected entities within `radius` of a SELECTED ENTITY'S
-    /// POSITION (the entity itself included — the count is
-    /// self-inclusive, so it is always ≥ 1) sustains a violation;
-    /// this is a deliberate approximation of the spec's exact
-    /// "any point" — near-collinear circumcenters make exact
-    /// counting a float-flake factory, so the ring of entities
-    /// spaced just past radius around an empty center is a
-    /// documented NON-FIRING case. Must be finite and > 0.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub radius: Option<f32>,
-    /// Crowd cap (`occupancy_cap` only): the maximum number of
-    /// selected entities allowed within `radius` of a selected
-    /// entity's position (self-inclusive). An INTEGER ≥ 1 —
-    /// `cap: 0` is rejected (self-inclusive counting means the
-    /// count is always ≥ 1, so a zero cap degenerates to "fire
-    /// whenever any entity is selected", a nonsense oracle).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cap: Option<u32>,
     /// Order-target selector (`eventually_enters` only): an
     /// optional with_component selector that converts the
     /// no-order form ("≥1 selected entity enters suffices")
