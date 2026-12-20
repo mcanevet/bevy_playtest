@@ -155,10 +155,8 @@ world-gen mesh churn, day/night, fluids and crop growth.
 Warn-only findings verbatim shape (seed 42; seed 43 identical modulo frames):
 
 ```
-resource_world_mismatch wanderlands::hud::debug_overlay::FrameRateMeter <-> wanderlands::render::caves::CaveLayer | f 299 n 1201
-resource_world_mismatch wanderlands::player::pointing::PointedAt <-> wanderlands::render::caves::CaveLayer | f 299 n 1201
-resource_world_mismatch wanderlands::blocks::crop_growth::CropGrowth <-> wanderlands::render::caves::CaveLayer | f 300 n 400
-... (per-tick resources ↔ burstily-(de)spawning chunk-mesh components; 27 of 29 findings this shape)
+resource_world_mismatch <per-tick resource> <-> <chunk-mesh component> | f 299 n 1201
+... (per-tick resources ↔ burstily-(de)spawning chunk-mesh components; 27 of 29 findings this shape — the emitting rule has since been RETIRED, see below)
 unconsumed_messages_blind message_channels | f 1500 n 1
   the unconsumed_messages audit withheld its findings: a non-engine observer is present ...; a read-all system is present — candidate channels that may be dead wiring: [wanderlands::inventory::pointer::DropHeldStack]
 stalled_progress_advisory run | f 0 n 1
@@ -167,8 +165,8 @@ stalled_progress_advisory run | f 0 n 1
 
 ### Smoke triage notes
 
-- **`resource_world_mismatch` (27–28 of the findings): harness heuristic
-  false alarms, confidently judged.** These pair frequently-changing
+- **`resource_world_mismatch` (27–28 of the findings; rule since RETIRED):
+  harness heuristic false alarms, confidently judged.** These pair frequently-changing
   per-tick resources (`PlayTime`, `Water`, `Lava`, `PointedAt`,
   `FrameRateMeter`, `BreakProgress`, `ChunkStore`, …) against the game's
   chunk-mesh components (`WorldMesh<_>`, `CaveLayer`) whose lifecycle is
@@ -207,8 +205,7 @@ stalled_progress_advisory run | f 0 n 1
 ## TODO
 
 - [ ] Full 20-seed evaluation (default sweep seed set, full battery duration)
-      via `run_sweep_and_gate`, adjudicating the `resource_world_mismatch`
-      family at scale and collecting verbatim findings into an issues file.
+      via `run_sweep_and_gate`, collecting verbatim findings into an issues file.
 - [x] 2 planted bugs — **done, see
       [planted-bugs.md](planted-bugs.md)**: `ground_collision_eaten_on_move_axis`
       caught 2/2 at frame 1114 via `nodes_in_bounds`;

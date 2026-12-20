@@ -177,16 +177,6 @@ Public API surface for integrators.
   the build) the per-channel findings are withheld behind one
   `unconsumed_messages_blind` disclosure memo naming the
   candidates — a disclosed gap, never a silent one.
-- **Resource/world consistency** (`resource_world_mismatch`) —
-  informational, never gating, always-on. Observes generic game-only
-  resource changes (reflected canonical hashes, plus ECS change ticks
-  for plain unreflected resources) and per-component-kind lifecycle
-  deltas (ECS archetype entity counts, so no `Reflect` registration is
-  required; engine `bevy_*` and harness `bevy_playtest::` types are
-  excluded). Learns resource→lifecycle and lifecycle→resource
-  associations independently, each requiring at least 4 events and
-  >=90% coincidence within ±1 frame; only established directions are
-  checked, and zero-evidence pairs stay silent.
 - **Radio group single selection** (`radio_group_selection`) —
   informational, never gating, **`takeover` feature only** (no-op in
   in-process-only builds where `bevy_ui`/`bevy_ui_widgets` are not

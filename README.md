@@ -165,8 +165,8 @@ registers: `component_check`, `resource_check`,
 `declared_reset`, `nodes_in_bounds`, `pairwise_separation`,
 `derived_transform_consistency`, `forbidden_region`,
 `eventually_enters`, `entity_containment`, `entity_stagnation`,
-`spawn_safety`, `tracks`, `action_effect`, and `occupancy_cap`
-(warn-only). Any component-selecting side can take a union:
+`spawn_safety`, `tracks`, and `action_effect`. Any component-selecting
+side can take a union:
 `with_component_any` names several marker components and judges
 the combined set — including `cross_population_only` for
 pairwise rider-vs-props worlds. Full semantics — and each
