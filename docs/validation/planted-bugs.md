@@ -4,13 +4,18 @@ Consolidated evidence report for the held-out planted-bug rounds — the
 campaign's miss-rate measurement, complementing the clean-control sweeps in
 [sweeps.md](sweeps.md). Bugs are planted as local uncommitted patches in a
 scratch integration clone of each external game; the harness must catch them
-with nothing but its built-in battery. This report covers **sokoban-rs** and
-**atelier-chess**; the other three games' planted-bug rounds are still pending
+with nothing but its built-in battery. This report covers **sokoban-rs**,
+**atelier-chess**, and **Wanderlands**; the remaining two games
+(bevy-solitaire, slay-the-crypt) still have their planted-bug rounds pending
 (their per-game docs' TODO lists say so).
 
 Raw data lives in `/tmp/opencode/heldout-results/`
-(`sokoban-bugs.json`, `chess-bugs.json`, the `*.patch` files, `bench-*.json`
-variants, and the `sokoban-clean-seeds-1-2.*` log evidence).
+(`sokoban-bugs.json`, `chess-bugs.json`, `wanderlands-bugs.json`, the
+`*.patch` files (`sokoban-bug-*`, `chess-bug-*`, `wanderlands-bug-*`),
+`bench-*.json` variants, and the `sokoban-clean-seeds-1-2.*` log evidence);
+the Wanderlands bench-variant JSONs live under
+`/home/mickael/claude-build-tmp/wanderlands-bugs/` instead of the
+heldout-results dir.
 
 ## Method
 
@@ -83,7 +88,8 @@ shows 0 gating findings.
   move first — and the bot completes **zero chess moves in 5,000 frames**:
   a full-screen `FocusPolicy::Block` scrim swallows board interaction, the
   explorer's key repertoire has **no Escape key**, and the diagnostic probes
-  recorded **264 clicks with only 2 `over_ui` clears**. The buggy branch
+  recorded **roughly 265 press events (diagnostic log), only 2 clearing
+  `over_ui`**. The buggy branch
   never executes and nothing in the state trace can witness it.
 - **`inverted_motion_blend_target`**: the ambience motion blend eases toward
   the wrong target (0 when motion is on), so the idle camera breathing never
@@ -97,6 +103,41 @@ shows 0 gating findings.
   explorer **always leaves untried candidates** (~68 of ~97 tried, 17 places
   reached in every seed) and the UI churn it generates resets the stillness
   streak before any verdict could form.
+
+### Wanderlands
+
+| Bug | Expected rules | Caught | By | First frame | Seeds | Classification |
+|---|---|---|---|---|---|---|
+| `ground_collision_eaten_on_move_axis` | — | **CAUGHT** | `nodes_in_bounds` | 1114 | 2/2 | — |
+| `inventory_add_forgets_stack_count` | — | missed | — | — | 0/2 | `exploration_gap` |
+
+- **`ground_collision_eaten_on_move_axis`** (`src/player/movement.rs`): a
+  copy-paste regression drops the `a != 1` conjunct in `move_along`'s
+  vertical-overlap guard, so the player body tunnels through terrain and
+  bedrock into the void. **Caught at frame 1114 on both seeds** — both runs
+  Fail on a gating `nodes_in_bounds` finding, against a clean gating rate
+  of 0 — the bounds oracle catching exactly the through-the-floor
+  teleportation the patch produces.
+- **`inventory_add_forgets_stack_count`** (`src/inventory/mod.rs`): the
+  stack-merge arm sets `moved = STACK_LIMIT` uncapped instead of
+  `left.min(STACK_LIMIT)`, so the first pickup drives the item count
+  negative and subtract-with-overflow panics. The panic is **real** —
+  verified out-of-band via **29 failing in-tree
+  `cargo test --lib inventory::` unit tests** — but the in-run path was
+  **never reached**: both seeds Pass with zero gating findings. Classified
+  **`exploration_gap`**: the defect is reachable only through pickup
+  interactions the frozen bot never performs.
+  - **Honesty note (retracted reach):** a reach candidate
+    (`resource_changed_times: Inventory >= 1`, satisfied at frames 186/220)
+    was authored and then **retracted** — the diagnostics showed the 34
+    `Inventory` changes match hotbar selections, not pickups. It was
+    replaced with an honest `unmeasurable` rather than a false reach
+    claim.
+  - **Headless boundary:** with the frozen click-only bot, all
+    drop/pickup/inventory/hunger-from-breaking paths are unreachable
+    headlessly (break progress resets on button release, and the key
+    repertoire has no KeyQ) — a coverage boundary for any future
+    item-economy bug on this game.
 
 ## Findings
 
@@ -115,10 +156,18 @@ shows 0 gating findings.
    completed human chess move — a **drag-input limitation** (press/release
    never registers as a move through the full-screen `FocusPolicy::Block`
    scrim), **no Escape key in the key repertoire**, and the scrim's
-   `over_ui=true` swallowing of 264 recorded clicks. Until drag interaction
+   `over_ui=true` swallowing of roughly 265 press events (diagnostic log),
+   only 2 of them clearing `over_ui`. Until drag interaction
    works on scrimmed UIs, any bug gated behind a first human move is
    unverifiable here, and this should be classified `indeterminate`, not
-   charged against oracle recall.
+   charged against oracle recall. Wanderlands extends the same insight from
+   the other direction: the frozen click-only bot vocabulary (single-frame
+   clicks, one-shot keypresses) **cannot break blocks** — break progress
+   resets on button release, and there is no KeyQ — so the inventory
+   pickup path was never reachable. On interaction-intensive games, the
+   bot's input vocabulary bounds external-game recall **below** oracle
+   quality, which is why the Wanderlands inventory bug is classified
+   `exploration_gap` rather than charged to oracle recall.
 3. **`frozen_world` gating is structurally unreachable on exploration-rich
    games.** The rule's stillness-streak requirement cannot coexist with a
    busy explorer: untried > 0 keeps the bot probing, and the resulting UI
@@ -128,6 +177,12 @@ shows 0 gating findings.
    rules-audit decision (a settled-world mode for games where the explorer
    idles, or explicit acknowledgment that the rule only gates on quiescent
    stretches).
+4. **Campaign tally after three games: 2 caught, 5 missed.** Caught: the
+   sokoban despawn leak (frame 1) and the Wanderlands collision tunneling
+   (frame 1114) — both panic-family or bounds, confirming finding 1.
+   Missed: 1 `oracle_gap` (sokoban), 1 `oracle_gap` (chess), 1
+   `exploration_gap` (Wanderlands), and 2 `indeterminate` (chess,
+   reach-impossible).
 
 ## Caveats
 
@@ -143,6 +198,10 @@ shows 0 gating findings.
   that baseline, and informational-rule firing (e.g. chess'
   `stalled_progress_advisory`, 24 findings across clean + both patched
   variants) is treated as pre-existing, matching the control.
+- **Three of five games measured so far**: sokoban-rs, atelier-chess, and
+  Wanderlands have completed planted-bug rounds; bevy-solitaire and
+  slay-the-crypt are still pending, so the campaign tally above is not yet
+  final.
 - Sokoban's `level_solved_event_never_written` classification rests on
   runtime stderr-log equivalence (solver-cycle counts and `#N Solved!`
   lines) because the state trace cannot witness the buggy path at all —

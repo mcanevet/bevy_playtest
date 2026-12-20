@@ -209,7 +209,14 @@ stalled_progress_advisory run | f 0 n 1
 - [ ] Full 20-seed evaluation (default sweep seed set, full battery duration)
       via `run_sweep_and_gate`, adjudicating the `resource_world_mismatch`
       family at scale and collecting verbatim findings into an issues file.
-- [ ] 2 planted bugs in a scratch fork (game logic untouched in this tree).
+- [x] 2 planted bugs — **done, see
+      [planted-bugs.md](planted-bugs.md)**: `ground_collision_eaten_on_move_axis`
+      caught 2/2 at frame 1114 via `nodes_in_bounds`;
+      `inventory_add_forgets_stack_count` missed, classified
+      `exploration_gap` (out-of-band panic confirmation via 29 failing
+      in-tree `cargo test --lib inventory::` unit tests, but the pickup
+      path is unreachable headless — the click-only bot cannot break
+      blocks, bounding item-economy coverage).
 - [ ] Decide whether a vendored fixture or a fetch-script entry is warranted,
       or whether this stays a documentation-driven external validation only.
 - [ ] Doc feedback upstream in this repo: the `cargo add` auto-generated
