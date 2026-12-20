@@ -651,8 +651,8 @@ pub(super) fn run_scenario_inner(
     // restored world may already be ready, and the settle phase then
     // exits quiet with zero additional updates. Inert in non-settle
     // runs (the driver never reads it; game calls insert on demand).
-    if scenario.settle_assets && app.world().get_resource::<PlaytestSettleReady>().is_none() {
-        app.insert_resource(PlaytestSettleReady::default());
+    if scenario.settle_assets {
+        PlaytestSettleReady::insert_marked(app.world_mut());
     }
 
     // Issue-DB resolution (memo §2.1/2.5): the env-override +
@@ -1365,15 +1365,12 @@ pub(super) fn run_scenario_inner(
             // (ordinary input-replay fallback) WITHOUT a settle phase:
             // the fallback re-runs and settles there.
             #[cfg(feature = "snapshot")]
-            if !settle_abort
-                && snapshot_to_restore
-                    .take()
-                    .expect("checked above")
-                    .restore_verified(app.world_mut())
-                    .is_err()
-            {
-                *episode_signal.borrow_mut() = EpisodeSignal::SnapshotFallback;
-                settle_abort = true;
+            if !settle_abort {
+                let snapshot = snapshot_to_restore.take();
+                if snapshot.is_some_and(|s| s.restore_verified(app.world_mut()).is_err()) {
+                    *episode_signal.borrow_mut() = EpisodeSignal::SnapshotFallback;
+                    settle_abort = true;
+                }
             }
             if !settle_abort {
                 // The settle loop: hook check, deadline check, another
@@ -2799,12 +2796,9 @@ pub(super) fn run_scenario_inner(
         bei_run_stats,
         #[cfg(feature = "input-readers")]
         bei_findings,
-        state_trace: Some(
-            state_trace
-                .into_inner()
-                .expect("state trace recorder installed")
-                .into_result(),
-        ),
+        state_trace: state_trace
+            .into_inner()
+            .map(|recorder| recorder.into_result()),
         settle: settle_outcome.into_inner(),
         randomness: None,
         effective_seeds: Vec::new(),

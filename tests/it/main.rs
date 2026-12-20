@@ -116,6 +116,7 @@ mod structure_clearance;
 mod minimize;
 #[cfg(feature = "screen")]
 mod screen_liveness;
+mod settle;
 mod state_digest;
 mod state_trace;
 mod suggestion_distance;

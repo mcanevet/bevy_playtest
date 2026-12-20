@@ -101,7 +101,7 @@ impl PlaytestSettleReady {
     /// Inserts the resource if absent (inert non-settle runs stay
     /// harmless). Idempotent: re-marking is a no-op.
     pub fn mark_ready(world: &mut bevy_ecs::prelude::World) {
-        Self::insert_if_absent(world);
+        Self::insert_marked(world);
         world.resource_mut::<Self>().state = SettleState::Ready;
     }
 
@@ -109,7 +109,7 @@ impl PlaytestSettleReady {
     /// (e.g. the asset path); it becomes the `settle_failed` finding
     /// detail verbatim.
     pub fn fail(world: &mut bevy_ecs::prelude::World, reason: impl Into<String>) {
-        Self::insert_if_absent(world);
+        Self::insert_marked(world);
         world.resource_mut::<Self>().state = SettleState::Failed(reason.into());
     }
 
@@ -126,11 +126,59 @@ impl PlaytestSettleReady {
         }
     }
 
-    fn insert_if_absent(world: &mut bevy_ecs::prelude::World) {
-        if world.get_resource::<Self>().is_none() {
-            world.insert_resource(Self::default());
+    /// Harness-side install: insert-if-absent (Pending). Callers get
+    /// breadth-counter neutrality via [`breadth_excess`], which the
+    /// state digest subtracts every frame (bevy 0.20 resources are
+    /// entities; an uncorrected harness resource would shift the
+    /// entity/archetype counts by one bookkeeping entity — the same
+    /// doctrine as the probe entities' `archetype_excess` and the
+    /// system-error handler resource correction).
+    pub(crate) fn insert_marked(world: &mut bevy_ecs::prelude::World) {
+        if world.get_resource::<Self>().is_some() {
+            return;
+        }
+        world.insert_resource(Self::default());
+    }
+}
+
+/// Breadth-counter correction (issue #299): bevy 0.20 implements
+/// resources as entities, so the settle resources' resource entities
+/// and their archetypes would shift the state digest's entity and
+/// archetype counts. The digest subtracts this excess every frame:
+/// `(entities, archetypes)` — the count of PRESENT settle resources
+/// (0-2) and the number of distinct archetypes carrying either
+/// settle component. Both answers are honest zeros in worlds without
+/// the resources, and membership-based (never occupancy-based) so
+/// bevy's lazy archetype pruning cannot flap a comparison.
+pub(crate) fn breadth_excess(world: &bevy_ecs::prelude::World) -> (usize, usize) {
+    let mut entities = 0usize;
+    let mut ids: Vec<bevy_ecs::component::ComponentId> = Vec::new();
+    for present in [
+        world.resource_entity::<ReplayPass>().is_some(),
+        world.resource_entity::<PlaytestSettleReady>().is_some(),
+    ] {
+        if present {
+            entities += 1;
         }
     }
+    for id in [
+        world.component_id::<ReplayPass>(),
+        world.component_id::<PlaytestSettleReady>(),
+    ]
+    .into_iter()
+    .flatten()
+    {
+        ids.push(id);
+    }
+    if ids.is_empty() {
+        return (entities, 0);
+    }
+    let archetypes = world
+        .archetypes()
+        .iter()
+        .filter(|archetype| ids.iter().any(|id| archetype.contains(*id)))
+        .count();
+    (entities, archetypes)
 }
 
 /// Harness-internal marker for the settle prelude: while present, the
