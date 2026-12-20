@@ -132,12 +132,13 @@ The battery catches out of the box:
   (the criterion is any-frame, so a game whose entities despawn before
   the end is not flagged)
 - **Progress heartbeat** — a world that keeps churning while none of
-  the game's own state evolves → `stalled_progress_advisory`
-  (informational)
+  the game's own state evolves → silent in the battery (the battery
+  declares no progress expectation, so the demoted progress oracle
+  says nothing)
 
 The battery doesn't fail on the progress heartbeat: without knowing
 what progress means for our game, it can't tell a dead game from a
-quiet stretch, so it reports what it saw as informational notes. To
+quiet stretch, so it stays silent. To
 make a stall fail, a scenario file names the reflected resources
 holding the game's progress; the [reference](../reference/README.md)
 explains how.

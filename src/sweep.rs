@@ -198,9 +198,8 @@ pub struct SweepReport {
     pub minted: Option<MintedIssues>,
     /// Seeds whose run FAILED yet produced no fingerprintable
     /// blocking finding — typically an escalated informational rule
-    /// (e.g. `progress_surface_empty` under
-    /// `progress.require_surface`, `log_warn` under
-    /// `strict_warnings`), a vacuity finding or an infrastructure
+    /// (e.g. `log_warn` under `strict_warnings`), a vacuity finding
+    /// or an infrastructure
     /// rule. The gate blocks on these — with or without an issues
     /// file: an unrecordable gating failure is never a clean verdict.
     /// Such findings cannot become issues; fix the game or the
@@ -473,8 +472,7 @@ pub fn run_sweep(config: &SweepConfig) -> Result<SweepReport, BatteryError> {
     }
 
     // The child's gating is CONTEXTUAL — `is_progress_informational`
-    // escalates `log_warn` under `strict_warnings` and
-    // `progress_surface_empty` under `progress.require_surface` — and
+    // escalates `log_warn` under `strict_warnings` — and
     // the issue fingerprints key on the scenario's name. Both come
     // from what a member's child actually ran (its report), never
     // from re-loading the scenario here: game-registered presets and

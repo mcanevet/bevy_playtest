@@ -171,9 +171,10 @@ fn auto_scenario(extra: &str) -> bevy_playtest::scenario::Scenario {
 }
 
 /// Auto mode on the counts-only core, declared with `require_surface`
-/// so a stalled window gates: the tests that exercise the stall
-/// ANALYSIS (tickers, bookkeeping, phantom churn) use this, since an
-/// undeclared scenario reports the same evidence as an advisory.
+/// so the stall analysis is opted into: the tests that exercise the
+/// stall ANALYSIS (tickers, bookkeeping, phantom churn) use this,
+/// since an undeclared scenario is progress-silent (rules-audit
+/// demote).
 fn declared_auto_scenario() -> bevy_playtest::scenario::Scenario {
     auto_scenario(r#","require_surface":true"#)
 }
@@ -198,17 +199,16 @@ fn assert_red(report: &bevy_playtest::state::PlaytestReport, want: &str) {
     assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Fail);
 }
 
-/// The undeclared-scenario contract: the stall is reported under the
-/// informational advisory name, and does not fail the run.
-fn assert_advisory(report: &bevy_playtest::state::PlaytestReport) {
+/// The undeclared-scenario contract (rules-audit demote): a stall in
+/// a scenario that never declared what progress means emits NOTHING —
+/// the run passes with no progress finding at all.
+fn assert_progress_silent(report: &bevy_playtest::state::PlaytestReport) {
     let rules: Vec<&str> = report.violations.iter().map(|v| v.rule.as_str()).collect();
     assert!(
-        rules.contains(&"stalled_progress_advisory"),
-        "expected 'stalled_progress_advisory' among {rules:?}"
-    );
-    assert!(
-        !rules.contains(&"stalled_progress"),
-        "an undeclared scenario must not gate on a stall: {rules:?}"
+        !rules.contains(&"stalled_progress")
+            && !rules.contains(&"stalled_progress_advisory")
+            && !rules.contains(&"progress_surface_empty"),
+        "an undeclared scenario must be progress-silent: {rules:?}"
     );
     assert_eq!(
         report.status,
@@ -253,40 +253,29 @@ fn oscillating_dead_world_is_stalled() {
 
 /// The same world under a scenario that declares nothing (the built-in
 /// battery's shape): counts alone cannot tell a dead game from a quiet
-/// stretch, so the stall is an advisory and the run passes. The
-/// detail says why it did not gate.
+/// stretch, so the oracle is silent — no finding of any kind. The
+/// samples are still exported (evidence, not verdicts).
 #[test]
-fn undeclared_stall_is_advisory() {
+fn undeclared_stall_is_silent() {
     let _slot = common::run_slot();
     let mut app = base_app();
     app.add_systems(Update, oscillate);
     let report = run_scenario(&mut app, &auto_scenario("")).unwrap();
-    assert_advisory(&report);
-    let entry = report
-        .violations
-        .iter()
-        .find(|v| v.rule == "stalled_progress_advisory")
-        .expect("advisory entry");
-    assert!(
-        entry
-            .detail
-            .contains("does not declare what progress means"),
-        "detail must say why the stall did not gate: {}",
-        entry.detail
-    );
+    assert_progress_silent(&report);
+    assert!(!report.progress_samples.is_empty());
 }
 
-/// `strict_warnings` ("everything you report, I mean it") escalates
-/// the advisory: an undeclared stall then fails the run.
+/// `strict_warnings` cannot rescue the demotion: an undeclared stall
+/// is silent even when the scenario asked for strict warnings.
 #[test]
-fn strict_warnings_escalate_the_advisory() {
+fn undeclared_stall_stays_silent_under_strict_warnings() {
     let _slot = common::run_slot();
     let mut app = base_app();
     app.add_systems(Update, oscillate);
     let mut scen = auto_scenario("");
     scen.strict_warnings = true;
     let report = run_scenario(&mut app, &scen).unwrap();
-    assert_red(&report, "stalled_progress_advisory");
+    assert_progress_silent(&report);
 }
 
 /// Naming the progress state is a declaration too: an `include_paths`
@@ -649,11 +638,10 @@ fn quiet_world_is_frozen_not_stalled() {
 // ---------------------------------------------------------------------------
 
 /// Undeclared scenario with no registered game types and no markers:
-/// the empty surface folds into the single informational
-/// stalled_progress_advisory (not progress_surface_empty), with the
-/// actionable remediation.
+/// the rules-audit demote makes the oracle silent — no advisory, no
+/// empty-surface note, a green pass.
 #[test]
-fn undeclared_empty_surface_is_advisory() {
+fn undeclared_empty_surface_is_silent() {
     let _slot = common::run_slot();
     // Deliberately NO component registration and no spawn: nothing
     // game-verifiable exists. A moving transform keeps churn real.
@@ -666,16 +654,32 @@ fn undeclared_empty_surface_is_advisory() {
     });
     app.world_mut().spawn(Transform::default());
     let report = run_scenario(&mut app, &auto_scenario("")).unwrap();
-    let rules: Vec<&str> = report.violations.iter().map(|v| v.rule.as_str()).collect();
+    assert_progress_silent(&report);
+    // Evidence is still exported even when the verdict is silent.
+    assert!(!report.progress_samples.is_empty());
+}
+
+/// Declared progress (require_surface) opts the scenario in: the empty
+/// surface is reported under `progress_surface_empty` with the
+/// actionable remediation — but warn-only, the run passes (rules-audit
+/// demote: never gating, under any knob).
+#[test]
+fn declared_empty_surface_is_warn_only() {
+    let _slot = common::run_slot();
+    let mut app = App::new();
+    app.register_type::<Transform>();
+    app.add_systems(Update, |mut q: Query<&mut Transform>| {
+        for mut t in q.iter_mut() {
+            t.translation.z += 0.05;
+        }
+    });
+    app.world_mut().spawn(Transform::default());
+    let report = run_scenario(&mut app, &auto_scenario(r#","require_surface":true"#)).unwrap();
     let entry = report
         .violations
         .iter()
-        .find(|v| v.rule == "stalled_progress_advisory")
-        .expect("stalled_progress_advisory reported");
-    assert!(
-        !rules.contains(&"progress_surface_empty"),
-        "empty surface must not emit both rules: {rules:?}"
-    );
+        .find(|v| v.rule == "progress_surface_empty")
+        .expect("progress_surface_empty reported for a declared scenario");
     // The remediation must name the ECS role attributes, not just
     // "Reflect + register_type": derive alone attaches no role data
     // in Bevy 0.20, and the under-specified wording sent a dogfooding
@@ -689,25 +693,10 @@ fn undeclared_empty_surface_is_advisory() {
     assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
 }
 
-/// Same world, require_surface: the finding escalates to gating.
+/// strict_warnings cannot escalate the empty surface either: an
+/// undeclared scenario stays silent.
 #[test]
-fn empty_surface_gates_under_require_surface() {
-    let _slot = common::run_slot();
-    let mut app = App::new();
-    app.register_type::<Transform>();
-    app.add_systems(Update, |mut q: Query<&mut Transform>| {
-        for mut t in q.iter_mut() {
-            t.translation.z += 0.05;
-        }
-    });
-    app.world_mut().spawn(Transform::default());
-    let report = run_scenario(&mut app, &auto_scenario(r#","require_surface":true"#)).unwrap();
-    assert_red(&report, "progress_surface_empty");
-}
-
-/// strict_warnings escalates progress_surface_empty too.
-#[test]
-fn strict_warnings_escalate_empty_surface() {
+fn undeclared_empty_surface_stays_silent_under_strict_warnings() {
     let _slot = common::run_slot();
     let mut app = App::new();
     app.register_type::<Transform>();
@@ -720,7 +709,7 @@ fn strict_warnings_escalate_empty_surface() {
     let mut scen = auto_scenario("");
     scen.strict_warnings = true;
     let report = run_scenario(&mut app, &scen).unwrap();
-    assert_red(&report, "progress_surface_empty");
+    assert_progress_silent(&report);
 }
 
 /// Off mode: total silence — no samples, no violations, no escalation.

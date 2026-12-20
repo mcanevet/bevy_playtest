@@ -9,10 +9,11 @@
 //! constantly, so the old change-streak liveness oracle is fooled
 //! and passes; the value-hash phantom-write check catches it. The
 //! demo also exposes no verifiable progress surface (no `Reflect`
-//! game types), so the run carries exactly two findings — both
-//! pinned present and pinned ALONE below: lose the phantom finding
-//! and the detector regressed; gain any other and an oracle
-//! misfired.
+//! game types) — the rules audit demoted the progress advisories, so
+//! an undeclared scenario is silent about it and the run carries
+//! exactly one finding, pinned present and ALONE below: lose the
+//! phantom finding and the detector regressed; gain any other and an
+//! oracle misfired.
 //!
 //! The scenario is an explicit passive observe-only run: with any
 //! input the scene stops being settled and the phantom-write exhibit
@@ -53,11 +54,6 @@ fn playtest_battery() {
                 "frozen_world",
                 "world",
                 "phantom writes: Changed<Transform> fired on every frame",
-            ),
-            (
-                "stalled_progress_advisory",
-                "run",
-                "no verifiable progress surface",
             ),
         ],
     );

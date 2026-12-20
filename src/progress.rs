@@ -56,13 +56,13 @@
 //! — markers, `include_paths`, mode `markers`, or `require_surface`.
 //! Otherwise the surface is the counts-only auto core, and a window
 //! where no component count moves is as often a quiet stretch
-//! (walking, aiming, waiting in a menu) as a dead game; the same
-//! evidence is reported under the informational
-//! `stalled_progress_advisory`. An empty surface in an undeclared
-//! scenario (without `strict_warnings`) folds into the same
-//! informational advisory, with the remediation in its detail; declared
-//! progress or `strict_warnings` keeps the `progress_surface_empty`
-//! rule.
+//! (walking, aiming, waiting in a menu) as a dead game; the rules
+//! audit demoted both informational findings — for an undeclared
+//! scenario the oracle is SILENT (a window where nothing verifiable
+//! changed produces no finding at all). The empty-surface finding
+//! (`progress_surface_empty`) is likewise opt-in: emitted warn-only
+//! only for scenarios that declare progress. Neither rule can ever
+//! gate a run, under any escalation knob.
 
 use bevy_ecs::prelude::*;
 
@@ -167,10 +167,6 @@ pub struct ProgressRecorder {
     /// Marker names that failed to resolve (unknown or ambiguous),
     /// each reported once as an oracle_error.
     unresolved: Vec<String>,
-    /// Scenario `strict_warnings`: keeps an empty surface under
-    /// `progress_surface_empty` instead of folding it into the undeclared
-    /// advisory (where strict_warnings also escalates it to gating).
-    strict_warnings: bool,
     samples: Vec<RawSample>,
 }
 
@@ -237,18 +233,8 @@ impl ProgressRecorder {
             channels: Vec::new(),
             initialized: false,
             unresolved: Vec::new(),
-            strict_warnings: false,
             samples: Vec::new(),
         }
-    }
-
-    /// Carry the scenario's `strict_warnings` flag into the post-run
-    /// audit so an empty surface still reports gating
-    /// `progress_surface_empty` when the scenario asked for strict
-    /// warnings.
-    pub fn with_strict_warnings(mut self, strict_warnings: bool) -> Self {
-        self.strict_warnings = strict_warnings;
-        self
     }
 }
 
@@ -447,7 +433,10 @@ impl ProgressRecorder {
 }
 
 /// Whether the scenario declares what progress means, which is what
-/// lets a stalled window gate (module doc).
+/// opts it into the progress oracle's undeclared-scenario silence
+/// waiver: a declared scenario gets `stalled_progress` on a stalled
+/// window and the warn-only `progress_surface_empty` on an empty
+/// surface; an undeclared one gets neither (module doc).
 fn progress_declared(config: &ProgressConfig) -> bool {
     config.mode == ProgressMode::Markers
         || config.require_surface
@@ -656,11 +645,13 @@ pub struct ProgressAudit {
 }
 
 /// Post-run audit: evaluate every complete window and emit
-/// `stalled_progress` (gating, churning-but-dead crossings),
-/// `stalled_progress_advisory` (informational; also folds an empty
-/// undeclared surface), `progress_surface_empty` (informational for
-/// declared or strict scenarios), and `oracle_error` for marker names
-/// that never resolved.
+/// `stalled_progress` (gating, churning-but-dead crossings — declared
+/// scenarios only), `progress_surface_empty` (warn-only, empty
+/// surface — declared scenarios only), and `oracle_error` for marker
+/// names that never resolved. Both progress findings are OPT-IN: an
+/// undeclared scenario (no markers, no include_paths, mode auto,
+/// require_surface off) is silent — the rules audit demoted the
+/// informational emissions as low-value default-battery noise.
 pub fn audit_progress(recorder: ProgressRecorder) -> ProgressAudit {
     let config = &recorder.config;
     let samples = &recorder.samples;
@@ -673,13 +664,13 @@ pub fn audit_progress(recorder: ProgressRecorder) -> ProgressAudit {
 
     let mut entries: Vec<ViolationEntry> = Vec::new();
 
-    // A verdict (even the informational empty-surface note) requires at
+    // A verdict (even the empty-surface note) requires at
     // least one COMPLETE window: the default config rides along every
     // scenario, including sub-second smoke runs where progress is not
-    // the point — issuing empty-surface notes (which escalate under
-    // strict_warnings) for runs shorter than one window would gate them
-    // on a verdict the oracle never actually reached. The samples
-    // themselves are still exported (they are evidence, not verdicts).
+    // the point — issuing empty-surface notes for runs shorter than
+    // one window would report on a verdict the oracle never actually
+    // reached. The samples themselves are still exported (they are
+    // evidence, not verdicts).
     // Boundary-consistent with the per-window rule below: a window
     // [first, first+window_frames) is complete iff the sample series
     // reaches its last frame (first + window_frames - 1).
@@ -712,37 +703,26 @@ pub fn audit_progress(recorder: ProgressRecorder) -> ProgressAudit {
     // count engine and harness bookkeeping too — they are not
     // evidence that THIS game's state is observable. The verifiable
     // surface is the path-addressable channels: reflected component
-    // types, markers, include_paths resources. None at all means the
-    // oracle's question cannot be judged; say so instead of passing
-    // silently — and do NOT also run the stalled analysis on the
-    // pseudo-counts (that would gate runs on entity bookkeeping).
+    // types, markers, include_paths resources. Rules-audit demote:
+    // OPT-IN and warn-only — the finding is emitted ONLY for a
+    // scenario that declares what progress means (otherwise the
+    // counts-only core is the norm for exploratory playtests, and an
+    // empty surface is the battery's ordinary shape, not noise worth
+    // reporting); and even then it can never gate. Do NOT run the
+    // stalled analysis on the pseudo-counts (that would gate runs on
+    // entity bookkeeping).
     let has_game_channels = channels
         .iter()
         .any(|c| !matches!(c, Channel::EntityCount | Channel::ArchetypeCount));
     if has_complete_window && !has_game_channels {
-        let declared = progress_declared(config);
-        let fold_into_advisory = !declared && !recorder.strict_warnings;
-        let (rule, detail, last_detail) = if fold_into_advisory {
-            (
-                Rule::StalledProgressAdvisory,
-                format!(
-                    "no verifiable progress surface: {} matched the progress \
-                     configuration (mode {:?}); register game state types with \
-                     BOTH the reflect trait and their ECS role (components: \
-                     #[derive(Reflect)] with #[reflect(Component)]; resources: \
-                     #[derive(Reflect)] with #[reflect(Resource)] — plus \
-                     app.register_type in both cases), or declare \
-                     markers/include_paths naming the game's observable state; \
-                     advisory: the scenario does not declare what progress means",
-                    channel_summary(channels),
-                    config.mode
-                ),
-                "progress surface empty — progress not verifiable (advisory)".to_string(),
-            )
-        } else {
-            (
-                Rule::ProgressSurfaceEmpty,
-                format!(
+        if progress_declared(config) {
+            entries.push(ViolationEntry {
+                rule: Rule::ProgressSurfaceEmpty.into(),
+                target: "run".to_string(),
+                first_frame: samples.first().map(|s| s.frame).unwrap_or(0),
+                last_frame: samples.last().map(|s| s.frame).unwrap_or(0),
+                count: 1,
+                detail: format!(
                     "no verifiable progress surface: {} matched the progress \
                      configuration (mode {:?}); register game state types with \
                      BOTH the reflect trait and their ECS role (components: \
@@ -754,20 +734,11 @@ pub fn audit_progress(recorder: ProgressRecorder) -> ProgressAudit {
                     channel_summary(channels),
                     config.mode
                 ),
-                "progress surface empty — progress not verifiable".to_string(),
-            )
-        };
-        entries.push(ViolationEntry {
-            rule: rule.into(),
-            target: "run".to_string(),
-            first_frame: samples.first().map(|s| s.frame).unwrap_or(0),
-            last_frame: samples.last().map(|s| s.frame).unwrap_or(0),
-            count: 1,
-            detail,
-            last_detail,
-            meta: None,
-            issue: None,
-        });
+                last_detail: "progress surface empty — progress not verifiable".to_string(),
+                meta: None,
+                issue: None,
+            });
+        }
         let samples = samples
             .iter()
             .map(|s| ProgressSample {
@@ -866,40 +837,37 @@ pub fn audit_progress(recorder: ProgressRecorder) -> ProgressAudit {
                 last_crossing.frame
             )
         };
-        let declared = progress_declared(config);
-        let advisory_note = if declared {
-            ""
-        } else {
-            "; advisory: the scenario does not declare what progress means \
-             (markers, include_paths or require_surface), so this window may \
-             be a quiet stretch rather than a dead game"
-        };
-        entries.push(ViolationEntry {
-            rule: if declared {
-                Rule::StalledProgress.into()
-            } else {
-                Rule::StalledProgressAdvisory.into()
-            },
-            target: "world".to_string(),
-            first_frame: first_crossing.frame,
-            last_frame: last_crossing.frame,
-            count: stalled.len() as u64,
-            detail: format!(
-                "churning-but-dead: the frame loop stayed alive (frozen_world \
-                 never triggered) across {windows_note}, while no verifiable \
-                 game state changed; ticker-suppressed (heartbeat) channels: \
-                 {ticker_note}{advisory_note}"
-            ),
-            last_detail: format!(
-                "stalled progress in {} window{}; last window starts at frame \
-                 {}; tickers suppressed: {ticker_note}",
-                stalled.len(),
-                if stalled.len() == 1 { "" } else { "s" },
-                last_crossing.frame
-            ),
-            meta: None,
-            issue: None,
-        });
+        // Rules-audit demote: a stalled window in an UNDECLARED scenario
+        // emits NOTHING. The counts-only core cannot tell a dead game
+        // from a quiet stretch (walking, aiming, waiting in a menu), and
+        // the former advisory was pure noise on every default-battery
+        // run. Declaring progress (markers, include_paths, mode
+        // markers, require_surface) opts the scenario into the gating
+        // `stalled_progress` rule.
+        if progress_declared(config) {
+            entries.push(ViolationEntry {
+                rule: Rule::StalledProgress.into(),
+                target: "world".to_string(),
+                first_frame: first_crossing.frame,
+                last_frame: last_crossing.frame,
+                count: stalled.len() as u64,
+                detail: format!(
+                    "churning-but-dead: the frame loop stayed alive (frozen_world \
+                     never triggered) across {windows_note}, while no verifiable \
+                     game state changed; ticker-suppressed (heartbeat) channels: \
+                     {ticker_note}"
+                ),
+                last_detail: format!(
+                    "stalled progress in {} window{}; last window starts at frame \
+                     {}; tickers suppressed: {ticker_note}",
+                    stalled.len(),
+                    if stalled.len() == 1 { "" } else { "s" },
+                    last_crossing.frame
+                ),
+                meta: None,
+                issue: None,
+            });
+        }
     }
 
     let samples = samples

@@ -850,14 +850,13 @@ pub enum ProgressMode {
 /// (frozen-world saw zero changes) at every sampled frame AND no
 /// non-ticker surface change occurred. It gates as `stalled_progress`
 /// only when the config declares what progress means (`markers`,
-/// `include_paths`, mode `markers`, or `require_surface`); otherwise it
-/// is the informational `stalled_progress_advisory`, because the
-/// counts-only auto core cannot tell a dead game from a quiet stretch.
+/// `include_paths`, mode `markers`, or `require_surface`); an
+/// undeclared scenario is SILENT (rules-audit demote: the counts-only
+/// auto core cannot tell a dead game from a quiet stretch).
 ///
-/// An empty surface (nothing verifiable at all) yields the
-/// informational `stalled_progress_advisory` for an undeclared scenario
-/// without `strict_warnings`, and the informational `progress_surface_empty`
-/// when progress is declared or `strict_warnings` is set.
+/// An empty surface (nothing verifiable at all) yields the warn-only
+/// `progress_surface_empty` for a declared scenario, and nothing for
+/// an undeclared one. Neither progress advisory can ever gate a run.
 #[derive(Deserialize, Serialize, Clone, Debug, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct ProgressConfig {
@@ -892,11 +891,12 @@ pub struct ProgressConfig {
     /// Sampling period in seconds within a window.
     #[serde(default = "default_progress_sample")]
     pub sample_s: f32,
-    /// Escalate `progress_surface_empty` from informational to gating,
-    /// declare progress so a stall on the counts-only surface gates
-    /// as `stalled_progress`, and keep an empty surface under
-    /// `progress_surface_empty` rather than folding it into the
-    /// undeclared `stalled_progress_advisory`. Set when the scenario's
+    /// Declare progress: opts the scenario into the progress oracle's
+    /// findings — a stall on the counts-only surface gates as
+    /// `stalled_progress`, and an empty surface is reported under the
+    /// warn-only `progress_surface_empty` (reported, never gating).
+    /// Without it the progress oracle is silent about stalls and empty
+    /// surfaces (rules-audit demote). Set when the scenario's
     /// purpose REQUIRES verifiable progress (regression gateways);
     /// leave off for exploratory playtests.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]

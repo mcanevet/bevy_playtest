@@ -101,21 +101,18 @@ fn run_menu_drive(tag: &str) -> bevy_playtest::state::PlaytestReport {
 #[cfg(feature = "playtest")]
 #[test]
 fn playtest_battery() {
-    // Golden verdict — the stalled-progress advisory exhibit: a REAL
-    // game whose only watched state is Leafwing's reflected ActionState
-    // component counts, while the menu idle animation churns
-    // transforms. The battery declares no progress, so the oracle
-    // cannot tell this from the bot simply not finding its way out of
-    // the menu: an informational advisory, not a failure. The stock
-    // demo also logs one camera dithering warning (informational).
-    // Both pinned; anything else is a regression.
+    // Golden verdict: a REAL game whose only watched state is
+    // Leafwing's reflected ActionState component counts, while the
+    // menu idle animation churns transforms. The battery declares no
+    // progress, so the rules audit's demote keeps the oracle silent
+    // about the stall (an undeclared scenario cannot tell it from the
+    // bot simply not finding its way out of the menu). The stock demo
+    // logs one camera dithering warning (informational) — pinned;
+    // anything else is a regression.
     bevy_playtest::battery::run_and_expect_findings(
         env!("CARGO_BIN_EXE_fixture_thetawave"),
         bevy_playtest::battery::BUILTIN_BATTERY,
-        &[
-            ("log_warn", "bevy_core_pipeline::tonemapping", "dithering"),
-            ("stalled_progress_advisory", "world", "churning-but-dead"),
-        ],
+        &[("log_warn", "bevy_core_pipeline::tonemapping", "dithering")],
     );
 }
 

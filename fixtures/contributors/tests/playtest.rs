@@ -5,23 +5,16 @@
 //!
 //! Golden verdict: this stock demo exposes no verifiable progress
 //! surface (its state types derive no `Reflect`, and engine types
-//! are excluded from the surface by doctrine), so the battery's
-//! HONEST verdict is a `stalled_progress_advisory` finding. Pin the
-//! verdict exactly: the finding must stay present (a regression of
-//! the oracle would silently re-green this game) and must stay
-//! ALONE (any new finding is a real regression or an oracle
-//! misfire).
+//! are excluded from the surface by doctrine). The rules audit
+//! demoted the progress advisories — an undeclared scenario is
+//! silent — so the battery's verdict is CLEAN: any new finding is a
+//! real regression or an oracle misfire.
 #[cfg(feature = "playtest")]
 #[test]
 fn playtest_battery() {
-    bevy_playtest::battery::run_and_expect_findings(
+    bevy_playtest::battery::run_and_expect_clean(
         env!("CARGO_BIN_EXE_fixture_contributors"),
         bevy_playtest::battery::BUILTIN_BATTERY,
-        &[(
-            "stalled_progress_advisory",
-            "run",
-            "no verifiable progress surface",
-        )],
     );
 }
 
