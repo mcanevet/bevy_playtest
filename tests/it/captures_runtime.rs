@@ -1602,3 +1602,113 @@ fn manifest_keeps_authored_duty_and_explore_capability_split() {
     );
     let _ = std::fs::remove_dir_all(&root);
 }
+
+// ---------------------------------------------------------------------------
+// UI-root routing contract: the capture camera must chase UI spawned
+// AFTER the first dispatch (dialogue boxes, prompts). Regression pin for
+// the adversarial-review BLOCKER: routing ran exactly once inside
+// ensure_capture_camera, so late UI kept rendering on the primary-window
+// camera — i.e. nowhere in headless — and a "dialogue open" capture
+// showed title+prompt but never the box.
+// ---------------------------------------------------------------------------
+
+#[derive(Component)]
+struct LateUiMarker;
+
+fn late_ui_spawn_system(mut commands: Commands, mut frame: Local<u32>, time: Res<Time>) {
+    // Spawn a fullscreen UI root well after the first capture dispatch
+    // (first dispatch is the authored frame 10): half a second in.
+    if time.elapsed_secs() >= 0.5 && *frame == 0 {
+        *frame += 1;
+        info!("late-ui twin: spawning late UI root");
+        commands.spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                top: Val::Px(8.0),
+                left: Val::Px(8.0),
+                right: Val::Px(8.0),
+                height: Val::Px(80.0),
+                ..default()
+            },
+            BackgroundColor(Color::srgb(1.0, 0.0, 0.0)),
+            LateUiMarker,
+        ));
+    }
+}
+
+#[test]
+fn ui_spawned_after_first_dispatch_is_captured_too() {
+    if gpu_tests_skipped() {
+        eprintln!("skipping: BEVY_PLAYTEST_TEST_SKIP_GPU set");
+        return;
+    }
+    let _slot = common::run_slot();
+
+    let mut app = gpu_app(|app| {
+        app.add_systems(Startup, |mut commands: Commands| {
+            commands.spawn(Camera3d::default());
+        });
+        app.add_systems(Update, late_ui_spawn_system);
+    });
+    warm_up_plugins(&mut app);
+    if software_adapter(&app) {
+        eprintln!("skipping: software adapter");
+        return;
+    }
+
+    // Early frame capture (fires before the root exists) and a late one
+    // (long after the root spawned at 0.5s).
+    let scenario = scenario_with_captures(
+        r#""captures":[
+            { "frame": 10, "tag": "early_world" },
+            { "frame": 45, "tag": "late_ui", "caption": "late UI must appear" }
+        ]"#,
+    );
+    let report = run_scenario(&mut app, &scenario).expect("run completes");
+
+    let late = report
+        .captures
+        .iter()
+        .find(|c| c.tag == "late_ui")
+        .expect("late_ui row exists");
+    assert_eq!(
+        late.status.as_deref(),
+        Some("captured"),
+        "late UI capture must land: {late:?}"
+    );
+    let outdir = late
+        .outdir
+        .as_ref()
+        .expect("outdir persisted for a captured row");
+    let png =
+        std::path::Path::new(outdir).join(late.png_file_name.as_deref().unwrap_or("missing.png"));
+    let bytes = std::fs::read(&png).expect("late UI PNG readable");
+    // The routed root must actually RENDER: a pure-red strip exists in the
+    // image. Decode cheaply and scan for a strongly-red pixel; pre-fix, the
+    // root rendered nowhere and the PNG stayed clear-color-only.
+    let img = image::load_from_memory(&bytes).expect("PNG decodes");
+    use image::GenericImageView;
+    let mut red_found = false;
+    'outer: for (x, _, px) in img.pixels() {
+        if x % 7 == 0 && px[0] > 200 && px[1] < 60 && px[2] < 60 {
+            red_found = true;
+            break 'outer;
+        }
+    }
+    assert!(
+        red_found,
+        "the late-spawned UI root must be visible in the capture routed to \
+         the offscreen camera (regression pin for the once-only routing bug)"
+    );
+
+    // And the early capture must still be fine (both land, no gating).
+    assert!(
+        !report
+            .violations
+            .iter()
+            .any(|v| v.rule == "capture_unfulfilled"),
+        "no capture may be unfulfilled in this twin: {:?}",
+        report.violations
+    );
+    let _ = LateUiMarker; // marker is asserted via pixels, not census
+}
