@@ -17,95 +17,28 @@ use crate::enums::InvariantRule as R;
 /// their errors are reported. The JSON name is used (`drop`, not
 /// `drop_amount`).
 const OWNED: &[(&str, &[R])] = &[
-    // tolerance is shared: DTC's compositional slack, growing_since's
-    // jitter guard, declared_reset's restore slack, tracks' band.
-    (
-        "tolerance",
-        &[
-            R::GrowingSince,
-            R::DeclaredReset,
-            R::Tracks,
-            R::DerivedTransformConsistency,
-        ],
-    ),
-    ("grace_frames", &[R::DerivedTransformConsistency]),
-    ("exclude_components", &[R::DerivedTransformConsistency]),
-    ("min_distance_from", &[R::SpawnSafety]),
-    ("spawn_only", &[R::SpawnSafety]),
-    ("variant_any", &[R::StructureClearance]),
-    ("margin_component", &[R::StructureClearance]),
-    ("margin_path", &[R::StructureClearance]),
+    // tolerance is shared grammar: tracks' agreement band.
+    ("tolerance", &[R::Tracks]),
     ("spatial_frame", &[R::PairwiseSeparation]),
-    // The driver fields are shared grammar, unlocked per rule by that
-    // rule's validation; `driver` is entity_stagnation's mode switch.
-    ("watch_path", &[R::EntityStagnation]),
-    ("leaf_where", &[R::EntityStagnation]),
-    ("driver", &[R::EntityStagnation]),
-    ("sampling_s", &[R::EntityStagnation]),
-    // warn_only is not a generic posture knob: eventually_enters is the
-    // one rule whose finding is a positive obligation an author may
-    // want on the record without the teeth.
-    ("order_selector", &[R::EventuallyEnters]),
-    ("warn_only", &[R::EventuallyEnters]),
-    // eventually_enters shares the box type (judged for entry instead of
-    // absence), but not allow_if: exempting an entity from "must enter"
-    // is just un-selecting it.
-    ("region", &[R::ForbiddenRegion, R::EventuallyEnters]),
-    ("allow_if", &[R::ForbiddenRegion]),
-    ("anchor_selector", &[R::EntityContainment]),
-    ("anchor_half_extents", &[R::EntityContainment]),
-    ("must_stay", &[R::EntityContainment]),
     ("arm_above", &[R::Response]),
     ("drop", &[R::Response]),
-    ("signal_path", &[R::DeclaredReset]),
-    ("restore_to", &[R::DeclaredReset]),
     ("leader_selector", &[R::Tracks]),
     ("follower_selector", &[R::Tracks]),
     ("leader_path", &[R::Tracks]),
     ("follower_path", &[R::Tracks]),
-    ("action", &[R::ActionEffect]),
-    ("scoped_to", &[R::ActionEffect]),
-    ("observable", &[R::ActionEffect]),
-    ("ambient", &[R::ActionEffect]),
-    ("ambient_reference", &[R::ActionEffect]),
 ];
 
 /// Whether `inv` sets the field named `field` (a name from [`OWNED`]).
 fn is_set(inv: &Invariant, field: &str) -> bool {
     match field {
         "tolerance" => inv.tolerance.is_some(),
-        "grace_frames" => inv.grace_frames.is_some(),
-        "exclude_components" => !inv.exclude_components.is_empty(),
-        "min_distance_from" => inv.min_distance_from.is_some(),
-        "spawn_only" => inv.spawn_only.is_some(),
-        "variant_any" => inv.variant_any.is_some(),
-        "margin_component" => inv.margin_component.is_some(),
-        "margin_path" => inv.margin_path.is_some(),
         "spatial_frame" => inv.spatial_frame.is_some(),
-        "watch_path" => inv.watch_path.is_some(),
-        "leaf_where" => inv.leaf_where.is_some(),
-        "driver" => inv.driver.is_some(),
-        "sampling_s" => inv.sampling_s.is_some(),
-        "order_selector" => inv.order_selector.is_some(),
-        "warn_only" => inv.warn_only.is_some(),
-        "region" => inv.region.is_some(),
-        "allow_if" => inv.allow_if.is_some(),
-        "anchor_selector" => inv.anchor_selector.is_some(),
-        "anchor_half_extents" => inv.anchor_half_extents.is_some(),
-        "must_stay" => inv.must_stay.is_some(),
         "arm_above" => inv.arm_above.is_some(),
         "drop" => inv.drop_amount.is_some(),
-        "signal_path" => inv.signal_path.is_some(),
-        "restore_to" => inv.restore_to.is_some(),
         "leader_selector" => inv.leader_selector.is_some(),
         "follower_selector" => inv.follower_selector.is_some(),
         "leader_path" => inv.leader_path.is_some(),
         "follower_path" => inv.follower_path.is_some(),
-        "action" => inv.action.is_some(),
-        "scoped_to" => inv.scoped_to.is_some(),
-        "observable" => inv.observable.is_some(),
-        "ambient" => inv.ambient.is_some(),
-        "ambient_reference" => inv.ambient_reference.is_some(),
         _ => unreachable!("field {field} is not in OWNED"),
     }
 }
@@ -177,17 +110,15 @@ mod tests {
     fn foreign_fields_group_by_owner() {
         let inv: Invariant = serde_json::from_value(serde_json::json!({
             "name": "t", "rule": "pairwise_separation",
-            "min_distance_from": {"with_component": {"name": "Anchor"}},
-            "region": {"center": [0.0, 0.0, 0.0], "half_extents": [1.0, 1.0, 1.0]}
+            "leader_selector": {"with_component": {"name": "Leader"}},
+            "follower_selector": {"with_component": {"name": "Follower"}}
         }))
         .unwrap();
         assert_eq!(
             foreign_field_errors(&inv),
             [
-                "invariant 't': 'min_distance_from' is not supported by pairwise_separation \
-                 — this field belongs to spawn_safety only",
-                "invariant 't': 'region' is not supported by pairwise_separation \
-                 — this field belongs to forbidden_region and eventually_enters only",
+                "invariant 't': 'leader_selector', 'follower_selector' are not supported \
+                 by pairwise_separation — these fields belong to tracks only",
             ]
         );
     }

@@ -639,14 +639,7 @@ fn judge_tk_episode(
             entry.meta = Some(crate::discovery::surface::ViolationMeta {
                 stepping: None,
                 pairwise_episode: None,
-                structure_episode: None,
-                consistency_episode: None,
-                forbidden_episode: None,
-                containment_episode: None,
                 tracks_episode: Some(tracks_meta_of(inv, ep, leaders)),
-                stagnation_episode: None,
-                eventually_enters_miss: None,
-                action_effect_miss: None,
                 unpromoted_rule: None,
             });
         }

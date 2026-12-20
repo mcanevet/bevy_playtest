@@ -159,12 +159,9 @@ inside the danger zone, bodies stacked on one point, guests queuing
 forever, combos wiped at the buzzer — declared in a small JSON
 grammar, read by reflection over the types your game already
 registers: `component_check`, `resource_check`,
-`stagnant_resource`, `growing_since`, `response`, `stays`,
-`declared_reset`, `nodes_in_bounds`, `pairwise_separation`,
-`derived_transform_consistency`, `forbidden_region`,
-`eventually_enters`, `entity_containment`, `entity_stagnation`,
-`spawn_safety`, `tracks`, and `action_effect`. Any component-selecting
-side can take a union:
+`stagnant_resource`, `response`, `nodes_in_bounds`,
+`pairwise_separation`, `tracks`, and `dangling_entity_ref`. Any
+component-selecting side can take a union:
 `with_component_any` names several marker components and judges
 the combined set — including `cross_population_only` for
 pairwise rider-vs-props worlds. Full semantics — and each

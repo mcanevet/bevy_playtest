@@ -513,16 +513,6 @@ fn render_oracles(out: &mut String, report: &PlaytestReport) {
         None,
         ctx,
     ));
-    #[cfg(feature = "screen")]
-    out.push_str(&render_family(
-        report,
-        "screen liveness",
-        &["screen_liveness"],
-        report.screen_liveness.is_some() || has_any_rule(report, &["screen_liveness"]),
-        "screen capture path absent (feature off, renderless, or 3D)",
-        None,
-        ctx,
-    ));
     out.push_str(&render_family(
         report,
         "captures",

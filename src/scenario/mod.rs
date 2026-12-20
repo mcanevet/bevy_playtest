@@ -1041,13 +1041,10 @@ pub struct Invariant {
     /// +1 per FixedUpdate tick consumes the window in ticks; a
     /// 300-unit window at 20 ticks/s elapses in 15 wall seconds).
     /// The budget is consumed in the driver's own unit; the author's
-    /// mental unit is the driver's unit. On `forbidden_region`
-    /// (and the other soak-family rules) it is the fly-by soak:
+    /// mental unit is the driver's unit. On the soak-family rules
+    /// (`pairwise_separation`, `tracks`) it is the fly-by soak:
     /// episodes shorter than the window are discarded as
-    /// transients. OMITTING it on `forbidden_region` selects the
-    /// instant-fire form — every closed incursion episode is a
-    /// finding, no minimum dwell (the driver fields then reject:
-    /// they measure a soak that does not exist).
+    /// transients.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub window_s: Option<f32>,
     /// Rate-form (`stagnant_resource` only): optional declaration of
@@ -1061,10 +1058,6 @@ pub struct Invariant {
     /// judge. Doubles as documentation of the driver's unit.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub driver_units_per_second: Option<f32>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub after_s: Option<f32>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub before_s: Option<f32>,
     /// Eventually mode (`component_check` and `resource_check`): the
     /// predicate must hold for all selected entities (component) /
     /// for the resource leaf (resource) at least once within this
@@ -1107,143 +1100,12 @@ pub struct Invariant {
     /// staff-staff interpenetration are real bugs too).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cross_population_only: Option<bool>,
-    /// Numerical tolerance for the compositional identity
-    /// (`derived_transform_consistency` only): the absolute
-    /// per-element slack between the observed GlobalTransform and
-    /// the parent-composed expectation. Composition of healthy
-    /// f32 chains sits at ~1e-6..1e-5; real misses diverge by
-    /// whole units, so the recorder's default (when this is
-    /// omitted) separates noise from signal by orders of
-    /// magnitude. Loosen for deep hierarchies
-    /// (per-depth growth is a deliberate author decision here,
-    /// not a hidden formula) or tighten for near-identity scenes.
+    /// Numerical agreement band (`tracks` only): the absolute
+    /// slack between the follower leaf and its leader leaf —
+    /// REQUIRED, finite >= 0; any default would silently author
+    /// a band the game never chose.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tolerance: Option<f32>,
-    /// Frames to skip at run start before judging consistency
-    /// (`derived_transform_consistency` only): relationship
-    /// application and first propagation settle asynchronously
-    /// during the startup sequence, so the earliest frames can
-    /// legitimately disagree. Whole-run skip; judged frames run
-    /// [grace_frames, end).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub grace_frames: Option<u32>,
-    /// Entity/component exclusion prefixes for the consistency
-    /// check (`derived_transform_consistency` only): camera
-    /// smoothing ghosts and interpolation layers legitimately
-    /// write GlobalTransform after propagation, so they look
-    /// incoherent EVERY frame. Entries are component type-path
-    /// PREFIXES (the progress-surface exclude grammar): an entity
-    /// carrying any component whose registered name starts with
-    /// a prefix is skipped. Prefer the in-game marker
-    /// (`SkipDerivedConsistency`) for per-instance opt-outs.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub exclude_components: Vec<String>,
-    /// Author-declared no-go zone (`forbidden_region` only): an
-    /// axis-aligned BOX in world space. A selected entity whose
-    /// Transform translation lies inside it (boundaries INCLUDED)
-    /// is incursive; incursion frames fold into per-invariant
-    /// episodes judged against the `window_s` soak in driver
-    /// units.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub region: Option<crate::scenario::RegionBox>,
-    /// Anchor selector (`entity_containment` only): a
-    /// `with_component` selector naming the entity (or entities)
-    /// whose live Transform translation CENTERS the containment
-    /// box each frame. Multiple matching anchors mean each
-    /// selected entity is judged against EACH anchor box (any
-    /// violating anchor counts); the typical authoring has one
-    /// anchor (the player, the camera target).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub anchor_selector: Option<crate::enums::TargetSelector>,
-    /// Per-axis half-extents `[hx, hy, hz]` of the containment box
-    /// (`entity_containment` only): the box is CENTERED on the
-    /// anchor entity's live translation each frame, so no center
-    /// is authored (unlike [`Self::region`]). Every element must
-    /// be finite and > 0.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub anchor_half_extents: Option<[f32; 3]>,
-    /// Required containment polarity (`entity_containment` only):
-    /// `inside` = the follower relation (selected entities must
-    /// stay within the anchored box — camera follow, riders,
-    /// escort zones); `outside` = the exclusion relation (they
-    /// must stay beyond it — personal space, the folded
-    /// solid_overlap scope). REQUIRED: the two anchor use-cases
-    /// are opposite obligations and a default would silently
-    /// pick one.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub must_stay: Option<crate::enums::ContainmentSide>,
-    /// Legitimate-presence exemption (`forbidden_region` only):
-    /// an entity carrying this registered component does not
-    /// count as incursive (per entity, per frame). THE FLIP-TEST
-    /// DISCIPLINE IS MANDATORY (proposal §1): the exemption must
-    /// name the component that marks LEGITIMATE presence (e.g. a
-    /// "mounted on the outer lane" tag), never the state the buggy
-    /// run is in — an exemption that turns the pre-fix litmus
-    /// green has exempted the bug, not the feature.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub allow_if: Option<String>,
-    /// Anchor selector (`spawn_safety` only): the same
-    /// `target_selector` grammar (with_component / all), naming
-    /// the anchor set every entering entity must keep
-    /// `min_distance` away from, snapshotted at the END of the
-    /// judging frame (post-update — same-frame anchors count: an
-    /// anchor spawned alongside the entry is a participant, not
-    /// an excuse).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub min_distance_from: Option<crate::enums::TargetSelector>,
-    /// Spawn-only semantics (`spawn_safety` only): filter judged
-    /// entries to brand-new (id, generation) pairs — pre-existing
-    /// entities first acquiring the target component are NOT
-    /// judged. Default false: component-addition is the judged
-    /// event (a converted enemy appearing inside the anchor zone
-    /// is the same bug as a respawned one).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub spawn_only: Option<bool>,
-    /// Variant-set restriction (`structure_clearance` only): only
-    /// entities whose live enum variant — on the path the selector
-    /// component holds — is named in this list are enumerated.
-    /// `leaf_where`'s variant-equality generalized to set membership:
-    /// the motivating authoring restricts a `Kind`-selected world to
-    /// the five STRUCTURE variants so units and fauna are never
-    /// pair-checked. The path is the selector component ROOT by
-    /// construction (the component IS the enum); every entry must
-    /// name a variant that exists on that enum (probe-verified —
-    /// a typo is a lint finding, never a silent "never matches").
-    /// Optional: absent = no restriction (every selected entity
-    /// counts, variant or not).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub variant_any: Option<Vec<String>>,
-    /// Margin component (`structure_clearance` only): REQUIRED —
-    /// the registered component name (e.g. `HullRadius`) carrying
-    /// each entity's per-entity clearance margin. The one-source-
-    /// of-truth doctrine: the game stores its hull size where the
-    /// game owns retunes, and a scenario can never silently go
-    /// stale the way an authored margin map (duplicate constants)
-    /// would. Must resolve with component reflection data at
-    /// probe time.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub margin_component: Option<String>,
-    /// Margin leaf path (`structure_clearance` only): REQUIRED —
-    /// the numeric reflect path on `margin_component` holding the
-    /// entity's margin (e.g. `0` for a newtype `HullRadius(f32)`).
-    /// The pair rule: distance(a, b) >= margin_a + margin_b, or
-    /// the pair violates by the DEPTH of the shortfall (the
-    /// episode observation, larger-is-worse). An entity carrying
-    /// the selector marker but NOT `margin_component` is NOT
-    /// CHECKABLE (skipped) — the bounds-recorder doctrine, an
-    /// authoring gap disclosed by vacuity, never a per-frame
-    /// error.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub margin_path: Option<String>,
-    /// Scoped watch path (`entity_stagnation` only): the reflect
-    /// path on the selected component whose leaf digests are
-    /// compared across samples — e.g. `state.Queued.waited` (a
-    /// variant-qualified path) or `hunger` (a plain field). The
-    /// watch is SCOPED: a change anywhere OUTSIDE this path does
-    /// not clear stagnation, so watching `state` does not care
-    /// that `hunger` mutated.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub watch_path: Option<String>,
     /// Arming threshold (`response` only): the watched leaf RISES
     /// above this value to arm the service obligation — armed
     /// demand must fall by at least `drop` within `window_s` of
@@ -1257,19 +1119,6 @@ pub struct Invariant {
     /// finite > 0.
     #[serde(default, rename = "drop", skip_serializing_if = "Option::is_none")]
     pub drop_amount: Option<f64>,
-    /// Reset signal leaf (`declared_reset` only): a numeric leaf on
-    /// the SAME resource that the game raises when IT declares a
-    /// reset — typically a monotonic restart counter. Each signal
-    /// increment opens a restore obligation: the watched leaf
-    /// (`path`) must reach `restore_to` within `tolerance` inside
-    /// `window_s` of driver advance. Required, non-empty.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub signal_path: Option<String>,
-    /// Declared initial value (`declared_reset` only): the value
-    /// the watched leaf must return to within `tolerance` after a
-    /// signal increment. Required, finite.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub restore_to: Option<f64>,
     /// Leader selector (`tracks` only): a `with_component`
     /// selector naming the REFERENCE entities whose leaf the
     /// followers must agree with. REQUIRED; `all` is not
@@ -1306,241 +1155,6 @@ pub struct Invariant {
     /// REQUIRED, non-empty.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub follower_path: Option<String>,
-    /// Precondition (`entity_stagnation` only): a narrow grammar
-    /// `path == VariantName` — only entities whose reflected
-    /// `path` currently holds `VariantName` are watched (e.g.
-    /// `state == Queued`). Absent means no precondition. The
-    /// path must resolve and the variant must exist (validated
-    /// at probe time — a typo there is an oracle_error, never a
-    /// silent "never true"). Redundant with a variant-qualified
-    /// `watch_path` (`watch_path: "state.Queued.waited"` implies
-    /// `leaf_where: "state == Queued"`) — both present is legal
-    /// and idempotent.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub leaf_where: Option<String>,
-    /// Driver discriminator (`entity_stagnation` only): the flat
-    /// string naming WHAT leaf advances while the watch stays
-    /// digest-constant. `"global_time"` (the default) is the
-    /// run's frame clock — seconds, advancerate 1 unit/s by
-    /// definition. `"resource"` unlocks the driver triple
-    /// (`driver_resource` + `driver_path`, plus the optional
-    /// `driver_units_per_second`) VERBATIM — the
-    /// stagnant_resource grammar. For a `resource` driver,
-    /// `driver_units_per_second` is REQUIRED: the sampling
-    /// cadence is scheduled in frames, which needs the driver's
-    /// rate to convert `sampling_s` out of driver-leaf units.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub driver: Option<String>,
-    /// Sampling cadence (`entity_stagnation` only): the watched
-    /// leaf is read every `sampling_s` of driver-leaf advance
-    /// (default 1.0) — sampled evaluation is the rule's cost
-    /// story (digest reads at a cadence, not every frame). A
-    /// stagnation interval spans two consecutive equal-digest
-    /// samples, credited `driver(k) - driver(k-1)` and
-    /// telescoped across the episode, so firing granularity is
-    /// the cadence: `window_s >= 2 * sampling_s` is validated at
-    /// load. Coarsen the cadence to hide sub-interval flutters
-    /// (with `sampling_s = 10`, an 8s freeze never spans two
-    /// samples and is never stuck at all).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub sampling_s: Option<f32>,
-    /// Order-target selector (`eventually_enters` only): an
-    /// optional with_component selector that converts the
-    /// no-order form ("≥1 selected entity enters suffices")
-    /// into PER-ENTITY obligations — every entity matching
-    /// `order_selector` at ANY point inside the declared window
-    /// must ITSELF enter the region within that window. A miss
-    /// lists the never-entering obligated entities (capped
-    /// roster). A declared order_selector that matches ZERO
-    /// entities over the whole run is VACUOUS (gating
-    /// `vacuous_invariant`, load-adjacent anti-false-confidence
-    /// doctrine) — an order clause nobody satisfies proves
-    /// nothing. Only the with_component form is accepted; `all`
-    /// is rejected (an `all` order selector obligates every
-    /// Transform-bearing entity in the world, static scenery
-    /// included — a guaranteed miss dressed as an obligation).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub order_selector: Option<crate::enums::TargetSelector>,
-    /// Per-invariant downgrade (`eventually_enters` only):
-    /// `true` delivers this invariant's findings under the
-    /// INFORMATIONAL companion name
-    /// (`eventually_enters_advisory`) — the same evidence, never
-    /// gating. An explicit recorded author choice for cautious
-    /// or dense scenarios; the default (false) is GATING, per
-    /// the anti-fly-over doctrine (a run missing the traversal
-    /// it was declared to prove must not read green).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub warn_only: Option<bool>,
-    /// Injected input identification (`action_effect` only): the
-    /// kind, code, and injection FRAME of the scripted press
-    /// that opens the obligation window. The frame is the
-    /// authored `key_presses`/`mouse_clicks` frame (the driver
-    /// fires on frame equality), so the triple must name EXACTLY
-    /// ONE authored entry: unmatched (an injection this scenario
-    /// never performs) and ambiguous (two authored entries
-    /// sharing kind+code+frame) both reject at load.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub action: Option<ActionRef>,
-    /// Obligation scope (`action_effect` only): REQUIRED,
-    /// `with_component` only (`all` is rejected — an unscoped
-    /// obligation includes static scenery and is a guaranteed
-    /// miss dressed as a check). Obligation binds to entities
-    /// matching this selector AT THE ACTION FRAME; entities
-    /// matching later (late joiners) are never obligated.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub scoped_to: Option<crate::enums::TargetSelector>,
-    /// What the action must move, and in which direction
-    /// (`action_effect` only): one of three forms — a numeric
-    /// reflect-path leaf (`kind: "leaf"`), a world-displacement
-    /// vector (`kind: "vector"`), or a region approach
-    /// (`kind: "region"`, the eventually_enters compatibility
-    /// shim). See `ActionObservable`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub observable: Option<ActionObservable>,
-    /// Ambient correction mode (`action_effect` only):
-    /// `"subtract"` makes each obligated entity's observable
-    /// delta NET OF AMBIENT DRIFT — reduced by the mean
-    /// observable delta of the `ambient_reference` population
-    /// (excluding obligated entities) between the same frame
-    /// pair. Absent means raw deltas. The subtraction tier IS
-    /// the slice: overmind's harvest-recall incident was an
-    /// effect visible only after the floor was divided out.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub ambient: Option<AmbientMode>,
-    /// Reference population for ambient subtraction
-    /// (`action_effect` only): REQUIRED iff
-    /// `ambient: "subtract"`, foreign otherwise. Non-acted
-    /// entities whose mean delta estimates the ambient drift.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub ambient_reference: Option<crate::enums::TargetSelector>,
-}
-
-/// Injected-input identification for `action_effect` invariants:
-/// which scripted press opens the obligation window.
-#[derive(Deserialize, Serialize, Clone, Debug)]
-#[serde(deny_unknown_fields)]
-pub struct ActionRef {
-    /// Which authored input list the action names: `"key"`
-    /// (bot `key_presses`) or `"mouse_button"` (bot
-    /// `mouse_clicks`).
-    pub kind: ActionKind,
-    /// The input code, spelled the same way authoring accepts
-    /// spellings — the key name ("space", "w", …) or the mouse
-    /// button ("left"): the action↔injection match is
-    /// normalized on both sides, so "space" matches an
-    /// authored "Space". There is no default; every action
-    /// names its code explicitly.
-    pub code: String,
-    /// The AUTHORED injection frame. The obligation window
-    /// opens at this frame; the scoped obligation set is read
-    /// at this frame.
-    pub frame: u64,
-}
-
-/// Which authored input list an `action_effect` action names.
-#[derive(Deserialize, Serialize, Clone, Copy, Debug, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum ActionKind {
-    Key,
-    MouseButton,
-}
-
-impl std::fmt::Display for ActionKind {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(match self {
-            Self::Key => "key",
-            Self::MouseButton => "mouse_button",
-        })
-    }
-}
-
-/// Ambient correction mode for `action_effect` invariants.
-#[derive(Deserialize, Serialize, Clone, Copy, Debug, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum AmbientMode {
-    Subtract,
-}
-
-/// The measurable an `action_effect` obligation demands move:
-/// one of three authoring forms sharing the `kind` tag.
-#[derive(Deserialize, Serialize, Clone, Debug)]
-#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
-pub enum ActionObservable {
-    /// A numeric reflect-path leaf, resolved per obligated
-    /// entity via the tracks three-tier chain (scoped
-    /// component → Transform → GlobalTransform). The net
-    /// delta over the window must have the declared sign.
-    Leaf {
-        /// Reflect path to the numeric leaf.
-        leaf: String,
-        /// Required sign of the net delta: `"increasing"` /
-        /// `"decreasing"`.
-        direction: LeafDirection,
-    },
-    /// A world-space displacement direction (onze's transpose
-    /// anchor): the entity's GlobalTransform translation
-    /// displacement from the action frame, dotted with the
-    /// declared unit-free vector, must reach
-    /// `min_advancement` (strictly > 0 when defaulted).
-    Vector {
-        /// Displacement direction to advance along. Finite and
-        /// non-zero (a zero vector judges nothing).
-        vector: [f32; 3],
-        /// Minimum advancement (projection of the displacement
-        /// onto `vector`) for satisfaction. Optional; default
-        /// demands any strict positive movement; an explicit 0
-        /// is allowed as "any positive movement".
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        min_advancement: Option<f32>,
-    },
-    /// Distance-to-region-center trajectory (overmind's
-    /// recall anchor, the eventually_enters compatibility
-    /// shim): the entity's world position must approach the
-    /// declared region ("toward") or recede from it ("away").
-    Region {
-        /// The region box; only its center participates in the
-        /// distance trajectory.
-        region: RegionBox,
-        /// Required distance direction.
-        approach: ApproachDirection,
-    },
-}
-
-/// Required sign of a net leaf delta (`action_effect` leaf
-/// form).
-#[derive(Deserialize, Serialize, Clone, Copy, Debug, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum LeafDirection {
-    Increasing,
-    Decreasing,
-}
-
-/// Required distance trajectory for the `action_effect` region
-/// form.
-#[derive(Deserialize, Serialize, Clone, Copy, Debug, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum ApproachDirection {
-    Toward,
-    Away,
-}
-
-/// An author-declared axis-aligned box region
-/// (`forbidden_region` only): world-space center plus per-axis
-/// half-extents. Containment is INCLUSIVE on every face — a
-/// translation exactly on the boundary counts as inside (pinned by
-/// the on-edge battery test; changing this is a doctrine change,
-/// not a fix). NaN anywhere in center or half_extents rejects at
-/// load (an unjudgeable region must never reach the recorder).
-#[derive(Deserialize, Serialize, Clone, Copy, Debug, PartialEq)]
-#[serde(deny_unknown_fields)]
-pub struct RegionBox {
-    /// World-space center `[x, y, z]`. Every element must be
-    /// finite.
-    pub center: [f32; 3],
-    /// Per-axis half-extents `[hx, hy, hz]`. Every element must be
-    /// finite and > 0 (a zero-thickness wall is a plane, not a
-    /// volume; use positive extents).
-    pub half_extents: [f32; 3],
 }
 
 impl Scenario {
@@ -1603,18 +1217,6 @@ where
             Either::Left(l) => l.next(),
             Either::Right(r) => r.next(),
         }
-    }
-}
-
-impl RegionBox {
-    /// INCLUSIVE box containment for a world-space translation:
-    /// inside when `|t - center| <= half_extent` on EVERY axis.
-    /// NaN translations are never inside (NaN comparisons are
-    /// false) — the finite_transforms oracle owns NaN findings.
-    pub fn contains(&self, t: [f32; 3]) -> bool {
-        (t[0] - self.center[0]).abs() <= self.half_extents[0]
-            && (t[1] - self.center[1]).abs() <= self.half_extents[1]
-            && (t[2] - self.center[2]).abs() <= self.half_extents[2]
     }
 }
 

@@ -605,22 +605,6 @@ pub struct PlaytestReport {
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub render_liveness: Option<crate::discovery::render_liveness::RenderLivenessResult>,
 
-    /// Pixel-observed screen-health evidence from the harness-owned
-    /// capture rig: hashes of what the renderer actually produced,
-    /// greatest inter-capture Hamming drift, and the verdict tier
-    /// (`screen` feature; `None` when the feature is off,
-    /// the game has no render sub-app, or the asset store is
-    /// missing — "not evaluated", never "healthy"). Same
-    /// additive-honesty contract as
-    /// [`Self::render_liveness`]: absence never means "fine". The
-    /// finding ALSO rides `violations` as an informational
-    /// `screen_liveness` entry; this field carries the evidence
-    /// (tier, request/capture counts, Hamming drift, notes). See
-    /// [`crate::discovery::screen_liveness`].
-    #[cfg(feature = "screen")]
-    #[serde(skip_serializing_if = "Option::is_none", default)]
-    pub screen_liveness: Option<crate::discovery::screen_liveness::ScreenLivenessResult>,
-
     /// Top-level finding summary (anti-false-confidence): the counts
     /// a report skimmer reads first, joined over the report's own
     /// rows instead of leaving the reader to reconstruct them from
@@ -1032,8 +1016,6 @@ impl PlaytestReport {
             // verdict exists, and absence never means "healthy".
             #[cfg(feature = "render")]
             render_liveness: None,
-            #[cfg(feature = "screen")]
-            screen_liveness: None,
             // Crash stub: the run never produced a summarizable
             // finding set; absence never means "clean".
             finding_summary: None,

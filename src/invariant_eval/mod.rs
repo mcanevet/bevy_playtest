@@ -498,9 +498,8 @@ fn bounds_of(inv: &Invariant) -> [[f32; 3]; 2] {
     ]
 }
 
-// Cross-family driver-leaf sampling helpers (pairwise, structure_clearance,
-// forbidden_region, entity_containment, tracks, eventually_enters,
-// action_effect all sample a driver leaf for soak windows).
+// Cross-family driver-leaf sampling helpers (pairwise, tracks,
+// response all sample a driver leaf for soak windows).
 
 /// The default driver: the frame clock, in seconds.
 pub(crate) fn frame_clock(frame: u64, tps: u64) -> Option<f64> {
@@ -555,30 +554,16 @@ pub(crate) fn vacuous_resource_entry(name: &str, last_frame: u64) -> crate::stat
 // (`crate::invariant_eval::X`) keeps resolving unchanged.
 // ---------------------------------------------------------------------------
 
-mod action_effect;
-mod consistency;
 mod dangling_ref;
-mod entity_containment;
-mod eventually_enters;
-mod forbidden_region;
 mod pairwise;
 mod resource_check;
-mod spawn_safety;
 mod stagnant_resource;
-mod structure_clearance;
 mod temporal;
 mod tracks;
 
-pub use action_effect::*;
-pub use consistency::*;
 pub use dangling_ref::*;
-pub use entity_containment::*;
-pub use eventually_enters::*;
-pub use forbidden_region::*;
 pub use pairwise::*;
 pub use resource_check::*;
-pub use spawn_safety::*;
 pub use stagnant_resource::*;
-pub use structure_clearance::*;
 pub use temporal::*;
 pub use tracks::*;

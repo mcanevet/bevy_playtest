@@ -220,86 +220,6 @@ pub struct HeldInvariant {
     /// Absent with its distance.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub closest_approach_frame: Option<u64>,
-    /// `spawn_safety` only: run-total entries judged CLEAN (entered
-    /// at least `min_distance` from every same-frame anchor) — the
-    /// pass-side "matched newborns" count. Together with
-    /// `entity_judgments` (ALL entries judged) it tells the
-    /// exercised-from-vacuous story: a rule that judged N entries
-    /// and cleared every one is a rule that was exercised, unlike a
-    /// vacuous twin whose anchors never resolved.
-    #[serde(skip_serializing_if = "Option::is_none", default)]
-    pub entries_clean: Option<u64>,
-    /// `eventually_enters` only: the frame of the FIRST in-window
-    /// region entry the run saw — the pass-side proof anchor
-    /// (with its position below, the satisfied-window evidence
-    /// the anti-false-confidence doctrine requires: a pass
-    /// states WHAT WAS OBSERVED, never just "okay"). Absent when
-    /// the rule never fired its satisfied form (a miss has a
-    /// violations[] entry instead, carrying the same story as
-    /// evidence).
-    #[serde(skip_serializing_if = "Option::is_none", default)]
-    pub ee_entry_frame: Option<u64>,
-    /// `eventually_enters` only: the entering entity's position
-    /// at the first in-window entry. Absent with its frame.
-    #[serde(skip_serializing_if = "Option::is_none", default)]
-    pub ee_entry_position: Option<[f32; 3]>,
-    /// `eventually_enters` only: the first-entry episode span in
-    /// FRAMES — from the first inside observation to the last —
-    /// so a grazing one-frame clip (span 0) is distinguishable
-    /// from a committed crossing on the wire. Absent when no
-    /// entry was observed.
-    #[serde(skip_serializing_if = "Option::is_none", default)]
-    pub ee_entry_span_frames: Option<u64>,
-    /// `action_effect` only: the authored frame the action's
-    /// obligation window opened at — the causal anchor every
-    /// held AE record is dated from.
-    #[serde(skip_serializing_if = "Option::is_none", default)]
-    pub ae_action_frame: Option<u64>,
-    /// `action_effect` only: run-total entity-judgments over
-    /// judged in-window frames (Σ sample folds over both the
-    /// obligated and ambient populations) — the workload
-    /// doctrine verbatim; the counterweight to a vacuous twin
-    /// that never bound a scope.
-    #[serde(skip_serializing_if = "Option::is_none", default)]
-    pub ae_entity_judgments: Option<u64>,
-    /// `action_effect` only: frames the recorder judged this
-    /// invariant — frames where the window was open and ≥1
-    /// population member produced a sample.
-    #[serde(skip_serializing_if = "Option::is_none", default)]
-    pub ae_frames_judged: Option<u64>,
-    /// `action_effect` only: the size of the obligated population
-    /// bound at the action frame (scoped_to's match, the
-    /// once-bound snapshot).
-    #[serde(skip_serializing_if = "Option::is_none", default)]
-    pub ae_obligated_count: Option<u64>,
-    /// `action_effect` only: the size of the ambient reference
-    /// population bound at the action frame (net of the
-    /// obligated members). Zero when no subtraction is declared.
-    #[serde(skip_serializing_if = "Option::is_none", default)]
-    pub ae_ambient_count: Option<u64>,
-    /// `action_effect` only: the satisfied obligation's frame —
-    /// the frame the run PROVED the action took effect (the
-    /// miss counterpart: a miss carries a violations[] roster
-    /// entry instead). The EARLIEST satisfying frame across the
-    /// obligated population (N-of-N discharges when every
-    /// obligation discharged; the earliest discharger is the
-    /// anchor, the latest is the roster's tail and rides
-    /// violations[] on a miss, never here).
-    #[serde(skip_serializing_if = "Option::is_none", default)]
-    pub ae_satisfied_at_frame: Option<u64>,
-    /// `action_effect` only: the best drift-corrected directed
-    /// delta any obligated entity achieved in-window and the
-    /// frame of that sample — the pass-side headroom story (a
-    /// satisfied obligation's margin), strictly larger
-    /// replacing, ties keeping the earlier frame (the extrema
-    /// doctrine). The BEST ACROSS the population (the roster's
-    /// worst-first twin).
-    #[serde(skip_serializing_if = "Option::is_none", default)]
-    pub ae_best_delta: Option<f64>,
-    /// `action_effect` only: the frame of the best-delta sample,
-    /// earliest frame winning ties. Absent with its delta.
-    #[serde(skip_serializing_if = "Option::is_none", default)]
-    pub ae_best_delta_frame: Option<u64>,
 }
 
 /// An observed leaf extremum: the value and the FIRST frame it was
@@ -463,16 +383,8 @@ pub(crate) struct HeldBooks {
     pub watched: crate::invariant_eval::WatchedResources,
     pub watched_inv: crate::invariant_eval::WatchedInvariants,
     pw_book: crate::invariant_eval::PairwiseBookkeeping,
-    sc_book: crate::invariant_eval::StructureClearanceBookkeeping,
-    dtc_book: crate::invariant_eval::ConsistencyBookkeeping,
-    fr_book: crate::invariant_eval::ForbiddenRegionBookkeeping,
-    ec_book: crate::invariant_eval::EntityContainmentBookkeeping,
     tk_book: crate::invariant_eval::TracksBookkeeping,
     t4_book: crate::invariant_eval::TemporalBookkeeping,
-    ss_book: crate::invariant_eval::SpawnSafetyBookkeeping,
-    stag_book: crate::invariant_eval::StagnationBookkeeping,
-    ee_book: crate::invariant_eval::EventuallyEntersBookkeeping,
-    ae_book: crate::invariant_eval::ActionEffectBookkeeping,
 }
 
 impl HeldBooks {
@@ -488,16 +400,8 @@ impl HeldBooks {
             watched_inv: take(world),
             watched: take(world),
             pw_book: take(world),
-            sc_book: take(world),
-            dtc_book: take(world),
-            fr_book: take(world),
-            ec_book: take(world),
             tk_book: take(world),
             t4_book: take(world),
-            ss_book: take(world),
-            stag_book: take(world),
-            ee_book: take(world),
-            ae_book: take(world),
         }
     }
 
@@ -517,12 +421,7 @@ impl HeldBooks {
         // The verdict bookkeeping (matched sets, open folders, watched
         // state) is the part the run-end audit must see across episodes.
         self.pw_book.episode_stats.clear();
-        self.sc_book.episode_stats.clear();
-        self.dtc_book.episode_stats.clear();
-        self.fr_book.episode_stats.clear();
-        self.ec_book.episode_stats.clear();
         self.tk_book.episode_stats.clear();
-        self.stag_book.episode_stats.clear();
         // Per-episode held counters are folded into each episode's
         // report and summed by the episode driver. Reset them here so a
         // carried book reports only this episode's delta (never a
@@ -544,42 +443,18 @@ impl HeldBooks {
         self.t4_book.machines.clear();
         self.t4_book.gaps.clear();
         self.t4_book.worst_sample.clear();
-        self.ss_book.frames_matched.clear();
-        self.ss_book.entries_judged.clear();
-        self.ss_book.entries_clean.clear();
-        self.ss_book.entries_violating.clear();
-        self.ee_book.frames_judged.clear();
-        self.ee_book.entity_judgments.clear();
-        self.ae_book.frames_judged.clear();
-        self.ae_book.entity_judgments.clear();
-        // A fresh App's entities are unrelated to the previous one: its
-        // first frame must seed spawn-safety's existence snapshot fresh.
-        self.ss_book.prev_snapshot.clear();
         // Close carried episode folders before the new App starts: an
         // open episode from episode N must be judged as its own stretch,
         // never welded to episode N+1 frames (even at contiguous global
         // frames). The verdict-relevant folders stay carried for the
         // run-end audit; only their open stretch is closed.
         self.pw_book.folders.clear();
-        self.sc_book.folders.clear();
-        self.dtc_book.folders.clear();
-        self.fr_book.folders.clear();
-        self.ec_book.folders.clear();
         self.tk_book.folders.clear();
-        self.stag_book.folders.clear();
         put(world, self.watched_inv);
         put(world, self.watched);
         put(world, self.pw_book);
-        put(world, self.sc_book);
-        put(world, self.dtc_book);
-        put(world, self.fr_book);
-        put(world, self.ec_book);
         put(world, self.tk_book);
         put(world, self.t4_book);
-        put(world, self.ss_book);
-        put(world, self.stag_book);
-        put(world, self.ee_book);
-        put(world, self.ae_book);
     }
 
     /// Lend the bookkeeping, plus the dangling-reference sweep (which
@@ -592,15 +467,7 @@ impl HeldBooks {
             watched: &self.watched,
             watched_inv: &self.watched_inv,
             pw_book: &self.pw_book,
-            sc_book: &self.sc_book,
-            dtc_book: &self.dtc_book,
-            fr_book: &self.fr_book,
-            ec_book: &self.ec_book,
             tk_book: &self.tk_book,
-            ss_book: &self.ss_book,
-            stag_book: &self.stag_book,
-            ee_book: &self.ee_book,
-            ae_book: &self.ae_book,
             t4_book: &self.t4_book,
             dr_sweep,
         }
@@ -616,30 +483,10 @@ pub struct HeldSources<'a> {
     pub watched_inv: &'a crate::invariant_eval::WatchedInvariants,
     /// Pairwise episode-fold bookkeeping.
     pub pw_book: &'a crate::invariant_eval::PairwiseBookkeeping,
-    /// Structure-clearance episode-fold bookkeeping.
-    /// Structure-clearance episode-fold bookkeeping.
-    pub sc_book: &'a crate::invariant_eval::StructureClearanceBookkeeping,
-    /// Consistency episode-fold bookkeeping.
-    pub dtc_book: &'a crate::invariant_eval::ConsistencyBookkeeping,
-    /// Forbidden-region episode-fold bookkeeping.
-    pub fr_book: &'a crate::invariant_eval::ForbiddenRegionBookkeeping,
-    /// Entity-containment episode-fold bookkeeping.
-    pub ec_book: &'a crate::invariant_eval::EntityContainmentBookkeeping,
     /// Tracks episode-fold bookkeeping (differential leaf
     /// agreement; the containment doctrine keyed by follower).
     pub tk_book: &'a crate::invariant_eval::TracksBookkeeping,
-    /// Spawn-safety bookkeeping.
-    pub ss_book: &'a crate::invariant_eval::SpawnSafetyBookkeeping,
-    /// Stagnation episode-fold bookkeeping.
-    pub stag_book: &'a crate::invariant_eval::StagnationBookkeeping,
-    /// Eventually-enters bookkeeping (flat fold: per-entity
-    /// records, judged-frame and workload tallies).
-    pub ee_book: &'a crate::invariant_eval::EventuallyEntersBookkeeping,
-    /// Action-effect bookkeeping (flat fold: once-bound scopes,
-    /// per-entity bases + best/satisfaction records, workload
-    /// tallies).
-    pub ae_book: &'a crate::invariant_eval::ActionEffectBookkeeping,
-    /// The four L4 temporal operators' bookkeeping (episode-fold:
+    /// The L4 temporal operator's bookkeeping (episode-fold:
     /// per-invariant machines, run-total soaks and workload).
     pub t4_book: &'a crate::invariant_eval::TemporalBookkeeping,
     /// Dangling-entity-ref sweep ledger (driver-loop-local; None
@@ -837,8 +684,7 @@ impl HeldBookkeeping {
     ///
     /// `sources` bundles the tiers' bookkeeping
     /// (`WatchedResources`, `WatchedInvariants`, the episode rules'
-    /// `PairwiseBookkeeping` / `ConsistencyBookkeeping`, and
-    /// `SpawnSafetyBookkeeping`); each tier's exclusion evidence
+    /// `PairwiseBookkeeping`); each tier's exclusion evidence
     /// lives in its respective bookkeeping.
     ///
     /// Exclusions, each deliberate:
@@ -878,15 +724,7 @@ impl HeldBookkeeping {
             watched,
             watched_inv,
             pw_book,
-            sc_book,
-            dtc_book,
-            fr_book,
-            ec_book,
             tk_book,
-            ss_book,
-            stag_book,
-            ee_book,
-            ae_book,
             t4_book,
             dr_sweep,
         } = sources;
@@ -899,19 +737,8 @@ impl HeldBookkeeping {
                     | InvariantRule::ComponentCheck
                     | InvariantRule::NodesInBounds
                     | InvariantRule::PairwiseSeparation
-                    | InvariantRule::StructureClearance
-                    | InvariantRule::DerivedTransformConsistency
-                    | InvariantRule::ForbiddenRegion
-                    | InvariantRule::EntityContainment
                     | InvariantRule::Tracks
-                    | InvariantRule::SpawnSafety
-                    | InvariantRule::EntityStagnation
-                    | InvariantRule::EventuallyEnters
-                    | InvariantRule::ActionEffect
-                    | InvariantRule::GrowingSince
                     | InvariantRule::Response
-                    | InvariantRule::Stays
-                    | InvariantRule::DeclaredReset
                     | InvariantRule::DanglingEntityRef
             )
         }) {
@@ -924,25 +751,10 @@ impl HeldBookkeeping {
             );
             let is_episode_tier = matches!(
                 inv.rule,
-                InvariantRule::PairwiseSeparation
-                    | InvariantRule::StructureClearance
-                    | InvariantRule::DerivedTransformConsistency
-                    | InvariantRule::ForbiddenRegion
-                    | InvariantRule::EntityContainment
-                    | InvariantRule::Tracks
-                    | InvariantRule::EntityStagnation
+                InvariantRule::PairwiseSeparation | InvariantRule::Tracks
             );
-            let is_spawn_safety = inv.rule == InvariantRule::SpawnSafety;
-            let is_eventually_enters = inv.rule == InvariantRule::EventuallyEnters;
-            let is_action_effect = inv.rule == InvariantRule::ActionEffect;
             let is_dangling_ref = inv.rule == InvariantRule::DanglingEntityRef;
-            let is_temporal_l4 = matches!(
-                inv.rule,
-                InvariantRule::GrowingSince
-                    | InvariantRule::Response
-                    | InvariantRule::Stays
-                    | InvariantRule::DeclaredReset
-            );
+            let is_response = inv.rule == InvariantRule::Response;
             // Tier-appropriate exclusion evidence. The component tier
             // additionally treats zero judged frames as vacuous: a
             // held record for a scope that never judged anything
@@ -976,10 +788,7 @@ impl HeldBookkeeping {
                     continue;
                 }
             } else if !is_episode_tier
-                && !is_spawn_safety
-                && !is_eventually_enters
-                && !is_action_effect
-                && !is_temporal_l4
+                && !is_response
                 && !is_dangling_ref
                 && (watched.config_errored.contains(&inv.name)
                     || !watched.matched.contains(&inv.name))
@@ -1005,32 +814,6 @@ impl HeldBookkeeping {
                             pw_book.matched.contains(&inv.name),
                             pw_book.episode_stats.get(&inv.name),
                         )
-                    } else if inv.rule == InvariantRule::StructureClearance {
-                        (
-                            sc_book.config_errored.contains(&inv.name),
-                            sc_book.matched.contains(&inv.name),
-                            sc_book.episode_stats.get(&inv.name),
-                        )
-                    } else if inv.rule == InvariantRule::ForbiddenRegion {
-                        (
-                            fr_book.config_errored.contains(&inv.name),
-                            fr_book.matched.contains(&inv.name),
-                            fr_book.episode_stats.get(&inv.name),
-                        )
-                    } else if inv.rule == InvariantRule::EntityContainment {
-                        // Target matched AND anchor matched AND at
-                        // least one non-self pair judged: a held
-                        // containment entry claims a workload that
-                        // had both a judged target and a live box
-                        // center — and that something was actually
-                        // checked against it.
-                        (
-                            ec_book.config_errored.contains(&inv.name),
-                            ec_book.matched.contains(&inv.name)
-                                && ec_book.anchor_matched.contains(&inv.name)
-                                && ec_book.pair_judged.contains(&inv.name),
-                            ec_book.episode_stats.get(&inv.name),
-                        )
                     } else if inv.rule == InvariantRule::Tracks {
                         // Follower matched AND leader matched AND
                         // at least one pair judged: the same
@@ -1045,27 +828,8 @@ impl HeldBookkeeping {
                                 && tk_book.pair_judged.contains(&inv.name),
                             tk_book.episode_stats.get(&inv.name),
                         )
-                    } else if inv.rule == InvariantRule::EntityStagnation {
-                        (
-                            stag_book.config_errored.contains(&inv.name),
-                            // Watchability OR selector resolution: a
-                            // resolved selector whose entities never
-                            // satisfied leaf_where is a PASS WITH
-                            // EVIDENCE (the bookkeeping keeps both
-                            // markers for exactly this story), while a
-                            // selector that never resolved at all is
-                            // vacuity — no held entry may claim a
-                            // workload that never happened.
-                            stag_book.matched.contains(&inv.name)
-                                || stag_book.selector_resolved.contains(&inv.name),
-                            stag_book.episode_stats.get(&inv.name),
-                        )
                     } else {
-                        (
-                            dtc_book.config_errored.contains(&inv.name),
-                            dtc_book.matched.contains(&inv.name),
-                            dtc_book.episode_stats.get(&inv.name),
-                        )
+                        unreachable!("episode tier filtered to pairwise/tracks");
                     };
                 if config_errored {
                     continue;
@@ -1076,79 +840,7 @@ impl HeldBookkeeping {
                     continue;
                 }
             }
-            // spawn_safety exclusions, mirroring the episode tier:
-            // config-errored already failed the run with an
-            // oracle_error (a held entry would claim evidence for a
-            // check that never judged anything), and a never-matched
-            // invariant already carries a `vacuous_invariant`
-            // finding (the audit ran before the collector; the
-            // guard stays for the manually-driven-App path where
-            // the audit never ran). A third, rule-specific guard:
-            // zero ENTRIES judged means the diff never saw a
-            // transition — a world whose selected archetype never
-            // gained a member proved nothing about entry safety,
-            // and a held entry may not claim otherwise (the
-            // zero-judged-frames DTC doctrine, entry-shaped).
-            if is_spawn_safety {
-                if ss_book.config_errored.contains(&inv.name) {
-                    continue;
-                }
-                if !ss_book.matched.contains(&inv.name)
-                    || ss_book
-                        .entries_judged
-                        .get(&inv.name)
-                        .is_none_or(|&n| n == 0)
-                {
-                    continue;
-                }
-            }
-            // eventually_enters exclusions, mirroring the audit
-            // doctrine: config-errored already failed the run
-            // (oracle_error), and a never-matched target selector
-            // carries a `vacuous_invariant` finding (a held entry
-            // would claim evidence for an obligation about
-            // nothing). A satisfied or missed rule with real
-            // observations gets its entry; zero judged frames is
-            // the all-NaN corner and is excluded too.
-            if is_eventually_enters {
-                if ee_book.config_errored.contains(&inv.name) {
-                    continue;
-                }
-                if !ee_book.matched.contains(&inv.name)
-                    || ee_book.frames_judged.get(&inv.name).is_none_or(|&f| f == 0)
-                {
-                    continue;
-                }
-            }
-            // action_effect exclusions, mirroring the vacuity
-            // audit: config-errored already failed the run
-            // (oracle_error); a window that never opened (the run
-            // ended before the action frame) and a zero-match
-            // scoped_to both carry `vacuous_invariant` findings
-            // — a held entry must not claim evidence for an
-            // obligation that never had a subject. A satisfied or
-            // missed rule with a real bound scope gets its entry;
-            // zero judged frames means no population member was
-            // ever observable and is excluded too (the EE
-            // zero-corner doctrine).
-            if is_action_effect {
-                if ae_book.config_errored.contains(&inv.name) {
-                    continue;
-                }
-                if !ae_book.opened_at.contains_key(&inv.name)
-                    || !ae_book.scope_attempted.contains(&inv.name)
-                    || ae_book
-                        .scopes
-                        .get(&inv.name)
-                        .is_none_or(|s| s.obligated.is_empty())
-                {
-                    continue;
-                }
-                if ae_book.frames_judged.get(&inv.name).is_none_or(|&f| f == 0) {
-                    continue;
-                }
-            }
-            // The four L4 temporal operators' exclusions, the
+            // The L4 temporal operator's exclusions, the
             // same doctrine: config-errored already failed the
             // run (oracle_error), and a never-matched resource
             // carries a `vacuous_invariant` finding (the audit
@@ -1156,7 +848,7 @@ impl HeldBookkeeping {
             // manually-driven-App path). Zero observed frames
             // means the machines judged nothing — no held entry
             // may claim evidence they did not earn.
-            if is_temporal_l4 {
+            if is_response {
                 if t4_book.config_errored.contains(&inv.name) {
                     continue;
                 }
@@ -1197,17 +889,7 @@ impl HeldBookkeeping {
             // checkable parented entity, post-grace).
             let frames_matched = if is_component_tier {
                 self.frames_judged.get(&inv.name).copied().unwrap_or(0)
-            } else if is_eventually_enters {
-                // Judged IN-WINDOW frames (selector resolved AND ≥1
-                // checkable entity): the workload figure behind the
-                // obligation story.
-                ee_book.frames_judged.get(&inv.name).copied().unwrap_or(0)
-            } else if is_action_effect {
-                // Judged in-window frames (window open AND ≥1
-                // population member sampled) — the same workload
-                // figure, AE-shaped.
-                ae_book.frames_judged.get(&inv.name).copied().unwrap_or(0)
-            } else if is_temporal_l4 {
+            } else if is_response {
                 // Fully observed frames (resource AND driver both
                 // resolved): the frames the machines judged on —
                 // the temporal workload figure.
@@ -1222,11 +904,6 @@ impl HeldBookkeeping {
                 episode_tier_stats(sources, inv)
                     .map(|s| s.frames_judged)
                     .unwrap_or(0)
-            } else if is_spawn_safety {
-                // Existence evidence, entry-shaped: frames with ≥1
-                // resolvable anchor — the frames an incoming entry
-                // WOULD have been judged on had one arrived.
-                ss_book.frames_matched.get(&inv.name).copied().unwrap_or(0)
             } else {
                 self.frames_matched.get(&inv.name).copied().unwrap_or(0)
             };
@@ -1247,75 +924,16 @@ impl HeldBookkeeping {
             } else {
                 (None, None, None)
             };
-            let predicate = if is_eventually_enters {
-                // The obligation: "inside the region at least once,
-                // in-window" — a lower-bound form with the window
-                // echoed from the authoring fields.
-                match (inv.after_s, inv.before_s) {
-                    (Some(a), Some(b)) => Some(format!("inside once within {a}s..{b}s")),
-                    (Some(a), None) => Some(format!("inside once after {a}s")),
-                    (None, Some(b)) => Some(format!("inside once before {b}s")),
-                    (None, None) => Some("inside once within the run".to_string()),
-                }
-            } else if is_action_effect {
-                // The causal obligation: the observable form's
-                // grammar sentence, prefixed with the window — the
-                // exact sentence the violation detail and the
-                // roster `_meta` use (one grammar everywhere).
-                inv.window_s.map(|w| {
-                    format!(
-                        "{} within {w} driver-unit window_s of the action",
-                        crate::invariant_eval::ae_observable_desc(inv)
-                    )
-                })
-            } else if is_temporal_l4 {
-                // The four L4 temporal operators' predicates echo
-                // their authoring thresholds in wire syntax — the
+            let predicate = if is_response {
+                // The L4 temporal operator's predicate echoes
+                // its authoring thresholds in wire syntax — the
                 // same doctrine as the episode tier's field-based
                 // predicates: operator + threshold(s).
-                match inv.rule {
-                    InvariantRule::GrowingSince => Some(match (inv.tolerance, inv.window_s) {
-                        (Some(t), Some(w)) => {
-                            format!("elevated +{t} or more for at least {w} driver units")
-                        }
-                        (_, Some(w)) => format!("above baseline for at least {w} driver units"),
-                        _ => "elevated within the window".to_string(),
-                    }),
-                    InvariantRule::Response => inv.drop_amount.map(|d| match inv.window_s {
-                        Some(w) => format!("fall ge {d} within {w} driver units of arming"),
-                        None => format!("fall ge {d} of arming"),
-                    }),
-                    InvariantRule::Stays => inv.check.map(|op| {
-                        let wire = match op {
-                            CheckOp::Lt => "lt",
-                            CheckOp::Le => "le",
-                            CheckOp::Gt => "gt",
-                            CheckOp::Ge => "ge",
-                            CheckOp::Equals => "equals",
-                            CheckOp::Ne => "ne",
-                        };
-                        let value = crate::invariant_eval::cc_threshold(inv)
-                            .map(|t| t.to_string())
-                            .unwrap_or_else(|| "?".to_string());
-                        match inv.window_s {
-                            Some(w) => {
-                                format!("{wire} {value} for at least {w} driver units")
-                            }
-                            None => format!("{wire} {value} sustained"),
-                        }
-                    }),
-                    InvariantRule::DeclaredReset => {
-                        inv.restore_to.map(|r| match (inv.tolerance, inv.window_s) {
-                            (Some(t), Some(w)) => {
-                                format!("restores to {r} ±{t} within {w} driver units")
-                            }
-                            (_, Some(w)) => format!("restores to {r} within {w} driver units"),
-                            _ => format!("restores to {r}"),
-                        })
-                    }
-                    _ => None,
-                }
-            } else if is_episode_tier || is_spawn_safety || is_dangling_ref {
+                inv.drop_amount.map(|d| match inv.window_s {
+                    Some(w) => format!("fall ge {d} within {w} driver units of arming"),
+                    None => format!("fall ge {d} of arming"),
+                })
+            } else if is_episode_tier || is_dangling_ref {
                 // Episode rules' predicates live in their rule-specific
                 // threshold fields, not `check`/`value`: pairwise
                 // holds distance ≥ min_distance (a lower bound);
@@ -1326,7 +944,7 @@ impl HeldBookkeeping {
                 // spawn_safety is pairwise-shaped: an entry holds
                 // at distance ≥ min_distance.
                 match inv.rule {
-                    InvariantRule::PairwiseSeparation | InvariantRule::SpawnSafety => {
+                    InvariantRule::PairwiseSeparation => {
                         inv.min_distance.map(|d| format!("ge {d}"))
                     }
                     InvariantRule::DanglingEntityRef => {
@@ -1336,32 +954,10 @@ impl HeldBookkeeping {
                         // no threshold to echo.
                         Some("references resolve".to_string())
                     }
-                    InvariantRule::StructureClearance => {
-                        // The clearance predicate is per-entity and
-                        // only fully knowable against a live pair:
-                        // distance ≥ margin(a) + margin(b). The
-                        // authored half (margin_component.path) rides
-                        // in the record's leaf target; the threshold
-                        // slot states the RELATION, not a number.
-                        Some("ge pair-sum of margins".to_string())
-                    }
-                    InvariantRule::ForbiddenRegion => match inv.window_s {
-                        Some(w) => Some(format!("inside at most {w} driver units")),
-                        // window_s omitted = the instant-fire form:
-                        // ANY closed incursion episode is a finding.
-                        None => Some("never inside".to_string()),
-                    },
-                    InvariantRule::EntityStagnation => {
-                        // The stagnation predicate is the WINDOW:
-                        // "digest-constant for less than window_s
-                        // driver units" (the soak threshold the
-                        // episode judge compares against).
-                        inv.window_s.map(|w| format!("window {w}"))
-                    }
-                    _ => inv
-                        .tolerance
-                        .or(Some(crate::invariant_eval::DEFAULT_CONSISTENCY_TOLERANCE))
-                        .map(|t| format!("le {t}")),
+                    // tracks: the agreement band, echoed as the
+                    // upper-bound wire form (the composed identity's
+                    // tolerance doctrine inherited).
+                    _ => inv.tolerance.map(|t| format!("le {t}")),
                 }
             } else {
                 inv.check.map(|op| {
@@ -1411,8 +1007,8 @@ impl HeldBookkeeping {
                         Some(advanced),
                         Some(format!("{driver}.{driver_path}")),
                     )
-                } else if is_temporal_l4 {
-                    // The four L4 temporal operators ship the same
+                } else if is_response {
+                    // The L4 temporal operator ships the same
                     // driver evidence: run-total positive advance
                     // (the same attribution the machines use) and
                     // the driver leaf's reflect path — the proof
@@ -1458,49 +1054,10 @@ impl HeldBookkeeping {
                         nearest_frame,
                     )
                 } else if is_episode_tier {
-                    // Episode-tier workload: DTC, forbidden_region,
-                    // and entity_stagnation all reuse the
-                    // entity-judgment field (the same workload
-                    // doctrine; the field doc names the rules).
-                    // Pairwise counts PAIRS, its own field below.
-                    let stats = episode_tier_stats(sources, inv);
-                    let entities = matches!(
-                        inv.rule,
-                        InvariantRule::DerivedTransformConsistency
-                            | InvariantRule::ForbiddenRegion
-                            | InvariantRule::EntityStagnation
-                    )
-                    .then(|| stats.map(|s| s.entity_judgments).unwrap_or(0));
-                    (entities, None, None, None, None)
-                } else if is_eventually_enters {
-                    // Run-total entity-judgments over judged
-                    // in-window frames — the same workload
-                    // doctrine, EE-shaped.
-                    (
-                        ee_book.entity_judgments.get(&inv.name).copied(),
-                        None,
-                        None,
-                        None,
-                        None,
-                    )
-                } else if is_action_effect {
-                    // Run-total sample folds over judged frames
-                    // (both populations) — the workload doctrine,
-                    // AE-shaped; the `ae_entity_judgments` wire
-                    // field below carries it.
-                    (
-                        ae_book.entity_judgments.get(&inv.name).copied(),
-                        None,
-                        None,
-                        None,
-                        None,
-                    )
-                } else if is_spawn_safety {
-                    // Entry-tier workload: run-total entries judged
-                    // (the entity_judgments field's spawn_safety
-                    // doctrine — once per ENTRY, not per frame).
-                    let entries = ss_book.entries_judged.get(&inv.name).copied();
-                    (entries, None, None, None, None)
+                    // Pairwise counts PAIRS in its own
+                    // `pair_judgments` wire field; tracks' workload
+                    // lives in its episode stats.
+                    (None, None, None, None, None)
                 } else if is_dangling_ref {
                     // Sweep-tier workload: run-total reflected
                     // component instances judged (peak-per-frame
@@ -1523,137 +1080,23 @@ impl HeldBookkeeping {
                 worst_episode_span,
                 worst_episode_frame,
                 pair_judgments,
-                entries_clean,
                 closest_approach,
                 closest_approach_frame,
             ) = if is_episode_tier {
                 let stats = episode_tier_stats(sources, inv);
                 let episodes = stats.map(|s| s.episodes_observed);
                 let (span, span_frame) = stats.and_then(|s| s.worst_span).unzip();
-                let pairs = (inv.rule == InvariantRule::PairwiseSeparation
-                    || inv.rule == InvariantRule::StructureClearance)
+                let pairs = (inv.rule == InvariantRule::PairwiseSeparation)
                     .then(|| stats.map(|s| s.pair_judgments).unwrap_or(0));
                 // Predicate-independent peak/margin extremums,
                 // per-rule slots only — a misuse for another rule
                 // cannot fake evidence (the fields never ship for
                 // it; see the HeldInvariant field docs).
-                let (ca, ca_frame) = (inv.rule == InvariantRule::PairwiseSeparation
-                    || inv.rule == InvariantRule::StructureClearance)
+                let (ca, ca_frame) = (inv.rule == InvariantRule::PairwiseSeparation)
                     .then(|| stats.and_then(|s| s.closest_approach))
                     .flatten()
                     .unzip();
-                (episodes, span, span_frame, pairs, None, ca, ca_frame)
-            } else if is_spawn_safety {
-                // The pass-side story: how many of the judged
-                // entries cleared every anchor (clean entries
-                // are why the run PASSED).
-                let clean = ss_book.entries_clean.get(&inv.name).copied();
-                (None, None, None, None, clean, None, None)
-            } else {
-                (None, None, None, None, None, None, None)
-            };
-            // eventually_enters satisfied evidence: the first
-            // in-window entry (frame, position, first-entry span
-            // in frames — the grazing-vs-committed distinguisher).
-            // Order-scoped form reports the EARLIEST entering
-            // OBLIGATED entity's entry — the anchor names the
-            // entity the obligation was actually about, never an
-            // untasked bystander's earlier drift-in; no-order
-            // form the earliest entering selected entity (any
-            // entry satisfies the collective obligation, so any
-            // entering entity is a legitimate witness). Absent
-            // when nothing entered (the miss side's story lives
-            // in violations[], not here).
-            let (ee_entry_frame, ee_entry_position, ee_entry_span_frames) = if is_eventually_enters
-            {
-                let book = &ee_book;
-                let records = book.records.get(&inv.name);
-                let obligated = book.obligated_keys.get(&inv.name);
-                let entry = records.and_then(|records| match obligated {
-                    Some(keys) => records
-                        .iter()
-                        .filter(|(key, r)| r.entered && keys.contains(*key))
-                        .min_by(|(ka, a), (kb, b)| {
-                            a.entry_frame.cmp(&b.entry_frame).then_with(|| ka.cmp(kb))
-                        })
-                        .map(|(_, r)| r),
-                    None => records
-                        .iter()
-                        .filter(|(_, r)| r.entered)
-                        .min_by(|(ka, a), (kb, b)| {
-                            a.entry_frame.cmp(&b.entry_frame).then_with(|| ka.cmp(kb))
-                        })
-                        .map(|(_, r)| r),
-                });
-                entry
-                    .map(|r| {
-                        (
-                            Some(r.entry_frame),
-                            Some(r.entry_pos),
-                            r.last_inside_frame
-                                .map(|li| li.saturating_sub(r.entry_frame)),
-                        )
-                    })
-                    .unwrap_or((None, None, None))
-            } else {
-                (None, None, None)
-            };
-            // action_effect evidence: the causal story — the
-            // action frame the window opened at, the bound scope
-            // sizes, the earliest satisfying frame (the
-            // obligation-discharge anchor) and the best
-            // drift-corrected delta the obligated population
-            // achieved (the pass-side headroom, the roster
-            // worst-first twin's best-across-population mirror).
-            // The miss side lives in violations[] with its own
-            // roster `_meta` — never here.
-            let (
-                ae_action_frame,
-                ae_obligated_count,
-                ae_ambient_count,
-                ae_satisfied_at_frame,
-                ae_best_delta,
-                ae_best_delta_frame,
-            ) = if is_action_effect {
-                let opened_at = ae_book.opened_at.get(&inv.name).copied();
-                let scope = ae_book.scopes.get(&inv.name);
-                let records = ae_book.records.get(&inv.name);
-                let (obligated, ambient) = scope
-                    .map(|s| {
-                        (
-                            Some(s.obligated.len() as u64),
-                            Some(s.ambient_reference.len() as u64),
-                        )
-                    })
-                    .unwrap_or((None, None));
-                // Earliest satisfaction across the obligated
-                // population (ties on the frame impossible by
-                // construction — first-write-wins), latest never
-                // relevant on the pass side.
-                let satisfied = records
-                    .and_then(|records| records.values().filter_map(|r| r.satisfied_at).min());
-                // Best drift-corrected delta across the
-                // population, earliest frame winning ties (the
-                // extrema doctrine).
-                let best = records.and_then(|records| {
-                    records.values().filter_map(|r| r.best).fold(
-                        None,
-                        |acc: Option<(f64, u64)>, cur| match acc {
-                            Some((b, bf)) if b > cur.0 || (b == cur.0 && bf <= cur.1) => {
-                                Some((b, bf))
-                            }
-                            _ => Some(cur),
-                        },
-                    )
-                });
-                (
-                    opened_at,
-                    obligated,
-                    ambient,
-                    satisfied,
-                    best.map(|(v, _)| v),
-                    best.map(|(_, f)| f),
-                )
+                (episodes, span, span_frame, pairs, ca, ca_frame)
             } else {
                 (None, None, None, None, None, None)
             };
@@ -1684,18 +1127,6 @@ impl HeldBookkeeping {
                 pair_judgments,
                 closest_approach,
                 closest_approach_frame,
-                entries_clean,
-                ee_entry_frame,
-                ee_entry_position,
-                ee_entry_span_frames,
-                ae_action_frame,
-                ae_entity_judgments: entity_judgments.filter(|_| is_action_effect),
-                ae_frames_judged: is_action_effect.then_some(frames_matched),
-                ae_obligated_count,
-                ae_ambient_count,
-                ae_satisfied_at_frame,
-                ae_best_delta,
-                ae_best_delta_frame,
             });
         }
         out
@@ -1710,29 +1141,12 @@ fn episode_tier_stats<'a>(
     inv: &Invariant,
 ) -> Option<&'a EpisodeHeldStats> {
     let HeldSources {
-        pw_book,
-        sc_book,
-        dtc_book,
-        fr_book,
-        ec_book,
-        tk_book,
-        stag_book,
-        ..
+        pw_book, tk_book, ..
     } = sources;
-    if inv.rule == InvariantRule::StructureClearance {
-        sc_book.episode_stats.get(&inv.name)
-    } else if inv.rule == InvariantRule::PairwiseSeparation {
+    if inv.rule == InvariantRule::PairwiseSeparation {
         pw_book.episode_stats.get(&inv.name)
-    } else if inv.rule == InvariantRule::ForbiddenRegion {
-        fr_book.episode_stats.get(&inv.name)
-    } else if inv.rule == InvariantRule::EntityContainment {
-        ec_book.episode_stats.get(&inv.name)
-    } else if inv.rule == InvariantRule::Tracks {
-        tk_book.episode_stats.get(&inv.name)
-    } else if inv.rule == InvariantRule::EntityStagnation {
-        stag_book.episode_stats.get(&inv.name)
     } else {
-        dtc_book.episode_stats.get(&inv.name)
+        tk_book.episode_stats.get(&inv.name)
     }
 }
 
@@ -1773,26 +1187,8 @@ fn leaf_target(inv: &Invariant) -> String {
             None => name,
         };
     }
-    if inv.rule == InvariantRule::PairwiseSeparation
-        || inv.rule == InvariantRule::StructureClearance
-        || inv.rule == InvariantRule::DerivedTransformConsistency
-        || inv.rule == InvariantRule::ForbiddenRegion
-        || inv.rule == InvariantRule::EntityContainment
-        || inv.rule == InvariantRule::SpawnSafety
-        || inv.rule == InvariantRule::EntityStagnation
-        || inv.rule == InvariantRule::EventuallyEnters
-        || inv.rule == InvariantRule::ActionEffect
-        || inv.rule == InvariantRule::DanglingEntityRef
+    if inv.rule == InvariantRule::PairwiseSeparation || inv.rule == InvariantRule::DanglingEntityRef
     {
-        if inv.rule == InvariantRule::ActionEffect {
-            // The obligated WHO: the scoped_to match (never
-            // `all` — the lint rejects that authoring).
-            return inv
-                .scoped_to
-                .as_ref()
-                .map(|sel| sel.render())
-                .unwrap_or_else(|| "?".to_string());
-        }
         if inv.rule == InvariantRule::DanglingEntityRef {
             // The swept WHAT: the registry is the selection —
             // every registered game component with reflect data
@@ -1826,25 +1222,10 @@ mod restore_tests {
     fn restore_resets_per_episode_held_counters_but_keeps_verdict_state() {
         let mut world = World::new();
         world.insert_resource(crate::invariant_eval::TemporalBookkeeping::default());
-        world.insert_resource(crate::invariant_eval::SpawnSafetyBookkeeping::default());
-        world.insert_resource(crate::invariant_eval::EventuallyEntersBookkeeping::default());
-        world.insert_resource(crate::invariant_eval::ActionEffectBookkeeping::default());
         let mut books = HeldBooks::default();
         books.t4_book.matched.insert("t".into());
         books.t4_book.frames_matched.insert("t".into(), 100);
         books.t4_book.driver_total_advance.insert("t".into(), 5.0);
-        books.ss_book.matched.insert("s".into());
-        books.ss_book.frames_matched.insert("s".into(), 10);
-        books.ss_book.entries_judged.insert("s".into(), 3);
-        books.ss_book.entries_clean.insert("s".into(), 2);
-        books
-            .ss_book
-            .prev_snapshot
-            .insert("s".into(), std::collections::HashMap::new());
-        books.ee_book.frames_judged.insert("e".into(), 7);
-        books.ee_book.entity_judgments.insert("e".into(), 9);
-        books.ae_book.frames_judged.insert("a".into(), 4);
-        books.ae_book.entity_judgments.insert("a".into(), 8);
 
         books.restore(&mut world);
 
@@ -1852,18 +1233,6 @@ mod restore_tests {
         assert!(t4.matched.contains("t"), "verdict matched set survives");
         assert!(t4.frames_matched.is_empty(), "episode frame counter reset");
         assert!(t4.driver_total_advance.is_empty());
-        let ss = world.resource::<crate::invariant_eval::SpawnSafetyBookkeeping>();
-        assert!(ss.matched.contains("s"));
-        assert!(ss.frames_matched.is_empty());
-        assert!(ss.entries_judged.is_empty());
-        assert!(ss.entries_clean.is_empty());
-        assert!(ss.prev_snapshot.is_empty(), "fresh App seeds snapshot anew");
-        let ee = world.resource::<crate::invariant_eval::EventuallyEntersBookkeeping>();
-        assert!(ee.frames_judged.is_empty());
-        assert!(ee.entity_judgments.is_empty());
-        let ae = world.resource::<crate::invariant_eval::ActionEffectBookkeeping>();
-        assert!(ae.frames_judged.is_empty());
-        assert!(ae.entity_judgments.is_empty());
     }
 
     /// The fresh-App boundary resets the temporal state machines like
@@ -1875,13 +1244,6 @@ mod restore_tests {
         let mut books = HeldBooks::default();
         books.t4_book.matched.insert("t".into());
         books.t4_book.config_errored.insert("bad".into());
-        books.t4_book.facts.insert(
-            "t".into(),
-            crate::invariant_eval::T4Facts {
-                stays_established: true,
-                reset_signal_incremented: true,
-            },
-        );
         books.t4_book.gaps.insert("t".into());
         books.t4_book.worst_sample.insert("t".into(), (3.0, 5));
         books.t4_book.machines.insert(
@@ -1894,9 +1256,6 @@ mod restore_tests {
         let t4 = world.resource::<crate::invariant_eval::TemporalBookkeeping>();
         assert!(t4.matched.contains("t"), "existence evidence survives");
         assert!(t4.config_errored.contains("bad"), "config error survives");
-        let facts = t4.facts.get("t").expect("vacuity facts survive");
-        assert!(facts.stays_established);
-        assert!(facts.reset_signal_incremented);
         assert!(t4.machines.is_empty(), "machines reset at the App boundary");
         assert!(t4.gaps.is_empty(), "old gaps cannot leak into new App");
         assert!(t4.worst_sample.is_empty(), "per-episode trace reset");

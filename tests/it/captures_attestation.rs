@@ -297,7 +297,7 @@ fn row_digest_equals_recomputed_hash_of_persisted_png() {
     });
     let rgba = img.to_rgba8();
     let (w, h) = (rgba.width(), rgba.height());
-    let recomputed = bevy_playtest::discovery::screen_liveness::phash_4b(rgba.as_raw(), w, h)
+    let recomputed = bevy_playtest::discovery::capture_rig::phash_4b(rgba.as_raw(), w, h)
         .expect("the decoded PNG is hashable");
     assert_eq!(
         digest, recomputed,

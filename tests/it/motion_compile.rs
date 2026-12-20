@@ -8,7 +8,7 @@
 //!
 //! 1. **Steering works end-to-end (flight signature):** an
 //!    aim-compiled scenario drives a yaw-integrating actor INTO a
-//!    `forbidden_region` (the R16/R8 corpus pattern) — the region
+//!    `pairwise_separation` ε zone around a pillar — the spatial
 //!    oracle, not the compiler, is the acceptance witness.
 //! 2. **Wrong-angle control (mutation-RED):** the same form aimed
 //!    0.4 rad OFF target walks the actor PAST the region — the
@@ -51,6 +51,14 @@ use serde_json::json;
 /// Minimal yaw-integrating controller: integrates accumulated
 /// mouse dx each frame with a declared sensitivity, exactly the
 /// standard look-control shape the compile forms model.
+/// The pillar marker: the pairwise oracle's second population.
+#[derive(Component, Reflect, Default)]
+#[reflect(Component)]
+struct AimPillar;
+
+/// Minimal yaw-integrating controller: integrates accumulated
+/// mouse dx each frame with a declared sensitivity, exactly the
+/// standard look-control shape the compile forms model.
 #[derive(Component, Reflect)]
 #[reflect(Component)]
 struct AimActor {
@@ -79,8 +87,10 @@ fn walk_forward(mut transforms: Query<(&mut Transform, &AimActor)>, time: Res<Ti
 
 /// The pillared-walk App: actor spawns at origin facing +Z
 /// (yaw_zero = 0 heading +Z), a target pillar at (0, -16), and a
-/// `forbidden_region` oracle around it. Walking straight from the
-/// origin ENTERS the region; any wrong aim crosses past it.
+/// `pairwise_separation` oracle between actor and pillar (union +
+/// cross-population-only: the single (actor, pillar) pair).
+/// Walking straight from the origin ENTERS the ε zone; any wrong
+/// aim crosses past it.
 fn aim_app() -> App {
     let mut app = App::new();
     // Bare engine-minimal app (the house pattern: TaskPoolPlugin +
@@ -92,6 +102,7 @@ fn aim_app() -> App {
         TimePlugin,
     ));
     app.register_type::<AimActor>();
+    app.register_type::<AimPillar>();
     app.register_type::<Transform>();
     app.init_resource::<bevy::input::mouse::AccumulatedMouseMotion>();
     app.init_resource::<Time<Virtual>>();
@@ -107,6 +118,8 @@ fn aim_app() -> App {
         },
         Transform::from_xyz(0.0, 0.0, 0.0),
     ));
+    app.world_mut()
+        .spawn((AimPillar, Transform::from_xyz(0.0, 0.0, -16.0)));
     app
 }
 
@@ -123,9 +136,11 @@ fn aim_scenario(body: serde_json::Value) -> serde_json::Value {
         "invariants": [
             {
                 "name": "avoid_pillar",
-                "rule": "forbidden_region",
-                "target_selector": {"with_component": {"name": "AimActor"}},
-                "region": {"center": [0.0, 0.0, -16.0], "half_extents": [2.0, 2.0, 2.0]},
+                "rule": "pairwise_separation",
+                "target_selector": {"with_component_any": {"names": ["AimActor", "AimPillar"]}},
+                "cross_population_only": true,
+                "min_distance": 2.0,
+                "window_s": 0.5,
             },
         ],
     })
@@ -137,8 +152,8 @@ fn aim_scenario(body: serde_json::Value) -> serde_json::Value {
 
 /// Part 1 — steering works: aim at the pillar straight ahead
 /// (atan2(0, -16) = pi heading; yaw_zero = 0 faces +Z, so target
-/// yaw = pi). The actor must end INSIDE the forbidden region —
-/// the region oracle fires with episode evidence.
+/// yaw = pi). The actor must end INSIDE the pillar's ε zone —
+/// the pairwise oracle fires with episode evidence.
 #[test]
 fn aim_at_point_enters_region_it_aims_at() {
     let _slot = common::run_slot();
@@ -166,8 +181,8 @@ fn aim_at_point_enters_region_it_aims_at() {
     );
     let rules: Vec<&str> = report.violations.iter().map(|v| v.rule.as_str()).collect();
     assert!(
-        rules.contains(&"forbidden_region"),
-        "the forbidden_region oracle must carry the finding (got {rules:?})"
+        rules.contains(&"pairwise_separation"),
+        "the pairwise oracle must carry the finding (got {rules:?})"
     );
 }
 

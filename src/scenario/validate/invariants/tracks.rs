@@ -184,16 +184,9 @@ pub(super) fn check(scenario: &Scenario, rule: &Invariant, errors: &mut Vec<Scen
         || rule.check.is_some()
         || rule.value.is_some()
         || rule.target_selector.is_some()
-        || rule.anchor_selector.is_some()
-        || rule.anchor_half_extents.is_some()
-        || rule.must_stay.is_some()
         || rule.arm_above.is_some()
         || rule.drop_amount.is_some()
-        || rule.signal_path.is_some()
-        || rule.restore_to.is_some()
         || rule.min_distance.is_some()
-        || rule.grace_frames.is_some()
-        || !rule.exclude_components.is_empty()
     {
         errors.push(ScenarioError::Rejected(format!(
             "invariant '{}': tracks does not use the \

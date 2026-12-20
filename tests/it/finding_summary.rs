@@ -25,6 +25,15 @@ use bevy_transform::prelude::{Transform, TransformPlugin};
 // Fixtures (mirroring the held_invariants suite's crossing shapes)
 // ---------------------------------------------------------------------------
 
+#[derive(Resource, Reflect, Default)]
+#[reflect(Resource)]
+struct SummaryBoard {
+    /// The watched leaf (always moving in the fixture).
+    score: f64,
+    /// The driver leaf (frozen in the fixture).
+    tick: f64,
+}
+
 #[derive(Component, Reflect, Default)]
 #[reflect(Component)]
 struct SumRival;
@@ -86,10 +95,13 @@ const NEARMISS_INV: &str = r#"
     "min_distance": 0.5,
     "window_s": 2.0"#;
 
-const FLAT_WORLD_INV: &str = r#"
-    "name": "globals_follow_parents",
-    "rule": "derived_transform_consistency",
-    "window_s": 1.0"#;
+const QUIET_DRIVER_INV: &str = r#"
+    "name": "score_moves_on_a_dead_clock",
+    "rule": "stagnant_resource",
+    "resource": "SummaryBoard",
+    "path": "score",
+    "driver_path": "tick",
+    "window_s": 300.0"#;
 
 // ---------------------------------------------------------------------------
 // The summary block
@@ -132,31 +144,45 @@ fn passing_run_with_nearmiss_carries_summary_row() {
     assert!((row.span_vs_soak - expected_ratio).abs() < 1e-12);
 }
 
-/// Informational entries (the flat-world `hierarchy_absent` note)
-/// count as `warn_only`, never `gating` — the two classes a skimmer
-/// most easily merges are split in the summary itself.
+/// Informational entries (the `window_unelapsed` note from a
+/// driver that never advances) count as `warn_only`, never
+/// `gating` — the two classes a skimmer most easily merges are
+/// split in the summary itself.
 #[test]
 fn informational_note_counts_warn_only_not_gating() {
     let _slot = common::run_slot();
     let mut app = App::new();
-    app.add_plugins((bevy_app::TaskPoolPlugin::default(), TransformPlugin));
+    app.add_plugins(bevy_app::TaskPoolPlugin::default());
+    app.register_type::<SummaryBoard>();
     app.register_type::<SumRival>();
-    // A flat but observable world: one moving un-parented entity.
-    app.add_systems(Update, |mut q: Query<&mut Transform, With<SumRival>>| {
+    app.register_type::<Transform>();
+    // Observable world for vacuous_run suppression: one moving
+    // plain-Transform entity.
+    app.add_systems(Update, |mut q: Query<&mut Transform>| {
         for mut t in q.iter_mut() {
-            t.translation.x += 0.05;
+            t.translation.x += 0.01;
         }
     });
     app.world_mut()
         .spawn((SumRival, Transform::from_xyz(0.0, 1.0, 0.0)));
-    let report = run_scenario(&mut app, &scenario_with_invariants(FLAT_WORLD_INV)).unwrap();
+    // A moving score on a nearly-dead clock: the watched leaf
+    // keeps changing (stagnation never fires) and the driver leaf
+    // advances (never-resolved vacuity stays quiet) but never
+    // accumulates the 300-unit window — the run ends with the
+    // informational `window_unelapsed` note.
+    app.add_systems(Update, |mut board: ResMut<SummaryBoard>| {
+        board.score += 1.0;
+        board.tick += 0.01;
+    });
+    app.init_resource::<SummaryBoard>();
+    let report = run_scenario(&mut app, &scenario_with_invariants(QUIET_DRIVER_INV)).unwrap();
     assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
     let summary = report.finding_summary.as_ref().expect("summary present");
     assert_eq!(summary.gating, 0);
-    assert_eq!(summary.warn_only, 1, "the hierarchy_absent note");
+    assert_eq!(summary.warn_only, 1, "the window_unelapsed note");
     assert!(
         summary.near_misses.is_empty(),
-        "a rule that never judged cannot have discarded episodes"
+        "a rate rule with no episode cannot have discarded episodes"
     );
 }
 

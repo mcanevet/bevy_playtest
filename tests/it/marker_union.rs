@@ -351,7 +351,6 @@ fn union_nodes_in_bounds_fires_and_audit_stays_quiet() {
         "union nodes_in_bounds must judge the out-of-bounds MuB entity"
     );
 }
-
 #[test]
 fn union_nodes_in_bounds_green_is_not_vacuous() {
     let _slot = common::run_slot();
@@ -382,74 +381,6 @@ fn union_nodes_in_bounds_green_is_not_vacuous() {
     );
 }
 
-// ---------------------------------------------------------------------------
-// Path-feature twin: entity_stagnation watching THROUGH the
-// union (overmind's five-marker scaffold shape), decision 10
-// ---------------------------------------------------------------------------
-
-/// Overmind-shaped (decision 10(a)): every named marker must carry
-/// the watch_path — here two distinct scaffold markers share the
-/// `pulse` leaf, one animates and one freezes. The frozen member
-/// stalls the union digest and fires. The watch goes through the
-/// markers' OWN reflect data — there is no Transform-tier
-/// fallback under marker-union doctrine (that two-tier form is a
-/// separate, unmerged feature).
-#[test]
-fn union_stagnation_watches_every_named_marker() {
-    let _slot = common::run_slot();
-    let mut app = App::new();
-    app.register_type::<MuWall>();
-    app.register_type::<MuCrane>();
-    app.register_type::<Transform>();
-    // The crane pulses (digest changes every frame); the wall is
-    // frozen (the statue: its leaf never changes).
-    app.world_mut()
-        .spawn((MuCrane { pulse: 0.0 }, Transform::from_xyz(0.0, 0.0, 0.0)));
-    app.world_mut()
-        .spawn((MuWall { pulse: 7.0 }, Transform::from_xyz(1.0, 0.0, 0.0)));
-    // Only the crane pulses; the wall sits statue-still (the
-    // scaffold-still defect shape). The Transform wiggles keep
-    // frozen_world quiet: the finding we assert must come from
-    // entity_stagnation, not liveness.
-    app.add_systems(Update, |mut q: Query<(&mut MuCrane, &mut Transform)>| {
-        for (mut c, mut t) in q.iter_mut() {
-            c.pulse += 0.1;
-            t.rotation.z += 0.1;
-        }
-    });
-    app.add_systems(Update, |mut q: Query<&mut Transform, Without<MuCrane>>| {
-        for mut t in q.iter_mut() {
-            t.translation.y += 0.01;
-        }
-    });
-    let inv = r#"
-        "name": "scaffold_alive",
-        "rule": "entity_stagnation",
-        "target_selector": {"with_component_any": {"names": ["MuWall", "MuCrane"]}},
-        "watch_path": "pulse",
-        "window_s": 2.0,
-        "sampling_s": 0.5"#;
-    let report = run_scenario(&mut app, &scenario_with_invariant(inv)).unwrap();
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Fail);
-    assert!(
-        report
-            .violations
-            .iter()
-            .any(|v| v.rule == "entity_stagnation"),
-        "the frozen MuWall member must stall the union digest"
-    );
-}
-
-// ---------------------------------------------------------------------------
-// Render twin: prose must label the union, not "all"
-// ---------------------------------------------------------------------------
-
-/// Every finding / held record that names the selector must
-/// render the union (NG-1): `MuA|MuB`, never a bare `all` or a
-/// single name pretending to be the whole scope. The passing
-/// (GREEN) run's HELD record carries the render; the failing
-/// run's finding target field is the invariant NAME by design,
-/// so the held trace is where the union label lives.
 #[test]
 fn findings_render_the_union_not_all() {
     let _slot = common::run_slot();
@@ -489,83 +420,6 @@ fn findings_render_the_union_not_all() {
 /// (union target) are obligated when carrying any of the named
 /// task markers (union order selector names the OBLIGATED
 /// subset) — membership resolves on ANY named member.
-#[test]
-fn union_eventually_enters_with_union_order_selector() {
-    let _slot = common::run_slot();
-    let mut app = App::new();
-    app.register_type::<MuA>();
-    app.register_type::<MuB>();
-    app.register_type::<MuC>();
-    app.register_type::<Transform>();
-    // A tasked courier already inside the depot — satisfied.
-    app.world_mut()
-        .spawn((MuA(0.0), MuC(0.0), Transform::from_xyz(0.0, 0.0, 0.0)));
-    // A tasked courier in the wild, never entering — must MISS.
-    // (order_selector names the OBLIGATED subset: without MuC the
-    // wild courier is exempt and the rule honestly passes.)
-    app.world_mut()
-        .spawn((MuB(0.0), MuC(0.0), Transform::from_xyz(5.0, 0.0, 0.0)));
-    add_moving_background(&mut app);
-    let inv = r#"
-        "name": "couriers_reach_depot",
-        "rule": "eventually_enters",
-        "target_selector": {"with_component_any": {"names": ["MuA", "MuB"]}},
-        "order_selector": {"with_component_any": {"names": ["MuC", "MuA"]}},
-        "region": {"center": [0.0, 0.0, 0.0], "half_extents": [1.0, 1.0, 1.0]}"#;
-    let report = run_scenario(&mut app, &scenario_with_invariant(inv)).unwrap();
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Fail);
-    assert!(
-        report
-            .violations
-            .iter()
-            .any(|v| v.rule == "eventually_enters"),
-        "the never-entering obligated MuB courier must fire"
-    );
-}
-// Forbidden-region twin: union targets
-// ---------------------------------------------------------------------------
-
-/// Forbidden to EVERY named population (union), an incursion by
-/// any member fires — the do-not-enter zone over a marker union.
-#[test]
-fn union_forbidden_region_fires_on_any_member_incursion() {
-    let _slot = common::run_slot();
-    let mut app = App::new();
-    app.register_type::<MuA>();
-    app.register_type::<MuB>();
-    app.register_type::<Transform>();
-    // Inside the zone: a MuA (union member).
-    app.world_mut()
-        .spawn((MuA(0.0), Transform::from_xyz(0.0, 0.0, 0.0)));
-    // Far away: a MuB member (clean).
-    app.world_mut()
-        .spawn((MuB(0.0), Transform::from_xyz(9.0, 0.0, 0.0)));
-    let inv = r#"
-        "name": "no_go_union",
-        "rule": "forbidden_region",
-        "target_selector": {"with_component_any": {"names": ["MuA", "MuB"]}},
-        "region": {"center": [0.0, 0.0, 0.0], "half_extents": [1.0, 1.0, 1.0]},
-        "window_s": 1.0"#;
-    let report = run_scenario(&mut app, &scenario_with_invariant(inv)).unwrap();
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Fail);
-    assert!(
-        report
-            .violations
-            .iter()
-            .any(|v| v.rule == "forbidden_region"),
-        "the MuA incursion must fire under the union"
-    );
-}
-
-// ---------------------------------------------------------------------------
-// Vacuity-bookkeeping twin (M3): one name matching is enough
-// ---------------------------------------------------------------------------
-
-/// A union where only ONE name ever matched (MuAbsent never
-/// instantiates) must NOT be vacuous — the vacuity bookkeeping
-/// keys per-invariant, and the "union resolving only one name"
-/// shape is a judged rule, not a vacuous one. The negative
-/// control for the all-names-required mutation.
 #[test]
 fn partially_instantiated_union_is_not_vacuous() {
     let _slot = common::run_slot();

@@ -35,9 +35,6 @@ const VOLATILE: &[&str] = &[
     "/issue_gate/path",
 ];
 
-/// Rule whose findings depend on GPU readback timing.
-const GPU_TIMED_RULE: &str = "screen_liveness";
-
 /// Environment variable that switches [`check`] from comparing to writing.
 pub const UPDATE_ENV: &str = "UPDATE_GOLDEN";
 
@@ -52,30 +49,11 @@ fn snapshot_path(name: &str) -> PathBuf {
 
 /// The report as JSON with the volatile fields masked.
 ///
-/// Pixel screen liveness depends on when asynchronous GPU readbacks
-/// finish. In reports where it ran: its section and its findings are
-/// dropped and the finding summary is masked (its counts include those
-/// findings). The decision depends only on the section
-/// being present, never on what the GPU timing produced, so both sides
-/// of a comparison are masked the same way.
-///
 /// The value is written to text and read back, exactly as a snapshot
 /// file is, so floats compare the same way on both sides.
 pub fn normalized(report: &PlaytestReport) -> Value {
     let mut value = serde_json::to_value(report).expect("report serializes");
-    let gpu_timed = value
-        .pointer("/screen_liveness")
-        .is_some_and(|section| !section.is_null());
-    if let Some(object) = value.as_object_mut() {
-        object.remove("screen_liveness");
-    }
-    if let Some(Value::Array(violations)) = value.pointer_mut("/violations") {
-        violations.retain(|v| v.get("rule").and_then(Value::as_str) != Some(GPU_TIMED_RULE));
-    }
-    let mut patterns: Vec<&str> = VOLATILE.to_vec();
-    if gpu_timed {
-        patterns.push("/finding_summary");
-    }
+    let patterns: Vec<&str> = VOLATILE.to_vec();
     for pattern in patterns {
         let segments: Vec<&str> = pattern.split('/').skip(1).collect();
         mask(&mut value, &segments);

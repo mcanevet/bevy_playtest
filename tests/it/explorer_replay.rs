@@ -296,56 +296,6 @@ fn early_episode_gating_violation_survives_merge() {
 }
 
 #[test]
-fn stalled_live_episode_is_not_audited_with_full_duration() {
-    let _slot = common::run_slot();
-    let build = || {
-        let mut app = game();
-        app.add_systems(Startup, |mut commands: Commands| {
-            commands.spawn((Name::new("ReplayTarget"), Transform::default()));
-        })
-        .add_systems(
-            Update,
-            move |generation: Res<Generation>, mut q: Query<&mut Transform, With<Name>>| {
-                // Replay generation enters the region on the Won screen.
-                if generation.0 > 1 {
-                    for mut t in q.iter_mut() {
-                        t.translation.x = 1.0;
-                    }
-                }
-            },
-        );
-        app
-    };
-    let scenario: bevy_playtest::scenario::Scenario = serde_json::from_str(
-        r#"{"bot":{"type":"explorer","seed":1,"raw_surface":{"keys":["KeyM","KeyN"],"mouse_buttons":[]}},"duration_s":12.0,"tps":60,"invariants":[{"name":"replay_target_reached","rule":"eventually_enters","target_selector":{"with_component":{"name":"Name"}},"region":{"center":[1.0,0.0,0.0],"half_extents":[0.5,0.5,0.5]},"after_s":0.0,"before_s":10.0}]}"#,
-    )
-    .unwrap();
-    let report = run_scenario_with_archive(build, &scenario).expect("archived run completes");
-    let archive = report.archive.expect("archive");
-    assert!(
-        archive.replays_landed >= 1,
-        "replay must have happened: {archive:?}"
-    );
-    assert!(
-        !report
-            .violations
-            .iter()
-            .any(|v| v.rule == "eventually_enters"),
-        "truncated live episode must not produce a false eventually_enters miss: {:?}",
-        report
-            .violations
-            .iter()
-            .map(|v| (
-                v.rule.clone(),
-                v.first_frame,
-                v.last_frame,
-                v.detail.clone()
-            ))
-            .collect::<Vec<_>>()
-    );
-}
-
-#[test]
 fn report_sections_merge_across_episodes() {
     let _slot = common::run_slot();
     let scenario: bevy_playtest::scenario::Scenario = serde_json::from_str(
@@ -516,49 +466,6 @@ fn entity_matched_only_in_earlier_episode_is_not_vacuous() {
 /// A different entity allocated at the same (index, generation) in a
 /// later fresh App must never discharge an earlier episode's obligation.
 #[test]
-fn cross_episode_same_index_entity_cannot_satisfy_previous_obligation() {
-    let _slot = common::run_slot();
-    static GENERATION: AtomicUsize = AtomicUsize::new(0);
-    let build = || {
-        let generation = GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
-        let mut app = game();
-        app.add_systems(Startup, move |mut commands: Commands| {
-            // Same spawn order every episode => same entity index.
-            commands.spawn((
-                Name::new("EeReplayTarget"),
-                Transform {
-                    translation: if generation == 1 {
-                        Vec3::new(0.0, 0.0, 0.0)
-                    } else {
-                        Vec3::new(10.0, 0.0, 0.0)
-                    },
-                    ..default()
-                },
-            ));
-        });
-        app
-    };
-    let scenario: bevy_playtest::scenario::Scenario = serde_json::from_str(
-        r#"{"bot":{"type":"explorer","seed":1,"raw_surface":{"keys":["KeyM","KeyN"],"mouse_buttons":[]}},"duration_s":12.0,"tps":60,"invariants":[{"name":"obligated_enters","rule":"eventually_enters","target_selector":{"with_component":{"name":"Name"}},"order_selector":{"with_component":{"name":"Name"}},"region":{"center":[10.0,0.0,0.0],"half_extents":[0.5,0.5,0.5]},"after_s":0.0,"before_s":10.0}]}"#,
-    )
-    .unwrap();
-    let report = run_scenario_with_archive(build, &scenario).expect("archived run completes");
-    let archive = report.archive.expect("archive");
-    assert!(archive.replays_landed >= 1, "replay happened: {archive:?}");
-    assert!(
-        report
-            .violations
-            .iter()
-            .any(|v| v.rule == "eventually_enters" && v.target == "obligated_enters"),
-        "episode-0 obligation must stay missed even though a later episode's \
-         different entity at the same key entered: {:?}",
-        report.violations
-    );
-}
-
-/// A replay timeout firing on the last budgeted frame is still the
-/// final episode: carried progress samples must be audited.
-#[test]
 fn abandoned_replay_at_budget_end_still_audits_progress() {
     let _slot = common::run_slot();
     let build = || {
@@ -645,10 +552,8 @@ fn earlier_episode_progress_stall_is_reported_from_merged_samples() {
 #[derive(Resource, Default)]
 struct T4FrameCount(u64);
 
-/// A `stays` predicate established in episode 0 must not produce a false
-/// escape when a fresh replay App initializes violating it, and an armed
-/// `response` from the discarded episode 0 must neither fire nor be
-/// serviced in the replay App.
+/// An armed `response` from the discarded episode 0 must neither fire
+/// nor be serviced in the fresh replay App.
 #[test]
 fn temporal_machines_reset_at_fresh_app_episode_boundary() {
     let _slot = common::run_slot();
@@ -667,10 +572,10 @@ fn temporal_machines_reset_at_fresh_app_episode_boundary() {
                     // Episode 0 holds the stays predicate (depth le 10),
                     // then arms the response late enough that its 2.5s
                     // window does not elapse before the live episode
-                    // stalls. Fresh replay Apps initialize the stays
-                    // predicate violating (50) and the response below
-                    // arm_above but far enough from the old armed value to
-                    // look like a stale shortfall (2.5).
+                    // stalls. Fresh replay Apps re-seed the response
+                    // machine below arm_above but far enough from the
+                    // old armed value to look like a stale shortfall
+                    // (2.5).
                     if generation == 1 {
                         board.depth = 10.0;
                         board.restarts = if frames.0 >= 100 { 4.0 } else { 1.0 };
@@ -684,7 +589,6 @@ fn temporal_machines_reset_at_fresh_app_episode_boundary() {
     };
     let scenario: bevy_playtest::scenario::Scenario = serde_json::from_str(
         r#"{"bot":{"type":"explorer","seed":1,"raw_surface":{"keys":["KeyM","KeyN"],"mouse_buttons":[]}},"duration_s":12.0,"tps":60,"invariants":[
-            {"name":"stays_probe","rule":"stays","resource":"T4Board","path":"depth","check":"le","value":10.0,"window_s":1.0},
             {"name":"response_probe","rule":"response","resource":"T4Board","path":"restarts","arm_above":3.0,"drop":2.0,"window_s":2.5}
         ]}"#,
     )
@@ -694,14 +598,6 @@ fn temporal_machines_reset_at_fresh_app_episode_boundary() {
     assert!(
         archive.replays_attempted >= 1,
         "a replay episode must follow the stalled live episode: {archive:?}"
-    );
-    assert!(
-        !report
-            .violations
-            .iter()
-            .any(|v| v.rule == "stays" && v.target == "stays_probe"),
-        "fresh replay App must not fire a false stays escape: {:?}",
-        report.violations
     );
     assert!(
         !report
