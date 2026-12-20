@@ -1394,8 +1394,9 @@ pub(super) fn run_scenario_inner(
                         .get_resource::<PlaytestSettleReady>()
                         .and_then(|h| h.failure_reason().map(str::to_string));
                     if hook_ready {
-                        // Ready: pre-settle exit; hook state persists
-                        // across replay episodes (never reset here).
+                        // Ready: pre-settle exit. Hook state is per-episode
+                        // (a fresh App starts Pending); only a same-episode
+                        // snapshot restore can carry `ready` over.
                         break (crate::state::SettleResult::Quiet, true, false);
                     }
                     if let Some(reason) = hook_failure {
