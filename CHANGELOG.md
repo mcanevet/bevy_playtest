@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [0.42.2](https://github.com/mcanevet/bevy_playtest/compare/v0.42.1...v0.42.2) - 2026-12-20
+
+### Fixed
+
+- *(captures)* include the UI layer in authored screenshot captures
+
+### Other
+
+- ci Update Rust crate libc to 0.2.192 ([#295](https://github.com/mcanevet/bevy_playtest/pull/295))
+
 ## [0.42.1](https://github.com/mcanevet/bevy_playtest/compare/v0.42.0...v0.42.1) - 2026-12-19
 
 ### Other
