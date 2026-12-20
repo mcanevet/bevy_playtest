@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.42.1](https://github.com/mcanevet/bevy_playtest/compare/v0.42.0...v0.42.1) - 2026-12-19
+
+### Other
+
+- *(readme)* quote committed baseline numbers in detection and exploration claims ([#292](https://github.com/mcanevet/bevy_playtest/pull/292))
+
 ## [0.42.0](https://github.com/mcanevet/bevy_playtest/compare/v0.41.0...v0.42.0) - 2026-12-19
 
 ### Fixed
