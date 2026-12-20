@@ -1085,8 +1085,7 @@ member.
   frame count per pair, capped, truncation-disclosed) so a
   handoff A–B → A–C cannot hide the persistent offender A.
   `window_s` is required on `pairwise_separation` (a windowless
-  form is rejected at load — unlike
-  `forbidden_region`, pairwise has no instant-fire variant) and
+  form is rejected at load) and
   is measured in DRIVER UNITS like
   `stagnant_resource`'s window: declare
   `driver_path`/`driver_resource` for a game-clock soak (both
