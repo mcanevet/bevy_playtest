@@ -93,8 +93,8 @@ Public API surface for integrators.
   growing, units repositioning, meters filling) is not. That is why a
   stall gates only when the scenario declares what progress means
   (`markers`, `include_paths`, mode `markers`, or `require_surface`):
-  undeclared, the same evidence is the informational
-  `stalled_progress_advisory`, since a window where no count moves is
+  undeclared, the oracle is silent (rules-audit demote), since a
+  window where no count moves is
   as often a quiet stretch as a dead game. Declaring
   `include_paths`/`markers` adds VALUE channels (each resource's
   canonical value hash, compared per sample), never a change to the
@@ -103,14 +103,12 @@ Public API surface for integrators.
   `sample_s·tps` must be a whole frame count and `window_s` a whole
   multiple of it (the default config rides along unvalidated and is
   re-quantized coherently instead). When nothing
-  game-verifiable is in scope, an undeclared scenario without
-  `strict_warnings` folds that empty-surface evidence into the
-  informational `stalled_progress_advisory`; a scenario that declares
-  progress or sets `strict_warnings: true` gets
-  `progress_surface_empty`, gating under `strict_warnings: true` or
-  `progress.require_surface: true` (the built-in battery does not set
-  either, so a stock game with no reflected game component types passes
-  with the advisory). Verdicts require
+  game-verifiable is in scope, a scenario that declares
+  progress gets the warn-only `progress_surface_empty` note
+  (reported, never gating — no escalation knob gates it); an
+  undeclared scenario is silent (the built-in battery does not declare
+  progress, so a stock game with no reflected game component types
+  passes clean). Verdicts require
   at least one complete window, so runs shorter than `window_s` get
   samples but no progress verdict. Per-run samples are exported in the
   report's `progress_samples` series.

@@ -55,16 +55,13 @@
   `warn_only` split the `violations` rows by verdict class under
   the SAME escalation context the verdict used:
   `strict_warnings` escalates `log_warn` /
-  `progress_surface_empty` / `stalled_progress_advisory` to gating and
-  `liveness.progress.require_surface` escalates
-  `progress_surface_empty`; an undeclared scenario without
-  `strict_warnings` reports an empty progress surface as
-  `stalled_progress_advisory` rather than `progress_surface_empty` —
+  `frozen_world_idle` to gating; the demoted progress advisories
+  (`stalled_progress_advisory`, `progress_surface_empty`) are
+  warn-only under every escalation knob and (since the demote)
+  emitted only for scenarios that declare what progress means —
   the summary can never disagree with
   the status line. `warn_only` covers informational notes plus
-  `log_warn`/`progress_surface_empty`/`stalled_progress_advisory` on
-  runs that did not
-  escalate them. `near_misses` rows
+  `log_warn` on runs that escalated it. `near_misses` rows
   carry the pass-side near-miss story for passing episode-tier
   invariants that discarded at least one sub-soak episode:
   `invariant`, `rule`, `discarded_subsoak_episodes`, the worst

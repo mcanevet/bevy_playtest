@@ -260,14 +260,15 @@ scripted-input families, and every class of load-time rejection.
                                    //  configs must be a whole multiple of sample_s
                                    //  and sample_s a whole number of frames
       "sample_s": number,         // default 0.25; sampling cadence (whole frames)
-      "require_surface": false    // empty verifiable surface → Fail (see below)
+      "require_surface": false    // declare progress: opts the scenario into
+                                   //  progress findings — an empty verifiable
+                                   //  surface is reported warn-only
+                                   //  (progress_surface_empty), never Fail
     }                             // a stall gates (stalled_progress) only when markers,
                                    //  include_paths, mode "markers" or require_surface
-                                   //  declare progress; otherwise it is the informational
-                                   //  stalled_progress_advisory. Likewise an empty surface
-                                   //  in an undeclared, non-strict scenario folds into
-                                   //  stalled_progress_advisory instead of
-                                   //  progress_surface_empty
+                                   //  declare progress; an undeclared scenario is
+                                   //  silent (rules-audit demote), as it is about
+                                   //  an empty surface
   }
 }
 ```

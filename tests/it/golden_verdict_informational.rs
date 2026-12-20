@@ -19,9 +19,8 @@
 //! The fix (same precedent as the informational-fingerprint skip):
 //! the UNEXPECTED/"stay alone" loop exempts entries the run's OWN
 //! verdict classified as non-gating, under the SAME escalation
-//! context the verdict used (`strict_warnings` /
-//! `progress.require_surface` escalate `log_warn` /
-//! `progress_surface_empty` — stamped on the report so the
+//! context the verdict used (`strict_warnings` escalates
+//! `log_warn`/`frozen_world_idle` — stamped on the report so the
 //! parent-side classifier cannot drift from the child-side one;
 //! `driver::is_progress_informational_public` is the shared
 //! classifier). Presence clauses are NOT weakened: a PINNED
@@ -54,8 +53,8 @@ const TELEPORT_AND_BOUNDS_SCENARIO: &str = r#"{
 
 /// The noise-only scenario: same clicks, no invariant — the report
 /// carries the informational teleport disclosure and (this app
-/// registers no reflected types) the informational
-/// `progress_surface_empty` note, but no GATING finding. A clean
+/// registers no reflected types, and progress is undeclared) nothing
+/// else, but no GATING finding. A clean
 /// golden-verdict target whose only surprises can be informational.
 const TELEPORT_ONLY_SCENARIO: &str = r#"{
     "bot": {"type": "scripted", "seed": 42,

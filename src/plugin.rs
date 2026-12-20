@@ -1753,13 +1753,14 @@ pub fn smoke_scenario() -> Result<crate::scenario::Scenario, String> {
 /// grace — shorter than the run so the liveness oracle CAN fire;
 /// static-screen games are covered by the grace, not by an unreachable
 /// oracle). Progress-liveness runs in auto mode; a game with no
-/// reflected game-state types gets an informational
-/// `stalled_progress_advisory` (folded from the empty surface, with the
-/// blind spot stated in the report) instead of failing, so the quick
-/// start is green on a stock game. The battery declares no progress
-/// either, so a stall is the same informational advisory. A scenario
-/// file with `"liveness": {"progress": {"require_surface": true}}` makes
-/// both gate under `progress_surface_empty` / `stalled_progress`.
+/// reflected game-state types reports nothing extra (rules-audit
+/// demote: an empty surface in an undeclared scenario is silent), so
+/// the quick start is green on a stock game. The battery declares no
+/// progress either, so a stall is silent too. A scenario file that
+/// declares progress — e.g.
+/// `"liveness": {"progress": {"require_surface": true}}` — opts in: a
+/// stall gates under `stalled_progress`, and an empty surface is
+/// reported warn-only under `progress_surface_empty`.
 /// Multi-seed aggregation lands with the runner-side battery
 /// API; the takeover runs one pass per process by design (replay
 /// verification needs process-clean state).

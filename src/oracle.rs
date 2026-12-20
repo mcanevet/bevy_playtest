@@ -296,13 +296,10 @@ struct Progress {
 impl Oracle for Progress {
     fn install(&mut self, app: &mut App, scenario: &Scenario) {
         if scenario.liveness.progress.mode != crate::scenario::ProgressMode::Off {
-            app.insert_resource(
-                crate::progress::ProgressRecorder::new(
-                    scenario.liveness.progress.clone(),
-                    scenario.tps as u64,
-                )
-                .with_strict_warnings(scenario.strict_warnings),
-            );
+            app.insert_resource(crate::progress::ProgressRecorder::new(
+                scenario.liveness.progress.clone(),
+                scenario.tps as u64,
+            ));
         }
     }
 
