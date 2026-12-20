@@ -646,11 +646,14 @@ pub(super) fn run_scenario_inner(
         app.insert_resource(ReplayPass(Pass::A));
     }
     // Readiness hook (issue #299): harness-installed, Pending, BEFORE
-    // the first update of settle-enabled runs. Across replay episodes
-    // it is NOT reset (insert-if-absent): hook state persists — the
-    // restored world may already be ready, and the settle phase then
-    // exits quiet with zero additional updates. Inert in non-settle
-    // runs (the driver never reads it; game calls insert on demand).
+    // the first update of settle-enabled runs. WITHIN one episode the
+    // hook is insert-if-absent, so a snapshot restore that carries an
+    // already-ready hook keeps it ready and the settle phase exits
+    // quiet with zero additional updates. Each replay EPISODE builds a
+    // fresh App (episodes.rs), so a fresh episode starts with a fresh
+    // Pending hook — the game re-marks readiness there. Inert in
+    // non-settle runs (the driver never reads it; game calls insert
+    // on demand).
     if scenario.settle_assets {
         PlaytestSettleReady::insert_marked(app.world_mut());
     }

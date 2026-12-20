@@ -2499,7 +2499,13 @@ the start of recording until the GAME asserts readiness:
 - `"settle_deadline_s": number` — the WALL-CLOCK settle deadline
   (default 30 when settle_assets is true). Checked COOPERATIVELY
   between settle updates: an infinite hang inside one `app.update()`
-  is not preemptible by it (as with any normal-run hang). A game that
+  is not preemptible by it (as with any normal-run hang). The deadline
+  timer starts AFTER the first (Startup) update and the ensure/snapshot
+  work, so slow startup does not consume deadline budget (the report's
+  `updates` count still includes that first update). Note the corollary
+  for metrics: `wall_time_s` measures the RECORDED run only — the
+  settle prelude (including a timeout that consumed up to the deadline)
+  is excluded from it. A game that
   never marks ready within the deadline fails LOUDLY with a GATING
   `settle_deadline` finding; a game that calls `fail` fails with a
   GATING `settle_failed` finding naming the game's reason. There is no
@@ -2537,8 +2543,11 @@ fn mark_ready_when_constituted(
 Games should mark ready when the CURRENT world is constituted, and
 keep pre-ready update behavior idempotent/convergent (or gate gameplay
 on their own readiness state): zero-delta settle updates repeat
-arbitrarily many times, and a replay episode does NOT reset the hook
-(a restored world that was already ready stays ready).
+arbitrarily many times. Hook persistence is per-EPISODE scope: each
+replay episode builds a fresh App, so a fresh episode starts with a
+fresh Pending hook and the game re-marks readiness there; only a
+snapshot RESTORE within the same episode can carry an already-ready
+hook over (insert-if-absent keeps it ready).
 
 Document-only limitations (allowed, no rejection):
 - Zero-delta freezes Bevy `Time` only — NOT the number of updates or

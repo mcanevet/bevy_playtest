@@ -124,7 +124,10 @@
   scenario key of the issue fingerprints; the seed sweep reads it to
   key findings exactly as the child would
 - `schema_version`, `frame_count`, `tps`, `simulated_duration_s`,
-  `wall_time_s`, `error`
+  `wall_time_s` (the recorded run's wall-clock time; on a
+  `settle_assets: true` scenario it measures RECORDED-run time only —
+  the settle prelude is excluded, so a settle timeout may consume up to
+  the authored deadline without appearing in `wall_time_s`), `error`
 - `effective_seeds` (battery runs only, omitted when empty): the
   effective bot seed(s) after precedence (`seed_override` >
   external `bot_overrides.seed` > scenario/builtin seed), matching the

@@ -188,8 +188,15 @@ fn pass_indexed_fixture_diverges_without_settle() {
 /// report's settle block records a hook-signaled quiet phase with
 /// unrecorded updates that consumed no frame budget.
 ///
-/// RED proof (mechanism neuter: `if scenario.settle_assets` -> `if
-/// false` in run_scenario_inner — one clause): the prelude never ran,
+/// RED proof (impl-review NIT 4 corrected note): the FULL neuter
+/// requires neutralizing ALL settle-conditional branches TOGETHER —
+/// the prelude condition (`if scenario.settle_assets` -> `if false`)
+/// AND the state-trace deferral that arms with it (the `then(|| install)`
+/// in the state-trace RefCell and the post-prelude install). Disabling
+/// only the prelude block leaves the trace uninstalled while the
+/// recorded loop expects it, tripping the state-trace invariant panic
+/// before the divergence assertion — an infra panic, not the claimed
+/// failure. With both branches neutralized: the prelude never ran,
 /// the loader raced to frame 0 unevenly, `replay_divergence` fired,
 /// `report.settle` stayed None, and this twin FAILED at the
 /// `replay_divergence` assertion. Restored: GREEN.
@@ -643,6 +650,21 @@ fn settle_resources_are_digest_invisible() {
     assert_eq!(
         r1.state_digest, r2.state_digest,
         "the digest must not see the harness resources"
+    );
+    // Capability-census equality (r2 R6 + impl-review NIT 1b): the
+    // census's reflected-gameplay-types count must not move either —
+    // the resources are excluded by the same engine/harness path
+    // filter, and neither registration nor presence may change it.
+    let census = |r: &PlaytestReport| {
+        r.capability_census
+            .as_ref()
+            .expect("census attached to every completed run")
+            .clone()
+    };
+    assert_eq!(
+        census(&r1),
+        census(&r2),
+        "the capability census must not see the harness resources"
     );
     assert_eq!(r1.frame_count, r2.frame_count);
     // Non-settle scenario: no settle block either way.

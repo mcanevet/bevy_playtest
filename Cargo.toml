@@ -228,6 +228,15 @@ name = "takeover_demo_nondet"
 path = "src/bin/takeover_demo_nondet.rs"
 required-features = ["takeover"]
 
+# Takeover-child ReplayPass twin (issue #299): observes its own pass
+# label at Startup (before the first update) and writes it to
+# BEVY_PLAYTEST_PASSB_OBS for the parent test to assert. Test-child
+# game only — excluded from packaging like the other demos.
+[[bin]]
+name = "takeover_demo_passb"
+path = "src/bin/takeover_demo_passb.rs"
+required-features = ["takeover"]
+
 [[bin]]
 name = "takeover_demo_nondet_resource"
 path = "src/bin/takeover_demo_nondet_resource.rs"
