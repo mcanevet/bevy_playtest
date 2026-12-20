@@ -888,12 +888,12 @@ impl CaptureEngine {
             use bevy_ui::UiTargetCamera;
             if let Some(cam) = self.camera {
                 for e in std::mem::take(&mut self.ui_roots_retargeted) {
-                    if world.get::<UiTargetCamera>(e).is_some_and(|u| u.0 == cam) {
-                        match world.get_entity_mut(e) {
-                            Ok(mut em) => {
-                                em.remove::<UiTargetCamera>();
-                            }
-                            Err(_) => {}
+                    if world
+                        .get::<UiTargetCamera>(e)
+                        .is_some_and(|u| u.0 == cam)
+                    {
+                        if let Ok(mut em) = world.get_entity_mut(e) {
+                            em.remove::<UiTargetCamera>();
                         }
                     }
                 }
