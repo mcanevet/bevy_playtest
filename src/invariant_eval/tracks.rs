@@ -13,7 +13,7 @@ use super::*;
 // violates when it disagrees with EVERY leader). Disagreement
 // beyond `tolerance` is an excursion observation keyed by the
 // follower entity; the fold, soak, drain, vacuity and cost
-// doctrines all follow entity_containment verbatim.
+// doctrines follow the shared episode/soak doctrine verbatim.
 //
 // The self-pair form (follower and leader the same entity,
 // leaves differing) is FIRST-CLASS — the pile discriminator's
@@ -700,7 +700,7 @@ fn leader_selector_name(inv: &Invariant) -> String {
 
 /// Run-end drain: a disagreement still open at the last frame is
 /// judged like any other closed episode (the
-/// close_entity_containment_episodes doctrine).
+/// close_pairwise_episodes doctrine).
 pub fn close_tracks_episodes(world: &mut World) {
     let invariants: Vec<Invariant> = world
         .get_resource::<ScenarioInvariants>()

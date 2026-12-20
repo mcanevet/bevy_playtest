@@ -887,27 +887,13 @@ pub(crate) fn not_a_reflected_component_message(name: &str) -> String {
         "type '{name}' is registered in the game's TypeRegistry but is not a \
          reflected component (missing ReflectComponent data — add \
          #[reflect(Component)] alongside #[derive(Reflect)], then \
-         App::register_type. The value-reading rules (component_check, \
-         entity_stagnation) need this \
-         attribute; the marker-membership rules (pairwise_separation, \
-         forbidden_region, nodes_in_bounds, spawn_safety, \
-         derived_transform_consistency) accept the registration alone)"
+         App::register_type. The value-reading rule (component_check) \
+         needs this attribute; the marker-membership rules \
+         (pairwise_separation, nodes_in_bounds) accept the \
+         registration alone)"
     )
 }
 
-/// Definite resolution of an entity_stagnation watch path against
-/// the registry — NO live instance needed. Walks the path's static
-/// type information: struct fields via `StructInfo::field`, enum
-/// VARIANT names via `EnumInfo::variant` (the variant-qualified
-/// path `state.Queued.waited` walks component field `state` →
-/// variant `Queued` → field `waited`), and struct-variant fields
-/// via `StructVariantInfo::field`. This is leaf_where's safety
-/// hinge: a variant typo in either `watch_path` or `leaf_where`
-/// is a CONFIG error caught at probe time, never a silent
-/// "never true" that masquerades as a passing workload fact. A
-/// path that resolves here can STILL fail per-instance at run
-/// time (an entity whose enum currently holds a different
-/// variant) — that is the leaf_where precondition, not an error.
 /// Static probe for a tracks leaf path: walk the dotted path
 /// against a component's reflect TYPE INFO without a live
 /// instance, supporting BOTH named-field descent (structs,

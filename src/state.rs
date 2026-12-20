@@ -1109,7 +1109,7 @@ impl PlaytestReport {
         let mut near_misses: Vec<NearMissRow> = Vec::new();
         for h in &self.held_invariants {
             // Episode-tier held entries carry the near-miss fields;
-            // anything else (flat tiers, spawn_safety) has nothing
+            // anything else (flat tiers) has nothing
             // to summarize here.
             let (Some(episodes), Some((worst_span, worst_span_frame)), Some(soak)) = (
                 h.episodes_observed,

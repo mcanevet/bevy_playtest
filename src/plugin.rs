@@ -296,17 +296,6 @@ pub struct TakeoverConfig {
     pub params: crate::params::ScenarioOverrides,
 }
 
-/// Per-entity opt-out honored by `derived_transform_consistency` in
-/// ANY selection mode: attach it once to an entity that legitimately
-/// writes its `GlobalTransform` after transform propagation (camera
-/// smoothing ghosts, interpolation layers) and the rule ignores that
-/// entity, scoped to that rule alone — no other enumeration or
-/// oracle consults it. Reflect-registered under takeover so the
-/// selector/exclude grammar can coherently co-name it, but never a
-/// requirement: the component is plain ECS, usable whether or not
-/// this game reflects its own types.
-///
-/// Defined in `invariant_eval` (always compiled) because the
 fn read_env_config() -> Result<Takeover, String> {
     for (key, _) in std::env::vars_os() {
         let Some(key) = key.to_str() else { continue };
