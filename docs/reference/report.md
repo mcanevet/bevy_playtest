@@ -70,6 +70,16 @@
   on clean fixtures and planted bugs.
   Both require benchmark validation on clean fixtures and planted bugs
   before any promotion to gating.
+  `replay_divergence` is the two-pass determinism verdict (GATING:
+  `verify_replay: true` compares per-frame fingerprints and the opt-in
+  state-digest series; see `replay_verified` below). The settle prelude
+  (`settle_assets: true`, issue #299) adds two GATING rules of its own:
+  `settle_deadline` (the game never marked `PlaytestSettleReady` ready
+  within `settle_deadline_s`; the deadline is a cooperative wall-clock
+  guard checked between settle updates) and `settle_failed` (the game
+  itself called `PlaytestSettleReady::fail(reason)`). Both end the run
+  before recorded frame 0; the outcome also lands in the report's
+  `settle` block. Settle-era `quiet` never gates.
 - `finding_summary`: top-level skim-guard block (absent on crash
   stubs and pre-field reports; additive). `gating` /
   `warn_only` split the `violations` rows by verdict class under
@@ -667,6 +677,18 @@ recorded key substituted at least one token; unused keys reject at load), and
   it away. Absent = verification was not requested, or the report
   is a stub that never ran one (including a lint-mode stub, which
   runs zero game passes, not one).
+- `settle` (absent when the scenario did not set `settle_assets: true`, and
+  absent on crash stubs): the settle prelude's outcome — `{ ran, outcome,
+  updates, deadline_s, via_hook }`. `outcome` is `quiet` (the game marked
+  `PlaytestSettleReady`; the run proceeded to recorded frame 0), `timeout`
+  (the wall-clock deadline expired without readiness — GATING
+  `settle_deadline` finding) or `failed` (the game called `fail(reason)` —
+  GATING `settle_failed` finding naming the game's reason). `updates` counts
+  ALL settle-phase `app.update()` calls including the first (Startup) one;
+  they are unrecorded and consume no frame budget. `deadline_s` is the
+  effective wall-clock deadline (authored value or the 30 s default).
+  `via_hook` is true iff completion was signaled by the game's readiness
+  hook. Additive field: older reports deserialize with `settle` absent.
 - `lw_declared`, `lw_tap_stats` (`input-readers` builds): the game's
   declared Leafwing bindings as read from its `InputMap`s, and the
   per-run intent-tap press/fire statistics

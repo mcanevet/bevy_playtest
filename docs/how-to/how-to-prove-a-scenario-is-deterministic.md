@@ -26,6 +26,46 @@ dependencies). The
 [deterministic boot reference](../reference/deterministic-boot.md)
 explains the usual causes and the game-side fixes.
 
+### Asynchronous startup loads (the settle prelude)
+
+A common replay-divergence class is NOT hidden nondeterminism but an
+asynchronous startup: asset loads complete at IO-scheduling speed, so
+one pass reaches recorded frame 0 with the world constituted and the
+other without it. Page-cache warming hides it on your machine and CI
+rediscovers it. The opt-in fix is the settle prelude:
+`"settle_assets": true` pauses recording until the game marks
+`bevy_playtest::PlaytestSettleReady` (or the wall-clock
+`settle_deadline_s` hard-fails the run — never a silent pass):
+
+```json
+{
+  "bot": { "type": "scripted", "key_presses": [{ "key": "KeyW", "frame": 30 }] },
+  "duration_s": 10.0,
+  "settle_assets": true,
+  "verify_replay": true
+}
+```
+
+Know what it does and does not guarantee:
+
+- Zero-delta settle updates freeze Bevy `Time` — NOT the number of
+  updates, wall clocks (`Instant::now`), or audio-device clocks. The
+  readiness hook is the game's assertion that running arbitrarily many
+  zero-delta updates on its partially-loaded world is safe and
+  idempotent (or that gameplay is gated on its own readiness state).
+- Settle is startup-only: mid-run streaming loads still diverge.
+- Spawn ORDER is not settled: concurrent loads complete in
+  IO-scheduling order, so entity IDs, `Children` order and
+  iteration-order-sensitive game logic can still diverge. Games that
+  need entity-keyed determinism should load/instantiate in a
+  deterministic order or key behavior on stable identifiers.
+- A startup hang is caught only by the settle deadline (cooperative:
+  checked between settle updates), not by the frame-based liveness
+  oracles, which start at recorded frame 0.
+
+Full semantics, hard rejects, and the game-side hook API are in the
+[scenario schema's settle section](../reference/scenario-schema.md#settle-prelude-settle_assets-issue-299).
+
 On the takeover/plugin path, pass B re-runs your game binary as a
 fresh subprocess — whole-process determinism, the strongest form.
 An infrastructure failure is never a silent skip: on the takeover
