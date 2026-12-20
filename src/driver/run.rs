@@ -2515,11 +2515,6 @@ pub(super) fn run_scenario_inner(
             None
         },
         schedule_shuffle_seed: scenario.schedule_shuffle_seed,
-        order_fragility_checked: if scenario.order_fragility.is_some() {
-            Some(false)
-        } else {
-            None
-        },
         // The report-writing code runs in the game's own binary
         // (in-process here, takeover child elsewhere), so the
         // reporting process's profile IS the game's profile.

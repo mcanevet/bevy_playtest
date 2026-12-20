@@ -251,37 +251,8 @@ pub struct Scenario {
     /// Requires `single_threaded: true` (the executor must respect
     /// the shuffled topological order) and is applied before the
     /// first frame. Absent = no shuffle (byte-identical default).
-    /// Most authors want `order_fragility` instead, which compares
-    /// canonical vs seeded shuffled runs automatically.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub schedule_shuffle_seed: Option<u64>,
-    /// Opt-in order-fragility check: run the scenario once in the
-    /// canonical schedule order and once per deterministic shuffle
-    /// seed in a fresh App (or fresh takeover subprocess), comparing
-    /// broadened per-frame state digests. Divergence reports an
-    /// informational `order_fragility` finding naming the seed and
-    /// first differing frame. Requires `single_threaded: true` and
-    /// `simulated_time: true` so comparison isolates system order
-    /// from thread scheduling and wall-clock nondeterminism; cannot
-    /// be combined with `verify_replay` or `schedule_shuffle_seed`.
-    /// Absent = off (byte-identical default).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub order_fragility: Option<OrderFragilityConfig>,
-}
-
-/// Configuration for the opt-in order-fragility oracle.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct OrderFragilityConfig {
-    /// Deterministic Bevy schedule shuffle seeds to compare against
-    /// the canonical order. Defaults to `[1]`; must be non-empty,
-    /// duplicate-free, and at most 32 entries.
-    #[serde(default = "default_order_fragility_seeds")]
-    pub seeds: Vec<u64>,
-}
-
-fn default_order_fragility_seeds() -> Vec<u64> {
-    vec![1]
 }
 
 /// One authored screenshot capture (the walkthrough grammar).
