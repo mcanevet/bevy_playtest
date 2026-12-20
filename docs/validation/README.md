@@ -17,6 +17,9 @@ themselves are under test.
 | slay-the-crypt | rhythm deckbuilder | [manuelmauro/slay-the-crypt](https://github.com/manuelmauro/slay-the-crypt) | MIT OR Apache-2.0 | [slay-the-crypt.md](slay-the-crypt.md) |
 | Wanderlands | voxel sandbox | [jherrma/Wanderlands](https://github.com/jherrma/Wanderlands) | GPL-3.0-only | [wanderlands.md](wanderlands.md) |
 
+The consolidated 20-seed held-out sweeps for all five games are covered in
+[sweeps.md](sweeps.md).
+
 ## Frozen selection rationale
 
 The five games were chosen before any integration work began, from a
@@ -107,8 +110,10 @@ them (none are harness bugs):
   game clone as working directory.
 - **Scratch `HOME` for preference-writing games**: atelier-chess writes real
   player preferences and match records under a (macOS-style, even on Linux)
-  `$HOME/Library/Application Support/` path; a 20-seed sweep should run with
-  a scratch `HOME`.
+  `$HOME/Library/Application Support/` path — superseded by the sweep finding
+  below: the harness' child-`HOME` sandbox already covers this (integration
+  smokes predate the discovery, which is why the scratch-`HOME` advice
+  existed at all).
 - **Use data-dir overrides when the game offers them**: Wanderlands documents
   `WANDERLANDS_DATA_DIR`, the neat escape hatch — one scratch dir per seed,
   no scratch `HOME` needed.
@@ -126,6 +131,19 @@ them (none are harness bugs):
   `playtest` feature, so the tutorial's manual step silently differs from
   what the tool produces (four recorded occurrences; every integration did
   the same manual rename). A docs note is owed upstream in this repo.
+- **Child `HOME` is already sandboxed by the harness** (symlink tree in
+  `battery.rs`), so preference-writing games are contained with zero config —
+  atelier-chess' `$HOME/Library/Application Support/` writes never touched the
+  real profile across the 20-seed sweep.
+- **Pipewire default works headless for cpAL-based games** (slay-the-crypt's
+  SongClock validated clean), but a dummy/zero-latency audio backend knob is a
+  legitimate feature request for reproducible audio-derived timings — forcing
+  null-ALSA distorts the virtual clock ~30× and is unusable for measurement.
+- **The bench CLI's one-process seed loop prevents per-seed external state
+  management** — any game needing a between-seeds wipe (Wanderlands' data dir,
+  solitaire's config dir) must fall back to a manual per-seed protocol.
+  Feature-request candidate: per-seed hooks, or a supported multi-seed manual
+  runner.
 
 ## Bottom line
 
