@@ -2,6 +2,25 @@
 
 ## [Unreleased]
 
+## [0.45.0](https://github.com/mcanevet/bevy_playtest/compare/v0.44.0...v0.45.0) - 2026-12-20
+
+### Added
+
+- *(settle)* opt-in replay-settle prelude with game-asserted readiness hook (issue #299)
+
+### Fixed
+
+- *(settle)* only insert ReplayPass for settle or pass-B runs
+- *(settle)* fold impl-review r1 nits 1-5 (issue #299)
+
+### Other
+
+- Merge remote-tracking branch 'origin/main' into replay-settle
+- Merge remote-tracking branch 'origin/main' into replay-settle
+- *(settle)* correct stale hook-persistence comment in prelude loop (issue #299)
+- *(settle)* scenario schema, report reference, determinism how-to, and captures disclosure for the settle prelude (issue #299)
+- *(settle)* deterministic RED/GREEN twins for the replay-settle prelude (issue #299)
+
 ### Added
 
 - *(settle)* opt-in replay-settle prelude (issue #299): `settle_assets: true`
