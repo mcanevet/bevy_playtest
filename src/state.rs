@@ -212,6 +212,61 @@ pub struct ActionEntry {
 /// v0.25, cheap tier): whether each injected press registered on
 /// the engine channel the harness seeds. `Delivered` = the frame
 /// after injection, `ButtonInput` showed `just_pressed` or
+/// Outcome of the settle prelude (`settle_assets: true`, issue #299).
+/// Attached to every settle-enabled run's report as
+/// `PlaytestReport::settle`; absent (`None`) for non-settle runs and
+/// crash stubs.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct SettleOutcome {
+    /// Whether the settle phase executed. Always true when this
+    /// outcome is attached (the field exists so a partial report can
+    /// distinguish "did not run" from "ran" without a None fork in
+    /// future producers).
+    pub ran: bool,
+    /// How the settle phase ended.
+    pub outcome: SettleResult,
+    /// Number of settle-phase `app.update()` calls, INCLUDING the
+    /// first (Startup) update of the prelude. Unrecorded updates;
+    /// they consume no frame budget.
+    pub updates: u64,
+    /// The EFFECTIVE wall-clock deadline (seconds): the authored
+    /// `settle_deadline_s` or the 30 s default.
+    pub deadline_s: f64,
+    /// Whether completion was signaled by the game's readiness hook
+    /// (quiet, or hook-signaled failed). `false` for deadline
+    /// timeouts.
+    pub via_hook: bool,
+}
+
+/// How the settle phase ended. `timeout` and `failed` are GATING
+/// (they emit `settle_deadline` / `settle_failed` findings and fail
+/// the run); `quiet` is the healthy case and never gates.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum SettleResult {
+    /// The game marked readiness; the run proceeds to recorded frame 0.
+    Quiet,
+    /// The deadline expired before readiness: gating
+    /// `settle_deadline` finding, no recorded frames.
+    Timeout,
+    /// The game marked the settle failed: gating `settle_failed`
+    /// finding, no recorded frames.
+    Failed,
+}
+
+/// `ran: true` is the only attached shape today.
+impl Default for SettleOutcome {
+    fn default() -> Self {
+        Self {
+            ran: true,
+            outcome: SettleResult::Quiet,
+            updates: 0,
+            deadline_s: crate::settle::DEFAULT_SETTLE_DEADLINE_S,
+            via_hook: true,
+        }
+    }
+}
+
 /// `pressed` for the code. `Undelivered` = neither (the press
 /// went blind between harness and ButtonInput-reading game code).
 /// `Unresolved` = the run ended before the check frame (a press in
@@ -410,6 +465,15 @@ pub struct PlaytestReport {
     /// means the comparison ran and found an ordering dependency).
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub order_fragility_checked: Option<bool>,
+    /// The settle prelude's outcome (issue #299, `settle_assets: true`):
+    /// whether it ran, how it ended (quiet / timeout / failed), how
+    /// many unrecorded zero-delta updates it consumed, the effective
+    /// wall-clock deadline, and whether completion was signaled by the
+    /// game's readiness hook. `None` = no settle phase (non-settle
+    /// scenarios and crash stubs); additive field — older reports
+    /// deserialize with None and `schema_version` stays 1.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub settle: Option<SettleOutcome>,
     /// Per-frame broadened state digests (opt-in via `record_digest: true`).
     /// Covers entity/archetype counts, Transform/UiTransform translations,
     /// and reflected game resources. Skipped when empty to keep reports
@@ -998,6 +1062,8 @@ impl PlaytestReport {
             replay_verified: None,
             schedule_shuffle_seed: None,
             order_fragility_checked: None,
+            // Crashed-before-reporting stub: no settle phase ever ran.
+            settle: None,
             // Crashed-before-reporting stub: no game run ever
             // completed, so no profile is claimable.
             game_build_profile: None,

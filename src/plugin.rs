@@ -1983,8 +1983,19 @@ fn verify_replay_subprocess(
         );
     }
 
+    // Pass identity (issue #299): derived BEFORE any pass runs — the
+    // child (env present) is labeled pass B from the start, so its
+    // ReplayPass resource exists before the first update (today's
+    // detection ran the "pass A" code before reading the env). The
+    // env contract (names/stripping) is unchanged; only the label
+    // timing follows it.
+    let pass = if std::env::var_os(ENV_REPLAY_PASS_B).is_some() {
+        crate::settle::Pass::B
+    } else {
+        crate::settle::Pass::A
+    };
     // Pass A: this process.
-    let mut report = crate::driver::run_scenario(app, scenario)
+    let mut report = crate::driver::run_scenario_labeled(app, scenario, pass)
         .map_err(|err| format!("replay pass A failed: {err}"))?;
     let series_a = app
         .world_mut()

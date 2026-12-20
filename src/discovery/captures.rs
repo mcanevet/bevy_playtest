@@ -286,6 +286,13 @@ pub(crate) struct CaptureEngine {
     /// integrity) stop at this boundary: auto captures are
     /// evidence, never duty.
     base_spec_count: usize,
+    /// Settle-era fires (issue #299, per AUTHORED spec): a
+    /// transition/event trigger observed DURING the unrecorded settle
+    /// prelude. Such an occurrence is never photographed (the window
+    /// is unrecorded) and must never become a `capture_unfulfilled`
+    /// finding — blaming the game for a capture the harness chose not
+    /// to take would be false evidence. Indexed 0..base_spec_count.
+    settle_fires: Vec<bool>,
 }
 
 /// Whether this spec's trigger is the WATCHING class
@@ -404,6 +411,7 @@ impl CaptureEngine {
             observed_fires: vec![0; scenario.captures.len()],
             watch_errors: vec![None; scenario.captures.len()],
             event_watches,
+            settle_fires: vec![false; n],
             base_spec_count: n,
         }
     }
@@ -511,11 +519,11 @@ impl CaptureEngine {
         //     message_update_system — satisfying the poll
         //     invariant's slot-after-update requirement). A tick
         //     delta since LAST frame's snapshot is one occurrence.
-        self.watch_events(world, tick);
+        self.watch_events(world, tick, false);
 
         // 1b. Transition watch (on BEFORE firing: a change this
         //    tick queues a fire with settle counted from here).
-        self.watch_transitions(world, tick);
+        self.watch_transitions(world, tick, false);
 
         // 2. Dispatch all due captures. Our own target is free
         //    iff no authored request is outstanding (one in
@@ -584,7 +592,20 @@ impl CaptureEngine {
     /// CHECK_TICK_THRESHOLD = 518.4M) — both orders of magnitude
     /// beyond the validator's frame cap, which the per-frame poll
     /// cadence makes unreachable anyway.
-    fn watch_events(&mut self, world: &World, tick: u64) {
+    /// Settle-era observation (issue #299): called by the driver
+    /// after EACH prelude `app.update()` while the settle phase is
+    /// active. Same watch/baseline polling as the recorded frame's
+    /// `tick`, but NOTHING is dispatched or queued: a trigger seen
+    /// here only marks the spec's `settle_fires` flag and advances
+    /// the baseline, so the settled world is the recorded-frame
+    /// baseline and a settle-ONLY occurrence is never photographed
+    /// and never reported `capture_unfulfilled`.
+    pub(crate) fn observe_settle_update(&mut self, world: &World) {
+        self.watch_events(world, u64::MAX, true);
+        self.watch_transitions(world, u64::MAX, true);
+    }
+
+    fn watch_events(&mut self, world: &World, tick: u64, settle_only: bool) {
         for index in 0..self.specs.len() {
             let Some(watch) = self.event_watches[index].as_ref() else {
                 continue;
@@ -610,13 +631,21 @@ impl CaptureEngine {
             let now = ticks.changed.get();
             let prev = watch.last_changed_tick;
             if now != prev {
-                // One occurrence. Record BEFORE queueing so a
-                // later never-landed audit can distinguish
-                // "observed N fires, M landed" from "never
-                // observed" (N1 truthfulness parity).
-                self.observed_fires[index] += 1;
-                let settle = self.specs[index].settle_frames.unwrap_or(0);
-                self.queued_fires.push((index, tick + settle));
+                if settle_only {
+                    // Settle-era occurrence: mark + advance baseline,
+                    // never queue (the window is unrecorded).
+                    if index < self.settle_fires.len() {
+                        self.settle_fires[index] = true;
+                    }
+                } else {
+                    // One occurrence. Record BEFORE queueing so a
+                    // later never-landed audit can distinguish
+                    // "observed N fires, M landed" from "never
+                    // observed" (N1 truthfulness parity).
+                    self.observed_fires[index] += 1;
+                    let settle = self.specs[index].settle_frames.unwrap_or(0);
+                    self.queued_fires.push((index, tick + settle));
+                }
             }
             // Advance the snapshot UNCONDITIONALLY after the poll
             // (even mid-gap polls where the slot was skipped: the
@@ -638,7 +667,7 @@ impl CaptureEngine {
     /// resolvable across the whole run (a resource that arrives
     /// late simply starts watching — first observation is the
     /// baseline).
-    fn watch_transitions(&mut self, world: &World, tick: u64) {
+    fn watch_transitions(&mut self, world: &World, tick: u64, settle_only: bool) {
         use bevy_reflect::GetPath;
         let Some(atr) = world.get_resource::<bevy_ecs::reflect::AppTypeRegistry>() else {
             return;
@@ -723,7 +752,14 @@ impl CaptureEngine {
                     // reflect text.
                     let from_ok = tr.from.as_deref().is_none_or(|f| f == prev);
                     let to_ok = tr.to.as_deref().is_none_or(|t| t == current);
-                    if from_ok && to_ok {
+                    if settle_only {
+                        // Settle-era occurrence: mark + advance
+                        // baseline, never queue (the window is
+                        // unrecorded).
+                        if index < self.settle_fires.len() {
+                            self.settle_fires[index] = true;
+                        }
+                    } else if from_ok && to_ok {
                         self.observed_fires[index] += 1;
                         let settle = self.specs[index].settle_frames.unwrap_or(0);
                         let fire_at = tick + settle;
@@ -1322,6 +1358,20 @@ impl CaptureEngine {
                     // evidence vec here post-take saw only
                     // emptiness and LIED about healthy runs).
                     if is_watch_trigger(&self.specs[index]) && landed > 0 {
+                        continue;
+                    }
+                    // Issue #299: a watch trigger whose occurrence
+                    // happened ONLY during the unrecorded settle
+                    // prelude is never photographed, and the audit
+                    // must not blame the game for a capture the
+                    // harness chose not to take. The occurrence was
+                    // observed (settle_fires) — disclose via the
+                    // docs, never as a gating miss.
+                    if fire_at.is_none()
+                        && is_watch_trigger(&self.specs[index])
+                        && landed == 0
+                        && self.settle_fires.get(index).copied().unwrap_or(false)
+                    {
                         continue;
                     }
                     let why = match fire_at {

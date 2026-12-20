@@ -42,6 +42,7 @@ pub mod replay;
 mod resource_world;
 pub mod rules;
 pub mod scenario;
+pub mod settle;
 pub mod sinks;
 #[cfg(feature = "snapshot")]
 pub mod snapshot;
@@ -61,3 +62,8 @@ pub use battery::BatteryConfig;
 pub use plugin::PlaytestDefaultPlugins;
 #[cfg(feature = "takeover")]
 pub use plugin::{exit_code, PlaytestPlugin};
+
+/// Convenience re-exports for the settle prelude's game-facing API
+/// (issue #299): the readiness hook, the replay-pass resource and its
+/// pass labels.
+pub use settle::{Pass, PlaytestSettleReady, ReplayPass};

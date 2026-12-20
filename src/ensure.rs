@@ -5,8 +5,14 @@
 //! same `resolve_registration` walk the invariant tier uses), its
 //! authored JSON value is hydrated into an OWNED dynamic
 //! reflection value, and the whole entry list applies at T1 —
-//! between the driver's frame 0 (the settle tick, post-Startup)
-//! and tick 1.
+//! between the driver's frame 0 (post-Startup) and tick 1.
+//!
+//! Settle runs (`settle_assets: true`, issue #299) apply at the SAME
+//! semantic instant, shifted one window earlier: inside the
+//! unrecorded settle prelude, after its first (Startup, zero-delta)
+//! update and BEFORE the settle updates — so seeding is in place
+//! before the settled world is constituted, and recorded frame 0 is
+//! the first post-settle tick.
 //!
 //! Union-or-nothing (Q5): resolution happens for ALL entries
 //! BEFORE anything applies; any failure rejects the whole

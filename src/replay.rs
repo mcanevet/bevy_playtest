@@ -167,7 +167,8 @@ pub fn run_scenario_verified(
     crate::scenario::validate_scenario(scenario)?;
 
     let mut app_a = build();
-    let report_a = crate::driver::run_scenario(&mut app_a, scenario)?;
+    let report_a =
+        crate::driver::run_scenario_labeled(&mut app_a, scenario, crate::settle::Pass::A)?;
     let series_a = app_a
         .world_mut()
         .remove_resource::<ReplaySeries>()
@@ -175,7 +176,8 @@ pub fn run_scenario_verified(
         .unwrap_or_default();
 
     let mut app_b = build();
-    let report_b = crate::driver::run_scenario(&mut app_b, scenario)?;
+    let report_b =
+        crate::driver::run_scenario_labeled(&mut app_b, scenario, crate::settle::Pass::B)?;
     let series_b = app_b
         .world_mut()
         .remove_resource::<ReplaySeries>()
