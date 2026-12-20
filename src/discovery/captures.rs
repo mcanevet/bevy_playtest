@@ -245,6 +245,13 @@ pub(crate) struct CaptureEngine {
     /// dispatch) and its private target image handle.
     camera: Option<Entity>,
     target_handle: Option<bevy_asset::Handle<Image>>,
+    /// UI root entities this engine pointed at the capture camera
+    /// (`UiTargetCamera`) so authored captures include the HUD/UI
+    /// layer — bevy_ui otherwise renders root nodes on the default
+    /// UI camera (primary window), which the offscreen clone is not.
+    /// Tracked so `finish` restores the game's own routing.
+    #[cfg(feature = "takeover")]
+    ui_roots_retargeted: Vec<Entity>,
     /// Request entity -> (capture index, dispatch tick). OUR
     /// pending map: pairing by entity decides ownership between
     /// the two wire users (D2-i) — the rig pairs sink entries
@@ -390,6 +397,8 @@ impl CaptureEngine {
             outdir,
             camera: None,
             target_handle: None,
+            #[cfg(feature = "takeover")]
+            ui_roots_retargeted: Vec::new(),
             pending: HashMap::new(),
             landed_evidence: Vec::new(),
             observed_fires: vec![0; scenario.captures.len()],
@@ -743,6 +752,18 @@ impl CaptureEngine {
         if self.camera.is_none() && !self.ensure_capture_camera(world, index) {
             return; // slot already Unfulfilled by the selector
         }
+        // Re-route UI roots on EVERY dispatch: UI spawned after the first
+        // dispatch (dialogue boxes, prompts) defaults to the primary-window
+        // camera and would otherwise never reach the offscreen target. The
+        // camera clone is created once, but the routing must chase the
+        // game's UI lifecycle for the whole run.
+        #[cfg(feature = "takeover")]
+        {
+            let cam = self
+                .camera
+                .expect("ensure_capture_camera guarantees the camera");
+            self.retarget_ui_roots(world, cam);
+        }
         debug_assert!(self.target_free());
         let handle = self
             .target_handle
@@ -806,11 +827,45 @@ impl CaptureEngine {
                     .entity_mut(dst)
                     .insert((RenderTarget::Image(handle.into()), HarnessInjected));
                 self.camera = Some(dst);
+                // UI layer routing happens in `dispatch()` on EVERY
+                // dispatch (not here): this constructor runs once, but
+                // UI spawned later (dialogue boxes, prompts) defaults to
+                // the primary-window camera and must be chased each
+                // time a capture fires. `finish()` restores.
                 true
             }
             Err(why) => {
                 self.slots[index] = Slot::Unfulfilled(why);
                 false
+            }
+        }
+    }
+
+    /// Point every ROOT UI node (`Node` without a parent) at the
+    /// capture camera via `UiTargetCamera` — that component only
+    /// has an effect on root nodes, and only roots decide routing.
+    /// Idempotent per node: pre-existing explicit routing is left
+    /// untouched (and never restored by us). Headless runs render
+    /// NOWHERE else (no window), so this cannot double-render;
+    /// in a windowed takeover the UI leaves the window between
+    /// first dispatch and `finish` — acceptable: captures own the
+    /// run.
+    #[cfg(feature = "takeover")]
+    fn retarget_ui_roots(&mut self, world: &mut World, camera: Entity) {
+        use bevy_ecs::hierarchy::ChildOf;
+        use bevy_ecs::query::With;
+        use bevy_ui::{Node, UiTargetCamera};
+        let mut roots: Vec<Entity> = Vec::new();
+        {
+            let mut q = world.query_filtered::<Entity, (With<Node>, Without<ChildOf>)>();
+            for e in q.iter(world) {
+                roots.push(e);
+            }
+        }
+        for e in roots {
+            if world.get::<UiTargetCamera>(e).is_none() {
+                world.entity_mut(e).insert(UiTargetCamera(camera));
+                self.ui_roots_retargeted.push(e);
             }
         }
     }
@@ -826,6 +881,21 @@ impl CaptureEngine {
         world: &mut World,
         violations: &mut Violations,
     ) -> Vec<ReportCapture> {
+        // Restore UI routing we changed: roots keep pointing at our
+        // (about-to-despawn) capture camera otherwise.
+        #[cfg(feature = "takeover")]
+        {
+            use bevy_ui::UiTargetCamera;
+            if let Some(cam) = self.camera {
+                for e in std::mem::take(&mut self.ui_roots_retargeted) {
+                    if world.get::<UiTargetCamera>(e).is_some_and(|u| u.0 == cam) {
+                        if let Ok(mut em) = world.get_entity_mut(e) {
+                            em.remove::<UiTargetCamera>();
+                        }
+                    }
+                }
+            }
+        }
         if let Some(device) = world.get_resource::<bevy_render::renderer::RenderDevice>() {
             let _ = device
                 .wgpu_device()
