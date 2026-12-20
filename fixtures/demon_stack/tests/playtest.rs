@@ -246,6 +246,290 @@ fn fly_by_control_stays_silent() {
     );
 }
 
+/// The oracle-gap replica scenarios (see `src/main.rs`'s header):
+/// each runs 12 s passive with progress off and judges exactly one
+/// invariant — the replica's rule. GOLDEN pairs: clean must pass
+/// with zero findings; the runtime mutation
+/// (`DEMON_STACK_MUTATION`, the fixture-owned plant) must fail with
+/// EXACTLY that one finding — the complement pin (any other oracle
+/// firing on this deterministic scene is a misfire).
+///
+/// Solve-ledger replica (sokoban-rs `level_solved_event_never_written`):
+/// the `response` rule judges the armed demand — every 90 frames a
+/// wave completes and `SolveLedger.pending` rises; the record step
+/// drains it 30 frames later (0.5 s), well inside the 2.0 s window.
+/// Dropping the record step leaves the demand permanently unserviced.
+const SOLVE_RESPONSE_SCENARIO: &str = r#"{
+  "bot": { "type": "scripted", "passive": true },
+  "tps": 60,
+  "duration_s": 12.0,
+  "liveness": { "progress": { "mode": "off" } },
+  "invariants": [{
+    "name": "solved_waves_get_recorded",
+    "rule": "response",
+    "resource": "SolveLedger",
+    "path": "pending",
+    "arm_above": 0.5,
+    "drop": 1.0,
+    "window_s": 2.0
+  }]
+}"#;
+
+/// Aura replica (atelier-chess `inverted_motion_blend_target`): the
+/// `tracks` rule judges the follower — the aura's `translation.y`
+/// must agree with the beat beacon's `Beat.value` within 0.05. A
+/// clean blend (target 1.0) converges inside ~0.7 s (sub-soak vs the
+/// 3.0 s window); an inverted blend target (0.0) freezes the
+/// follower and the disagreement soaks.
+const AURA_TRACKS_SCENARIO: &str = r#"{
+  "bot": { "type": "scripted", "passive": true },
+  "tps": 60,
+  "duration_s": 12.0,
+  "liveness": { "progress": { "mode": "off" } },
+  "invariants": [{
+    "name": "aura_tracks_beat",
+    "rule": "tracks",
+    "leader_selector": { "with_component": { "name": "Beat" } },
+    "follower_selector": { "with_component": { "name": "Aura" } },
+    "leader_path": "value",
+    "follower_path": "translation.y",
+    "tolerance": 0.05,
+    "window_s": 3.0
+  }]
+}"#;
+
+/// The fixture-owned mutation variable (`src/main.rs` reads it; the
+/// battery strips only `BEVY_PLAYTEST*`, so it reaches the child).
+const ENV_MUTATION: &str = "DEMON_STACK_MUTATION";
+
+/// Serializes the replica golden tests. Under nextest every test is
+/// its own process (CI runs these via nextest), so the env plant
+/// cannot leak; under plain `cargo test` the tests share one process
+/// and a thread could otherwise spawn its child with another test's
+/// mutation still set. Every replica test (clean arms included)
+/// takes this lock, so the mutation variable is always unset while
+/// a child is spawned outside a deliberate plant.
+static REPLICA_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn lock_replicas() -> std::sync::MutexGuard<'static, ()> {
+    // Poisoned by a panicked sibling is fine — the env RAII below
+    // still restored the variable; take the lock regardless.
+    REPLICA_LOCK.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Sets the mutation variable for the spawned run and removes it on
+/// every exit path (RAII, panic included): a leaked mutation would
+/// flip a subsequent clean arm.
+struct EnvPlant(&'static str);
+impl EnvPlant {
+    fn set(value: &'static str) -> Self {
+        // SAFETY: replica tests are serialized by REPLICA_LOCK; the
+        // process single-threads its own children around the run.
+        unsafe { std::env::set_var(ENV_MUTATION, value) };
+        EnvPlant(ENV_MUTATION)
+    }
+}
+impl Drop for EnvPlant {
+    fn drop(&mut self) {
+        // SAFETY: same serialization as set_var.
+        unsafe { std::env::remove_var(self.0) };
+    }
+}
+
+#[cfg(feature = "playtest")]
+#[test]
+fn solve_demand_stays_serviced_when_the_record_step_runs() {
+    let _guard = lock_replicas();
+    let (scenario, _cleanup) = scenario_file("solve_clean", SOLVE_RESPONSE_SCENARIO);
+    let report = bevy_playtest::battery::run_with_config(&bevy_playtest::battery::BatteryConfig {
+        seed_override: None,
+        params_override: None,
+        binary: env!("CARGO_BIN_EXE_fixture_demon_stack").to_string(),
+        scenario: scenario.to_string_lossy().into_owned(),
+        timeout_secs: 300,
+    })
+    .expect("clean solve-ledger run completes and reports");
+
+    assert_eq!(
+        report.status,
+        bevy_playtest::enums::PlaytestStatus::Pass,
+        "serviced demand must read green — status {:?} with violations {:?}",
+        report.status,
+        report
+            .violations
+            .iter()
+            .map(|v| (v.rule.clone(), v.target.clone()))
+            .collect::<Vec<_>>()
+    );
+    assert_eq!(
+        report.violations.len(),
+        0,
+        "zero findings on the healthy ledger: {:?}",
+        report.violations
+    );
+}
+
+#[cfg(feature = "playtest")]
+#[test]
+fn dropped_solve_record_flips_the_response_verdict() {
+    let _guard = lock_replicas();
+    let (scenario, _cleanup) = scenario_file("solve_bug", SOLVE_RESPONSE_SCENARIO);
+    // Everything fallible happens before the plant or under its RAII.
+    let run = || {
+        bevy_playtest::battery::run_with_config(&bevy_playtest::battery::BatteryConfig {
+            seed_override: None,
+            params_override: None,
+            binary: env!("CARGO_BIN_EXE_fixture_demon_stack").to_string(),
+            scenario: scenario.to_string_lossy().into_owned(),
+            timeout_secs: 300,
+        })
+    };
+    let result = {
+        let _plant = EnvPlant::set("solve_record_dropped");
+        std::panic::catch_unwind(run)
+    };
+    let report = result
+        .expect("mutated run must not panic the test harness")
+        .expect("mutated solve-ledger run completes and reports");
+
+    assert_eq!(
+        report.status,
+        bevy_playtest::enums::PlaytestStatus::Fail,
+        "the dropped record step must fail the run — status {:?} with violations {:?}",
+        report.status,
+        report
+            .violations
+            .iter()
+            .map(|v| (v.rule.clone(), v.target.clone()))
+            .collect::<Vec<_>>()
+    );
+    assert_eq!(
+        report.violations.len(),
+        1,
+        "exactly the response finding, nothing else: {:?}",
+        report
+            .violations
+            .iter()
+            .map(|v| (v.rule.clone(), v.target.clone()))
+            .collect::<Vec<_>>()
+    );
+    let finding = &report.violations[0];
+    assert_eq!(
+        finding.rule, "response",
+        "the armed-demand rule must be the catcher"
+    );
+    assert!(
+        finding.detail.contains("armed demand was not serviced"),
+        "the shortfall signature must name the unserviced demand: {}",
+        finding.detail
+    );
+    // Arming happens at frame 90 (the first wave due); the 2.0 s
+    // window elapses 120 frames later — the finding cannot exist
+    // before frame 210 (pinned by the observed run) and must land
+    // while the run still has ledger headroom.
+    assert_eq!(
+        finding.first_frame, 210,
+        "the first unserviced window elapses at frame 210, not {}",
+        finding.first_frame
+    );
+}
+
+#[cfg(feature = "playtest")]
+#[test]
+fn aura_tracks_beat_when_the_blend_engages() {
+    let _guard = lock_replicas();
+    let (scenario, _cleanup) = scenario_file("aura_clean", AURA_TRACKS_SCENARIO);
+    let report = bevy_playtest::battery::run_with_config(&bevy_playtest::battery::BatteryConfig {
+        seed_override: None,
+        params_override: None,
+        binary: env!("CARGO_BIN_EXE_fixture_demon_stack").to_string(),
+        scenario: scenario.to_string_lossy().into_owned(),
+        timeout_secs: 300,
+    })
+    .expect("clean aura run completes and reports");
+
+    assert_eq!(
+        report.status,
+        bevy_playtest::enums::PlaytestStatus::Pass,
+        "the engaged blend must track the beat — status {:?} with violations {:?}",
+        report.status,
+        report
+            .violations
+            .iter()
+            .map(|v| (v.rule.clone(), v.target.clone()))
+            .collect::<Vec<_>>()
+    );
+    assert_eq!(
+        report.violations.len(),
+        0,
+        "zero findings on the healthy blend: {:?}",
+        report.violations
+    );
+}
+
+#[cfg(feature = "playtest")]
+#[test]
+fn inverted_aura_blend_flips_the_tracks_verdict() {
+    let _guard = lock_replicas();
+    let (scenario, _cleanup) = scenario_file("aura_bug", AURA_TRACKS_SCENARIO);
+    let run = || {
+        bevy_playtest::battery::run_with_config(&bevy_playtest::battery::BatteryConfig {
+            seed_override: None,
+            params_override: None,
+            binary: env!("CARGO_BIN_EXE_fixture_demon_stack").to_string(),
+            scenario: scenario.to_string_lossy().into_owned(),
+            timeout_secs: 300,
+        })
+    };
+    let result = {
+        let _plant = EnvPlant::set("aura_blend_inverted");
+        std::panic::catch_unwind(run)
+    };
+    let report = result
+        .expect("mutated run must not panic the test harness")
+        .expect("mutated aura run completes and reports");
+
+    assert_eq!(
+        report.status,
+        bevy_playtest::enums::PlaytestStatus::Fail,
+        "the inverted blend must fail the run — status {:?} with violations {:?}",
+        report.status,
+        report
+            .violations
+            .iter()
+            .map(|v| (v.rule.clone(), v.target.clone()))
+            .collect::<Vec<_>>()
+    );
+    assert_eq!(
+        report.violations.len(),
+        1,
+        "exactly the tracks finding, nothing else: {:?}",
+        report
+            .violations
+            .iter()
+            .map(|v| (v.rule.clone(), v.target.clone()))
+            .collect::<Vec<_>>()
+    );
+    let finding = &report.violations[0];
+    assert_eq!(
+        finding.rule, "tracks",
+        "the differential-agreement rule must be the catcher"
+    );
+    assert!(
+        finding.detail.contains("disagreed with its leader leaf"),
+        "the disagreement signature must name the leader relation: {}",
+        finding.detail
+    );
+    // The inverted blend freezes the follower at y=0 from frame 0:
+    // the first disagreement episode opens at frame 0 and soaks
+    // (pinned by the observed run).
+    assert_eq!(
+        finding.first_frame, 0,
+        "the follower is still from the first frame; disagreement opens at 0, not {}",
+        finding.first_frame
+    );
+}
+
 // `cargo package` strips `[dev-dependencies]`, so the self-dev-dependency
 // that auto-activates `playtest` is gone in an unpacked archive. Rather
 // than fail to compile (missing `bevy_playtest`) or silently run zero

@@ -1,0 +1,16 @@
+{
+  "name": "solve-demand-serviced",
+  "bot": { "type": "scripted", "passive": true },
+  "tps": 60,
+  "duration_s": 12.0,
+  "liveness": { "progress": { "mode": "off" } },
+  "invariants": [{
+    "name": "solved_waves_get_recorded",
+    "rule": "response",
+    "resource": "SolveLedger",
+    "path": "pending",
+    "arm_above": 0.5,
+    "drop": 1.0,
+    "window_s": 2.0
+  }]
+}
