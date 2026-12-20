@@ -29,7 +29,7 @@ pub(super) fn validate_settle(scenario: &Scenario, errors: &mut Vec<ScenarioErro
                 .into(),
         ));
     }
-    // Order-fragility paths mutate schedule order and compare
+    // Schedule-shuffle paths mutate system order and compare
     // per-frame digest series ACROSS the run; settle update counts
     // and settle-era world changes would contaminate that
     // comparison. Out of scope (documented as future compatibility).
@@ -37,14 +37,6 @@ pub(super) fn validate_settle(scenario: &Scenario, errors: &mut Vec<ScenarioErro
         errors.push(ScenarioError::Rejected(
             "settle_assets cannot be combined with schedule_shuffle_seed \
              (the order comparison spans the settle window)"
-                .into(),
-        ));
-    }
-    if scenario.order_fragility.is_some() {
-        errors.push(ScenarioError::Rejected(
-            "settle_assets cannot be combined with order_fragility (the \
-             canonical-vs-shuffled digest comparison spans the settle \
-             window)"
                 .into(),
         ));
     }

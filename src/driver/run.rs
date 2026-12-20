@@ -1030,13 +1030,10 @@ pub(super) fn run_scenario_inner(
     // tick hook must stay OUTSIDE the App::update call itself:
     // between-tick driver-loop placement only, after all schedules.
     #[cfg(feature = "screen")]
-    let screen_liveness_attached = crate::discovery::render_liveness::render_sub_app_present(app)
-        && crate::discovery::screen_liveness::ScreenLivenessRig::attachable(app.world());
+    let capture_rig_attached = crate::discovery::render_liveness::render_sub_app_present(app)
+        && crate::discovery::capture_rig::CaptureRig::attachable(app.world());
     #[cfg(feature = "screen")]
-    let screen_liveness_rig =
-        std::cell::RefCell::new(crate::discovery::screen_liveness::ScreenLivenessRig::new());
-    #[cfg(feature = "screen")]
-    let screen_liveness_interval = crate::discovery::screen_liveness::sample_interval(tps);
+    let capture_rig = std::cell::RefCell::new(crate::discovery::capture_rig::CaptureRig::new());
 
     // Walkthrough capture engine (`screen`): one engine
     // per run, ALWAYS constructed when the scenario authors
@@ -1129,10 +1126,8 @@ pub(super) fn run_scenario_inner(
     // the rig is attachable; the 2D probe camera stays lazy and
     // cadence-gated.
     #[cfg(feature = "screen")]
-    if capture_engine.is_some() && screen_liveness_attached {
-        screen_liveness_rig
-            .borrow_mut()
-            .ensure_observer(app.world_mut());
+    if capture_engine.is_some() && capture_rig_attached {
+        capture_rig.borrow_mut().ensure_observer(app.world_mut());
     }
 
     // Run-start ensure resolution (Q5 gate 2): resolve + hydrate
@@ -2070,13 +2065,8 @@ pub(super) fn run_scenario_inner(
             // and the rig's global observer.
             #[cfg(feature = "screen")]
             let unowned: Vec<(bevy_ecs::prelude::Entity, bevy_image::Image)> =
-                if screen_liveness_attached {
-                    screen_liveness_rig.borrow_mut().tick(
-                        app.world_mut(),
-                        frame,
-                        screen_liveness_interval,
-                        sim_active_this_tick,
-                    )
+                if capture_rig_attached {
+                    capture_rig.borrow_mut().tick(app.world_mut())
                 } else {
                     Vec::new()
                 };
@@ -2098,11 +2088,7 @@ pub(super) fn run_scenario_inner(
             // post-update observation sees the whole frame). See
             // `crate::oracle` and the invariant_eval module docs.
             if replay_prefix.is_none() {
-                let ctx = crate::oracle::FrameCtx {
-                    frame,
-                    tps,
-                    duration_s: scenario.duration_s,
-                };
+                let ctx = crate::oracle::FrameCtx { frame, tps };
                 for oracle in &mut oracles {
                     oracle.record(app, &ctx);
                 }
@@ -2209,7 +2195,6 @@ pub(super) fn run_scenario_inner(
         {
             let mut carried = carry.progress.take().unwrap_or_else(|| {
                 crate::progress::ProgressRecorder::new(scenario.liveness.progress.clone(), tps)
-                    .with_strict_warnings(scenario.strict_warnings)
             });
             let mut recorder = recorder;
             carried.merge_from(&mut recorder);
@@ -2246,19 +2231,15 @@ pub(super) fn run_scenario_inner(
     let render_liveness_tracker_result = render_liveness_attached
         .then(|| std::cell::RefCell::into_inner(render_liveness_tracker).into_result());
 
-    // Screen-liveness verdict: same partial-evidence doctrine
-    // (captures that landed before a crash are kept). The finish
-    // hook runs the GPU wait-poll + direct channel drain (escape
-    // hatch for slow readbacks) and derives the tier. The ATTACHMENT
-    // gate stays the sub-app + asset-store gate from construction:
-    // never attached ⇒ `None` ⇒ "not evaluated".
+    // Capture-rig finish: the GPU wait-poll + direct channel drain
+    // (escape hatch for slow readbacks) feeding the capture engine's
+    // landing router. The ATTACHMENT gate stays the sub-app +
+    // asset-store gate from construction.
     #[cfg(feature = "screen")]
-    let (screen_liveness_result, liveness_unowned) = if screen_liveness_attached {
-        let (result, unowned) =
-            std::cell::RefCell::into_inner(screen_liveness_rig).finish(app.world_mut());
-        (Some(result), unowned)
+    let liveness_unowned = if capture_rig_attached {
+        std::cell::RefCell::into_inner(capture_rig).finish(app.world_mut())
     } else {
-        (None, Vec::new())
+        Vec::new()
     };
 
     // Walkthrough capture engine FINISH (outside the panic
@@ -2303,7 +2284,6 @@ pub(super) fn run_scenario_inner(
             invariants: &scenario.invariants,
             last_frame: state.frame,
             tps,
-            duration_s: scenario.duration_s,
         };
         for oracle in &mut oracles {
             oracle.close(app, &run_end);
@@ -2314,13 +2294,7 @@ pub(super) fn run_scenario_inner(
         // audits (deadlines, vacuity, drains) stay final-episode-only.
         let world = app.world_mut();
         crate::invariant_eval::close_pairwise_episodes(world);
-        crate::invariant_eval::close_structure_clearance_episodes(world);
-        crate::invariant_eval::close_consistency_episodes(world);
-        crate::invariant_eval::close_forbidden_region_episodes(world);
-        crate::invariant_eval::close_entity_containment_episodes(world);
         crate::invariant_eval::close_tracks_episodes(world);
-        crate::invariant_eval::close_stagnation_episodes(world);
-        crate::invariant_eval::close_occupancy_episodes(world);
         // Judge the temporal operators' still-open stretches on this
         // episode's own driver span; the fresh App's machine state is
         // reset in HeldBooks::restore so spans never merge across Apps.
@@ -2419,7 +2393,6 @@ pub(super) fn run_scenario_inner(
             invariants: &scenario.invariants,
             last_frame: state.frame,
             tps,
-            duration_s: scenario.duration_s,
         };
         for oracle in &mut oracles {
             for entry in oracle.audit(app, &run_end) {
@@ -2607,69 +2580,6 @@ pub(super) fn run_scenario_inner(
         }
     }
 
-    // screen_liveness (informational, `screen` feature):
-    // the pixel-observed verdict as a violation entry — same
-    // ride-the-violations-list doctrine as render_liveness. The
-    // "live" tier emits NOTHING (refusal over silence). The other
-    // non-trivial tiers are reported as evidence, never findings
-    // that gate status: `not_evaluated_3d` states the 2D-only
-    // boundary plainly, and `insufficient_captures` refuses the
-    // change-detection question rather than guessing.
-    #[cfg(feature = "screen")]
-    if let Some(sl) = screen_liveness_result.as_ref() {
-        let (detail, last_detail) = match sl.tier {
-            crate::discovery::screen_liveness::ScreenLivenessTier::Live => {
-                // Pixels drifted (or nothing judgeable happened):
-                // no finding, no noise.
-                (String::new(), String::new())
-            }
-            crate::discovery::screen_liveness::ScreenLivenessTier::FrozenWhileSimActive => (
-                format!(
-                    "the captured 2D screen never changed across all \
-                     {} capture(s) (hamming distance 0 between every \
-                     consecutive pair) while the simulation was \
-                     observed active in the same span: pixels did not \
-                     flow despite a stepping world (may be \
-                     intentional: menus, dialogue, level-load art)",
-                    sl.captures.max(1)
-                ),
-                "captured screen frozen while sim active".to_string(),
-            ),
-            crate::discovery::screen_liveness::ScreenLivenessTier::InsufficientCaptures => (
-                format!(
-                    "only {} usable capture(s) landed before the run \
-                     ended: the did-the-screen-ever-change question is \
-                     refused, not guessed (ultra-short run, or the GPU \
-                     readback wire failed under this adapter)",
-                    sl.captures
-                ),
-                "fewer than two usable captures".to_string(),
-            ),
-            crate::discovery::screen_liveness::ScreenLivenessTier::NotEvaluated3D => (
-                "no 2D game camera was observed at any capture \
-                 cadence tick: a harness Camera2d cannot faithfully \
-                 mirror a purely-3D view, so this run was not \
-                 evaluated for screen liveness (the structural \
-                 render_liveness rule still judges camera wiring)"
-                    .to_string(),
-                "not evaluated (no 2D camera)".to_string(),
-            ),
-        };
-        if !detail.is_empty() {
-            snap.push(crate::state::ViolationEntry {
-                rule: Rule::ScreenLiveness.into(),
-                target: "world".to_string(),
-                first_frame: 0,
-                last_frame: state.frame,
-                count: 1,
-                detail,
-                last_detail,
-                meta: None,
-                issue: None,
-            });
-        }
-    }
-
     // Deterministic ordering: stats accumulate in registry-walk order,
     // which is registration-stable within a run but sort anyway so
     // byte-stability holds across the double run.
@@ -2761,11 +2671,6 @@ pub(super) fn run_scenario_inner(
             None
         },
         schedule_shuffle_seed: scenario.schedule_shuffle_seed,
-        order_fragility_checked: if scenario.order_fragility.is_some() {
-            Some(false)
-        } else {
-            None
-        },
         // The report-writing code runs in the game's own binary
         // (in-process here, takeover child elsewhere), so the
         // reporting process's profile IS the game's profile.
@@ -2819,8 +2724,6 @@ pub(super) fn run_scenario_inner(
         entities_on_screen: entities_on_screen_latest,
         #[cfg(feature = "render")]
         render_liveness: render_liveness_tracker_result,
-        #[cfg(feature = "screen")]
-        screen_liveness: screen_liveness_result,
         // Stamped by compute_finding_summary below — last, after
         // every row it summarizes is final.
         finding_summary: None,

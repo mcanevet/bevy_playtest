@@ -1,18 +1,9 @@
 use super::*;
-mod action_effect;
 mod component_check;
 mod dangling_entity_ref;
-mod derived_transform;
-mod entity_containment;
-mod entity_stagnation;
-mod eventually_enters;
-mod forbidden_region;
 mod nodes_in_bounds;
-mod occupancy_cap;
 mod pairwise_separation;
 mod resource_check;
-mod spawn_safety;
-mod structure_clearance;
 mod temporal;
 mod tracks;
 
@@ -123,15 +114,6 @@ pub(super) fn check_invariants(scenario: &Scenario, errors: &mut Vec<ScenarioErr
                 rule.name
             )));
         }
-        if (rule.after_s.is_some() || rule.before_s.is_some())
-            && rule.rule != InvariantRule::EventuallyEnters
-        {
-            errors.push(ScenarioError::NotImplemented(format!(
-                "invariant '{}': time windows (after_s/before_s) are not \
-                 supported",
-                rule.name
-            )));
-        }
         // Per-rule field requirements: keep the reserved `value`/
         // `path`/`check` surface honest — accepted for component_check
         // (required there), rejected for nodes_in_bounds (they belong
@@ -143,22 +125,8 @@ pub(super) fn check_invariants(scenario: &Scenario, errors: &mut Vec<ScenarioErr
                 resource_check::check(scenario, rule, errors)
             }
             InvariantRule::PairwiseSeparation => pairwise_separation::check(scenario, rule, errors),
-            InvariantRule::StructureClearance => structure_clearance::check(scenario, rule, errors),
-            InvariantRule::ForbiddenRegion => forbidden_region::check(scenario, rule, errors),
-            InvariantRule::EntityContainment => entity_containment::check(scenario, rule, errors),
             InvariantRule::Tracks => tracks::check(scenario, rule, errors),
-            InvariantRule::GrowingSince
-            | InvariantRule::Response
-            | InvariantRule::Stays
-            | InvariantRule::DeclaredReset => temporal::check(scenario, rule, errors),
-            InvariantRule::DerivedTransformConsistency => {
-                derived_transform::check(scenario, rule, errors)
-            }
-            InvariantRule::SpawnSafety => spawn_safety::check(rule, errors),
-            InvariantRule::EntityStagnation => entity_stagnation::check(scenario, rule, errors),
-            InvariantRule::OccupancyCap => occupancy_cap::check(scenario, rule, errors),
-            InvariantRule::EventuallyEnters => eventually_enters::check(scenario, rule, errors),
-            InvariantRule::ActionEffect => action_effect::check(scenario, rule, errors),
+            InvariantRule::Response => temporal::check(scenario, rule, errors),
             InvariantRule::DanglingEntityRef => dangling_entity_ref::check(rule, errors),
         }
     }

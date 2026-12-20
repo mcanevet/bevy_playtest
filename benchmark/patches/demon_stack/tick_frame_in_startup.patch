@@ -1,15 +1,21 @@
+diff --git a/src/main.rs b/src/main.rs
+index 1a534b7..f2267b3 100644
 --- a/src/main.rs
 +++ b/src/main.rs
-@@ -133,10 +133,10 @@
-         .register_type::<Demon>()
-         .register_type::<Player>()
-         .register_type::<PileTarget>()
+@@ -319,7 +319,7 @@ fn main() {
+         .register_type::<Beat>()
+         .register_type::<Aura>()
+         .register_type::<SolveLedger>()
 -        .add_systems(Startup, setup)
 +        .add_systems(Startup, (setup, tick_frame))
          .add_systems(
              Update,
--            (demon_dynamics, player_breathing, tick_frame).chain(),
-+            (demon_dynamics, player_breathing).chain(),
+             (
+@@ -330,7 +330,6 @@ fn main() {
+                 aura_follows,
+                 wave_solves,
+                 record_solves,
+-                tick_frame,
+             )
+                 .chain(),
          )
-         .run();
- }

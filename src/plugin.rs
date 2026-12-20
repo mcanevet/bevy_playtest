@@ -93,15 +93,12 @@ pub const ENV_DETRNG_SEED: &str = "BEVY_PLAYTEST_DETRNG_SEED";
 /// parent. Listed as known so an inherited value is never rejected.
 pub const ENV_DETRNG_DISABLE: &str = "BEVY_PLAYTEST_DETRNG_DISABLE";
 
-const KNOWN_ENV_VARS: [&str; 20] = [
+const KNOWN_ENV_VARS: [&str; 17] = [
     ENV_SCENARIO,
     ENV_REPORT,
     ENV_HEADLESS,
     ENV_REPLAY_PASS_B,
     ENV_REPLAY_PASS_B_DIGEST,
-    ENV_ORDER_SHUFFLE_SEED,
-    ENV_ORDER_PASS_SERIES,
-    ENV_ORDER_CANONICAL_PASS,
     ENV_ALLOW_MISSING_LOG_CAPTURE,
     ENV_DETRNG_SEED,
     // Battery-parent opt-out for the shim; harmless if inherited.
@@ -304,23 +301,6 @@ pub struct TakeoverConfig {
     pub params: crate::params::ScenarioOverrides,
 }
 
-/// Per-entity opt-out honored by `derived_transform_consistency` in
-/// ANY selection mode: attach it once to an entity that legitimately
-/// writes its `GlobalTransform` after transform propagation (camera
-/// smoothing ghosts, interpolation layers) and the rule ignores that
-/// entity, scoped to that rule alone — no other enumeration or
-/// oracle consults it. Reflect-registered under takeover so the
-/// selector/exclude grammar can coherently co-name it, but never a
-/// requirement: the component is plain ECS, usable whether or not
-/// this game reflects its own types.
-///
-/// Defined in `invariant_eval` (always compiled) because the
-/// consistency recorder — built under every feature combination,
-/// including in-process builds with no `plugin` module — resolves
-/// its component ID to honor the marker. Re-exported here under the
-/// original path so consumer code and docs are unchanged.
-pub use crate::invariant_eval::SkipDerivedConsistency;
-
 fn read_env_config() -> Result<Takeover, String> {
     for (key, _) in std::env::vars_os() {
         let Some(key) = key.to_str() else { continue };
@@ -402,10 +382,7 @@ fn take_over(app: &mut App, config: TakeoverConfig) {
     // Register the derived-consistency opt-out marker: like the other
     // takeover-only mutations below, the game world only pays for
     // harness vocabulary when a harness run is actually happening —
-    // the inert plugin adds no registry entries. Registration (not
-    // just definition) keeps the type resolvable in the registry the
-    // lint probe and the consistency recorder share.
-    app.register_type::<SkipDerivedConsistency>();
+    // the inert plugin adds no registry entries.
     // Silence game audio for the run. Audio keeps working (sinks are
     // still created and played, so games that inspect their audio
     // behave as usual); only the output volume is zero. Bevy multiplies
@@ -558,53 +535,13 @@ fn run_takeover(app: &mut App, config: &TakeoverConfig) -> ! {
         }
     }
     // Validate the ORIGINAL scenario constraints before any child
-    // marker clears order_fragility / schedule_shuffle_seed /
-    // verify_replay and before dispatching to a wrapper. Driver
-    // validation runs after those clears, so without this the
-    // takeover path would silently accept empty/duplicate seeds,
-    // simulated_time false, single_threaded false, or conflicting
-    // verify_replay/schedule_shuffle_seed that in-process rejects.
+    // marker clears schedule_shuffle_seed / verify_replay and before
+    // dispatching to a wrapper. Driver validation runs after those
+    // clears, so without this the takeover path would silently accept
+    // conflicting verify_replay/schedule_shuffle_seed that in-process
+    // rejects.
     // Lint mode keeps its own aggregate walker below.
     let lint_mode = std::env::var_os(ENV_LINT).is_some();
-    if !lint_mode {
-        if let Err(err) = crate::scenario::validate_scenario(&scenario) {
-            if crate::scenario::lint_scenario(&scenario).first() == Some(&err) {
-                eprintln!(
-                    "bevy_playtest: run with {}=1 to see all scenario errors at once",
-                    ENV_LINT
-                );
-            }
-            reject(config, &err.to_string());
-        }
-    }
-
-    // Order-fragility child passes: apply the parent-selected marker to
-    // the single run, disable the dual-run wrapper to avoid recursion,
-    // and force digest recording for the parent compare.
-    if let Some(value) = std::env::var_os(ENV_ORDER_SHUFFLE_SEED) {
-        match value.to_string_lossy().parse::<u64>() {
-            Ok(seed) => {
-                scenario.schedule_shuffle_seed = Some(seed);
-                scenario.order_fragility = None;
-                scenario.verify_replay = false;
-                scenario.record_digest = true;
-            }
-            Err(_) => reject(
-                config,
-                &format!(
-                    "{ENV_ORDER_SHUFFLE_SEED} is not a u64 ('{}')",
-                    value.to_string_lossy()
-                ),
-            ),
-        }
-    } else if std::env::var_os(ENV_ORDER_CANONICAL_PASS).is_some() {
-        scenario.order_fragility = None;
-        scenario.schedule_shuffle_seed = None;
-        scenario.verify_replay = false;
-        scenario.record_digest = true;
-    }
-    // Validate the effective child scenario too (e.g. a manually
-    // supplied shuffle marker on a non-single-threaded scenario).
     if !lint_mode {
         if let Err(err) = crate::scenario::validate_scenario(&scenario) {
             if crate::scenario::lint_scenario(&scenario).first() == Some(&err) {
@@ -632,12 +569,7 @@ fn run_takeover(app: &mut App, config: &TakeoverConfig) -> ! {
     // the child runs one pass and writes its fingerprint series to a
     // file, which the parent compares against pass A. This is a true
     // rebuild — no mutable runtime state is shared between passes.
-    let mut report = if scenario.order_fragility.is_some() {
-        match verify_order_fragility_subprocess(app, &scenario, &config.report_path) {
-            Ok(report) => report,
-            Err(err) => reject(config, &err),
-        }
-    } else if scenario.verify_replay {
+    let mut report = if scenario.verify_replay {
         match verify_replay_subprocess(app, &scenario, &config.report_path) {
             Ok(report) => report,
             Err(err) => reject(config, &err),
@@ -664,29 +596,6 @@ fn run_takeover(app: &mut App, config: &TakeoverConfig) -> ! {
             }
         }
     };
-    // Order-fragility shuffled child: write (status, digest series)
-    // for the parent to compare, then exit without writing a report.
-    if let Some(series_path) = std::env::var_os(ENV_ORDER_PASS_SERIES) {
-        let payload = crate::order_fragility::OrderPassSeries {
-            status: report.status,
-            digests: report.state_digest.clone(),
-        };
-        let bytes = match serde_json::to_vec(&payload) {
-            Ok(bytes) => bytes,
-            Err(err) => {
-                eprintln!("bevy_playtest: cannot serialize order-fragility series: {err}");
-                std::process::exit(1);
-            }
-        };
-        if let Err(err) = std::fs::write(&series_path, bytes) {
-            eprintln!(
-                "bevy_playtest: cannot write order-fragility series '{}': {err}",
-                series_path.to_string_lossy()
-            );
-            std::process::exit(1);
-        }
-        std::process::exit(0);
-    }
     report.scenario_source = Some(source.to_string());
     // Parameterization stamp: the run's effective merged
     // parameters, preset name, and applied bot overrides —
@@ -914,53 +823,6 @@ fn lint_probe_wanted(scenario: &crate::scenario::Scenario) -> bool {
             // (the driver-loop episode recorder uses the same
             // resolution).
             InvariantRule::PairwiseSeparation => true,
-            // derived_transform_consistency resolves its optional
-            // selector and exclude_components prefixes via the
-            // same registry machinery at probe time (its
-            // run-time recorder ships with the consistency
-            // slice; until then the rule rejects at stage 1 with
-            // NotImplemented).
-            InvariantRule::DerivedTransformConsistency => true,
-            // forbidden_region resolves its selector (and the
-            // optional allow_if exemption component) via the same
-            // registry machinery at probe time — the driver-loop
-            // episode recorder uses the same resolution.
-            InvariantRule::ForbiddenRegion => true,
-            // spawn_safety resolves BOTH selectors via the same
-            // registry machinery at probe time.
-            InvariantRule::SpawnSafety => true,
-            // entity_stagnation resolves its selector, its
-            // variant-qualified watch_path, and leaf_where (path
-            // + variant existence) via the registry at probe
-            // time — the typos there are the probe's whole
-            // purpose (a variant typo would otherwise
-            // masquerade as "never true" for the entire run).
-            InvariantRule::EntityStagnation => true,
-            // structure_clearance resolves its selector, its
-            // variant_any names (against the selector enum's
-            // variant list), and its margin half (margin_component
-            // + margin_path) via the registry at probe time — the
-            // typos there are the probe's whole purpose (a variant
-            // or margin typo would otherwise masquerade as
-            // "never matches" / "never checkable" for the entire
-            // run).
-            InvariantRule::StructureClearance => true,
-            // occupancy_cap resolves its selector via the same
-            // registry machinery at probe time (radius/cap are
-            // literals — no reflect paths to confirm).
-            InvariantRule::OccupancyCap => true,
-            // eventually_enters resolves its selector (and the
-            // optional order_selector) via the same registry
-            // machinery at probe time — same resolution the
-            // driver-loop episode recorder uses.
-            InvariantRule::EventuallyEnters => true,
-            // entity_containment resolves BOTH selectors (target
-            // and anchor) via the same registry machinery at
-            // probe time — the driver-loop episode recorder uses
-            // the same resolution; a typo in the anchor name
-            // would otherwise masquerade as "anchor never
-            // observed" for the entire run.
-            InvariantRule::EntityContainment => true,
             // tracks resolves BOTH selectors (leader and
             // follower) via the same registry machinery at probe
             // time, and the two leaf paths via the entity-path
@@ -968,24 +830,12 @@ fn lint_probe_wanted(scenario: &crate::scenario::Scenario) -> bool {
             // would otherwise masquerade as "never observed" /
             // "never agreed" for the entire run.
             InvariantRule::Tracks => true,
-            // The L4 temporal operators resolve their resource,
-            // watched path, optional driver leaf (and
-            // declared_reset's signal leaf) via the same
+            // The L4 temporal operator resolves its resource,
+            // watched path, and optional driver leaf via the same
             // registry machinery at probe time — the typos there
             // would otherwise masquerade as "never observed" /
-            // "never established" for the entire run.
-            InvariantRule::GrowingSince
-            | InvariantRule::Response
-            | InvariantRule::Stays
-            | InvariantRule::DeclaredReset => true,
-            // action_effect resolves its scoped_to selector,
-            // the ambient_reference selector (when declared),
-            // and the leaf-form observable path via the
-            // registry at probe time — the typos there are the
-            // probe's whole purpose (a wrong scoped_to would
-            // otherwise masquerade as an empty obligation set
-            // for the entire run).
-            InvariantRule::ActionEffect => true,
+            // "never armed" for the entire run.
+            InvariantRule::Response => true,
             // dangling_entity_ref resolves NOTHING by name — the
             // registry is the selection (every registered game
             // component is in scope), so there is no typo to
@@ -1141,22 +991,8 @@ fn lint_registry_probe(
                     "reflected resource checks"
                 }
                 InvariantRule::PairwiseSeparation => "pairwise separation selector probes",
-                InvariantRule::DerivedTransformConsistency => {
-                    "derived-transform consistency selector probes"
-                }
-                InvariantRule::ForbiddenRegion => "forbidden region selector probes",
-                InvariantRule::SpawnSafety => "spawn safety selector probes",
-                InvariantRule::EntityStagnation => "entity stagnation selector probes",
-                InvariantRule::StructureClearance => "structure clearance selector probes",
-                InvariantRule::OccupancyCap => "occupancy cap selector probes",
-                InvariantRule::EventuallyEnters => "eventually enters selector probes",
-                InvariantRule::EntityContainment => "entity containment selector probes",
                 InvariantRule::Tracks => "tracks selector probes",
-                InvariantRule::GrowingSince
-                | InvariantRule::Response
-                | InvariantRule::Stays
-                | InvariantRule::DeclaredReset => "L4 temporal leaf probes",
-                InvariantRule::ActionEffect => "action effect selector probes",
+                InvariantRule::Response => "L4 temporal leaf probes",
                 InvariantRule::DanglingEntityRef => "dangling entity ref sweeps",
             };
             findings.push(ScenarioError::Rejected(format!(
@@ -1227,132 +1063,6 @@ fn lint_registry_probe(
                     }
                 }
             }
-            InvariantRule::StructureClearance => {
-                // Probe doctrine: the selector and the margin
-                // component must resolve with component reflection
-                // data; the margin PATH must statically resolve on
-                // the margin component (index descent included — the
-                // newtype `HullRadius(f32)` form's native leaf is
-                // `0`); each variant_any entry must name a variant
-                // that exists on the selector enum — a typo in any
-                // of these would otherwise masquerade as "never
-                // matches" / "never checkable" for the entire run.
-                // Probe doctrine: the selector and the margin
-                // component must resolve with component reflection
-                // data; the margin PATH must statically resolve on
-                // the margin component (index descent included — the
-                // newtype `HullRadius(f32)` form's native leaf is
-                // `0`); each variant_any entry must name a variant
-                // that exists on the selector enum — a typo in any
-                // of these would otherwise masquerade as "never
-                // matches" / "never checkable" for the entire run.
-                // Decision 10(b): under a union EVERY named
-                // component must carry the variant — one name
-                // lacking it rejects loudly naming it.
-                let names = probe_selector_names(inv.target_selector.as_ref());
-                for name in &names {
-                    if let Err(why) =
-                        crate::invariant_eval::resolve_registration(&registry, name, "component")
-                    {
-                        findings.push(ScenarioError::Rejected(inv_name(&why)));
-                        continue;
-                    }
-                    for variant in inv.variant_any.iter().flatten() {
-                        // An enum ROOT probed with the bare variant name
-                        // resolves iff the variant exists — the
-                        // leaf_where definite-resolution hinge reused
-                        // for set membership.
-                        if let Err(why) =
-                            crate::invariant_eval::probe_entity_watch_path(&registry, name, variant)
-                        {
-                            findings.push(ScenarioError::Rejected(inv_name(&why)));
-                        }
-                    }
-                }
-                if let Some(margin_component) = inv.margin_component.as_deref() {
-                    if let Err(why) = crate::invariant_eval::resolve_registration(
-                        &registry,
-                        margin_component,
-                        "component",
-                    ) {
-                        findings.push(ScenarioError::Rejected(inv_name(&why)));
-                    } else if let Some(margin_path) = inv.margin_path.as_deref() {
-                        // Index descent is REQUIRED here, not a
-                        // tracks-only nicety: the canonical margin
-                        // form is a newtype `HullRadius(f32)` whose
-                        // only reflect leaf is `0`.
-                        if let Err(why) = crate::invariant_eval::probe_tracks_leaf_path(
-                            &registry,
-                            margin_component,
-                            margin_path,
-                        ) {
-                            findings.push(ScenarioError::Rejected(inv_name(&why)));
-                        }
-                    }
-                }
-            }
-            InvariantRule::ForbiddenRegion => {
-                // Same probe doctrine as pairwise: the selector
-                // names a component TYPE that must resolve at run
-                // time. allow_if is probed too — the exemption is a
-                // definite component resolution (exact name, not a
-                // prefix), so a typo in it is a DEFINITE run error
-                // the lint front-loads.
-                for name in probe_selector_names(inv.target_selector.as_ref()) {
-                    if let Err(why) =
-                        crate::invariant_eval::resolve_registration(&registry, name, "component")
-                    {
-                        findings.push(ScenarioError::Rejected(inv_name(&why)));
-                    }
-                }
-                if let Some(allow_if) = inv.allow_if.as_deref() {
-                    if let Err(why) = crate::invariant_eval::resolve_registration(
-                        &registry,
-                        allow_if,
-                        "component",
-                    ) {
-                        findings.push(ScenarioError::Rejected(inv_name(&why)));
-                    }
-                }
-            }
-            InvariantRule::DerivedTransformConsistency => {
-                // Same probe doctrine: an optional selector names a
-                // component TYPE that must resolve at run time
-                // (absent = the `*` default, the whole hierarchy).
-                // exclude_components entries are deliberately NOT
-                // probed — they are type-path PREFIXES
-                // (progress-surface exclude grammar), so exact
-                // resolution is the wrong question, and the
-                // progress surface sets the precedent of leaving
-                // excludes unprobed.
-                for name in probe_selector_names(inv.target_selector.as_ref()) {
-                    if let Err(why) =
-                        crate::invariant_eval::resolve_registration(&registry, name, "component")
-                    {
-                        findings.push(ScenarioError::Rejected(inv_name(&why)));
-                    }
-                }
-            }
-            InvariantRule::SpawnSafety => {
-                // Same probe doctrine, applied to BOTH selectors:
-                // the target selector names the judged archetype
-                // and min_distance_from names the anchors — both
-                // are component TYPES that must resolve.
-                for selector in [inv.target_selector.as_ref(), inv.min_distance_from.as_ref()]
-                    .into_iter()
-                    .flatten()
-                {
-                    for name in probe_selector_names(Some(selector)) {
-                        if let Err(why) = crate::invariant_eval::resolve_registration(
-                            &registry,
-                            name,
-                            "component",
-                        ) {
-                            findings.push(ScenarioError::Rejected(inv_name(&why)));
-                        }
-                    }
-                }
-            }
             InvariantRule::ResourceCheck | InvariantRule::StagnantResource => {
                 let Some(resource) = inv.resource.as_deref() else {
                     continue;
@@ -1385,180 +1095,6 @@ fn lint_registry_probe(
                             inv.driver_path.as_deref().expect("stage-1 guaranteed"),
                             "resource",
                         ) {
-                            findings.push(ScenarioError::Rejected(inv_name(&why)));
-                        }
-                    }
-                }
-            }
-            InvariantRule::EntityStagnation => {
-                // The probe resolves everything the recorder will:
-                // the selector component, the variant-qualified
-                // watch_path, leaf_where (path + variant), and
-                // the resource driver when declared. All
-                // definite-error — a typo in any would
-                // masquerade as "never true" for the whole run.
-                // Decision 10(a): under a union the watch_path
-                // must resolve on EVERY named component; any
-                // name that fails rejects with the FAILING NAME
-                // in the error — never a silently narrowed set.
-                for name in probe_selector_names(inv.target_selector.as_ref()) {
-                    // Selector type must resolve with component
-                    // reflection data. Instance-level watch-path
-                    // resolution is NOT probed per-entity: an entity
-                    // whose enum is in a different variant fails
-                    // path resolution legitimately (the leaf_where
-                    // precondition, not an error) — only
-                    // definite-type-level failures count, and the
-                    // registry holds those.
-                    if let Err(why) =
-                        crate::invariant_eval::resolve_registration(&registry, name, "component")
-                    {
-                        findings.push(ScenarioError::Rejected(inv_name(&why)));
-                        continue;
-                    }
-                    // The variant-bearing portion of watch_path:
-                    // every segment must exist on the component's
-                    // reflect data — fields resolve via the registry
-                    // without needing a live instance, and an enum
-                    // VARIANT name is checkable against the enum's
-                    // variant list. This is the leaf_where "definite
-                    // resolution" hinge (Q2): a variant typo can
-                    // never masquerade as "never true."
-                    if let Some(watch_path) = inv.watch_path.as_deref() {
-                        if let Err(why) = crate::invariant_eval::probe_entity_watch_path(
-                            &registry, name, watch_path,
-                        ) {
-                            findings.push(ScenarioError::Rejected(inv_name(&why)));
-                        }
-                    }
-                    if let Some(leaf_where) = inv.leaf_where.as_deref() {
-                        // Stage-1 guaranteed the `path == Variant`
-                        // shape.
-                        let (lw_path, variant) = leaf_where
-                            .split_once("==")
-                            .expect("stage-1 guaranteed shape");
-                        if let Err(why) = crate::invariant_eval::probe_entity_watch_path(
-                            &registry,
-                            name,
-                            format!("{}.{}", lw_path.trim(), variant.trim()).as_str(),
-                        ) {
-                            findings.push(ScenarioError::Rejected(inv_name(&why)));
-                        }
-                    }
-                }
-                // A declared resource driver: resolve the leaf
-                // on the resource, mirroring the
-                // stagnant_resource probe above.
-                if inv.driver.as_deref() == Some("resource") {
-                    let Some(resource) = inv.driver_resource.as_deref() else {
-                        continue;
-                    };
-                    let view = crate::invariant_eval::reflect_resource(world, &registry, resource);
-                    if let Err(why) = &view {
-                        findings.push(ScenarioError::Rejected(inv_name(why)));
-                    } else if let Ok(crate::invariant_eval::ResourceView::Value(value)) = &view {
-                        if let Err(why) = crate::invariant_eval::reflect_numeric_path(
-                            *value,
-                            inv.driver_path.as_deref().expect("stage-1 guaranteed"),
-                            "resource",
-                        ) {
-                            findings.push(ScenarioError::Rejected(inv_name(&why)));
-                        }
-                    }
-                }
-            }
-            InvariantRule::OccupancyCap => {
-                // Same probe doctrine as pairwise: the selector
-                // names a component TYPE that must resolve at run
-                // time. radius/cap are literals — no reflect
-                // paths to confirm. A declared driver leaf
-                // (pairwise's grammar) resolves like
-                // pairwise's would; the probe front-loads the
-                // definite resolution error.
-                for name in probe_selector_names(inv.target_selector.as_ref()) {
-                    if let Err(why) =
-                        crate::invariant_eval::resolve_registration(&registry, name, "component")
-                    {
-                        findings.push(ScenarioError::Rejected(inv_name(&why)));
-                    }
-                }
-                if let (Some(res_name), Some(path)) =
-                    (inv.driver_resource.as_deref(), inv.driver_path.as_deref())
-                {
-                    let view = crate::invariant_eval::reflect_resource(world, &registry, res_name);
-                    if let Err(why) = &view {
-                        findings.push(ScenarioError::Rejected(inv_name(why)));
-                    } else if let Ok(crate::invariant_eval::ResourceView::Value(value)) = &view {
-                        if let Err(why) =
-                            crate::invariant_eval::reflect_numeric_path(*value, path, "resource")
-                        {
-                            findings.push(ScenarioError::Rejected(inv_name(&why)));
-                        }
-                    }
-                }
-            }
-            InvariantRule::EventuallyEnters => {
-                // Same probe doctrine as spawn_safety, applied
-                // to BOTH selectors: the target selector names
-                // the entities the obligation watches, the
-                // optional order_selector names the per-entity
-                // obligation set — both are component TYPES
-                // that must resolve, and a typo in either is a
-                // definite run error (a never-resolving
-                // order_selector would otherwise masquerade as
-                // a satisfied no-order rule for a whole run).
-                for selector in [inv.target_selector.as_ref(), inv.order_selector.as_ref()]
-                    .into_iter()
-                    .flatten()
-                {
-                    for name in probe_selector_names(Some(selector)) {
-                        if let Err(why) = crate::invariant_eval::resolve_registration(
-                            &registry,
-                            name,
-                            "component",
-                        ) {
-                            findings.push(ScenarioError::Rejected(inv_name(&why)));
-                        }
-                    }
-                }
-            }
-            InvariantRule::EntityContainment => {
-                // Same probe doctrine as spawn_safety, applied
-                // to BOTH selectors: the target selector names
-                // the judged entities, the anchor_selector
-                // names the entities whose live translation
-                // centers the box — both are component TYPES
-                // that must resolve, and a typo in the ANCHOR
-                // would otherwise masquerade as "anchor never
-                // observed" (a config-error blur, not a crisp
-                // stage-1 rejection) for a whole run.
-                for selector in [inv.target_selector.as_ref(), inv.anchor_selector.as_ref()]
-                    .into_iter()
-                    .flatten()
-                {
-                    for name in probe_selector_names(Some(selector)) {
-                        if let Err(why) = crate::invariant_eval::resolve_registration(
-                            &registry,
-                            name,
-                            "component",
-                        ) {
-                            findings.push(ScenarioError::Rejected(inv_name(&why)));
-                        }
-                    }
-                }
-                // A declared driver leaf (forbidden_region's
-                // grammar) resolves like FR's would; the probe
-                // front-loads the definite resolution error.
-                if let (Some(res_name), Some(path)) =
-                    (inv.driver_resource.as_deref(), inv.driver_path.as_deref())
-                {
-                    let view = crate::invariant_eval::reflect_resource(world, &registry, res_name);
-                    if let Err(why) = &view {
-                        findings.push(ScenarioError::Rejected(inv_name(why)));
-                    } else if let Ok(crate::invariant_eval::ResourceView::Value(value)) = &view {
-                        if let Err(why) =
-                            crate::invariant_eval::reflect_numeric_path(*value, path, "resource")
-                        {
                             findings.push(ScenarioError::Rejected(inv_name(&why)));
                         }
                     }
@@ -1620,93 +1156,11 @@ fn lint_registry_probe(
                     }
                 }
             }
-            InvariantRule::ActionEffect => {
-                // The probe resolves what the obligation
-                // machinery will read at the action frame:
-                // the scoped_to component, the
-                // ambient_reference component (when ambient
-                // subtraction is declared), and — for the
-                // leaf observable form — the leaf path via
-                // the fallback-aware entity-path probe
-                // (selector component first, Transform
-                // fallback, GlobalTransform third tier: the
-                // tracks doctrine mirrored at probe time).
-                // Absence is NEVER a finding — definite
-                // resolution errors only. Union-or-nothing
-                // (decision 10): the leaf observable probes
-                // against EVERY scoped_to name and EVERY
-                // ambient_reference name.
-                let scoped_names = probe_selector_names(inv.scoped_to.as_ref());
-                for name in &scoped_names {
-                    if let Err(why) =
-                        crate::invariant_eval::resolve_registration(&registry, name, "component")
-                    {
-                        findings.push(ScenarioError::Rejected(inv_name(&why)));
-                        continue;
-                    }
-                    if let Some(crate::scenario::ActionObservable::Leaf { leaf, .. }) =
-                        inv.observable.as_ref()
-                    {
-                        if let Err(why) = crate::invariant_eval::probe_tracks_leaf_with_fallback(
-                            &registry, name, leaf,
-                        ) {
-                            findings.push(ScenarioError::Rejected(inv_name(&why)));
-                        }
-                    }
-                }
-                for ref_name in probe_selector_names(inv.ambient_reference.as_ref()) {
-                    if let Err(why) = crate::invariant_eval::resolve_registration(
-                        &registry,
-                        ref_name,
-                        "component",
-                    ) {
-                        findings.push(ScenarioError::Rejected(inv_name(&why)));
-                    }
-                    // The reference population resolves through ITS
-                    // OWN chain (the runtime's per-population fix,
-                    // HIGH-1): when the observable is a leaf, probe it
-                    // against the reference component too — a drift
-                    // reference whose leaf is only reachable through
-                    // the OBLIGATED marker's component is a
-                    // guaranteed-never-measured subtraction.
-                    if let Some(crate::scenario::ActionObservable::Leaf { leaf, .. }) =
-                        inv.observable.as_ref()
-                    {
-                        if let Err(why) = crate::invariant_eval::probe_tracks_leaf_with_fallback(
-                            &registry, ref_name, leaf,
-                        ) {
-                            findings.push(ScenarioError::Rejected(inv_name(&why)));
-                        }
-                    }
-                }
-                // A declared driver leaf (the shared soak
-                // grammar) resolves like tracks' would; the
-                // probe front-loads the definite resolution
-                // error.
-                if let (Some(res_name), Some(path)) =
-                    (inv.driver_resource.as_deref(), inv.driver_path.as_deref())
-                {
-                    let view = crate::invariant_eval::reflect_resource(world, &registry, res_name);
-                    if let Err(why) = &view {
-                        findings.push(ScenarioError::Rejected(inv_name(why)));
-                    } else if let Ok(crate::invariant_eval::ResourceView::Value(value)) = &view {
-                        if let Err(why) =
-                            crate::invariant_eval::reflect_numeric_path(*value, path, "resource")
-                        {
-                            findings.push(ScenarioError::Rejected(inv_name(&why)));
-                        }
-                    }
-                }
-            }
-            InvariantRule::GrowingSince
-            | InvariantRule::Response
-            | InvariantRule::Stays
-            | InvariantRule::DeclaredReset => {
+            InvariantRule::Response => {
                 // The L4 temporal probe mirrors the
                 // stagnant_resource one: resolve the resource and
                 // the watched leaf; resolve the declared driver
-                // leaf when present; resolve declared_reset's
-                // signal leaf. Absence is NEVER a finding (the
+                // leaf when present. Absence is NEVER a finding (the
                 // Absent doctrine: a late-arriving resource may
                 // still resolve later) — definite resolution
                 // errors only.
@@ -1725,20 +1179,7 @@ fn lint_registry_probe(
                         findings.push(ScenarioError::Rejected(inv_name(&why)));
                     }
                 }
-                // declared_reset: the signal leaf lives on the
-                // SAME resource — resolve it against the primary.
-                if inv.rule == InvariantRule::DeclaredReset {
-                    if let (Ok(crate::invariant_eval::ResourceView::Value(value)), Some(sig)) =
-                        (&primary, inv.signal_path.as_deref())
-                    {
-                        if let Err(why) =
-                            crate::invariant_eval::reflect_numeric_path(*value, sig, "resource")
-                        {
-                            findings.push(ScenarioError::Rejected(inv_name(&why)));
-                        }
-                    }
-                }
-                // A declared driver leaf (the FR/stagnant grammar)
+                // A declared driver leaf (the stagnant grammar)
                 // resolves like stagnant's would.
                 if let (Some(res_name), Some(path)) =
                     (inv.driver_resource.as_deref(), inv.driver_path.as_deref())
@@ -1864,13 +1305,14 @@ pub fn smoke_scenario() -> Result<crate::scenario::Scenario, String> {
 /// grace — shorter than the run so the liveness oracle CAN fire;
 /// static-screen games are covered by the grace, not by an unreachable
 /// oracle). Progress-liveness runs in auto mode; a game with no
-/// reflected game-state types gets an informational
-/// `stalled_progress_advisory` (folded from the empty surface, with the
-/// blind spot stated in the report) instead of failing, so the quick
-/// start is green on a stock game. The battery declares no progress
-/// either, so a stall is the same informational advisory. A scenario
-/// file with `"liveness": {"progress": {"require_surface": true}}` makes
-/// both gate under `progress_surface_empty` / `stalled_progress`.
+/// reflected game-state types reports nothing extra (rules-audit
+/// demote: an empty surface in an undeclared scenario is silent), so
+/// the quick start is green on a stock game. The battery declares no
+/// progress either, so a stall is silent too. A scenario file that
+/// declares progress — e.g.
+/// `"liveness": {"progress": {"require_surface": true}}` — opts in: a
+/// stall gates under `stalled_progress`, and an empty surface is
+/// reported warn-only under `progress_surface_empty`.
 /// Multi-seed aggregation lands with the runner-side battery
 /// API; the takeover runs one pass per process by design (replay
 /// verification needs process-clean state).
@@ -1964,12 +1406,6 @@ pub fn battery_scenario_with_params(
 /// writes the fingerprint series to the path in the value, and exits.
 const ENV_REPLAY_PASS_B: &str = "BEVY_PLAYTEST_REPLAY_PASS_B_SERIES";
 const ENV_REPLAY_PASS_B_DIGEST: &str = "BEVY_PLAYTEST_REPLAY_PASS_B_DIGEST";
-/// Order-fragility shuffled child markers: the seed to apply and the
-/// path where the child writes its serialized [`OrderPassSeries`].
-const ENV_ORDER_SHUFFLE_SEED: &str = "BEVY_PLAYTEST_ORDER_SHUFFLE_SEED";
-const ENV_ORDER_PASS_SERIES: &str = "BEVY_PLAYTEST_ORDER_PASS_SERIES";
-/// Marker for the canonical-order control child (no shuffle seed).
-const ENV_ORDER_CANONICAL_PASS: &str = "BEVY_PLAYTEST_ORDER_CANONICAL_PASS";
 
 /// Replay verification on the takeover path: pass A runs in this
 /// process, writing its fingerprint series to a file; a child process
@@ -2103,121 +1539,6 @@ fn verify_replay_subprocess(
         scenario.liveness.progress.require_surface,
     );
     Ok(report)
-}
-
-/// Order-fragility verification on the takeover path: the canonical
-/// pass runs in this process; each shuffle seed re-runs the game binary
-/// as a fresh child process and returns its status + digest series for
-/// comparison. The returned report is the canonical pass with one
-/// informational `order_fragility` finding per diverging seed.
-fn verify_order_fragility_subprocess(
-    app: &mut App,
-    scenario: &crate::scenario::Scenario,
-    report_path: &str,
-) -> Result<crate::state::PlaytestReport, String> {
-    let config = scenario
-        .order_fragility
-        .clone()
-        .ok_or_else(|| "order_fragility config missing".to_string())?;
-    let mut canonical_scenario = scenario.clone();
-    canonical_scenario.order_fragility = None;
-    canonical_scenario.schedule_shuffle_seed = None;
-    canonical_scenario.verify_replay = false;
-    canonical_scenario.record_digest = true;
-
-    let canonical_report = crate::driver::run_scenario(app, &canonical_scenario)
-        .map_err(|err| format!("order-fragility canonical pass failed: {err}"))?;
-    let canonical_digest = canonical_report.state_digest.clone();
-    let canonical_status = canonical_report.status;
-    if canonical_status == crate::enums::PlaytestStatus::Crash {
-        // Crash-exempt: never run children, never claim seeds were
-        // compared; checked=false honestly discloses the gap.
-        return Ok(crate::order_fragility::finalize_order_report(
-            canonical_report,
-            scenario,
-            false,
-        ));
-    }
-
-    let exe = std::env::current_exe().map_err(|err| {
-        format!("cannot locate current executable for order-fragility pass: {err}")
-    })?;
-    let spawn_series_child = |seed: Option<u64>,
-                              series_path: &str|
-     -> Result<crate::order_fragility::OrderPassSeries, String> {
-        let mut cmd = std::process::Command::new(&exe);
-        cmd.env_remove("BEVY_PLAYTEST_REPORT")
-            .env_remove("BEVY_PLAYTEST_HEADLESS")
-            .env_remove(ENV_ORDER_SHUFFLE_SEED)
-            .env_remove(ENV_ORDER_CANONICAL_PASS)
-            .env(ENV_ORDER_PASS_SERIES, series_path);
-        match seed {
-            Some(seed) => {
-                cmd.env(ENV_ORDER_SHUFFLE_SEED, seed.to_string());
-            }
-            None => {
-                cmd.env(ENV_ORDER_CANONICAL_PASS, "1");
-            }
-        }
-        let output = cmd
-            .output()
-            .map_err(|err| format!("cannot spawn order-fragility child ({exe:?}): {err}"))?;
-        if !output.status.success() {
-            return Err(format!(
-                "order-fragility child for {} exited with {}: {}",
-                seed.map(|s| format!("seed {s}"))
-                    .unwrap_or_else(|| "canonical control".to_string()),
-                output.status,
-                String::from_utf8_lossy(&output.stderr)
-            ));
-        }
-        let bytes = std::fs::read(series_path)
-            .map_err(|err| format!("cannot read order-fragility series: {err}"))?;
-        let series = serde_json::from_slice(&bytes)
-            .map_err(|err| format!("corrupt order-fragility series: {err}"))?;
-        let _ = std::fs::remove_file(series_path);
-        Ok(series)
-    };
-
-    // Same-order canonical control in a fresh process: if it diverges,
-    // disclose inconclusive and skip seed children instead of falsely
-    // blaming system order.
-    let control_path = format!("{report_path}.order-series-control.json");
-    let control = spawn_series_child(None, &control_path)?;
-    let control_divergence = crate::replay::compare(&canonical_digest, &control.digests).err();
-    if control_divergence.is_some() || control.status != canonical_status {
-        let finding = crate::order_fragility::order_fragility_inconclusive_violation(
-            control_divergence.as_ref(),
-            canonical_status,
-            control.status,
-        );
-        let mut report = canonical_report;
-        report.violations.push(finding);
-        return Ok(crate::order_fragility::finalize_order_report(
-            report, scenario, false,
-        ));
-    }
-
-    let mut findings = Vec::new();
-    for seed in &config.seeds {
-        let series_path = format!("{report_path}.order-series-{seed}.json");
-        let shuffled = spawn_series_child(Some(*seed), &series_path)?;
-        let digest = crate::replay::compare(&canonical_digest, &shuffled.digests).err();
-        if let Some(finding) = crate::order_fragility::order_fragility_violation(
-            *seed,
-            digest.as_ref(),
-            canonical_status,
-            shuffled.status,
-        ) {
-            findings.push(finding);
-        }
-    }
-
-    let mut report = canonical_report;
-    report.violations.extend(findings);
-    Ok(crate::order_fragility::finalize_order_report(
-        report, scenario, true,
-    ))
 }
 
 enum LoadedScenario {
@@ -2750,57 +2071,6 @@ mod tests {
         assert!(
             findings.iter().any(|f| f.to_string().contains("hoem")),
             "bogus driver_path on primary resource must be a finding: {findings:?}"
-        );
-    }
-
-    /// entity_stagnation probe tier pin (G1, round-1 review): the
-    /// watch_path probe falls back to the ENTITY'S Transform when
-    /// the selector component lacks the path - the same doctrine
-    /// the runtime recorder follows. Dropping the probe's second
-    /// tier (the .or_else in resource_check.rs probe_entity_
-    /// watch_path) leaves every other suite green, because the
-    /// statue twins (tests/it/entity_stagnation.rs) run stage-1
-    /// validation only and never exercise the lint path. These
-    /// two forms are the only tests whose verdicts flip under that
-    /// mutation.
-    #[test]
-    fn probe_entity_stagnation_transform_tier() {
-        // POSITIVE: a Transform-resolving watch_path (Health has no
-        // rotation field; the spawned entity's Transform does) must
-        // lint CLEAN - the tier accepts pose watches under a
-        // component-only marker.
-        let scenario = probe_json(serde_json::json!([
-            { "name": "stagnation_tf_fallback", "rule": "entity_stagnation",
-              "target_selector": { "with_component": { "name": "Health" } },
-              "watch_path": "rotation.z", "window_s": 2.0 }
-        ]));
-        let mut app = probe_game::app();
-        let findings = lint_registry_probe(&mut app, &scenario);
-        assert!(
-            findings.is_empty(),
-            "Transform-tier watch under a selector-component-only marker must lint clean: {findings:?}"
-        );
-
-        // NEGATIVE: a path resolving on NEITHER root rejects naming
-        // BOTH the component failure and the Transform failure -
-        // the message-content twin of the runtime rejection; both
-        // roots named is the load-time honesty contract.
-        let scenario = probe_json(serde_json::json!([
-            { "name": "stagnation_tf_fallback", "rule": "entity_stagnation",
-              "target_selector": { "with_component": { "name": "Health" } },
-              "watch_path": "rotatio.x", "window_s": 2.0 }
-        ]));
-        let mut app = probe_game::app();
-        let findings = lint_registry_probe(&mut app, &scenario);
-        let text = findings
-            .iter()
-            .map(|f| f.to_string())
-            .find(|t| t.contains("rotatio.x"))
-            .unwrap_or_else(|| panic!("bogus watch_path must be a finding: {findings:?}"));
-        assert!(
-            text.contains("resolves on neither the selector component")
-                && text.contains("nor the entity's Transform"),
-            "rejection must name BOTH roots (component and Transform): {text}"
         );
     }
 }

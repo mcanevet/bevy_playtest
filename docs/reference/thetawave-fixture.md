@@ -71,13 +71,11 @@ surviving fetch regeneration):
 
 - **Battery** — the standard zero-config verdict run via
   `battery::run_and_expect_findings`: the game boots headless under
-  takeover, and two findings are pinned: the stock demo's
-  informational camera dithering warning, and a churning-but-dead
-  `stalled_progress_advisory` (on the battery seed the bot ends up
-  where animations churn while no verifiable state changes; the
-  battery declares no progress, so it is informational). Anything else
-  fails. The second pin depends on where exploration leads, so a
-  change to the explorer can add or remove it.
+  takeover, and one finding is pinned: the stock demo's informational
+  camera dithering warning. (The bot ends up where animations churn
+  while no verifiable state changes, but the battery declares no
+  progress, so the rules audit's demote keeps the progress oracle
+  silent — the stall is not reported.) Anything else fails.
 - **Reader demo** — a deterministic `MENU_DRIVE_SCENARIO`
   (Enter/arrows/WASD/Escape script) driving the real game binary,
   asserting from report data only:

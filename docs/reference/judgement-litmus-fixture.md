@@ -43,6 +43,28 @@ the golden verdict can pin the pairwise finding ALONE):
 | Progress surface irrelevant | no progress markers declared; `liveness.progress.mode: "off"` in the litmus scenario | `stalled_progress` / `progress_surface_empty` |
 | Reflector present | `Demon`/`Player`/`PileTarget` are `Reflect`-derived and registered | selector-resolution failures |
 
+## The oracle-gap replica plants
+
+Two further deterministic mechanics ride along (leaving the pile
+untouched — the pairwise verdict above still pins exactly one
+finding): the ORACLE-GAP replicas for the held-out planted-bug
+campaign's misses (docs/validation/planted-bugs.md). Each is
+runtime-mutable via the fixture-owned `DEMON_STACK_MUTATION`
+variable (the known-answer `KNOWN_ANSWER_MUTATION` doctrine:
+unset/empty is pristine, anything unknown panics loudly) and
+planted statically for the oracle benchmark
+(`benchmark/patches/demon_stack/`), each with RED/GREEN golden
+tests in `tests/playtest.rs`:
+
+| Plant | Mechanism (held-out miss it replicates) | Scenario verdict |
+|-------|------------------------------------------|------------------|
+| `aura_blend_inverted` (`Beat`/`Aura` pair) | atelier-chess `inverted_motion_blend_target`: the aura's motion blend eases toward the WRONG target (0 instead of 1), the follower settles completely still from frame 0 while the beat beacon keeps beating | `tracks` (`aura-tracks-beat` scenario) fails: a full-run disagreement episode soaks past the 3.0 s window; the clean blend's ramp converges sub-soak and passes |
+| `solve_record_dropped` (`SolveLedger`) | sokoban-rs `level_solved_event_never_written`: every 90 frames a wave arms the demand (`pending` rises); the record step drains it 30 frames later — dropping the record step leaves the armed demand permanently unserviced | `response` (`solve-demand-serviced` scenario) fails at frame 210 (the first 2.0 s window elapses unserviced); the serviced demand passes clean |
+
+The benchmark scores both as planted bugs with their authored
+scenarios listed in `benchmark/bugs/demon_stack.json`'s
+`scenarios`; the CI variant matrix names both ids.
+
 ## The litmus verdicts
 
 Two golden-verdict tests (`fixtures/demon_stack/tests/playtest.rs`),

@@ -54,7 +54,7 @@
     "notes": [],
     "rows": [
       {
-        "count": 105,
+        "count": 76,
         "kind": "reflected_gameplay_types",
         "remediation": null,
         "status": "active"
@@ -150,7 +150,11 @@
     "require_surface": false,
     "strict_warnings": false
   },
-  "finding_summary": "<masked>",
+  "finding_summary": {
+    "gating": 1,
+    "near_misses": [],
+    "warn_only": 1
+  },
   "frame_count": 120,
   "game_build_profile": "debug",
   "harness_mode": "in_process",

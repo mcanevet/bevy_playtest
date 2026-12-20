@@ -23,12 +23,11 @@
 #[path = "../common/mod.rs"]
 mod common;
 
-mod action_effect;
 mod battery;
 mod bounds_oracle_twins;
 // Capture-engine twins (runtime + schema): the engine and its
 // grammar fields only exist under `screen`; gated so
-// plain `cargo test` stays green (screen_liveness precedent).
+// plain `cargo test` stays green.
 #[cfg(feature = "screen")]
 mod captures_attestation;
 #[cfg(feature = "screen")]
@@ -49,22 +48,17 @@ mod cursor_teleport;
 // dangling_entity_ref invariant rule — game-owned components
 // holding Entity values that point at despawned entities.
 mod dangling_ref;
-mod derived_transform_consistency;
 mod doc_examples;
 mod driver_smoke;
 #[cfg(feature = "snapshot")]
 mod dynamic_world_snapshots;
 mod engine_clock_drivers;
 mod ensure;
-mod entity_containment;
-mod entity_stagnation;
-mod eventually_enters;
 mod explorer;
 mod explorer_replay;
 mod explorer_scheduler;
 mod fault_injection;
 mod finding_summary;
-mod forbidden_region;
 mod frozen_world_detail;
 mod golden;
 mod golden_verdict_informational;
@@ -93,29 +87,23 @@ mod a11y_tree;
 #[cfg(feature = "takeover")]
 mod entities_on_screen;
 mod negative_validation;
-mod occupancy_cap;
-mod order_fragility;
 mod pairwise_global_frame;
 mod pairwise_separation;
 mod params;
 mod progress_liveness;
 mod radio_group;
-mod resource_world;
 // Drives the bevy_camera/bevy_render-typed API surface, which only
 // exists under the feature; gated so plain `cargo test` stays green.
+///  Behavioral battery for the pairwise-with-variable-margins oracle.
+// Drives the capture rig and, for its GPU-positive cases, the real
+// renderer; both only exist under the feature.
+mod minimize;
 #[cfg(feature = "render")]
 mod render_liveness;
 mod report_integrity;
 mod resource_check;
 mod scenario_schema;
-mod spawn_safety;
-///  Behavioral battery for the pairwise-with-variable-margins oracle.
-mod structure_clearance;
-// Drives the capture rig and, for its GPU-positive cases, the real
-// renderer; both only exist under the feature.
-mod minimize;
 #[cfg(feature = "screen")]
-mod screen_liveness;
 mod settle;
 mod state_digest;
 mod state_trace;

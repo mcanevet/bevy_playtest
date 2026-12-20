@@ -97,14 +97,13 @@ That `ok` is a verdict, not a formality: for the battery's duration
 oracle watched — and nothing fired. When something does, the test
 prints the findings (rule, tick, entities involved) instead.
 
-Progress is watched too, but the battery doesn't fail on it: without
-knowing what progress means for your game, it can't tell a dead game
-from a quiet stretch. It reports what it saw as informational notes
-(`stalled_progress_advisory`, including when nothing reflected is in
-scope). To make a stall fail the test, pass a scenario
-file instead of `BUILTIN_BATTERY` that names the reflected resources
-holding your game's progress; the [reference](docs/reference/README.md)
-explains how.
+Progress is watched too, but the battery doesn't fail on it — and
+since the battery doesn't declare what progress means for your game,
+it stays silent about it (a rules audit demoted the old advisory
+notes as noise). To make progress watched and stalls fail the test,
+pass a scenario file instead of `BUILTIN_BATTERY` that names the
+reflected resources holding your game's progress; the
+[reference](docs/reference/README.md) explains how.
 
 Under [Bazel](docs/how-to/under-bazel.md) instead of cargo, the
 binary is located through runfiles, not `CARGO_BIN_EXE`.
@@ -144,10 +143,9 @@ The oracles watching every run:
   game-verifiable state evolving for 8 s. It fails as
   `stalled_progress` only when the scenario declares what progress
   means (`markers`, `include_paths` or `require_surface` under
-  `liveness.progress`); otherwise it is the informational
-  `stalled_progress_advisory`. A game with nothing reflected in scope
-  gets the same informational advisory (an empty surface with declared
-  progress or `strict_warnings` reports `progress_surface_empty`).
+  `liveness.progress`); an undeclared scenario is silent. A scenario
+  that declares progress but watches an empty surface gets the
+  warn-only `progress_surface_empty` note (reported, never gating).
 - **Panics** — captured into the report, status Crash.
 - **Logs** — ERROR fails; WARN is informational (escalatable via
   `strict_warnings`).
@@ -161,12 +159,9 @@ inside the danger zone, bodies stacked on one point, guests queuing
 forever, combos wiped at the buzzer — declared in a small JSON
 grammar, read by reflection over the types your game already
 registers: `component_check`, `resource_check`,
-`stagnant_resource`, `growing_since`, `response`, `stays`,
-`declared_reset`, `nodes_in_bounds`, `pairwise_separation`,
-`derived_transform_consistency`, `forbidden_region`,
-`eventually_enters`, `entity_containment`, `entity_stagnation`,
-`spawn_safety`, `tracks`, `action_effect`, and `occupancy_cap`
-(warn-only). Any component-selecting side can take a union:
+`stagnant_resource`, `response`, `nodes_in_bounds`,
+`pairwise_separation`, `tracks`, and `dangling_entity_ref`. Any
+component-selecting side can take a union:
 `with_component_any` names several marker components and judges
 the combined set — including `cross_population_only` for
 pairwise rider-vs-props worlds. Full semantics — and each

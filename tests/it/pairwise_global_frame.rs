@@ -413,7 +413,7 @@ fn spatial_frame_rejects_on_other_rules() {
     let s: Scenario = scenario_with_invariant(
         r#"
     "name": "misplaced_frame",
-    "rule": "growing_since",
+    "rule": "response",
     "target_selector": {"with_component": {"name": "PwCabin"}},
     "min_distance": 0.5,
     "window_s": 1.0,
@@ -421,14 +421,14 @@ fn spatial_frame_rejects_on_other_rules() {
     );
     // serde accepts the field (it is Invariant grammar); the
     // guaranteed rejecting layer is validate_scenario.
-    let err = validate_scenario(&s).expect_err("spatial_frame on growing_since must reject");
+    let err = validate_scenario(&s).expect_err("spatial_frame on response must reject");
     let msg = format!("{err}");
     assert!(
         msg.contains("spatial_frame"),
         "rejection names the foreign field: {msg}"
     );
     assert!(
-        msg.contains("growing_since") || msg.contains("not supported"),
+        msg.contains("response") || msg.contains("not supported"),
         "rejection names the rule and doctrine: {msg}"
     );
 }

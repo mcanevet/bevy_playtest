@@ -93,8 +93,8 @@ Public API surface for integrators.
   growing, units repositioning, meters filling) is not. That is why a
   stall gates only when the scenario declares what progress means
   (`markers`, `include_paths`, mode `markers`, or `require_surface`):
-  undeclared, the same evidence is the informational
-  `stalled_progress_advisory`, since a window where no count moves is
+  undeclared, the oracle is silent (rules-audit demote), since a
+  window where no count moves is
   as often a quiet stretch as a dead game. Declaring
   `include_paths`/`markers` adds VALUE channels (each resource's
   canonical value hash, compared per sample), never a change to the
@@ -103,14 +103,12 @@ Public API surface for integrators.
   `sample_s·tps` must be a whole frame count and `window_s` a whole
   multiple of it (the default config rides along unvalidated and is
   re-quantized coherently instead). When nothing
-  game-verifiable is in scope, an undeclared scenario without
-  `strict_warnings` folds that empty-surface evidence into the
-  informational `stalled_progress_advisory`; a scenario that declares
-  progress or sets `strict_warnings: true` gets
-  `progress_surface_empty`, gating under `strict_warnings: true` or
-  `progress.require_surface: true` (the built-in battery does not set
-  either, so a stock game with no reflected game component types passes
-  with the advisory). Verdicts require
+  game-verifiable is in scope, a scenario that declares
+  progress gets the warn-only `progress_surface_empty` note
+  (reported, never gating — no escalation knob gates it); an
+  undeclared scenario is silent (the built-in battery does not declare
+  progress, so a stock game with no reflected game component types
+  passes clean). Verdicts require
   at least one complete window, so runs shorter than `window_s` get
   samples but no progress verdict. Per-run samples are exported in the
   report's `progress_samples` series.
@@ -177,16 +175,6 @@ Public API surface for integrators.
   the build) the per-channel findings are withheld behind one
   `unconsumed_messages_blind` disclosure memo naming the
   candidates — a disclosed gap, never a silent one.
-- **Resource/world consistency** (`resource_world_mismatch`) —
-  informational, never gating, always-on. Observes generic game-only
-  resource changes (reflected canonical hashes, plus ECS change ticks
-  for plain unreflected resources) and per-component-kind lifecycle
-  deltas (ECS archetype entity counts, so no `Reflect` registration is
-  required; engine `bevy_*` and harness `bevy_playtest::` types are
-  excluded). Learns resource→lifecycle and lifecycle→resource
-  associations independently, each requiring at least 4 events and
-  >=90% coincidence within ±1 frame; only established directions are
-  checked, and zero-evidence pairs stay silent.
 - **Radio group single selection** (`radio_group_selection`) —
   informational, never gating, **`takeover` feature only** (no-op in
   in-process-only builds where `bevy_ui`/`bevy_ui_widgets` are not
@@ -213,30 +201,6 @@ Public API surface for integrators.
   report's `render_liveness` field;
   see the [headless-CI how-to](../how-to/headless-ci-gpu.md) for the
   promise boundary.
-- **Screen liveness** (`screen` feature; spawns a harness camera) — informational, never gating: pixel
-  observation where `render_liveness` is structural. The harness
-  spawns its own marker-tagged `Camera2d` (only when the game itself
-  has a 2D camera — a purely-3D view cannot be faithfully mirrored)
-  and requests a screenshot every `tps/2` ticks; captured frames are
-  box-filtered to an 8x8 luma grid and hashed, consecutive hashes
-  compared by Hamming distance. A sim-active run whose captured
-  screen never changed across every consecutive capture pair gains
-  an informational `screen_liveness` violation ("pixels did not
-  flow despite a stepping world"; may be intentional — menus,
-  dialogue, level-load art). Honest boundaries, fail-open:
-  a run with no 2D game camera at any cadence tick is labeled
-  `not_evaluated_3d` (never guessed), and fewer than two usable
-  captures (ultra-short run, or GPU readback failure) come out
-  `insufficient_captures` — the question is refused, not guessed.
-  The rig requires the render sub-app and an `Assets<Image>` store;
-  absence of either means the `screen_liveness` report field stays
-  absent — "not evaluated", never "healthy". The 8x8 grid has a
-  documented under-sensitivity floor: sub-cell motion (one cell is
-  ~40x30 px at the 320x240 capture size) is invisible by design;
-  live tiers emit nothing. Evidence (tier, requests, captures,
-  `max_hamming`, `sim_active_ever`, notes) rides the report's
-  `screen_liveness` field.
-
 ## Compatibility
 
 Targets Bevy 0.20.

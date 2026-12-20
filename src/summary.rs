@@ -362,7 +362,6 @@ const INVARIANT_RULES: &[&str] = &[
     "derived_transform_consistency",
     "forbidden_region",
     "entity_stagnation",
-    "occupancy_cap",
     "eventually_enters",
     "eventually_enters_advisory",
     "entity_containment",
@@ -511,16 +510,6 @@ fn render_oracles(out: &mut String, report: &PlaytestReport) {
         &["render_liveness"],
         report.render_liveness.is_some() || has_any_rule(report, &["render_liveness"]),
         "render path absent (feature off or non-visual app)",
-        None,
-        ctx,
-    ));
-    #[cfg(feature = "screen")]
-    out.push_str(&render_family(
-        report,
-        "screen liveness",
-        &["screen_liveness"],
-        report.screen_liveness.is_some() || has_any_rule(report, &["screen_liveness"]),
-        "screen capture path absent (feature off, renderless, or 3D)",
         None,
         ctx,
     ));

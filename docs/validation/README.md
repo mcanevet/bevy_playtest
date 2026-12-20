@@ -84,14 +84,14 @@ bump; the other integrations' logs list `playtests/smoke.json` too).
   wait-for-valid-input into a `frozen_world` — the mirror image of
   atelier-chess, where the always-moving atmosphere backdrop camouflages
   real stalls. See [slay-the-crypt.md](slay-the-crypt.md#smoke-triage).
-- **Wanderlands — `resource_world_mismatch` (27–28 of the warn-only
-  findings)**: per-tick resources (`PlayTime`, `PointedAt`, `Water`, …)
-  paired against burstily-(de)spawning chunk-mesh components (`WorldMesh<_>`,
+- **Wanderlands — `resource_world_mismatch` (retired)**: fired 20/20
+  seeds pairing per-tick resources (`PlayTime`, `PointedAt`, `Water`, …)
+  against burstily-(de)spawning chunk-mesh components (`WorldMesh<_>`,
   `CaveLayer`) whose lifecycle is the game's designed asynchronous chunk
-  streaming (`src/world/streaming.rs`); associations sit at 80–99%, just
-  under the confidence bar. Pure-oracle-side candidate (low-frequency or
-  known-bursty exclusions), not a game bug. See
-  [wanderlands.md](wanderlands.md#smoke-triage-notes).
+  streaming — pure noise, never a game bug. The rule caught nothing
+  across the whole campaign, so it was deleted outright rather than
+  given a new exclusion feature (see
+  [wanderlands.md](wanderlands.md#smoke-triage-notes)).
 
 The solo gating-findings tally: 0 gating findings on three games, sokoban's
 four are the true positive above, crypt's pair are the false-alarm

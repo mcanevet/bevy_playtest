@@ -2,7 +2,7 @@
 //! pass-side evidence trace — one compact object per PASSING
 //! resource_check / stagnant_resource / component_check /
 //! nodes_in_bounds / pairwise_separation /
-//! derived_transform_consistency / spawn_safety invariant.
+//! pairwise_separation invariant.
 //!
 //! Fixture doctrine mirrors `resource_check.rs`: frame-counter time
 //! (60 tps ⇒ dt = 1/60), the scenario JSON harness, and
@@ -17,7 +17,7 @@ use bevy_ecs::prelude::*;
 use bevy_playtest::driver::run_scenario;
 use bevy_playtest::held::HeldInvariant;
 use bevy_reflect::Reflect;
-use bevy_transform::prelude::{GlobalTransform, Transform, TransformPlugin, TransformSystems};
+use bevy_transform::prelude::Transform;
 
 use crate::common;
 
@@ -261,20 +261,6 @@ fn held_section_round_trips_through_serde() {
         pair_judgments: None,
         closest_approach: None,
         closest_approach_frame: None,
-        peak_witness_count: None,
-        peak_witness_frame: None,
-        entries_clean: None,
-        ee_entry_frame: None,
-        ee_entry_position: None,
-        ee_entry_span_frames: None,
-        ae_action_frame: None,
-        ae_entity_judgments: None,
-        ae_frames_judged: None,
-        ae_obligated_count: None,
-        ae_ambient_count: None,
-        ae_satisfied_at_frame: None,
-        ae_best_delta: None,
-        ae_best_delta_frame: None,
     };
     let json = serde_json::to_string(&entry).unwrap();
     let back: HeldInvariant = serde_json::from_str(&json).unwrap();
@@ -320,20 +306,6 @@ fn held_section_round_trips_through_serde() {
         pair_judgments: None,
         closest_approach: None,
         closest_approach_frame: None,
-        peak_witness_count: None,
-        peak_witness_frame: None,
-        entries_clean: None,
-        ee_entry_frame: None,
-        ee_entry_position: None,
-        ee_entry_span_frames: None,
-        ae_action_frame: None,
-        ae_entity_judgments: None,
-        ae_frames_judged: None,
-        ae_obligated_count: None,
-        ae_ambient_count: None,
-        ae_satisfied_at_frame: None,
-        ae_best_delta: None,
-        ae_best_delta_frame: None,
     };
     let json = serde_json::to_string(&component_entry).unwrap();
     let back: HeldInvariant = serde_json::from_str(&json).unwrap();
@@ -374,20 +346,6 @@ fn held_section_round_trips_through_serde() {
         pair_judgments: Some(282_015),
         closest_approach: Some(0.05),
         closest_approach_frame: Some(14),
-        peak_witness_count: None,
-        peak_witness_frame: None,
-        entries_clean: None,
-        ee_entry_frame: None,
-        ee_entry_position: None,
-        ee_entry_span_frames: None,
-        ae_action_frame: None,
-        ae_entity_judgments: None,
-        ae_frames_judged: None,
-        ae_obligated_count: None,
-        ae_ambient_count: None,
-        ae_satisfied_at_frame: None,
-        ae_best_delta: None,
-        ae_best_delta_frame: None,
     };
     let json = serde_json::to_string(&episode_entry).unwrap();
     let back: HeldInvariant = serde_json::from_str(&json).unwrap();
@@ -399,56 +357,6 @@ fn held_section_round_trips_through_serde() {
     assert_eq!(back.closest_approach_frame, Some(14));
     assert_eq!(back.window_s, Some(1.0));
     assert_eq!(back.predicate.as_deref(), Some("ge 0.5"));
-
-    // The occupancy wire pair: peak_witness_count/_frame with
-    // Some values (the pairwise pair above covers its family;
-    // the derive alone should not carry these wire names).
-    let occ_entry = HeldInvariant {
-        name: "crowd".to_string(),
-        rule: "occupancy_cap".to_string(),
-        target: "CrowdMember".to_string(),
-        predicate: Some("count le 3".to_string()),
-        frames_matched: 360,
-        observed_min: None,
-        observed_max: None,
-        worst_frame: None,
-        met_at_frame: None,
-        deadline_frame: None,
-        episodes_fired: None,
-        driver_advanced: None,
-        driver: None,
-        eventually_s: None,
-        window_s: Some(3.0),
-        entity_judgments: Some(720),
-        peak_entities: None,
-        peak_entities_frame: None,
-        nearest_margin: None,
-        nearest_margin_frame: None,
-        episodes_observed: Some(1),
-        worst_episode_span: Some(1.68),
-        worst_episode_frame: Some(0),
-        pair_judgments: None,
-        closest_approach: None,
-        closest_approach_frame: None,
-        peak_witness_count: Some(4),
-        peak_witness_frame: Some(0),
-        entries_clean: None,
-        ee_entry_frame: None,
-        ee_entry_position: None,
-        ee_entry_span_frames: None,
-        ae_action_frame: None,
-        ae_entity_judgments: None,
-        ae_frames_judged: None,
-        ae_obligated_count: None,
-        ae_ambient_count: None,
-        ae_satisfied_at_frame: None,
-        ae_best_delta: None,
-        ae_best_delta_frame: None,
-    };
-    let json = serde_json::to_string(&occ_entry).unwrap();
-    let back: HeldInvariant = serde_json::from_str(&json).unwrap();
-    assert_eq!(back.peak_witness_count, Some(4));
-    assert_eq!(back.peak_witness_frame, Some(0));
 }
 
 // ---------------------------------------------------------------------------
@@ -996,20 +904,6 @@ fn twenty_held_invariants_serialize_under_4kb() {
             pair_judgments: None,
             closest_approach: None,
             closest_approach_frame: None,
-            peak_witness_count: None,
-            peak_witness_frame: None,
-            entries_clean: None,
-            ee_entry_frame: None,
-            ee_entry_position: None,
-            ee_entry_span_frames: None,
-            ae_action_frame: None,
-            ae_entity_judgments: None,
-            ae_frames_judged: None,
-            ae_obligated_count: None,
-            ae_ambient_count: None,
-            ae_satisfied_at_frame: None,
-            ae_best_delta: None,
-            ae_best_delta_frame: None,
         });
     }
     let json = serde_json::to_string(&entries).unwrap();
@@ -1023,8 +917,7 @@ fn twenty_held_invariants_serialize_under_4kb() {
 }
 
 // ---------------------------------------------------------------------------
-// Episode-fold rules: held evidence (pairwise_separation +
-// derived_transform_consistency)
+// Episode-fold rules: held evidence (pairwise_separation + tracks)
 // ---------------------------------------------------------------------------
 
 /// The pairwise selector marker. Unique short name: other suites
@@ -1048,20 +941,6 @@ struct HeldMover;
 fn drift_apart(mut q: Query<&mut Transform, With<HeldRival>>) {
     for mut t in q.iter_mut() {
         t.translation.x += if t.translation.x > 0.0 { 0.05 } else { -0.05 };
-    }
-}
-
-/// Marker for the DTC selector (unique-name doctrine).
-#[derive(Component, Reflect, Default)]
-#[reflect(Component)]
-struct HeldChild;
-
-/// Move every root monotonically: the world keeps changing and a
-/// healthy propagated hierarchy stays exactly coherent (the DTC
-/// suite's move_roots doctrine).
-fn held_move_roots(mut q: Query<&mut Transform, Without<ChildOf>>) {
-    for mut t in q.iter_mut() {
-        t.translation.x += 0.05;
     }
 }
 
@@ -1171,9 +1050,6 @@ fn pairwise_clean_pass_reports_workload_without_span() {
         ca_frame, 0,
         "monotonic drift: the first frame is the closest"
     );
-    // Occupancy fields never ship for a pairwise rule.
-    assert!(held.peak_witness_count.is_none());
-    assert!(held.peak_witness_frame.is_none());
     // Pairwise never carries the entity fields.
     assert!(held.entity_judgments.is_none());
     assert!(held.nearest_margin.is_none());
@@ -1235,9 +1111,6 @@ fn pairwise_subsoak_nearmiss_gets_span_witness() {
         (90..110).contains(&ca_frame),
         "the closest approach lands near the crossing point: frame {ca_frame}"
     );
-    // Occupancy fields never ship for a pairwise rule.
-    assert!(held.peak_witness_count.is_none());
-    assert!(held.peak_witness_frame.is_none());
 }
 
 /// A pairwise invariant with nothing to pair (a single marker) is
@@ -1267,308 +1140,6 @@ fn vacuous_pairwise_gets_no_held_entry() {
 }
 
 // ---------------------------------------------------------------------------
-// derived_transform_consistency held evidence
-// ---------------------------------------------------------------------------
-
-fn held_hierarchy_app() -> App {
-    let mut app = App::new();
-    app.add_plugins((TaskPoolPlugin::default(), TransformPlugin));
-    app.register_type::<HeldChild>();
-    app.add_systems(Update, held_move_roots);
-    let parent = app
-        .world_mut()
-        .spawn(Transform::from_xyz(0.0, 0.0, 0.0))
-        .id();
-    app.world_mut().spawn((
-        HeldChild,
-        Transform::from_xyz(0.0, 0.0, 0.0),
-        ChildOf(parent),
-    ));
-    app
-}
-
-/// Backing clock for the blip writer (frames 10–29: a one-third
-/// second divergence streak, well inside the 2.0s soak — the DTC
-/// suite's blip doctrine).
-#[derive(Resource, Default)]
-struct HeldBlipClock {
-    frame: u32,
-}
-
-fn blip_child_global(
-    mut q: Query<&mut GlobalTransform, With<HeldChild>>,
-    mut clock: ResMut<HeldBlipClock>,
-) {
-    clock.frame += 1;
-    if (10..30).contains(&clock.frame) {
-        for mut g in q.iter_mut() {
-            *g = GlobalTransform::from_xyz(9.0, 9.0, 9.0);
-        }
-    }
-}
-
-const HELD_DTC_INV: &str = r#"
-    "name": "globals_track_parents",
-    "rule": "derived_transform_consistency",
-    "target_selector": {"with_component": {"name": "HeldChild"}},
-    "window_s": 2.0"#;
-
-/// A healthy propagated hierarchy: coherent every judged frame, zero
-/// episodes — the pure-coverage DTC held record. Grace frames (3 by
-/// default) are skipped by the recorder, so `frames_matched` is
-/// `frame_count − grace` frames, and `entity_judgments` counts ONE
-/// child per judged frame.
-#[test]
-fn dtc_healthy_pass_reports_workload_without_span() {
-    let _slot = common::run_slot();
-    let mut app = held_hierarchy_app();
-    let report = run_scenario(&mut app, &scenario_with_invariants(HELD_DTC_INV)).unwrap();
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
-    let held = report
-        .held_invariants
-        .iter()
-        .find(|h| h.name == "globals_track_parents")
-        .expect("held entry for passing DTC invariant");
-    assert_eq!(held.rule, "derived_transform_consistency");
-    assert_eq!(held.target, "HeldChild");
-    // tolerance defaults when the author omits it (le 1e-4).
-    assert_eq!(held.predicate.as_deref(), Some("le 0.0001"));
-    // Grace frames are never judged.
-    let grace = bevy_playtest::invariant_eval::DEFAULT_GRACE_FRAMES as u64;
-    let judged = report.frame_count - grace;
-    assert_eq!(held.frames_matched, judged);
-    assert_eq!(held.entity_judgments, Some(judged));
-    // Healthy run: zero episodes.
-    assert_eq!(held.episodes_observed, Some(0));
-    assert!(held.worst_episode_span.is_none());
-    // DTC never carries the pairwise field.
-    assert!(held.pair_judgments.is_none());
-}
-
-/// A one-third-second divergence streak is sub-soak against the 2.0s
-/// window: the run passes and the held record names the discarded
-/// episode — `episodes_observed: 1` plus the span witness. The
-/// blip lands post-grace (frames 10–29), so the streak is observed.
-#[test]
-fn dtc_subsoak_nearmiss_gets_span_witness() {
-    let _slot = common::run_slot();
-    let mut app = held_hierarchy_app();
-    app.insert_resource(HeldBlipClock::default());
-    app.add_systems(
-        PostUpdate,
-        blip_child_global.after(TransformSystems::Propagate),
-    );
-    let report = run_scenario(&mut app, &scenario_with_invariants(HELD_DTC_INV)).unwrap();
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
-    assert!(
-        !report
-            .violations
-            .iter()
-            .any(|v| v.rule == "derived_transform_consistency"),
-        "a 1/3-second streak is sub-soak: {:?}",
-        report.violations
-    );
-    let held = report
-        .held_invariants
-        .iter()
-        .find(|h| h.name == "globals_track_parents")
-        .expect("held entry for passing DTC invariant");
-    assert_eq!(held.episodes_observed, Some(1));
-    let span = held
-        .worst_episode_span
-        .expect("the blip episode carries a span witness");
-    // 20 frames ≈ 0.317s of frame clock (sub-window, > 0).
-    assert!(span > 0.0 && span < 2.0, "span {span}");
-    assert!(held.worst_episode_frame.is_some());
-}
-
-/// A flat world is `hierarchy_absent` — INFORMATIONAL, the run
-/// still PASSES — so the collector's own zero-judged-frames guard
-/// must step in: no held entry may claim evidence for a rule that
-/// was never exercised. THE mirror of the all-selector bounds
-/// doctrine (an informational audit cannot gate, so the collector
-/// gates instead).
-#[test]
-fn dtc_flat_world_gets_no_held_entry() {
-    let _slot = common::run_slot();
-    let mut app = App::new();
-    app.add_plugins((TaskPoolPlugin::default(), TransformPlugin));
-    app.register_type::<HeldChild>();
-    // Flat but observable: one moving un-parented entity.
-    app.add_systems(Update, held_move_roots);
-    app.world_mut()
-        .spawn((HeldChild, Transform::from_xyz(0.0, 1.0, 0.0)));
-    let report = run_scenario(&mut app, &scenario_with_invariants(HELD_DTC_INV)).unwrap();
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
-    assert!(report
-        .violations
-        .iter()
-        .any(|v| v.rule == "hierarchy_absent" && v.target == "globals_track_parents"));
-    assert!(report
-        .held_invariants
-        .iter()
-        .all(|h| h.name != "globals_track_parents"));
-}
-
-// ---------------------------------------------------------------------------
-// forbidden_region held evidence
-// ---------------------------------------------------------------------------
-
-/// The FR selector marker (unique-short-name doctrine).
-#[derive(Component, Reflect, Default)]
-#[reflect(Component)]
-struct HeldWanderer;
-
-/// Backing clock for the phase-driven wiggle (a wiggle derived from
-/// a settled x would be a CONSTANT transform — frozen_world).
-#[derive(Resource, Default)]
-struct HeldPhaseClock {
-    frame: u32,
-}
-
-/// The pure-coverage FR shape: one wanderer walking strictly OUTSIDE
-/// the region, transforms changing every frame. The rule is exercised
-/// every frame (the selector resolves, one entity judged) and zero
-/// episodes ever form.
-fn held_walk_outside(mut q: Query<&mut Transform, With<HeldWanderer>>) {
-    for mut t in q.iter_mut() {
-        t.translation.x += 0.05;
-    }
-}
-
-/// The sub-soak crossing: the wanderer sweeps from x=+2 toward −2 at
-/// 0.02/frame, entering the region (half-width 0.5) around frame 75
-/// and exiting by ~125 — ≈50 frames ≈ 0.83s, sub-soak against the
-/// 2.0s window. The discarded episode is exactly the near-miss the
-/// held record must name (the pairwise crossing fixture's shape).
-fn held_sweep_through(
-    mut q: Query<&mut Transform, With<HeldWanderer>>,
-    mut clock: ResMut<HeldPhaseClock>,
-) {
-    clock.frame += 1;
-    let x = 2.0 - 0.02 * clock.frame as f32;
-    for mut t in q.iter_mut() {
-        t.translation.x = x;
-    }
-}
-
-const HELD_FR_INV: &str = r#"
-    "name": "stay_off_tracks",
-    "rule": "forbidden_region",
-    "target_selector": {"with_component": {"name": "HeldWanderer"}},
-    "region": {"center": [0.0, 0.0, 0.0], "half_extents": [0.5, 1.0, 0.5]},
-    "window_s": 2.0"#;
-
-/// A passing FR run with zero episodes: the held record carries the
-/// workload figures and NO span witness. `entity_judgments` counts
-/// the selected entity every judged frame (the DTC entity-count
-/// doctrine); `frames_matched == frame_count` (no grace frames for
-/// FR); `pair_judgments` stays None (pairwise's field).
-#[test]
-fn forbidden_region_clean_pass_reports_workload_without_span() {
-    let _slot = common::run_slot();
-    let mut app = App::new();
-    app.register_type::<HeldWanderer>();
-    app.register_type::<Transform>();
-    app.add_systems(Update, held_walk_outside);
-    app.world_mut()
-        .spawn((HeldWanderer, Transform::from_xyz(10.0, 0.0, 0.0)));
-    let report = run_scenario(&mut app, &scenario_with_invariants(HELD_FR_INV)).unwrap();
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
-    let held = report
-        .held_invariants
-        .iter()
-        .find(|h| h.name == "stay_off_tracks")
-        .expect("held entry for passing region invariant");
-    assert_eq!(held.rule, "forbidden_region");
-    assert_eq!(held.target, "HeldWanderer");
-    // The soak window renders in predicate syntax as the window.
-    assert_eq!(
-        held.predicate.as_deref(),
-        Some("inside at most 2 driver units")
-    );
-    // One selected entity judged every frame (no grace).
-    assert_eq!(held.frames_matched, report.frame_count);
-    assert_eq!(held.entity_judgments, Some(report.frame_count));
-    // Clean run: no episode ever formed.
-    assert_eq!(held.episodes_observed, Some(0));
-    assert!(held.worst_episode_span.is_none());
-    assert!(held.worst_episode_frame.is_none());
-    // FR never carries the pairwise field.
-    assert!(held.pair_judgments.is_none());
-    // The window rides along for the span-vs-window story.
-    assert_eq!(held.window_s, Some(2.0));
-}
-
-/// A sweeping crosser leaves a sub-soak episode: the run passes and
-/// the held record names it — `episodes_observed: 1` plus the span
-/// witness, honest about being sub-window. Same promise as the
-/// pairwise/DTC near-miss fixtures.
-#[test]
-fn forbidden_region_subsoak_nearmiss_gets_span_witness() {
-    let _slot = common::run_slot();
-    let mut app = App::new();
-    app.register_type::<HeldWanderer>();
-    app.register_type::<Transform>();
-    app.insert_resource(HeldPhaseClock::default());
-    app.add_systems(Update, held_sweep_through);
-    app.world_mut()
-        .spawn((HeldWanderer, Transform::from_xyz(2.0, 0.0, 0.0)));
-    let report = run_scenario(&mut app, &scenario_with_invariants(HELD_FR_INV)).unwrap();
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
-    assert!(
-        !report
-            .violations
-            .iter()
-            .any(|v| v.rule == "forbidden_region"),
-        "a 0.83s crossing is sub-soak: {:?}",
-        report.violations
-    );
-    let held = report
-        .held_invariants
-        .iter()
-        .find(|h| h.name == "stay_off_tracks")
-        .expect("held entry for passing region invariant");
-    assert_eq!(held.episodes_observed, Some(1));
-    let span = held
-        .worst_episode_span
-        .expect("the crossing's episode carries a span witness");
-    assert!(
-        span > 0.0 && span < 2.0,
-        "passing run's worst span {span} must be sub-window (2.0)"
-    );
-    assert!(held.worst_episode_frame.is_some());
-}
-
-/// A vacuous FR rule (never-instantiated selector) gets NO held
-/// entry — the violation owns the story.
-#[test]
-fn vacuous_forbidden_region_gets_no_held_entry() {
-    let _slot = common::run_slot();
-    let mut app = App::new();
-    app.register_type::<HeldWanderer>();
-    app.register_type::<Transform>();
-    // Observable world for vacuous_RUN suppression: a moving plain
-    // Transform entity.
-    app.add_systems(Update, |mut q: Query<&mut Transform>| {
-        for mut t in q.iter_mut() {
-            t.translation.x += 0.01;
-        }
-    });
-    app.world_mut().spawn(Transform::from_xyz(0.0, 1.0, 0.0));
-    let report = run_scenario(&mut app, &scenario_with_invariants(HELD_FR_INV)).unwrap();
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Fail);
-    assert!(report
-        .violations
-        .iter()
-        .any(|v| v.rule == "vacuous_invariant" && v.target == "stay_off_tracks"));
-    assert!(report
-        .held_invariants
-        .iter()
-        .all(|h| h.name != "stay_off_tracks"));
-}
-
-// ---------------------------------------------------------------------------
 // BatteryConfig::new (the constructor fix)
 // ---------------------------------------------------------------------------
 
@@ -1585,213 +1156,4 @@ fn battery_config_new_matches_run_defaults() {
         bevy_playtest::battery::DEFAULT_TIMEOUT_SECS
     );
     assert_eq!(cfg.seed_override, None);
-}
-
-// ---------------------------------------------------------------------------
-// spawn_safety held evidence
-// ---------------------------------------------------------------------------
-
-/// The judged archetype's marker and the anchor set's marker —
-/// uniquely named (the shared registry holds bevy_sprite's
-/// `Anchor`, so the anchor marker cannot be called that).
-#[derive(Component, Reflect, Default)]
-#[reflect(Component)]
-struct HeldRespawn;
-
-#[derive(Component, Reflect, Default)]
-#[reflect(Component)]
-struct HeldBeacon;
-
-/// Keep the beacon wiggling so frozen_world stays quiet without
-/// crossing the planted distance margin (±0.01 vs threshold 0.5).
-fn wiggle_held_beacon(mut q: Query<(&mut Transform, &HeldBeacon)>, mut t: Local<f32>) {
-    *t += 0.05;
-    for (mut tr, _) in q.iter_mut() {
-        tr.translation.y = 0.01 * t.sin();
-    }
-}
-
-/// The held-trace spawn_safety fixture: a beacon from the initial
-/// scene, one CLEAN projectile entry planted at frame 1 (frame 0 is
-/// the authored scene, never a judged entry).
-fn spawn_safety_app(spawn_z: f32) -> App {
-    let mut app = App::new();
-    app.add_plugins((TaskPoolPlugin::default(), TransformPlugin));
-    app.register_type::<HeldRespawn>();
-    app.register_type::<HeldBeacon>();
-    app.register_type::<Transform>();
-    app.add_systems(Update, wiggle_held_beacon);
-    app.world_mut()
-        .spawn((HeldBeacon, Transform::from_xyz(0.0, 0.0, 0.0)));
-    app.add_systems(
-        Update,
-        move |mut commands: Commands, mut fired: Local<bool>, mut frame: Local<u64>| {
-            *frame += 1;
-            if *frame > 1 && !*fired {
-                *fired = true;
-                commands.spawn((HeldRespawn, Transform::from_xyz(0.0, 0.0, spawn_z)));
-            }
-        },
-    );
-    app
-}
-
-const SPAWN_SAFETY_HELD_INV: &str = r#"
-    "name": "safe_respawns",
-    "rule": "spawn_safety",
-    "target_selector": {"with_component": {"name": "HeldRespawn"}},
-    "min_distance_from": {"with_component": {"name": "HeldBeacon"}},
-    "min_distance": 0.5"#;
-
-/// A passing spawn_safety run carries its entry-count story: one
-/// entry judged, one entry clean, and the anchor-present frame
-/// count as `frames_matched`. The workload figure rides
-/// `entity_judgments` (the field's spawn_safety doctrine: once per
-/// ENTRY, not per frame), and `entries_clean` is the pass-side
-/// proof that the one judged entry cleared every anchor.
-#[test]
-fn spawn_safety_clean_pass_reports_entry_counts() {
-    let _slot = common::run_slot();
-    let mut app = spawn_safety_app(5.0);
-    let report = run_scenario(&mut app, &scenario_with_invariants(SPAWN_SAFETY_HELD_INV)).unwrap();
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
-    let held = report
-        .held_invariants
-        .iter()
-        .find(|h| h.name == "safe_respawns")
-        .expect("held entry for passing spawn_safety invariant");
-    assert_eq!(held.rule, "spawn_safety");
-    // The selector component is the judged scope.
-    assert_eq!(held.target, "HeldRespawn");
-    // min_distance renders in predicate syntax, pairwise-shaped.
-    assert_eq!(held.predicate.as_deref(), Some("ge 0.5"));
-    // Exactly one entry, judged once at its transition frame.
-    assert_eq!(held.entity_judgments, Some(1));
-    assert_eq!(held.entries_clean, Some(1));
-    // The beacon was present (an anchor) on every recorded frame.
-    assert_eq!(held.frames_matched, report.frame_count);
-    // No episode/soak machinery exists for this rule.
-    assert_eq!(held.episodes_observed, None);
-    assert!(held.worst_episode_span.is_none());
-    assert!(held.pair_judgments.is_none());
-    assert!(held.nearest_margin.is_none());
-    assert!(held.window_s.is_none());
-}
-
-/// A violating entry belongs to the violations list, not the held
-/// trace — the run FAILS and no held entry claims evidence.
-#[test]
-fn failing_spawn_safety_is_not_held() {
-    let _slot = common::run_slot();
-    let mut app = spawn_safety_app(0.0);
-    let report = run_scenario(&mut app, &scenario_with_invariants(SPAWN_SAFETY_HELD_INV)).unwrap();
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Fail);
-    assert!(report
-        .violations
-        .iter()
-        .any(|v| v.rule == "spawn_safety" && v.target == "safe_respawns"));
-    assert!(report
-        .held_invariants
-        .iter()
-        .all(|h| h.name != "safe_respawns"));
-}
-
-/// A vacuous spawn_safety invariant (anchors never resolved) fails
-/// the run and earns no held entry — the violation owns the story.
-#[test]
-fn vacuous_spawn_safety_gets_no_held_entry() {
-    let _slot = common::run_slot();
-    let mut app = App::new();
-    app.add_plugins((TaskPoolPlugin::default(), TransformPlugin));
-    app.register_type::<HeldRespawn>();
-    app.register_type::<HeldBeacon>();
-    app.register_type::<Transform>();
-    // Entries appear, but no beacon ever exists.
-    app.add_systems(
-        Update,
-        |mut commands: Commands, mut fired: Local<bool>, mut frame: Local<u64>| {
-            *frame += 1;
-            if *frame > 1 && !*fired {
-                *fired = true;
-                commands.spawn((HeldRespawn, Transform::from_xyz(0.0, 0.0, 5.0)));
-            }
-        },
-    );
-    let report = run_scenario(&mut app, &scenario_with_invariants(SPAWN_SAFETY_HELD_INV)).unwrap();
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Fail);
-    assert!(report
-        .violations
-        .iter()
-        .any(|v| v.rule == "vacuous_invariant" && v.target == "safe_respawns"));
-    assert!(report
-        .held_invariants
-        .iter()
-        .all(|h| h.name != "safe_respawns"));
-}
-
-// ---------------------------------------------------------------------------
-// entity_containment: the held trace (the O1 slice's latent gap —
-// the collector's outer filter never admitted the rule, so a
-// passing containment run produced NO held row while the
-// exclusion arm below it waited to run).
-// ---------------------------------------------------------------------------
-
-#[derive(Component, Reflect)]
-#[reflect(Component)]
-struct HeldBoxAnchor;
-
-#[derive(Component, Reflect)]
-#[reflect(Component)]
-struct HeldBoxTarget;
-
-/// A passing inside-form containment invariant: the follower
-/// tracks the anchor exactly (zero excursion, full soak).
-const HELD_CONTAINMENT_INV: &str = r#"
-    "name": "follower_tracks_anchor",
-    "rule": "entity_containment",
-    "target_selector": {"with_component": {"name": "HeldBoxTarget"}},
-    "anchor_selector": {"with_component": {"name": "HeldBoxAnchor"}},
-    "anchor_half_extents": [1.0, 1.0, 1.0],
-    "must_stay": "inside",
-    "window_s": 1.0"#;
-
-/// A PASSING containment run emits a held row: the pass-side
-/// evidence trace claims its workload (frames_matched, workload,
-/// episodes_fired) exactly like every other episode-tier rule.
-/// RED against the pre-fix collector: the outer `matches!` filter
-/// omitted `EntityContainment`, so no row was ever emitted.
-#[test]
-fn passing_containment_reports_held_row() {
-    let _slot = common::run_slot();
-    let mut app = App::new();
-    app.add_plugins((TaskPoolPlugin::default(), TransformPlugin));
-    app.register_type::<HeldBoxAnchor>();
-    app.register_type::<HeldBoxTarget>();
-    app.register_type::<Transform>();
-    // The follower copies the anchor's step every frame — a
-    // perfect tracker, zero excursions, the pass-side workload
-    // fully earned.
-    app.add_systems(Update, |mut q: Query<&mut Transform>| {
-        for mut t in q.iter_mut() {
-            t.translation.x += 0.05;
-        }
-    });
-    app.world_mut()
-        .spawn((HeldBoxAnchor, Transform::from_xyz(0.0, 0.0, 0.0)));
-    app.world_mut()
-        .spawn((HeldBoxTarget, Transform::from_xyz(0.5, 0.0, 0.0)));
-    let report = run_scenario(&mut app, &scenario_with_invariants(HELD_CONTAINMENT_INV)).unwrap();
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
-    let held = report
-        .held_invariants
-        .iter()
-        .find(|h| h.name == "follower_tracks_anchor")
-        .expect("held entry for passing containment");
-    assert_eq!(held.rule, "entity_containment");
-    assert_eq!(held.target, "HeldBoxTarget");
-    // Episode-tier frames_matched: the follower was checkable in
-    // every observed frame (matched from frame 0, never
-    // despawned), so the fold judged on every frame the run
-    // simulated.
-    assert_eq!(held.frames_matched, report.frame_count);
 }

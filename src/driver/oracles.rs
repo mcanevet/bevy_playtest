@@ -167,15 +167,7 @@ fn classify_frozen_crossing(
                     entry.meta = Some(crate::discovery::surface::ViolationMeta {
                         stepping,
                         pairwise_episode: None,
-                        structure_episode: None,
-                        consistency_episode: None,
-                        forbidden_episode: None,
-                        containment_episode: None,
                         tracks_episode: None,
-                        stagnation_episode: None,
-                        occupancy_episode: None,
-                        eventually_enters_miss: None,
-                        action_effect_miss: None,
                         unpromoted_rule: None,
                     });
                 }

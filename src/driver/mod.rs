@@ -110,7 +110,7 @@ fn is_scripted_bot(scenario: Option<Res<ScenarioResource>>) -> bool {
 /// Public re-export of the child-side informational classifier for
 /// the parent-side sweep gate: the gate must replicate WHICH
 /// violations the child treated as gating (contextual: escalated
-/// `log_warn`/`progress_surface_empty`), not just which are
+/// `log_warn` under `strict_warnings`), not just which are
 /// fingerprintable. Sharing one function is the no-drift guarantee.
 pub fn is_progress_informational_public(
     rule: &str,
@@ -121,17 +121,15 @@ pub fn is_progress_informational_public(
 }
 
 /// Whether a rule is informational (non-gating). When the scenario sets
-/// `strict_warnings`, log warnings, progress_surface_empty and
-/// stalled_progress_advisory escalate to gating failures
-/// (strict_warnings is the generic "everything you report, I mean it"
-/// knob).
+/// `strict_warnings`, log warnings and the frozen-world idle advisory
+/// escalate to gating failures (strict_warnings is the generic
+/// "everything you report, I mean it" knob). The demoted progress
+/// advisories (`stalled_progress_advisory`, `progress_surface_empty`)
+/// are deliberately ABSENT from the escalation list: after the rules
+/// audit they are opt-in (emitted only for scenarios that declare what
+/// progress means) and warn-only by construction — no knob gates them.
 fn is_informational(rule: &str, strict_warnings: bool) -> bool {
-    if strict_warnings
-        && (rule == "log_warn"
-            || rule == "progress_surface_empty"
-            || rule == "stalled_progress_advisory"
-            || rule == "frozen_world_idle")
-    {
+    if strict_warnings && (rule == "log_warn" || rule == "frozen_world_idle") {
         return false;
     }
     // Delegate to the registry-derived classification so the two cannot
@@ -141,12 +139,11 @@ fn is_informational(rule: &str, strict_warnings: bool) -> bool {
 
 /// Whether a rule stays non-gating when BOTH escalation knobs are
 /// considered: `strict_warnings` (generic) and
-/// `liveness.progress.require_surface` (progress-specific — set when
-/// the scenario's purpose requires a verifiable progress surface).
-fn is_progress_informational(rule: &str, strict_warnings: bool, require_surface: bool) -> bool {
-    if require_surface && rule == "progress_surface_empty" {
-        return false;
-    }
+/// `liveness.progress.require_surface` (progress-specific). Neither
+/// escalates the demoted progress rules — they are warn-only by
+/// construction (`require_surface` only opts a scenario INTO
+/// emission; see `progress::progress_declared`).
+fn is_progress_informational(rule: &str, strict_warnings: bool, _require_surface: bool) -> bool {
     is_informational(rule, strict_warnings)
 }
 

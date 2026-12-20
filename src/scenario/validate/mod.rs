@@ -21,8 +21,6 @@ mod timing;
 use bots::check_bot_set_grammar;
 mod oracles;
 use oracles::check_oracles;
-mod order_fragility;
-use order_fragility::validate_order_fragility;
 mod settle;
 use settle::validate_settle;
 use timing::{check_total_ticks, validate_timing_and_liveness};
@@ -67,7 +65,6 @@ pub fn lint_scenario(scenario: &Scenario) -> Vec<ScenarioError> {
     validate_explore_captures(scenario, &mut errors);
     validate_ensure(scenario, &mut errors);
     check_oracles(scenario, &mut errors);
-    validate_order_fragility(scenario, &mut errors);
     let total_ticks = check_total_ticks(scenario, &mut errors);
     // Path safety: scenario.name may be embedded into report file names.
     // Reject anything outside [A-Za-z0-9_-] so path traversal cannot

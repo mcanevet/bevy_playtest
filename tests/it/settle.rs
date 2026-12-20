@@ -714,14 +714,10 @@ fn lint_twins_hard_rejects() {
         .expect_err("NaN deadline rejects")
         .to_string();
     assert!(err.contains("finite and > 0"), "{err}");
-    // settle + schedule_shuffle_seed / order_fragility
+    // settle + schedule_shuffle_seed
     lint_rejects(
         r#""settle_assets": true, "schedule_shuffle_seed": 7"#,
         "schedule_shuffle_seed",
-    );
-    lint_rejects(
-        r#""settle_assets": true, "order_fragility": {"seeds":[1]}"#,
-        "order_fragility",
     );
 }
 

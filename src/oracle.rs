@@ -27,7 +27,6 @@ use crate::state::ViolationEntry;
 pub(crate) struct FrameCtx {
     pub frame: u64,
     pub tps: u64,
-    pub duration_s: f32,
 }
 
 /// What an audit needs to know about the run that ended.
@@ -35,7 +34,6 @@ pub(crate) struct RunEnd<'a> {
     pub invariants: &'a [Invariant],
     pub last_frame: u64,
     pub tps: u64,
-    pub duration_s: f32,
 }
 
 /// One check run around the game's frames.
@@ -159,42 +157,6 @@ impl Oracle for Dangling {
 
     fn put_dangling_sweep(&mut self, sweep: crate::invariant_eval::DanglingRefSweep) {
         self.sweep = Some(sweep);
-    }
-}
-
-/// `resource_world_mismatch`: run-self-learned resource/world
-/// consistency. Always-on, informational; bookkeeping lives outside the
-/// world (zero-taint: no harness resource is inserted).
-#[derive(Default)]
-struct ResourceWorld {
-    state: crate::resource_world::ResourceWorldOracle,
-}
-
-impl Oracle for ResourceWorld {
-    fn record(&mut self, app: &mut App, ctx: &FrameCtx) {
-        let findings = self.state.observe(app.world(), ctx.frame);
-        report_resource_world(app, findings);
-    }
-
-    fn close(&mut self, app: &mut App, _run: &RunEnd) {
-        let findings = self.state.close();
-        report_resource_world(app, findings);
-    }
-}
-
-fn report_resource_world(app: &mut App, findings: Vec<crate::resource_world::ReportedMismatch>) {
-    if findings.is_empty() {
-        return;
-    }
-    if let Some(mut violations) = app.world_mut().get_resource_mut::<RunViolations>() {
-        for finding in findings {
-            violations.0.report(
-                Rule::ResourceWorldMismatch,
-                &finding.target,
-                finding.detail,
-                finding.frame,
-            );
-        }
     }
 }
 
@@ -332,13 +294,10 @@ struct Progress {
 impl Oracle for Progress {
     fn install(&mut self, app: &mut App, scenario: &Scenario) {
         if scenario.liveness.progress.mode != crate::scenario::ProgressMode::Off {
-            app.insert_resource(
-                crate::progress::ProgressRecorder::new(
-                    scenario.liveness.progress.clone(),
-                    scenario.tps as u64,
-                )
-                .with_strict_warnings(scenario.strict_warnings),
-            );
+            app.insert_resource(crate::progress::ProgressRecorder::new(
+                scenario.liveness.progress.clone(),
+                scenario.tps as u64,
+            ));
         }
     }
 
@@ -427,36 +386,6 @@ pub(crate) fn oracles(scenario: &Scenario) -> Vec<Box<dyn Oracle>> {
             close: Some(|w, _| ie::close_pairwise_episodes(w)),
             audit: Some(|r, b| ie::audit_pairwise_separation(r.invariants, b, r.last_frame)),
         }),
-        Box::new(Family::<ie::StructureClearanceBookkeeping> {
-            rules: &[InvariantRule::StructureClearance],
-            install: None,
-            record: |w, c| ie::record_structure_clearance(w, c.frame, c.tps),
-            close: Some(|w, _| ie::close_structure_clearance_episodes(w)),
-            audit: Some(|r, b| ie::audit_structure_clearance(r.invariants, b, r.last_frame)),
-        }),
-        Box::new(Family::<ie::ConsistencyBookkeeping> {
-            rules: &[InvariantRule::DerivedTransformConsistency],
-            install: None,
-            record: |w, c| ie::record_derived_transform_consistency(w, c.frame, c.tps),
-            close: Some(|w, _| ie::close_consistency_episodes(w)),
-            audit: Some(|r, b| {
-                ie::audit_derived_transform_consistency(r.invariants, b, r.last_frame)
-            }),
-        }),
-        Box::new(Family::<ie::ForbiddenRegionBookkeeping> {
-            rules: &[InvariantRule::ForbiddenRegion],
-            install: None,
-            record: |w, c| ie::record_forbidden_region(w, c.frame, c.tps),
-            close: Some(|w, _| ie::close_forbidden_region_episodes(w)),
-            audit: Some(|r, b| ie::audit_forbidden_region(r.invariants, b, r.last_frame)),
-        }),
-        Box::new(Family::<ie::EntityContainmentBookkeeping> {
-            rules: &[InvariantRule::EntityContainment],
-            install: None,
-            record: |w, c| ie::record_entity_containment(w, c.frame, c.tps),
-            close: Some(|w, _| ie::close_entity_containment_episodes(w)),
-            audit: Some(|r, b| ie::audit_entity_containment(r.invariants, b, r.last_frame)),
-        }),
         Box::new(Family::<ie::TracksBookkeeping> {
             rules: &[InvariantRule::Tracks],
             install: None,
@@ -465,86 +394,18 @@ pub(crate) fn oracles(scenario: &Scenario) -> Vec<Box<dyn Oracle>> {
             audit: Some(|r, b| ie::audit_tracks(r.invariants, b, r.last_frame)),
         }),
         Box::new(Family::<ie::TemporalBookkeeping> {
-            rules: &[
-                InvariantRule::GrowingSince,
-                InvariantRule::Response,
-                InvariantRule::Stays,
-                InvariantRule::DeclaredReset,
-            ],
+            rules: &[InvariantRule::Response],
             install: None,
             record: |w, c| ie::record_temporal_operators(w, c.frame, c.tps),
             close: Some(|w, _| ie::close_temporal_episodes(w)),
             audit: Some(|r, b| ie::audit_temporal_operators(r.invariants, b, r.last_frame)),
-        }),
-        Box::new(Family::<ie::SpawnSafetyBookkeeping> {
-            rules: &[InvariantRule::SpawnSafety],
-            install: None,
-            record: |w, c| ie::record_spawn_safety(w, c.frame),
-            close: None,
-            audit: Some(|r, b| ie::audit_spawn_safety(r.invariants, b, r.last_frame)),
         }),
     ];
     list.push(Box::new(Dangling {
         sweep: ie::DanglingRefSweep::wanted(scenario).then(ie::DanglingRefSweep::default),
     }));
     list.push(Box::new(UnconsumedMessages));
-    list.push(Box::new(ResourceWorld::default()));
     list.push(Box::new(RadioGroupSelection));
-    list.extend([
-        Box::new(Family::<ie::StagnationBookkeeping> {
-            rules: &[InvariantRule::EntityStagnation],
-            install: None,
-            record: |w, c| ie::record_entity_stagnation(w, c.frame, c.tps),
-            close: Some(|w, _| ie::close_stagnation_episodes(w)),
-            audit: Some(|r, b| ie::audit_entity_stagnation(r.invariants, b, r.last_frame)),
-        }) as Box<dyn Oracle>,
-        Box::new(Family::<ie::OccupancyBookkeeping> {
-            rules: &[InvariantRule::OccupancyCap],
-            install: None,
-            record: |w, c| ie::record_occupancy_cap(w, c.frame, c.tps),
-            close: Some(|w, _| ie::close_occupancy_episodes(w)),
-            audit: Some(|r, b| ie::audit_occupancy_cap(r.invariants, b, r.last_frame)),
-        }),
-        Box::new(Family::<ie::EventuallyEntersBookkeeping> {
-            rules: &[],
-            install: Some(|s, w| {
-                // Windows are precomputed here, with the defaults
-                // applied (0 .. duration_s): a defaulted window is a
-                // printed fact in every finding.
-                if !declares(s, &[InvariantRule::EventuallyEnters]) {
-                    return;
-                }
-                let mut book = ie::EventuallyEntersBookkeeping::default();
-                for i in s
-                    .invariants
-                    .iter()
-                    .filter(|i| i.rule == InvariantRule::EventuallyEnters)
-                {
-                    book.windows.insert(
-                        i.name.clone(),
-                        (i.after_s.unwrap_or(0.0), i.before_s.unwrap_or(s.duration_s)),
-                    );
-                }
-                w.insert_resource(book);
-            }),
-            record: |w, c| ie::record_eventually_enters(w, c.frame, c.tps, c.duration_s),
-            close: Some(|w, r| ie::judge_eventually_enters(w, r.duration_s)),
-            audit: Some(|r, b| ie::audit_eventually_enters(r.invariants, b, r.last_frame)),
-        }),
-        Box::new(Family::<ie::ActionEffectBookkeeping> {
-            rules: &[InvariantRule::ActionEffect],
-            install: Some(|s, w| {
-                // Always a fresh bookkeeping (insert, not init): a copy
-                // left in a reused App must not leak scopes into this run.
-                if declares(s, &[InvariantRule::ActionEffect]) {
-                    w.insert_resource(ie::ActionEffectBookkeeping::default());
-                }
-            }),
-            record: |w, c| ie::record_action_effect(w, c.frame, c.tps),
-            close: Some(|w, r| ie::judge_action_effect(w, r.last_frame)),
-            audit: Some(|r, b| ie::audit_action_effect(r.invariants, b, r.last_frame)),
-        }),
-    ]);
     list.push(Box::new(Progress::default()));
     list
 }

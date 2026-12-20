@@ -126,8 +126,7 @@ pub(super) fn check(scenario: &Scenario, rule: &Invariant, errors: &mut Vec<Scen
             "invariant '{}': component_check has no window — its \
                  predicate must hold every matched frame (or eventually \
                  within 'eventually_s'); 'window_s' belongs to \
-                 stagnant_resource, pairwise_separation, or \
-                 derived_transform_consistency",
+                 stagnant_resource or pairwise_separation",
             rule.name
         )));
     }

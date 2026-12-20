@@ -25,29 +25,11 @@ pub(super) fn check(rule: &Invariant, errors: &mut Vec<ScenarioError>) {
     if rule.window_s.is_some() {
         foreign.push("'window_s'");
     }
-    if rule.watch_path.is_some() {
-        foreign.push("'watch_path'");
-    }
-    if rule.leaf_where.is_some() {
-        foreign.push("'leaf_where'");
-    }
-    if rule.driver.is_some() {
-        foreign.push("'driver'");
-    }
-    if rule.sampling_s.is_some() {
-        foreign.push("'sampling_s'");
-    }
     if rule.target_selector.is_some() {
         foreign.push("'target_selector'");
     }
-    if rule.region.is_some() {
-        foreign.push("'region'");
-    }
     if rule.cross_population_only.is_some() {
         foreign.push("'cross_population_only'");
-    }
-    if rule.restore_to.is_some() {
-        foreign.push("'restore_to'");
     }
     if rule.leader_selector.is_some() {
         foreign.push("'leader_selector'");
@@ -61,9 +43,6 @@ pub(super) fn check(rule: &Invariant, errors: &mut Vec<ScenarioError>) {
     if rule.follower_path.is_some() {
         foreign.push("'follower_path'");
     }
-    if !rule.exclude_components.is_empty() {
-        foreign.push("'exclude_components'");
-    }
     if rule.min_x.is_some()
         || rule.min_y.is_some()
         || rule.min_z.is_some()
@@ -76,47 +55,11 @@ pub(super) fn check(rule: &Invariant, errors: &mut Vec<ScenarioError>) {
     if rule.min_distance.is_some() {
         foreign.push("'min_distance'");
     }
-    if rule.min_distance_from.is_some() {
-        foreign.push("'min_distance_from'");
-    }
     if rule.tolerance.is_some() {
         foreign.push("'tolerance'");
     }
-    if rule.grace_frames.is_some() {
-        foreign.push("'grace_frames'");
-    }
     if rule.eventually_s.is_some() {
         foreign.push("'eventually_s'");
-    }
-    if rule.after_s.is_some() {
-        foreign.push("'after_s'");
-    }
-    if rule.before_s.is_some() {
-        foreign.push("'before_s'");
-    }
-    if rule.order_selector.is_some() {
-        foreign.push("'order_selector'");
-    }
-    if rule.warn_only.is_some() {
-        foreign.push("'warn_only'");
-    }
-    if rule.radius.is_some() {
-        foreign.push("'radius'");
-    }
-    if rule.cap.is_some() {
-        foreign.push("'cap'");
-    }
-    if rule.anchor_selector.is_some() {
-        foreign.push("'anchor_selector'");
-    }
-    if rule.anchor_half_extents.is_some() {
-        foreign.push("'anchor_half_extents'");
-    }
-    if rule.must_stay.is_some() {
-        foreign.push("'must_stay'");
-    }
-    if rule.allow_if.is_some() {
-        foreign.push("'allow_if'");
     }
     if rule.spatial_frame.is_some() {
         foreign.push("'spatial_frame'");
@@ -135,21 +78,6 @@ pub(super) fn check(rule: &Invariant, errors: &mut Vec<ScenarioError>) {
     }
     if rule.drop_amount.is_some() {
         foreign.push("'drop'");
-    }
-    if rule.signal_path.is_some() {
-        foreign.push("'signal_path'");
-    }
-    if rule.variant_any.is_some() {
-        foreign.push("'variant_any'");
-    }
-    if rule.margin_component.is_some() {
-        foreign.push("'margin_component'");
-    }
-    if rule.margin_path.is_some() {
-        foreign.push("'margin_path'");
-    }
-    if rule.spawn_only.is_some() {
-        foreign.push("'spawn_only'");
     }
     if !foreign.is_empty() {
         errors.push(ScenarioError::Rejected(format!(

@@ -70,8 +70,7 @@ pub(super) fn check(scenario: &Scenario, rule: &Invariant, errors: &mut Vec<Scen
         Some(_window_s) if !expect_window => {
             errors.push(ScenarioError::Rejected(format!(
                 "invariant '{}': window_s belongs to \
-                     stagnant_resource/pairwise_separation/\
-                     derived_transform_consistency only",
+                     stagnant_resource or pairwise_separation only",
                 rule.name
             )));
         }

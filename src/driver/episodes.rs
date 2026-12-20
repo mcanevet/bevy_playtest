@@ -92,8 +92,6 @@ pub fn run_scenario_with_archive(
     let mut merged_entities_on_screen = None;
     #[cfg(feature = "render")]
     let mut merged_render_liveness = None;
-    #[cfg(feature = "screen")]
-    let mut merged_screen_liveness = None;
     let mut crash_seen = false;
     let mut carry = EpisodeCarry::default();
     let mut episode_epoch = 0u64;
@@ -197,8 +195,6 @@ pub fn run_scenario_with_archive(
             &mut merged_entities_on_screen,
             #[cfg(feature = "render")]
             &mut merged_render_liveness,
-            #[cfg(feature = "screen")]
-            &mut merged_screen_liveness,
         );
         last_report = Some(report);
         base += advanced;
@@ -355,10 +351,6 @@ pub fn run_scenario_with_archive(
     {
         final_report.render_liveness = merged_render_liveness;
     }
-    #[cfg(feature = "screen")]
-    {
-        final_report.screen_liveness = merged_screen_liveness;
-    }
     final_report.archive = archive.as_ref().map(Archive::summary);
     // Finalize on the COMPLETE merged violations: verdict, finding summary
     // and issue-DB gate/mint must see every episode's findings.
@@ -383,9 +375,6 @@ fn merge_report_fields(
     >,
     #[cfg(feature = "render")] render_liveness: &mut Option<
         crate::discovery::render_liveness::RenderLivenessResult,
-    >,
-    #[cfg(feature = "screen")] screen_liveness: &mut Option<
-        crate::discovery::screen_liveness::ScreenLivenessResult,
     >,
 ) {
     if let Some(new_trace) = report.state_trace.take() {
@@ -456,10 +445,6 @@ fn merge_report_fields(
     #[cfg(feature = "render")]
     if report.render_liveness.is_some() {
         *render_liveness = report.render_liveness.take();
-    }
-    #[cfg(feature = "screen")]
-    if report.screen_liveness.is_some() {
-        *screen_liveness = report.screen_liveness.take();
     }
 }
 
@@ -561,40 +546,9 @@ fn merge_held(
         if let Some(b) = entry.driver_advanced {
             existing.driver_advanced = Some(existing.driver_advanced.unwrap_or(0.0) + b);
         }
-        if let Some(b) = entry.ae_entity_judgments {
-            existing.ae_entity_judgments = Some(existing.ae_entity_judgments.unwrap_or(0) + b);
-        }
-        if let Some(b) = entry.ae_frames_judged {
-            existing.ae_frames_judged = Some(existing.ae_frames_judged.unwrap_or(0) + b);
-        }
-        match (existing.ee_entry_frame, entry.ee_entry_frame) {
-            (Some(a), Some(b)) if b < a => {
-                existing.ee_entry_frame = Some(b);
-                existing.ee_entry_position = entry.ee_entry_position;
-                existing.ee_entry_span_frames = entry.ee_entry_span_frames;
-            }
-            (None, b @ Some(_)) => {
-                existing.ee_entry_frame = b;
-                existing.ee_entry_position = entry.ee_entry_position;
-                existing.ee_entry_span_frames = entry.ee_entry_span_frames;
-            }
-            _ => {}
-        }
-        match (existing.ae_satisfied_at_frame, entry.ae_satisfied_at_frame) {
-            (Some(a), Some(b)) => existing.ae_satisfied_at_frame = Some(a.min(b)),
-            (None, b) => existing.ae_satisfied_at_frame = b,
-            _ => {}
-        }
-        if let Some(b) = entry.ae_best_delta {
-            if existing.ae_best_delta.is_none_or(|a| b > a) {
-                existing.ae_best_delta = Some(b);
-                existing.ae_best_delta_frame = entry.ae_best_delta_frame;
-            }
-        }
         for (a, b) in [
             (&mut existing.entity_judgments, entry.entity_judgments),
             (&mut existing.pair_judgments, entry.pair_judgments),
-            (&mut existing.entries_clean, entry.entries_clean),
             (&mut existing.episodes_observed, entry.episodes_observed),
         ] {
             if let Some(b) = b {
@@ -627,7 +581,7 @@ fn merge_held(
             existing.worst_episode_span = entry.worst_episode_span;
             existing.worst_episode_frame = entry.worst_episode_frame;
         }
-        // Headroom / crowd extremums.
+        // Headroom extremums.
         if let (Some(a), Some(b)) = (existing.closest_approach, entry.closest_approach) {
             if b < a {
                 existing.closest_approach = Some(b);
@@ -636,15 +590,6 @@ fn merge_held(
         } else if existing.closest_approach.is_none() {
             existing.closest_approach = entry.closest_approach;
             existing.closest_approach_frame = entry.closest_approach_frame;
-        }
-        if let (Some(a), Some(b)) = (existing.peak_witness_count, entry.peak_witness_count) {
-            if b > a {
-                existing.peak_witness_count = Some(b);
-                existing.peak_witness_frame = entry.peak_witness_frame;
-            }
-        } else if existing.peak_witness_count.is_none() {
-            existing.peak_witness_count = entry.peak_witness_count;
-            existing.peak_witness_frame = entry.peak_witness_frame;
         }
     }
 }
@@ -681,20 +626,6 @@ mod tests {
             pair_judgments: None,
             closest_approach: None,
             closest_approach_frame: None,
-            peak_witness_count: None,
-            peak_witness_frame: None,
-            entries_clean: None,
-            ee_entry_frame: None,
-            ee_entry_position: None,
-            ee_entry_span_frames: None,
-            ae_action_frame: None,
-            ae_entity_judgments: None,
-            ae_frames_judged: None,
-            ae_obligated_count: None,
-            ae_ambient_count: None,
-            ae_satisfied_at_frame: None,
-            ae_best_delta: None,
-            ae_best_delta_frame: None,
         }
     }
 
@@ -744,8 +675,6 @@ mod tests {
         let mut entities = None;
         #[cfg(feature = "render")]
         let mut render_liveness = None;
-        #[cfg(feature = "screen")]
-        let mut screen_liveness = None;
         let mut r0 = report_with("Menu", "Playing", "note-a");
         merge_report_fields(
             &mut r0,
@@ -762,8 +691,6 @@ mod tests {
             &mut entities,
             #[cfg(feature = "render")]
             &mut render_liveness,
-            #[cfg(feature = "screen")]
-            &mut screen_liveness,
         );
         let mut r1 = report_with("Playing", "Menu", "note-b");
         merge_report_fields(
@@ -781,8 +708,6 @@ mod tests {
             &mut entities,
             #[cfg(feature = "render")]
             &mut render_liveness,
-            #[cfg(feature = "screen")]
-            &mut screen_liveness,
         );
         let coverage = acc_trace
             .expect("trace kept")

@@ -13,11 +13,11 @@ use crate::state::ViolationEntry;
 /// The scenario knobs that turn informational rules into gating ones.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Escalation {
-    /// `strict_warnings`: `log_warn`, `progress_surface_empty` and
-    /// `stalled_progress_advisory` gate.
+    /// `strict_warnings`: `log_warn` and `frozen_world_idle` gate.
     pub strict_warnings: bool,
-    /// `liveness.progress.require_surface`: `progress_surface_empty`
-    /// gates.
+    /// `liveness.progress.require_surface`: opts a scenario into the
+    /// progress oracle's findings (never escalates them to gating —
+    /// the demoted progress rules are warn-only by construction).
     pub require_surface: bool,
 }
 
@@ -163,6 +163,8 @@ mod tests {
             ..PLAIN
         };
         assert_eq!(verdict(false, &warn, strict, None), PlaytestStatus::Fail);
+        // Rules-audit demote: the progress advisories are warn-only by
+        // construction — no escalation knob gates them.
         let empty_surface = [finding(Rule::ProgressSurfaceEmpty)];
         assert_eq!(
             verdict(false, &empty_surface, PLAIN, None),
@@ -174,7 +176,12 @@ mod tests {
         };
         assert_eq!(
             verdict(false, &empty_surface, require, None),
-            PlaytestStatus::Fail
+            PlaytestStatus::Pass
+        );
+        let advisory = [finding(Rule::StalledProgressAdvisory)];
+        assert_eq!(
+            verdict(false, &advisory, strict, None),
+            PlaytestStatus::Pass
         );
     }
 

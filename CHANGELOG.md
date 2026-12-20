@@ -19,6 +19,12 @@
   `Time` only (not update counts or wall clocks), spawn order is not
   settled, and settle-era `on_event`/`on_transition` occurrences are
   neither captured nor reported unfulfilled.
+## [0.43.0](https://github.com/mcanevet/bevy_playtest/compare/v0.42.2...v0.43.0) - 2026-12-20
+
+### Other
+
+- *(progress)* demote stalled_progress_advisory and progress_surface_empty to opt-in warn-only ([#302](https://github.com/mcanevet/bevy_playtest/pull/302))
+- *(rules)* prune tier-A oracle families per rules audit ([#300](https://github.com/mcanevet/bevy_playtest/pull/300))
 
 ## [0.42.2](https://github.com/mcanevet/bevy_playtest/compare/v0.42.1...v0.42.2) - 2026-12-20
 

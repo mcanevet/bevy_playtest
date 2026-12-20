@@ -451,20 +451,6 @@ pub struct PlaytestReport {
     /// any. Absent = canonical schedule order (no shuffle).
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub schedule_shuffle_seed: Option<u64>,
-    /// Whether the scenario's opt-in order-fragility comparison was
-    /// actually performed by the code path that wrote this report.
-    /// `None` = not requested; `Some(false)` = requested but the full
-    /// comparison did NOT complete (single-pass report path, canonical
-    /// crash-exempt run where no seeds were compared, or a divergent
-    /// same-order canonical control pass that produced an
-    /// `order_fragility_inconclusive` disclosure instead of per-seed
-    /// findings); `Some(true)` = a matching canonical control pass and
-    /// every requested shuffle seed ran in fresh Apps/subprocesses and
-    /// their per-frame state-digest series were compared. Attests
-    /// performance, not a clean result (an `order_fragility` finding
-    /// means the comparison ran and found an ordering dependency).
-    #[serde(skip_serializing_if = "Option::is_none", default)]
-    pub order_fragility_checked: Option<bool>,
     /// The settle prelude's outcome (issue #299, `settle_assets: true`):
     /// whether it ran, how it ended (quiet / timeout / failed), how
     /// many unrecorded zero-delta updates it consumed, the effective
@@ -683,22 +669,6 @@ pub struct PlaytestReport {
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub render_liveness: Option<crate::discovery::render_liveness::RenderLivenessResult>,
 
-    /// Pixel-observed screen-health evidence from the harness-owned
-    /// capture rig: hashes of what the renderer actually produced,
-    /// greatest inter-capture Hamming drift, and the verdict tier
-    /// (`screen` feature; `None` when the feature is off,
-    /// the game has no render sub-app, or the asset store is
-    /// missing — "not evaluated", never "healthy"). Same
-    /// additive-honesty contract as
-    /// [`Self::render_liveness`]: absence never means "fine". The
-    /// finding ALSO rides `violations` as an informational
-    /// `screen_liveness` entry; this field carries the evidence
-    /// (tier, request/capture counts, Hamming drift, notes). See
-    /// [`crate::discovery::screen_liveness`].
-    #[cfg(feature = "screen")]
-    #[serde(skip_serializing_if = "Option::is_none", default)]
-    pub screen_liveness: Option<crate::discovery::screen_liveness::ScreenLivenessResult>,
-
     /// Top-level finding summary (anti-false-confidence): the counts
     /// a report skimmer reads first, joined over the report's own
     /// rows instead of leaving the reader to reconstruct them from
@@ -817,10 +787,12 @@ const NEAR_MISS_ROW_CAP: usize = 8;
 
 /// The escalation context a run's verdict was computed under: the
 /// scenario's `strict_warnings` (generic "everything you report, I
-/// mean it" — escalates `log_warn`, `progress_surface_empty` and
-/// `stalled_progress_advisory` from informational to gating) and `liveness.progress.
-/// require_surface` (progress-specific — escalates
-/// `progress_surface_empty`). Stamped on the report at assembly
+/// mean it" — escalates `log_warn` and `frozen_world_idle` from
+/// informational to gating) and `liveness.progress.require_surface`
+/// (progress-specific — opts a scenario into the progress oracle's
+/// findings). The demoted progress advisories
+/// (`stalled_progress_advisory`, `progress_surface_empty`) are
+/// escalatable by NO knob. Stamped on the report at assembly
 /// (inside [`PlaytestReport::compute_finding_summary`], the single
 /// choke-point that already receives both flags) so parent-side
 /// consumers — the battery's golden-verdict APIs — can classify
@@ -888,8 +860,8 @@ fn is_zero(n: &usize) -> bool {
 /// counts plus the near-miss aggregates over passing episode-tier
 /// invariants. Constant size. `warn_only` counts entries the run
 /// did NOT gate on under the SAME escalation context the verdict
-/// used (`strict_warnings` / `require_surface` escalate
-/// `log_warn` / `progress_surface_empty` — see
+/// used (`strict_warnings` escalates
+/// `log_warn`/`frozen_world_idle` — see
 /// [`crate::driver::is_progress_informational_public`]); they are
 /// DISTINCT from `gating` because a skim that merges them inflates
 /// confidence in exactly the wrong direction.
@@ -901,9 +873,8 @@ pub struct FindingSummary {
     /// Fail/Crash report these are the findings that failed it.
     pub gating: u64,
     /// Entries the run did NOT gate on: informational notes and
-    /// warn-only rules' findings (`occupancy_cap` today), plus
-    /// `log_warn`/`progress_surface_empty`/`stalled_progress_advisory`
-    /// when the scenario did NOT escalate them. Reported, never gating THIS run.
+    /// warn-only escalated findings (`log_warn` etc.). Reported, never
+    /// gating THIS run.
     pub warn_only: u64,
     /// Per-episode-invariant near-miss rows for PASSING invariants
     /// that observed at least one discarded sub-soak episode — the
@@ -1061,7 +1032,6 @@ impl PlaytestReport {
             // completed, so no replay verification either.
             replay_verified: None,
             schedule_shuffle_seed: None,
-            order_fragility_checked: None,
             // Crashed-before-reporting stub: no settle phase ever ran.
             settle: None,
             // Crashed-before-reporting stub: no game run ever
@@ -1111,8 +1081,6 @@ impl PlaytestReport {
             // verdict exists, and absence never means "healthy".
             #[cfg(feature = "render")]
             render_liveness: None,
-            #[cfg(feature = "screen")]
-            screen_liveness: None,
             // Crash stub: the run never produced a summarizable
             // finding set; absence never means "clean".
             finding_summary: None,
@@ -1181,8 +1149,7 @@ impl PlaytestReport {
     /// run once at report assembly. The counts join `violations`
     /// against the SAME contextual classifier the run verdict used
     /// (`strict_warnings` escalates `log_warn` and
-    /// `progress_surface_empty`; `require_surface` escalates
-    /// `progress_surface_empty` — see
+    /// `frozen_world_idle` — see
     /// [`crate::driver::is_progress_informational_public`]), so the
     /// summary's verdict-class split can never disagree with the
     /// status line. The near-miss rows join `held_invariants` for
@@ -1207,7 +1174,7 @@ impl PlaytestReport {
         let mut near_misses: Vec<NearMissRow> = Vec::new();
         for h in &self.held_invariants {
             // Episode-tier held entries carry the near-miss fields;
-            // anything else (flat tiers, spawn_safety) has nothing
+            // anything else (flat tiers) has nothing
             // to summarize here.
             let (Some(episodes), Some((worst_span, worst_span_frame)), Some(soak)) = (
                 h.episodes_observed,

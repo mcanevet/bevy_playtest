@@ -49,7 +49,7 @@ Containment and infrastructure notes:
 | bevy-solitaire | 20/20 Pass | **0** | ~95.25 (93.53–138.06) | all **6 game families dealt every seed** (FreeCell, Golf, Klondike, Pyramid, Spider 2/4-suit, TriPeaks — incl. resume variants) and states About / Deal / HowToPlay / Menu / Open / Play / Stats reached; `log_warn` (tonemapping+deband) 20/20 is a cosmetic config note per the game's stated intent, not a gameplay defect |
 | atelier-chess | 20/20 Pass | **0** | 23.03 (22.2–23.5) | coverage stable across seeds: **17 places reached, ~68 of ~97 candidates tried** every seed (median 17 / 68 / 97; 13–15 reacted) |
 | slay-the-crypt | 20/20 Pass | **0** | 13.67 (13.08–13.93) | **combat reached** (`AppState::Run`, `perform turn` turns logged); pipewire audio path headless works — SongClock advances with zero warnings; forcing null-ALSA distorts the virtual clock ~30× (diagnostic only) |
-| Wanderlands | 20/20 Pass | **0** | 29.9 (28.93–31.55) | **InGame on all 20 seeds** (15–34 places reached per seed); `resource_world_mismatch` 20/20 — see false-alarm section; `unconsumed_messages_blind` 20/20 (audit withheld: candidate dead-wiring channel `inventory::pointer::DropHeldStack`); missing-asset placeholder warn 6/20 |
+| Wanderlands | 20/20 Pass | **0** | 29.9 (28.93–31.55) | **InGame on all 20 seeds** (15–34 places reached per seed); `unconsumed_messages_blind` 20/20 (audit withheld: candidate dead-wiring channel `inventory::pointer::DropHeldStack`); missing-asset placeholder warn 6/20 |
 
 ### Per-game detail highlights
 
@@ -92,7 +92,7 @@ the unmodified game but is adjudicated a false alarm above).
 The gating tally undersells what the sweeps learned, because the noisy rule
 fires informational-only:
 
-- **Wanderlands `resource_world_mismatch`** fired in **20/20 seeds** with
+- **Wanderlands `resource_world_mismatch` (rule since retired)** fired in **20/20 seeds** with
   **508,558 counted occurrences** (388 distinct finding entries; per-seed min
   86 / median 27,002 / max 59,763) across **42 distinct resource↔component
   target pairs**. All **48 distinct clusters were adjudicated: 45
@@ -156,7 +156,8 @@ mid-game coverage, crypt combat, Wanderlands InGame everywhere). Exactly
 `auto_solve` zip-ordering, found during integration smoke and still pending
 human repro — and it is absent from sweep conditions only because the
 sweep's seed set (bot seeds 1–20) did not trigger `AutoSolve` (the smoke
-trigger was the frame-13 explorer click under bot seeds 42/43). The known systemic weakness lives entirely in
+trigger was the frame-13 explorer click under bot seeds 42/43). The known systemic noise source lived entirely in
 the informational channel: `resource_world_mismatch` on streaming games,
-quantified above at half a million occurrences over 20 seeds and awaiting a
-rules-audit decision (bursty-kind exclusions or demotion).
+quantified above at half a million occurrences over 20 seeds — the
+rules audit adjudicated it (zero catches campaign-wide, exclusions would
+have been a new feature) and the rule has since been deleted.

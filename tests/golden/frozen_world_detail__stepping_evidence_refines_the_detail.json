@@ -14,7 +14,7 @@
     "notes": [],
     "rows": [
       {
-        "count": 105,
+        "count": 76,
         "kind": "reflected_gameplay_types",
         "remediation": null,
         "status": "active"
@@ -504,8 +504,6 @@
   "violations": [
     {
       "_meta": {
-        "consistency_episode": null,
-        "forbidden_episode": null,
         "pairwise_episode": null,
         "stepping": true
       },

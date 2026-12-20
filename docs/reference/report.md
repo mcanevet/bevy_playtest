@@ -15,12 +15,8 @@
   `system_error`) group by `(rule, target, digit-normalized message)`, so
   one target may carry multiple entries (for `system_error`, distinct
   error templates from the same system become separate findings, each
-  aggregating its own frames/count). Informational entries ride the same list: a
-  WARN-ONLY rule (`occupancy_cap` today — see the proposal §1/§8
-  ship-gate honesty) renders its findings as ordinary entries here
-  on a status `"Pass"` report; there is no separate
-  informational section, and `_meta.unpromoted_rule` plus the
-  detail's warn-only sentence mark the posture. The
+  aggregating its own frames/count). Informational entries ride the same list: there is
+  no separate informational section. The
   `unconsumed_messages` audit (always-on, informational) rides the
   same list: one entry per game-owned `Message` channel the game
   WRITES (a system holds the access write bit on the
@@ -40,72 +36,37 @@
   x/y teleport form synthesized a frame delta; see the scenario
   schema's scripted-input notes) rides it too — informational,
   never gating, one entry per jump. Notes ride it
-  too: `derived_transform_consistency`'s `hierarchy_absent`
-  (truly flat world) and `unjudgeable_parent` (hierarchy in
-  scope, parent never readable — full or partial blindness,
-  disclosed) are informational `(rule, target)` entries on a
-  passing report. Two consistency oracles also start
-  informational (they never gate by default, are never escalated by
-  `strict_warnings`, and are excluded from benchmark recall/false
-  alarms): `resource_world_mismatch` is always-on and observes
-  generic game-only resource changes (reflected canonical hashes or
-  ECS change ticks for plain unreflected resources) and component-kind
-  lifecycle deltas (ECS archetype counts); it learns
-  resource→lifecycle and lifecycle→resource associations independently
-  (>=4 events and >=90% coincidence within ±1 frame per direction) and
-  reports drift only in established directions with `target`
-  `"<resource> <-> <component>"`. `radio_group_selection` is
+  passing report. One consistency oracle also starts
+  informational (it never gates by default, is never escalated by
+  `strict_warnings`, and is excluded from benchmark recall/false
+  alarms): `radio_group_selection` is
   **`takeover`-only** (no-op in in-process-only builds without the
   bevy_ui/bevy_ui_widgets linkage); it reports a
   `RadioGroup`/sibling radio group with more than one `Checked`
   `RadioButton` after the frame settles, `target` `"radio_group"`.
-  `order_fragility` (opt-in) is also informational initially: one finding
-  per diverging shuffle seed, target `seed:<n>`, detail naming the first
-  differing state-digest frame and canonical-vs-shuffled hashes. It compares
-  single-threaded, seeded-bot, simulated-time runs, but game-owned randomness
-  and direct wall-clock/SystemTime reads are not universally intercepted; a
-  same-order canonical control pass is the false-accusation guard. If that
-  control itself diverges, `order_fragility_inconclusive` (target `run`) is
-  disclosed and per-seed findings are withheld. Promotion requires validation
-  on clean fixtures and planted bugs.
-  Both require benchmark validation on clean fixtures and planted bugs
-  before any promotion to gating.
-  `replay_divergence` is the two-pass determinism verdict (GATING:
-  `verify_replay: true` compares per-frame fingerprints and the opt-in
-  state-digest series; see `replay_verified` below). The settle prelude
-  (`settle_assets: true`, issue #299) adds two GATING rules of its own:
-  `settle_deadline` (the game never marked `PlaytestSettleReady` ready
-  within `settle_deadline_s`; the deadline is a cooperative wall-clock
-  guard checked between settle updates) and `settle_failed` (the game
-  itself called `PlaytestSettleReady::fail(reason)`). Both end the run
-  before recorded frame 0; the outcome also lands in the report's
-  `settle` block. Settle-era `quiet` never gates.
+  Promotion requires benchmark validation on clean fixtures and
+  planted bugs before any promotion to gating.
 - `finding_summary`: top-level skim-guard block (absent on crash
   stubs and pre-field reports; additive). `gating` /
   `warn_only` split the `violations` rows by verdict class under
   the SAME escalation context the verdict used:
   `strict_warnings` escalates `log_warn` /
-  `progress_surface_empty` / `stalled_progress_advisory` to gating and
-  `liveness.progress.require_surface` escalates
-  `progress_surface_empty`; an undeclared scenario without
-  `strict_warnings` reports an empty progress surface as
-  `stalled_progress_advisory` rather than `progress_surface_empty` —
+  `frozen_world_idle` to gating; the demoted progress advisories
+  (`stalled_progress_advisory`, `progress_surface_empty`) are
+  warn-only under every escalation knob and (since the demote)
+  emitted only for scenarios that declare what progress means —
   the summary can never disagree with
-  the status line. `warn_only` covers informational notes and
-  warn-only rules' findings (`occupancy_cap` today), plus
-  `log_warn`/`progress_surface_empty`/`stalled_progress_advisory` on
-  runs that did not
-  escalate them. `near_misses` rows
+  the status line. `warn_only` covers informational notes plus
+  `log_warn` on runs that escalated it. `near_misses` rows
   carry the pass-side near-miss story for passing episode-tier
   invariants that discarded at least one sub-soak episode:
   `invariant`, `rule`, `discarded_subsoak_episodes`, the worst
   discarded episode's `worst_span` / `worst_span_frame` against
   its authored `soak` (`window_s`, same driver units), and
   `span_vs_soak` — how close this pass came to failing (instant-form
-  `forbidden_region` and `entity_containment` invariants never appear
-  here: window_s omitted means every closed episode fired, so a
-  passing run discarded nothing — the same holds for instant-form
-  `tracks`). Worst
+  `span_vs_soak` — how close this pass came to failing (instant-form
+  `tracks` invariants never appear here: window_s omitted means every
+  closed episode fired, so a passing run discarded nothing). Worst
   first, capped at 8 rows; the per-invariant detail stays in
   `held_invariants`. Guidance: pair any soak-family finding on a
   failing run with the passing side's `discarded_subsoak_episodes`
@@ -185,11 +146,8 @@
 - `held_invariants` (absent when no invariant passed):
   the pass-side evidence trace — one compact object per PASSING
   `resource_check` / `stagnant_resource` / `component_check` /
-  `nodes_in_bounds` / `pairwise_separation` /
-  `derived_transform_consistency` / `spawn_safety` / `forbidden_region` /
-  `entity_containment` / `entity_stagnation` / `occupancy_cap` /
-  `growing_since` / `response` / `stays` / `declared_reset` / `tracks` /
-  `action_effect` / `dangling_entity_ref`
+  `nodes_in_bounds` / `pairwise_separation` / `response` / `tracks` /
+  `dangling_entity_ref`
   invariant,
   the mirror of the
   violations list for invariants that held. A passing run previously
@@ -199,17 +157,11 @@
     kind, and the reflect target (`Resource.leaf` for the resource
     tier; `Component.leaf` for `component_check`, the selector
     component for `nodes_in_bounds`, `all` for the all-selector;
-    for the episode rules the selector component, or `all` for
-    DTC's whole-hierarchy scope; `forbidden_region` names its
-    selector component; for `entity_containment` the target
-    selector component; for `spawn_safety` the selector
-    component; for `entity_stagnation` the selector component; for
-    `occupancy_cap` the selector component; for the four temporal
-    leaf operators `Resource.leaf` — the resource tier's
+    for the episode rules the selector component (pairwise);
+    for `response` `Resource.leaf` — the resource tier's
     `watched leaf`; for `tracks` the FOLLOWER selector component
     (the judged side), or `all` when the follower selector went
-    wide; for `action_effect` the `scoped_to` component — the
-    obligated WHO; for `dangling_entity_ref` `all registered
+    wide; for `dangling_entity_ref` `all registered
     reflected components` — the registry is the selection,
     there is no authored selector to render). A `with_component_any` union selector
     renders everywhere as `Name1|Name2` — pipe-joined in
@@ -221,21 +173,9 @@
     vacuous invariants get no entry; for the component tier, the
     frames the selector matched ≥1 entity; for the episode rules,
     the frames the rule had something to judge — pairwise: ≥2
-    checkable entities co-existed, DTC: ≥1 checkable parented
-    entity past the grace window, forbidden_region: ≥1 checkable
-    selected entity, entity_stagnation: ≥1 sampled frame the
-    selector enumerated entities, digests or not;
-    entity_containment: ≥1 frame judged a NON-SELF
-    target-anchor pair (self-pairs are skipped, so presence
-    alone earns nothing); `tracks`: ≥1 frame BOTH sides resolved
-    (≥1 checkable follower AND ≥1 live leader — the pair had
-    something to compare); `occupancy_cap`:
-    ≥1 checkable entity offered — a density read runs every
-    frame; for `spawn_safety`, the frames
-    with ≥1 resolvable anchor — the frames an incoming entry
-    would have been judged on had one arrived; for the four
-    temporal leaf operators
-    (`growing_since`/`response`/`stays`/`declared_reset`),
+    checkable entities co-existed; `tracks`: ≥1 frame BOTH sides
+    resolved (≥1 checkable follower AND ≥1 live leader — the pair
+    had something to compare); for `response`,
     the frames the recorder resolved BOTH leaves (watched +
     driver — the sample the machine folded), so the count is
     existence evidence for the machine's workload, never a
@@ -246,33 +186,12 @@
   - `predicate` (`resource_check` and `component_check`: the
     authored predicate in wire syntax, e.g. `ge 0`; episode rules:
     the rule's threshold rendered the same way — `ge <min_distance>`
-    for pairwise, `ge pair-sum of margins` for structure_clearance
-    (a RELATION, not a number: the predicate is per-entity,
-    `distance ≥ margin(a) + margin(b)` against live margins, so the
-    authored halves ride the record's `leaf_target` and the
-    threshold slot states the relation shape),
-    `le <tolerance>` for DTC with the documented
-    default when the author omitted it, `inside at most <window_s>
-    driver units` for forbidden_region (`never inside` in the
-    instant-fire form — window_s omitted), `window <window_s>` for
-    entity_stagnation (the soak threshold the episode judge
-    compares against); `entity_containment` renders
-    `inside at most <window_s> driver units` or
-    `outside at most <window_s> driver units` (by `must_stay`,
-    the soak threshold; `never escaped` / `never penetrated` in
-    the instant-fire form — window_s omitted);
-    the four temporal leaf operators render
-    their authored thresholds in wire syntax — see the
-    `episodes_fired` / `driver_advanced` / `driver` bullet for
-    the exact renderings;
-    `occupancy_cap` renders
-    `count le <cap>` (the neighborhood bound, self-inclusive);
-    `spawn_safety` renders
-    `ge <min_distance>`, pairwise-shaped; `tracks` renders
+    for pairwise; `tracks` renders
     `le <tolerance>` (the agreement band — required, no default);
-    `dangling_entity_ref` renders `references resolve` (the
-    fixed lifecycle predicate — name-only authoring, no
-    threshold to echo)
+    `response` renders `fall ge <drop> within <window_s> driver
+    units of arming`; `dangling_entity_ref` renders `references
+    resolve` (the fixed lifecycle predicate — name-only authoring,
+    no threshold to echo)
   - `observed_min` / `observed_max` (`resource_check`, and
     `component_check` — the component tier's extrema span every
     (frame × entity) sample: min/max across the selector population
@@ -289,40 +208,18 @@
     first frame the predicate held and the audited deadline
     (`eventually_s × tps`, ceiled)
   - `episodes_fired` / `driver_advanced` / `driver`
-    (`stagnant_resource` only — `entity_stagnation` keeps
-    `episodes_fired` at zero on passing runs too, its findings
-    arriving as soaked episodes instead; the per-run episode
-    story lives in `episodes_observed`) — stagnation episodes that fired (0 on
+    (`stagnant_resource` only) — stagnation episodes that fired (0 on
     a passing run) and the run-total driver-leaf advance (sum of
     positive deltas across fully-observed frames; gaps and rewinds
-    are never credited), plus the driver reflect path. The four
-    temporal leaf operators
-    (`growing_since`/`response`/`stays`/`declared_reset`) reuse
-    `driver_advanced`/`driver` for the same evidence (their
+    are never credited), plus the driver reflect path. `response`
+    reuses `driver_advanced`/`driver` for the same evidence (its
     `episodes_fired` stays 0 on passing runs — an episode that
-    fired IS the violation), and their `predicate` echoes the
-    authored thresholds in wire syntax:
-    `elevated +<tolerance> or more for at least <window_s>
-    driver units` (growing_since, tolerance-omitted form drops
-    the `+`),
-    `fall ge <drop> within <window_s> driver units of arming`
-    (response),
-    `<check> <value> for at least <window_s> driver units`
-    (stays — with `sustained` in the windowless rendering),
-    `restores to <restore_to> ±<tolerance> within <window_s>
-    driver units` (declared_reset; tolerance-omitted form drops
-    the `±`)
+    fired IS the violation)
   - `eventually_s` / `window_s` — the authored parameters, when
     present; `window_s` rides the episode rules' entries too (the
     soak the worst-span witness is compared against)
   - `entity_judgments` (component tier: `component_check` /
-    `nodes_in_bounds`; also `derived_transform_consistency`;
-    `spawn_safety` reuses the field for run-total ENTRIES judged —
-    once per entry, not per frame, the transition-frame doctrine;
-    `forbidden_region` sums the selected entities per judged frame;
-    `occupancy_cap` sums the checkable entities per judged frame —
-    a density rule judges entities, never pairs, so it rides this
-    slot, never `pair_judgments`; `dangling_entity_ref` reuses
+    `dangling_entity_ref` reuses
     the field as its sweep-scope witness: PEAK reflected
     component instances judged in a frame — the registry
     population is stable, so the max is the scope story)
@@ -342,8 +239,6 @@
     it get" evidence. Bounds judge containment, not a thresholded
     leaf, so `nodes_in_bounds` carries workload fields only
   - `episodes_observed` (episode rules: `pairwise_separation`,
-    `derived_transform_consistency`, `forbidden_region`,
-    `entity_stagnation`, `occupancy_cap`, `entity_containment`,
     `tracks`) — total
     episodes observed this
     run INCLUDING the sub-soak ones the soak judgment discarded as
@@ -358,81 +253,14 @@
     never converted through tps). The soak judgment discards
     strictly-sub-window spans only, so a held record's span is
     always strictly below `window_s`; an at-window episode fails
-    the run and earns no entry (warn-only rules excepted: a
-    soaked occupancy crowd WARNs — the run still passes, the
-    fired rule earning no held entry either way)
-  - `pair_judgments` (`pairwise_separation` and
-    `structure_clearance`) — run-total
+    the run and earns no entry
+  - `pair_judgments` (`pairwise_separation`) — run-total
     pair-judgments: `n·(n−1)/2` per frame where the selector
     resolved and ≥2 checkable entities co-existed, summed over the
     run. A workload figure, not a census (pairs re-enumerated each
-    frame are re-counted) — the component tier's
-    `entity_judgments` doctrine, which `derived_transform_consistency`
-    reuses directly: its `entity_judgments` sums the checkable
-    parented entities per judged frame; `forbidden_region` the
-    same way — its `entity_judgments` sums the selected entities
-    per judged frame (a workload figure, not a census);
-    `entity_containment` the same way — its `entity_judgments`
-    sums the checkable targets per frame that judged at least
-    one non-self pair;
-    `entity_stagnation` per SAMPLED frame — one digest read per
-    selected entity at every cadence tick the selector enumerated,
-    so a watch that judged at every sample reports its per-sample
-    workload even on a clean run (a lull, judged, is still
-    evidence the watch was live)
-  - `entries_clean` (`spawn_safety` only) — run-total entries judged
-    CLEAN (entered at least `min_distance` from every same-frame
-    anchor): together with its `entity_judgments` (ALL entries
-    judged — once per entry, not per frame, the transition-frame
-    doctrine) it separates the rule that exercised N entries from
-    the never-exercised twin; a zero-entries run earns no held
-    entry at all (an archetype that never gained a member proved
-    nothing about entry safety)
-  - `ee_entry_frame` / `ee_entry_position` /
-    `ee_entry_span_frames` (`eventually_enters` only) — the
-    pass-side proof anchor: under an `order_selector`, the frame
-    of the earliest entering OBLIGATED entity's first in-window
-    region entry (the anchor names the entity the obligation
-    was actually about — never an untasked bystander's earlier
-    drift-in); on the no-order form, the earliest entering
-    selected entity. Plus the entering entity's position at
-    that entry, and the first-entry span in FRAMES (from the
-    first inside observation to the last), so a grazing
-    one-frame clip (span 0) is distinguishable from a committed
-    crossing on the wire. Absent when no entry was observed —
-    the miss side's story lives in `violations[]` instead, and
-    an invariant that never judged an in-window frame earns no
-    held entry at all (a window that never opened proves
-    nothing)
-  - `ae_action_frame` / `ae_entity_judgments` /
-    `ae_frames_judged` / `ae_obligated_count` /
-    `ae_ambient_count` / `ae_satisfied_at_frame` /
-    `ae_best_delta` / `ae_best_delta_frame`
-    (`action_effect` only) — the pass-side CAUSAL story:
-    the authored frame the obligation window opened at (the
-    cause the record is dated from), the run-total workload
-    figures (`ae_entity_judgments`: Σ samples folded over
-    BOTH populations — obligated and ambient — the workload
-    doctrine verbatim; `ae_frames_judged`: in-window frames
-    where ≥1 population member produced a sample), the
-    once-bound scope sizes (`ae_obligated_count`:
-    `scoped_to`'s match at the action frame;
-    `ae_ambient_count`: the reference population's size,
-    zero when no subtraction is declared), and the
-    discharge evidence (`ae_satisfied_at_frame`: the
-    EARLIEST frame any obligated entity satisfied — the run
-    PROVED the action took effect there; a miss carries a
-    violations[] roster instead, never these fields;
-    `ae_best_delta` / `ae_best_delta_frame`: the best
-    drift-corrected directed delta any obligated entity
-    achieved in-window and its earliest frame on ties — the
-    pass-side headroom, the roster's worst-first twin). A
-    vacuous or never-opened window earns no held entry at
-    all — the vacuity finding already failed the run, and a
-    held record may not claim evidence an obligation never
-    earned
+    frame are re-counted)
   - `closest_approach` / `closest_approach_frame`
-    (`pairwise_separation` and `structure_clearance`) — the
+    (`pairwise_separation`) — the
     smallest pair distance seen
     over the whole run and the frame of that sample: the
     HEADROOM story, predicate-independent. How close the closest
@@ -447,175 +275,6 @@
     contributes nothing, so an entry can carry
     `frames_matched > 0` with both fields absent. The earliest
     frame wins ties.
-    POLARITY CAVEAT for `structure_clearance`: the slot carries
-    the smallest pair CLEARANCE — `distance − margin_a −
-    margin_b`, the clearance of the tightest graze — so POSITIVE
-    means clear and NEGATIVE means interpenetrating, deliberately
-    the opposite sign convention of pairwise's raw-distance
-    slot (a clearance is a shortfall story: negative is the
-    danger side). Consumers must never port pairwise's
-    distance arithmetic onto a structure_clearance entry; the
-    two rules ship the same field NAME with opposite SEMANTICS,
-    because the depth convention is what makes `worst_depth`
-    (its episode-tier twin) monotonic in badness
-  - `peak_witness_count` / `peak_witness_frame` (`occupancy_cap`
-    only) — the largest self-inclusive neighborhood count any
-    entity presented over the run and the frame of that sample:
-    the CROWD story, predicate-independent (the witness predicate
-    is `count > cap`). How big the biggest neighborhood got —
-    including legal counts a hair under the cap, and ABOVE-cap
-    transients on a passing run whose discarded sub-soak episodes
-    show alongside `episodes_observed`. Compare against the
-    entry's `cap` authoring; a soaked above-cap crowd earns no
-    held entry — the rule is warn-only, so the run itself still
-    passes — and the warning shows in `violations[]` instead.
-    Only populated frames contribute; the earliest frame wins
-    ties
-- the held-trace ADMISSION split for `entity_stagnation`: an entry
-  appears when the selector RESOLVED checkable entities OR the
-  watch was watchable (its component registered with a resolvable
-  watch path — both markers exist in the bookkeeping for exactly
-  this story). A live watch the world never offered a qualifying
-  `leaf_where` state keeps its entry with ZERO judgments — a PASS
-  WITH EVIDENCE, never vacuity; only a selector that never
-  resolved at all is `vacuous_invariant` (the run already failed
-  on it), and a zero-instance watch earns no held entry via the
-  resolution marker alone. `occupancy_cap` partitions the same
-  way a warn-only rule must: a run whose census judged crowds —
-  including a run WARNED for a soaked one — keeps no held entry
-  for the FIRED rule (the violations[] warning and the held
-  trace partition by verdict even on a passing report), while a
-  never-a-crowd selector (informational note emitted, no
-  census workload) claims no held evidence either.
-  `dangling_entity_ref` partitions the same way the
-  loud-failure doctrine demands: a run whose sweep judged
-  reflected component instances and found no dangling
-  reference keeps its held entry (a PASS WITH EVIDENCE — the
-  sweep's frames_matched and peak-instances workload attest
-  the scope), while a sweep that never judged one instance
-  (empty registry, nothing instantiated) gets the gating
-  `vacuous_invariant` finding instead and never a held entry
-- the violation-entry `_meta` block (wire key `_meta`): rule-owned
-  structured evidence appended to findings. `pairwise_episode`
-  (`sampled_pairs`, capped `roster` of per-pair worst-first
-  frames + distances, `roster_truncated`), `structure_episode`
-  for `structure_clearance` findings (`sampled_pairs`, capped
-  `roster` of per-pair `low`/`high`, `first_frame`, `worst_depth`
-  (the penetration depth, margin_sum − distance; deeper is
-  worse), `worst_frame`, `violating_frames`, and
-  `roster_truncated`) — `worst_depth`, NOT pairwise's
-  `worst_distance`: the observation is a shortfall, not a
-  distance, and reusing the distance name would silently invert
-  the reader's arithmetic,
-  `consistency_episode` (same shape for divergent entities), and
-  `forbidden_region`'s `forbidden_episode`:
-  `sampled_entities` (distinct incursive entities this episode),
-  `roster` — per-entity `entity` (index), `first_frame`,
-  `worst_depth` (penetration depth to the nearest face; deeper is
-  worse), `worst_frame`, `violating_frames` — capped at 32 with
-  `roster_truncated` disclosing the drop, so a crowd cannot hide
-  behind the cap. `containment_episode` for
-  `entity_containment` findings:
-  `sampled_entities` (distinct excursive entities this
-  episode), `must_stay` (the polarity echoed — the roster's
-  numbers mean escape distance under `inside`, penetration
-  depth under `outside`), `anchors` (the run-wide DISTINCT
-  anchor count — the box center's provenance; the episode
-  engine keys by target entity, so the tally accumulates over
-  the whole run), `roster` — per-entity `entity` (index),
-  `first_frame`, `worst_excursion` (distance from the required
-  side: escape beyond the nearest violated face under
-  `must_stay: "inside"`; penetration depth to the nearest face
-  under `must_stay: "outside"` — one number, meaning flips with
-  the polarity, LargerIsWorse either way), `worst_frame`,
-  `violating_frames` — capped at 32 with `roster_truncated`
-  disclosing the drop, so a crowd cannot hide behind the cap.
-  `tracks_episode` for `tracks` findings: `sampled_entities`
-  (distinct disagreeing FOLLOWERS this episode), `leaders` (the
-  run-wide DISTINCT leader count — the closest-leader pool's
-  provenance; the episode engine keys by follower entity, so
-  the tally accumulates over the whole run), `follower_leaf`
-  and `leader_leaf` (both sides' leaves echoed, selector-marker
-  + reflect path, so the evidence is self-describing),
-  `tolerance` (the agreement band, echoed), `roster` —
-  per-entity `entity` (index), `first_frame`,
-  `worst_disagreement` (the maximum distance beyond the band
-  from the CLOSEST leader; larger is worse), `worst_frame`,
-  `violating_frames` — capped at 32 with `roster_truncated`
-  disclosing the drop.
-  `stagnation_episode` for `entity_stagnation`
-  findings: `sampled_entities` (distinct stuck entities this
-  episode), `roster` — per-entity `entity` (index) AND
-  `generation` (slot recycling must never weld a successor to
-  its predecessor's stint), `first_frame`, `last_frame` (the
-  stint's end: change, despawn, or run end), `stuck_span` (the
-  entity's accrued stuck-span in driver-leaf units, frozen at
-  stint end), `stuck_frames` (sampled frames stuck) — worst-first
-  (longest span, then earliest frame), capped at 32 with
-  `roster_truncated` disclosing the drop. `occupancy_episode` for
-  `occupancy_cap` findings: `sampled_entities` (distinct
-  WITNESSING entities this episode — each saw a self-inclusive
-  neighborhood count over cap), `radius` and `cap` echoed (the
-  evidence is self-describing), `roster` — per-entity `entity`
-  (index) AND `generation` (slot recycling must never weld a
-  successor to its predecessor's crowd), `first_frame`,
-  `worst_frame`, `worst_count` (the highest self-inclusive
-  crowd count the entity witnessed), `violating_frames` —
-  worst-first (highest count, then earliest frame), capped at 32
-  with `roster_truncated` disclosing the drop. The occupancy
-  finding also carries `unpromoted_rule: true` in its `_meta`
-  (see below). `eventually_enters_miss` for
-  `eventually_enters` findings (the miss fires under the
-  gating `eventually_enters` name, or the advisory
-  `eventually_enters_advisory` name when the invariant
-  declared `warn_only: true` — same evidence, the author's
-  recorded choice): `after_s` and `before_s` (the EFFECTIVE
-  window, defaults included — a miss judgment is meaningless
-  without the window it judged), `obligated_entities` (the
-  run-total distinct entities that ever matched the
-  order_selector in-window — present on the order-scoped form
-  only), and `roster` — per-entity `entity` (index),
-  `nearest_distance` (the minimum outside-distance observed:
-  how far the entity's closest approach fell short of the
-  face; ABSENT when every in-window observation was NaN —
-  `finite_transforms` owns that finding and the field refuses
-  to invent a distance), `nearest_frame` (absent on the same
-  story), `last_position`, `last_frame` — worst-first (nearest
-  approach: the closest-to-having-satisfied triage order,
-  ties broken on the entity key so the order is
-  deterministic), capped at 32 with
-  `roster_truncated` disclosing the drop. `action_effect_miss`
-  for `action_effect` miss findings (the miss is ALWAYS
-  gating — no advisory companion, no `warn_only`):
-  `action_frame` (the authored injection frame that opened
-  the obligation window, verbatim), `window_s` (the
-  effective window width in driver-leaf units, verbatim
-  from authoring), `obligated_entities` (the once-bound
-  scope size), `observable` (the form's tag + direction
-  posture in one sentence — "leaf '<path> increasing",
-  "world displacement along [x, y, z] reaching
-  min_advancement <m>", or "approach toward region
-  centered [x, y, z]" / "receding away from region centered
-  [...]"), `ambient_subtracted` (whether the drift
-  correction was applied), and `roster` — the SCOPE-COMPLETE
-  miss list (every never-satisfied obligated entity, never
-  records-only) — per-entity
-  `entity` (index), `generation` (slot recycling must never
-  weld a successor to its predecessor's obligation),
-  `best_value` (the best drift-corrected delta achieved in
-  the declared direction over in-window frames; ABSENT
-  when NO finite in-window observation existed — the field
-  refuses to invent evidence), `best_frame` (absent on the
-  same story), `last_frame` (ABSENT when the entity never
-  folded one measurable sample — a never-sampled obligation
-  appears in the roster with all three fields absent, never
-  as a fabricated sighting) — worst-first (LARGEST
-  best-achieved delta first: the entity that came closest
-  to discharging leads; sample-less entities last), capped
-  at 32 with `roster_truncated` disclosing the drop. A miss
-  whose ENTIRE scope is sample-less never fires: that shape
-  is the vacuity audit's clause 4 (`vacuous_invariant`),
-  never a zero-evidence miss.
   `stepping` (step-capture
   runs) predates the
   episode blocks. All fields are wire-stable names
@@ -654,15 +313,6 @@ recorded key substituted at least one token; unused keys reject at load), and
   behavior differs from release (`#[cfg(debug_assertions)]` keys)
 - `schedule_shuffle_seed` (absent when canonical order): the deterministic
   shuffle seed actually applied to every Bevy schedule on this single run.
-- `order_fragility_checked` (absent when not requested): whether the
-  scenario's `order_fragility` canonical-vs-shuffled comparison actually
-  completed on the code path that wrote this report. `Some(false)` means
-  requested but not completed: single-pass report path, canonical
-  crash-exempt run (no seed children run, no seeds compared), or a divergent
-  same-order canonical control (`order_fragility_inconclusive`); `Some(true)`
-  attests a matching canonical control and every configured seed were
-  compared (performance, not outcome — check `order_fragility` findings for
-  the result).
 - `replay_verified` (absent when not applicable): whether the
   scenario's `verify_replay: true` request was actually honored by
   the code path that wrote this report. `true` = the two-pass
@@ -843,12 +493,6 @@ recorded key substituted at least one token; unused keys reject at load), and
   sim_active_ever, tier, samples, notes }` — the evidence behind the
   informational `render_liveness` violation; absence means "not
   evaluated", never "healthy")
-- `screen_liveness` (present only with the `screen` feature
-  and a render sub-app and an image-asset store in the game; carries
-  `{ requests, captures, max_hamming, sim_active_ever, tier, notes }`
-  — the pixel-observed evidence behind the informational
-  `screen_liveness` violation; absence means "not evaluated", never
-  "healthy")
 - `captures` (present only with the `screen` feature and
   a scenario that authors captures; empty when nothing landed):
   one ATTESTED row per capture that landed, ordered by the

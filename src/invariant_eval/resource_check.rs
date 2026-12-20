@@ -881,41 +881,26 @@ pub(crate) fn no_atr_message(tier: &str) -> String {
 
 /// The message for a type that IS registered but lacks component
 /// reflection data. Shared by the component oracle, the stagnation
-/// walker, occupancy's defensive gate and lint's registry probe so
-/// the wording cannot drift.
+/// walker and lint's registry probe so the wording cannot drift.
 pub(crate) fn not_a_reflected_component_message(name: &str) -> String {
     format!(
         "type '{name}' is registered in the game's TypeRegistry but is not a \
          reflected component (missing ReflectComponent data — add \
          #[reflect(Component)] alongside #[derive(Reflect)], then \
-         App::register_type. The value-reading rules (component_check, \
-         entity_stagnation) and occupancy_cap's defensive gate need this \
-         attribute; the marker-membership rules (pairwise_separation, \
-         forbidden_region, nodes_in_bounds, spawn_safety, \
-         derived_transform_consistency) accept the registration alone)"
+         App::register_type. The value-reading rule (component_check) \
+         needs this attribute; the marker-membership rules \
+         (pairwise_separation, nodes_in_bounds) accept the \
+         registration alone)"
     )
 }
 
-/// Definite resolution of an entity_stagnation watch path against
-/// the registry — NO live instance needed. Walks the path's static
-/// type information: struct fields via `StructInfo::field`, enum
-/// VARIANT names via `EnumInfo::variant` (the variant-qualified
-/// path `state.Queued.waited` walks component field `state` →
-/// variant `Queued` → field `waited`), and struct-variant fields
-/// via `StructVariantInfo::field`. This is leaf_where's safety
-/// hinge: a variant typo in either `watch_path` or `leaf_where`
-/// is a CONFIG error caught at probe time, never a silent
-/// "never true" that masquerades as a passing workload fact. A
-/// path that resolves here can STILL fail per-instance at run
-/// time (an entity whose enum currently holds a different
-/// variant) — that is the leaf_where precondition, not an error.
 /// Static probe for a tracks leaf path: walk the dotted path
 /// against a component's reflect TYPE INFO without a live
 /// instance, supporting BOTH named-field descent (structs,
 /// struct variants) and NUMERIC INDEX descent (tuple structs
 /// — the `0.translation.x` shape on GlobalTransform, the pile
-/// form's native leaf). This is `probe_entity_watch_path`'s
-/// tracks sibling: same registry machinery, same definite-
+/// form's native leaf). The tracks-side sibling of the retired
+/// probe machinery: same registry machinery, same definite-
 /// error-only doctrine (a typo here would otherwise
 /// masquerade as "never agreed" for a whole run), widened for
 /// index segments because the follower leaf's canonical home
@@ -1113,150 +1098,6 @@ pub(crate) fn probe_tracks_leaf_with_fallback(
             },
         },
     }
-}
-
-pub(crate) fn probe_entity_watch_path(
-    registry: &TypeRegistry,
-    component: &str,
-    path: &str,
-) -> Result<(), String> {
-    // SECOND TIER (the tracks/resolve_entity_numeric_path doctrine,
-    // mirrored for the stagnation watch): a path that fails on the
-    // selector component falls back to the ENTITY'S Transform before
-    // rejecting — so a marker whose reflect data is a constant (bone
-    // tags like AnimationTargetId — a UUID that never changes) can
-    // still author "the selected entities' POSES must churn"
-    // (watch_path: "rotation"). Probe-first on the component keeps
-    // every existing scenario's resolution — and error string —
-    // byte-identical.
-    let registration = resolve_registration(registry, component, "component")?;
-    probe_watch_path_on_type(registration.type_info(), path, component).or_else(|component_err| {
-        let tf_info = <Transform as bevy_reflect::Typed>::type_info();
-        probe_watch_path_on_type(tf_info, path, "Transform (the entity's)").map_err(|tf_err| {
-            format!(
-                "watch path '{path}' resolves on neither the selector \
-                         component ({component_err}) nor the entity's \
-                         Transform ({tf_err})"
-            )
-        })
-    })
-}
-
-/// The registry probe half of the watch-path resolution: the same
-/// segment walk the live scoped_watch_leaf performs, but on STATIC
-/// type information, so a typo dies at lint instead of starving
-/// the recorder into silence.
-fn probe_watch_path_on_type(
-    ty_start: &'static bevy_reflect::TypeInfo,
-    path: &str,
-    component: &str,
-) -> Result<(), String> {
-    use bevy_reflect::TypeInfo;
-    let mut ty: &TypeInfo = ty_start;
-    let segments: Vec<&str> = path.split('.').filter(|s| !s.is_empty()).collect();
-    if segments.is_empty() {
-        return Err(format!(
-            "watch path '{path}' is empty — a blank path resolves the \
-             component root, never a watchable leaf"
-        ));
-    }
-    // Manual index loop: an ENUM segment consumes TWO segments (the
-    // variant name and the field inside it), which a for-loop
-    // cannot express.
-    let mut i = 0;
-    while i < segments.len() {
-        let segment = segments[i];
-        match ty {
-            TypeInfo::Struct(info) => {
-                let Some(field) = info.field(segment) else {
-                    return Err(format!(
-                        "watch path '{path}' does not resolve on component \
-                         '{component}': struct has no field named '{segment}' \
-                         (fields: {})",
-                        info.field_names().join(", ")
-                    ));
-                };
-                let Some(next) = field.type_info() else {
-                    return Err(format!(
-                        "watch path '{path}': field '{segment}' on component \
-                         '{component}' carries no static type information — \
-                         its leaf cannot be resolved at probe time"
-                    ));
-                };
-                ty = next;
-                i += 1;
-            }
-            TypeInfo::Enum(info) => {
-                let Some(variant) = info.variant(segment) else {
-                    return Err(format!(
-                        "watch path '{path}' does not resolve on component \
-                         '{component}': enum '{}' has no variant named \
-                         '{segment}' (variants: {})",
-                        ty.type_path(),
-                        info.iter()
-                            .map(|v| v.name().to_string())
-                            .collect::<Vec<_>>()
-                            .join(", ")
-                    ));
-                };
-                // The variant name itself can be the watch leaf
-                // (`watch_path: "state" == leaf_where's variant) —
-                // resolved, nothing more to descend.
-                if i + 1 == segments.len() {
-                    return Ok(());
-                }
-                // Continue INSIDE the variant: only struct variants
-                // carry named fields — the same constraint the live
-                // path resolver enforces on enum field access.
-                let struct_variant = variant.as_struct_variant().map_err(|_| {
-                    format!(
-                        "watch path '{path}' resolves into variant \
-                         '{segment}', which is not a struct variant — only \
-                         struct variants carry named fields to continue the \
-                         path"
-                    )
-                })?;
-                let next_segment = segments[i + 1];
-                let Some(field) = struct_variant.field(next_segment) else {
-                    return Err(format!(
-                        "watch path '{path}' does not resolve on component \
-                         '{component}': variant '{segment}' has no field named \
-                         '{next_segment}' (fields: {})",
-                        struct_variant.field_names().join(", ")
-                    ));
-                };
-                let Some(next) = field.type_info() else {
-                    return Err(format!(
-                        "watch path '{path}': field '{next_segment}' inside \
-                         variant '{segment}' carries no static type \
-                         information — its leaf cannot be resolved at probe \
-                         time"
-                    ));
-                };
-                ty = next;
-                i += 2;
-            }
-            other => {
-                return Err(format!(
-                    "watch path '{path}' does not resolve on component \
-                     '{component}': segment '{segment}' descends into a {}, \
-                     which carries no named fields or variants — the path \
-                     cannot continue",
-                    match other {
-                        TypeInfo::TupleStruct(_) => "tuple struct",
-                        TypeInfo::Tuple(_) => "tuple",
-                        TypeInfo::List(_) => "list",
-                        TypeInfo::Array(_) => "array",
-                        TypeInfo::Map(_) => "map",
-                        TypeInfo::Set(_) => "set",
-                        TypeInfo::Opaque(_) => "leaf value",
-                        TypeInfo::Struct(_) | TypeInfo::Enum(_) => unreachable!(),
-                    }
-                ));
-            }
-        }
-    }
-    Ok(())
 }
 
 /// Resolve a numeric path on a matched entity: selector component
