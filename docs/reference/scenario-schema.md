@@ -1774,9 +1774,11 @@ Document-only limitations (allowed, no rejection):
   a game's spawner; settle makes the WORLD-CONSTITUTION timing
   deterministic, not the spawn order.
 - `ReplayPass` (`bevy_playtest::ReplayPass`, `Pass::A`/`Pass::B`) is a
-  harness resource inserted before the first update of every run —
-  pass A for plain runs and the first verified pass, pass B for the
-  second verified pass. Games/twins MAY branch on it for DIAGNOSTIC
+  harness resource inserted before the first update for settle-enabled
+  runs and for every pass-B run (the second verified pass); on
+  non-settle pass-A runs it is ABSENT — absence means pass A, so a
+  resource entity does not shift entity IDs or progress counts in
+  non-settle reports. Games/twins MAY branch on it for DIAGNOSTIC
   purposes only; production game behavior must never depend on it.
   Both it and `PlaytestSettleReady` are `bevy_playtest::` types:
   invisible to the state digest and capability census.

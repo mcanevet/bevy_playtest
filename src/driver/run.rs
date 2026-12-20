@@ -587,14 +587,24 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
 /// Run one scenario labeling the app's [`ReplayPass`] resource with an
 /// explicit pass. Used by the verified paths (in-process
 /// `run_scenario_verified`, takeover child) so the resource exists
-/// before the first update with the RIGHT label — plain `run_scenario`
-/// defaults to pass A only when absent.
+/// before the first update with the RIGHT label.
+///
+/// Pass A is inserted ONLY for settle-enabled scenarios: an insert on
+/// every plain run would add a resource entity and shift entity IDs /
+/// progress counts in every non-settle report (golden snapshots
+/// included), violating the bit-for-bit unchanged contract. For the
+/// non-settle pass-A case the resource's absence means pass A (the
+/// fixture convention is `get_resource::<ReplayPass>().map(|p| p.0)
+/// .unwrap_or(Pass::A)`); pass B is ALWAYS inserted because it is the
+/// label the verified paths exist to carry.
 pub(crate) fn run_scenario_labeled(
     app: &mut App,
     scenario: &Scenario,
     pass: Pass,
 ) -> Result<PlaytestReport, ScenarioError> {
-    app.insert_resource(ReplayPass(pass));
+    if pass == Pass::B || scenario.settle_assets {
+        app.insert_resource(ReplayPass(pass));
+    }
     run_scenario(app, scenario)
 }
 
@@ -636,13 +646,14 @@ pub(super) fn run_scenario_inner(
     #[cfg(feature = "snapshot")]
     let snapshot_restore_mode = snapshot_to_restore.is_some();
 
-    // Pass identity (issue #299): the harness resource is inserted
-    // before the first update of EVERY run (before Startup), pass A
-    // for plain runs; the verified paths (in-process
-    // `run_scenario_verified`, takeover child) pre-insert the right
-    // label via [`run_scenario_labeled`]. Invisible to the state
-    // digest and census (`bevy_playtest::` path exclusion).
-    if app.world().get_resource::<ReplayPass>().is_none() {
+    // Pass identity (issue #299): for SETTLE-enabled runs the harness
+    // resource is inserted before the first update (before Startup),
+    // pass A unless a verified path pre-inserted the right label via
+    // [`run_scenario_labeled`]. Non-settle plain runs deliberately do
+    // NOT insert it: a resource entity would shift entity IDs and
+    // progress counts relative to pre-settle reports, breaking the
+    // bit-for-bit unchanged contract (absence means pass A).
+    if scenario.settle_assets && app.world().get_resource::<ReplayPass>().is_none() {
         app.insert_resource(ReplayPass(Pass::A));
     }
     // Readiness hook (issue #299): harness-installed, Pending, BEFORE

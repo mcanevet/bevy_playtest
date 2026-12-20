@@ -24,11 +24,14 @@
 use bevy_ecs::resource::Resource;
 
 /// Which replay pass an app is running. The driver inserts a
-/// [`ReplayPass`] resource before the first `app.update()` of every
-/// run: pass A for plain runs and the first verified pass, pass B for
-/// the second verified pass (in-process via `run_scenario_verified`;
-/// takeover via the `BEVY_PLAYTEST_REPLAY_PASS_B_SERIES` env marker,
-/// read BEFORE the child's pass runs).
+/// [`ReplayPass`] resource before the first `app.update()` for
+/// settle-enabled runs and for every pass-B run (the second verified
+/// pass: in-process via `run_scenario_verified`, or takeover via the
+/// `BEVY_PLAYTEST_REPLAY_PASS_B_SERIES` env marker, read BEFORE the
+/// child's pass runs); pass A on non-settle runs is represented by
+/// ABSENCE (inserting it would add a resource entity and change
+/// non-settle reports). Read it as
+/// `get_resource::<ReplayPass>().map(|p| p.0).unwrap_or(Pass::A)`.
 ///
 /// Diagnostic-only contract: game/twin code MAY read it to inject a
 /// deterministic per-pass load asymmetry in tests; PRODUCTION game
@@ -43,9 +46,11 @@ pub enum Pass {
 }
 
 /// Harness resource carrying the current replay pass (see [`Pass`]).
-/// Inserted before the first update in every driver run. Invisible to
-/// the state digest and capability census (a `bevy_playtest::` type,
-/// excluded by the harness-path ownership filters).
+/// Inserted before the first update for settle-enabled runs and
+/// pass-B runs; absent on non-settle pass-A runs (absence means
+/// pass A). Invisible to the state digest and capability census (a
+/// `bevy_playtest::` type, excluded by the harness-path ownership
+/// filters).
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ReplayPass(pub Pass);
 
