@@ -735,20 +735,10 @@ fn tolerance_is_legal_on_growing_since_and_declared_reset() {
 }
 
 #[test]
-fn radius_cap_watch_path_and_other_foreign_knobs_reject() {
+fn foreign_knobs_reject() {
     // Per-field foreign-knob rejections: each is either routed
     // to its owning rule's error or to the combined guard —
     // either way, load-time Rejected, never a silent ignore.
-    expect_rejected(
-        r#""name": "w", "rule": "growing_since", "resource": "T4Board", "path": "depth",
-           "window_s": 1.0, "radius": 1.0"#,
-        "radius",
-    );
-    expect_rejected(
-        r#""name": "w", "rule": "response", "resource": "T4Board", "path": "depth",
-           "arm_above": 3.0, "drop": 2.0, "window_s": 1.0, "cap": 5"#,
-        "cap",
-    );
     expect_rejected(
         r#""name": "w", "rule": "stays", "resource": "T4Board", "path": "depth",
            "check": "le", "value": 10.0, "window_s": 1.0, "watch_path": "other""#,

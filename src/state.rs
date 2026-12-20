@@ -823,7 +823,7 @@ pub struct FindingSummary {
     /// Fail/Crash report these are the findings that failed it.
     pub gating: u64,
     /// Entries the run did NOT gate on: informational notes and
-    /// warn-only rules' findings (`occupancy_cap` today), plus
+    /// warn-only escalated findings (`log_warn` etc.), plus
     /// `log_warn`/`progress_surface_empty`/`stalled_progress_advisory`
     /// when the scenario did NOT escalate them. Reported, never gating THIS run.
     pub warn_only: u64,

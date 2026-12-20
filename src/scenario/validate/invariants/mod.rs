@@ -8,7 +8,6 @@ mod entity_stagnation;
 mod eventually_enters;
 mod forbidden_region;
 mod nodes_in_bounds;
-mod occupancy_cap;
 mod pairwise_separation;
 mod resource_check;
 mod spawn_safety;
@@ -156,7 +155,6 @@ pub(super) fn check_invariants(scenario: &Scenario, errors: &mut Vec<ScenarioErr
             }
             InvariantRule::SpawnSafety => spawn_safety::check(rule, errors),
             InvariantRule::EntityStagnation => entity_stagnation::check(scenario, rule, errors),
-            InvariantRule::OccupancyCap => occupancy_cap::check(scenario, rule, errors),
             InvariantRule::EventuallyEnters => eventually_enters::check(scenario, rule, errors),
             InvariantRule::ActionEffect => action_effect::check(scenario, rule, errors),
             InvariantRule::DanglingEntityRef => dangling_entity_ref::check(rule, errors),

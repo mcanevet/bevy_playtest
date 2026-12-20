@@ -200,7 +200,6 @@ impl Rule {
             Self::EntityStagnation => "Per-entity rate-form liveness (judgement layer, second vocabulary): each selected entity's watched reflect path must not stay digest-constant while the driver leaf advances — entity-scoped livelocks (a guest queued forever at a demolished ride, `waited` frozen while the park clock runs) are invisible to every flat oracle. Entities leave the stuck set on any scoped change or on despawn (turnover is acquittal, never a refund); the still-stuck set is sampled every sampling_s of driver advance, folded into a shared-timeline episode per invariant, and only an episode soaking past window_s (driver-leaf units) becomes a finding with a capped per-guest _meta roster.",
             Self::HierarchyAbsent => "A derived_transform_consistency rule found no parented entities over the whole run: no hierarchy, no identity to check. Informational, not vacuous — a flat world is a coherent scene the rule simply cannot judge.",
             Self::UnjudgeableParent => "A derived_transform_consistency rule found a parented entity in scope but its parent was unobservable with a GlobalTransform in at least one judged frame: the compositional identity could not be judged for that subtree. Informational disclosure of an unjudgeable hierarchy, never a silent pass — a world that reads `hierarchy_absent` offered no parented entity to check, a world that reads this note has a parent chain the rule could not read.",
-            Self::OccupancyCap => "Local-density spatial oracle (unpromoted, warn-only): more than `cap` selected entities within `radius` of a selected entity's position (count self-inclusive), sustained past a window_s soak — crowds are evidence, never yet a verdict. Findings carry the `unpromoted_rule` mark: the rule has no fail-power claim on record (proposal §8 acceptance table); promotion is a future evidence-gated harness event.",
             Self::EventuallyEnters => "At-least-once region membership (judgement layer, spatial family): a selected entity must enter the declared region at least once inside the declared after_s/before_s window — the pass-side proof an intended traversal (menu → gameplay, door → corridor) actually happens, where forbidden_region is the negative form. Gating: a miss with an extant target flips the run (fly-over scenarios reading green is the false-confidence this rule kills); `warn_only: true` downgrades THIS invariant's findings to the informational advisory name.",
             Self::EntityContainment => "Agreement between two things (judgement layer, agreement/relative-frame family, rung 1): a selected entity must stay inside — or, inverted, outside — an axis-aligned box ANCHORED to another entity's live translation with author-declared half_extents. The anchor MOVES: containment is judged per frame against the anchor's current position, so this is the camera-follow/rider relation forbidden_region cannot express (its box is world-fixed). Absorbs solid_overlap in the outside form: 'no Enemy within 1.1 m of the Player anchor'. Containment-violating frames fold into episodes judged against the window_s soak (driver units), same doctrine as forbidden_region; sub-soak excursions are transient fly-bys.",
             Self::Tracks => "Agreement between two things (judgement layer, agreement/relative-frame family, rung 2 — the differential relation): a follower entity's numeric leaf must agree with a leader entity's numeric leaf within `tolerance`, judged per frame; disagreement frames fold into episodes soaked by window_s (driver units), and a catch-up inside the window is a legal fly-by lag, not a bug. The self-pair form — follower and leader the SAME entity, leaves differing — is the pile discriminator's native shape: the composed axis (GlobalTransform) must track the local axis (Transform), so a subtree frozen at identity while its locals advance is an unbounded disagreement. Multi-leader is closest-leader pooling (agreeing with any leader is agreeing); never-resolving either side is gating vacuity.",
@@ -255,7 +254,6 @@ impl Rule {
             | Self::WindowUnelapsed
             | Self::HierarchyAbsent
             | Self::UnjudgeableParent
-            | Self::OccupancyCap
             | Self::CursorTeleport
             | Self::InputUndelivered
             | Self::UnconsumedMessages
@@ -322,16 +320,6 @@ declare_rules! {
     // driver advance; scoped digests, leaf_where
     // preconditioning, sampled cadence, despawn = acquittal.
     EntityStagnation => "entity_stagnation",
-
-    // Local-density spatial oracle (judgement layer, spatial
-    // family): more than `cap` selected entities within `radius`
-    // of a SELECTED ENTITY'S position, folded into a union-timeline
-    // episode that must soak past window_s. WARN-ONLY by
-    // construction — occupancy_cap is the first informational
-    // INVARIANT rule: its findings carry the `unpromoted_rule`
-    // mark in `_meta` and never flip run status (promotion is a
-    // future §2 evidence-gated event, see the acceptance table).
-    OccupancyCap => "occupancy_cap",
 
     // At-least-once region-membership oracle (judgement layer,
     // spatial family): a selected entity must enter the declared
@@ -404,9 +392,9 @@ declare_rules! {
     // under an INFORMATIONAL name. Registration keeps the
     // status classifier pure (name-keyed): a downgraded finding
     // is warn-only by construction because its RULE NAME is,
-    // with no per-target consultation at any gating site (the
-    // same no-drift doctrine as occupancy_cap's promption
-    // vehicle, in reverse). Subscribers grep for the gating
+    // with no per-target consultation at any gating site
+    // (a warn-only posture that no per-target lookup can
+    // drift). Subscribers grep for the gating
     // name; the advisory name never flips status.
     EventuallyEntersAdvisory => "eventually_enters_advisory",
 

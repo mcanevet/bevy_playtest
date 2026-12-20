@@ -721,7 +721,6 @@ fn report_ee_miss(
                 containment_episode: None,
                 tracks_episode: None,
                 stagnation_episode: None,
-                occupancy_episode: None,
                 eventually_enters_miss: Some(ee_miss_meta_of(
                     (after_s, before_s),
                     obligated_entities,

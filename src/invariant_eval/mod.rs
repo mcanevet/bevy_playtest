@@ -499,7 +499,7 @@ fn bounds_of(inv: &Invariant) -> [[f32; 3]; 2] {
 }
 
 // Cross-family driver-leaf sampling helpers (pairwise, structure_clearance,
-// forbidden_region, entity_containment, tracks, occupancy, eventually_enters,
+// forbidden_region, entity_containment, tracks, eventually_enters,
 // action_effect all sample a driver leaf for soak windows).
 
 /// The default driver: the frame clock, in seconds.
@@ -561,7 +561,6 @@ mod dangling_ref;
 mod entity_containment;
 mod eventually_enters;
 mod forbidden_region;
-mod occupancy;
 mod pairwise;
 mod resource_check;
 mod spawn_safety;
@@ -576,7 +575,6 @@ pub use dangling_ref::*;
 pub use entity_containment::*;
 pub use eventually_enters::*;
 pub use forbidden_region::*;
-pub use occupancy::*;
 pub use pairwise::*;
 pub use resource_check::*;
 pub use spawn_safety::*;

@@ -460,9 +460,7 @@ pub(super) fn check(scenario: &Scenario, rule: &Invariant, errors: &mut Vec<Scen
             rule.name
         )));
     }
-    if rule.radius.is_some()
-        || rule.cap.is_some()
-        || rule.anchor_selector.is_some()
+    if rule.anchor_selector.is_some()
         || rule.anchor_half_extents.is_some()
         || rule.must_stay.is_some()
         || rule.allow_if.is_some()
@@ -471,7 +469,7 @@ pub(super) fn check(scenario: &Scenario, rule: &Invariant, errors: &mut Vec<Scen
     {
         errors.push(ScenarioError::Rejected(format!(
             "invariant '{}': action_effect does not use \
-             radius/cap/anchor_selector/anchor_half_extents/\
+             anchor_selector/anchor_half_extents/\
              must_stay/allow_if/min_distance_from/spawn_only — \
              those belong to the spatial/crowd/containment \
              families; the action grammar is its own surface",

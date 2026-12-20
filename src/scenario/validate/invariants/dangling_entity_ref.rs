@@ -100,12 +100,6 @@ pub(super) fn check(rule: &Invariant, errors: &mut Vec<ScenarioError>) {
     if rule.warn_only.is_some() {
         foreign.push("'warn_only'");
     }
-    if rule.radius.is_some() {
-        foreign.push("'radius'");
-    }
-    if rule.cap.is_some() {
-        foreign.push("'cap'");
-    }
     if rule.anchor_selector.is_some() {
         foreign.push("'anchor_selector'");
     }

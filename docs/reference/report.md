@@ -15,12 +15,8 @@
   `system_error`) group by `(rule, target, digit-normalized message)`, so
   one target may carry multiple entries (for `system_error`, distinct
   error templates from the same system become separate findings, each
-  aggregating its own frames/count). Informational entries ride the same list: a
-  WARN-ONLY rule (`occupancy_cap` today — see the proposal §1/§8
-  ship-gate honesty) renders its findings as ordinary entries here
-  on a status `"Pass"` report; there is no separate
-  informational section, and `_meta.unpromoted_rule` plus the
-  detail's warn-only sentence mark the posture. The
+  aggregating its own frames/count). Informational entries ride the same list: there is
+  no separate informational section. The
   `unconsumed_messages` audit (always-on, informational) rides the
   same list: one entry per game-owned `Message` channel the game
   WRITES (a system holds the access write bit on the
@@ -44,32 +40,16 @@
   (truly flat world) and `unjudgeable_parent` (hierarchy in
   scope, parent never readable — full or partial blindness,
   disclosed) are informational `(rule, target)` entries on a
-  passing report. Two consistency oracles also start
-  informational (they never gate by default, are never escalated by
-  `strict_warnings`, and are excluded from benchmark recall/false
-  alarms): `resource_world_mismatch` is always-on and observes
-  generic game-only resource changes (reflected canonical hashes or
-  ECS change ticks for plain unreflected resources) and component-kind
-  lifecycle deltas (ECS archetype counts); it learns
-  resource→lifecycle and lifecycle→resource associations independently
-  (>=4 events and >=90% coincidence within ±1 frame per direction) and
-  reports drift only in established directions with `target`
-  `"<resource> <-> <component>"`. `radio_group_selection` is
+  passing report. One consistency oracle also starts
+  informational (it never gates by default, is never escalated by
+  `strict_warnings`, and is excluded from benchmark recall/false
+  alarms): `radio_group_selection` is
   **`takeover`-only** (no-op in in-process-only builds without the
   bevy_ui/bevy_ui_widgets linkage); it reports a
   `RadioGroup`/sibling radio group with more than one `Checked`
   `RadioButton` after the frame settles, `target` `"radio_group"`.
-  `order_fragility` (opt-in) is also informational initially: one finding
-  per diverging shuffle seed, target `seed:<n>`, detail naming the first
-  differing state-digest frame and canonical-vs-shuffled hashes. It compares
-  single-threaded, seeded-bot, simulated-time runs, but game-owned randomness
-  and direct wall-clock/SystemTime reads are not universally intercepted; a
-  same-order canonical control pass is the false-accusation guard. If that
-  control itself diverges, `order_fragility_inconclusive` (target `run`) is
-  disclosed and per-seed findings are withheld. Promotion requires validation
-  on clean fixtures and planted bugs.
-  Both require benchmark validation on clean fixtures and planted bugs
-  before any promotion to gating.
+  Promotion requires benchmark validation on clean fixtures and
+  planted bugs before any promotion to gating.
 - `finding_summary`: top-level skim-guard block (absent on crash
   stubs and pre-field reports; additive). `gating` /
   `warn_only` split the `violations` rows by verdict class under
@@ -539,19 +519,8 @@
   entity's accrued stuck-span in driver-leaf units, frozen at
   stint end), `stuck_frames` (sampled frames stuck) — worst-first
   (longest span, then earliest frame), capped at 32 with
-  `roster_truncated` disclosing the drop. `occupancy_episode` for
-  `occupancy_cap` findings: `sampled_entities` (distinct
-  WITNESSING entities this episode — each saw a self-inclusive
-  neighborhood count over cap), `radius` and `cap` echoed (the
-  evidence is self-describing), `roster` — per-entity `entity`
-  (index) AND `generation` (slot recycling must never weld a
-  successor to its predecessor's crowd), `first_frame`,
-  `worst_frame`, `worst_count` (the highest self-inclusive
-  crowd count the entity witnessed), `violating_frames` —
-  worst-first (highest count, then earliest frame), capped at 32
-  with `roster_truncated` disclosing the drop. The occupancy
-  finding also carries `unpromoted_rule: true` in its `_meta`
-  (see below). `eventually_enters_miss` for
+  `roster_truncated` disclosing the drop.
+  `eventually_enters_miss` for
   `eventually_enters` findings (the miss fires under the
   gating `eventually_enters` name, or the advisory
   `eventually_enters_advisory` name when the invariant

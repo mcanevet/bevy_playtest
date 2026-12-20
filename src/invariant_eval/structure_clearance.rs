@@ -475,7 +475,6 @@ fn judge_sc_episode(
                 containment_episode: None,
                 tracks_episode: None,
                 stagnation_episode: None,
-                occupancy_episode: None,
                 eventually_enters_miss: None,
                 action_effect_miss: None,
                 unpromoted_rule: None,

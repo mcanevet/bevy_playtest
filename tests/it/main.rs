@@ -93,7 +93,6 @@ mod a11y_tree;
 #[cfg(feature = "takeover")]
 mod entities_on_screen;
 mod negative_validation;
-mod occupancy_cap;
 mod pairwise_global_frame;
 mod pairwise_separation;
 mod params;

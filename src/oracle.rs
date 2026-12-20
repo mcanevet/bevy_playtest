@@ -461,13 +461,6 @@ pub(crate) fn oracles(scenario: &Scenario) -> Vec<Box<dyn Oracle>> {
             close: Some(|w, _| ie::close_stagnation_episodes(w)),
             audit: Some(|r, b| ie::audit_entity_stagnation(r.invariants, b, r.last_frame)),
         }) as Box<dyn Oracle>,
-        Box::new(Family::<ie::OccupancyBookkeeping> {
-            rules: &[InvariantRule::OccupancyCap],
-            install: None,
-            record: |w, c| ie::record_occupancy_cap(w, c.frame, c.tps),
-            close: Some(|w, _| ie::close_occupancy_episodes(w)),
-            audit: Some(|r, b| ie::audit_occupancy_cap(r.invariants, b, r.last_frame)),
-        }),
         Box::new(Family::<ie::EventuallyEntersBookkeeping> {
             rules: &[],
             install: Some(|s, w| {

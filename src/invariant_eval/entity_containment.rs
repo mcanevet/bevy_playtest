@@ -604,7 +604,6 @@ fn judge_ec_episode(
                 containment_episode: Some(containment_meta_of(inv, ep, anchors)),
                 tracks_episode: None,
                 stagnation_episode: None,
-                occupancy_episode: None,
                 eventually_enters_miss: None,
                 action_effect_miss: None,
                 unpromoted_rule: None,

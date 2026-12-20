@@ -76,15 +76,13 @@ pub(super) fn check(scenario: &Scenario, rule: &Invariant, errors: &mut Vec<Scen
         || rule.eventually_s.is_some()
         || rule.watch_path.is_some()
         || rule.leaf_where.is_some()
-        || rule.radius.is_some()
-        || rule.cap.is_some()
         || rule.order_selector.is_some()
         || rule.min_distance_from.is_some()
     {
         errors.push(ScenarioError::Rejected(format!(
             "invariant '{}': {} does not use \
              min_distance/grace_frames/exclude_components/region/\
-             allow_if/eventually_s/watch_path/leaf_where/radius/cap/\
+             allow_if/eventually_s/watch_path/leaf_where/\
              order_selector/min_distance_from — the L4 temporal \
              operators are resource-leaf episode rules; the author's \
              knobs are the operator fields plus the window/driver \

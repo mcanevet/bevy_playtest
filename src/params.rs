@@ -156,32 +156,18 @@ pub struct Preset {
 /// ([`EffectiveParams`]) and overridable per key by the
 /// document's own `params`.
 pub fn builtin_presets() -> Vec<Preset> {
-    vec![
-        Preset {
-            name: "spatial_bracket".into(),
-            meaning: "Coincident-body bracket pair for arcade/spatial \
+    vec![Preset {
+        name: "spatial_bracket".into(),
+        meaning: "Coincident-body bracket pair for arcade/spatial \
                       games: a clean epsilon and a firing epsilon around \
                       the seat-measured human chord."
-                .into(),
-            params: BTreeMap::from([
-                ("clean_min_distance".to_string(), serde_json::json!(0.55)),
-                ("firing_min_distance".to_string(), serde_json::json!(0.65)),
-                ("pair_soak_seconds".to_string(), serde_json::json!(2.0)),
-            ]),
-        },
-        Preset {
-            name: "crowd_density".into(),
-            meaning: "Local-density crowd bracket for tycoon/park sims: \
-                      occupancy radius, cap, and soak at the values one \
-                      seat validated by hand."
-                .into(),
-            params: BTreeMap::from([
-                ("crowd_radius".to_string(), serde_json::json!(0.6)),
-                ("crowd_cap".to_string(), serde_json::json!(5)),
-                ("crowd_soak_seconds".to_string(), serde_json::json!(2.5)),
-            ]),
-        },
-    ]
+            .into(),
+        params: BTreeMap::from([
+            ("clean_min_distance".to_string(), serde_json::json!(0.55)),
+            ("firing_min_distance".to_string(), serde_json::json!(0.65)),
+            ("pair_soak_seconds".to_string(), serde_json::json!(2.0)),
+        ]),
+    }]
 }
 
 /// Game-registered presets, populated from plugin-build time (which
@@ -800,26 +786,36 @@ mod tests {
 
     #[test]
     fn external_preset_name_wins_contested_choice() {
-        // External names crowd_density while the document names
+        // External names a registered stub while the document names
         // spatial_bracket: the higher layer's choice wins the NAME
         // (one bundle contributes), and the document's own
         // clean_min_distance token resolves from the EXTERNAL
         // params layer.
+        // Unique name: the registry is process-global and tests
+        // run in parallel, so the stub must not shadow the builtin
+        // for any concurrently running test.
+        clear_registered_presets();
+        register_preset(Preset {
+            name: "params_contest_external_stub".into(),
+            meaning: "test".into(),
+            params: BTreeMap::from([("stub_key".to_string(), json!(0.123))]),
+        });
         let doc = json!({
             "name": "{{clean_min_distance}}",
             "preset": "spatial_bracket",
             "params": {},
         });
         let ext = ScenarioOverrides {
-            preset: Some("crowd_density".into()),
+            preset: Some("params_contest_external_stub".into()),
             params: BTreeMap::from([("clean_min_distance".to_string(), json!(0.75))]),
             bot_overrides: None,
         };
         let prepared = prepare(doc, &ext).unwrap();
         let eff = prepared.effective.unwrap();
-        assert_eq!(eff.preset.as_deref(), Some("crowd_density"));
+        assert_eq!(eff.preset.as_deref(), Some("params_contest_external_stub"));
         assert_eq!(prepared.document["name"], json!(0.75));
         assert_eq!(eff.sources["clean_min_distance"], ParamSource::External);
+        clear_registered_presets();
     }
 
     #[test]

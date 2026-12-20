@@ -117,9 +117,7 @@ pub struct HeldInvariant {
     pub deadline_frame: Option<u64>,
     /// Stagnant-mode only: stagnation episodes that fired this run
     /// (0 on a passing run — a fired stagnation episode means the
-    /// run FAILED; warn-only rules — see `occupancy_cap` — fire
-    /// episodes on passing runs, and their story lives in
-    /// `episodes_observed` instead).
+    /// run FAILED).
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub episodes_fired: Option<u64>,
     /// Stagnant-mode only: run-total driver advance — the sum of
@@ -222,22 +220,6 @@ pub struct HeldInvariant {
     /// Absent with its distance.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub closest_approach_frame: Option<u64>,
-    /// `occupancy_cap` only: the largest self-inclusive
-    /// neighborhood count any entity presented over the run — the
-    /// CROWD story, predicate-independent (the witness predicate
-    /// is `count > cap`): how big the biggest neighborhood got,
-    /// including legal counts a hair under the cap. Compare
-    /// against the entry's `cap` authoring. A soaked above-cap
-    /// crowd earns no held entry — warn-only, the run itself
-    /// still passes — and shows in `violations[]` instead;
-    /// sub-soak above-cap transients show here alongside
-    /// `episodes_observed`.
-    #[serde(skip_serializing_if = "Option::is_none", default)]
-    pub peak_witness_count: Option<u32>,
-    /// `occupancy_cap` only: the frame of the peak-witness sample,
-    /// earliest frame winning ties. Absent with its count.
-    #[serde(skip_serializing_if = "Option::is_none", default)]
-    pub peak_witness_frame: Option<u64>,
     /// `spawn_safety` only: run-total entries judged CLEAN (entered
     /// at least `min_distance` from every same-frame anchor) — the
     /// pass-side "matched newborns" count. Together with
@@ -375,16 +357,6 @@ pub struct EpisodeHeldStats {
     /// Strictly smaller replaces; ties keep the earlier frame
     /// (the extrema doctrine). Finite distances only.
     pub closest_approach: Option<(f64, u64)>,
-    /// Occupancy only: the largest self-inclusive neighborhood
-    /// count any single entity presented over judged frames, and
-    /// the frame of that sample — the crowd-vs-cap story,
-    /// predicate-independent (the witness predicate is
-    /// `count > cap`, but a passing run can legally carry a
-    /// value ABOVE it: sub-soak above-cap transients ride the
-    /// episode fold instead of gating). Strictly larger
-    /// replaces; ties keep the earlier frame (the extrema
-    /// doctrine).
-    pub peak_witness_count: Option<(u32, u64)>,
 }
 
 impl EpisodeHeldStats {
@@ -417,18 +389,6 @@ impl EpisodeHeldStats {
         match self.closest_approach {
             Some((best, _)) if distance >= best => {}
             _ => self.closest_approach = Some((distance, frame)),
-        }
-    }
-
-    /// Fold one judged frame's occupancy extremum: the largest
-    /// self-inclusive neighborhood count presented this frame.
-    /// Occupancy only — a misuse cannot fake crowd evidence.
-    /// Strictly larger replaces; ties keep the earlier frame
-    /// (the extrema doctrine).
-    pub fn observe_peak_witness(&mut self, count: u32, frame: u64) {
-        match self.peak_witness_count {
-            Some((best, _)) if count <= best => {}
-            _ => self.peak_witness_count = Some((count, frame)),
         }
     }
 
@@ -511,7 +471,6 @@ pub(crate) struct HeldBooks {
     t4_book: crate::invariant_eval::TemporalBookkeeping,
     ss_book: crate::invariant_eval::SpawnSafetyBookkeeping,
     stag_book: crate::invariant_eval::StagnationBookkeeping,
-    occ_book: crate::invariant_eval::OccupancyBookkeeping,
     ee_book: crate::invariant_eval::EventuallyEntersBookkeeping,
     ae_book: crate::invariant_eval::ActionEffectBookkeeping,
 }
@@ -537,7 +496,6 @@ impl HeldBooks {
             t4_book: take(world),
             ss_book: take(world),
             stag_book: take(world),
-            occ_book: take(world),
             ee_book: take(world),
             ae_book: take(world),
         }
@@ -565,7 +523,6 @@ impl HeldBooks {
         self.ec_book.episode_stats.clear();
         self.tk_book.episode_stats.clear();
         self.stag_book.episode_stats.clear();
-        self.occ_book.episode_stats.clear();
         // Per-episode held counters are folded into each episode's
         // report and summed by the episode driver. Reset them here so a
         // carried book reports only this episode's delta (never a
@@ -610,7 +567,6 @@ impl HeldBooks {
         self.ec_book.folders.clear();
         self.tk_book.folders.clear();
         self.stag_book.folders.clear();
-        self.occ_book.folders.clear();
         put(world, self.watched_inv);
         put(world, self.watched);
         put(world, self.pw_book);
@@ -622,7 +578,6 @@ impl HeldBooks {
         put(world, self.t4_book);
         put(world, self.ss_book);
         put(world, self.stag_book);
-        put(world, self.occ_book);
         put(world, self.ee_book);
         put(world, self.ae_book);
     }
@@ -644,7 +599,6 @@ impl HeldBooks {
             tk_book: &self.tk_book,
             ss_book: &self.ss_book,
             stag_book: &self.stag_book,
-            occ_book: &self.occ_book,
             ee_book: &self.ee_book,
             ae_book: &self.ae_book,
             t4_book: &self.t4_book,
@@ -678,8 +632,6 @@ pub struct HeldSources<'a> {
     pub ss_book: &'a crate::invariant_eval::SpawnSafetyBookkeeping,
     /// Stagnation episode-fold bookkeeping.
     pub stag_book: &'a crate::invariant_eval::StagnationBookkeeping,
-    /// Occupancy episode-fold bookkeeping.
-    pub occ_book: &'a crate::invariant_eval::OccupancyBookkeeping,
     /// Eventually-enters bookkeeping (flat fold: per-entity
     /// records, judged-frame and workload tallies).
     pub ee_book: &'a crate::invariant_eval::EventuallyEntersBookkeeping,
@@ -933,7 +885,6 @@ impl HeldBookkeeping {
             tk_book,
             ss_book,
             stag_book,
-            occ_book,
             ee_book,
             ae_book,
             t4_book,
@@ -955,7 +906,6 @@ impl HeldBookkeeping {
                     | InvariantRule::Tracks
                     | InvariantRule::SpawnSafety
                     | InvariantRule::EntityStagnation
-                    | InvariantRule::OccupancyCap
                     | InvariantRule::EventuallyEnters
                     | InvariantRule::ActionEffect
                     | InvariantRule::GrowingSince
@@ -981,7 +931,6 @@ impl HeldBookkeeping {
                     | InvariantRule::EntityContainment
                     | InvariantRule::Tracks
                     | InvariantRule::EntityStagnation
-                    | InvariantRule::OccupancyCap
             );
             let is_spawn_safety = inv.rule == InvariantRule::SpawnSafety;
             let is_eventually_enters = inv.rule == InvariantRule::EventuallyEnters;
@@ -1110,12 +1059,6 @@ impl HeldBookkeeping {
                             stag_book.matched.contains(&inv.name)
                                 || stag_book.selector_resolved.contains(&inv.name),
                             stag_book.episode_stats.get(&inv.name),
-                        )
-                    } else if inv.rule == InvariantRule::OccupancyCap {
-                        (
-                            occ_book.config_errored.contains(&inv.name),
-                            occ_book.matched.contains(&inv.name),
-                            occ_book.episode_stats.get(&inv.name),
                         )
                     } else {
                         (
@@ -1415,13 +1358,6 @@ impl HeldBookkeeping {
                         // episode judge compares against).
                         inv.window_s.map(|w| format!("window {w}"))
                     }
-                    InvariantRule::OccupancyCap => {
-                        // The occupancy predicate is the CAP:
-                        // "at most cap entities (self-inclusive)
-                        // within radius" (the neighborhood bound
-                        // the episode judge compares against).
-                        inv.cap.map(|c| format!("count le {c}"))
-                    }
                     _ => inv
                         .tolerance
                         .or(Some(crate::invariant_eval::DEFAULT_CONSISTENCY_TOLERANCE))
@@ -1523,8 +1459,8 @@ impl HeldBookkeeping {
                     )
                 } else if is_episode_tier {
                     // Episode-tier workload: DTC, forbidden_region,
-                    // entity_stagnation, and occupancy_cap all reuse
-                    // the entity-judgment field (the same workload
+                    // and entity_stagnation all reuse the
+                    // entity-judgment field (the same workload
                     // doctrine; the field doc names the rules).
                     // Pairwise counts PAIRS, its own field below.
                     let stats = episode_tier_stats(sources, inv);
@@ -1533,7 +1469,6 @@ impl HeldBookkeeping {
                         InvariantRule::DerivedTransformConsistency
                             | InvariantRule::ForbiddenRegion
                             | InvariantRule::EntityStagnation
-                            | InvariantRule::OccupancyCap
                     )
                     .then(|| stats.map(|s| s.entity_judgments).unwrap_or(0));
                     (entities, None, None, None, None)
@@ -1591,8 +1526,6 @@ impl HeldBookkeeping {
                 entries_clean,
                 closest_approach,
                 closest_approach_frame,
-                peak_witness_count,
-                peak_witness_frame,
             ) = if is_episode_tier {
                 let stats = episode_tier_stats(sources, inv);
                 let episodes = stats.map(|s| s.episodes_observed);
@@ -1609,21 +1542,15 @@ impl HeldBookkeeping {
                     .then(|| stats.and_then(|s| s.closest_approach))
                     .flatten()
                     .unzip();
-                let (pwc, pwc_frame) = (inv.rule == InvariantRule::OccupancyCap)
-                    .then(|| stats.and_then(|s| s.peak_witness_count))
-                    .flatten()
-                    .unzip();
-                (
-                    episodes, span, span_frame, pairs, None, ca, ca_frame, pwc, pwc_frame,
-                )
+                (episodes, span, span_frame, pairs, None, ca, ca_frame)
             } else if is_spawn_safety {
                 // The pass-side story: how many of the judged
                 // entries cleared every anchor (clean entries
                 // are why the run PASSED).
                 let clean = ss_book.entries_clean.get(&inv.name).copied();
-                (None, None, None, None, clean, None, None, None, None)
+                (None, None, None, None, clean, None, None)
             } else {
-                (None, None, None, None, None, None, None, None, None)
+                (None, None, None, None, None, None, None)
             };
             // eventually_enters satisfied evidence: the first
             // in-window entry (frame, position, first-entry span
@@ -1757,8 +1684,6 @@ impl HeldBookkeeping {
                 pair_judgments,
                 closest_approach,
                 closest_approach_frame,
-                peak_witness_count,
-                peak_witness_frame,
                 entries_clean,
                 ee_entry_frame,
                 ee_entry_position,
@@ -1792,7 +1717,6 @@ fn episode_tier_stats<'a>(
         ec_book,
         tk_book,
         stag_book,
-        occ_book,
         ..
     } = sources;
     if inv.rule == InvariantRule::StructureClearance {
@@ -1807,8 +1731,6 @@ fn episode_tier_stats<'a>(
         tk_book.episode_stats.get(&inv.name)
     } else if inv.rule == InvariantRule::EntityStagnation {
         stag_book.episode_stats.get(&inv.name)
-    } else if inv.rule == InvariantRule::OccupancyCap {
-        occ_book.episode_stats.get(&inv.name)
     } else {
         dtc_book.episode_stats.get(&inv.name)
     }
@@ -1858,7 +1780,6 @@ fn leaf_target(inv: &Invariant) -> String {
         || inv.rule == InvariantRule::EntityContainment
         || inv.rule == InvariantRule::SpawnSafety
         || inv.rule == InvariantRule::EntityStagnation
-        || inv.rule == InvariantRule::OccupancyCap
         || inv.rule == InvariantRule::EventuallyEnters
         || inv.rule == InvariantRule::ActionEffect
         || inv.rule == InvariantRule::DanglingEntityRef

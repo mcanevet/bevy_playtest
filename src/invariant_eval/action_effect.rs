@@ -855,7 +855,6 @@ pub fn judge_action_effect(world: &mut World, last_frame: u64) {
                         containment_episode: None,
                         tracks_episode: None,
                         stagnation_episode: None,
-                        occupancy_episode: None,
                         eventually_enters_miss: None,
                         action_effect_miss: Some(crate::discovery::surface::ActionEffectMissMeta {
                             action_frame: *opened_at,
