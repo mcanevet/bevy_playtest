@@ -162,42 +162,6 @@ impl Oracle for Dangling {
     }
 }
 
-/// `resource_world_mismatch`: run-self-learned resource/world
-/// consistency. Always-on, informational; bookkeeping lives outside the
-/// world (zero-taint: no harness resource is inserted).
-#[derive(Default)]
-struct ResourceWorld {
-    state: crate::resource_world::ResourceWorldOracle,
-}
-
-impl Oracle for ResourceWorld {
-    fn record(&mut self, app: &mut App, ctx: &FrameCtx) {
-        let findings = self.state.observe(app.world(), ctx.frame);
-        report_resource_world(app, findings);
-    }
-
-    fn close(&mut self, app: &mut App, _run: &RunEnd) {
-        let findings = self.state.close();
-        report_resource_world(app, findings);
-    }
-}
-
-fn report_resource_world(app: &mut App, findings: Vec<crate::resource_world::ReportedMismatch>) {
-    if findings.is_empty() {
-        return;
-    }
-    if let Some(mut violations) = app.world_mut().get_resource_mut::<RunViolations>() {
-        for finding in findings {
-            violations.0.report(
-                Rule::ResourceWorldMismatch,
-                &finding.target,
-                finding.detail,
-                finding.frame,
-            );
-        }
-    }
-}
-
 /// `radio_group_selection`: >1 Checked RadioButton in one group after the
 /// frame settles. Always-on, informational; no-op without `takeover`
 /// (bevy_ui/bevy_ui_widgets types are only linked there).
@@ -488,7 +452,6 @@ pub(crate) fn oracles(scenario: &Scenario) -> Vec<Box<dyn Oracle>> {
         sweep: ie::DanglingRefSweep::wanted(scenario).then(ie::DanglingRefSweep::default),
     }));
     list.push(Box::new(UnconsumedMessages));
-    list.push(Box::new(ResourceWorld::default()));
     list.push(Box::new(RadioGroupSelection));
     list.extend([
         Box::new(Family::<ie::StagnationBookkeeping> {

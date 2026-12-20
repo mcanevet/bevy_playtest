@@ -39,7 +39,6 @@ pub(crate) mod progress;
 #[cfg(feature = "takeover")]
 mod radio_group;
 pub mod replay;
-mod resource_world;
 pub mod rules;
 pub mod scenario;
 pub mod sinks;

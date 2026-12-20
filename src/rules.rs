@@ -239,7 +239,6 @@ impl Rule {
             Self::UnconsumedMessagesBlind => "The unconsumed_messages audit found a blindness (observers, exclusive systems, read-all access, uninitialized schedules, or masked names in the build) and withheld its per-channel findings: an observer or &mut World system may read any channel at runtime and bevy 0.20 does not expose their access. The memo names the candidate channels — informational disclosure, never a verdict.",
             Self::OrderFragility => "Game behavior must not depend on unconstrained Bevy system order: a single-threaded, seeded-bot, simulated-time run with ScheduleBuildSettings::shuffle_seed should match the canonical-order per-frame state digest. Divergence after a matching same-order canonical control pass points at systems whose relative order is not constrained by before/after/.chain() changing observable state; engine thread scheduling and the harness simulated clock are pinned, but game-owned randomness and direct wall-clock reads are not universally intercepted (the same-order control is the false-accusation guard). Informational initially (never gating); promotion requires validation on clean fixtures and planted order-dependency bugs.",
             Self::OrderFragilityInconclusive => "The order-fragility check could not attribute divergence to system order: repeating the canonical schedule order against a fresh App produced different observable state or status, meaning hidden nondeterminism (game-owned unseeded RNG, direct wall-clock/SystemTime reads, or shared process-global state) is present even with schedule order unchanged. Per-seed order_fragility findings are withheld rather than falsely accusing system order; informational and never gating. Fix the nondeterminism (seed RNG, route time through Bevy Time, use the deterministic-randomness shim) before trusting an order-fragility result.",
-            Self::ResourceWorldMismatch => "Run-self-learned resource/world consistency: generic game-only resource changes (reflected canonical values or plain ECS change ticks) and component-kind lifecycles (ECS archetype counts) that normally change together stop agreeing. Each direction is established independently with at least 4 events and >=90% coincidence within ±1 frame. Informational initially (never gating); zero-evidence pairs stay silent, and gating promotion requires benchmark validation.",
             Self::RadioGroupSelection => "Radio-group single selection: after the frame settles, a RadioGroup (or sibling radio selection group) must have at most one RadioButton carrying bevy_ui::Checked. A second Checked marker means the app updated the selection without clearing the previous button. Informational initially (never gating); evaluated only under the `takeover` feature (no-op in in-process-only builds where bevy_ui/bevy_ui_widgets are not linked); promotion requires validation on clean fixtures and planted bugs.",
         }
     }
@@ -267,7 +266,6 @@ impl Rule {
             | Self::FrozenWorldIdle
             | Self::OrderFragility
             | Self::OrderFragilityInconclusive
-            | Self::ResourceWorldMismatch
             | Self::RadioGroupSelection => true,
             #[cfg(feature = "render")]
             Self::RenderLiveness => true,
@@ -534,14 +532,6 @@ declare_rules! {
     // the candidate channels so the report reader knows what
     // COULD be dead wiring, never a silent gap. Informational.
     UnconsumedMessagesBlind => "unconsumed_messages_blind",
-
-    // Run-self-learned resource/world consistency (always-on,
-    // informational): observes generic game-only resources (reflected
-    // hashes or ECS change ticks) and component lifecycle counts without
-    // requiring Reflect, learns each direction independently, and
-    // reports drift only in established directions. Zero-evidence
-    // silence; never gates by default.
-    ResourceWorldMismatch => "resource_world_mismatch",
 
     // Radio-group single selection (informational, takeover-only): more
     // than one Checked RadioButton in one RadioGroup/sibling group
