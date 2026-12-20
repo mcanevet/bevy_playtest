@@ -6,7 +6,7 @@
 //! (post-update, every frame), not transition-driven: the
 //! referrer stands still while the WORLD changes around it.
 //!
-//! Doctrine (the spawn_safety/structure_clearance shape, proposal
+//! Doctrine (the pairwise episode shape, proposal
 //! §1): name-only scenario surface (`rule:
 //! "dangling_entity_ref"`, no knobs — a dangling ref is not an
 //! episode, there is no soak to size, no selector to name), a

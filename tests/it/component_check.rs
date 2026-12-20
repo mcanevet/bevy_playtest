@@ -282,6 +282,9 @@ fn healthy_value_passes_always_check() {
 /// Time windows remain unimplemented regardless of rule.
 #[test]
 fn time_windows_still_rejected() {
+    // `after_s`/`before_s` are no longer Invariant grammar at all
+    // (their only consumer, `eventually_enters`, was retired by the
+    // tier-B rules audit): serde rejects them as unknown fields.
     let inv = r#"
     "name": "windowed",
     "rule": "component_check",
@@ -290,12 +293,14 @@ fn time_windows_still_rejected() {
     "check": "gt",
     "value": 1.0,
     "after_s": 1.0"#;
-    let scenario = scenario_with_invariant(inv);
-    let err = bevy_playtest::scenario::validate_scenario(&scenario).unwrap_err();
-    assert!(matches!(
-        err,
-        bevy_playtest::scenario::ScenarioError::NotImplemented(_)
-    ));
+    assert!(
+        serde_json::from_str::<bevy_playtest::scenario::Scenario>(&format!(
+            r#"{{"bot":{{"type":"explorer","seed":42}},"duration_s":3.0,"tps":60,
+                "invariants":[{{{inv}}}]}}"#
+        ))
+        .is_err(),
+        "after_s is unknown grammar now and must reject at parse"
+    );
 }
 
 /// nodes_in_bounds keeps rejecting value/path/check — reserved-field

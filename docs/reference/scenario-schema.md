@@ -151,80 +151,6 @@ scripted-input families, and every class of load-time rejection.
     },
     {
       "name": "string",
-      "rule": "growing_since",       // L4 temporal leaf operator: soft-lock signature
-      "resource": "Queue",           // watched reflected resource
-      "path": "depth",               // watched leaf: must not RISE-AND-HOLD past window_s
-      "window_s": 10.0,              // max DRIVER-LEAF advance the elevated episode
-                                      //  may soak before the backlog is a finding
-                                      //  (REQUIRED — no instant-fire form)
-      "tolerance": 0.5               // optional: jitter guard above the observed baseline
-    },
-    {
-      "name": "string",
-      "rule": "response",            // L4 temporal leaf operator: unserviced demand
-      "resource": "Heat",
-      "path": "level",               // rises above arm_above → game must drop it by `drop`
-      "arm_above": 3.0,              // arming threshold (REQUIRED, finite)
-      "drop": 2.0,                   // servicing fall (REQUIRED, > 0)
-      "window_s": 5.0                // driver advance the game gets to service it
-    },
-    {
-      "name": "string",
-      "rule": "stays",               // L4 temporal leaf operator: predicate flip
-      "resource": "Health",
-      "path": "current",             // once `check value` is true it must STAY true
-      "check": "le",                 // lt | le | gt | ge ONLY (equals/ne reject: no band)
-      "value": 10.0,
-      "window_s": 10.0               // full-window survival fulfills; escape is a finding
-    },
-    {
-      "name": "string",
-      "rule": "declared_reset",      // L4 temporal leaf operator: reset restore
-      "resource": "Session",
-      "path": "depth",               // state that must restore after the signal
-      "signal_path": "restarts",     // the game's own reset declaration (monotonic
-                                      //  counter on the SAME resource; must differ
-                                      //  from `path`)
-      "restore_to": 0.0,             // REQUIRED: the restored level
-      "window_s": 5.0                // driver advance the game gets to restore
-    },
-    {
-      "name": "string",
-      "rule": "action_effect",       // causal claim: injected input → world change
-      "action": {"kind": "key", "code": "space", "frame": 120},
-                                     // "key" (key_presses) | "mouse_button"
-                                     //  (mouse_clicks); MUST match exactly one
-                                     //  authored injection (kind/code/frame)
-      "scoped_to": {"with_component": {"name": "Racer"}},
-                                     // REQUIRED, with_component only; entities
-                                     //  matching AT the action frame are obligated
-      "observable": {                // REQUIRED; three forms (kind-tagged):
-        // {"kind": "leaf", "leaf": "translation.x",
-        //  "direction": "increasing|decreasing"}     — numeric reflect-path
-        //  leaf, resolved via the tracks three-tier chain, net delta sign
-        // {"kind": "vector", "vector": [1.0, 0.0, 0.0],
-        //  "min_advancement": 2.5}    — settled GlobalTransform displacement
-        // dotted with the vector; optional min_advancement (a negative
-        // rejects; an explicit 0 composes with the strict-inequality
-        // check as "any strictly positive movement" — the default)
-        // {"kind": "region", "region": {"center": [...], "half_extents": [...]},
-        //  "approach": "toward|away"} — distance-to-CENTER trajectory
-      },
-      "window_s": 1.0,               // REQUIRED: driver-leaf width of the
-                                      //  obligation window opening at the action
-                                      //  frame (frame-clock seconds by default)
-      "ambient": "subtract",        // optional; declares ambient-drift correction
-      "ambient_reference": {"with_component": {"name": "Scenery"}},
-                                     // REQUIRED iff ambient == "subtract";
-                                      //  the drift reference population (bound
-                                      //  at the action frame, NET of the obligated)
-      "driver_resource": "Clock", "driver_path": "ticks",
-                                      // optional driver triple (both halves or
-                                      //  neither; frame clock in seconds default)
-      "driver_units_per_second": 20.0 // optional rate for load-time window-fit
-    },
-    {
-      "name": "string",
       "rule": "dangling_entity_ref", // lifecycle claim: game components'
                                       //  Entity references must point at LIVE
                                       //  entities. Name-only — NO knobs: the
@@ -283,11 +209,8 @@ did-you-mean suggestion. Mouse buttons accept the same tolerance
 
 `component_check` and `resource_check` read a numeric leaf through
 `path`; `stagnant_resource` reads two — the watched `path` and the
-driver `driver_path`; the temporal leaf operators
-(`growing_since`/`response`/`stays`) read the watched `path` (plus
-the driver when declared), and `declared_reset` reads two on the
-SAME resource — the watched `path` and `signal_path` (the reset
-declaration leaf; must differ from `path`); `tracks` reads two
+driver `driver_path`; `response` reads the watched `path` (plus
+the driver when declared); `tracks` reads two
 ENTITY-side leaves, `leader_path` and `follower_path`, resolved
 per entity via a three-tier chain: the selector component first
 (a marker's own reflect data is tried before any fallback), then
@@ -463,19 +386,11 @@ to the full run stays accepted — fly-by controls pin this shape:
 a judged episode approaches but, by the grace and frame budget,
 never exactly reaches a full-run span) rejects at load for the
 soak-family rules (`pairwise_separation`,
-`derived_transform_consistency`, `forbidden_region` (when
-`window_s` is declared — the instant-fire form has no soak to
-fit), `entity_containment` (same instant-form exemption),
-`tracks` (same instant-form exemption),
-`entity_stagnation`, and the four temporal leaf operators
-`growing_since`/`response`/`stays`/`declared_reset`, whose
+`tracks` (instant-fire exempt when `window_s` is omitted),
+and `response`, whose
 `window_s` is always required). Otherwise the recorder would
 silently discard every episode as sub-soak — a run that proves
-nothing, reported as Pass. For `derived_transform_consistency`
-the check compounds with `grace_frames`: episodes accrue span
-only on judged (post-grace) frames, so a window longer than the
-post-grace remainder of the run rejects too — the grace would eat
-the only frames that could have accrued the span.
+nothing, reported as Pass.
 
 Three scales, worked:
 
@@ -751,27 +666,19 @@ Two distinct error classes, at different stages:
   reject with `Rejected` naming the invariant: the resource vocabulary
   (`resource`, `window_s`, `driver_resource`, `driver_path`) is
   meaningful only on `resource_check` / `stagnant_resource`
-  (`window_s`/`driver_*` also on `pairwise_separation`,
-  `derived_transform_consistency`, `forbidden_region`,
-  `entity_containment`, and `tracks`, and —
-  as the `driver`/`resource` discriminator — `entity_stagnation`),
-  and on the temporal leaf operators
-  (`growing_since`/`response`/`stays`/`declared_reset`, where
-  `window_s` is required and the driver defaults to the frame
-  clock), and on `action_effect` (where `window_s` is required
-  too — the obligation horizon; the driver triple follows the
-  same both-halves-or-neither grammar), and
+  (`window_s`/`driver_*` also on `pairwise_separation`
+  and `tracks`),
+  and on `response` (where `window_s` is required and the driver
+  defaults to the frame clock), and
   binding any of it to `component_check` or `nodes_in_bounds` fails
   at load — a silently-ignored `window_s` on a component check
   would masquerade as a temporal bound that never existed. The
   spawn vocabulary extends the same doctrine:
-  `min_distance_from`/`spawn_only` are meaningful only on
-  `spawn_safety`, `min_distance` it shares with
+  `min_distance` it shares with
   `pairwise_separation` (required there, required here), and
   `window_s`/`driver_*` never on it — an `all` target_selector
   there rejects too (the judged
-  archetype must be named; `min_distance_from` is the side that
-  may go `all`). Blank
+  archetype must be named). Blank
   string fields (`path`, `driver_path`, `driver_resource`,
   `resource`) reject at load too: a blank reflect path resolves the
   resource root, never a numeric leaf.
@@ -846,9 +753,8 @@ single-name form exactly, with the union walked per name:
   bodies yields exactly C(N,2) minus same-population pairs -
   the deterministic-twin standard pins the arithmetic.
 - **Path features are union-or-nothing**: rules whose data
-  reads walk a path (`component_check`, `entity_stagnation`
-  watch paths, `tracks` leader/follower leaf resolution,
-  `structure_clearance` variant tiers) probe EVERY named
+  reads walk a path (`component_check`,
+  `tracks` leader/follower leaf resolution) probe EVERY named
   member - a path that fails to resolve on ANY member rejects
   the rule loudly naming that member at probe time, never a
   per-member narrowing of the judgement.
@@ -861,26 +767,16 @@ single-name form exactly, with the union walked per name:
   report.
 
 Which sides accept a union: `pairwise_separation`
-(`target_selector`), `forbidden_region` (`target_selector`),
-`nodes_in_bounds` (`target_selector`),
-`entity_containment` (both the target
-and the anchor selector), `eventually_enters` (both the target
-and the `order_selector` - the obligated subset is the union
-of both lists' populations, and the enter ORDER is judged
-among whatever the order selector's union enumerates),
-`spawn_safety` (both the `target_selector` members and the
-`min_distance_from` anchors), `structure_clearance` (both
-selectors, margins still rooted in each named margin
-component), `tracks` (leader and follower; union leaf
+(`target_selector`), `nodes_in_bounds` (`target_selector`),
+`tracks` (leader and follower; union leaf
 resolution is per member in AUTHORED ORDER with
-first-successful-resolution winning), `action_effect`
-(`scoped_to` and `ambient_reference`),
-`component_check`/`entity_stagnation` audit tiers and the
+first-successful-resolution winning),
+`component_check` audit tiers and the
 `resource_check` audit filter (per-name reflective tiers,
 membership-gated: an entity is judged once, by the FIRST tier
 whose marker it actually carries — authored order breaks the
 dual-marker tie; an entity carrying no member is judged by
-none), and `derived_transform_consistency`'s filters. The
+none). The
 `with_component_any` prerequisites are per MEMBER the same as
 the `with_component` row for that rule (see the table below);
 a marker component (`#[derive(Component, Reflect)]` with
@@ -1061,8 +957,8 @@ member.
   shape (an entity whose COMPOSED axis must track its own LOCAL
   axis — the self-pair). `leader_selector` is REQUIRED
   (`with_component` only; an explicit `all` rejects at load —
-  an unbounded leader set is a cost hole and a vacuity trap,
-  the `entity_stagnation` doctrine) and names the REFERENCE
+  an unbounded leader set is a cost hole and a vacuity trap)
+  and names the REFERENCE
   entities; `follower_selector` is REQUIRED (the same selector
   grammar) and names the JUDGED entities (`all` IS allowed
   here: "everything must track the leader" is a legitimate
@@ -1093,7 +989,7 @@ member.
   only when it disagrees with EVERY leader — its sample is
   the SMALLEST distance over the leader set (the agreement it
   could have chosen; a follower agreeing with ANY leader is
-  agreeing — the `entity_containment` escort-union doctrine).
+  agreeing).
   SELF-PAIRS ARE JUDGED (a deliberate departure from
   containment's self-skip: the follower and leader sets may
   overlap or coincide, and the same-entity comparison with
@@ -1134,132 +1030,34 @@ member.
   tier's (`resource`, `check`/`value`, `arm_above`/`drop`,
   `signal_path`/`restore_to`, bounds fields,
   `eventually_s`) never on tracks.
-- `growing_since` / `response` / `stays` / `declared_reset` —
-  the L4 TEMPORAL LEAF OPERATORS (the judgement layer's
-  resource-leaf temporal family): four episode machines built on
-  the `stagnant_resource` recorder machinery — one state machine
-  per invariant, folding samples whose episode soaks are measured
-  in DRIVER units. The common grammar is verbatim
+- `response` — the L4 TEMPORAL LEAF OPERATOR (the judgement
+  layer's resource-leaf temporal family, surviving sibling of the
+  retired `growing_since`/`stays`/`declared_reset`): the
+  UNSERVICED DEMAND catcher. One episode machine on the
+  `stagnant_resource` recorder machinery. The grammar is verbatim
   `stagnant_resource` minus the rate knob: a named reflected
   resource (`resource`), a watched numeric leaf (`path` — see
-  [Paths to numeric leaves](#paths-to-numeric-leaves)), a
-  REQUIRED `window_s` (no instant-fire form exists for this
-  family — a windowless temporal rule is rejected at load), and
-  the driver grammar (both-halves-or-neither
+  [Paths to numeric leaves](#paths-to-numeric-leaves)), a REQUIRED
+  `window_s`, and the driver grammar (both-halves-or-neither
   `driver_resource`/`driver_path`, defaulting to the FRAME CLOCK
-  IN SECONDS — `bevy_time::time::Time<bevy_time::virt::Virtual>`
-  at `elapsed_secs_f64` — see [Engine clock
-  drivers](#engine-clock-drivers); soaks consume the driver's own
-  units, exactly the [Window units](#window-units-windows_s-is-measured-in-the-drivers-own-units)
-  doctrine; `window_s` must be ≤ `duration_s` when driving on the
-  frame clock). Driver honesty is inherited wholesale: a
-  non-advancing driver FREEZES the window (obligations pause, no
-  guilt accrues), a retreating driver (seek/replay) RESETS
-  observational timers, an absent resource/driver or a non-finite
-  sample on either leaf is an observation GAP (re-seed without
-  findings, never an `oracle_error` for the absence — the
-  unregistered-name case stays loud), and at run end the drain
-  judges still-open obligations against the FULL-RUN span.
-  In explorer-v2 episode runs every fresh-App boundary is
-  treated like a gap: the previous episode's open stretch is
-  closed and judged on that episode's own frames, and the next
-  App's temporal machines re-seed from its first observations —
-  no `stays`/`response`/`growing_since`/`declared_reset`
-  obligation or span crosses between Apps (vacuity facts and
-  existence evidence still accumulate across the whole run).
-  Foreign vocabulary is rejected at load, both directions:
-  `check`/`value` on `growing_since`/`declared_reset` (the
-  baseline is OBSERVED, the restore target is `restore_to`),
-  `tolerance` on `response`/`stays` (no slack in a demand or a
-  band predicate), `arm_above`/`drop`/`restore_to`/`signal_path`
-  off their owning operator, plus the component-tier vocabulary
-  (`target_selector`, bounds fields, `eventually_s`). The
-  family's cross-operator doctrine: entries ship in
-  `held_invariants` too (the pass-side evidence trace —
-  `frames_matched`, the run-total driver advance, and the
-  operator's authored thresholds rendered in wire syntax), with
-  the same exclusion guard as the resource tier (a config error
-  or a zero-frame run yields no entry — vacuous invariants get
-  no entry, so the wrong-path signal stays legible).
-  The four operators:
-  - `growing_since` — the SOFT-LOCK SIGNATURE catcher (the
-    stuck-queue family: a backlog that climbs and never drains).
-    The first witnessed sample seeds the BASELINE (the episode
-    origin doctrine: the leaf's resting level is empirical). A
-    sustained rise above `baseline + tolerance` (optional
-    `tolerance`, the jitter guard, default 0) opens an episode;
-    the episode closes when the leaf falls back to
-    `baseline + tolerance` — closing SUB-WINDOW is a transient
-    burst, discarded (the fly-by bobble control); closing at or
-    past `window_s` of driver advance is the FINDING: "rose from
-    baseline and stayed elevated", the run-worst elevation the
-    signature. While elevated, the run-worst sample is tracked;
-    a leaf that SINKS at rest lowers the baseline (the resting
-    level is empirical — follow it down). A still-open episode
-    at run end whose accrued soak exceeds `window_s` is judged
-    by the drain as "stayed elevated through the end of the
-    run". Retreat voids the episode span and re-rests (the
-    level across a rewind is the new resting truth). Never-rising
-    is CLEAN (a flat backlog owes nothing).
-  - `response` — the UNSERVICED DEMAND catcher: the leaf rises
-    above `arm_above` (required, finite) → the demand ARMS; the
-    game must service it by dropping at least `drop` (required,
-    strictly positive) within `window_s` of driver advance. A
-    fall ≥ `drop` from the armed level FULFILLS (one rising edge
-    can satisfy many overlapped armings: obligation closes on
-    the earliest-armed window's fulfillment — no
-    double-charging). The window elapsing unserviced is the
-    FINDING: ONE per unfulfilled arming, the shortfall
-    (`drop −` best observed fall) the signature. Still-armed at
-    run end with the window elapsed by the full-run span is
-    judged by the drain. Never-arming is CLEAN, no vacuity
-    (nothing owed means nothing judged — the trigger-proof
-    fixture's own doctrine). Retreat disarms without a finding
-    (demand observed, time rewound — unverifiable, not guilty).
-  - `stays` — the PREDICATE FLIP catcher (doom's
-    low-health-camper family: once a predicate establishes, it
-    must HOLD). `check` (REQUIRED: `lt`/`le`/`gt`/`ge` only —
-    `equals`/`ne` have no band semantics, rejected at load) and
-    `value` (REQUIRED) declare the band. The first TRUE sample
-    ESTABLISHES the obligation; surviving the FULL `window_s`
-    of driver advance without violation FULFILLS — and keeps-
-    holding RENEWS: the next true sample opens a fresh
-    obligation, so a leaf that keeps flipping must keep
-    re-paying, while a leaf that holds forever passes (which is
-    the point). An ESCAPE after establishment is the FINDING:
-    ONE, instant-form, AT the escape frame — the signed outward
-    excursion (boundary-relative, positive = how far OUTSIDE
-    the band) the signature. NEVER ESTABLISHED over the whole
-    run is GATING `vacuous_invariant` (a stays rule that
-    verified nothing reads vacuous, never green); retreat voids
-    the establishment span (re-establishes post-rewind).
-  - `declared_reset` — the RESET-RESTORE catcher (kickflip's
-    session-restart family: the game declares a reset, the state
-    must come back). `signal_path` (REQUIRED, a numeric leaf on
-    the SAME resource — the path vocabulary [Paths to numeric
-    leaves](#paths-to-numeric-leaves); must DIFFER from `path`
-    — a leaf cannot be both the reset signal and the state to
-    restore, rejected at load) names the game's own reset
-    declaration: typically a monotonic restart counter the game
-    raises. The first witnessed signal is a SEED (the
-    fixture's own baseline — never an increment). Each
-    witnessed INCREMENT of the signal opens a restore
-    obligation: the watched leaf must reach
-    `restore_to ± tolerance` (REQUIRED `restore_to`; optional
-    `tolerance`, the restore slack, default 0) within
-    `window_s` of driver advance. Restored in time FULFILLS
-    (the run-worst deviation tracked). The window elapsing
-    unrestored is the FINDING: ONE per unrestored decree, the
-    worst deviation the signature. A second increment while an
-    obligation is open KEEPS the original decree's timer
-    (first-decree-wins — restart on every decree would let a
-    toggle-happy reset launder the elapsed clock; the drain
-    judges against the ORIGINAL decree). A signal that NEVER
-    INCREMENTS over the whole run is GATING
-    `vacuous_invariant` (nothing was ever declared to owe a
-    restore). Retreat keeps the obligation alive with a
-    re-anchored timer (the increment is the game's own
-    declaration — it happened).
+  IN SECONDS). Driver honesty is inherited wholesale: a
+  non-advancing driver FREEZES the window, a retreating driver
+  RESETS it, and an absent resource/driver or a non-finite sample
+  on either leaf is an observation GAP.
+  `response` semantics: the leaf rises above `arm_above` (required,
+  finite) → the demand ARMS; the game must service it by dropping
+  at least `drop` (required, strictly positive) within `window_s`
+  of driver advance. A fall ≥ `drop` from the armed level FULFILS.
+  The window elapsing unserviced is the FINDING: ONE per
+  unfulfilled arming, the shortfall (`drop −` best observed fall)
+  the signature. Still-armed at run end with the window elapsed by
+  the full-run span is judged by the drain. Never-arming is CLEAN,
+  no vacuity (nothing owed means nothing judged — the trigger-proof
+  fixture's own doctrine). Foreign vocabulary is rejected at load:
+  `check`/`value`/`tolerance` off response, plus the component-tier
+  vocabulary (`target_selector`, bounds fields, `eventually_s`).
+  Entries ship in `held_invariants` too (the pass-side evidence
+  trace), with the same exclusion guard as the resource tier.
 - `pairwise_separation`: the coincident-bodies spatial oracle.
   Selects every entity carrying a named registered component
   (`target_selector: {"with_component": {"name": "..."}}` —
@@ -1287,8 +1085,7 @@ member.
   frame count per pair, capped, truncation-disclosed) so a
   handoff A–B → A–C cannot hide the persistent offender A.
   `window_s` is required on `pairwise_separation` (a windowless
-  form is rejected at load — unlike
-  `forbidden_region`, pairwise has no instant-fire variant) and
+  form is rejected at load) and
   is measured in DRIVER UNITS like
   `stagnant_resource`'s window: declare
   `driver_path`/`driver_resource` for a game-clock soak (both
@@ -1324,536 +1121,6 @@ member.
   transform are `not checkable` (the bounds-recorder
   doctrine). The field is rejected at load on every other rule
   (parsed-but-never-read knob doctrine).
-- `structure_clearance`: the variable-margin spatial oracle —
-  pairwise_separation's episode/soak doctrine with PER-ENTITY
-  margins read live from reflected leaves instead of one flat
-  `min_distance`. Built for the hull-space question a flat floor
-  cannot express: `distance(a, b) >= margin(a) + margin(b)` (a
-  bastion's clearance is not a storehouse's, and the pair-sum —
-  not the max, not either alone — is the geometrically correct
-  no-interpenetration bound). Fields:
-  `target_selector: {"with_component": {"name": "..."}}` —
-  required, `all` rejected (same O(n²) rationale as pairwise);
-  `margin_component` + `margin_path` — required, the registered
-  component and numeric reflect path holding each entity's
-  margin (e.g. `HullRadius(f32)` + `"0"`), one source of truth:
-  the game stores its hull size where the game owns retunes, and
-  the rule reads it live each frame (a margin that changes
-  mid-run changes the predicate, no re-authoring); an entity
-  selected but carrying no readable margin leaf is NOT
-  CHECKABLE (skipped — the bounds-recorder doctrine, disclosed
-  by vacuity, never a per-frame error); `variant_any` —
-  optional list restricting enumeration to entities whose
-  selector-enum component currently HOLDS one of the named
-  variants (the `leaf_where` variant-equality generalized to set
-  membership; for kind enums where only some variants are
-  spaced structures); `window_s` — required, the fly-by soak in
-  driver units, same grammar as `pairwise_separation` (declare
-  the driver triple for a game clock, omit for frame-clock
-  seconds; a soak the run can never elapse rejects at load).
-  Violating frames fold into episodes exactly as pairwise's
-  (maximal stretches over time, handoffs cannot split them), and
-  the OBSERVATION VALUE is the penetration DEPTH
-  (`margin_sum - distance`, larger = deeper), so the finding's
-  worst pair is the deepest interpenetration. In `_meta`, the
-  roster's per-pair worst field is `worst_depth` — NOT pairwise's
-  `worst_distance` (a depth is a shortfall, not a distance;
-  reusing the distance name would silently invert the reader's
-  arithmetic). A selector that never yields TWO checkable
-  entities over the whole run → `vacuous_invariant` (the
-  zero-or-one-structure run never silently passes).
-  `check`/`value`/`eventually_s`/`path`/`resource`/`min_distance`
-  and the bounds fields are rejected at load — a flat
-  `min_distance` CANNOT express the pair-sum predicate, so
-  accepting one would be a parsed-but-never-read knob.
-- `derived_transform_consistency`: the compositional identity over
-  Bevy's one canonical derived relationship — every entity with a
-  `Parent` must observe
-  `GlobalTransform == parent's GlobalTransform ∘ own Transform`,
-  with both sides read at the SAME settled frame (the check asks
-  "is the stored pair internally consistent", never "did the game
-  call propagate"). `target_selector` is OPTIONAL: unlike
-  `pairwise_separation` (whose O(n²) over "all" is never what an
-  author means), the whole hierarchy is exactly what this rule is
-  for, so absence means every parented entity. Optional knobs:
-  `tolerance` (absolute per-element slack between observed and
-  composed GlobalTransform; healthy f32 composition sits at
-  ~1e-6..1e-5, real misses diverge by whole units — loosen for
-  deep hierarchies, a deliberate author decision rather than a
-  hidden growth formula), `grace_frames` (startup-settle skip;
-  relationship application and first propagation land
-  asynchronously in the startup sequence), and
-  `exclude_components` (type-path PREFIX list — the
-  progress-surface exclude grammar — for entities that
-  legitimately write `GlobalTransform` after propagation:
-  camera-smoothing ghosts, interpolation layers; prefer the
-  in-game `SkipDerivedConsistency` marker component for
-  per-instance opt-outs). `window_s` is REQUIRED and is the
-  PERSISTENCE soak, not a fly-by discard: consistency defects
-  are state bugs (frozen/stale globals), so violating frames
-  fold into episodes and only an episode that soaks past
-  `window_s` (in driver units — the same
-  both-halves-or-neither driver grammar as
-  `pairwise_separation`, frame-clock default in seconds) counts
-  as a finding. NOTE: the rule is PROMOTED to gating — flip-test
-  evidence demonstrated the pile-up discrimination (defect-present
-  RED, defect-absent GREEN, rotating/scaling hierarchies
-  coherent), so a soaked divergence finding FAILS the run.
-  `check`/`value`/`eventually_s`/`path`/
-  `resource`/`min_distance` and the bounds fields are rejected
-  at load.
-- `derived_transform_consistency` note vocabulary (both
-  INFORMATIONAL, never gating): a rule that never found a
-  parented entity reports `hierarchy_absent` — a flat world is a
-  coherent scene, and the note certifies it as TRULY flat. A
-  rule that found a parented entity in scope whose parent was
-  never observable with a `GlobalTransform` reports
-  `unjudgeable_parent` instead — a hierarchy the rule could not
-  read is not a flat world, and the note says so rather than
-  letting a broken-but-unreadable subtree read as coherence.
-  The same note also fires once when SOME subtrees were judged
-  and at least one stayed unreadable (partial blindness: the
-  verdict covers what was checked, and the unchecked subtree is
-  disclosed, never silently dropped).
-- `forbidden_region`: the declarative no-go-zone oracle — the
-  author draws an axis-aligned box an entity's translation must
-  not LINGER inside (the rail-tunneling incident class, made
-  declarative). `target_selector` is REQUIRED (`with_component`
-  only; "all" rejects at load — a region forbidden to every
-  `Transform` in the world, walls and camera included, is never
-  what an author means) and selects Transform-bearing entities.
-  `region` is required and is an inclusive box:
-  `{"center": [x,y,z], "half_extents": [hx,hy,hz]}` — a
-  translation lying EXACTLY on a face counts as inside (the
-  boundary belongs to the region), half-extents must be finite
-  and strictly positive (a zero-thickness region is a plane —
-  vacuous by construction), and NaN translations are never
-  inside (comparisons are false — `finite_transforms` keeps
-  owning NaN findings, no double-reporting). `allow_if`
-  (optional) names a REGISTERED component that marks
-  LEGITIMATE presence (a mounted rider on the rail-surface may
-  legally overlap): the exemption is resolved per entity, per
-  frame — an exempt entity stops counting as incursive at the
-  acquisition frame, so its roster participation ends there and
-  loss re-opens its judgment; the EPISODE is per-invariant, so
-  an acquisition closes the open episode only when no incursive
-  entity remains (a survivor's soak spans the exempted
-  period — the roster still shows the exempted entity's
-  `violating_frames` stopping at acquisition). AUTHOR IT AS A
-  FLIP TEST: name
-  the component whose presence is the LEGITIMATE state, never
-  the buggy one, and keep a RED/GREEN pair in the acceptance
-  table. Incursion frames fold into EPISODES keyed by entity
-  (one region per invariant — folder identity IS region
-  identity; two zones means two named invariants), with the
-  every-frame-push discipline: frames with zero incursions still
-  push, so an excursion out and back cannot weld two visits into
-  one long stretch. `window_s` is OPTIONAL and picks the form:
-  PRESENT = the soak — an episode only becomes a finding when
-  its soak elapses (the same both-halves-or-neither driver
-  grammar, frame-clock default in seconds, declared-rate fit at
-  load — a window the run can never elapse rejects; sub-soak
-  incursions are transient fly-bys, discarded); ABSENT = the
-  INSTANT-FIRE form — every closed incursion episode is a
-  finding, no minimum dwell, the one-frame clip counts exactly
-  as much as a full soak (a tunnel-through caught in the act of
-  crossing, not only when it lingers; for "no presence is ever
-  legitimate" zones — pits that are supposed to be sealed —
-  instant is the designed default, since any presence is the
-  bug). Because the driver fields measure a soak, they REQUIRE
-  `window_s` — driver fields on a windowless forbidden_region
-  reject at load. The observation value is PENETRATION DEPTH
-  (distance to the nearest face; deeper is worse), so the worst
-  evidence names the most-embedded frame, and the finding's
-  `_meta` carries a capped roster of distinct incursive entities
-  (worst depth + frame per entity, truncation-disclosed) — a
-  crowd cannot hide behind the cap. A selector that never
-  resolves a checkable entity over the whole run →
-  `vacuous_invariant` (gating). `check`/`value`/`eventually_s`/
-  `path`/`resource`/`min_distance`/`tolerance` and the bounds
-  fields are rejected at load.
-- `entity_containment`: the entity-anchored box oracle (the
-  judgement layer's agreement/relative-frame family member) —
-  the rule for the incident class where one entity's position
-  is defined by its AGREEMENT with another entity: camera
-  follow that forgot the follow (the sprite pile-up family's
-  flagship shape), riders that outgrow their mount, followers
-  escaping the leader. Where `forbidden_region` draws a
-  world-fixed box, `entity_containment` anchors the box to
-  ANOTHER ENTITY'S LIVE TRANSLATION: the judged question is
-  per-frame against the anchor's CURRENT position, so a
-  follower a constant world-distance behind a moving anchor is
-  caught the moment it drifts. `target_selector` is REQUIRED
-  (`with_component` only; an explicit `all` rejects at load) and
-  names the judged entities; `anchor_selector` is REQUIRED (the
-  same selector grammar) and names the ANCHOR — the entity whose
-  live translation centers the box (typically one entity: the
-  camera root, the player, the mount; MULTIPLE anchors are
-  legal — inside-form is UNION semantics (in ANY anchor's box
-  satisfies), outside-form is worst-violating-anchor — but the
-  judge is QUADRATIC in anchor count: every target is judged
-  against every anchor per frame, so a large anchor set makes
-  the containment sweep O(targets × anchors) — keep anchors to
-  the handful of frame-defining entities, never tag a whole
-  crowd). The box
-  itself is `anchor_half_extents`: required, finite and
-  strictly positive per axis (a zero-thickness box is a plane —
-  vacuous by construction, the forbidden_region doctrine), an
-  axis-aligned box in the ANCHOR's local frame centered on the
-  anchor's translation. `must_stay` is REQUIRED — the polarity
-  has NO default, because the two anchor use-cases are OPPOSITE
-  obligations: `"inside"` — the camera-follow/rider relation
-  (the target must remain within the anchor's box; the
-  observation value is ESCAPE distance beyond the nearest
-  violated face, larger is worse); `"outside"` — the
-  personal-space/solid-overlap relation (the folded
-  solid_overlap scope: no selected entity within the anchor's
-  box; the observation value is PENETRATION depth to the
-  nearest face, deeper is worse — the forbidden_region severity
-  doctrine, so one number serves both polarities and its
-  MEANING flips with `must_stay`). Boundary doctrine: `inside`
-  is violated beyond any face (boundary INCLUDED on the
-  satisfying side — on-face satisfies), `outside` is violated
-  within the box inclusive of the faces (FR's on-edge
-  doctrine); NaN translations never violate either polarity
-  (comparisons are false — `finite_transforms` keeps owning
-  NaN findings, no double-reporting). SELF-ANCHORING IS
-  SKIPPED: an entity carrying BOTH the target and anchor
-  markers is never judged against its own box (a camera that
-  is its own follower is trivially contained) — but with no
-  OTHER anchor, nothing is judged and the third vacuity
-  clause fires. Excursion frames fold into EPISODES keyed by
-  target entity (the every-frame-push discipline: clean frames
-  close the open episode, so out-and-back cannot weld two
-  visits into one long stretch), with the same `window_s`
-  grammar as `forbidden_region`: PRESENT = the soak (an
-  episode only becomes a finding when its soak elapses;
-  sub-soak excursions are transient fly-bys, discarded —
-  driver fields require `window_s`, both-halves-or-neither,
-  fit checks at load); ABSENT = the INSTANT-FIRE form — every
-  closed excursion episode is a finding, no minimum dwell.
-  The finding's `_meta` carries a `containment_episode` block:
-  `must_stay` echo, the run-wide DISTINCT-anchor count
-  (`anchors` — the box center's provenance; typically a
-  single anchor), and a capped roster of distinct excursive
-  entities (worst excursion + violating-frame count per
-  entity, truncation-disclosed — a crowd cannot hide behind
-  the cap). Vacuity is the loud-failure doctrine in THREE
-  clauses, all gating under `vacuous_invariant`: a target
-  selector that never resolved a checkable entity (marker +
-  `Transform`, the family doctrine) over the whole run; a
-  never-observed ANCHOR — a box centered on nothing verifies
-  nothing (the anti-gaming clause: targets galore must not
-  read green while the box has no center); and a run that
-  never judged a NON-SELF target-anchor pair — every target
-  WAS its own anchor (self-pairs are skipped), so nothing's
-  containment was ever checked. `check`/`value`/`eventually_s`/
-  `path`/`resource`/`min_distance`/`tolerance`/`region`/`allow_if`
-  and the bounds fields are rejected at load;
-  `anchor_selector`/`anchor_half_extents`/`must_stay` on other
-  rules are rejected too (foreign fields, both directions).
-- `spawn_safety`: the archetype-entry spatial oracle — the rule
-  for the pile-up incident class where a respawned body APPEARS
-  inside the danger zone. Judged ONCE, at the frame an entity
-  enters the selected archetype: a newborn bearing the target
-  component at spawn, or a PRE-EXISTING entity first acquiring
-  it (the component-addition transition; `spawn_only: true`
-  filters the verdict to brand-new entities when the
-  conversion shape is legitimate). `target_selector` is
-  REQUIRED and must name a component (the same resolution
-  rules as `component_check`; an explicit `all` is rejected —
-  the judged archetype must be named) and
-  `min_distance_from` selects the ANCHOR set (the full
-  target-selector grammar including `all`: everything with a
-  settled `GlobalTransform`), against which every entry must
-  clear `min_distance` (a positive finite radius). Anchors are
-  snapshotted at the END of the same judging frame, so
-  same-frame anchors PARTICIPATE — an anchor arriving alongside
-  the entry is a participant in the judgment, not an excuse.
-  The entering entity itself is never its own anchor (an `all`
-  anchor selector would otherwise measure every entry at
-  distance 0 from itself). There is NO episode and NO soak:
-  the transition frame is the whole verdict, and the rule
-  GATES — a body appearing inside the zone is a state bug AT
-  the transition, not a transient fly-by the window doctrine
-  exists to smooth over (the pairwise rule owns the
-  persisted-overlap shape; the entry verdict and the soak
-  verdict are different questions). The frame-0 scene is never
-  an entry: the recorder stores its first snapshot at frame 0
-  and judges nothing — entities the scenario authored upfront
-  are the initial scene, not spawn events, and planted
-  mid-run transitions are exactly what the rule exists for.
-  Id-reuse soundness is generation-tracked: the diff keys on
-  (index, generation) pairs, and a despawned pair leaving the
-  previous snapshot forces every re-entry to be judged anew —
-  and observable recycles cannot forge continuity anyway: the
-  World-path despawn bumps the generation before freeing
-  (`mark_free(index, 1)`), so a recycled slot returns as a NEW
-  (index, generation) pair unknown to the previous snapshot,
-  while same-tick re-fills take a fresh slot outright
-  (`Commands::spawn` allocates eagerly at queue time, before
-  any despawn command applies). An invariant whose anchors never
-  resolve over the whole run → `vacuous_invariant` (the rule
-  could never judge anything, the pairwise never-a-pair
-  doctrine, anchor-shaped). `window_s`/`driver_resource`/
-  `driver_path`/`driver_units_per_second`/`check`/`value`/
-  `path`/`resource`/`eventually_s` and the bounds fields are
-  rejected at load; `min_distance_from`/`spawn_only` on other
-  rules are rejected too (foreign fields).
-- `entity_stagnation`: the per-entity rate-form liveness oracle
-  — the rule for the immortal-guest incident class (guests
-  arrive at a demolished ride, enter `Queued`, and wait
-  forever: no panic, no error log, the world looks perfectly
-  alive; only the per-entity soak can name the stuck one).
-  `target_selector` is REQUIRED (`with_component` only; an
-  explicit `all` rejects at load — stagnation-watching every
-  `Transform` in the world, walls and cameras included, would
-  judge legitimately inert scenery) and selects the watched
-  entities. `watch_path` is required and names the REFLECT
-  PATH of the leaf whose value is digest-compared across
-  samples — e.g. `hunger` (a plain field) or
-  `state.Queued.waited` (a variant-qualified path reaching
-  into an enum's struct variant). Resolution is TWO-TIERED,
-  selector component first, then the entity's `Transform`:
-  a path that fails on the component falls back to the
-  entity's own `Transform` (probe-time too, with both roots
-  named in the rejection), so a marker whose reflect data is
-  a CONSTANT can still watch a POSE — Bevy's own bone tags
-  (`AnimationTargetId`) carry a UUID that never changes, and
-  `watch_path: "rotation"` under that selector authors
-  "animated characters must actually animate" without any
-  hand-maintained mirror component. THE SELECT-EVERYTHING TRAP:
-  do NOT select every bone under such a tag and demand churn
-  of all of them — most real rigs are mostly curve-less
-  (skinned-mesh attachments, hair, outfit proxies: measured
-  on a 22-character 3D football rig, ~65% of `AnimationTarget`
-  entities never rotate because the clips only drive the
-  23-node core skeleton), so a whole-rig watch FALSE-FIRES on
-  legitimately still auxiliaries. The canary-bone mitigation:
-  tag the bones every clip drives (a rig's hips is typically
-  driven by all clips — verify against the clip's channel
-  list) and watch the CANARIES; a frozen canary means the
-  animation pipeline went dark for that avatar, and
-  curve-less extras never judge. The watch is SCOPED: a
-  mutation anywhere OUTSIDE the path does not clear stagnation
-  (watching `state` does not care that `hunger` mutated), and
-  the digest comparison is BITWISE on the leaf's value — f32
-  bit patterns via `to_bits()` — so -0.0 → +0.0 counts as a
-  change and distinct NaN payloads are distinct values; the
-  leaf must actually change bits. `leaf_where` (optional) is a
-  precondition with a deliberately narrow grammar,
-  `path == VariantName` — only entities whose reflected `path`
-  currently holds `VariantName` are watched (e.g.
-  `state == Queued`), so a guest who walks past a demolition
-  site healthy is never judged for standing still. The path
-  and the variant are checked at PROBE time: a typo there
-  surfaces as an `oracle_error`, never a silent never-true. A
-  variant-qualified `watch_path` implies the corresponding
-  `leaf_where`; both present is legal and idempotent. The
-  leaf is read on a SAMPLED CADENCE: every `sampling_s` of
-  driver-leaf advance (default 1.0 driver-leaf unit; the
-  cadence converts
-  through a declared `driver_units_per_second` the same way
-  `window_s` does), with fit checks at load — a sub-frame
-  cadence rejects (repeated identical samples) and
-  `window_s >= 2 * sampling_s` is enforced so a soak always
-  spans at least two samples. `driver` picks the clock the
-  budget is consumed against: `"global_time"` (the default —
-  the frame clock) or `"resource"` (soak against a game leaf
-  via `driver_resource` + `driver_path` + optional
-  `driver_units_per_second`), the same both-halves-or-neither
-  grammar as `pairwise_separation` (the driver must strictly
-  advance; a retreating driver is a seek, not progress).
-  `window_s` is REQUIRED and is the SOAK: a stretch where an
-  entity's leaf is digest-constant across consecutive samples
-  accrues span in driver-leaf units (sample-to-sample driver
-  advance, summed — RELAY SAFE: a stint ending by change or
-  despawn banks its span, a sampled gap where no qualifying
-  entity was readable contributes nothing, and a successor
-  entity at a recycled slot is a NEW (index, generation) pair
-  whose stint starts fresh — slot recycling can never weld a
-  successor to its predecessor's stint, and despawn is
-  ACQUITTAL: turnover never refunds the span already served).
-  An episode — a maximal connected stretch of stuck entities —
-  only becomes a finding when its worst entity's span soaks
-  past `window_s`; sub-soak stints are discarded as lulls. The
-  finding's `_meta` carries a capped roster of distinct stuck
-  entities (index AND generation, first/worst frames, accrued
-  stuck-span in driver units per entity, truncation
-  disclosed) — the immortal guest cannot hide behind a crowd.
-  Vacuity is SPLIT by what the world offered: a selector that
-  never RESOLVED a checkable entity over the whole run →
-  `vacuous_invariant`; a resolved watch whose `leaf_where` was
-  never satisfied is a PASS WITH EVIDENCE (the held trace
-  keeps its entry with zero judgments — the world simply never
-  offered the qualifying state); likewise a watch that ran and
-  judged every sample but saw no stuck leaf is a pass whose
-  per-sample digest workload still lands in the held trace.
-  `check`/`value`/`eventually_s`/`path`/`resource`/
-  `min_distance`/`region`/`tolerance` and the bounds fields
-  are rejected at load; `watch_path`/`leaf_where`/`sampling_s`
-  on other rules are rejected too (foreign fields).
-- `eventually_enters`: the at-least-once region-membership
-  oracle — the PASS-SIDE counterpart of `forbidden_region`
-  (the same inclusive-box grammar: `center` +
-  `half_extents`, finite and strictly positive; a translation
-  lying EXACTLY on a face counts as inside, and NaN
-  translations are never inside — `finite_transforms` keeps
-  owning NaN findings, no double-reporting). Where
-  forbidden_region proves a traversal did NOT linger,
-  eventually_enters proves an intended traversal DID happen:
-  menu → gameplay, door → corridor, a courier reaching its
-  destination. `target_selector` is REQUIRED (`with_component`
-  only; an explicit `all` rejects at load) and names the
-  entities the obligation watches; marker plus `Transform`
-  (a marked entity without a `Transform` is not checkable,
-  the family doctrine). `region` is required. `after_s` and
-  `before_s` (both optional, frame-clock seconds) are the
-  JUDGMENT WINDOW: only an entry observed at a frame with
-  `after_s <= t < before_s` satisfies, and both DEFAULT — a
-  defaulted window (0.0 .. the run's duration) is printed in
-  every finding, never assumed. There is NO episode and NO
-  soak: at-least-once means the grazing one-frame clip
-  counts exactly as much as a committed stay (a miss is a
-  negative only the run's END can prove, so judgment is
-  run-end). `order_selector` (optional) narrows the
-  obligation to entities that EVER matched it during the
-  window: the no-order form is satisfied when ANY selected
-  entity enters (drift-in legitimately satisfies — the
-  omniscient-author grammar), while the order-scoped form
-  obligates EVERY matching entity individually — one
-  entity's entry discharges only ITS OWN obligation, so an
-  untasked bystander drifting in cannot mask the tasked
-  courier that never arrived (the per-entity-obligation
-  doctrine). The miss finding is GATING under the
-  `eventually_enters` name, and the detail echoes the
-  effective window and the triage evidence (worst
-  nearest-approach distance and frame, last observed
-  position); its `_meta` carries the `eventually_enters_miss`
-  block: the effective `after_s`/`before_s`, the obligated
-  count (order-scoped only), and a capped roster of the
-  never-entering entities (nearest-first: index,
-  nearest_distance, nearest_frame, last_position, last_frame
-  — the distance/frame pair absent when every in-window
-  observation was NaN, `finite_transforms` owning that
-  finding — truncation disclosed). `warn_only: true` downgrades the
-  miss to the ADVISORY name `eventually_enters_advisory`
-  (informational, never gating — the author's recorded
-  choice); the advisory never touches vacuity. A satisfied
-  invariant's held record carries the pass-side proof:
-  under an `order_selector`, the earliest entering OBLIGATED
-  entity's entry (never an untasked bystander's earlier
-  drift-in); on the no-order form, the earliest entering
-  selected entity — the entry frame, entry position, and the
-  first-entry span in frames (grazing one-frame clip vs
-  committed crossing), plus the judged in-window frame and
-  entity-judgment workload. Vacuity is the loud-failure doctrine, gating
-  under `vacuous_invariant` in three shapes: a target
-  selector that never resolved a checkable entity over the
-  whole run; a declared window that never judged an
-  in-window frame (the selector matched, but no checkable
-  entity existed inside the window — a window that never
-  opened proves nothing); and a declared `order_selector`
-  that never matched an entity (an order clause about
-  nothing obligates nothing, and a miss under it would read
-  as a guarded pass). `check`/`value`/`eventually_s`/
-  `path`/`resource`/`min_distance`/`tolerance`/`watch_path`/
-  `sampling_s`/`spawn_only`/`allow_if`/`min_distance_from`/
-  `window_s`/`driver_resource`/`driver_path`/
-  `driver_units_per_second`/`grace_frames`/
-  `exclude_components` and the bounds fields are
-  rejected at load; `order_selector`/`after_s`/`before_s`/
-  `warn_only` on other rules are rejected too (foreign
-  fields, both directions).
-- `action_effect`: the causal-claim oracle (the judgement
-  layer's agreement/relative-frame family, rung 3) — the rule
-  for the incident class where a scripted input was supposed
-  to MOVE the world and nothing moved: a jump key that
-  deaffened, a recall button the drones ignored, a toggle
-  wired to a dead system. The author declares the CAUSE (the
-  `action`: an injected scripted input), the SUBJECTS
-  (`scoped_to`: entities matching a `with_component` selector
-  AT the action frame become obligated, bound ONCE — the
-  window-opening snapshot), the MEASURABLE (`observable`,
-  three forms), and the HORIZON (`window_s`, REQUIRED,
-  driver-leaf units; a window the run cannot elapse rejects
-  at load — the fit counted from the ACTION frame, not the
-  run start: `action.frame / tps + effective window seconds`
-  must fit inside `duration_s`). At the action frame the scope binds and every
-  obligated entity's observable BASE is sampled; within the
-  window each obligated entity's observable must STRICTLY
-  advance in the declared direction — leaf form: net delta
-  sign; vector form: displacement (settled `GlobalTransform`
-  translation, sampled post-update) dotted with the declared
-  vector, reaching `min_advancement` when authored (default:
-  any strict positive movement); region form: distance to
-  the region CENTER shrinking (`toward`) or growing (`away`).
-  Judgment is N-of-N and run-end (only the run's END can
-  prove an obligation went unserviced): every obligated
-  entity must discharge; a single never-satisfied entity
-  fires the GATING `action_effect` miss — no advisory
-  companion, no `warn_only` this slice — with the worst-first
-  `_meta` roster (see the report reference). `ambient:
-  "subtract"` declares drift correction: the MEAN directed
-  delta of the `ambient_reference` population (bound at the
-  action frame, NET of the obligated members) per frame
-  against its own bases is subtracted from each obligated
-  entity's delta before the direction check — a world
-  drifting uniformly makes bare advancement FREE, and the
-  subtraction divides exactly that out (the de-scope triggers
-  stay loud: a zero-MATCH reference and a never-MEASURED
-  reference are both vacuities, never a silent zero). The leaf
-  form resolves PER POPULATION, never through a shared chain:
-  the obligated side probes the `scoped_to` component first,
-  the reference side the `ambient_reference` component first
-  (each falls back to Transform, then GlobalTransform) — a
-  drift reference is read through its OWN component, never
-  through the obligated marker's. The action must name EXACTLY
-  ONE authored
-  injection (`key` matches `key_presses` kind/code/frame;
-  `mouse_button` matches `mouse_clicks`): code matching is
-  SPELLING-NORMALIZED on both sides ("space" matches an
-  authored "Space" — the same normalizers the driver uses at
-  injection), zero matches reject
-  at load (the scenario never performs the declared cause),
-  and two or more reject too (an ambiguous window opening).
-  The window clock inherits the family's driver-gap doctrine:
-  a stalled or absent declared driver never CLOSES the window —
-  `window_s` bounds only OBSERVED driver advance, so an
-  obligation whose driver gaps mid-window stays open until
-  the run ends. Vacuity is the loud-failure doctrine in FIVE
-  clauses,
-  all gating under `vacuous_invariant`: (1) the window never
-  opened (the run ended with the action's injection frame
-  never reached — a miss on air, a pass unearned; rejected at
-  load when the window-fit check catches it, retained as the
-  audit's defense-in-depth); (2) a `scoped_to` that matched
-  ZERO entities at the action frame (an obligation about
-  nothing proves nothing); (3) a declared `ambient: "subtract"`
-  whose `ambient_reference` matched ZERO entities at the
-  action frame (a drift estimate with no reference
-  population divides out nothing and judges nothing); (4) a
-  bound, non-empty scope whose observable never resolved for
-  ANY obligated member on ANY in-window frame (an obligation
-  nothing observable ever discharged — the alternative is a
-  silent PASS certifying a causal claim the run never
-  observed); (5) a reference population that matched at the
-  action frame but never yielded ONE measurable sample across
-  the window (the drift estimate folded to the
-  nothing-to-subtract zero all run — a silent zero is a stolen
-  vacuity verdict). A
-  satisfied invariant's held record carries the causal
-  story: the action frame, scope sizes, the earliest
-  satisfying frame and the best drift-corrected delta
-  (see the report reference). `all` rejects for
-  `scoped_to` (every Transform-bearing entity including
-  static scenery owes movement — a guaranteed miss dressed
-  as an obligation); foreign vocabulary rejects at load
-  both directions: the action_effect fields (`action`,
-  `scoped_to`, `observable`, `ambient`, `ambient_reference`)
-  belong to action_effect only, and `order_selector`/
-  `after_s`/`before_s`/`warn_only`/`grace_frames` never on
-  action_effect.
 - `dangling_entity_ref`: the lifecycle oracle (the judgement
   layer's lifecycle family) — the rule for the vanished-
   projectile class: a game component still points at an
@@ -1914,16 +1181,9 @@ second prerequisite:
 | Rule | Membership decided by | `#[reflect(Component)]` needed? |
 |---|---|---|
 | `pairwise_separation` | archetype (`ComponentId` contains-check) | **No** — registration alone |
-| `forbidden_region` (selector and `allow_if`) | archetype / `TypeId` | **No** — registration alone |
-| `entity_containment` (target and anchor selectors) | archetype | **No** — registration alone |
 | `tracks` (leader and follower selectors) | archetype | **Yes — required for the SELECTOR-COMPONENT read**: leaf resolution goes selector-component first (a marker's own reflect data is tried before the `Transform`/`GlobalTransform` fallbacks), so both sides' markers need `#[reflect(Component)]` to be readable when the authored path addresses their own fields. Note the fallback tiers apply to the `with_component` sides ONLY — the wide (`all`) follower form reads its leaf from the entity's `Transform` alone, so a composed-axis leaf (`0.translation.x`) is unreachable on the wide side (it cannot be probed: there is no selector component to walk), and authoring it starves every pair into clause-3 vacuity |
-| `eventually_enters` (target and order selectors) | archetype | **No** — registration alone |
-| `action_effect` (`scoped_to`, `ambient_reference`) | archetype | **No** for membership (registration alone) — but the vector/region observable forms read the settled `GlobalTransform` translation, so obligated entities need a `Transform` under a plugin that propagates it; the leaf form resolves through the tracks chain, whose selector-component tier needs `#[reflect(Component)]` when the authored leaf addresses the marker's own fields |
-| `derived_transform_consistency` | archetype (child pairs, parents) | **No** — registration alone |
 | `nodes_in_bounds` | archetype | **No** — registration alone |
-| `spawn_safety` (member and anchor) | archetype | **No** — registration alone |
 | `component_check` | archetype | **Yes — required**: the rule READS component values through reflected-data access; a registered type without ReflectComponent data is an `oracle_error` naming `#[reflect(Component)]` |
-| `entity_stagnation` | archetype | **Yes — required**: the digest reads reflected field values the same way |
 | `resource_check` / `stagnant_resource` | n/a (`resource` field) | n/a — resources need `#[derive(Reflect)]` + `#[reflect(Resource)]`, which auto-registers the ReflectComponent data the read goes through (Bevy 0.20 reads reflected resources via the component registration); the `#[reflect(Component)]` attribute itself is not the resource-side requirement |
 | `dangling_entity_ref` | n/a (the registry is the scope) | **Yes — required to be SWEPT**: the sweep enumerates instantiated components through each registration's ReflectComponent data and walks their values; a registered type without `#[reflect(Component)]` is never visited by the sweep (its `Entity` fields go unchecked — a gap, not a finding; carrying the attribute is what puts a component in scope) |
 
@@ -1950,8 +1210,8 @@ Consequences worth knowing before the first run:
     the resource entity carries no `Transform` (no frame ever
     offers a checkable entity). The value-reading rules are
     worse: they READ and judge the resource's fields through
-    the auto-supplied data, so a `component_check` or
-    `entity_stagnation` pointing a `with_component` selector
+    the auto-supplied data, so a `component_check` pointing a
+    `with_component` selector
     at a resource silently judges it instead of erroring. To
     check a resource, use the `resource` field
     (`resource_check` / `stagnant_resource`), never a
@@ -2493,8 +1753,7 @@ update (so `Startup` schedules have run and the game's own
 initial entities exist to be patched), before the second. The
 recorders that run after each update returns see the seed from
 frame 0: the state digest and fingerprint, and the invariant
-baselines taken there (spawn_safety's initial scene, the temporal
-operators' first sample), so a seeded entity or value is part of
+baselines taken there (the temporal operators' first sample), so a seeded entity or value is part of
 the starting scene, not an in-run change. Checks that run as
 systems inside the update (frame timing, frozen world,
 nodes_in_bounds, NaN and bounds oracles) judged frame 0 before the

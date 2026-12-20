@@ -280,7 +280,7 @@ fn tracks_rejects_foreign_fields() {
         ("check", serde_json::json!("le")),
         ("resource", serde_json::json!("TkClock")),
         ("min_distance", serde_json::json!(0.5)),
-        ("must_stay", serde_json::json!("inside")),
+        ("arm_above", serde_json::json!(3.0)),
     ] {
         let mut inv = good_tracks();
         inv[field] = value;

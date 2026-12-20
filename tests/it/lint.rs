@@ -424,9 +424,7 @@ fn lint_e2e_stage2_typo_resource_name() {
 /// the gate tells the author WHAT is gated, the probe catches the
 /// typo'd selector NOW instead of after the gate ever lifts. Both
 /// findings ride the same lint run. Uses the permanent `oracles`
-/// gate so the pin outlives any single rule's gated era (the
-/// derived_transform_consistency gate has since been lifted with
-/// the consistency recorder's arrival).
+/// gate so the pin outlives any single rule's gated era.
 #[test]
 fn lint_e2e_gated_rule_still_probes_its_selector() {
     let _slot = common::run_slot();

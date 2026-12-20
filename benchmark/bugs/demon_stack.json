@@ -1,6 +1,16 @@
 {
   "fixture": "demon_stack",
   "manifest_dir": "fixtures/demon_stack",
+  "scenarios": [
+    {
+      "name": "solve-demand-serviced",
+      "path": "benchmark/scenarios/demon_stack/solve-demand-serviced.json"
+    },
+    {
+      "name": "aura-tracks-beat",
+      "path": "benchmark/scenarios/demon_stack/aura-tracks-beat.json"
+    }
+  ],
   "bugs": [
     {
       "id": "tick_frame_in_startup",
@@ -50,6 +60,31 @@
         "panic"
       ],
       "reach": null
+    },
+    {
+      "id": "solve_record_never_written",
+      "description": "The wave-record step is dropped: completed waves arm the SolveLedger demand every 90 frames but nothing ever drains it — sokoban-rs' level_solved_event_never_written oracle-gap replica (the armed path demonstrably executes; the recording step never does)",
+      "patch": "benchmark/patches/demon_stack/solve_record_never_written.patch",
+      "expected_rules": [
+        "response"
+      ],
+      "reach": {
+        "resource_changed_times": {
+          "resource": "SolveLedger",
+          "at_least": 3
+        }
+      }
+    },
+    {
+      "id": "aura_motion_blend_inverted",
+      "description": "The ambience motion blend eases toward the wrong target (0 instead of 1), so the aura never follows the beat and settles completely still from frame 0 while the beacon keeps beating — atelier-chess' inverted_motion_blend_target oracle-gap replica",
+      "patch": "benchmark/patches/demon_stack/aura_motion_blend_inverted.patch",
+      "expected_rules": [
+        "tracks"
+      ],
+      "reach": {
+        "unmeasurable": "the aura's blend is fixture-internal state (AuraMotion is deliberately unregistered); the state trace cannot witness the wrong blend target"
+      }
     }
   ]
 }

@@ -1,14 +1,17 @@
+diff --git a/src/main.rs b/src/main.rs
+index 1a534b7..24cdce9 100644
 --- a/src/main.rs
 +++ b/src/main.rs
-@@ -71,7 +71,6 @@
+@@ -171,8 +171,6 @@ fn setup(mut commands: Commands) {
+     // changes no pair geometry.
      commands.spawn(Camera3d::default());
  
-     // Player parked at the origin.
+-    // Player parked at the origin.
 -    commands.spawn((Player, Transform::from_xyz(0.0, 0.0, 0.0)));
  
      // Six demons on a spawn ring, radius 8 — the same shape the
      // arena shooter's contact damage produced: every demon heads
-@@ -114,10 +113,9 @@
+@@ -221,10 +219,9 @@ fn demon_dynamics(
  /// itself also keeps micro-moving (target jitter), so no phantom
  /// -write shape arises.
  fn player_breathing(frame: Res<Frame>, mut player: Query<&mut Transform, With<Player>>) {
@@ -21,4 +24,4 @@
 +    t.scale = Vec3::splat(s);
  }
  
- fn tick_frame(mut frame: ResMut<Frame>) {
+ /// The beat beacon: a deterministic slow oscillation (period ~10.5 s

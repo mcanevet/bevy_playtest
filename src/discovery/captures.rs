@@ -973,7 +973,7 @@ impl CaptureEngine {
             .unwrap_or_default();
         for (index, dispatched_at, image) in occ {
             let spec = &self.specs[index];
-            let digest = crate::discovery::screen_liveness::phash_4b(
+            let digest = crate::discovery::capture_rig::phash_4b(
                 image.data.as_deref().unwrap_or_default(),
                 image.width(),
                 image.height(),

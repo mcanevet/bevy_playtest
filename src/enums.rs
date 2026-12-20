@@ -32,19 +32,8 @@ pub enum InvariantRule {
     ResourceCheck,
     StagnantResource,
     PairwiseSeparation,
-    StructureClearance,
-    DerivedTransformConsistency,
-    ForbiddenRegion,
-    SpawnSafety,
-    EntityStagnation,
-    EventuallyEnters,
-    EntityContainment,
     Tracks,
-    GrowingSince,
     Response,
-    Stays,
-    DeclaredReset,
-    ActionEffect,
     DanglingEntityRef,
 }
 
@@ -64,19 +53,8 @@ impl std::fmt::Display for InvariantRule {
             Self::ResourceCheck => f.write_str("resource_check"),
             Self::StagnantResource => f.write_str("stagnant_resource"),
             Self::PairwiseSeparation => f.write_str("pairwise_separation"),
-            Self::StructureClearance => f.write_str("structure_clearance"),
-            Self::DerivedTransformConsistency => f.write_str("derived_transform_consistency"),
-            Self::ForbiddenRegion => f.write_str("forbidden_region"),
-            Self::SpawnSafety => f.write_str("spawn_safety"),
-            Self::EntityStagnation => f.write_str("entity_stagnation"),
-            Self::EventuallyEnters => f.write_str("eventually_enters"),
-            Self::EntityContainment => f.write_str("entity_containment"),
             Self::Tracks => f.write_str("tracks"),
-            Self::GrowingSince => f.write_str("growing_since"),
             Self::Response => f.write_str("response"),
-            Self::Stays => f.write_str("stays"),
-            Self::DeclaredReset => f.write_str("declared_reset"),
-            Self::ActionEffect => f.write_str("action_effect"),
             Self::DanglingEntityRef => f.write_str("dangling_entity_ref"),
         }
     }
@@ -235,35 +213,6 @@ impl TargetSelector {
             None => "all".to_string(),
             Some([one]) => one.clone(),
             Some(many) => many.join("|"),
-        }
-    }
-}
-
-/// Containment polarity for `entity_containment` invariants
-/// (judgement layer, agreement/relative-frame family): which side
-/// of the anchored box the selected entities must stay on. The
-/// polarity is REQUIRED and explicit — the two anchor use-cases
-/// are opposite obligations (a camera-followed sprite must stay
-/// INSIDE the anchor's box; an enemy must stay OUTSIDE the player
-/// anchor's box), and a default would silently pick one.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum ContainmentSide {
-    /// Selected entities must stay INSIDE the anchored box (the
-    /// follower relation: camera follow, riding, escort zones).
-    Inside,
-    /// Selected entities must stay OUTSIDE the anchored box (the
-    /// exclusion relation: personal-space/solid-overlap, "no
-    /// Enemy within 1.1 m of the Player anchor"). Absorbs the
-    /// folded solid_overlap scope.
-    Outside,
-}
-
-impl std::fmt::Display for ContainmentSide {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Inside => f.write_str("inside"),
-            Self::Outside => f.write_str("outside"),
         }
     }
 }

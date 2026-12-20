@@ -489,14 +489,7 @@ fn judge_closed_episode(
                 stepping: None,
 
                 pairwise_episode: Some(pairwise_meta_of(ep)),
-                structure_episode: None,
-                consistency_episode: None,
-                forbidden_episode: None,
-                containment_episode: None,
                 tracks_episode: None,
-                stagnation_episode: None,
-                eventually_enters_miss: None,
-                action_effect_miss: None,
                 unpromoted_rule: None,
             });
         }

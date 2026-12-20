@@ -195,28 +195,12 @@ impl Rule {
             Self::ResourceCheck => "An authored-intent check: a numeric field on a reflected resource must satisfy the declared comparison (always, or eventually within a deadline) — the resource sibling of component_check: game-wide state like scores, economies and cooldowns.",
             Self::StagnantResource => "Rate-form liveness: a watched numeric leaf on a reflected resource must change at least once per window of game time while a declared driver leaf strictly advances — constant scoreboards on a running clock are livelocks, not gameplay.",
             Self::PairwiseSeparation => "Coincident-bodies spatial oracle: every pair of selected entities (via a with_component selector) must stay at least min_distance apart; violating frames fold into episodes, and only an episode that soaks past window_s (in driver units) becomes a finding — sub-soak overlaps are transient fly-bys, not bugs.",
-            Self::ForbiddenRegion => "Declarative no-go zone: a selected entity's Transform translation must not linger inside an author-declared box region; inside-frames fold into incursion episodes, and only an episode that soaks past window_s (in driver units) becomes a finding with entry frame and position — sub-soak incursions are transient fly-bys, not bugs.",
-            Self::DerivedTransformConsistency => "Compositional identity over Bevy's derived Transform relationship: every parented entity's GlobalTransform must equal the parent's GlobalTransform composed with its own Transform, both read at the same settled frame — stale or foreign-written globals (sprites frozen at identity under a moving parent) are state bugs, folded into episodes that must persist past a window_s soak. Promoted to gating (fail-power) on flip-test evidence: the multi-child pile-up fixture comes out RED with the defect present and GREEN with it absent, and the rotating/scaling hierarchy stays coherent — the rule earned trust by demonstrating the discrimination, not by optimism (proposal §2).",
-            Self::EntityStagnation => "Per-entity rate-form liveness (judgement layer, second vocabulary): each selected entity's watched reflect path must not stay digest-constant while the driver leaf advances — entity-scoped livelocks (a guest queued forever at a demolished ride, `waited` frozen while the park clock runs) are invisible to every flat oracle. Entities leave the stuck set on any scoped change or on despawn (turnover is acquittal, never a refund); the still-stuck set is sampled every sampling_s of driver advance, folded into a shared-timeline episode per invariant, and only an episode soaking past window_s (driver-leaf units) becomes a finding with a capped per-guest _meta roster.",
-            Self::HierarchyAbsent => "A derived_transform_consistency rule found no parented entities over the whole run: no hierarchy, no identity to check. Informational, not vacuous — a flat world is a coherent scene the rule simply cannot judge.",
-            Self::UnjudgeableParent => "A derived_transform_consistency rule found a parented entity in scope but its parent was unobservable with a GlobalTransform in at least one judged frame: the compositional identity could not be judged for that subtree. Informational disclosure of an unjudgeable hierarchy, never a silent pass — a world that reads `hierarchy_absent` offered no parented entity to check, a world that reads this note has a parent chain the rule could not read.",
-            Self::EventuallyEnters => "At-least-once region membership (judgement layer, spatial family): a selected entity must enter the declared region at least once inside the declared after_s/before_s window — the pass-side proof an intended traversal (menu → gameplay, door → corridor) actually happens, where forbidden_region is the negative form. Gating: a miss with an extant target flips the run (fly-over scenarios reading green is the false-confidence this rule kills); `warn_only: true` downgrades THIS invariant's findings to the informational advisory name.",
-            Self::EntityContainment => "Agreement between two things (judgement layer, agreement/relative-frame family, rung 1): a selected entity must stay inside — or, inverted, outside — an axis-aligned box ANCHORED to another entity's live translation with author-declared half_extents. The anchor MOVES: containment is judged per frame against the anchor's current position, so this is the camera-follow/rider relation forbidden_region cannot express (its box is world-fixed). Absorbs solid_overlap in the outside form: 'no Enemy within 1.1 m of the Player anchor'. Containment-violating frames fold into episodes judged against the window_s soak (driver units), same doctrine as forbidden_region; sub-soak excursions are transient fly-bys.",
             Self::Tracks => "Agreement between two things (judgement layer, agreement/relative-frame family, rung 2 — the differential relation): a follower entity's numeric leaf must agree with a leader entity's numeric leaf within `tolerance`, judged per frame; disagreement frames fold into episodes soaked by window_s (driver units), and a catch-up inside the window is a legal fly-by lag, not a bug. The self-pair form — follower and leader the SAME entity, leaves differing — is the pile discriminator's native shape: the composed axis (GlobalTransform) must track the local axis (Transform), so a subtree frozen at identity while its locals advance is an unbounded disagreement. Multi-leader is closest-leader pooling (agreeing with any leader is agreeing); never-resolving either side is gating vacuity.",
-            Self::GrowingSince => "Sustained elevation is the soft-lock signature (judgement layer, L4 temporal family): a watched numeric leaf on a reflected resource must not RISE above its pre-growth resting baseline by more than `tolerance` and STAY elevated — growth episodes that persist (or drain only past window_s of driver advance) are backlogs that never drain, the slow monotonic counter a flat threshold pin cannot distinguish from a spike. Fly-by bobbles that return to baseline within the window are transient, discarded. A leaf that never rises is the clean verdict, never vacuous.",
             Self::Response => "Armed demand must be serviced (judgement layer, L4 temporal family): when a watched numeric leaf on a reflected resource rises above `arm_above`, it must fall by at least `drop` within window_s of driver advance — demand without service is the livelock a flat pin calls green (the queue that fills and never drains). One finding per unfulfilled arming, signature the worst shortfall; never-armed is green, and the fixture owns the trigger-proof that arming demonstrably happened.",
-            Self::Stays => "Once established, the predicate persists (judgement layer, L4 temporal family): when a watched numeric leaf on a reflected resource first satisfies the declared check/value predicate, it must KEEP satisfying it for window_s of driver advance — one false sample inside the window is a finding AT the escape frame, the instant-form evidence (the aim pitch that snaps out of band across a click). The predicate never becoming true across a whole run is vacuous (gating): a stays-rule whose subject never appears verifies nothing.",
-            Self::DeclaredReset => "A declared reset carries a restore obligation (judgement layer, L4 temporal family): when a game's monotonic reset counter (a numeric `signal_path` leaf on the same resource) increments, the watched leaf must reach `restore_to` within `tolerance` inside window_s of driver advance — 'fresh rider' rematch resets that rewind the clock but never restore the state are a lie the reset signal itself exposes. One finding per unrestored increment, worst deviation the signature. A signal that never increments is vacuous (gating): the declared reset never happened and the rule judged nothing.",
-            Self::ActionEffect => "An injected scripted input opens an obligation window (judgement layer, agreement/relative-frame family rung 3, the causal-attribution vocabulary): entities matching `scoped_to` AT the injection frame become obligated, and within `window_s` each obligated entity's observable — a numeric reflect-path leaf, a world-displacement vector, or a region approach — must move in the declared direction, optionally net of ambient drift (the mean delta of a non-acted reference population, subtracted before the direction check). Per-obligated N-of-N judgment: one never-satisfied obligated entity flips the run, with best-achieved evidence in the declared direction on the miss roster. All three vacuity clauses (action frame never reached, empty obligation scope at the action frame, empty ambient reference population) gate as vacuous_invariant — never silence.",
-            Self::EventuallyEntersAdvisory => "An `eventually_enters` finding from an invariant that declared `warn_only: true` — the same evidence under the advisory name, deliberately non-gating. The author's recorded choice, not a harness judgment: information for dense/cautious scenarios. Not reachable without the explicit clause.",
-            Self::SpawnSafety => "Archetype-entry spatial oracle: every entity entering the selected archetype — a newborn or a pre-existing entity first acquiring the target component — must be at least min_distance from every anchor selected by min_distance_from, judged once at the entry frame against same-frame anchors (snapshotted post-update); the respawn-ring shape — bodies appearing inside the danger zone — is a state bug at the transition frame, not a transient.",
             Self::DanglingEntityRef => "Lifecycle oracle (judgement layer): every registered reflected game component's Entity fields must point at live entities — a game-owned reference to a despawned entity (the vanished-projectile arrow class) is a state bug the moment it exists, so the sweep is periodic post-update, not transition-driven: the referrer stands still while the world changes around it. Two detection paths, each pinned by its own twin: the engine's own field enumeration (`#[entities]` via map_entities with a RECORDER mapper) and a recursive reflect walk (opaque Entity leaves — Option<Entity>, Vec<Entity>, HashMap values) that sees UNMARKED fields too. Exempt by definition: Entity::PLACEHOLDER (the documented sentinel), engine-owned `bevy::`/`bevy_` types (ChildOf hierarchy state is the engine's bookkeeping), harness `bevy_playtest::` types. Name-only authoring surface: no knobs, no selector, no soak — a dangling ref is not an episode. Zero-taint: the sweep reads reflect clones under &World and keeps ALL bookkeeping outside the world (a Resource would spawn a world entity in bevy 0.20 and shift count_spawned against the digest). Gating; a run that never swept one reflected component instance is vacuous — never a silent pass.",
-            Self::StructureClearance => "Variable-margin spatial oracle: every pair of selected entities must stay at least the SUM of their per-entity margins apart — the margins read live from a reflected numeric leaf on each entity (the stored-hull doctrine: one source of truth), optionally restricted to entities whose live enum variant is in the declared variant_any set. The structure-pair interpenetration a flat min_distance cannot scale (per-kind hull radii: a bastion is not a storehouse), with pairwise_separation's episode/soak doctrine verbatim; sub-soak overlaps are transient fly-bys, and a run that never had two checkable entities is vacuous — never a silent pass.",
             Self::FiniteTransforms => "Every entity's Transform holds finite values (no NaN/inf).",
             #[cfg(feature = "render")]
             Self::RenderLiveness => "A structurally live render path: a sim-active run with something to draw should have at least one camera that is enabled and written out; informational — a structural rule, it sees the main-world camera components, never the rendered pixels (a live camera rendering black passes).",
-            #[cfg(feature = "screen")]
-            Self::ScreenLiveness => "A screen that reflects its simulation: a sim-active run's captured frames should not be bit-identical forever; informational — pixel-hash evidence from a harness-owned capture rig (2D views only; legitimately static screens like menus are a judgment call, not an oracle).",
             #[cfg(feature = "screen")]
             Self::CaptureUnfulfilled => "An authored capture request that never landed: the scenario asked for walkthrough evidence and the run ended without it — a silently vanished capture is missing evidence, never a quiet pass. Names the capture tag and the reason it never landed (no camera, ambiguous cameras, renderless app, or request still in flight at run end).",
             #[cfg(feature = "screen")]
@@ -252,19 +236,14 @@ impl Rule {
             | Self::ProgressSurfaceEmpty
             | Self::StalledProgressAdvisory
             | Self::WindowUnelapsed
-            | Self::HierarchyAbsent
-            | Self::UnjudgeableParent
             | Self::CursorTeleport
             | Self::InputUndelivered
             | Self::UnconsumedMessages
             | Self::UnconsumedMessagesBlind
-            | Self::EventuallyEntersAdvisory
             | Self::FrozenWorldIdle
             | Self::RadioGroupSelection => true,
             #[cfg(feature = "render")]
             Self::RenderLiveness => true,
-            #[cfg(feature = "screen")]
-            Self::ScreenLiveness => true,
             _ => false,
         }
     }
@@ -304,37 +283,11 @@ declare_rules! {
     // judged against a window_s soak in driver units.
     PairwiseSeparation => "pairwise_separation",
 
-    // Compositional identity over the derived Transform
-    // relationship (judgement layer, slice 2): parented entities'
-    // GlobalTransform vs parent∘Transform, both sides read at
-    // the same settled frame, episodes persisted past a
-    // window_s soak.
-    DerivedTransformConsistency => "derived_transform_consistency",
+    // (derived_transform_consistency, forbidden_region,
+    // entity_stagnation, eventually_enters, entity_containment:
+    // retired by the tier-B rules audit — no scenario-level
+    // catch anywhere in the validation campaigns.)
 
-    // A forbidden_region rule finding (judgement layer, spatial
-    // family): an incursion episode that soaked past window_s.
-    ForbiddenRegion => "forbidden_region",
-    // Per-entity rate-form liveness (judgement layer, second
-    // vocabulary, slice 3): each selected entity's watched path
-    // must not stay digest-constant across a window_s soak of
-    // driver advance; scoped digests, leaf_where
-    // preconditioning, sampled cadence, despawn = acquittal.
-    EntityStagnation => "entity_stagnation",
-
-    // At-least-once region-membership oracle (judgement layer,
-    // spatial family): a selected entity must enter the declared
-    // region at least once inside the declared window — the
-    // PASS-SIDE counterpart of forbidden_region (the no-entry
-    // form of the same region machinery). GATING: the anti-
-    // fly-over doctrine holds that a run missing the traversal
-    // it was declared to prove must not read green; the window
-    // defaults to the full run and is printed in every finding.
-    // Anti-vacuity inherited absolutely: a selector that never
-    // matches (or an order_selector that never matches, when
-    // declared) gates as vacuous_invariant — never a silent
-    // vacuous HELD.
-    EventuallyEnters => "eventually_enters",
-    EntityContainment => "entity_containment",
 
     // Agreement/relative-frame family, rung 2 (judgement
     // layer): the differential relation — a follower
@@ -346,84 +299,23 @@ declare_rules! {
     Tracks => "tracks",
 
     // L4 temporal family (judgement layer, resource-leaf
-    // operators): four siblings on the stagnant_resource
-    // recorder machinery — episode folds, driver-unit
-    // windows, gap/retreat/freeze semantics verbatim.
+    // operators) on the stagnant_resource recorder machinery —
+    // episode folds, driver-unit windows, gap/retreat/freeze
+    // semantics verbatim.
     //
-    // growing_since: sustained elevation above the
-    // pre-growth resting baseline is the soft-lock
-    // signature (the counter that climbs and never
-    // drains); bobbles returning to baseline inside the
-    // window are fly-bys, discarded.
-    GrowingSince => "growing_since",
     // response: armed demand must be serviced — a rise
     // above arm_above obliges a fall of at least `drop`
     // within window_s; unfulfilled arming = one finding,
     // never-armed = green (trigger-proof is the fixture's).
+    // (growing_since, stays, declared_reset: retired by the
+    // tier-B rules audit — no scenario-level catch.)
     Response => "response",
-    // stays: once the declared predicate becomes true, it
-    // must hold for window_s of driver advance — the
-    // escape frame is the instant-form evidence. Never
-    // establishing across a whole run is vacuous (gating).
-    Stays => "stays",
-    // declared_reset: a reset-signal increment carries a
-    // restore obligation — the watched leaf must reach
-    // restore_to within tolerance inside window_s. A
-    // signal that never increments is vacuous (gating).
-    DeclaredReset => "declared_reset",
 
-    // action_effect (judgement layer, the agreement/
-    // relative-frame family's rung 3, roundtable v0.25 O3
-    // lane): an injected scripted input opens an obligation
-    // window; entities matching an order-scoped selector AT
-    // THE INJECTION FRAME become obligated; within the
-    // window each obligated entity's observable (a numeric
-    // reflect-path leaf, a world-displacement vector, or a
-    // region approach) must move in the declared direction,
-    // optionally net of ambient drift (the mean delta of a
-    // non-acted reference population). Per-obligated N-of-N
-    // judgment at run end; a miss lists the never-satisfied
-    // roster with best-achieved evidence. All three vacuity
-    // clauses gate as vacuous_invariant, never silence.
-    ActionEffect => "action_effect",
+    // (action_effect, eventually_enters_advisory,
+    // hierarchy_absent, unjudgeable_parent, spawn_safety:
+    // retired by the tier-B rules audit — no scenario-level
+    // catch anywhere in the validation campaigns.)
 
-    // Advisory vehicle for `eventually_enters` invariants that
-    // declared `warn_only: true`: identical evidence, delivered
-    // under an INFORMATIONAL name. Registration keeps the
-    // status classifier pure (name-keyed): a downgraded finding
-    // is warn-only by construction because its RULE NAME is,
-    // with no per-target consultation at any gating site
-    // (a warn-only posture that no per-target lookup can
-    // drift). Subscribers grep for the gating
-    // name; the advisory name never flips status.
-    EventuallyEntersAdvisory => "eventually_enters_advisory",
-
-    // A derived_transform_consistency rule with zero parented
-    // entities over the whole run (judgement layer, slice 2).
-    // INFORMATIONAL — deliberately not vacuous_invariant: a flat
-    // world is a coherent scene the rule cannot judge, not a
-    // misauthored invariant, and a gating vacuity would punish
-    // every legitimately hierarchy-free game that scopes the rule.
-    HierarchyAbsent => "hierarchy_absent",
-
-    // Anti-false-confidence companion to `hierarchy_absent`: the
-    // world DID contain a parented entity matching the invariant's
-    // scope, but its parent was never observable with a
-    // GlobalTransform over the whole run — the compositional
-    // identity could not be judged for that subtree, and the note
-    // says so instead of letting a broken hierarchy read as a
-    // coherent flat world. Informational: the unobservability is
-    // disclosed, never silently green.
-    UnjudgeableParent => "unjudgeable_parent",
-
-    // Archetype-entry spatial oracle (judgement layer): entities
-    // judged ONCE at the moment they enter the selected archetype
-    // (newborn spawn or first component acquisition), against
-    // same-frame anchors. No episode, no soak — the rule sees the
-    // transition frame only. Judged events defined generation-
-    // tracked (id, generation) diff so id reuse cannot forge or
-    // hide an entry.
-    SpawnSafety => "spawn_safety",
 
     // Lifecycle oracle (judgement layer, rider G): the
     // dangling-entity-reference sweep. Post-update, every frame,
@@ -434,29 +326,10 @@ declare_rules! {
     // gating; never-swept-a-component is gating vacuity.
     DanglingEntityRef => "dangling_entity_ref",
 
-    // Variable-margin spatial oracle (judgement layer, spatial
-    // family — the v0.27 structure_clearance build, overmind's
-    // first-build filing): every pair of selected entities must
-    // keep distance >= the SUM of their PER-ENTITY margins, read
-    // live from a reflected numeric leaf on the entity (the
-    // HullRadius-at-spawn doctrine — one source of truth, a
-    // retune can never silently invalidate scenarios). The
-    // optional variant_any clause restricts enumeration to
-    // entities whose live enum variant is in the named set —
-    // leaf_where's variant-equality generalized to set
-    // membership, probe-verified so a variant typo is a
-    // lint finding, never a silent "never matches". Motivating
-    // defect (proven reachable, RED twin 2de6471): structures
-    // founded under a gate that exempts one founding path
-    // (vent-anchored extractors) can complete interpenetrating;
-    // a flat min_distance cannot express per-kind hull radii,
-    // and pairwise_separation over units misses structure pairs.
-    // Episode fold + window_s soak (driver units) verbatim from
-    // pairwise_separation; observation value = penetration DEPTH
-    // (margin_sum - distance), larger-is-worse. Vacuity: a run
-    // that never had TWO checkable entities is vacuous_invariant
-    // — never a silent pass.
-    StructureClearance => "structure_clearance",
+    // (structure_clearance: retired by the tier-B rules audit —
+    // no scenario-level catch anywhere in the validation
+    // campaigns.)
+
 
     // Structural render-path health (informational; render-liveness
     // feature). A visual game with no working camera is soft-broken,
@@ -466,15 +339,9 @@ declare_rules! {
     #[cfg(feature = "render")]
     RenderLiveness => "render_liveness",
 
-    // Pixel-observed screen health (informational; screen-liveness
-    // feature): the successor probe to render_liveness — a
-    // harness-owned capture rig reads back what the renderer
-    // actually produced and hashes it; a screen that never changed
-    // while the simulation claimed activity is surfaced as evidence,
-    // never a failure (legitimately static screens exist). Compiled
-    // out entirely when the feature is off.
-    #[cfg(feature = "screen")]
-    ScreenLiveness => "screen_liveness",
+    // (screen_liveness: retired by the tier-B rules audit —
+    // informational pixel-hash evidence with no campaign catch.)
+
 
     // Authored-capture evidence contract (gating; scenario-captures
     // feature, src/discovery/captures.rs). A scenario author's capture
