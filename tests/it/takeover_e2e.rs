@@ -813,3 +813,61 @@ fn takeover_rejects_knob_passivized_after_override_application() {
         "passivity without the knob must stay a legal run"
     );
 }
+// Takeover-child ReplayPass twin (issue #299, r2 R6 + impl-review NIT 1a)
+// ---------------------------------------------------------------------------
+
+/// The verify_replay CHILD must observe `ReplayPass(Pass::B)` BEFORE its
+/// first update: the takeover child derives the label from
+/// `BEVY_PLAYTEST_REPLAY_PASS_B_SERIES` before any pass code runs (the
+/// pre-fix bug shape was detection AFTER running the pass-A code). The
+/// fixture binary writes its Startup-phase observation — the resource
+/// value plus whether the driver frame was still 0 — to a file; the
+/// parent asserts the CHILD's file (both passes write it; the child
+/// overwrites last).
+///
+/// RED proof (impl-review fold): neuter = the env-derived pass in
+/// `verify_replay_subprocess` pinned to `Pass::A` (one clause) — the
+/// child then labeled itself A, its observation said `pass=A`, and this
+/// twin FAILED at the pass=B assertion. Restored: GREEN.
+#[test]
+fn takeover_child_observes_pass_b_before_first_update() {
+    let _slot = common::run_slot();
+    let dir = unique_dir("passb");
+    let scenario_path = dir.join("scenario.json");
+    let report_path = dir.join("report.json");
+    let obs_path = dir.join("obs.txt");
+    std::fs::write(
+        &scenario_path,
+        r#"{"bot":{"type":"explorer","seed":42},"duration_s":0.05,"tps":60,
+            "verify_replay":true}"#,
+    )
+    .unwrap();
+    let passb = PathBuf::from(env!("CARGO_BIN_EXE_takeover_demo_passb"));
+    let out = Command::new(&passb)
+        .env(ENV_SCENARIO, &scenario_path)
+        .env(ENV_REPORT, &report_path)
+        .env("BEVY_PLAYTEST_PASSB_OBS", &obs_path)
+        .output()
+        .unwrap();
+    assert_eq!(
+        out.status.code(),
+        Some(exit_code::PASS),
+        "stdout={} stderr={}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let obs = std::fs::read_to_string(&obs_path).expect("child wrote its observation");
+    assert!(
+        obs.contains("pass=B"),
+        "the verify_replay child must be labeled Pass::B before its first \
+         update: {obs}"
+    );
+    assert!(
+        obs.contains("before_first_update=true"),
+        "the observation must happen before the first update: {obs}"
+    );
+    // And the mechanism attests through the takeover path as usual.
+    let report: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&report_path).unwrap()).unwrap();
+    assert_eq!(report["replay_verified"], true, "{report}");
+}

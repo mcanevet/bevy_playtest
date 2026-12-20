@@ -253,6 +253,42 @@ pub struct Scenario {
     /// first frame. Absent = no shuffle (byte-identical default).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub schedule_shuffle_seed: Option<u64>,
+    /// Opt-in replay-settle prelude (issue #299): when true, the driver
+    /// runs an UNRECORDED pre-frame-0 phase before the recorded tick
+    /// loop — the first (Startup) `app.update()` with zero simulated
+    /// delta, the T1 `ensure` application, the replay snapshot restore,
+    /// then further zero-delta updates until the game marks
+    /// `PlaytestSettleReady` (a gating deadline hard-fails a game that
+    /// never marks). Recorded frame 0 is then the first post-settle
+    /// tick with full oracle/capture observation. Requires
+    /// `simulated_time` (the zero-delta prelude is meaningless against
+    /// a wall-clock soak); incompatible with `schedule_shuffle_seed`
+    /// (its digest comparison spans the settle window); combinable
+    /// with `verify_replay`, `ensure`, `captures`,
+    /// `record_digest`, snapshots and normal bots. Absent = off
+    /// (byte-identical default).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub settle_assets: bool,
+    /// Settle deadline in WALL-CLOCK seconds (cooperative: checked
+    /// between settle updates — an infinite hang inside one
+    /// `app.update()` is not preemptible). Default 30 when
+    /// `settle_assets` is true; hard-rejected when `settle_assets` is
+    /// false, non-finite, <= 0, or above 300 (the deadline is a
+    /// runaway guard, never a soak budget).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub settle_deadline_s: Option<f64>,
+}
+
+impl Scenario {
+    /// The EFFECTIVE settle deadline in wall-clock seconds: the
+    /// authored `settle_deadline_s`, or the 30 s default when
+    /// `settle_assets` is enabled and the field is absent. Callers
+    /// only consult this when `settle_assets` is true (validation
+    /// rejects a deadline on a non-settle scenario).
+    pub fn settle_deadline(&self) -> f64 {
+        self.settle_deadline_s
+            .unwrap_or(crate::settle::DEFAULT_SETTLE_DEADLINE_S)
+    }
 }
 
 /// One authored screenshot capture (the walkthrough grammar).

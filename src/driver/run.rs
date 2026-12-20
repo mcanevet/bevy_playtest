@@ -26,6 +26,7 @@ use crate::enums::{BotType, PlaytestStatus};
 use crate::input::adapter::*;
 use crate::rules::Rule;
 use crate::scenario::{validate_scenario, Scenario, ScenarioError};
+use crate::settle::{Pass, PlaytestSettleReady, ReplayPass, SettlePreludeActive};
 use crate::sinks;
 use crate::state::PlaytestReport;
 use bevy_app::{App, PluginsState, Update};
@@ -583,6 +584,50 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     Ok(report)
 }
 
+/// Run one scenario labeling the app's [`ReplayPass`] resource with an
+/// explicit pass. Used by the verified paths (in-process
+/// `run_scenario_verified`, takeover child) so the resource exists
+/// before the first update with the RIGHT label.
+///
+/// Pass A is inserted ONLY for settle-enabled scenarios: an insert on
+/// every plain run would add a resource entity and shift entity IDs /
+/// progress counts in every non-settle report (golden snapshots
+/// included), violating the bit-for-bit unchanged contract. For the
+/// non-settle pass-A case the resource's absence means pass A (the
+/// fixture convention is `get_resource::<ReplayPass>().map(|p| p.0)
+/// .unwrap_or(Pass::A)`); pass B is ALWAYS inserted because it is the
+/// label the verified paths exist to carry.
+pub(crate) fn run_scenario_labeled(
+    app: &mut App,
+    scenario: &Scenario,
+    pass: Pass,
+) -> Result<PlaytestReport, ScenarioError> {
+    if pass == Pass::B || scenario.settle_assets {
+        app.insert_resource(ReplayPass(pass));
+    }
+    run_scenario(app, scenario)
+}
+
+/// Apply the resolved ensure plan at T1. Shared by the plain loop's
+/// `i == 0` branch and the settle prelude's pre-settle point — both
+/// apply at the SAME semantic instant (after the first update, before
+/// the next tick is driven or scored). Patch zero-select stays the
+/// ONE apply-time rejection (gate 3, world-content); the caller turns
+/// the error into the Rejected stub.
+fn apply_ensure_plan(
+    app: &mut App,
+    plan: &[crate::ensure::ResolvedEntry],
+) -> Result<crate::state::EnsuredBlock, ScenarioError> {
+    let registry_arc = app
+        .world()
+        .get_resource::<bevy_ecs::reflect::AppTypeRegistry>()
+        .expect("AppTypeRegistry is seeded by App::new")
+        .clone();
+    let registry = registry_arc.read();
+    crate::ensure::apply_entries(app.world_mut(), plan, &registry)
+        .map_err(|e| ScenarioError::Rejected(format!("ensure application failed: {e}")))
+}
+
 pub(super) fn run_scenario_inner(
     app: &mut App,
     scenario: &Scenario,
@@ -594,12 +639,35 @@ pub(super) fn run_scenario_inner(
     #[cfg(feature = "snapshot")]
     let mut config = config;
     #[cfg(feature = "snapshot")]
-    let snapshot_to_restore = match &mut config.phase {
+    let mut snapshot_to_restore = match &mut config.phase {
         EpisodePhase::Replay { snapshot, .. } => snapshot.take(),
         EpisodePhase::Live { .. } => None,
     };
     #[cfg(feature = "snapshot")]
     let snapshot_restore_mode = snapshot_to_restore.is_some();
+
+    // Pass identity (issue #299): for SETTLE-enabled runs the harness
+    // resource is inserted before the first update (before Startup),
+    // pass A unless a verified path pre-inserted the right label via
+    // [`run_scenario_labeled`]. Non-settle plain runs deliberately do
+    // NOT insert it: a resource entity would shift entity IDs and
+    // progress counts relative to pre-settle reports, breaking the
+    // bit-for-bit unchanged contract (absence means pass A).
+    if scenario.settle_assets && app.world().get_resource::<ReplayPass>().is_none() {
+        app.insert_resource(ReplayPass(Pass::A));
+    }
+    // Readiness hook (issue #299): harness-installed, Pending, BEFORE
+    // the first update of settle-enabled runs. WITHIN one episode the
+    // hook is insert-if-absent, so a snapshot restore that carries an
+    // already-ready hook keeps it ready and the settle phase exits
+    // quiet with zero additional updates. Each replay EPISODE builds a
+    // fresh App (episodes.rs), so a fresh episode starts with a fresh
+    // Pending hook — the game re-marks readiness there. Inert in
+    // non-settle runs (the driver never reads it; game calls insert
+    // on demand).
+    if scenario.settle_assets {
+        PlaytestSettleReady::insert_marked(app.world_mut());
+    }
 
     // Issue-DB resolution (memo §2.1/2.5): the env-override +
     // UNNAMED-scenario combination is refused LOUDLY, before any
@@ -799,7 +867,10 @@ pub(super) fn run_scenario_inner(
                 scripted_scroll_system,
                 scripted_gamepad_system,
             )
-                .run_if(not(resource_exists::<crate::input::deliver::ActionQueue>)),
+                .run_if(not(resource_exists::<crate::input::deliver::ActionQueue>))
+                // Settle prelude (issue #299): no inputs are emitted
+                // during the unrecorded pre-frame-0 settle updates.
+                .run_if(not(resource_exists::<SettlePreludeActive>)),
             // Passive guard, as in every bot it replaces: the promise
             // is "emit no inputs", release tails included.
             crate::input::deliver::deliver_actions_system
@@ -808,7 +879,10 @@ pub(super) fn run_scenario_inner(
                 // panic, and run conditions are all evaluated).
                 .run_if(|scenario: Res<ScenarioResource>| {
                     !scenario.0.bot.as_ref().is_some_and(|bot| bot.passive)
-                }),
+                })
+                // Settle prelude (issue #299): no input delivery
+                // during the unrecorded pre-frame-0 settle updates.
+                .run_if(not(resource_exists::<SettlePreludeActive>)),
             (
                 frame_timing_oracle_system,
                 frozen_world_oracle_system,
@@ -816,7 +890,11 @@ pub(super) fn run_scenario_inner(
                 crate::oracles::nan_oracle_system,
                 crate::oracles::bounds_oracle_system,
             )
-                .run_if(not(resource_exists::<ReplayPrefixActive>)),
+                .run_if(not(resource_exists::<ReplayPrefixActive>))
+                // Settle prelude (issue #299): no oracle observation
+                // or bookkeeping during the unrecorded pre-frame-0
+                // settle updates.
+                .run_if(not(resource_exists::<SettlePreludeActive>)),
         ),
     );
 
@@ -839,7 +917,11 @@ pub(super) fn run_scenario_inner(
     #[cfg(feature = "takeover")]
     app.add_systems(
         Update,
-        ui_liveness_system.before(frozen_world_oracle_system),
+        ui_liveness_system
+            .before(frozen_world_oracle_system)
+            // Settle prelude (issue #299): no UI-liveness bookkeeping
+            // during the unrecorded pre-frame-0 settle updates.
+            .run_if(not(resource_exists::<SettlePreludeActive>)),
     );
 
     let episode_start_frame = config.frame_base;
@@ -847,15 +929,31 @@ pub(super) fn run_scenario_inner(
     let total_ticks = duration_ticks
         .saturating_sub(episode_start_frame)
         .min(config.end_frame.saturating_sub(episode_start_frame));
-    let start = std::time::Instant::now();
+    // Wall-clock run budget/`wall_time_s` origin. Cell so the settle
+    // prelude (inside the catch_unwind closure) can RE-base it after
+    // the prelude: settle time must not inflate `wall_time_s` or any
+    // wall-budget consumption (r1 D2), and a slow settle must not
+    // pre-spend the run's wall-clock patience.
+    let start = std::cell::Cell::new(std::time::Instant::now());
+    // Settle-prelude outcome (issue #299), hoisted to a RefCell so the
+    // report (crafted after the closure) can read it even when the
+    // prelude itself panicked mid-loop.
+    let settle_outcome = std::cell::RefCell::new(None::<crate::state::SettleOutcome>);
 
     // State trace: recorder systems go into every OnEnter/OnExit/
     // OnTransition schedule BEFORE the first update (so the initial
     // OnEnter is captured); resource change ticks are sampled between
     // frames. RefCell-wrapped like the trackers below so a panicking
     // run still reports the partial trace.
+    //
+    // Settle runs (issue #299) install AFTER the prelude instead
+    // (inside the run closure): the settle window is unrecorded —
+    // states entered and resources written during settle must never
+    // appear in the trace, and the trace's change-tick baseline must
+    // be the settled world.
     let state_trace = std::cell::RefCell::new(
-        crate::discovery::state_trace::StateTraceRecorder::install(app),
+        (!scenario.settle_assets)
+            .then(|| crate::discovery::state_trace::StateTraceRecorder::install(app)),
     );
 
     // Leafwing declared-tier capture + intent-tap (`input-readers`). Runs
@@ -1216,6 +1314,168 @@ pub(super) fn run_scenario_inner(
                 .unwrap_or_default();
             place_tracker = crate::input::archive::PlaceTracker::with_autonomous(known_autonomous);
         }
+        // ---- Settle prelude (issue #299, settle_assets only) ----
+        // The UNRECORDED pre-frame-0 phase: first (Startup) zero-delta
+        // update, T1 ensure, replay snapshot restore, then zero-delta
+        // settle updates until the game marks PlaytestSettleReady —
+        // or the wall-clock deadline expires (GATING violation, never
+        // a silent pass). Non-settle scenarios skip ALL of this
+        // bit-for-bit.
+        let mut settle_abort = false;
+        if scenario.settle_assets {
+            sinks::assert_log_bridge_level();
+            sinks::set_current_frame(episode_start_frame);
+            // No log-derived finding may gate from a settle update:
+            // capture suppression covers the whole prelude window
+            // (same mechanism as the replay prefix). Panics still
+            // crash — the catch_unwind below turns them into
+            // PlaytestStatus::Crash regardless of suppression.
+            sinks::suppress_capture(true);
+            // Scheduled harness systems (oracles, bots, delivery,
+            // UI liveness) stand down for every prelude update.
+            app.insert_resource(SettlePreludeActive);
+            // Zero simulated-time delta for every prelude update.
+            // Validation guarantees simulated_time, so the strategy to
+            // restore afterwards is the scenario's normal driver.
+            app.world_mut()
+                .insert_resource(TimeUpdateStrategy::ManualDuration(
+                    std::time::Duration::ZERO,
+                ));
+            // First update: Startup + game Update run NORMALLY (game
+            // code may observe a partially loaded world — the readiness
+            // hook is the game's assertion that this is safe and
+            // idempotent under arbitrary zero-delta updates).
+            app.update();
+            let mut settle_updates: u64 = 1;
+            #[cfg(feature = "screen")]
+            if let Some(engine) = capture_engine.as_mut() {
+                engine.observe_settle_update(app.world());
+            }
+            // T1 seed application: same point as the plain loop's
+            // `i == 0` branch (after the first update, before tick 1
+            // / settle). Rejection aborts the whole episode before
+            // any scored frame, exactly like the loop path.
+            if ensure_pending {
+                ensure_pending = false;
+                match apply_ensure_plan(
+                    app,
+                    ensure_plan.as_ref().expect("plan present while pending"),
+                ) {
+                    Ok(echoes) => ensured_echo = Some(echoes),
+                    Err(e) => {
+                        ensure_apply_error = Some(e);
+                        settle_abort = true;
+                    }
+                }
+            }
+            // Replay snapshot restore: same point as the plain loop's
+            // `i == 0` block (after the first update, before settle).
+            // A restore failure hands back to the episode driver
+            // (ordinary input-replay fallback) WITHOUT a settle phase:
+            // the fallback re-runs and settles there.
+            #[cfg(feature = "snapshot")]
+            if !settle_abort {
+                let snapshot = snapshot_to_restore.take();
+                if snapshot.is_some_and(|s| s.restore_verified(app.world_mut()).is_err()) {
+                    *episode_signal.borrow_mut() = EpisodeSignal::SnapshotFallback;
+                    settle_abort = true;
+                }
+            }
+            if !settle_abort {
+                // The settle loop: hook check, deadline check, another
+                // zero-delta update — in that order, every iteration.
+                // The deadline is WALL-CLOCK and cooperative (checked
+                // between updates; a hang inside one update is not
+                // preemptible — documented).
+                let deadline_s = scenario.settle_deadline();
+                let deadline_at =
+                    std::time::Instant::now() + std::time::Duration::from_secs_f64(deadline_s);
+                let outcome = loop {
+                    let hook_ready = app
+                        .world()
+                        .get_resource::<PlaytestSettleReady>()
+                        .is_some_and(|h| h.is_ready());
+                    let hook_failure = app
+                        .world()
+                        .get_resource::<PlaytestSettleReady>()
+                        .and_then(|h| h.failure_reason().map(str::to_string));
+                    if hook_ready {
+                        // Ready: pre-settle exit. Hook state is per-episode
+                        // (a fresh App starts Pending); only a same-episode
+                        // snapshot restore can carry `ready` over.
+                        break (crate::state::SettleResult::Quiet, true, false);
+                    }
+                    if let Some(reason) = hook_failure {
+                        if let Some(mut v) = app.world_mut().get_resource_mut::<RunViolations>() {
+                            v.0.report(
+                                Rule::SettleFailed,
+                                "settle",
+                                format!("the game marked the settle phase failed: {reason}"),
+                                episode_start_frame,
+                            );
+                        }
+                        break (crate::state::SettleResult::Failed, true, true);
+                    }
+                    if std::time::Instant::now() >= deadline_at {
+                        if let Some(mut v) = app.world_mut().get_resource_mut::<RunViolations>() {
+                            v.0.report(
+                                Rule::SettleDeadline,
+                                "settle",
+                                format!(
+                                    "the game never marked PlaytestSettleReady \
+                                     ready within settle_deadline_s {deadline_s} \
+                                     ({settle_updates} unrecorded settle updates ran \
+                                     without readiness); the deadline is a \
+                                     cooperative wall-clock guard checked between \
+                                     settle updates"
+                                ),
+                                episode_start_frame,
+                            );
+                        }
+                        break (crate::state::SettleResult::Timeout, false, true);
+                    }
+                    app.update();
+                    settle_updates += 1;
+                    #[cfg(feature = "screen")]
+                    if let Some(engine) = capture_engine.as_mut() {
+                        engine.observe_settle_update(app.world());
+                    }
+                };
+                let (result, via_hook, failed_now) = outcome;
+                *settle_outcome.borrow_mut() = Some(crate::state::SettleOutcome {
+                    ran: true,
+                    outcome: result,
+                    updates: settle_updates,
+                    deadline_s,
+                    via_hook,
+                });
+                settle_abort |= failed_now;
+            }
+            // Disarm: restore the simulated-time strategy, stand the
+            // scheduled systems back up, resume log capture (unless a
+            // replay episode holds its own longer-lived suppression).
+            app.world_mut()
+                .insert_resource(TimeUpdateStrategy::ManualDuration(
+                    std::time::Duration::from_secs_f64(1.0 / tps as f64),
+                ));
+            app.world_mut().remove_resource::<SettlePreludeActive>();
+            if !replay_phase {
+                sinks::suppress_capture(false);
+            }
+            // Settle time must not inflate `wall_time_s` or any
+            // wall-budget consumption (r1 D2): re-base the origin.
+            start.set(std::time::Instant::now());
+            // State trace installs AFTER the prelude: states entered
+            // and resources written during settle are pre-frame-0
+            // history and never appear in the trace.
+            *state_trace.borrow_mut() = Some(
+                crate::discovery::state_trace::StateTraceRecorder::install(app),
+            );
+        }
+        // A settle failure ends the episode BEFORE recorded frame 0
+        // (the gating violation already fired — never silence); the
+        // recorded loop is skipped entirely.
+        let total_ticks = if settle_abort { 0 } else { total_ticks };
         for i in 0..total_ticks {
             let frame = episode_start_frame + i;
             // Defense against a foreign log::set_max_level(Off): the
@@ -1227,34 +1487,27 @@ pub(super) fn run_scenario_inner(
             sinks::set_current_frame(frame);
             app.update();
             // T1 seed application (sec. 13.2): AFTER the i=0
-            // update returns (post-Startup, the settle frame) and
-            // BEFORE tick 1 is driven or scored. The one-line
-            // control-flow difference between T0 and T1. Patch
-            // zero-select is the ONE apply-time rejection (gate 3,
-            // world-content): temporal atomicity — the abort lands
-            // before any scored frame, and the run rejects without
-            // an ensured block (below, the Rejected stub).
+            // update returns (post-Startup) and BEFORE tick 1 is
+            // driven or scored. The one-line control-flow difference
+            // between T0 and T1. Patch zero-select is the ONE
+            // apply-time rejection (gate 3, world-content): temporal
+            // atomicity — the abort lands before any scored frame,
+            // and the run rejects without an ensured block (below,
+            // the Rejected stub).
+            //
+            // Settle runs (issue #299) applied the plan EARLIER, in
+            // the unrecorded prelude (after its first update, before
+            // settle) — so this branch does not fire there, and
+            // recorded frame 0 is the first POST-settle tick.
             if i == 0 && ensure_pending {
                 ensure_pending = false;
-                let echoes = {
-                    let registry_arc = app
-                        .world()
-                        .get_resource::<bevy_ecs::reflect::AppTypeRegistry>()
-                        .expect("AppTypeRegistry is seeded by App::new")
-                        .clone();
-                    let registry = registry_arc.read();
-                    crate::ensure::apply_entries(
-                        app.world_mut(),
-                        ensure_plan.as_ref().expect("plan present while pending"),
-                        &registry,
-                    )
-                };
-                match echoes {
+                match apply_ensure_plan(
+                    app,
+                    ensure_plan.as_ref().expect("plan present while pending"),
+                ) {
                     Ok(echoes) => ensured_echo = Some(echoes),
                     Err(e) => {
-                        ensure_apply_error = Some(ScenarioError::Rejected(format!(
-                            "ensure application failed: {e}"
-                        )));
+                        ensure_apply_error = Some(e);
                         break;
                     }
                 }
@@ -1296,7 +1549,11 @@ pub(super) fn run_scenario_inner(
                     .expect("delivery ledger seeded before loop")
                     .pending = ledger;
             }
-            let ran_states = state_trace.borrow_mut().after_frame(app.world(), frame);
+            let ran_states = state_trace
+                .borrow_mut()
+                .as_mut()
+                .expect("state trace recorder installed before the loop")
+                .after_frame(app.world(), frame);
             // Explorer v2: observe the settled frame, then feed the
             // scheduler — closed reaction records first (learning),
             // then planning and emission when the devices are free.
@@ -1974,7 +2231,7 @@ pub(super) fn run_scenario_inner(
     finalize_input_deliveries(input_trace_pending, &mut input_trace);
     let input_trace = input_trace;
 
-    let wall_time_s = start.elapsed().as_secs_f64();
+    let wall_time_s = start.get().elapsed().as_secs_f64();
 
     // Render-liveness verdict: derive the tier from the samples the
     // loop took (partial evidence if the run panicked — kept on
@@ -2459,7 +2716,10 @@ pub(super) fn run_scenario_inner(
         bei_run_stats,
         #[cfg(feature = "input-readers")]
         bei_findings,
-        state_trace: Some(state_trace.into_inner().into_result()),
+        state_trace: state_trace
+            .into_inner()
+            .map(|recorder| recorder.into_result()),
+        settle: settle_outcome.into_inner(),
         randomness: None,
         effective_seeds: Vec::new(),
         battery_report_path: None,

@@ -21,6 +21,8 @@ mod timing;
 use bots::check_bot_set_grammar;
 mod oracles;
 use oracles::check_oracles;
+mod settle;
+use settle::validate_settle;
 use timing::{check_total_ticks, validate_timing_and_liveness};
 
 /// Errors rejecting a scenario before/at run start. Structured so callers
@@ -57,6 +59,7 @@ impl std::error::Error for ScenarioError {}
 pub fn lint_scenario(scenario: &Scenario) -> Vec<ScenarioError> {
     let mut errors = Vec::new();
     validate_timing_and_liveness(scenario, &mut errors);
+    validate_settle(scenario, &mut errors);
     validate_progress_config(&scenario.liveness.progress, scenario, &mut errors);
     validate_captures(scenario, &mut errors);
     validate_explore_captures(scenario, &mut errors);

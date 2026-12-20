@@ -109,6 +109,14 @@ scripted-input families, and every class of load-time rejection.
   "record_digest": boolean,       // default false; record per-frame broadened state digest
   "snapshot_replay": boolean,     // default false; opt-in verified DynamicWorld snapshot replay (explorer archive path; unreflected/unsafe cases fall back to input replay; non-explorer is a no-op)
   "schedule_shuffle_seed": 1,     // optional deterministic ScheduleBuildSettings::shuffle_seed for every schedule; needs single_threaded
+  "settle_assets": boolean,       // default false; opt-in replay-settle prelude (see
+                                  // "Settle prelude" below): an unrecorded
+                                  // pre-frame-0 phase of zero-delta updates until
+                                  // the game marks `PlaytestSettleReady`; needs
+                                  // simulated_time
+  "settle_deadline_s": number,    // optional; default 30 when settle_assets is
+                                  // true; hard-rejected when settle_assets is
+                                  // false, non-finite, <= 0, or above 300
   "invariants": [
     {
       "name": "string",
@@ -1605,7 +1613,12 @@ Two gating rules ride the findings surface:
 - `capture_unfulfilled`: an authored capture that never lands
   (renderless app, missing camera, or a stranded request)
   reports its tag and why — a loud boundary, never a silent
-  pass, never a crash.
+  pass, never a crash. Exception (settle prelude, `settle_assets: true`):
+  an `on_event`/`on_transition` occurrence that happened ONLY during the
+  unrecorded settle window is neither photographed nor reported
+  unfulfilled — blaming the game for a capture the harness chose not to
+  take would be false evidence; frame-trigger captures stay
+  post-settle-relative.
 - `capture_clear_trap`: a landed capture that is ≥99% the
   effective clear color (camera override or the world's
   `ClearColor`, ±3 per channel, never luminance) is almost
@@ -1660,6 +1673,115 @@ Rules:
   `battery_explore_captures` (see
   [Parameterization](#parameterization-params-preset-external-layer)).
   Provenance is stamped on the report via `effective_params`.
+
+## Settle prelude (`settle_assets`, issue #299)
+
+Games with asynchronous startup asset instantiation (GLB roots spawned
+when loads complete, custom loaders, deferred scene instancing) can
+fail `verify_replay` nondeterministically: one pass reaches recorded
+frame 0 with the world constituted, the other without it — the
+page-cache race. The settle prelude fixes the OPT-IN case by pausing
+the start of recording until the GAME asserts readiness:
+
+- `"settle_assets": true` — the driver runs an UNRECORDED pre-frame-0
+  phase before the recorded tick loop: the first (Startup)
+  `app.update()` with zero simulated-time delta, the T1 `ensure`
+  application, the replay snapshot restore, then further zero-delta
+  updates until the game marks the readiness hook
+  (`bevy_playtest::PlaytestSettleReady::mark_ready(&mut World)`; a
+  game that knows loading failed calls `fail(world, reason)` instead).
+  Recorded frame 0 is then the first post-settle tick, with full
+  oracle/capture observation.
+- `"settle_deadline_s": number` — the WALL-CLOCK settle deadline
+  (default 30 when settle_assets is true). Checked COOPERATIVELY
+  between settle updates: an infinite hang inside one `app.update()`
+  is not preemptible by it (as with any normal-run hang). The deadline
+  timer starts AFTER the first (Startup) update and the ensure/snapshot
+  work, so slow startup does not consume deadline budget (the report's
+  `updates` count still includes that first update). Note the corollary
+  for metrics: `wall_time_s` measures the RECORDED run only — the
+  settle prelude (including a timeout that consumed up to the deadline)
+  is excluded from it. A game that
+  never marks ready within the deadline fails LOUDLY with a GATING
+  `settle_deadline` finding; a game that calls `fail` fails with a
+  GATING `settle_failed` finding naming the game's reason. There is no
+  silent pass: the outcome also lands in the report's `settle` block
+  (see the report reference).
+
+Hard rejects (each has a lint twin):
+- `settle_assets: true` with `simulated_time: false` — the zero-delta
+  prelude is incompatible with wall-clock soak semantics.
+- `settle_deadline_s` present while `settle_assets` is false; and
+  `settle_deadline_s` non-finite, `<= 0`, or above 300 (the deadline
+  is a runaway guard, not a soak budget).
+- `settle_assets: true` with `schedule_shuffle_seed` — its digest
+  comparison spans the settle window.
+
+Explicitly ALLOWED (the primary use): `settle_assets: true` with
+`verify_replay: true`, plus `ensure`, `captures`, `record_digest`,
+snapshots, and normal bots.
+
+How the game marks readiness:
+
+```rust
+use bevy_playtest::PlaytestSettleReady;
+
+fn mark_ready_when_constituted(
+    roots: Query<&WorldAssetRoot>,
+    mut world: &mut World,
+) {
+    if roots.iter().all(|r| r.is_some()) {
+        PlaytestSettleReady::mark_ready(&mut world);
+    }
+}
+```
+
+Games should mark ready when the CURRENT world is constituted, and
+keep pre-ready update behavior idempotent/convergent (or gate gameplay
+on their own readiness state): zero-delta settle updates repeat
+arbitrarily many times. Hook persistence is per-EPISODE scope: each
+replay episode builds a fresh App, so a fresh episode starts with a
+fresh Pending hook and the game re-marks readiness there; only a
+snapshot RESTORE within the same episode can carry an already-ready
+hook over (insert-if-absent keeps it ready).
+
+Document-only limitations (allowed, no rejection):
+- Zero-delta freezes Bevy `Time` only — NOT the number of updates or
+  wall-clock state (`Instant::now`, audio-device clocks). Game systems
+  still execute during the settle window and can observe a partially
+  loaded world; the readiness hook is the game's assertion that this
+  is safe. Settle update counts may legitimately differ between replay
+  passes and are never a determinism signal.
+- `on_event`/`on_transition` capture occurrences that happen ONLY
+  during the settle window are never photographed (the window is
+  unrecorded) and never reported `capture_unfulfilled`; authored
+  `frame` triggers are post-settle-relative (`frame: 0` is the first
+  post-settle tick).
+- Explorer discovery/coverage starts from the settled world at
+  frame 0.
+- An `ensure` selector that only matches an entity spawned DURING the
+  settle window still hits the apply-time zero-select rejection (ensure
+  applies at T1, before settle, not after).
+- Liveness/progress timing starts at frame 0; startup hangs are
+  disclosed only by the settle deadline. Settle updates count in
+  neither `frame_count`, `duration_s`, nor `EMIT_WARMUP_FRAMES`.
+- Mid-run streaming loads and entity/spawn ORDER are not settled:
+  concurrent loads may complete in IO-scheduling order, so entity IDs,
+  `Children` order and iteration-order-sensitive game logic can still
+  diverge between passes. Games that need entity-keyed determinism
+  should load/instantiate in a deterministic order (or key behavior on
+  stable identifiers, not query/entity order). The harness cannot sort
+  a game's spawner; settle makes the WORLD-CONSTITUTION timing
+  deterministic, not the spawn order.
+- `ReplayPass` (`bevy_playtest::ReplayPass`, `Pass::A`/`Pass::B`) is a
+  harness resource inserted before the first update for settle-enabled
+  runs and for every pass-B run (the second verified pass); on
+  non-settle pass-A runs it is ABSENT — absence means pass A, so a
+  resource entity does not shift entity IDs or progress counts in
+  non-settle reports. Games/twins MAY branch on it for DIAGNOSTIC
+  purposes only; production game behavior must never depend on it.
+  Both it and `PlaytestSettleReady` are `bevy_playtest::` types:
+  invisible to the state digest and capability census.
 
 ## Informational consistency oracles
 

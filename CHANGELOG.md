@@ -2,6 +2,24 @@
 
 ## [Unreleased]
 
+### Added
+
+- *(settle)* opt-in replay-settle prelude (issue #299): `settle_assets: true`
+  (+ optional `settle_deadline_s`, default 30) runs an unrecorded
+  pre-frame-0 phase of zero-delta updates until the game marks
+  `bevy_playtest::PlaytestSettleReady` — the fix for replay-divergence
+  races caused by asynchronous startup asset instantiation. A game that
+  never marks ready fails with a GATING `settle_deadline` finding; a game
+  that asserts failure fails with GATING `settle_failed`; a quiet phase
+  never gates. The report discloses the outcome as the additive `settle`
+  block (`ran`/`outcome`/`updates`/`deadline_s`/`via_hook`). The new
+  `ReplayPass`/`Pass` resource labels every run pass A or B (read from the
+  takeover env marker BEFORE the child's pass runs); both settle resources
+  are digest/census-invisible. Documented residuals: zero-delta freezes
+  `Time` only (not update counts or wall clocks), spawn order is not
+  settled, and settle-era `on_event`/`on_transition` occurrences are
+  neither captured nor reported unfulfilled.
+
 ## [0.44.0](https://github.com/mcanevet/bevy_playtest/compare/v0.43.0...v0.44.0) - 2026-12-20
 
 ### Other

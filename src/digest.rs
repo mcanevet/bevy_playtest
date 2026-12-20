@@ -107,16 +107,23 @@ pub fn compute_digest(world: &mut World) -> u64 {
     // state — subtract them so capture churn cannot masquerade as
     // simulation activity.
     let entity_count = world.entities().count_spawned();
+    // Settle-prelude harness resources (issue #299): bevy 0.20
+    // resources are entities, so ReplayPass/PlaytestSettleReady would
+    // shift the breadth counts by harness bookkeeping. Same hygiene as
+    // the probe entities: subtract what the harness added.
+    let (settle_entities, settle_archetypes) = crate::settle::breadth_excess(world);
     let injected = crate::injected::injected_count(world) as u32
-        + crate::system_error::inserted_handler_resource() as u32;
+        + crate::system_error::inserted_handler_resource() as u32
+        + settle_entities as u32;
     hasher = hash_usize(hasher, (entity_count - injected) as usize);
 
     // --- Archetype count ---
     // Same probe hygiene: archetypes occupied ONLY by injected
     // entities would not exist without the harness rig.
     let archetype_count = world.archetypes().len();
-    let archetype_excess =
-        crate::injected::archetype_excess(world) + crate::system_error::inserted_handler_resource();
+    let archetype_excess = crate::injected::archetype_excess(world)
+        + crate::system_error::inserted_handler_resource()
+        + settle_archetypes;
     hasher = hash_usize(hasher, archetype_count - archetype_excess);
 
     hash_world_content(world, hasher, None)
@@ -171,10 +178,10 @@ fn hash_world_content(world: &mut World, mut hasher: u64, cell: Option<f32>) -> 
         .collect();
     translations.sort();
     hasher = hash_usize(hasher, translations.len());
-    for (x, y, z) in translations {
-        hasher = hash_u64(hasher, x);
-        hasher = hash_u64(hasher, y);
-        hasher = hash_u64(hasher, z);
+    for (x, y, z) in &translations {
+        hasher = hash_u64(hasher, *x);
+        hasher = hash_u64(hasher, *y);
+        hasher = hash_u64(hasher, *z);
     }
 
     // --- UiTransform translations (sorted, if feature enabled) ---

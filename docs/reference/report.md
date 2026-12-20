@@ -85,7 +85,10 @@
   scenario key of the issue fingerprints; the seed sweep reads it to
   key findings exactly as the child would
 - `schema_version`, `frame_count`, `tps`, `simulated_duration_s`,
-  `wall_time_s`, `error`
+  `wall_time_s` (the recorded run's wall-clock time; on a
+  `settle_assets: true` scenario it measures RECORDED-run time only —
+  the settle prelude is excluded, so a settle timeout may consume up to
+  the authored deadline without appearing in `wall_time_s`), `error`
 - `effective_seeds` (battery runs only, omitted when empty): the
   effective bot seed(s) after precedence (`seed_override` >
   external `bot_overrides.seed` > scenario/builtin seed), matching the
@@ -327,6 +330,18 @@ recorded key substituted at least one token; unused keys reject at load), and
   it away. Absent = verification was not requested, or the report
   is a stub that never ran one (including a lint-mode stub, which
   runs zero game passes, not one).
+- `settle` (absent when the scenario did not set `settle_assets: true`, and
+  absent on crash stubs): the settle prelude's outcome — `{ ran, outcome,
+  updates, deadline_s, via_hook }`. `outcome` is `quiet` (the game marked
+  `PlaytestSettleReady`; the run proceeded to recorded frame 0), `timeout`
+  (the wall-clock deadline expired without readiness — GATING
+  `settle_deadline` finding) or `failed` (the game called `fail(reason)` —
+  GATING `settle_failed` finding naming the game's reason). `updates` counts
+  ALL settle-phase `app.update()` calls including the first (Startup) one;
+  they are unrecorded and consume no frame budget. `deadline_s` is the
+  effective wall-clock deadline (authored value or the 30 s default).
+  `via_hook` is true iff completion was signaled by the game's readiness
+  hook. Additive field: older reports deserialize with `settle` absent.
 - `lw_declared`, `lw_tap_stats` (`input-readers` builds): the game's
   declared Leafwing bindings as read from its `InputMap`s, and the
   per-run intent-tap press/fire statistics

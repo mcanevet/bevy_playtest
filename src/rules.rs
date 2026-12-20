@@ -209,6 +209,8 @@ impl Rule {
             Self::VacuousInvariant => "An invariant matched zero entities; the check proves nothing until there is something to check.",
             Self::WindowUnelapsed => "A stagnant_resource window (in driver-leaf units) never elapsed: the driver never advanced past the window over the whole run, so the stagnation verdict is unjudgeable for THIS run — lengthen the run, shrink the window, or accept the note. Informational: a driver that legitimately rests (frozen world aside) is correct behavior, not a failure.",
             Self::ReplayDivergence => "Same scenario + seed run twice must produce identical per-frame fingerprints; divergence means hidden nondeterminism (wall clock, unseeded RNG, unordered iteration).",
+            Self::SettleDeadline => "The settle prelude (settle_assets: true) never saw the game mark PlaytestSettleReady ready within the settle deadline: the game kept returning from zero-delta settle updates without asserting its world is constituted, and the run ends before recorded frame 0. Gating — a game that never asserts readiness is never replay-verifiable. The deadline is a cooperative wall-clock guard checked between settle updates (a hang inside one update is not preemptible by it); no readiness-hook alternative (asset quiescence heuristics) exists by design.",
+            Self::SettleFailed => "The game called PlaytestSettleReady::fail during the settle prelude: the game itself asserts its loading/setup failed, so the settle phase ends with this gating violation naming the game's reason, and the run ends before recorded frame 0.",
             Self::StalledProgress => "A churning world is not a progressing one: the frame loop keeps ticking with no inputs buffered and no observable game-state surface change over a whole window — the world is spinning without doing anything.",
             Self::StalledProgressAdvisory => "Legacy advisory name, kept for reading old reports: a `stalled_progress` window, or an empty progress surface, from a scenario that never declared what progress means (no markers, no include_paths, mode auto, require_surface off). Demoted by the rules audit: no longer emitted — an undeclared scenario is silent — and warn-only by construction, never gating under any escalation knob. Declare markers/include_paths, or set progress.require_surface, to opt into `stalled_progress`/`progress_surface_empty`.",
             Self::ProgressSurfaceEmpty => "No game state was verifiable at all during progress monitoring (no reflected game types and no progress markers/resources in scope); progress cannot be assessed. Demoted by the rules audit: OPT-IN (emitted only for scenarios that declare what progress means — markers, include_paths, mode markers or require_surface), silent otherwise, and warn-only by construction — reported, never gating, under any escalation knob.",
@@ -403,6 +405,13 @@ declare_rules! {
 
     // Verification depth.
     ReplayDivergence => "replay_divergence",
+    // Settle-prelude gating rules (issue #299, src/settle.rs + driver
+    // prelude): the opt-in replay-settle phase fails loudly, never
+    // silently. settle_deadline: the game never marked
+    // PlaytestSettleReady ready within the wall-clock deadline.
+    // settle_failed: the game itself asserted loading failed.
+    SettleDeadline => "settle_deadline",
+    SettleFailed => "settle_failed",
 
     // Progress-liveness oracle (progress.rs): a churning-but-dead world.
     StalledProgress => "stalled_progress",

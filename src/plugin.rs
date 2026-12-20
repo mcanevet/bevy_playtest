@@ -93,7 +93,7 @@ pub const ENV_DETRNG_SEED: &str = "BEVY_PLAYTEST_DETRNG_SEED";
 /// parent. Listed as known so an inherited value is never rejected.
 pub const ENV_DETRNG_DISABLE: &str = "BEVY_PLAYTEST_DETRNG_DISABLE";
 
-const KNOWN_ENV_VARS: [&str; 16] = [
+const KNOWN_ENV_VARS: [&str; 17] = [
     ENV_SCENARIO,
     ENV_REPORT,
     ENV_HEADLESS,
@@ -119,6 +119,11 @@ const KNOWN_ENV_VARS: [&str; 16] = [
     // that runs the explorer (forwarded by the battery parent).
     crate::discovery::source_scan::ENV_SOURCE_ROOT,
     crate::discovery::source_scan::ENV_SOURCE_SCAN_DISABLE,
+    // Takeover-child ReplayPass twin's observation-file channel: the
+    // fixture binary (takeover_demo_passb) writes its Startup-phase
+    // pass observation there for the parent test to assert. Harness
+    // core never reads it.
+    "BEVY_PLAYTEST_PASSB_OBS",
 ];
 
 /// Exit codes for the takeover process contract.
@@ -1419,8 +1424,19 @@ fn verify_replay_subprocess(
         );
     }
 
+    // Pass identity (issue #299): derived BEFORE any pass runs — the
+    // child (env present) is labeled pass B from the start, so its
+    // ReplayPass resource exists before the first update (today's
+    // detection ran the "pass A" code before reading the env). The
+    // env contract (names/stripping) is unchanged; only the label
+    // timing follows it.
+    let pass = if std::env::var_os(ENV_REPLAY_PASS_B).is_some() {
+        crate::settle::Pass::B
+    } else {
+        crate::settle::Pass::A
+    };
     // Pass A: this process.
-    let mut report = crate::driver::run_scenario(app, scenario)
+    let mut report = crate::driver::run_scenario_labeled(app, scenario, pass)
         .map_err(|err| format!("replay pass A failed: {err}"))?;
     let series_a = app
         .world_mut()
