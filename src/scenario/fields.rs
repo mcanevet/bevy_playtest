@@ -54,8 +54,8 @@ fn and_list(items: &[String]) -> String {
 
 /// One error per group of fields `inv` sets but its rule does not own,
 /// grouped by owners: "invariant 't': 'region' is not supported by
-/// component_check — this field belongs to forbidden_region and
-/// eventually_enters only".
+/// component_check — this field is not owned by any surviving
+/// invariant rule".
 pub(super) fn foreign_field_errors(inv: &Invariant) -> Vec<String> {
     let mut groups: Vec<(&[R], Vec<String>)> = Vec::new();
     for &(field, owners) in OWNED {

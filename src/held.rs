@@ -227,9 +227,8 @@ pub struct HeldInvariant {
 type Extremum = (f64, u64);
 
 /// Per-invariant episode-tier held statistics for the
-/// episode-fold rules (`pairwise_separation`,
-/// `derived_transform_consistency`). Lives in the RULE'S OWN
-/// bookkeeping (`PairwiseBookkeeping` / `ConsistencyBookkeeping`),
+/// episode-fold rules (`pairwise_separation`). Lives in the
+/// RULE'S OWN bookkeeping (`PairwiseBookkeeping`),
 /// not here: the fold sites (per-frame `apply_*_outcome` and the
 /// run-end drains) already own those books, so routing through
 /// [`HeldBookkeeping`] would nest resource scopes without buying

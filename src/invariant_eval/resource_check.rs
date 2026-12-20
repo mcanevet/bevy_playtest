@@ -899,8 +899,8 @@ pub(crate) fn not_a_reflected_component_message(name: &str) -> String {
 /// instance, supporting BOTH named-field descent (structs,
 /// struct variants) and NUMERIC INDEX descent (tuple structs
 /// — the `0.translation.x` shape on GlobalTransform, the pile
-/// form's native leaf). This is `probe_entity_watch_path`'s
-/// tracks sibling: same registry machinery, same definite-
+/// form's native leaf). The tracks-side sibling of the retired
+/// probe machinery: same registry machinery, same definite-
 /// error-only doctrine (a typo here would otherwise
 /// masquerade as "never agreed" for a whole run), widened for
 /// index segments because the follower leaf's canonical home
