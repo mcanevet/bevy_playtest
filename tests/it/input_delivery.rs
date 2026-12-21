@@ -96,6 +96,7 @@ fn just_pressed_delivery_under_default_plugins_graph() {
     // (press every 6 frames, held 2) — the shape the duplicate-
     // registration bug wiped. Dense rates (30 Hz here) produce
     // release+repress batches that self-heal and hide it.
+    bevy_playtest::report::__internal::ensure_global_subscriber();
     let mut app = App::new();
     app.add_plugins(
         bevy::DefaultPlugins
@@ -190,6 +191,7 @@ fn wrapping_window_events_reach_picking_in_process() {
     .expect("scenario parses");
 
     // Same graph as fixtures: DefaultPlugins minus WinitPlugin (what PlaytestDefaultPlugins produces).
+    bevy_playtest::report::__internal::ensure_global_subscriber();
     let mut app = App::new();
     app.add_plugins(
         bevy::DefaultPlugins
@@ -277,6 +279,7 @@ fn scripted_clicks_reach_picking_in_process() {
     )
     .expect("scenario parses");
 
+    bevy_playtest::report::__internal::ensure_global_subscriber();
     let mut app = App::new();
     app.add_plugins(
         bevy::DefaultPlugins
@@ -389,6 +392,7 @@ fn bot_clicks_drive_bevy_ui_interaction() {
     )
     .expect("scenario parses");
 
+    bevy_playtest::report::__internal::ensure_global_subscriber();
     let mut app = App::new();
     app.add_plugins(
         bevy::DefaultPlugins
@@ -454,6 +458,7 @@ fn explorer_cursor_moves_reach_accumulated_motion_in_process() {
     // Same graph as fixtures: DefaultPlugins minus WinitPlugin
     // (InputPlugin present — the accumulator runs once, via the
     // plugin, not the harness fallback).
+    bevy_playtest::report::__internal::ensure_global_subscriber();
     let mut app = App::new();
     app.add_plugins(
         bevy::DefaultPlugins
@@ -506,6 +511,7 @@ fn scripted_cursor_moves_reach_accumulated_motion_in_process() {
     )
     .expect("scenario parses");
 
+    bevy_playtest::report::__internal::ensure_global_subscriber();
     let mut app = App::new();
     app.add_plugins(
         bevy::DefaultPlugins
@@ -627,6 +633,7 @@ fn scripted_mouse_motion_reaches_both_delivery_forms_and_nets_zero() {
     )
     .expect("scenario parses");
 
+    bevy_playtest::report::__internal::ensure_global_subscriber();
     let mut app = App::new();
     app.add_plugins(
         bevy::DefaultPlugins

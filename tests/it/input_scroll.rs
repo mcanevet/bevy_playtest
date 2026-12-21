@@ -77,6 +77,7 @@ fn scripted_scrolls_reach_accumulated_mouse_scroll_raw_form() {
     )
     .expect("scenario parses");
 
+    bevy_playtest::report::__internal::ensure_global_subscriber();
     let mut app = App::new();
     app.add_plugins(
         bevy::DefaultPlugins
@@ -145,6 +146,7 @@ fn scripted_scrolls_reach_wrapped_window_event_and_picking() {
     )
     .expect("scenario parses");
 
+    bevy_playtest::report::__internal::ensure_global_subscriber();
     let mut app = App::new();
     app.add_plugins(
         bevy::DefaultPlugins
@@ -289,6 +291,7 @@ fn scripted_pixel_unit_scrolls_arrive_in_pixel_unit() {
     )
     .expect("scenario parses");
 
+    bevy_playtest::report::__internal::ensure_global_subscriber();
     let mut app = App::new();
     app.add_plugins(
         bevy::DefaultPlugins

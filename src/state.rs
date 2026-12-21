@@ -811,13 +811,38 @@ const NEAR_MISS_ROW_CAP: usize = 8;
 /// installed game binary behind the battery) parse as
 /// non-escalated — the correct semantics, since those runs'
 /// verdicts were computed without escalation.
-#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct EscalationContext {
     /// The scenario's `strict_warnings` knob, verbatim.
     pub strict_warnings: bool,
     /// The scenario's `liveness.progress.require_surface` knob,
     /// verbatim.
     pub require_surface: bool,
+    /// The scenario's `prelude_errors_gate` knob (default true; omitted
+    /// from JSON when true to preserve older report bytes).
+    #[serde(
+        default = "default_prelude_errors_gate",
+        skip_serializing_if = "is_true"
+    )]
+    pub prelude_errors_gate: bool,
+}
+
+fn default_prelude_errors_gate() -> bool {
+    true
+}
+
+fn is_true(value: &bool) -> bool {
+    *value
+}
+
+impl Default for EscalationContext {
+    fn default() -> Self {
+        Self {
+            strict_warnings: false,
+            require_surface: false,
+            prelude_errors_gate: true,
+        }
+    }
 }
 
 /// Summary of the explorer v2 place archive: coarse place signatures
@@ -1185,13 +1210,26 @@ impl PlaytestReport {
     /// own rows plus the escalation flags — no other data, so the
     /// summary can never drift from the rows it summarizes.
     pub fn compute_finding_summary(&mut self, strict_warnings: bool, require_surface: bool) {
+        self.compute_finding_summary_with_prelude_gate(strict_warnings, require_surface, true)
+    }
+
+    /// Compute the finding summary using the scenario's prelude-ERROR
+    /// gating choice.
+    pub fn compute_finding_summary_with_prelude_gate(
+        &mut self,
+        strict_warnings: bool,
+        require_surface: bool,
+        prelude_errors_gate: bool,
+    ) {
         let mut gating = 0u64;
         let mut warn_only = 0u64;
         for v in &self.violations {
-            if crate::driver::is_progress_informational_public(
+            if crate::driver::is_violation_informational_public(
                 v.rule.as_str(),
+                v.phase.as_deref(),
                 strict_warnings,
                 require_surface,
+                prelude_errors_gate,
             ) {
                 warn_only += 1;
             } else {
@@ -1245,6 +1283,7 @@ impl PlaytestReport {
         self.escalation_context = EscalationContext {
             strict_warnings,
             require_surface,
+            prelude_errors_gate,
         };
         self.finding_summary = Some(FindingSummary {
             gating,

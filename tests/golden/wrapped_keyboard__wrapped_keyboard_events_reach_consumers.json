@@ -161,7 +161,7 @@
   "finding_summary": {
     "gating": 1,
     "near_misses": [],
-    "warn_only": 1
+    "warn_only": 0
   },
   "frame_count": 120,
   "game_build_profile": "debug",
@@ -198,8 +198,8 @@
       "status": "delivered"
     }
   ],
-  "log_bridge_available": false,
-  "log_capture_available": false,
+  "log_bridge_available": true,
+  "log_capture_available": true,
   "metrics": {
     "crash_detected": false,
     "frame_count": 120,
@@ -315,15 +315,6 @@
       "last_frame": 120,
       "rule": "vacuous_run",
       "target": "run"
-    },
-    {
-      "count": 1,
-      "detail": "log capture was OFF for this process (another tracing subscriber won the global default): log_error/log_warn findings are under-reported",
-      "first_frame": 0,
-      "last_detail": "log capture OFF",
-      "last_frame": 0,
-      "rule": "log_capture_lost",
-      "target": "world"
     }
   ],
   "wall_time_s": "<masked>"

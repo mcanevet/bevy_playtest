@@ -69,6 +69,7 @@ fn setup(mut commands: Commands) {
 fn game() -> App {
     static GENERATION: AtomicUsize = AtomicUsize::new(0);
     let generation = GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
+    bevy_playtest::report::__internal::ensure_global_subscriber();
     let mut app = App::new();
     app.add_plugins(
         bevy::DefaultPlugins
@@ -177,6 +178,7 @@ fn timeout_loading(mut next: ResMut<NextState<TimeoutPhase>>) {
 }
 
 fn timeout_game() -> App {
+    bevy_playtest::report::__internal::ensure_global_subscriber();
     let mut app = App::new();
     app.add_plugins(
         bevy::DefaultPlugins
@@ -376,6 +378,16 @@ fn replay_setup_logging_produces_no_finding() {
             .map(|v| (v.rule.clone(), v.detail.clone()))
             .collect::<Vec<_>>()
     );
+    assert!(
+        report.capture_lost > 0,
+        "suppressed replay-prefix drop must increment capture_lost"
+    );
+    assert!(
+        report.status.is_inconclusive(),
+        "lost capture must fail closed as Inconclusive: {:?}",
+        report.status
+    );
+    assert_eq!(report.inconclusive_reason.as_deref(), Some("evidence lost"));
 }
 
 #[test]
@@ -612,6 +624,7 @@ fn temporal_machines_reset_at_fresh_app_episode_boundary() {
 struct UnreflectedSetting(u32);
 
 fn setting_game() -> App {
+    bevy_playtest::report::__internal::ensure_global_subscriber();
     let mut app = App::new();
     app.add_plugins(
         bevy::DefaultPlugins
@@ -704,6 +717,7 @@ fn delayed_logic(
 fn delayed_window_game() -> App {
     static GENERATION: AtomicUsize = AtomicUsize::new(0);
     let generation = GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
+    bevy_playtest::report::__internal::ensure_global_subscriber();
     let mut app = App::new();
     app.add_plugins(
         bevy::DefaultPlugins
@@ -803,6 +817,7 @@ mod snapshot_replay_fallback {
     fn snapshot_game() -> App {
         static GENERATION: AtomicUsize = AtomicUsize::new(0);
         let generation = GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
+        bevy_playtest::report::__internal::ensure_global_subscriber();
         let mut app = App::new();
         app.add_plugins(
             bevy::DefaultPlugins
@@ -883,6 +898,7 @@ struct TimedFrames(u32);
 /// press lands inside the timer's transition window, so without
 /// confirmation the reaction detector would credit KeyA.
 fn timed_transition_game() -> App {
+    bevy_playtest::report::__internal::ensure_global_subscriber();
     let mut app = App::new();
     app.add_plugins(
         bevy::DefaultPlugins
@@ -919,6 +935,7 @@ enum NeededKeyPhase {
 
 /// Only KeyN leaves Menu: the reaction is genuinely the key's.
 fn needed_key_game() -> App {
+    bevy_playtest::report::__internal::ensure_global_subscriber();
     let mut app = App::new();
     app.add_plugins(
         bevy::DefaultPlugins
@@ -1015,6 +1032,7 @@ struct ReuseKeyFrames(u32);
 /// a genuine reaction later at Timed (confirmed): rejecting the first
 /// claim must not erase the key's confirmed credit.
 fn reuse_key_game() -> App {
+    bevy_playtest::report::__internal::ensure_global_subscriber();
     let mut app = App::new();
     app.add_plugins(
         bevy::DefaultPlugins
@@ -1081,6 +1099,7 @@ struct CrashFrames(u32);
 /// its per-frame partial coverage must survive the crash, not be
 /// overwritten by a previous episode's stale coverage inputs.
 fn crashing_final_episode_game() -> App {
+    bevy_playtest::report::__internal::ensure_global_subscriber();
     let mut app = App::new();
     app.add_plugins(
         bevy::DefaultPlugins

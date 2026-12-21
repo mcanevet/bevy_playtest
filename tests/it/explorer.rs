@@ -61,6 +61,7 @@ fn spawn_screen(commands: &mut Commands, screen: Screen, buttons: &[(&str, Scree
 }
 
 fn menu_game() -> App {
+    bevy_playtest::report::__internal::ensure_global_subscriber();
     let mut app = App::new();
     app.add_plugins(
         bevy::DefaultPlugins
@@ -141,6 +142,7 @@ enum Phase {
 #[test]
 fn explorer_finds_an_undeclared_key_through_the_prior() {
     let _slot = common::run_slot();
+    bevy_playtest::report::__internal::ensure_global_subscriber();
     let mut app = App::new();
     app.add_plugins(
         bevy::DefaultPlugins
@@ -179,6 +181,7 @@ fn explorer_finds_an_undeclared_key_through_the_prior() {
 #[test]
 fn explorer_drags_one_widget_onto_another() {
     let _slot = common::run_slot();
+    bevy_playtest::report::__internal::ensure_global_subscriber();
     let mut app = App::new();
     app.add_plugins(
         bevy::DefaultPlugins
@@ -257,6 +260,7 @@ struct RevealedCount(u32);
 #[test]
 fn explorer_learns_undeclared_click_targets() {
     let _slot = common::run_slot();
+    bevy_playtest::report::__internal::ensure_global_subscriber();
     let mut app = App::new();
     app.add_plugins(
         bevy::DefaultPlugins
@@ -360,6 +364,7 @@ fn scheduler_policy_runs_carry_no_learned_block() {
 #[test]
 fn explorer_types_into_a_text_input_and_reports_text_coverage() {
     let _slot = common::run_slot();
+    bevy_playtest::report::__internal::ensure_global_subscriber();
     let mut app = App::new();
     app.add_plugins(
         bevy::DefaultPlugins
@@ -426,6 +431,7 @@ struct ModifierEvidence {
 #[test]
 fn explorer_delivers_shift_click_and_ctrl_drag_on_declared_surfaces() {
     let _slot = common::run_slot();
+    bevy_playtest::report::__internal::ensure_global_subscriber();
     let mut app = App::new();
     app.add_plugins(
         bevy::DefaultPlugins
@@ -533,6 +539,7 @@ fn explorer_delivers_shift_click_and_ctrl_drag_on_declared_surfaces() {
 #[test]
 fn explorer_does_not_spray_modifier_gestures_without_declaration() {
     let _slot = common::run_slot();
+    bevy_playtest::report::__internal::ensure_global_subscriber();
     let mut app = App::new();
     app.add_plugins(
         bevy::DefaultPlugins

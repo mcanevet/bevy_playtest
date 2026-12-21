@@ -2880,9 +2880,10 @@ pub(super) fn run_scenario_inner(
     // SAME escalation context the verdict used, so the counts can
     // never disagree with the status line.
     if config.finalize {
-        report.compute_finding_summary(
+        report.compute_finding_summary_with_prelude_gate(
             scenario.strict_warnings,
             scenario.liveness.progress.require_surface,
+            scenario.prelude_errors_gate,
         );
         // NewOrRegressed gate (memo §2): issue-file load + adjudication
         // computed on the FINAL violation snapshot, at the same choke
@@ -3064,9 +3065,10 @@ pub(super) fn finalize_merged_report(
     let verdict = crate::verdict::classify(&inputs, &report.violations, escalation, None);
     report.status = verdict.status;
     report.inconclusive_reason = verdict.inconclusive_reason;
-    report.compute_finding_summary(
+    report.compute_finding_summary_with_prelude_gate(
         scenario.strict_warnings,
         scenario.liveness.progress.require_surface,
+        scenario.prelude_errors_gate,
     );
     let mut issues_load = if scenario.required {
         None

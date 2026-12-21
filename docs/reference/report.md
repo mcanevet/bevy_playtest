@@ -109,13 +109,17 @@
   check — episodes that ALMOST soaked are the calibration signal,
   never noise
 - `metrics`: `{ input_count, frame_count, worst_frame_ms, crash_detected }`
-- `escalation_context`: `{ strict_warnings, require_surface }` (additive;
-  absent on pre-field reports, parsing as non-escalated — those runs'
-  verdicts were computed without escalation). The flags the child's
-  verdict actually used, stamped at the finding-summary choke point:
+- `escalation_context`: `{ strict_warnings, require_surface,
+  prelude_errors_gate? }` (additive; absent on pre-field reports,
+  parsing as non-escalated and `prelude_errors_gate: true`; the
+  optional `prelude_errors_gate` key is omitted when true to preserve
+  older report bytes and appears as `false` only when the scenario
+  opted prelude ERRORs out of gating). The flags the child's verdict
+  actually used, stamped at the finding-summary choke point:
   downstream consumers (e.g. golden-verdict expectations) classify
   entries under EXACTLY the context the child's verdict used, never
-  a drifted approximation
+  a drifted approximation. A `log_error` with `phase: "prelude"` is
+  informational only when this flag is `false`.
 - `scenario_name`: the scenario's `name` as the run loaded it, after
   parameter substitution (absent for an unnamed scenario). It is the
   scenario key of the issue fingerprints; the seed sweep reads it to
@@ -354,10 +358,12 @@ recorded key substituted at least one token; unused keys reject at load), and
 - `capture_lost` (non-zero only; absent means `0`): sticky count of
   capture events dropped during this run by buffer-cap overflow, lock
   contention, or suppressed-capture drops. Sticky across drains and
-  retained on Crash/ConfigRejected reports as a lower-precedence loss
-  signal (`inconclusive_reason: "evidence lost"`). Any non-zero value
-  makes a log/panic-gated run `Inconclusive` unless Crash wins
-  precedence.
+  retained on Crash reports as a lower-precedence loss signal
+  (`inconclusive_reason: "evidence lost"`). Any non-zero value makes a
+  log/panic-gated run `Inconclusive` unless Crash wins precedence.
+  Production `ConfigRejected` reports are pre-run and cannot carry
+  capture loss; the struct-level precedence rule would preserve such a
+  signal if one were ever present.
 - `game_build_profile` (absent on stubs and old reports): the
   reporting game binary's own debug/release profile — dev-profile
   behavior differs from release (`#[cfg(debug_assertions)]` keys)

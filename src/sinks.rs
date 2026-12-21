@@ -134,6 +134,27 @@ pub(crate) fn set_capture_phase(phase: CapturePhase) {
     }
 }
 
+/// Test seam: set the capture phase by its report label.
+#[doc(hidden)]
+pub fn set_capture_phase_for_test(phase: &str) {
+    let phase = match phase {
+        "setup" => CapturePhase::Setup,
+        "prelude" => CapturePhase::Prelude,
+        "run" => CapturePhase::Run,
+        "finalize" => CapturePhase::Finalize,
+        other => panic!("unknown capture phase: {other}"),
+    };
+    set_capture_phase(phase);
+}
+
+/// Test seam: run `f` while holding the active-run mutex, used to force
+/// the panic hook's non-blocking `try_lock` loss path deterministically.
+#[doc(hidden)]
+pub fn with_active_run_mutex_locked_for_test<R>(f: impl FnOnce() -> R) -> R {
+    let _guard = lock_active_run();
+    f()
+}
+
 /// True only while a panic will be caught and converted into a report /
 /// takeover outcome. Panics outside this window (setup/finish/cleanup,
 /// or anything unwinding out of `run_scenario`) chain to the previous

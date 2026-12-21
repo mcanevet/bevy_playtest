@@ -111,6 +111,7 @@ mod entities_on_screen_tests {
     /// and a passive bot; no movers - positions must stay
     /// hand-computable.
     fn app_shell() -> App {
+        bevy_playtest::report::__internal::ensure_global_subscriber();
         let mut app = App::new();
         app.add_plugins(
             bevy::DefaultPlugins
@@ -318,6 +319,7 @@ mod entities_on_screen_tests {
         let _slot = common::run_slot();
         // Shell minus the camera spawn: the full plugin graph
         // (sprites/layout/a11y) but zero cameras.
+        bevy_playtest::report::__internal::ensure_global_subscriber();
         let mut app = App::new();
         app.add_plugins(
             bevy::DefaultPlugins

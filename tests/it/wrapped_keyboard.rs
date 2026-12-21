@@ -73,6 +73,7 @@ fn wrapped_keyboard_probe(
 
 /// Build an app wired with the wrapped-keyboard probe.
 fn probe_app() -> App {
+    bevy_playtest::report::__internal::ensure_global_subscriber();
     let mut app = App::new();
     app.add_plugins(
         bevy::DefaultPlugins
