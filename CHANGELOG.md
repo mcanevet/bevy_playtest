@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.47.0](https://github.com/mcanevet/bevy_playtest/compare/bevy_playtest-v0.46.0...bevy_playtest-v0.47.0) - 2026-12-21
+
+### Added
+
+- *(explorer)* type into declared text inputs and report input kinds
+
 ## [0.46.0](https://github.com/mcanevet/bevy_playtest/compare/bevy_playtest-v0.45.0...bevy_playtest-v0.46.0) - 2026-12-21
 
 ### Other
