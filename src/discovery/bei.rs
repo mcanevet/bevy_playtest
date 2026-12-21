@@ -303,28 +303,10 @@ pub fn declared_key_pool(declared: &[BeiDeclaration]) -> Vec<String> {
 /// Spans BOTH canonical spaces (keyboard and mouse) because BEI
 /// declares mouse-button bindings as first-class eligible rows.
 pub fn pressed_keys_this_frame(world: &World) -> std::collections::BTreeSet<String> {
-    let mut out = std::collections::BTreeSet::new();
-    if let Some(input) =
-        world.get_resource::<bevy_input::ButtonInput<bevy_input::keyboard::KeyCode>>()
-    {
-        for code in input.get_just_pressed() {
-            let raw = format!("{code:?}");
-            if let Some(name) = normalize_key_name(&raw) {
-                out.insert(name.to_string());
-            }
-        }
-    }
-    if let Some(input) =
-        world.get_resource::<bevy_input::ButtonInput<bevy_input::mouse::MouseButton>>()
-    {
-        for button in input.get_just_pressed() {
-            let raw = format!("{button:?}");
-            if let Some(name) = normalize_mouse_button_name(&raw) {
-                out.insert(name.to_string());
-            }
-        }
-    }
-    out
+    // Keys AND mouse buttons: BEI bindings of both kinds are
+    // tap-eligible, so the press correlation needs the wider scope
+    // of the shared walker (the Leafwing tier passes `false`).
+    super::declared_common::pressed_inputs_this_frame(world, true)
 }
 
 /// Read every declared (context, action) row with its binding
@@ -575,17 +557,7 @@ fn enum_unit_name(e: &dyn Enum) -> Option<String> {
 /// ignores case and underscores both. `None` outside the scriptable
 /// universe (`Other(3)`, vendor variants).
 fn normalize_pad_name(variant: &str, known: &[&str]) -> Option<String> {
-    let squeeze = |s: &str| -> String {
-        s.bytes()
-            .filter(|b| *b != b'_')
-            .map(|b| b.to_ascii_lowercase() as char)
-            .collect()
-    };
-    let squeezed = squeeze(variant);
-    known
-        .iter()
-        .find(|name| squeeze(name) == squeezed)
-        .map(|name| name.to_string())
+    crate::discovery::declared_common::canonical_pad_variant(variant, known).map(str::to_string)
 }
 
 /// The identities of a binding's `ModKeys` bits, canonical key

@@ -466,15 +466,8 @@ fn modifier_key_name(variant: &str) -> Option<&'static str> {
 /// snake_case, the serialized spelling is CamelCase, so the match
 /// ignores case and underscores both. `None` outside the scriptable
 /// universe (`Other(3)`, vendor variants).
-fn decode_pad_name<'a>(variant: &str, known: &[&'a str]) -> Option<&'a str> {
-    let squeeze = |s: &str| -> String {
-        s.bytes()
-            .filter(|b| *b != b'_')
-            .map(|b| b.to_ascii_lowercase() as char)
-            .collect()
-    };
-    let squeezed = squeeze(variant);
-    known.iter().copied().find(|name| squeeze(name) == squeezed)
+fn decode_pad_name<'a>(variant: &str, known: &'a [&'a str]) -> Option<&'a str> {
+    super::declared_common::canonical_pad_variant(variant, known)
 }
 
 /// A Leafwing declaration row is PAD EVIDENCE ONLY when its kind
@@ -1050,19 +1043,11 @@ fn observe_action_datum(
 /// media) drop out on both sides alike.
 #[cfg(feature = "input-readers")]
 pub fn pressed_keys_this_frame(world: &World) -> std::collections::BTreeSet<String> {
-    let mut out = std::collections::BTreeSet::new();
-    let Some(input) =
-        world.get_resource::<bevy_input::ButtonInput<bevy_input::keyboard::KeyCode>>()
-    else {
-        return out;
-    };
-    for code in input.get_just_pressed() {
-        let raw = format!("{code:?}");
-        if let Some(name) = normalize_key_name(&raw) {
-            out.insert(name.to_string());
-        }
-    }
-    out
+    // Keys only: the Leafwing tier's press join is keyed, and its
+    // mouse-button evidence flows through `held_inputs_this_frame`
+    // (the CLASH set) instead — one scope flag on the shared walker
+    // keeps both tiers' semantics byte-stable.
+    super::declared_common::pressed_inputs_this_frame(world, false)
 }
 
 /// The inputs currently DOWN — keys AND mouse buttons, in their

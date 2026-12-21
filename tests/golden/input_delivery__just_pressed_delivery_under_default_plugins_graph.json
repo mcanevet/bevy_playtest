@@ -1,14 +1,4 @@
 {
-  "a11y_tree": {
-    "complete": true,
-    "depth_max": 0,
-    "nodes": [],
-    "notes": [
-      "no accessibility nodes exist: bevy populates the tree only for widgets (bevy_ui_widgets) and authored nodes — a count of 0 is what a screen reader would also see"
-    ],
-    "roots": 0,
-    "truncated": 0
-  },
   "action_log": [
     {
       "action": "key_press",
@@ -153,7 +143,7 @@
   "finding_summary": {
     "gating": 0,
     "near_misses": [],
-    "warn_only": 2
+    "warn_only": 1
   },
   "frame_count": 120,
   "game_build_profile": "debug",
@@ -248,15 +238,6 @@
       "surface_hash": 6355698085060850798
     }
   ],
-  "render_liveness": {
-    "cameras_seen": 0,
-    "notes": [
-      "sample at tick 0: 0 camera(s), 0 active, 0 writing"
-    ],
-    "samples": 4,
-    "sim_active_ever": true,
-    "tier": "no_cameras"
-  },
   "scenario_name": "delivery",
   "schema_version": 1,
   "simulated_duration_s": 2.0,
@@ -332,15 +313,6 @@
       "last_detail": "log capture OFF",
       "last_frame": 0,
       "rule": "log_capture_lost",
-      "target": "world"
-    },
-    {
-      "count": 1,
-      "detail": "simulation was observed active during the run (4 samples) but no camera ever existed in any of them: the game has nothing wired up to display its state",
-      "first_frame": 0,
-      "last_detail": "no camera ever existed",
-      "last_frame": 120,
-      "rule": "render_liveness",
       "target": "world"
     }
   ],

@@ -1,14 +1,4 @@
 {
-  "a11y_tree": {
-    "complete": true,
-    "depth_max": 0,
-    "nodes": [],
-    "notes": [
-      "no accessibility nodes exist: bevy populates the tree only for widgets (bevy_ui_widgets) and authored nodes — a count of 0 is what a screen reader would also see"
-    ],
-    "roots": 0,
-    "truncated": 0
-  },
   "action_log": [
     {
       "action": "key_press",

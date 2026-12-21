@@ -11,7 +11,7 @@ Public API surface for integrators.
   and honest boundary
 - [Report](report.md) — every `PlaytestReport` JSON field, what each
   carries, and when absence means "not evaluated" rather than
-  "healthy" (includes `ui_surface` and `a11y_tree` under the
+  "healthy" (includes `ui_surface` under the
   `takeover` feature)
 - [Battery](battery.md) — entry points (`run_scenario`,
   verified replay, JUnit output), the `run`/`run_and_expect_*`
@@ -184,23 +184,17 @@ Public API surface for integrators.
   that insert the new `Checked` marker without clearing the old one.
   Both new rules require benchmark validation on clean fixtures and
   planted bugs before any promotion to gating.
-- **Render liveness** (`render` feature) — informational,
-  never gating: a sim-active run whose game has a render sub-app
-  (the `render_liveness` report field stays absent otherwise — "not
-  evaluated" never means "healthy") but whose cameras never existed,
-  were all disabled (`is_active == false`), or had no active camera
-  writing output (every sampled active camera sat on
-  `CameraOutputMode::Skip`, which may be intentional for
-  compositing/prepass setups; a disabled camera's mode is
-  irrelevant — it renders nothing) gains an informational
-  `render_liveness` violation. The rule reads only main-world
-  `Camera` components, never the render world or the
-  GPU — a live camera that renders black passes. Evidence (tier,
-  `cameras_seen`, `samples`, `sim_active_ever`, notes — collected
-  at cadence-gated samples only, not continuously) rides the
-  report's `render_liveness` field;
-  see the [headless-CI how-to](../how-to/headless-ci-gpu.md) for the
-  promise boundary.
+- **Render liveness** — retired. The informational camera-health
+  rule (`render_liveness` violation and report field) was removed
+  by the discovery-shrink audit: it never caught a benchmark or
+  scenario-level bug, and structural camera checks cannot see
+  pixels anyway. The `render` feature survives as a dependency
+  gate only: its render-sub-app presence probe
+  (`capture_rig::render_sub_app_present`) lets GPU-reading
+  consumers such as authored captures attach only when a render
+  pipeline exists ("not evaluated", never "healthy"); see the
+  [headless-CI how-to](../how-to/headless-ci-gpu.md) for the
+  capture-path boundary.
 ## Compatibility
 
 Targets Bevy 0.20.

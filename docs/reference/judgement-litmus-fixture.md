@@ -39,7 +39,7 @@ the golden verdict can pin the pairwise finding ALONE):
 | World never freezes | target jitter + player scale "breathing" | `frozen_world` |
 | Transforms keep changing | pile micro-motion + breathing player | value-hash phantom-write check |
 | Spatial predicate never misfires elsewhere | no walls, no bounds, no UI overlays | `nodes_in_bounds` |
-| Camera exists and renders | `Camera3d` in `setup` — `render_liveness` reports camera absence as a standing informational finding, which would break the "exactly one finding" verdict | `render_liveness` |
+| Camera exists and renders | `Camera3d` in `setup` — the retired `render_liveness` informational rule used to report camera absence; a camera-less fork now stays silent | (none) |
 | Progress surface irrelevant | no progress markers declared; `liveness.progress.mode: "off"` in the litmus scenario | `stalled_progress` / `progress_surface_empty` |
 | Reflector present | `Demon`/`Player`/`PileTarget` are `Reflect`-derived and registered | selector-resolution failures |
 

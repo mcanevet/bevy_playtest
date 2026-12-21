@@ -1,0 +1,93 @@
+{
+  "fixture": "demon_stack",
+  "variant": "clean",
+  "is_clean": true,
+  "description": "clean control (no patch)",
+  "patch": null,
+  "expected_rules": [],
+  "reach": null,
+  "frames": 1500,
+  "seeds": [
+    1,
+    2
+  ],
+  "scenarios": [
+    "battery",
+    "solve-demand-serviced",
+    "aura-tracks-beat"
+  ],
+  "runs": [
+    {
+      "seed": 1,
+      "scenario": "battery",
+      "status": "Pass",
+      "wall_s": 18.884238932,
+      "violation_rules": [],
+      "gating_rules": [],
+      "informational_rules": [],
+      "findings": [],
+      "error": null,
+      "reach": null
+    },
+    {
+      "seed": 1,
+      "scenario": "solve-demand-serviced",
+      "status": "Pass",
+      "wall_s": 22.717457222,
+      "violation_rules": [],
+      "gating_rules": [],
+      "informational_rules": [],
+      "findings": [],
+      "error": null,
+      "reach": null
+    },
+    {
+      "seed": 1,
+      "scenario": "aura-tracks-beat",
+      "status": "Pass",
+      "wall_s": 10.423735322,
+      "violation_rules": [],
+      "gating_rules": [],
+      "informational_rules": [],
+      "findings": [],
+      "error": null,
+      "reach": null
+    },
+    {
+      "seed": 2,
+      "scenario": "battery",
+      "status": "Pass",
+      "wall_s": 21.695460849,
+      "violation_rules": [],
+      "gating_rules": [],
+      "informational_rules": [],
+      "findings": [],
+      "error": null,
+      "reach": null
+    },
+    {
+      "seed": 2,
+      "scenario": "solve-demand-serviced",
+      "status": "Pass",
+      "wall_s": 9.822677385,
+      "violation_rules": [],
+      "gating_rules": [],
+      "informational_rules": [],
+      "findings": [],
+      "error": null,
+      "reach": null
+    },
+    {
+      "seed": 2,
+      "scenario": "aura-tracks-beat",
+      "status": "Pass",
+      "wall_s": 9.525482164,
+      "violation_rules": [],
+      "gating_rules": [],
+      "informational_rules": [],
+      "findings": [],
+      "error": null,
+      "reach": null
+    }
+  ]
+}

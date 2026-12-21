@@ -1,0 +1,43 @@
+{
+  "fixture": "breakout",
+  "variant": "clean",
+  "is_clean": true,
+  "description": "clean control (no patch)",
+  "patch": null,
+  "expected_rules": [],
+  "reach": null,
+  "frames": 1500,
+  "seeds": [
+    1,
+    2
+  ],
+  "scenarios": [
+    "battery"
+  ],
+  "runs": [
+    {
+      "seed": 1,
+      "scenario": "battery",
+      "status": "Pass",
+      "wall_s": 21.73967796,
+      "violation_rules": [],
+      "gating_rules": [],
+      "informational_rules": [],
+      "findings": [],
+      "error": null,
+      "reach": null
+    },
+    {
+      "seed": 2,
+      "scenario": "battery",
+      "status": "Pass",
+      "wall_s": 20.209830957,
+      "violation_rules": [],
+      "gating_rules": [],
+      "informational_rules": [],
+      "findings": [],
+      "error": null,
+      "reach": null
+    }
+  ]
+}

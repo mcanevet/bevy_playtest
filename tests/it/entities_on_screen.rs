@@ -67,7 +67,7 @@
 //!   (probe entities must not pollute the game roster;
 //!   src/injected.rs doctrine).
 //! - T-EOS-8: mid-run spawns join (rides the recapture cadence,
-//!   same as a11y_tree's T-A11Y-7).
+//!   same as the ui_surface recapture doctrine).
 //! - T-EOS-9: class hint - Sprite vs Text2d vs Mesh2d each report
 //!   their kind string.
 //! - T-EOS-10: rotated-rect pin (RED). A 45-degree-rotated sprite
@@ -106,8 +106,8 @@ mod entities_on_screen_tests {
         .expect("scenario parses")
     }
 
-    /// App skeleton: DefaultPlugins minus winit (the a11y_tree
-    /// twin precedent) with a Camera2d so projection resolves,
+    /// App skeleton: DefaultPlugins minus winit (the takeover
+    /// rider precedent) with a Camera2d so projection resolves,
     /// and a passive bot; no movers - positions must stay
     /// hand-computable.
     fn app_shell() -> App {

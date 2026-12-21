@@ -1,0 +1,80 @@
+{
+  "fixture": "thetawave",
+  "variant": "clean",
+  "is_clean": true,
+  "description": "clean control (no patch)",
+  "patch": null,
+  "expected_rules": [],
+  "reach": null,
+  "frames": 1500,
+  "seeds": [
+    1,
+    2
+  ],
+  "scenarios": [
+    "battery"
+  ],
+  "runs": [
+    {
+      "seed": 1,
+      "scenario": "battery",
+      "status": "Pass",
+      "wall_s": 34.809466126,
+      "violation_rules": [
+        "log_warn"
+      ],
+      "gating_rules": [],
+      "informational_rules": [
+        "log_warn"
+      ],
+      "findings": [
+        {
+          "rule": "log_warn",
+          "target": "bevy_core_pipeline::tonemapping",
+          "first_frame": 7,
+          "last_frame": 1065,
+          "count": 2,
+          "detail": "Camera 537v0 has `Tonemapping::None` with `DebandDither::Enabled`, so dithering has no effect. Use `Tonemapping::Linear` to keep dithering, or set `DebandDither::Disabled`. (x2)",
+          "gating": false
+        },
+        {
+          "rule": "log_warn",
+          "target": "log",
+          "first_frame": 1395,
+          "last_frame": 1395,
+          "count": 1,
+          "detail": "Encountered an error in command `<bevy_ecs::system::commands::entity_command::despawn::{{closure}} as bevy_ecs::system::commands::entity_command::EntityCommand>::with_entity::{{closure}}`: Entity despawned: The entity with ID 575v8 is invalid; its index now has generation 9.\nNote that interacting with a despawned entity is the most common cause of this error but there are others\n\n    If you were attempting to apply a command to this entity,\n    and want to handle this error gracefully, consider using `EntityCommands::queue_handled` or `queue_silenced`.\n (x1)",
+          "gating": false
+        }
+      ],
+      "error": null,
+      "reach": null
+    },
+    {
+      "seed": 2,
+      "scenario": "battery",
+      "status": "Pass",
+      "wall_s": 34.059294448,
+      "violation_rules": [
+        "log_warn"
+      ],
+      "gating_rules": [],
+      "informational_rules": [
+        "log_warn"
+      ],
+      "findings": [
+        {
+          "rule": "log_warn",
+          "target": "bevy_core_pipeline::tonemapping",
+          "first_frame": 7,
+          "last_frame": 1065,
+          "count": 2,
+          "detail": "Camera 537v0 has `Tonemapping::None` with `DebandDither::Enabled`, so dithering has no effect. Use `Tonemapping::Linear` to keep dithering, or set `DebandDither::Disabled`. (x2)",
+          "gating": false
+        }
+      ],
+      "error": null,
+      "reach": null
+    }
+  ]
+}

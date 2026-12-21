@@ -195,15 +195,18 @@ fn explorer_poison_free_chords(mut chords: Vec<Vec<String>>) -> Vec<Vec<String>>
     chords
 }
 
-/// The code-tier chord and gamepad evidence of a source scan: its
-/// chords (POISON_KEYS filtered) and its gamepad buttons and axes.
-/// The surface builder normalizes, validates and dedupes them.
+/// The code-tier gamepad evidence of a source scan: its gamepad
+/// buttons and axes. (The scan no longer detects chords — the
+/// retired byte-level chord detector produced guesses with no
+/// recorded catch; the declared binding readers still supply bound
+/// chords on their own.) The surface builder normalizes, validates
+/// and dedupes the pads.
 pub(super) fn explorer_code_chords_pads(
     scan: &source_scan::SourceScanResult,
 ) -> ExplorerChordsPads {
     use crate::input::surface::PadInput;
     ExplorerChordsPads {
-        chords: explorer_poison_free_chords(scan.chords.iter().map(|c| c.keys.clone()).collect()),
+        chords: Vec::new(),
         pads: scan
             .gamepad_buttons
             .iter()
@@ -714,7 +717,7 @@ mod explorer_tiers_tests {
     }
 
     #[test]
-    fn an_explorer_surface_keeps_bound_and_scanned_chords_and_pads() {
+    fn an_explorer_surface_keeps_bound_chords_and_pads() {
         use crate::input::surface::{Evidence, PadInput};
         let tiers = explorer_tiers(None, true, Vec::new);
         let bound = ExplorerChordsPads {
@@ -722,14 +725,6 @@ mod explorer_tiers_tests {
             pads: vec![("south".to_string(), PadInput::Button)],
         };
         let scan = source_scan::SourceScanResult {
-            chords: [&["ShiftLeft", "KeyC"][..], &["ControlLeft", "Escape"]]
-                .iter()
-                .map(|keys| source_scan::SourceScanChord {
-                    keys: members(keys),
-                    file: "src/main.rs".to_string(),
-                    line: 1,
-                })
-                .collect(),
             gamepad_axes: vec!["left_stick_x".to_string()],
             ..Default::default()
         };
@@ -743,17 +738,11 @@ mod explorer_tiers_tests {
             .collect();
         assert_eq!(
             chords,
-            vec![
-                (
-                    "keys:ControlLeft+KeyS|keys:ControlLeft+KeyS|".to_string(),
-                    Evidence::Declared
-                ),
-                (
-                    "keys:ShiftLeft+KeyC|keys:ShiftLeft+KeyC|".to_string(),
-                    Evidence::Code
-                ),
-            ],
-            "a chord with a POISON_KEYS member is dropped"
+            vec![(
+                "keys:ControlLeft+KeyS|keys:ControlLeft+KeyS|".to_string(),
+                Evidence::Declared
+            )],
+            "only the bound chord survives; the code tier no longer guesses chords"
         );
         assert_eq!(
             surface.pads.declared,

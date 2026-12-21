@@ -156,8 +156,7 @@ fn project_world_point(
 /// dump. Pure `fn(&World)`: no system state, no scheduling -
 /// callable from any capture point. Census-neutral: a world with
 /// no marker registration dumps empty, never panics (mirrors
-/// `ui_surface`'s and `a11y_tree`'s `QueryState::try_new`
-/// tolerance).
+/// `ui_surface`'s `QueryState::try_new` tolerance).
 pub fn dump_entities_on_screen(world: &World) -> EntitiesOnScreenDump {
     let mut dump = project_entities_on_screen(world, |_| true);
     // Bounding: cap the list, disclose the suppressed count.

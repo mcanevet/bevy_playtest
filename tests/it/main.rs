@@ -76,11 +76,6 @@ mod motion_compile;
 // scripted players, one merged input stream. T-multi-1's BEI arm
 // gates itself on bei-reader inside the suite module.
 mod multi_bots;
-// Measured accessibility-tree twins (RED-first; the dump is a
-// `takeover` rider): real AccessibilityNode worlds walked with
-// the hierarchy bevy_a11y documents.
-#[cfg(feature = "takeover")]
-mod a11y_tree;
 // Measured entity-to-pixel projection twins (RED-first; the
 // dump is a `takeover` rider): sprite/text/mesh entities
 // projected to physical window pixels via the camera pipeline.
@@ -98,8 +93,6 @@ mod radio_group;
 // Drives the capture rig and, for its GPU-positive cases, the real
 // renderer; both only exist under the feature.
 mod minimize;
-#[cfg(feature = "render")]
-mod render_liveness;
 mod report_integrity;
 mod resource_check;
 mod scenario_schema;
