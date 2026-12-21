@@ -509,6 +509,14 @@ pub(super) enum EpisodePhase {
         #[cfg(feature = "snapshot")]
         snapshot: Option<crate::snapshot::WorldSnapshot>,
     },
+    /// Confirmation probe: replay `actions` (the prefix without a
+    /// reacted key/chord), wait for `target`, and stop. No live
+    /// exploration, report or budget accounting.
+    Confirm {
+        target: crate::input::archive::PlaceKey,
+        pre: crate::input::archive::PlaceKey,
+        actions: Vec<crate::input::action::Action>,
+    },
 }
 
 /// Per-episode driver configuration handed by the episode orchestrator.
@@ -537,6 +545,46 @@ pub(super) struct EpisodeCarry {
     pub(super) dangling: Option<crate::invariant_eval::DanglingRefSweep>,
     pub(super) progress: Option<crate::progress::ProgressRecorder>,
     pub(super) entities_observable: bool,
+    /// Key/chord reaction claims awaiting replay confirmation.
+    pub(super) reaction_claims: Vec<ReactionClaim>,
+    /// Inputs backing the last explorer episode's coverage summary.
+    pub(super) coverage_inputs: Option<CoverageInputs>,
+}
+
+/// One key/chord reaction credit awaiting confirmation: replay the
+/// action prefix without the reacting action and see whether the new
+/// target place is reached anyway (a timed transition, not the key).
+pub(super) struct ReactionClaim {
+    pub(super) candidate_key: String,
+    /// Episode epoch that owns both the credit and the coverage it
+    /// belongs to.
+    pub(super) epoch: u64,
+    pub(super) pre_place: crate::input::archive::PlaceKey,
+    pub(super) target: crate::input::archive::PlaceKey,
+    pub(super) prefix: Vec<crate::input::action::Action>,
+    /// False for snapshot-restored episodes (the action prefix is
+    /// incomplete, so a fresh-App input replay would probe another
+    /// world); such claims stay unconfirmed and keep their credit.
+    pub(super) confirmable: bool,
+}
+
+/// Inputs behind one episode's explorer coverage summary, retained so
+/// the episode driver can rebuild it after replay confirmation.
+pub(super) struct CoverageInputs {
+    pub(super) epoch: u64,
+    pub(super) places: usize,
+    pub(super) seen: std::collections::BTreeMap<String, crate::input::surface::Evidence>,
+    pub(super) tried: std::collections::BTreeSet<String>,
+    pub(super) reacted: std::collections::BTreeSet<String>,
+    pub(super) tried_kinds: std::collections::BTreeSet<&'static str>,
+}
+
+/// Per-emitted-action reaction bookkeeping: the state place before the
+/// action and the first NEW state place observed while its window is
+/// open (state/screen/digest, without action-scoped resource changes).
+struct PendingActionContext {
+    pre_place: crate::input::archive::PlaceKey,
+    target_place: Option<crate::input::archive::PlaceKey>,
 }
 
 /// What ended an episode early.
@@ -544,6 +592,12 @@ pub(super) struct EpisodeCarry {
 pub(super) enum EpisodeSignal {
     /// Budget spent (or episode ran to its end).
     Completed,
+    /// Confirmation probe finished: whether the target place and the
+    /// pre-action place were reached without the removed action.
+    ConfirmFinished {
+        reached_target: bool,
+        reached_pre: bool,
+    },
     /// Live exploration stalled and a replay frontier is available.
     Stalled,
     /// A replay prefix timed out without matching.
@@ -645,12 +699,13 @@ pub(super) fn run_scenario_inner(
     carry: &mut EpisodeCarry,
 ) -> Result<(PlaytestReport, EpisodeSignal), ScenarioError> {
     validate_scenario(scenario)?;
+    let confirm_phase = matches!(&config.phase, EpisodePhase::Confirm { .. });
     #[cfg(feature = "snapshot")]
     let mut config = config;
     #[cfg(feature = "snapshot")]
     let mut snapshot_to_restore = match &mut config.phase {
         EpisodePhase::Replay { snapshot, .. } => snapshot.take(),
-        EpisodePhase::Live { .. } => None,
+        EpisodePhase::Live { .. } | EpisodePhase::Confirm { .. } => None,
     };
     #[cfg(feature = "snapshot")]
     let snapshot_restore_mode = snapshot_to_restore.is_some();
@@ -731,7 +786,10 @@ pub(super) fn run_scenario_inner(
     // very app would deadlock the loop waiting for that worker. The
     // guard must outlive the catch_unwind so the unwinding loop's own
     // panic is captured before the run ends.
-    let replay_phase = matches!(config.phase, EpisodePhase::Replay { .. });
+    let replay_phase = matches!(
+        config.phase,
+        EpisodePhase::Replay { .. } | EpisodePhase::Confirm { .. }
+    );
     // Replay episodes suppress panic/log capture from BEFORE acquisition
     // so nothing emitted during App finish/cleanup, oracle installation
     // or the replay prefix (before the target place matches) can become a
@@ -812,7 +870,9 @@ pub(super) fn run_scenario_inner(
     // already excludes. Structurally neutral (pinned in
     // tests/it/census.rs); the one-line summary goes to stderr, full
     // rows ride in the report artifact.
-    let capability_census = {
+    let capability_census = if confirm_phase {
+        crate::discovery::census::CapabilityCensus::default()
+    } else {
         let census = crate::discovery::census::run_capability_census(app);
         eprintln!("{}", census.summary_line());
         census
@@ -935,9 +995,15 @@ pub(super) fn run_scenario_inner(
 
     let episode_start_frame = config.frame_base;
     let duration_ticks = (scenario.duration_s * tps as f32).ceil() as u64;
-    let total_ticks = duration_ticks
+    let mut total_ticks = duration_ticks
         .saturating_sub(episode_start_frame)
         .min(config.end_frame.saturating_sub(episode_start_frame));
+    if confirm_phase {
+        // Confirmation probes wait out the full match timeout so a
+        // non-matching prefix ends as an explicit timeout, not the
+        // short scenario budget's Completed.
+        total_ticks = MATCH_TIMEOUT_FRAMES + 4;
+    }
     // Wall-clock run budget/`wall_time_s` origin. Cell so the settle
     // prelude (inside the catch_unwind closure) can RE-base it after
     // the prelude: settle time must not inflate `wall_time_s` or any
@@ -1043,72 +1109,69 @@ pub(super) fn run_scenario_inner(
     // re-attempts every tick until served; adjacency queues, never
     // drops.
     #[cfg(feature = "screen")]
-    let mut capture_engine = (!scenario.captures.is_empty()
-        || scenario.explore_captures.is_some())
-        .then(|| -> Result<crate::discovery::captures::CaptureEngine, crate::scenario::ScenarioError> {
-        // on_event load resolution (memo-locked, M1-GENERIC): the
-        // short names resolve against registered `Messages<T>`
-        // channels BEFORE the engine exists and BEFORE the first
-        // tick. Unresolvable (typo/absent/ambiguous) and masked-
-        // names failures return a STRUCTURED run-start rejection
-        // (load-time honesty: the author learns at run start,
-        // never from a silently missing PNG); armed watches print
-        // the twinned census arming line (resolved path +
-        // detection plan) so feedback is earliest and the census
-        // cannot drift from the mechanism.
-        // Index-aligned with the specs (None = not an on_event
-        // capture; watch_events indexes by spec position).
-        let mut event_watches: Vec<
-            Option<crate::discovery::captures::EventWatch>,
-        > = scenario.captures.iter().map(|_| None).collect();
-        // Belt-and-braces (round-3 review): walk the resource
-        // table ONLY when an on_event capture needs it — in a
-        // masked build, frame/on_transition-only scenarios must
-        // not trip the masked-names diagnostic (unreachable from
-        // the harness graph itself, which unifies bevy_ecs/debug
-        // on, but the boundary belongs at the requirement).
-        if scenario.captures.iter().any(|cap| cap.on_event.is_some()) {
-        let channels = crate::discovery::captures::registered_message_channels(app.world())
-            .map_err(|why| crate::scenario::ScenarioError::Rejected(why.to_string()))?;
-        for (index, cap) in scenario.captures.iter().enumerate() {
-            let Some(short_name) = cap.on_event.as_deref() else {
-                continue;
-            };
-            let watch = crate::discovery::captures::resolve_event_short_name(
-                &channels,
-                short_name,
-            )
-            .and_then(|channel| {
-                crate::discovery::captures::arm_event_watch(app.world(), channel)
-            });
-            match watch {
-                Ok(watch) => {
-                    eprintln!(
-                        "bevy_playtest: on_event '{}': wrapped resource tick-watch on {}",
-                        short_name, watch.full_path
-                    );
-                    event_watches[index] = Some(watch);
-                }
-                Err(why) => {
-                    // Structured run-start rejection, naming the
-                    // tag: the author may have several on_event
-                    // captures and must know WHICH one.
-                    return Err(
-                        crate::scenario::ScenarioError::Rejected(format!(
-                            "capture '{}' — on_event resolution failed: {why}",
-                            cap.tag
-                        )),
-                    );
+    let mut capture_engine = (!confirm_phase
+        && (!scenario.captures.is_empty() || scenario.explore_captures.is_some()))
+    .then(
+        || -> Result<crate::discovery::captures::CaptureEngine, crate::scenario::ScenarioError> {
+            // on_event load resolution (memo-locked, M1-GENERIC): the
+            // short names resolve against registered `Messages<T>`
+            // channels BEFORE the engine exists and BEFORE the first
+            // tick. Unresolvable (typo/absent/ambiguous) and masked-
+            // names failures return a STRUCTURED run-start rejection
+            // (load-time honesty: the author learns at run start,
+            // never from a silently missing PNG); armed watches print
+            // the twinned census arming line (resolved path +
+            // detection plan) so feedback is earliest and the census
+            // cannot drift from the mechanism.
+            // Index-aligned with the specs (None = not an on_event
+            // capture; watch_events indexes by spec position).
+            let mut event_watches: Vec<Option<crate::discovery::captures::EventWatch>> =
+                scenario.captures.iter().map(|_| None).collect();
+            // Belt-and-braces (round-3 review): walk the resource
+            // table ONLY when an on_event capture needs it — in a
+            // masked build, frame/on_transition-only scenarios must
+            // not trip the masked-names diagnostic (unreachable from
+            // the harness graph itself, which unifies bevy_ecs/debug
+            // on, but the boundary belongs at the requirement).
+            if scenario.captures.iter().any(|cap| cap.on_event.is_some()) {
+                let channels = crate::discovery::captures::registered_message_channels(app.world())
+                    .map_err(|why| crate::scenario::ScenarioError::Rejected(why.to_string()))?;
+                for (index, cap) in scenario.captures.iter().enumerate() {
+                    let Some(short_name) = cap.on_event.as_deref() else {
+                        continue;
+                    };
+                    let watch =
+                        crate::discovery::captures::resolve_event_short_name(&channels, short_name)
+                            .and_then(|channel| {
+                                crate::discovery::captures::arm_event_watch(app.world(), channel)
+                            });
+                    match watch {
+                        Ok(watch) => {
+                            eprintln!(
+                                "bevy_playtest: on_event '{}': wrapped resource tick-watch on {}",
+                                short_name, watch.full_path
+                            );
+                            event_watches[index] = Some(watch);
+                        }
+                        Err(why) => {
+                            // Structured run-start rejection, naming the
+                            // tag: the author may have several on_event
+                            // captures and must know WHICH one.
+                            return Err(crate::scenario::ScenarioError::Rejected(format!(
+                                "capture '{}' — on_event resolution failed: {why}",
+                                cap.tag
+                            )));
+                        }
+                    }
                 }
             }
-        }
-        }
-        Ok(crate::discovery::captures::CaptureEngine::new(
-            &scenario,
-            scenario.name.as_deref(),
-            event_watches,
-        ))
-    })
+            Ok(crate::discovery::captures::CaptureEngine::new(
+                &scenario,
+                scenario.name.as_deref(),
+                event_watches,
+            ))
+        },
+    )
     .transpose()?;
     // (Run-start resolution errors propagate above: an on_event
     // capture with an unresolvable short name rejects the run
@@ -1170,7 +1233,20 @@ pub(super) fn run_scenario_inner(
         std::cell::RefCell::new(None);
     let learned_summary: std::cell::RefCell<Option<crate::state::LearnedSummary>> =
         std::cell::RefCell::new(None);
-    let replay_phase = matches!(config.phase, EpisodePhase::Replay { .. });
+    let replay_phase = matches!(
+        config.phase,
+        EpisodePhase::Replay { .. } | EpisodePhase::Confirm { .. }
+    );
+    let snapshot_restored = {
+        #[cfg(feature = "snapshot")]
+        {
+            snapshot_restore_mode
+        }
+        #[cfg(not(feature = "snapshot"))]
+        {
+            false
+        }
+    };
     let trigger_stall = matches!(
         config.phase,
         EpisodePhase::Live {
@@ -1226,6 +1302,8 @@ pub(super) fn run_scenario_inner(
             std::collections::BTreeSet::new();
         let mut explorer_last_reaction_frame: Option<u64> = None;
         let mut explorer_last_probe_frame: Option<u64> = None;
+        let mut action_contexts: std::collections::VecDeque<PendingActionContext> =
+            std::collections::VecDeque::new();
         // Explorer v2 replay bookkeeping: last frame a new place was
         // archived (stall detection), and the replay prefix state (None
         // outside a replay prefix).
@@ -1235,6 +1313,8 @@ pub(super) fn run_scenario_inner(
                 target, actions, ..
             } => Some(ReplayPrefix {
                 target: *target,
+                pre_place: None,
+                pre_seen: false,
                 #[cfg(feature = "snapshot")]
                 actions: if snapshot_restore_mode {
                     std::collections::VecDeque::new()
@@ -1248,14 +1328,31 @@ pub(super) fn run_scenario_inner(
                 prefix_done_frame: None,
                 finished: false,
             }),
+            EpisodePhase::Confirm {
+                target,
+                pre,
+                actions,
+            } => Some(ReplayPrefix {
+                target: *target,
+                pre_place: Some(*pre),
+                pre_seen: false,
+                actions: std::collections::VecDeque::from(actions.clone()),
+                match_streak: 0,
+                delivered_frame: None,
+                prefix_done_frame: None,
+                finished: false,
+            }),
             EpisodePhase::Live { .. } => None,
         };
         let mut replay_landed_frame: Option<u64> = None;
         let config_phase_target: Option<crate::input::archive::PlaceKey> = match &config.phase {
-            EpisodePhase::Replay { target, .. } => Some(*target),
+            EpisodePhase::Replay { target, .. } | EpisodePhase::Confirm { target, .. } => {
+                Some(*target)
+            }
             EpisodePhase::Live { .. } => None,
         };
-        let allow_stall = trigger_stall || config_phase_target.is_some();
+        let allow_stall = trigger_stall
+            || matches!(config.phase, EpisodePhase::Replay { .. }) && config_phase_target.is_some();
         // Archetypes whose clicks reacted, for the surface's Learned
         // tier, fed by the scheduler's reaction records.
         let mut explorer_learned: std::collections::BTreeSet<Vec<usize>> =
@@ -1610,6 +1707,12 @@ pub(super) fn run_scenario_inner(
                     surface.screen,
                 );
                 let place_key = place.key;
+                let place_state_key = place.state_key();
+                if let Some(context) = action_contexts.front_mut() {
+                    if context.target_place.is_none() && place_state_key != context.pre_place {
+                        context.target_place = Some(place_state_key);
+                    }
+                }
                 let policy_state = learned_policy.as_ref().map(|_| {
                     crate::input::learned::policy_state_key(
                         app.world_mut(),
@@ -1626,9 +1729,12 @@ pub(super) fn run_scenario_inner(
                 if replay_action_pushed {
                     place_tracker.mark_action();
                 }
-                let remapped_targets = if let Some(archive) = explorer_archive.borrow_mut().as_mut()
-                {
-                    archive.note_autonomous_resources(place_tracker.autonomous_resources())
+                let remapped_targets = if !confirm_phase {
+                    if let Some(archive) = explorer_archive.borrow_mut().as_mut() {
+                        archive.note_autonomous_resources(place_tracker.autonomous_resources())
+                    } else {
+                        std::collections::BTreeMap::new()
+                    }
                 } else {
                     std::collections::BTreeMap::new()
                 };
@@ -1655,9 +1761,19 @@ pub(super) fn run_scenario_inner(
                     {
                         prefix.prefix_done_frame = Some(frame);
                     }
+                    let compare_key = if confirm_phase {
+                        place_state_key
+                    } else {
+                        place_key
+                    };
                     if prefix.prefix_done_frame.is_some() {
+                        if let Some(pre) = prefix.pre_place {
+                            if compare_key == pre {
+                                prefix.pre_seen = true;
+                            }
+                        }
                         if queue_idle {
-                            if place_key == prefix.target {
+                            if compare_key == prefix.target {
                                 prefix.match_streak += 1;
                                 if prefix.match_streak >= MATCH_SETTLE_FRAMES {
                                     replay_landed_frame = Some(frame);
@@ -1747,6 +1863,46 @@ pub(super) fn run_scenario_inner(
                             explorer_learned.insert(archetype.clone());
                         }
                     }
+                    let action_context = action_contexts.pop_front();
+                    if let Some(candidate_key) = scheduler.take_key_reaction() {
+                        if !confirm_phase {
+                            if let Some(context) = action_context {
+                                if let Some(target) = context.target_place {
+                                    if target != context.pre_place {
+                                        let log: Vec<crate::input::deliver::ActionRecord> = app
+                                            .world()
+                                            .get_resource::<crate::input::deliver::ActionQueue>()
+                                            .map(|q| q.log.clone())
+                                            .unwrap_or_default();
+                                        let reacting_action = record.action.clone();
+                                        let pos = log.iter().rposition(|r| {
+                                            r.error.is_none() && r.action == reacting_action
+                                        });
+                                        let prefix: Vec<_> = match pos {
+                                            Some(pos) => log[..pos]
+                                                .iter()
+                                                .filter(|r| r.error.is_none())
+                                                .map(|r| r.action.clone())
+                                                .collect(),
+                                            None => log
+                                                .iter()
+                                                .filter(|r| r.error.is_none())
+                                                .map(|r| r.action.clone())
+                                                .collect(),
+                                        };
+                                        carry.reaction_claims.push(ReactionClaim {
+                                            candidate_key,
+                                            epoch: config.epoch,
+                                            pre_place: context.pre_place,
+                                            target,
+                                            prefix,
+                                            confirmable: !snapshot_restored,
+                                        });
+                                    }
+                                }
+                            }
+                        }
+                    }
                     if let Some((state, key, evidence)) = pending_learned.take() {
                         if let (Some(policy), Some(result_state)) =
                             (learned_policy.as_mut(), policy_state)
@@ -1820,6 +1976,12 @@ pub(super) fn run_scenario_inner(
                             queue.push(work.action);
                         }
                         place_tracker.mark_action();
+                        if !confirm_phase {
+                            action_contexts.push_back(PendingActionContext {
+                                pre_place: place_state_key,
+                                target_place: None,
+                            });
+                        }
                         if replay_prefix.is_none() {
                             if let Some(archive) = explorer_archive.borrow_mut().as_mut() {
                                 archive.mark_explored(place_key);
@@ -1875,6 +2037,7 @@ pub(super) fn run_scenario_inner(
                     scheduler.tried_keys(),
                     scheduler.reacted_keys(),
                     scheduler.tried_kinds(),
+                    (0, 0, 0),
                 ));
                 *learned_summary.borrow_mut() =
                     learned_policy.as_ref().map(|policy| policy.summary());
@@ -1884,7 +2047,18 @@ pub(super) fn run_scenario_inner(
             // same App; on timeout, end the episode as abandoned.
             if replay_prefix.as_ref().is_some_and(|p| p.finished) {
                 let landed = replay_landed_frame.is_some();
+                let reached_pre = replay_prefix.as_ref().is_some_and(|p| p.pre_seen);
                 replay_prefix = None;
+                if confirm_phase {
+                    if let Some(mut state) = app.world_mut().get_resource_mut::<RunState>() {
+                        state.frame += 1;
+                    }
+                    *episode_signal.borrow_mut() = EpisodeSignal::ConfirmFinished {
+                        reached_target: landed,
+                        reached_pre,
+                    };
+                    break;
+                }
                 if landed {
                     if let Some(archive) = explorer_archive.borrow_mut().as_mut() {
                         if let Some(prefix) = &config_phase_target {
@@ -2126,8 +2300,19 @@ pub(super) fn run_scenario_inner(
                 scheduler.tried_keys(),
                 scheduler.reacted_keys(),
                 scheduler.tried_kinds(),
+                (0, 0, 0),
             ));
             *learned_summary.borrow_mut() = learned_policy.as_ref().map(|policy| policy.summary());
+            if !confirm_phase {
+                carry.coverage_inputs = Some(CoverageInputs {
+                    epoch: config.epoch,
+                    places: explorer_places.len(),
+                    seen: explorer_seen.clone(),
+                    tried: scheduler.tried_keys().clone(),
+                    reacted: scheduler.reacted_keys().clone(),
+                    tried_kinds: scheduler.tried_kinds().clone(),
+                });
+            }
         }
     }));
     let coverage_summary = coverage_summary.into_inner();
@@ -2144,20 +2329,22 @@ pub(super) fn run_scenario_inner(
     // intermediate episodes still reach the archive and the merged report,
     // but deadline-style audits are run-scoped judgments over the final
     // episode's span.
-    let final_episode = crash_detected
-        || match signal {
-            EpisodeSignal::Completed => true,
-            EpisodeSignal::Stalled => {
-                stalled_at_budget_end.get()
-                    || !explorer_archive
-                        .borrow()
-                        .as_ref()
-                        .is_some_and(|a| a.has_frontier())
-            }
-            EpisodeSignal::ReplayAbandoned => replay_abandoned_at_budget_end.get(),
-            #[cfg(feature = "snapshot")]
-            EpisodeSignal::SnapshotFallback => replay_abandoned_at_budget_end.get(),
-        };
+    let final_episode = !confirm_phase
+        && (crash_detected
+            || match signal {
+                EpisodeSignal::Completed => true,
+                EpisodeSignal::ConfirmFinished { .. } => false,
+                EpisodeSignal::Stalled => {
+                    stalled_at_budget_end.get()
+                        || !explorer_archive
+                            .borrow()
+                            .as_ref()
+                            .is_some_and(|a| a.has_frontier())
+                }
+                EpisodeSignal::ReplayAbandoned => replay_abandoned_at_budget_end.get(),
+                #[cfg(feature = "snapshot")]
+                EpisodeSignal::SnapshotFallback => replay_abandoned_at_budget_end.get(),
+            });
     if !final_episode {
         if let Some(recorder) = app
             .world_mut()
@@ -2818,6 +3005,8 @@ pub(super) fn finalize_merged_report(
 
 struct ReplayPrefix {
     target: crate::input::archive::PlaceKey,
+    pre_place: Option<crate::input::archive::PlaceKey>,
+    pre_seen: bool,
     actions: std::collections::VecDeque<crate::input::action::Action>,
     match_streak: u32,
     delivered_frame: Option<u64>,
@@ -2960,6 +3149,8 @@ mod replay_target_rekey_tests {
         let new = PlaceKey::new(4, 5, 6);
         let mut prefix = ReplayPrefix {
             target: old,
+            pre_place: None,
+            pre_seen: false,
             actions: std::collections::VecDeque::new(),
             match_streak: 0,
             delivered_frame: None,

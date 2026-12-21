@@ -869,3 +869,246 @@ mod snapshot_replay_fallback {
         );
     }
 }
+
+#[derive(States, Default, Debug, Clone, PartialEq, Eq, Hash)]
+enum TimedPhase {
+    #[default]
+    Menu,
+    Timed,
+}
+
+#[derive(Resource, Default, Debug)]
+struct TimedFrames(u32);
+
+/// The Menu leaves for Timed on a timer; KeyA does nothing. The key
+/// press lands inside the timer's transition window, so without
+/// confirmation the reaction detector would credit KeyA.
+fn timed_transition_game() -> App {
+    let mut app = App::new();
+    app.add_plugins(
+        bevy::DefaultPlugins
+            .build()
+            .disable::<bevy_winit::WinitPlugin>(),
+    );
+    app.init_state::<TimedPhase>()
+        .init_resource::<TimedFrames>()
+        .add_systems(Startup, setup)
+        .add_systems(
+            Update,
+            |mut frames: ResMut<TimedFrames>,
+             phase: Res<State<TimedPhase>>,
+             mut next: ResMut<NextState<TimedPhase>>| {
+                if *phase.get() == TimedPhase::Menu {
+                    frames.0 += 1;
+                    if frames.0 == 20 {
+                        next.set(TimedPhase::Timed);
+                    }
+                }
+            },
+        )
+        .add_systems(OnEnter(TimedPhase::Menu), || {})
+        .add_systems(OnEnter(TimedPhase::Timed), || {});
+    app
+}
+
+#[derive(States, Default, Debug, Clone, PartialEq, Eq, Hash)]
+enum NeededKeyPhase {
+    #[default]
+    Menu,
+    Level,
+}
+
+/// Only KeyN leaves Menu: the reaction is genuinely the key's.
+fn needed_key_game() -> App {
+    let mut app = App::new();
+    app.add_plugins(
+        bevy::DefaultPlugins
+            .build()
+            .disable::<bevy_winit::WinitPlugin>(),
+    );
+    app.init_state::<NeededKeyPhase>()
+        .add_systems(Startup, setup)
+        .add_systems(
+            Update,
+            |keys: Res<ButtonInput<KeyCode>>, mut next: ResMut<NextState<NeededKeyPhase>>| {
+                if keys.just_pressed(OPEN_KEY) {
+                    next.set(NeededKeyPhase::Level);
+                }
+            },
+        )
+        .add_systems(OnEnter(NeededKeyPhase::Menu), || {})
+        .add_systems(OnEnter(NeededKeyPhase::Level), || {});
+    app
+}
+
+fn key_scenario(keys: &[&str]) -> bevy_playtest::scenario::Scenario {
+    let keys: Vec<String> = keys.iter().map(|k| format!("\"{k}\"")).collect();
+    serde_json::from_str(&format!(
+        r#"{{"bot":{{"type":"explorer","seed":1,"raw_surface":{{"keys":[{}],"mouse_buttons":[]}}}},"duration_s":2.0,"tps":60}}"#,
+        keys.join(",")
+    ))
+    .unwrap()
+}
+
+/// A timed Menu transition that coincides with the KeyA press must not
+/// keep key credit: replaying the prefix without KeyA reaches the same
+/// Timed place.
+#[test]
+fn timed_transition_does_not_credit_the_key_after_replay_confirmation() {
+    let _slot = common::run_slot();
+    let scenario = key_scenario(&["KeyA"]);
+    // Non-vacuous: without replay confirmation the same fixtures credits
+    // KeyA (the timed transition lands inside its reaction window).
+    let mut app = timed_transition_game();
+    let unchecked = run_scenario(&mut app, &scenario).expect("run completes");
+    let unchecked_coverage = unchecked.coverage.expect("explorer coverage");
+    assert!(
+        unchecked_coverage.candidates_reacted >= 1,
+        "pre-confirm run must credit KeyA before replay proves otherwise: {unchecked_coverage:?}"
+    );
+    let report = run_scenario_with_archive(timed_transition_game, &scenario)
+        .expect("archived run completes");
+    let coverage = report.coverage.expect("explorer coverage");
+    assert!(
+        coverage.key_reactions_rejected >= 1,
+        "the timed transition claim must be rejected by replay: {coverage:?}"
+    );
+    assert_eq!(
+        coverage.candidates_reacted, 0,
+        "the rejected claim removes KeyA credit: {coverage:?}"
+    );
+    for row in &coverage.by_evidence {
+        assert_eq!(row.reacted, 0, "no tier credits a reacted key: {row:?}");
+    }
+}
+
+/// A key that is genuinely needed stays credited: the same replay
+/// without KeyN never reaches Level.
+#[test]
+fn key_needed_for_a_transition_keeps_its_credit() {
+    let _slot = common::run_slot();
+    let scenario = key_scenario(&["KeyN"]);
+    let report =
+        run_scenario_with_archive(needed_key_game, &scenario).expect("archived run completes");
+    let coverage = report.coverage.expect("explorer coverage");
+    assert!(
+        coverage.candidates_reacted >= 1,
+        "KeyN is necessary and stays credited: {coverage:?}"
+    );
+    assert!(
+        coverage.key_reactions_confirmed >= 1,
+        "the necessary key claim is confirmed by replay: {coverage:?}"
+    );
+}
+
+#[derive(States, Default, Debug, Clone, PartialEq, Eq, Hash)]
+enum ReuseKeyPhase {
+    #[default]
+    Menu,
+    Timed,
+    Done,
+}
+
+#[derive(Resource, Default, Debug)]
+struct ReuseKeyFrames(u32);
+
+/// The same KeyA has a timed-transition reaction at Menu (rejected) and
+/// a genuine reaction later at Timed (confirmed): rejecting the first
+/// claim must not erase the key's confirmed credit.
+fn reuse_key_game() -> App {
+    let mut app = App::new();
+    app.add_plugins(
+        bevy::DefaultPlugins
+            .build()
+            .disable::<bevy_winit::WinitPlugin>(),
+    );
+    app.init_state::<ReuseKeyPhase>()
+        .init_resource::<ReuseKeyFrames>()
+        .add_systems(Startup, setup)
+        .add_systems(
+            Update,
+            |keys: Res<ButtonInput<KeyCode>>,
+             phase: Res<State<ReuseKeyPhase>>,
+             mut frames: ResMut<ReuseKeyFrames>,
+             mut next: ResMut<NextState<ReuseKeyPhase>>| {
+                match phase.get() {
+                    ReuseKeyPhase::Menu => {
+                        frames.0 += 1;
+                        if frames.0 == 20 {
+                            next.set(ReuseKeyPhase::Timed);
+                        }
+                    }
+                    ReuseKeyPhase::Timed => {
+                        if keys.just_pressed(KeyCode::KeyA) {
+                            next.set(ReuseKeyPhase::Done);
+                        }
+                    }
+                    ReuseKeyPhase::Done => {}
+                }
+            },
+        )
+        .add_systems(OnEnter(ReuseKeyPhase::Menu), || {})
+        .add_systems(OnEnter(ReuseKeyPhase::Timed), || {})
+        .add_systems(OnEnter(ReuseKeyPhase::Done), || {});
+    app
+}
+
+#[test]
+fn rejected_timed_claim_does_not_erase_a_later_confirmed_reaction_of_the_same_key() {
+    let _slot = common::run_slot();
+    let mut scenario = key_scenario(&["KeyA"]);
+    scenario.duration_s = 5.0;
+    let report =
+        run_scenario_with_archive(reuse_key_game, &scenario).expect("archived run completes");
+    let coverage = report.coverage.expect("explorer coverage");
+    assert!(
+        coverage.key_reactions_rejected >= 1,
+        "the Menu timed claim is rejected: {coverage:?}"
+    );
+    assert!(
+        coverage.key_reactions_confirmed >= 1,
+        "the later Timed reaction is confirmed: {coverage:?}"
+    );
+    assert!(
+        coverage.candidates_reacted >= 1,
+        "KeyA keeps credit because a genuine reaction exists: {coverage:?}"
+    );
+}
+
+#[derive(Resource, Default, Debug)]
+struct CrashFrames(u32);
+
+/// The final episode panics after the explorer has emitted an action:
+/// its per-frame partial coverage must survive the crash, not be
+/// overwritten by a previous episode's stale coverage inputs.
+fn crashing_final_episode_game() -> App {
+    let mut app = App::new();
+    app.add_plugins(
+        bevy::DefaultPlugins
+            .build()
+            .disable::<bevy_winit::WinitPlugin>(),
+    )
+    .init_resource::<CrashFrames>()
+    .add_systems(Startup, setup)
+    .add_systems(Update, |mut frames: ResMut<CrashFrames>| {
+        frames.0 += 1;
+        if frames.0 == 20 {
+            panic!("boom");
+        }
+    });
+    app
+}
+
+#[test]
+fn crashed_final_episode_keeps_its_partial_coverage() {
+    let _slot = common::run_slot();
+    let scenario = key_scenario(&["KeyA"]);
+    let report = run_scenario_with_archive(crashing_final_episode_game, &scenario)
+        .expect("archived run completes");
+    assert!(report.metrics.crash_detected, "the final episode crashed");
+    let coverage = report.coverage.expect("partial coverage survives crash");
+    assert!(
+        coverage.candidates_seen >= 1 && coverage.candidates_tried >= 1,
+        "the crashed episode's partial coverage is kept: {coverage:?}"
+    );
+}

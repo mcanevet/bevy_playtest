@@ -334,6 +334,23 @@ pub struct CoverageSummary {
     /// emitted, in stable report order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub input_kinds_never_exercised: Vec<String>,
+    /// Key/chord reaction credits whose fresh-App replay confirmed the
+    /// key was necessary (archive episode driver only).
+    #[serde(default, skip_serializing_if = "is_zero_count")]
+    pub key_reactions_confirmed: usize,
+    /// Key/chord reaction credits rejected because the target place was
+    /// reached without the reacting action (timed transition).
+    #[serde(default, skip_serializing_if = "is_zero_count")]
+    pub key_reactions_rejected: usize,
+    /// Key/chord reaction credits left unconfirmed (cap, snapshot
+    /// restore, replay failure/crash, or reconstruction mismatch); their
+    /// credit is kept and disclosed here.
+    #[serde(default, skip_serializing_if = "is_zero_count")]
+    pub key_reactions_unconfirmed: usize,
+}
+
+fn is_zero_count(n: &usize) -> bool {
+    *n == 0
 }
 
 /// Per-evidence-tier candidate counts.

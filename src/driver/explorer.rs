@@ -383,6 +383,7 @@ pub(super) fn explorer_coverage(
     tried: &std::collections::BTreeSet<String>,
     reacted: &std::collections::BTreeSet<String>,
     tried_kinds: &std::collections::BTreeSet<&'static str>,
+    confirmations: (usize, usize, usize),
 ) -> crate::state::CoverageSummary {
     use crate::input::surface::Evidence;
     use crate::state::{CoverageSummary, EvidenceCoverage, COVERAGE_NEVER_TRIED_CAP};
@@ -457,6 +458,9 @@ pub(super) fn explorer_coverage(
         never_tried,
         input_kinds_exercised,
         input_kinds_never_exercised,
+        key_reactions_confirmed: confirmations.0,
+        key_reactions_rejected: confirmations.1,
+        key_reactions_unconfirmed: confirmations.2,
     }
 }
 

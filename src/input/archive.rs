@@ -125,6 +125,21 @@ pub(crate) struct PlaceIdentity {
     parts: PlaceParts,
 }
 
+impl PlaceIdentity {
+    /// The state/screen/content place key without the action-scoped
+    /// resource-change component: the world state a replay confirmation
+    /// compares (a timed transition changes state/screen/digest even
+    /// when an action window happened to latch an unrelated resource).
+    pub(crate) fn state_key(&self) -> PlaceKey {
+        PlaceKey::from_parts(
+            self.parts.state_config_hash,
+            self.parts.screen,
+            self.parts.content_digest,
+            0,
+        )
+    }
+}
+
 #[cfg(test)]
 impl PlaceIdentity {
     /// Test-only view of the policy-state ingredients (archive
