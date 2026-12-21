@@ -53,8 +53,8 @@ fn long_scenario() -> Scenario {
 }
 
 /// True if the report failed with a violation of the given rule.
-fn violated_with(status: PlaytestStatus, rules: &[String], rule: &str) -> bool {
-    status != PlaytestStatus::Pass && rules.iter().any(|r| r == rule)
+fn violated_with(status: &PlaytestStatus, rules: &[String], rule: &str) -> bool {
+    !status.is_pass() && rules.iter().any(|r| r == rule)
 }
 
 #[test]
@@ -75,7 +75,7 @@ fn detects_nan_transform() {
 
     crate::golden::check("fault_injection__detects_nan_transform", &report);
     assert!(
-        violated_with(report.status, &rule_names(&report), "finite_transforms"),
+        violated_with(&report.status, &rule_names(&report), "finite_transforms"),
         "expected finite_transforms violation, got {:?}: {:?}",
         report.status,
         report.violations
@@ -97,7 +97,7 @@ fn detects_out_of_bounds() {
 
     let report = run_scenario(&mut app, &short_scenario()).expect("run completes");
     assert!(
-        violated_with(report.status, &rule_names(&report), "nodes_in_bounds"),
+        violated_with(&report.status, &rule_names(&report), "nodes_in_bounds"),
         "expected nodes_in_bounds violation, got {:?}: {:?}",
         report.status,
         report.violations
@@ -143,7 +143,7 @@ fn detects_frozen_world() {
 
     let report = run_scenario(&mut app, &long_scenario()).expect("run completes");
     assert!(
-        violated_with(report.status, &rule_names(&report), "frozen_world"),
+        violated_with(&report.status, &rule_names(&report), "frozen_world"),
         "expected frozen_world violation, got {:?}: {:?}",
         report.status,
         report.violations
@@ -187,7 +187,7 @@ fn detects_warning_log() {
 
     let report = run_scenario(&mut app, &scenario).expect("run completes");
     assert!(
-        violated_with(report.status, &rule_names(&report), "log_warn"),
+        violated_with(&report.status, &rule_names(&report), "log_warn"),
         "expected log_warn violation, got {:?}: {:?}",
         report.status,
         report.violations
@@ -203,7 +203,7 @@ fn detects_panic() {
     let report = run_scenario(&mut app, &short_scenario()).expect("run completes");
     let names = rule_names(&report);
     assert!(
-        report.status == PlaytestStatus::Crash || violated_with(report.status, &names, "panic"),
+        report.status.is_crash() || violated_with(&report.status, &names, "panic"),
         "expected crash/panic status, got {:?}: {:?}",
         report.status,
         report.violations
@@ -218,7 +218,7 @@ fn detects_error_log() {
 
     let report = run_scenario(&mut app, &short_scenario()).expect("run completes");
     assert!(
-        violated_with(report.status, &rule_names(&report), "log_error"),
+        violated_with(&report.status, &rule_names(&report), "log_error"),
         "expected log_error violation, got {:?}: {:?}",
         report.status,
         report.violations
@@ -298,7 +298,7 @@ fn detects_error_log_from_worker_thread() {
 
     let report = run_scenario(&mut app, &short_scenario()).expect("run completes");
     assert!(
-        violated_with(report.status, &rule_names(&report), "log_error"),
+        violated_with(&report.status, &rule_names(&report), "log_error"),
         "worker-thread log_error must be captured, got {:?}: {:?}",
         report.status,
         report.violations
@@ -330,7 +330,7 @@ fn detects_error_log_multithreaded_schedule() {
 
     let report = run_scenario(&mut app, &scenario).expect("run completes");
     assert!(
-        violated_with(report.status, &rule_names(&report), "log_error"),
+        violated_with(&report.status, &rule_names(&report), "log_error"),
         "multi-threaded log_error must be captured, got {:?}: {:?}",
         report.status,
         report.violations

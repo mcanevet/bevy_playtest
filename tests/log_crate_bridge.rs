@@ -78,9 +78,8 @@ fn log_crate_warn_is_captured_and_gates_only_when_strict() {
             report.violations.iter().any(|v| v.rule == "log_warn"),
             "strict_warnings must not lose the entry, only gate on it: {report:?}"
         );
-        assert_eq!(
-            report.status,
-            PlaytestStatus::Fail,
+        assert!(
+            report.status.is_game_failure(),
             "strict_warnings escalates log-crate WARNs to gating failures"
         );
     }

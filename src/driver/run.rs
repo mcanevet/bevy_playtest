@@ -22,7 +22,7 @@ use super::{
     undelivered_input_findings, vacuity_findings, RunViolations, ScenarioResource,
 };
 use crate::discovery::source_scan;
-use crate::enums::{BotType, PlaytestStatus};
+use crate::enums::BotType;
 use crate::input::adapter::*;
 use crate::rules::Rule;
 use crate::scenario::{validate_scenario, Scenario, ScenarioError};
@@ -715,7 +715,7 @@ pub(super) fn run_scenario_inner(
     // pointing at naming the scenario. The file itself loads
     // after the run (the gate needs the FINAL violation snapshot);
     // this pre-pass only refuses impossible combinations early.
-    {
+    if !scenario.required {
         let explicit = std::env::var_os(crate::issues::ENV_ISSUES_FILE);
         if explicit.is_some() && scenario.name.is_none() {
             return Err(ScenarioError::Rejected(format!(
@@ -2683,13 +2683,46 @@ pub(super) fn run_scenario_inner(
         tps,
         &|name| snap.iter().any(|v| v.target == name),
     );
-    let status = crate::verdict::verdict(crash_detected, &snap, escalation, None);
+    let last_input = action_log
+        .last()
+        .map(|a| {
+            let details = a
+                .details
+                .as_deref()
+                .map(|d| format!(" ({d})"))
+                .unwrap_or_default();
+            format!("{} {} @ frame {}{}", a.source, a.action, a.frame, details)
+        })
+        .or_else(|| {
+            input_trace.last().map(|t| {
+                let status = match t.status {
+                    crate::state::InputDeliveryStatus::Delivered => "delivered",
+                    crate::state::InputDeliveryStatus::Undelivered => "undelivered",
+                    crate::state::InputDeliveryStatus::Unresolved => "unresolved",
+                };
+                format!("{} {} @ frame {} ({status})", t.kind, t.code, t.frame)
+            })
+        });
+    let inconclusive = settle_outcome.borrow().as_ref().and_then(|s| {
+        (s.outcome == crate::state::SettleResult::Timeout).then(|| "missing readiness".to_string())
+    });
+    let outcome_inputs = crate::verdict::OutcomeInputs {
+        crashed: crash_detected,
+        crash_phase: crash_detected.then(|| "run".to_string()),
+        crash_message: crash_detected.then(|| "run loop panicked".to_string()),
+        inconclusive,
+        tick: state.frame,
+        last_input,
+        ..Default::default()
+    };
+    let verdict = crate::verdict::classify(&outcome_inputs, &snap, escalation, None);
     let archive = explorer_archive.into_inner();
     let archive_summary = archive.as_ref().map(|a| a.summary());
     *archive_slot = archive;
     let mut report = PlaytestReport {
-        schema_version: 1,
-        status,
+        schema_version: 2,
+        status: verdict.status,
+        inconclusive_reason: verdict.inconclusive_reason,
         violations: snap,
         metrics,
         frame_count: state.frame,
@@ -2762,6 +2795,7 @@ pub(super) fn run_scenario_inner(
         // disagree with the split it classifies.
         escalation_context: Default::default(),
         scenario_name: scenario.name.clone(),
+        required_journey: scenario.required,
         // Issue-DB surfaces: stamped by the gate below (after every
         // row is final); None until then — parity with pre-gate
         // reports when no issues file was consulted.
@@ -2794,76 +2828,77 @@ pub(super) fn run_scenario_inner(
         // the report (presence pin) with its `issue` block attached.
         // Runs WITHOUT an issues file never enter this branch at all —
         // report bytes identical to today (parity doctrine).
-        let mut issues_load = crate::issues::LoadOutcome::resolve(None, scenario.name.as_deref())
-            .map_err(ScenarioError::Rejected)?;
-        if !issues_load.by_fingerprint.is_empty()
-            || !issues_load.dropped_notes.is_empty()
-            || !issues_load.entry_drop_notes.is_empty()
-        {
-            let key = crate::issues::scenario_key(scenario.name.as_deref());
-            let gate = crate::issues::adjudicate(
-                &report.violations,
-                &mut issues_load,
-                &key,
-                scenario.strict_warnings,
-                scenario.liveness.progress.require_surface,
-            );
-            for (v, m) in report.violations.iter_mut().zip(gate.matches.iter()) {
-                v.issue = m.clone();
-            }
-            // The gate's classification feeds the same verdict: a crash
-            // stays terminal (the gate still classifies and reports); NEW or
-            // REOPENED findings fail the run; a failing run whose gating
-            // findings are all known issues passes (see crate::verdict).
-            report.status = crate::verdict::verdict(
-                crash_detected,
-                &report.violations,
-                escalation,
-                Some(&gate),
-            );
-            report.issue_gate = Some(gate);
-        }
-        // Mint (memo §2.4): only when the opt-in env var is set — the
-        // discover->mint->commit flow. Always leaves the loud witness
-        // block, even when it minted/refused nothing. Lint mode refuses
-        // (plugin-side); a crash never reaches this tail by construction
-        // (review round-1 B2 fold: the mint block below is now GATED on
-        // the run not having crashed, making the `crashing runs never
-        // reach here` doc in issues.rs empirically true — a crash run
-        // mints nothing, updates nothing, refuses nothing).
-        if report.status != PlaytestStatus::Crash
-            && std::env::var_os(crate::issues::ENV_UPDATE_ISSUES).is_some_and(|v| !v.is_empty())
-        {
-            if let Some(path) = issues_load.path.as_deref() {
+        if !scenario.required {
+            let mut issues_load =
+                crate::issues::LoadOutcome::resolve(None, scenario.name.as_deref())
+                    .map_err(ScenarioError::Rejected)?;
+            if !issues_load.by_fingerprint.is_empty()
+                || !issues_load.dropped_notes.is_empty()
+                || !issues_load.entry_drop_notes.is_empty()
+            {
                 let key = crate::issues::scenario_key(scenario.name.as_deref());
-                match crate::issues::mint(
-                    path,
+                let gate = crate::issues::adjudicate(
                     &report.violations,
+                    &mut issues_load,
                     &key,
                     scenario.strict_warnings,
                     scenario.liveness.progress.require_surface,
-                    "in_process",
-                ) {
-                    Ok(m) => report.minted_issues = Some(m),
-                    Err(note) => {
-                        // Loud, never silent: a failed mint surfaces on
-                        // the report it was meant to witness.
-                        report.minted_issues = Some(crate::issues::MintedIssues {
-                            minted: vec![],
-                            updated: vec![],
-                            refused: vec![note],
-                        });
-                    }
+                );
+                for (v, m) in report.violations.iter_mut().zip(gate.matches.iter()) {
+                    v.issue = m.clone();
                 }
-            } else {
-                report.minted_issues = Some(crate::issues::MintedIssues {
-                    minted: vec![],
-                    updated: vec![],
-                    refused: vec![format!(
-                        "mint refused: no issues file resolvable ({} not set)",
-                        crate::issues::ENV_ISSUES_FILE
-                    )],
-                });
+                let reopened = crate::verdict::classify(
+                    &outcome_inputs,
+                    &report.violations,
+                    escalation,
+                    Some(&gate),
+                );
+                report.status = reopened.status;
+                report.inconclusive_reason = reopened.inconclusive_reason;
+                report.issue_gate = Some(gate);
+            }
+            // Mint (memo §2.4): only when the opt-in env var is set — the
+            // discover->mint->commit flow. Always leaves the loud witness
+            // block, even when it minted/refused nothing. Lint mode refuses
+            // (plugin-side); a crash never reaches this tail by construction
+            // (review round-1 B2 fold: the mint block below is now GATED on
+            // the run not having crashed, making the `crashing runs never
+            // reach here` doc in issues.rs empirically true — a crash run
+            // mints nothing, updates nothing, refuses nothing).
+            if !report.status.is_crash()
+                && std::env::var_os(crate::issues::ENV_UPDATE_ISSUES).is_some_and(|v| !v.is_empty())
+            {
+                if let Some(path) = issues_load.path.as_deref() {
+                    let key = crate::issues::scenario_key(scenario.name.as_deref());
+                    match crate::issues::mint(
+                        path,
+                        &report.violations,
+                        &key,
+                        scenario.strict_warnings,
+                        scenario.liveness.progress.require_surface,
+                        "in_process",
+                    ) {
+                        Ok(m) => report.minted_issues = Some(m),
+                        Err(note) => {
+                            // Loud, never silent: a failed mint surfaces on
+                            // the report it was meant to witness.
+                            report.minted_issues = Some(crate::issues::MintedIssues {
+                                minted: vec![],
+                                updated: vec![],
+                                refused: vec![note],
+                            });
+                        }
+                    }
+                } else {
+                    report.minted_issues = Some(crate::issues::MintedIssues {
+                        minted: vec![],
+                        updated: vec![],
+                        refused: vec![format!(
+                            "mint refused: no issues file resolvable ({} not set)",
+                            crate::issues::ENV_ISSUES_FILE
+                        )],
+                    });
+                }
             }
         }
     }
@@ -2894,63 +2929,84 @@ pub(super) fn finalize_merged_report(
     for v in report.violations.iter_mut() {
         v.issue = None;
     }
-    report.status = crate::verdict::verdict(crash_detected, &report.violations, escalation, None);
+    let inputs = crate::verdict::OutcomeInputs {
+        crashed: crash_detected,
+        crash_phase: crash_detected.then(|| "run".to_string()),
+        crash_message: crash_detected.then(|| "run loop panicked".to_string()),
+        tick: report.frame_count,
+        ..Default::default()
+    };
+    let verdict = crate::verdict::classify(&inputs, &report.violations, escalation, None);
+    report.status = verdict.status;
+    report.inconclusive_reason = verdict.inconclusive_reason;
     report.compute_finding_summary(
         scenario.strict_warnings,
         scenario.liveness.progress.require_surface,
     );
-    let mut issues_load = crate::issues::LoadOutcome::resolve(None, scenario.name.as_deref())
-        .map_err(ScenarioError::Rejected)?;
-    if !issues_load.by_fingerprint.is_empty()
-        || !issues_load.dropped_notes.is_empty()
-        || !issues_load.entry_drop_notes.is_empty()
-    {
-        let key = crate::issues::scenario_key(scenario.name.as_deref());
-        let gate = crate::issues::adjudicate(
-            &report.violations,
-            &mut issues_load,
-            &key,
-            scenario.strict_warnings,
-            scenario.liveness.progress.require_surface,
-        );
-        for (v, m) in report.violations.iter_mut().zip(gate.matches.iter()) {
-            v.issue = m.clone();
-        }
-        report.status =
-            crate::verdict::verdict(crash_detected, &report.violations, escalation, Some(&gate));
-        report.issue_gate = Some(gate);
-    }
-    if report.status != PlaytestStatus::Crash
-        && std::env::var_os(crate::issues::ENV_UPDATE_ISSUES).is_some_and(|v| !v.is_empty())
-    {
-        if let Some(path) = issues_load.path.as_deref() {
+    let mut issues_load = if scenario.required {
+        None
+    } else {
+        Some(
+            crate::issues::LoadOutcome::resolve(None, scenario.name.as_deref())
+                .map_err(ScenarioError::Rejected)?,
+        )
+    };
+    if let Some(issues_load) = issues_load.as_mut() {
+        if !issues_load.by_fingerprint.is_empty()
+            || !issues_load.dropped_notes.is_empty()
+            || !issues_load.entry_drop_notes.is_empty()
+        {
             let key = crate::issues::scenario_key(scenario.name.as_deref());
-            match crate::issues::mint(
-                path,
+            let gate = crate::issues::adjudicate(
                 &report.violations,
+                issues_load,
                 &key,
                 scenario.strict_warnings,
                 scenario.liveness.progress.require_surface,
-                "in_process",
-            ) {
-                Ok(m) => report.minted_issues = Some(m),
-                Err(note) => {
-                    report.minted_issues = Some(crate::issues::MintedIssues {
-                        minted: vec![],
-                        updated: vec![],
-                        refused: vec![note],
-                    });
-                }
+            );
+            for (v, m) in report.violations.iter_mut().zip(gate.matches.iter()) {
+                v.issue = m.clone();
             }
-        } else {
-            report.minted_issues = Some(crate::issues::MintedIssues {
-                minted: vec![],
-                updated: vec![],
-                refused: vec![format!(
-                    "mint refused: no issues file resolvable ({0} not set)",
-                    crate::issues::ENV_ISSUES_FILE
-                )],
-            });
+            let reopened =
+                crate::verdict::classify(&inputs, &report.violations, escalation, Some(&gate));
+            report.status = reopened.status;
+            report.inconclusive_reason = reopened.inconclusive_reason;
+            report.issue_gate = Some(gate);
+        }
+    }
+    if let Some(issues_load) = issues_load.as_ref() {
+        if !report.status.is_crash()
+            && std::env::var_os(crate::issues::ENV_UPDATE_ISSUES).is_some_and(|v| !v.is_empty())
+        {
+            if let Some(path) = issues_load.path.as_deref() {
+                let key = crate::issues::scenario_key(scenario.name.as_deref());
+                match crate::issues::mint(
+                    path,
+                    &report.violations,
+                    &key,
+                    scenario.strict_warnings,
+                    scenario.liveness.progress.require_surface,
+                    "in_process",
+                ) {
+                    Ok(m) => report.minted_issues = Some(m),
+                    Err(note) => {
+                        report.minted_issues = Some(crate::issues::MintedIssues {
+                            minted: vec![],
+                            updated: vec![],
+                            refused: vec![note],
+                        });
+                    }
+                }
+            } else {
+                report.minted_issues = Some(crate::issues::MintedIssues {
+                    minted: vec![],
+                    updated: vec![],
+                    refused: vec![format!(
+                        "mint refused: no issues file resolvable ({0} not set)",
+                        crate::issues::ENV_ISSUES_FILE
+                    )],
+                });
+            }
         }
     }
     Ok(())

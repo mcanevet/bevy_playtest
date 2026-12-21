@@ -380,7 +380,7 @@ fn explorer_crash_report_keeps_partial_coverage() {
         },
     );
     let report = run_scenario(&mut app, &scenario()).expect("crash run returns a report");
-    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Crash);
+    assert!(report.status.is_crash());
     let coverage = report
         .coverage
         .expect("explorer crash report keeps its partial coverage");

@@ -273,9 +273,8 @@ fn early_episode_gating_violation_survives_merge() {
         archive.replays_landed >= 1,
         "replay must have happened: {archive:?}"
     );
-    assert_eq!(
-        report.status,
-        bevy_playtest::report::PlaytestStatus::Fail,
+    assert!(
+        report.status.is_game_failure(),
         "episode 0 gating violation must fail the merged run: {:?}",
         report.violations
     );

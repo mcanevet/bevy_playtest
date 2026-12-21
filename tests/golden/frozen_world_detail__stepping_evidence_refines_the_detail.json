@@ -105,7 +105,7 @@
       "surface_hash": 13257347308741833543
     }
   ],
-  "schema_version": 1,
+  "schema_version": 2,
   "simulated_duration_s": 1.2,
   "state_digest": [
     {
@@ -478,7 +478,14 @@
     "schedules_never_run": [],
     "schedules_run": []
   },
-  "status": "fail",
+  "status": {
+    "game_failure": {
+      "first_unmet": "frozen_world @ world",
+      "last_input": null,
+      "observed": "no Transform or UI change for 31 frames — stepping but visually silent: the state digest kept changing while nothing moved, so the sim is running; presenter layers must write Transform/UI every frame to be observable",
+      "tick": 31
+    }
+  },
   "tps": 60,
   "ui_surface": {
     "complete": false,

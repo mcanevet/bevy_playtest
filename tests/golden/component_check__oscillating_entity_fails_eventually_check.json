@@ -373,7 +373,7 @@
       "surface_hash": 16075093708559791407
     }
   ],
-  "schema_version": 1,
+  "schema_version": 2,
   "simulated_duration_s": 3.0,
   "state_trace": {
     "notes": [
@@ -383,7 +383,14 @@
     "schedules_never_run": [],
     "schedules_run": []
   },
-  "status": "fail",
+  "status": {
+    "game_failure": {
+      "first_unmet": "component_check @ forward_progress",
+      "last_input": "bot key_press @ frame 173 (Digit2 hold=1)",
+      "observed": "authored intent missed its 2s deadline (~120 frames): the predicate never held. The check was authored as game intent and the game failed to fulfill it in time",
+      "tick": 0
+    }
+  },
   "tps": 60,
   "ui_surface": {
     "complete": false,

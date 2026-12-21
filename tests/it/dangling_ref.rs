@@ -270,7 +270,7 @@ fn dangling_target_fires_with_owner_type_and_target_named() {
         "finding names the target entity: {}",
         v.detail
     );
-    assert_eq!(report.status, PlaytestStatus::Fail);
+    assert!(report.status.is_game_failure());
 }
 
 // ---------------------------------------------------------------------------
@@ -396,7 +396,7 @@ fn unmarked_option_entity_field_fires_via_the_reflect_walk() {
         "finding names the unmarked component type: {}",
         v.detail
     );
-    assert_eq!(report.status, PlaytestStatus::Fail);
+    assert!(report.status.is_game_failure());
 }
 
 // ---------------------------------------------------------------------------
@@ -574,7 +574,7 @@ fn reflect_ignored_marked_field_fires_only_via_the_recorder_path() {
         "finding names the ghost (the reflection-invisible target): {}",
         v.detail
     );
-    assert_eq!(report.status, PlaytestStatus::Fail);
+    assert!(report.status.is_game_failure());
 }
 
 // ---------------------------------------------------------------------------
@@ -618,5 +618,5 @@ fn declared_but_never_judging_run_fires_the_oracles_own_vacuous_invariant() {
         "the vacuity finding names the invariant: {}",
         v.detail
     );
-    assert_eq!(report.status, PlaytestStatus::Fail);
+    assert!(report.status.is_game_failure());
 }

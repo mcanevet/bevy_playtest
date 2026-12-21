@@ -153,7 +153,7 @@ fn failing_invariant_is_not_held() {
         ),
     )
     .unwrap();
-    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
+    assert!(report.status.is_game_failure());
     assert!(report.held_invariants.is_empty());
 }
 
@@ -173,7 +173,7 @@ fn config_error_excludes_held_entry() {
         ),
     )
     .unwrap();
-    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
+    assert!(report.status.is_game_failure());
     assert!(report.held_invariants.is_empty());
 }
 
@@ -193,7 +193,7 @@ fn vacuous_invariant_gets_no_held_entry() {
     app.add_systems(Update, (tick_clock, wander));
     app.world_mut().spawn(Transform::from_xyz(0.0, 1.0, 0.0));
     let report = run_scenario(&mut app, &scenario_with_invariants(COINS_NONNEGATIVE)).unwrap();
-    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
+    assert!(report.status.is_game_failure());
     assert!(report.held_invariants.is_empty());
 }
 
@@ -275,7 +275,7 @@ fn held_section_round_trips_through_serde() {
     let json = serde_json::to_string(&old).unwrap();
     let back: bevy_playtest::report::PlaytestReport = serde_json::from_str(&json).unwrap();
     assert!(back.held_invariants.is_empty());
-    assert_eq!(back.schema_version, 1);
+    assert_eq!(back.schema_version, 2);
     // Component-tier wire contract: the component fields' wire names
     // and types round-trip exactly (the entry shapes finding 1's
     // all-selector fix emits depend on).
@@ -429,7 +429,7 @@ fn fired_stagnant_check_is_not_held() {
         ),
     )
     .unwrap();
-    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
+    assert!(report.status.is_game_failure());
     assert!(
         report
             .violations
@@ -717,7 +717,7 @@ fn failing_component_check_is_not_held() {
         ),
     )
     .unwrap();
-    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
+    assert!(report.status.is_game_failure());
     assert!(report.held_invariants.is_empty());
     assert!(report
         .violations
@@ -742,7 +742,7 @@ fn component_check_config_error_excludes_held_entry() {
         ),
     )
     .unwrap();
-    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
+    assert!(report.status.is_game_failure());
     assert!(report.held_invariants.is_empty());
 }
 
@@ -767,7 +767,7 @@ fn vacuous_component_check_gets_no_held_entry() {
         ),
     )
     .unwrap();
-    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
+    assert!(report.status.is_game_failure());
     assert!(
         report
             .violations
@@ -1128,7 +1128,7 @@ fn vacuous_pairwise_gets_no_held_entry() {
         .spawn((HeldRival, Transform::from_xyz(0.0, 0.0, 0.0)));
     let report =
         run_scenario(&mut app, &scenario_with_invariants(SEPARATION_NEARMISS_INV)).unwrap();
-    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
+    assert!(report.status.is_game_failure());
     assert!(report
         .violations
         .iter()

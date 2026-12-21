@@ -298,7 +298,7 @@
       "surface_hash": 7934033508920632411
     }
   ],
-  "schema_version": 1,
+  "schema_version": 2,
   "simulated_duration_s": 1.0,
   "state_trace": {
     "notes": [
@@ -308,7 +308,14 @@
     "schedules_never_run": [],
     "schedules_run": []
   },
-  "status": "fail",
+  "status": {
+    "game_failure": {
+      "first_unmet": "vacuous_run @ run",
+      "last_input": "bot key_press @ frame 45 (KeyW hold=1)",
+      "observed": "no entities to observe — the run is vacuous; spawn entities with a Transform or UiTransform so oracles have something to check",
+      "tick": 0
+    }
+  },
   "tps": 60,
   "ui_surface": {
     "complete": false,

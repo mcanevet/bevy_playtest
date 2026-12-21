@@ -115,17 +115,11 @@ fn pile_is_one_judged_episode_with_roster_evidence() {
     // The spatial finding is THE thing that fails the run: a crash
     // or early-exit never satisfies a litmus (a crash report's
     // findings are drained, not adjudicated).
-    assert_eq!(
-        report.status,
-        bevy_playtest::report::PlaytestStatus::Fail,
-        "the planted pile must fail the run — status {:?} with violations {:?}",
-        report.status,
-        report
+    assert!(report.status.is_game_failure(), "the planted pile must fail the run — status {:?} with violations {:?}", report.status, report
             .violations
             .iter()
             .map(|v| (v.rule.clone(), v.target.clone()))
-            .collect::<Vec<_>>()
-    );
+            .collect::<Vec<_>>());
 
     // The golden verdict is a COMPLEMENT pin too: exactly one
     // finding, and it is the pairwise one. A future refactor that
@@ -392,17 +386,11 @@ fn dropped_solve_record_flips_the_response_verdict() {
         .expect("mutated run must not panic the test harness")
         .expect("mutated solve-ledger run completes and reports");
 
-    assert_eq!(
-        report.status,
-        bevy_playtest::report::PlaytestStatus::Fail,
-        "the dropped record step must fail the run — status {:?} with violations {:?}",
-        report.status,
-        report
+    assert!(report.status.is_game_failure(), "the dropped record step must fail the run — status {:?} with violations {:?}", report.status, report
             .violations
             .iter()
             .map(|v| (v.rule.clone(), v.target.clone()))
-            .collect::<Vec<_>>()
-    );
+            .collect::<Vec<_>>());
     assert_eq!(
         report.violations.len(),
         1,
@@ -489,17 +477,11 @@ fn inverted_aura_blend_flips_the_tracks_verdict() {
         .expect("mutated run must not panic the test harness")
         .expect("mutated aura run completes and reports");
 
-    assert_eq!(
-        report.status,
-        bevy_playtest::report::PlaytestStatus::Fail,
-        "the inverted blend must fail the run — status {:?} with violations {:?}",
-        report.status,
-        report
+    assert!(report.status.is_game_failure(), "the inverted blend must fail the run — status {:?} with violations {:?}", report.status, report
             .violations
             .iter()
             .map(|v| (v.rule.clone(), v.target.clone()))
-            .collect::<Vec<_>>()
-    );
+            .collect::<Vec<_>>());
     assert_eq!(
         report.violations.len(),
         1,

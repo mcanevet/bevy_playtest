@@ -233,7 +233,7 @@
     }
   ],
   "scenario_name": "issue-t3a",
-  "schema_version": 1,
+  "schema_version": 2,
   "simulated_duration_s": 0.5,
   "state_trace": {
     "notes": [
@@ -243,7 +243,14 @@
     "schedules_never_run": [],
     "schedules_run": []
   },
-  "status": "fail",
+  "status": {
+    "game_failure": {
+      "first_unmet": "log_error @ my_game::physics",
+      "last_input": "bot key_press @ frame 29 (KeyA hold=1)",
+      "observed": "faulted past the rim (x30)",
+      "tick": 0
+    }
+  },
   "tps": 60,
   "ui_surface": {
     "complete": false,

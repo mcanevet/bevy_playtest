@@ -166,9 +166,8 @@ fn crash_status_implies_crash_detected_metric() {
     let mut app = minimal_app();
     app.add_systems(bevy_app::Update, || panic!("boom"));
     let report = run_scenario(&mut app, &scenario).unwrap();
-    assert_eq!(
-        report.status,
-        bevy_playtest::report::PlaytestStatus::Crash,
+    assert!(
+        report.status.is_crash(),
         "a panicking system must be classified as Crash"
     );
     assert!(

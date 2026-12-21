@@ -24,9 +24,7 @@ use crate::common;
 
 use bevy_app::prelude::*;
 use bevy_ecs::prelude::*;
-use bevy_playtest::{
-    report::PlaytestReport, report::PlaytestStatus, run_scenario, scenario::Scenario,
-};
+use bevy_playtest::{report::PlaytestReport, run_scenario, scenario::Scenario};
 use bevy_transform::prelude::*;
 
 /// Short grace so tests run fast: liveness.timeout_s drives the grace
@@ -97,7 +95,7 @@ fn stepping_evidence_refines_the_detail() {
         "frozen_world_detail__stepping_evidence_refines_the_detail",
         &report,
     );
-    assert_ne!(report.status, PlaytestStatus::Crash, "run crashed");
+    assert!(!report.status.is_crash(), "run crashed");
 
     let entry = frozen_entry(&report);
     assert!(

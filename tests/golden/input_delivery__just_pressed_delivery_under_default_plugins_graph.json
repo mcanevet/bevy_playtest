@@ -257,7 +257,7 @@
     }
   ],
   "scenario_name": "delivery",
-  "schema_version": 1,
+  "schema_version": 2,
   "simulated_duration_s": 2.0,
   "state_trace": {
     "notes": [

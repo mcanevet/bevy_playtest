@@ -435,8 +435,21 @@ struct ScenarioFlags {
 fn typed_status(status: &Result<String, String>) -> Option<PlaytestStatus> {
     status.as_ref().ok().and_then(|s| match s.as_str() {
         "pass" => Some(PlaytestStatus::Pass),
-        "fail" => Some(PlaytestStatus::Fail),
-        "crash" => Some(PlaytestStatus::Crash),
+        "game_failure" => Some(PlaytestStatus::GameFailure {
+            first_unmet: None,
+            tick: None,
+            observed: None,
+            last_input: None,
+        }),
+        "crash" => Some(PlaytestStatus::Crash {
+            phase: "unknown".into(),
+            message: None,
+            location: None,
+        }),
+        "config_rejected" => Some(PlaytestStatus::ConfigRejected { errors: vec![] }),
+        "inconclusive" => Some(PlaytestStatus::Inconclusive {
+            reason: String::new(),
+        }),
         _ => None,
     })
 }
@@ -552,7 +565,7 @@ pub fn run_sweep(config: &SweepConfig) -> Result<SweepReport, BatteryError> {
     let mut crashed: Vec<u64> = Vec::new();
     for o in &outcomes {
         let status = typed_status(&o.member.status).expect("infra handled above");
-        if status == PlaytestStatus::Crash {
+        if status.is_crash() {
             // A crashed run certifies nothing, however the violation
             // bookkeeping shook out (same doctrine as
             // `run_and_expect_scoped_findings`): always gates.
@@ -560,7 +573,7 @@ pub fn run_sweep(config: &SweepConfig) -> Result<SweepReport, BatteryError> {
             // would otherwise be double-listed under unrecordable
             // failures too.
             crashed.push(o.member.seed);
-        } else if status != PlaytestStatus::Pass {
+        } else if !status.is_pass() {
             let gating_uncovered = o.report.as_ref().is_some_and(|r| {
                 r.violations.iter().any(|v| {
                     !is_progress_informational_public(

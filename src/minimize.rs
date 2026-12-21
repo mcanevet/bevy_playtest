@@ -41,7 +41,6 @@
 use bevy_app::App;
 
 use crate::driver::run_scenario;
-use crate::enums::PlaytestStatus;
 use crate::input::action::{compile, Action, Op};
 use crate::scenario::{
     GamepadAxisInput, GamepadButtonInput, GamepadConnectInput, KeyPressInput, MotionInput,
@@ -82,7 +81,7 @@ impl FailureSignature {
     /// the earliest violation (`violations` is sorted by
     /// `first_frame`).
     pub fn of(report: &PlaytestReport) -> Option<Self> {
-        if report.status == PlaytestStatus::Crash {
+        if report.status.is_crash() {
             return Some(Self::Crash);
         }
         report.violations.first().map(|v| Self::Violation {
@@ -98,7 +97,7 @@ impl FailureSignature {
     /// Does this report exhibit the same failure?
     pub fn matches(&self, report: &PlaytestReport) -> bool {
         match self {
-            Self::Crash => report.status == PlaytestStatus::Crash,
+            Self::Crash => report.status.is_crash(),
             Self::Violation { rule, target } => report.violations.iter().any(|v| {
                 v.rule == *rule
                     && match target {

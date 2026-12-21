@@ -207,7 +207,7 @@ fn lint_e2e_aggregates_all_errors_and_exits_1() {
     // violations entries (the amendment's channel).
     let report: serde_json::Value =
         serde_json::from_slice(&std::fs::read(&report_path).unwrap()).unwrap();
-    assert_eq!(report["status"], "fail", "{report}");
+    assert!(report["status"].get("game_failure").is_some(), "{report}");
     assert_eq!(report["harness_mode"], "lint", "{report}");
     let violations = report["violations"].as_array().unwrap();
     assert!(
@@ -404,7 +404,7 @@ fn lint_e2e_stage2_typo_resource_name() {
     );
     let report: serde_json::Value =
         serde_json::from_slice(&std::fs::read(&report_path).unwrap()).unwrap();
-    assert_eq!(report["status"], "fail", "{report}");
+    assert!(report["status"].get("game_failure").is_some(), "{report}");
     assert!(
         report["violations"]
             .as_array()
@@ -460,7 +460,7 @@ fn lint_e2e_gated_rule_still_probes_its_selector() {
     );
     let report: serde_json::Value =
         serde_json::from_slice(&std::fs::read(&report_path).unwrap()).unwrap();
-    assert_eq!(report["status"], "fail", "{report}");
+    assert!(report["status"].get("game_failure").is_some(), "{report}");
     let violations = report["violations"].as_array().unwrap();
     assert!(
         violations.iter().any(|v| v["rule"] == "lint_finding"
@@ -633,7 +633,7 @@ fn lint_e2e_stage2_nodes_in_bounds_unknown_selector_is_a_finding() {
     );
     let report: serde_json::Value =
         serde_json::from_slice(&std::fs::read(&report_path).unwrap()).unwrap();
-    assert_eq!(report["status"], "fail", "{report}");
+    assert!(report["status"].get("game_failure").is_some(), "{report}");
     assert!(
         report["violations"]
             .as_array()
@@ -762,7 +762,7 @@ fn lint_e2e_stage2_typo_progress_marker_is_a_finding() {
     );
     let report: serde_json::Value =
         serde_json::from_slice(&std::fs::read(&report_path).unwrap()).unwrap();
-    assert_eq!(report["status"], "fail", "{report}");
+    assert!(report["status"].get("game_failure").is_some(), "{report}");
     assert!(
         report["violations"]
             .as_array()
@@ -923,7 +923,7 @@ fn lint_e2e_probe_crash_reports_crash_and_exits_2() {
     );
     let report: serde_json::Value =
         serde_json::from_slice(&std::fs::read(&report_path).unwrap()).unwrap();
-    assert_eq!(report["status"], "crash", "{report}");
+    assert!(report["status"].get("crash").is_some(), "{report}");
     assert_eq!(report["harness_mode"], "lint", "{report}");
     assert!(
         report["error"].is_string(),

@@ -153,6 +153,12 @@ pub struct Scenario {
     /// render/audio warnings that are benign without a GPU.
     #[serde(default)]
     pub strict_warnings: bool,
+    /// Mark this scenario as a required journey. Required journeys run
+    /// with the issue gate disabled: open/muted issues can never turn a
+    /// failing journey into a pass. Default false (ordinary scenarios
+    /// retain the issue-gate behavior).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub required: bool,
     #[serde(default = "default_duration")]
     pub duration_s: f32,
     #[serde(default)]

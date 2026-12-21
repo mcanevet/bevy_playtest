@@ -120,7 +120,7 @@ fn takeover_end_to_end_pass_and_fail() {
     assert_eq!(out.status.code(), Some(exit_code::FAIL));
     let report: serde_json::Value =
         serde_json::from_slice(&std::fs::read(&report_path).unwrap()).unwrap();
-    assert_eq!(report["status"], "fail", "{report}");
+    assert!(report["status"].get("game_failure").is_some(), "{report}");
     // The fail must come from THE declared invariant (bounds), not from
     // an unrelated violation (e.g. a stray error log) — otherwise the
     // test proves nothing about invariant evaluation itself.
@@ -128,6 +128,53 @@ fn takeover_end_to_end_pass_and_fail() {
     assert!(
         rules.contains(&"nodes_in_bounds"),
         "expected nodes_in_bounds among {rules:?}: {report}"
+    );
+}
+
+#[test]
+fn takeover_failure_stderr_summary_has_outcome_fields_and_rerun() {
+    let _slot = common::run_slot();
+    let dir = unique_dir("stderr-summary");
+    let scenario_path = dir.join("fail.json");
+    let report_path = dir.join("fail.json.report.json");
+    std::fs::write(
+        &scenario_path,
+        r#"{"bot":{"type":"scripted","key_presses":[{"key":"KeyW","frame":1}]},
+            "duration_s":0.1,"tps":60,
+            "invariants":[{"name":"bounds","rule":"nodes_in_bounds",
+                          "min_x":-1.0,"max_x":1.0}]}"#,
+    )
+    .unwrap();
+    let out = spawn_game(
+        Some(scenario_path.to_str().unwrap()),
+        Some(report_path.to_str().unwrap()),
+        &[],
+    );
+    assert_eq!(out.status.code(), Some(exit_code::GAME_FAILURE));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    let first_ten: Vec<&str> = stderr.lines().take(10).collect();
+    let block = first_ten.join("\n");
+    for needle in [
+        "outcome: game_failure",
+        "first_unmet:",
+        "observed:",
+        "tick:",
+        "last_input:",
+        "rerun:",
+        "BEVY_PLAYTEST_SCENARIO=",
+    ] {
+        assert!(
+            block.contains(needle),
+            "missing {needle:?} in first 10 lines: {block}"
+        );
+    }
+    assert!(
+        block.contains("nodes_in_bounds"),
+        "first_unmet must name the violated rule: {block}"
+    );
+    assert!(
+        block.contains("KeyW") || block.contains("key_press"),
+        "last_input must name the last input: {block}"
     );
 }
 
@@ -193,14 +240,15 @@ fn takeover_rejection_writes_skeleton_report() {
     let text = std::fs::read_to_string(&report_path)
         .unwrap_or_else(|_| panic!("no rejection skeleton at {report_path:?}"));
     let report: serde_json::Value = serde_json::from_str(&text).unwrap();
-    assert_eq!(report["status"], "fail", "skeleton status: {text}");
+    let errors = report["status"]["config_rejected"]["errors"]
+        .as_array()
+        .unwrap_or_else(|| panic!("skeleton status must be ConfigRejected: {text}"));
+    assert!(!errors[0].as_str().unwrap().is_empty(), "{text}");
     assert_eq!(report["harness_mode"], "takeover_config");
     let violations = report["violations"].as_array().unwrap();
     assert!(
-        violations
-            .iter()
-            .any(|v| v["rule"] == "config_error" && !v["detail"].as_str().unwrap().is_empty()),
-        "skeleton must carry a config_error entry with the reason: {text}"
+        !violations.iter().any(|v| v["rule"] == "config_error"),
+        "a rejected config must not be reported as Fail + config_error: {text}"
     );
 
     // GREEN side (negative control): an explicit ENV_REPORT must be
@@ -217,7 +265,16 @@ fn takeover_rejection_writes_skeleton_report() {
     let text = std::fs::read_to_string(&explicit)
         .unwrap_or_else(|_| panic!("no skeleton at explicit {explicit:?}"));
     let report: serde_json::Value = serde_json::from_str(&text).unwrap();
-    assert_eq!(report["violations"][0]["rule"], "config_error");
+    assert!(
+        report["status"]["config_rejected"]["errors"][0]
+            .as_str()
+            .is_some_and(|e| !e.is_empty()),
+        "explicit skeleton must carry ConfigRejected errors: {text}"
+    );
+    assert!(
+        report["violations"].as_array().unwrap().is_empty(),
+        "{text}"
+    );
 
     // Discriminating control: a PASSING run's report never carries a
     // config_error entry (the skeleton fires on rejection only).
@@ -484,7 +541,7 @@ fn all_selector_runs_on_stock_game_without_annotations() {
     assert_eq!(out.status.code(), Some(exit_code::FAIL));
     let report: serde_json::Value =
         serde_json::from_slice(&std::fs::read(&tight_report).unwrap()).unwrap();
-    assert_eq!(report["status"], "fail", "{report}");
+    assert!(report["status"].get("game_failure").is_some(), "{report}");
 }
 
 #[test]
@@ -551,14 +608,22 @@ fn verify_replay_is_rejected_with_exit_3_and_report() {
     assert_stderr_contains(&out, "how-to-prove-a-scenario-is-deterministic");
     let report: serde_json::Value =
         serde_json::from_slice(&std::fs::read(&report_path).unwrap()).unwrap();
-    assert_eq!(report["status"], "fail", "{report}");
+    let errors = report["status"]["config_rejected"]["errors"]
+        .as_array()
+        .unwrap_or_else(|| panic!("withdrawn replay must report ConfigRejected: {report}"));
     assert!(
-        report["violations"]
+        errors
+            .iter()
+            .any(|e| e.as_str().unwrap().contains("withdrawn")),
+        "{report}"
+    );
+    assert!(
+        !report["violations"]
             .as_array()
             .unwrap()
             .iter()
             .any(|v| v["rule"] == "config_error"),
-        "today's rejection report carries config_error: {report}"
+        "rejection must not be Fail + config_error: {report}"
     );
     assert!(report.get("replay_verified").is_none(), "{report}");
 }
@@ -665,11 +730,11 @@ fn takeover_rejects_knob_passivized_after_override_application() {
     let text = std::fs::read_to_string(&report_path)
         .unwrap_or_else(|_| panic!("no rejection skeleton at {report_path:?}"));
     let report: serde_json::Value = serde_json::from_str(&text).unwrap();
-    let details: Vec<String> = report["violations"]
+    let details: Vec<String> = report["status"]["config_rejected"]["errors"]
         .as_array()
         .map(|arr| {
             arr.iter()
-                .filter_map(|v| v["detail"].as_str().map(str::to_string))
+                .filter_map(|v| v.as_str().map(str::to_string))
                 .collect()
         })
         .unwrap_or_default();

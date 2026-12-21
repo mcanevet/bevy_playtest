@@ -110,12 +110,7 @@ fn panicking_game_system_yields_crash_status_with_violation() {
     let mut app = minimal_app();
     app.add_systems(bevy_app::Update, exploding_system);
     let report = run_scenario(&mut app, &scenario).unwrap();
-    assert_eq!(
-        report.status,
-        bevy_playtest::report::PlaytestStatus::Crash,
-        "status: {:?}",
-        report.status
-    );
+    assert!(report.status.is_crash(), "status: {:?}", report.status);
     let panic_violations: Vec<_> = report
         .violations
         .iter()
@@ -145,9 +140,8 @@ fn game_log_error_yields_log_error_violation() {
         .collect();
     assert!(!log_violations.is_empty(), "{:?}", report.violations);
     assert!(log_violations[0].detail.contains("score went negative"));
-    assert_eq!(
-        report.status,
-        bevy_playtest::report::PlaytestStatus::Fail,
+    assert!(
+        report.status.is_game_failure(),
         "log_error must gate by default"
     );
 }
@@ -198,7 +192,7 @@ fn nan_transform_yields_finite_transforms_violation() {
         "{:?}",
         report.violations
     );
-    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
+    assert!(report.status.is_game_failure());
 }
 
 #[test]
@@ -264,7 +258,7 @@ fn scenario_bounds_are_enforced_per_axis() {
         "{:?}",
         report.violations
     );
-    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
+    assert!(report.status.is_game_failure());
 }
 
 /// An entity escaping along the Z axis must be caught like X/Y escapes.

@@ -1,8 +1,8 @@
 # Replay certification (withdrawn)
 
 `verify_replay: true` is **withdrawn and rejected**. Setting it is a
-config error: the takeover exits 3 with a report carrying a
-`config_error` entry, and an in-process `run_scenario` returns a
+config rejection: the takeover exits 3 with a report whose status is
+`ConfigRejected`, and an in-process `run_scenario` returns a
 `ScenarioError::Rejected`.
 
 Why: the two-pass certifier could report a verified run without

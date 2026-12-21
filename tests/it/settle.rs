@@ -188,7 +188,7 @@ fn control_without_settle_the_frame0_check_fails() {
     );
     let mut app = se_app(false);
     let report = run_scenario(&mut app, &scenario).expect("run");
-    assert_eq!(report.status, PlaytestStatus::Fail);
+    assert!(report.status.is_game_failure());
     assert!(report.violations.iter().any(|v| v.rule == "resource_check"));
 }
 
@@ -197,7 +197,8 @@ fn control_without_settle_the_frame0_check_fails() {
 // ---------------------------------------------------------------------------
 
 /// Deadline twin: a game that NEVER marks ready must hard-fail at the
-/// settle deadline — status Fail, one `settle_deadline` finding, no
+/// settle deadline — status Inconclusive (missing readiness), one
+/// `settle_deadline` finding, no
 /// recorded frames, settle block `{timeout, via_hook: false}`, and no
 /// oracle findings from the (thousands of) suppressed settle updates.
 ///
@@ -212,11 +213,10 @@ fn deadline_never_ready_gates() {
     let scenario = se_scenario(r#""settle_assets": true, "settle_deadline_s": 0.2"#);
     let mut app = se_app(true);
     let report = run_scenario(&mut app, &scenario).expect("run");
+    assert!(report.status.is_inconclusive(), "{:?}", report.status);
     assert_eq!(
-        report.status,
-        PlaytestStatus::Fail,
-        "{:?}",
-        report.violations
+        report.inconclusive_reason.as_deref(),
+        Some("missing readiness")
     );
     let finding = report
         .violations
@@ -258,12 +258,7 @@ fn hook_failed_gates() {
     });
     let scenario = se_scenario(r#""settle_assets": true"#);
     let report = run_scenario(&mut app, &scenario).expect("run");
-    assert_eq!(
-        report.status,
-        PlaytestStatus::Fail,
-        "{:?}",
-        report.violations
-    );
+    assert!(report.status.is_game_failure(), "{:?}", report.violations);
     let finding = report
         .violations
         .iter()
@@ -320,7 +315,7 @@ fn settle_window_suppresses_log_findings() {
         }
     });
     let report2 = run_scenario(&mut app2, &scenario).expect("run");
-    assert_eq!(report2.status, PlaytestStatus::Fail);
+    assert!(report2.status.is_game_failure());
     assert!(report2
         .violations
         .iter()
@@ -341,7 +336,7 @@ fn panic_during_settle_remains_crash() {
     });
     let scenario = se_scenario(r#""settle_assets": true"#);
     let report = run_scenario(&mut app, &scenario).expect("run");
-    assert_eq!(report.status, PlaytestStatus::Crash, "{:?}", report.status);
+    assert!(report.status.is_crash(), "{:?}", report.status);
 }
 
 // ---------------------------------------------------------------------------

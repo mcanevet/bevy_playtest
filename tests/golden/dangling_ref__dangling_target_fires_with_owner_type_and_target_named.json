@@ -123,7 +123,7 @@
       "surface_hash": 9577805622648362520
     }
   ],
-  "schema_version": 1,
+  "schema_version": 2,
   "simulated_duration_s": 2.0,
   "state_digest": [
     {
@@ -615,7 +615,14 @@
     "schedules_never_run": [],
     "schedules_run": []
   },
-  "status": "fail",
+  "status": {
+    "game_failure": {
+      "first_unmet": "dangling_entity_ref @ refs_stay_live",
+      "last_input": null,
+      "observed": "component 'it::dangling_ref::CarryingRef' on entity 11v0 holds a reference to despawned entity 10v0; a game-owned component pointing at a vanished entity is a state bug the moment it exists",
+      "tick": 1
+    }
+  },
   "tps": 60,
   "ui_surface": {
     "complete": false,

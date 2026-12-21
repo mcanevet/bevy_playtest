@@ -400,6 +400,10 @@ pub struct StateTypeCoverage {
 pub struct PlaytestReport {
     pub schema_version: u32,
     pub status: crate::enums::PlaytestStatus,
+    /// Lower-precedence evidence-loss signal retained even when a higher
+    /// outcome (Crash, ConfigRejected) wins precedence.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inconclusive_reason: Option<String>,
     pub violations: Vec<ViolationEntry>,
     pub metrics: Metrics,
     pub frame_count: u64,
@@ -688,6 +692,11 @@ pub struct PlaytestReport {
     /// key findings exactly as the child would.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scenario_name: Option<String>,
+    /// Whether the scenario declared itself a required journey. Required
+    /// journeys bypass the issue gate entirely (open/muted issues can
+    /// never turn a failure into a pass).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub required_journey: bool,
     /// Issue-DB adjudication block (memo `.local/design-issue-db.md`
     /// v3.1): per-violation issue matches (`NewOrRegressed` gate),
     /// the issue_gate counts, hygiene notes (orphans, load
@@ -992,8 +1001,13 @@ pub struct ReportCapture {
 impl PlaytestReport {
     pub fn crashed_empty() -> Self {
         Self {
-            schema_version: 1,
-            status: crate::enums::PlaytestStatus::Crash,
+            schema_version: 2,
+            status: crate::enums::PlaytestStatus::Crash {
+                phase: "unknown".to_string(),
+                message: None,
+                location: None,
+            },
+            inconclusive_reason: None,
             violations: vec![],
             metrics: Default::default(),
             frame_count: 0,
@@ -1055,6 +1069,7 @@ impl PlaytestReport {
             finding_summary: None,
             escalation_context: EscalationContext::default(),
             scenario_name: None,
+            required_journey: false,
             // Crash stub: no issues file was consulted, nothing
             // was minted (a crash run mints nothing, by design).
             issue_gate: None,
@@ -1101,6 +1116,31 @@ impl PlaytestReport {
         self.minted_issues
             .as_ref()
             .and_then(|m| serde_json::to_value(m).ok())
+    }
+
+    /// Human-readable last input observed in the report's own logs:
+    /// the last action_log entry, else the last input_trace press, else
+    /// None (honest placeholder handled by callers).
+    pub fn last_input_text(&self) -> Option<String> {
+        if let Some(a) = self.action_log.last() {
+            let details = a
+                .details
+                .as_deref()
+                .map(|d| format!(" ({d})"))
+                .unwrap_or_default();
+            return Some(format!(
+                "{} {} @ frame {}{}",
+                a.source, a.action, a.frame, details
+            ));
+        }
+        self.input_trace.last().map(|t| {
+            let status = match t.status {
+                InputDeliveryStatus::Delivered => "delivered",
+                InputDeliveryStatus::Undelivered => "undelivered",
+                InputDeliveryStatus::Unresolved => "unresolved",
+            };
+            format!("{} {} @ frame {} ({status})", t.kind, t.code, t.frame)
+        })
     }
 
     /// Sorted, deduplicated list of violation rule names — for

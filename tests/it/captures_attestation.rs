@@ -581,7 +581,7 @@ fn pre_rider_report_row_json_still_deserializes() {
     let old = bevy_playtest::report::PlaytestReport::crashed_empty();
     let json = serde_json::to_string(&old).unwrap();
     let back: bevy_playtest::report::PlaytestReport = serde_json::from_str(&json).unwrap();
-    assert_eq!(back.schema_version, 1);
+    assert_eq!(back.schema_version, 2);
     assert!(back.captures.is_empty());
 }
 

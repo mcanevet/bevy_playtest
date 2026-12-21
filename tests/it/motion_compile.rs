@@ -174,9 +174,8 @@ fn aim_at_point_enters_region_it_aims_at() {
         "motion_compile__aim_at_point_enters_region_it_aims_at",
         &report,
     );
-    assert_eq!(
-        report.status,
-        bevy_playtest::report::PlaytestStatus::Fail,
+    assert!(
+        report.status.is_game_failure(),
         "aimed actor must walk into the pillar region (flight signature)"
     );
     let rules: Vec<&str> = report.violations.iter().map(|v| v.rule.as_str()).collect();

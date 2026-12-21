@@ -115,21 +115,71 @@ impl std::fmt::Display for CheckOp {
     }
 }
 
-/// Playtest report status.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+/// Top-level outcome of a playtest run.
+///
+/// The wire format is externally tagged (`"pass"` for the unit variant,
+/// `{"game_failure": {...}}` etc. for the structured variants). The
+/// precedence used when several signals are present is
+/// `ConfigRejected > Crash > Inconclusive > GameFailure > Pass`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PlaytestStatus {
     Pass,
-    Fail,
-    Crash,
+    GameFailure {
+        first_unmet: Option<String>,
+        tick: Option<u64>,
+        observed: Option<String>,
+        last_input: Option<String>,
+    },
+    Crash {
+        phase: String,
+        message: Option<String>,
+        location: Option<String>,
+    },
+    ConfigRejected {
+        errors: Vec<String>,
+    },
+    Inconclusive {
+        reason: String,
+    },
+}
+
+impl PlaytestStatus {
+    pub fn is_pass(&self) -> bool {
+        matches!(self, Self::Pass)
+    }
+    pub fn is_game_failure(&self) -> bool {
+        matches!(self, Self::GameFailure { .. })
+    }
+    pub fn is_crash(&self) -> bool {
+        matches!(self, Self::Crash { .. })
+    }
+    pub fn is_config_rejected(&self) -> bool {
+        matches!(self, Self::ConfigRejected { .. })
+    }
+    pub fn is_inconclusive(&self) -> bool {
+        matches!(self, Self::Inconclusive { .. })
+    }
+    /// Exit code contract for the takeover and battery parents.
+    pub fn exit_code(&self) -> i32 {
+        match self {
+            Self::Pass => 0,
+            Self::GameFailure { .. } => 1,
+            Self::Crash { .. } => 2,
+            Self::ConfigRejected { .. } => 3,
+            Self::Inconclusive { .. } => 4,
+        }
+    }
 }
 
 impl std::fmt::Display for PlaytestStatus {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let s = match self {
             Self::Pass => "pass",
-            Self::Fail => "fail",
-            Self::Crash => "crash",
+            Self::GameFailure { .. } => "game_failure",
+            Self::Crash { .. } => "crash",
+            Self::ConfigRejected { .. } => "config_rejected",
+            Self::Inconclusive { .. } => "inconclusive",
         };
         f.write_str(s)
     }
@@ -250,6 +300,64 @@ impl std::fmt::Display for SpatialFrame {
         match self {
             Self::Local => f.write_str("local"),
             Self::Global => f.write_str("global"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod status_tests {
+    use super::PlaytestStatus;
+
+    #[test]
+    fn outcome_exit_codes_and_wire_shape() {
+        let cases = [
+            (PlaytestStatus::Pass, 0, serde_json::json!("pass")),
+            (
+                PlaytestStatus::GameFailure {
+                    first_unmet: Some("bounds @ world".into()),
+                    tick: Some(4),
+                    observed: Some("out of bounds".into()),
+                    last_input: Some("scripted key W @ frame 3".into()),
+                },
+                1,
+                serde_json::json!({"game_failure": {
+                    "first_unmet": "bounds @ world",
+                    "tick": 4,
+                    "observed": "out of bounds",
+                    "last_input": "scripted key W @ frame 3"
+                }}),
+            ),
+            (
+                PlaytestStatus::Crash {
+                    phase: "run".into(),
+                    message: Some("boom".into()),
+                    location: None,
+                },
+                2,
+                serde_json::json!({"crash": {
+                    "phase": "run", "message": "boom", "location": null
+                }}),
+            ),
+            (
+                PlaytestStatus::ConfigRejected {
+                    errors: vec!["bad".into()],
+                },
+                3,
+                serde_json::json!({"config_rejected": {"errors": ["bad"]}}),
+            ),
+            (
+                PlaytestStatus::Inconclusive {
+                    reason: "missing readiness".into(),
+                },
+                4,
+                serde_json::json!({"inconclusive": {"reason": "missing readiness"}}),
+            ),
+        ];
+        for (status, code, wire) in cases {
+            assert_eq!(status.exit_code(), code);
+            assert_eq!(serde_json::to_value(&status).unwrap(), wire);
+            let back: PlaytestStatus = serde_json::from_value(wire).unwrap();
+            assert_eq!(back, status);
         }
     }
 }

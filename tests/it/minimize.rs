@@ -116,9 +116,8 @@ fn explorer_action_log_failure_minimizes() {
     .unwrap();
     let mut app = app_fixture();
     let report = run_scenario(&mut app, &scen).unwrap();
-    assert_eq!(
-        report.status,
-        bevy_playtest::report::PlaytestStatus::Fail,
+    assert!(
+        report.status.is_game_failure(),
         "explorer fixture must fail once it presses a scoring key; report: {report:?}"
     );
     assert!(
@@ -135,7 +134,7 @@ fn explorer_action_log_failure_minimizes() {
     );
     let mut app2 = app_fixture();
     let rep2 = run_scenario(&mut app2, &outcome.regression_scenario).unwrap();
-    assert_eq!(rep2.status, bevy_playtest::report::PlaytestStatus::Fail);
+    assert!(rep2.status.is_game_failure());
     assert!(rep2
         .violations
         .iter()
@@ -166,9 +165,8 @@ fn not_reproducible_is_loud() {
     let _ = RUNS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     let scen = scenario(3);
     let report = run_scenario(&mut app, &scen).unwrap();
-    assert_eq!(
-        report.status,
-        bevy_playtest::report::PlaytestStatus::Crash,
+    assert!(
+        report.status.is_crash(),
         "first-run crash fixture must crash; retune if not — a vacuous twin lies"
     );
     match minimize_failure_with_budget(app_fixture, &scen, &report, None, 100) {
@@ -194,9 +192,8 @@ fn budget_exhaustion_returns_best_so_far() {
     let scen = scenario(11);
     let mut app = app_fixture();
     let report = run_scenario(&mut app, &scen).unwrap();
-    assert_eq!(
-        report.status,
-        bevy_playtest::report::PlaytestStatus::Fail,
+    assert!(
+        report.status.is_game_failure(),
         "budget fixture must fail at seed 11; retune if not — a vacuous twin lies"
     );
     let outcome = minimize_failure_with_budget(app_fixture, &scen, &report, None, 3)
@@ -210,9 +207,8 @@ fn budget_exhaustion_returns_best_so_far() {
     // a sequence that was never verified.
     let mut app2 = app_fixture();
     let rep2 = run_scenario(&mut app2, &outcome.regression_scenario).unwrap();
-    assert_eq!(
-        rep2.status,
-        bevy_playtest::report::PlaytestStatus::Fail,
+    assert!(
+        rep2.status.is_game_failure(),
         "best-so-far must still reproduce the signature"
     );
 }
@@ -237,7 +233,7 @@ fn single_press_minimum_is_reachable() {
     .unwrap();
     let mut app = app_fixture();
     let report = run_scenario(&mut app, &scen).unwrap();
-    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
+    assert!(report.status.is_game_failure());
 
     let outcome = minimize_failure_with_budget(app_fixture, &scen, &report, None, 500)
         .expect("single-press minimum must be reachable (round-1 G1: the empty-candidate probe must validate)");
@@ -250,7 +246,7 @@ fn single_press_minimum_is_reachable() {
     // The regression replays and fails with no inputs beyond the one.
     let mut app2 = app_fixture();
     let rep2 = run_scenario(&mut app2, &outcome.regression_scenario).unwrap();
-    assert_eq!(rep2.status, bevy_playtest::report::PlaytestStatus::Fail);
+    assert!(rep2.status.is_game_failure());
     assert!(rep2
         .violations
         .iter()
@@ -274,7 +270,7 @@ fn zero_press_minimum_is_reachable() {
     .unwrap();
     let mut app = app_fixture();
     let report = run_scenario(&mut app, &scen).unwrap();
-    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
+    assert!(report.status.is_game_failure());
 
     let outcome = minimize_failure_with_budget(app_fixture, &scen, &report, None, 500)
         .expect("zero-press minimum must be reachable (round-1 G1)");
@@ -287,7 +283,7 @@ fn zero_press_minimum_is_reachable() {
     assert!(outcome.regression_scenario.single_bot().passive);
     let mut app2 = app_fixture();
     let rep2 = run_scenario(&mut app2, &outcome.regression_scenario).unwrap();
-    assert_eq!(rep2.status, bevy_playtest::report::PlaytestStatus::Fail);
+    assert!(rep2.status.is_game_failure());
     assert!(rep2
         .violations
         .iter()
@@ -306,7 +302,7 @@ fn zero_budget_is_loud() {
     let scen = scenario(42);
     let mut app = app_fixture();
     let report = run_scenario(&mut app, &scen).unwrap();
-    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
+    assert!(report.status.is_game_failure());
     match minimize_failure_with_budget(app_fixture, &scen, &report, None, 0) {
         Err(MinimizeError::BudgetExhaustedBeforeHonorCheck) => {}
         Err(e) => panic!("expected BudgetExhaustedBeforeHonorCheck, got {e:?}"),
@@ -362,11 +358,7 @@ fn seeded_nondet_failure_is_not_reproducible() {
     let scen = scenario(9);
     let mut app = consuming_app();
     let report = run_scenario(&mut app, &scen).unwrap();
-    assert_eq!(
-        report.status,
-        bevy_playtest::report::PlaytestStatus::Fail,
-        "consumption fixture must fail at seed 9 (budget 0->4); retune if not — a vacuous twin lies"
-    );
+    assert!(report.status.is_game_failure(), "consumption fixture must fail at seed 9 (budget 0->4); retune if not — a vacuous twin lies");
     // The honor replay starts with the budget SPENT: every press
     // scores nothing and the full log comes back clean ->
     // NotReproducible.
@@ -400,11 +392,7 @@ fn passive_recording_refuses_loudly() {
     // zero_tolerance still fails ONLY if score moved, which it cannot
     // (passive). Instead the invariant fails on the very first frame:
     // score_mz starts at 0... "below 0" fails immediately.
-    assert_eq!(
-        report.status,
-        bevy_playtest::report::PlaytestStatus::Fail,
-        "zero_tolerance must fail on a passive run (0 is not < 0... check 'below' semantics); retune if not"
-    );
+    assert!(report.status.is_game_failure(), "zero_tolerance must fail on a passive run (0 is not < 0... check 'below' semantics); retune if not");
     match minimize_failure_with_budget(app_fixture, &scen, &report, None, 10) {
         Err(MinimizeError::NoReplayableInputs) => {}
         Err(e) => panic!("expected NoReplayableInputs, got {e:?}"),
