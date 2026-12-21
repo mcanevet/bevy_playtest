@@ -338,7 +338,7 @@ fn t_multi_3_same_key_overlap_emits_per_bot_messages() {
 /// same one-wide doorway; the lower-id-wins contention resolves
 /// (avatar 0 passes, avatar 1 waits).
 #[test]
-fn t_multi_4_two_players_through_the_doorway_are_deterministic() {
+fn t_multi_4_two_players_through_the_doorway_resolve_by_id() {
     let _slot = common::run_slot();
     let scenario: Scenario = serde_json::from_str(
         r#"{
@@ -362,7 +362,13 @@ fn t_multi_4_two_players_through_the_doorway_are_deterministic() {
     // scripted players live through the doorway, and the law held
     // (lower id advanced farther; neither clip through the band).
     let mut app = mb_doorway_app();
-    bevy_playtest::run_scenario(&mut app, &scenario).expect("run completes");
+    let report = bevy_playtest::run_scenario(&mut app, &scenario).expect("run completes");
+    assert_eq!(
+        report.status,
+        bevy_playtest::report::PlaytestStatus::Pass,
+        "{:?}",
+        report.violations
+    );
     let mut avatars = app.world_mut().query::<(&MbAvatar, &Transform)>();
     let xs: Vec<(usize, f32)> = avatars
         .iter(app.world())

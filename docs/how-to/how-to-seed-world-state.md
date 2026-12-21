@@ -7,8 +7,8 @@ mid-scenario patch of an anchor the game places at startup. The
 `ensure` section plants that state through the reflected-type
 vocabulary the invariants already use, then the harness runs
 exactly as it always has — the seed is ordinary game state in
-every downstream sense: oracles judge it, fingerprints cover it,
-the minimizer carries it.
+every downstream sense: oracles judge it, the state digest (when
+recorded) covers it, the minimizer carries it.
 
 ## Which field types hydrate: use `String`, not `&'static str`
 

@@ -1788,10 +1788,10 @@ Document-only limitations (allowed, no rejection):
   deterministic, not the spawn order.
 - `ReplayPass` (`bevy_playtest::ReplayPass`, `Pass::A`/`Pass::B`) is a
   harness resource inserted before the first update for settle-enabled
-  runs (always `Pass::A` now that replay certification is withdrawn); on
-  non-settle runs it is ABSENT — absence means pass A, so a resource
-  entity does not shift entity IDs or progress counts in non-settle
-  reports. Games/twins MAY branch on it for DIAGNOSTIC purposes only;
+  runs (the driver inserts `Pass::A` when no label was pre-inserted, now
+  that replay certification is withdrawn); on non-settle runs it is
+  ABSENT — absence means pass A, so a resource entity does not shift
+  entity IDs or progress counts in non-settle reports. Games/twins MAY branch on it for DIAGNOSTIC purposes only;
   production game behavior must never depend on it. Both it and
   `PlaytestSettleReady` are `bevy_playtest::` types: invisible to the
   state digest and capability census.
@@ -1822,8 +1822,8 @@ The `ensure` section seeds world state before the harness hands
 control to the game: it plants resources, spawns entities, and
 patches existing ones, all through the reflected-type vocabulary
 the invariants already use. Seeded state is GAME state in every
-downstream sense — oracles judge it, fingerprints cover it, the
-minimizer carries it — so a seed that trips an invariant fails
+downstream sense — oracles judge it, the state digest (when recorded)
+covers it, the minimizer carries it — so a seed that trips an invariant fails
 the run exactly as if the game had drifted there itself.
 
 <!-- doc-lint: skip — the fragment below illustrates the ensure

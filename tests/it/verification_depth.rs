@@ -38,6 +38,10 @@ fn verify_replay_is_rejected_in_process() {
     let scenario = scenario_json(r#","verify_replay":true"#);
     let mut app = moving_cube_app();
     let err = run_scenario(&mut app, &scenario).expect_err("verify_replay must be rejected");
+    assert!(
+        matches!(err, bevy_playtest::scenario::ScenarioError::Rejected(_)),
+        "must be the Rejected variant: {err:?}"
+    );
     let msg = err.to_string();
     assert!(msg.contains("withdrawn"), "{msg}");
     assert!(
@@ -78,6 +82,11 @@ fn digest_recording_opt_in_populates_report() {
     assert_eq!(
         report.state_digest[0].frame, 0,
         "first digest must be at frame 0"
+    );
+    assert_eq!(
+        report.state_digest.len(),
+        report.frame_count as usize,
+        "one state digest per recorded frame"
     );
     for w in report.state_digest.windows(2) {
         assert_eq!(w[1].frame, w[0].frame + 1, "frames must be consecutive");

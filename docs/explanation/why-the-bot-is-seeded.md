@@ -14,11 +14,10 @@ the report's `action_log` is the bot's action record.
 
 The scenario seed still matters for the game process. The battery feeds
 it to the deterministic OS-randomness shim (`getrandom()` interception)
-so a game whose own startup randomness goes through libc sees the same
-stream across runs and seed-sweep members. `BEVY_PLAYTEST_SEED` overrides
-the declared seed for a single run, and the report's reproduction line
-carries the effective seed. The default scheduler makes no seed-based choices given the same
-observed state and history. The Linux shim (currently on by default in
-battery runs) can vary calls to the intercepted `getrandom` symbol. A
-game can still be nondeterministic if it uses an uncovered entropy
-source or wall-clock reads.
+on Linux. `BEVY_PLAYTEST_SEED` overrides the declared seed for a single
+run, and the report's reproduction line carries the effective seed. The
+default scheduler makes no seed-based choices given the same observed
+state and history. The Linux shim (currently on by default in battery
+runs) can vary calls to the intercepted `getrandom` symbol. A game can
+still be nondeterministic if it uses an uncovered entropy source or
+wall-clock reads.

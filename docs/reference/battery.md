@@ -62,8 +62,8 @@ for `cargo test` integration:
   the run outright
 - `run_with_config(&BatteryConfig)` — explicit config:
   `BatteryConfig { binary, scenario, timeout_secs, seed_override }`
-  (`seed_override` reproduces a sweep member exactly; see the
-  sweep how-to)
+  (`seed_override` overrides the scenario's `bot.seed`; see the seed
+  caveat in the README)
 - `BatteryError` — infrastructure failures only: `Spawn`, `Timeout`,
   `NoReport` (game exited before reporting), `ReportParse`,
   `ConfigRejected` (the takeover was rejected at config load — exit 3

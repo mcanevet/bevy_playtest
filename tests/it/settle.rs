@@ -641,5 +641,9 @@ fn lint_rejects_verify_replay_with_settle_and_friends() {
         se_scenario(r#""settle_assets": true, "verify_replay": true, "record_digest": true"#);
     let err = bevy_playtest::scenario::validate_scenario(&scenario)
         .expect_err("verify_replay must be rejected");
+    assert!(
+        matches!(err, bevy_playtest::scenario::ScenarioError::Rejected(_)),
+        "must be the Rejected variant: {err:?}"
+    );
     assert!(err.to_string().contains("withdrawn"), "{err}");
 }

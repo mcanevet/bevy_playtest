@@ -16,7 +16,7 @@ What remains:
 - `record_digest: true` records a per-frame state digest series on the
   report as an **observation**, not a pass/fail certification.
 - For reproducibility, seed the game from the environment and avoid
-  wall-clock and unorder-iteration dependence; see the
+  wall-clock and unordered-iteration dependence; see the
   [deterministic boot reference](../reference/deterministic-boot.md).
 - `settle_assets: true` still provides a pre-frame-0 settle prelude,
   but it is no longer combined with replay comparison.

@@ -34,9 +34,9 @@
 //! - NO HarnessInjected marker (axis-3b):
 //!   a seeded entity VIOLATES a pairwise_separation rule
 //!   (selectors see it — there is no marker filter in the
-//!   archetype walk), and its pose joins the replay fingerprint
-//!   (the digest/fingerprint walks subtract ONLY harness probe
-//!   entities, digest.rs:106-128).
+//!   archetype walk), and its pose joins the state digest when
+//!   recorded (the digest walks subtract ONLY harness probe
+//!   entities).
 
 // RED status (the multi_bots precedent 33eb9bb): the `ensure` key
 // does not exist on the Scenario DTO yet, and `deny_unknown_fields`
@@ -953,7 +953,7 @@ fn t_ensure_7_file_scenario_resolves_inside_the_built_binary() {
 }
 
 // ---------------------------------------------------------------------------
-// T-ENSURE-8 NO-MARKER PIN (both sides: selector + fingerprint)
+// T-ENSURE-8 NO-MARKER PIN (selector side)
 // ---------------------------------------------------------------------------
 
 /// SELECTOR SIDE (positive control, Mutant B): the fixture spawns

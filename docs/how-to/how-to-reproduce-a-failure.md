@@ -1,12 +1,12 @@
 # Reproduce a failure
 
-A failing playtest is a reproducer by construction — the seed makes bot input
-deterministic.
+A failing playtest is a reproducer unless the game depends on unseeded state.
 
 1. **Re-run the same scenario verbatim.** The bot seed lives in the scenario
-   file; the same seed replays the identical key sequence, so the failure
+   file. Scripted inputs replay identically; the explorer scheduler makes no
+   seed-based choices given the same observed state and history. The failure
    recurs unless it depends on unseeded state (wall clock, unseeded game RNG,
-   unordered iteration — which the replay-divergence check exists to expose).
+   unordered iteration) or the game observes a different state first.
 2. **Run locally** rather than in CI to iterate quickly:
    `BEVY_PLAYTEST_SCENARIO=<scenario.json> cargo run --features playtest`
    inside the game crate, or run the failing test directly. The

@@ -500,11 +500,9 @@ fn run_takeover(app: &mut App, config: &TakeoverConfig) -> ! {
         }
     }
     // Seed override: applied AFTER scenario loading and BEFORE the
-    // pass/replay dispatch so it covers every branch the takeover
-    // can take — builtin literals, file scenarios and duration
-    // variants alike. Pass B (replay) is a fresh child
-    // process re-running the same scenario env, so it inherits the
-    // override from the environment automatically. A non-u64 value
+    // run dispatch so it covers every branch the takeover can take —
+    // builtin literals, file scenarios and duration variants alike.
+    // A non-u64 value
     // is a config error, not a warning — this is a REPRO knob, and
     // a typo'd seed that silently runs the declared seed instead is
     // the worst possible failure mode (the operator believes they
@@ -526,11 +524,9 @@ fn run_takeover(app: &mut App, config: &TakeoverConfig) -> ! {
             ),
         }
     }
-    // Validate the ORIGINAL scenario constraints before any child
-    // marker clears schedule_shuffle_seed and before dispatching to a
-    // wrapper. Driver validation runs after those clears, so without
-    // this the takeover path would silently accept conflicting
-    // schedule_shuffle_seed that in-process rejects.
+    // Validate the ORIGINAL scenario constraints before any dispatch
+    // wrapper. Driver validation runs later, so without this the
+    // takeover path could accept conflicts that in-process rejects.
     // Lint mode keeps its own aggregate walker below.
     let lint_mode = std::env::var_os(ENV_LINT).is_some();
     if !lint_mode {
@@ -1420,10 +1416,10 @@ fn write_report(path: &str, report: &crate::state::PlaytestReport) -> Result<(),
 
 /// `DefaultPlugins` equivalent that plays well with [`PlaytestPlugin`].
 ///
-/// Optional sugar: with plain `DefaultPlugins` + [`PlaytestPlugin`]
-/// (plugin added after the group) the takeover runner already replaces
-/// winit's event loop, so no window appears. This group exists for games
-/// that prefer an explicit headless plugin graph.
+/// Use `PlaytestDefaultPlugins`: bevy_winit builds its event loop at
+/// plugin build and otherwise needs a display, so a runner swap alone is
+/// too late on a display-less host. `RenderPlugin` still needs a GPU
+/// adapter (hardware or lavapipe).
 ///
 /// - No env vars set: identical to `bevy::DefaultPlugins` (pure pass-through).
 /// - [`ENV_SCENARIO`] or [`ENV_HEADLESS`] set: drops

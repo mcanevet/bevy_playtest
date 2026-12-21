@@ -313,7 +313,6 @@ recorded key substituted at least one token; unused keys reject at load), and
   behavior differs from release (`#[cfg(debug_assertions)]` keys)
 - `schedule_shuffle_seed` (absent when canonical order): the deterministic
   shuffle seed actually applied to every Bevy schedule on this single run.
-
 - `settle` (absent when the scenario did not set `settle_assets: true`, and
   absent on crash stubs): the settle prelude's outcome — `{ ran, outcome,
   updates, deadline_s, via_hook }`. `outcome` is `quiet` (the game marked

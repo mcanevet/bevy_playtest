@@ -1,9 +1,7 @@
-//! Zero-annotation demo "game" with HIDDEN RESOURCE-ONLY
-//! NONDETERMINISM: a reflected game resource (`GameClock`) is driven
-//! from the wall clock, while no Transform ever changes. The narrow
-//! replay fingerprint (Transform-only) stays blind to it; only the
-//! broadened state digest sees it. Used by e2e tests as the
-//! takeover-mode digest-handoff negative control.
+//! Zero-annotation demo "game" with hidden resource-only
+//! nondeterminism: a reflected game resource (`GameClock`) is driven
+//! from the wall clock, while no Transform ever changes. Used by the
+//! lint probe and digest tests.
 fn main() {
     use bevy_app::prelude::*;
     use bevy_ecs::prelude::*;

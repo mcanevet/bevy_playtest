@@ -1,7 +1,7 @@
 # Add a planted bug to the oracle benchmark
 
 The oracle benchmark measures built-in oracle recall, time-to-finding
-and false alarms on realistic planted bugs. See
+and false alarms on planted bugs. See
 [`benchmark/README.md`](../../benchmark/README.md) for the full
 manifest/report reference.
 

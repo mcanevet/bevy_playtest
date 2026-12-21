@@ -145,24 +145,24 @@ explains how.
 
 ## 5. Make it repeat
 
-Same seed → same key sequence → same bot behavior. A failing run
-reproduces identically on every re-run — that's the feature. So when a
-failure appears, we don't roll the dice again: we leave the seed alone,
-re-run to reproduce while we debug the game, and the same seed proves
-the fix — the run passes again only when the game actually changed.
+Same seed → same bot behavior given the same observed state. A failing
+run is expected to reproduce on a re-run, so when a failure appears we
+leave the seed alone and re-run to reproduce while we debug the game.
 
-One qualification: bot input itself is deterministic (authored scripted
+Bot input itself is deterministic by construction (authored scripted
 timelines or the explorer scheduler), while game-side randomness and
-wall-clock reads are not controlled by the bot seed — the battery's
-deterministic OS-randomness shim can seed covered game `getrandom()` calls
-from the scenario seed, but an unchanged game can still produce a
-different verdict. The battery leaves replay verification off; to
-prove determinism itself, see
-[prove a scenario is deterministic](../how-to/how-to-prove-a-scenario-is-deterministic.md).
+wall-clock reads are not controlled by the bot seed. The default
+scheduler makes no seed-based choices given the same observed state and
+history. The Linux shim (currently on by default in battery runs) can
+vary calls to the intercepted `getrandom` symbol, so an unchanged game
+can still produce a different verdict. The harness does not currently
+certify determinism; see
+[deterministic boot](../reference/deterministic-boot.md) for causes and
+game-side fixes.
 
 Every bot is seeded internally, so declaring nothing is sufficient for
-reproducible bot behavior. When you need a specific seed, you can
-declare one in an authored scenario (see step 6 below).
+the battery's default bot. When you need a specific seed, declare one in
+an authored scenario (see step 6 below).
 
 ## 6. Author your own scenario (optional)
 
@@ -213,10 +213,10 @@ for scripted input.
 ## Wrap-up
 
 We now have a playtest that any contributor can run with plain
-`cargo test`, that replays the bot's inputs bit-for-bit from its seed,
-and that fails loudly the moment the game misbehaves.
+`cargo test`, with deterministic bot inputs, and that fails loudly the
+moment the game misbehaves.
 
 When you're ready for the next step — the exact JSON fields, scripting
-scripted input, proving determinism, or the reasoning behind the
-design — the [how-to guides](../how-to/), [reference](../reference/)
-and [explanation](../explanation/) are the places to go.
+input, or the reasoning behind the design — the
+[how-to guides](../how-to/), [reference](../reference/) and
+[explanation](../explanation/) are the places to go.

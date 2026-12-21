@@ -1,6 +1,6 @@
-//! Replay-settle prelude (issue #299): an opt-in, game-asserted
-//! readiness gate for deterministic replay verification of games
-//! with asynchronous startup asset instantiation.
+//! Settle prelude (issue #299): an opt-in, game-asserted
+//! readiness gate for games with asynchronous startup asset
+//! instantiation.
 //!
 //! The mechanism in one breath: when the scenario sets
 //! `settle_assets: true`, the driver runs a PRE-frame-0 prelude —
@@ -10,9 +10,9 @@
 //! (or a hard wall-clock deadline expires, which is a GATING
 //! violation, never a silent pass) — and only then starts the
 //! recorded tick loop, so recorded frame 0 is the first post-settle
-//! tick. Every prelude update is unrecorded: no oracle, capture,
-//! digest or fingerprint observation happens during it, and the
-//! settle updates consume no frame budget.
+//! tick. Every prelude update is unrecorded: no oracle, capture or
+//! digest observation happens during it, and the settle updates
+//! consume no frame budget.
 //!
 //! What zero-delta does NOT freeze (disclosed in the reference docs):
 //! the NUMBER of updates and wall-clock state (`Instant::now`,
@@ -37,16 +37,17 @@ use bevy_ecs::resource::Resource;
 /// extend passes without notice.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pass {
-    /// First pass (plain runs and the first verified pass).
+    /// Pass A (the only pass current runs label; historical pass B
+    /// is retained for report/game compatibility).
     A,
-    /// Second verified pass (fresh App or fresh child process).
+    /// Historical second verified pass label.
     B,
 }
 
 /// Harness resource carrying the current replay pass (see [`Pass`]).
-/// Inserted before the first update for settle-enabled runs and
-/// pass-B runs; absent on non-settle pass-A runs (absence means
-/// pass A). Invisible to the state digest and capability census (a
+/// Inserted before the first update for settle-enabled runs when the
+/// game has not pre-inserted one; absent on non-settle runs (absence
+/// means pass A). Invisible to the state digest and capability census (a
 /// `bevy_playtest::` type, excluded by the harness-path ownership
 /// filters).
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]

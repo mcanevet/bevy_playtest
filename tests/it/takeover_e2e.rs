@@ -548,6 +548,7 @@ fn verify_replay_is_rejected_with_exit_3_and_report() {
         String::from_utf8_lossy(&out.stderr),
     );
     assert_stderr_contains(&out, "withdrawn");
+    assert_stderr_contains(&out, "how-to-prove-a-scenario-is-deterministic");
     let report: serde_json::Value =
         serde_json::from_slice(&std::fs::read(&report_path).unwrap()).unwrap();
     assert_eq!(report["status"], "fail", "{report}");

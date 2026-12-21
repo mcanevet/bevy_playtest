@@ -14,8 +14,8 @@ Public API surface for integrators.
   "healthy" (includes `ui_surface` under the
   `takeover` feature)
 - [Battery](battery.md) — entry points (`run_scenario`,
-  verified replay, JUnit output), the `run`/`run_and_expect_*`
-  helpers, the plugins, and the takeover runner's exit codes
+  JUnit output), the `run`/`run_and_expect_*` helpers, the plugins, and
+  the takeover runner's exit codes
 - [DynamicWorld snapshots](dynamic-world-snapshots.md) — opt-in,
   reflect-complete world snapshot/restore with digest verification, input
   replay fallback, and `snapshot_replay` provenance
