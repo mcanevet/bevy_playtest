@@ -95,6 +95,11 @@ pub struct ViolationEntry {
     /// raw text are unaffected.
     #[serde(rename = "_meta", skip_serializing_if = "Option::is_none", default)]
     pub meta: Option<crate::discovery::surface::ViolationMeta>,
+    /// Capture phase for sink-captured findings (panic/log/system_error):
+    /// one of `setup`, `prelude`, `run`, `finalize`. Absent on findings
+    /// produced by the driver oracles.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub phase: Option<String>,
     /// The issue-DB adjudication block (`{id, status}`, additive:
     /// present only when this finding matched a fingerprint in the
     /// run's issues file — open/muted => reported-but-not-gating;
@@ -169,6 +174,7 @@ impl Violations {
             detail: prefixed.clone(),
             last_detail: prefixed.clone(),
             meta: None,
+            phase: None,
             issue: None,
         });
         entry.count += 1;
@@ -353,6 +359,10 @@ fn is_zero_count(n: &usize) -> bool {
     *n == 0
 }
 
+fn is_zero_u32(n: &u32) -> bool {
+    *n == 0
+}
+
 /// Per-evidence-tier candidate counts.
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct EvidenceCoverage {
@@ -443,7 +453,8 @@ pub struct PlaytestReport {
     /// `Some(false)` = another tracing subscriber won the write-once
     /// global default (typically DefaultPlugins' LogPlugin), so
     /// log_error/log_warn findings are under-reported. The run also
-    /// carries an informational `log_capture_lost` violation.
+    /// carries a `log_capture_lost` violation and fails closed as
+    /// Inconclusive (unless Crash wins precedence).
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub log_capture_available: Option<bool>,
     /// Whether the log→tracing bridge (log crate → global tracing
@@ -453,9 +464,16 @@ pub struct PlaytestReport {
     /// wgpu/naga, any log-crate user) are invisible to
     /// log_error/log_warn even though `log_capture_available` may be
     /// `true`. Distinguishes the compound-lost case from
-    /// subscriber-loss alone. Absent on stubs and pre-field reports.
+    /// subscriber-loss alone; false also fails closed as Inconclusive.
+    /// Absent on stubs and pre-field reports.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub log_bridge_available: Option<bool>,
+    /// Number of capture events dropped during this run (buffer cap,
+    /// lock contention, suppression drops). Sticky: any non-zero value
+    /// means evidence was lost and a log/panic-gated run becomes
+    /// `Inconclusive`. Absent means zero.
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub capture_lost: u32,
     /// The deterministic schedule shuffle seed actually applied to
     /// this single run (`schedule_shuffle_seed` scenario knob), if
     /// any. Absent = canonical schedule order (no shuffle).
@@ -1021,6 +1039,7 @@ impl PlaytestReport {
             effective_params: None,
             log_capture_available: None,
             log_bridge_available: None,
+            capture_lost: 0,
             schedule_shuffle_seed: None,
             // Crashed-before-reporting stub: no settle phase ever ran.
             settle: None,
@@ -1267,6 +1286,7 @@ impl PlaytestReport {
             detail: msg.to_string(),
             last_detail: msg.to_string(),
             meta: None,
+            phase: None,
             // The gate never consulted an issue file here (this is
             // the pre-run rejection path — there is no finding to
             // adjudicate yet).
@@ -1355,6 +1375,7 @@ mod tests {
                 detail: String::new(),
                 last_detail: String::new(),
                 meta: None,
+                phase: None,
                 issue: None,
             })
             .collect();

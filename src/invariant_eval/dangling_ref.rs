@@ -537,6 +537,7 @@ pub(crate) fn audit_dangling_entity_ref(
                     inv.name
                 ),
                 meta: None,
+                phase: None,
                 issue: None,
             });
         }

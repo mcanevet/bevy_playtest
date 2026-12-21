@@ -2,8 +2,8 @@
 //! like tracing's global default. When another `log` backend wins it
 //! BEFORE the harness installs its bridge, log-crate events can never
 //! reach the capture layer — the run must admit it via an
-//! informational `log_bridge_lost` violation instead of implying the
-//! `log` ecosystem was watched.
+//! `log_bridge_lost` violation and fail closed with `Inconclusive`
+//! instead of implying the `log` ecosystem was watched.
 //!
 //! Own test binary: claiming the global `log` logger (and thereby
 //! forcing the bridge to lose) is a process-wide, irreversible act,
@@ -11,7 +11,6 @@
 //! log_crate_bridge tests.
 
 use bevy_app::App;
-use bevy_playtest::report::PlaytestStatus;
 use bevy_playtest::scenario::Scenario;
 
 struct CompetingLogger;
@@ -83,6 +82,11 @@ fn lost_log_bridge_race_reports_log_bridge_lost() {
         "informational log_bridge_lost violation must be present: {:?}",
         report.violations
     );
-    // Informational: must NOT gate the status.
-    assert_eq!(report.status, PlaytestStatus::Pass);
+    // Unavailable log-crate capture fails closed too.
+    assert!(
+        report.status.is_inconclusive(),
+        "missing log bridge must make the run Inconclusive: {:?}",
+        report.status
+    );
+    assert_eq!(report.inconclusive_reason.as_deref(), Some("evidence lost"));
 }

@@ -771,6 +771,7 @@ pub(super) fn run_scenario_inner(
     let _run_guard =
         sinks::try_acquire_run_suppressed(replay_phase).map_err(ScenarioError::Rejected)?;
     let _suppression_guard = replay_phase.then(sinks::suppress_capture_guard);
+    sinks::set_capture_phase(sinks::CapturePhase::Setup);
 
     // Finish plugin building exactly like App::run would.
     while matches!(app.plugins_state(), PluginsState::Adding) {
@@ -1391,15 +1392,14 @@ pub(super) fn run_scenario_inner(
             } else {
                 "run"
             });
+            sinks::set_capture_phase(if scenario.settle_assets {
+                sinks::CapturePhase::Prelude
+            } else {
+                sinks::CapturePhase::Run
+            });
             if scenario.settle_assets {
                 sinks::assert_log_bridge_level();
                 sinks::set_current_frame(episode_start_frame);
-                // No log-derived finding may gate from a settle update:
-                // capture suppression covers the whole prelude window
-                // (same mechanism as the replay prefix). Panics still
-                // crash — the catch_unwind below turns them into
-                // PlaytestStatus::Crash regardless of suppression.
-                sinks::suppress_capture(true);
                 // Scheduled harness systems (oracles, bots, delivery,
                 // UI liveness) stand down for every prelude update.
                 app.insert_resource(SettlePreludeActive);
@@ -1547,6 +1547,7 @@ pub(super) fn run_scenario_inner(
             // (the gating violation already fired — never silence); the
             // recorded loop is skipped entirely.
             run_phase.set("run");
+            sinks::set_capture_phase(sinks::CapturePhase::Run);
             let total_ticks = if settle_abort { 0 } else { total_ticks };
             for i in 0..total_ticks {
                 let frame = episode_start_frame + i;
@@ -2320,6 +2321,7 @@ pub(super) fn run_scenario_inner(
     let coverage_summary = coverage_summary.into_inner();
     let learned_summary = learned_summary.into_inner();
     let crash_detected = loop_result.is_err();
+    sinks::set_capture_phase(sinks::CapturePhase::Finalize);
     app.world_mut().remove_resource::<ReplayPrefixActive>();
     sinks::suppress_capture(false);
     let signal = *episode_signal.borrow();
@@ -2495,6 +2497,7 @@ pub(super) fn run_scenario_inner(
         .map(|r| r.digests)
         .unwrap_or_default();
 
+    let capture_lost = sinks::capture_lost();
     let drained = sinks::drain();
     let captured_panic = drained.iter().find_map(|event| match event {
         crate::sinks::Captured::Panic {
@@ -2621,6 +2624,7 @@ pub(super) fn run_scenario_inner(
     // is additionally silenced by the acknowledgment env var (human-
     // facing noise).
     let log_capture_available = sinks::subscriber_won();
+    let log_bridge_available = sinks::bridge_won();
     if !log_capture_available && std::env::var_os(sinks::ENV_ALLOW_MISSING_LOG_CAPTURE).is_none() {
         snap.push(crate::state::ViolationEntry {
             rule: Rule::LogCaptureLost.into(),
@@ -2634,6 +2638,7 @@ pub(super) fn run_scenario_inner(
                 .to_string(),
             last_detail: "log capture OFF".to_string(),
             meta: None,
+            phase: None,
             issue: None,
         });
     }
@@ -2665,6 +2670,7 @@ pub(super) fn run_scenario_inner(
                 .to_string(),
             last_detail: "log bridge OFF".to_string(),
             meta: None,
+            phase: None,
             issue: None,
         });
     }
@@ -2744,9 +2750,15 @@ pub(super) fn run_scenario_inner(
                 format!("{} {} @ frame {} ({status})", t.kind, t.code, t.frame)
             })
         });
-    let inconclusive = settle_outcome.borrow().as_ref().and_then(|s| {
-        (s.outcome == crate::state::SettleResult::Timeout).then(|| "missing readiness".to_string())
-    });
+    let evidence_lost = capture_lost > 0 || !log_capture_available || !log_bridge_available;
+    let inconclusive = settle_outcome
+        .borrow()
+        .as_ref()
+        .and_then(|s| {
+            (s.outcome == crate::state::SettleResult::Timeout)
+                .then(|| "missing readiness".to_string())
+        })
+        .or_else(|| evidence_lost.then(|| "evidence lost".to_string()));
     let crash_message = crash_detected.then(|| {
         captured_panic
             .as_ref()
@@ -2789,7 +2801,8 @@ pub(super) fn run_scenario_inner(
         scenario_source: None,
         effective_params: None,
         log_capture_available: Some(log_capture_available),
-        log_bridge_available: Some(sinks::bridge_won()),
+        log_bridge_available: Some(log_bridge_available),
+        capture_lost,
         schedule_shuffle_seed: scenario.schedule_shuffle_seed,
         // The report-writing code runs in the game's own binary
         // (in-process here, takeover child elsewhere), so the
@@ -3004,14 +3017,17 @@ pub(super) fn finalize_merged_report(
         v.issue = None;
     }
     report.required_journey = scenario.required;
-    let existing_inconclusive =
-        report
-            .inconclusive_reason
-            .clone()
-            .or_else(|| match &report.status {
-                PlaytestStatus::Inconclusive { reason } => Some(reason.clone()),
-                _ => None,
-            });
+    let evidence_lost = report.capture_lost > 0
+        || report.log_capture_available == Some(false)
+        || report.log_bridge_available == Some(false);
+    let existing_inconclusive = report
+        .inconclusive_reason
+        .clone()
+        .or_else(|| match &report.status {
+            PlaytestStatus::Inconclusive { reason } => Some(reason.clone()),
+            _ => None,
+        })
+        .or_else(|| evidence_lost.then(|| "evidence lost".to_string()));
     let (crash_phase, crash_message, crash_location) = match &report.status {
         PlaytestStatus::Crash {
             phase,

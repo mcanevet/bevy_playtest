@@ -251,6 +251,7 @@ fn unconsumed_messages(app: &App, frame: u64) -> Vec<ViolationEntry> {
                 ),
                 last_detail: "audit blind; candidates listed".to_string(),
                 meta: None,
+                phase: None,
                 issue: None,
             });
         }
@@ -270,6 +271,7 @@ fn unconsumed_messages(app: &App, frame: u64) -> Vec<ViolationEntry> {
                 ),
                 last_detail: format!("channel {} dead wiring", v.inner_type),
                 meta: None,
+                phase: None,
                 issue: None,
             });
         }

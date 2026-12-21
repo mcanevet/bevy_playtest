@@ -126,7 +126,9 @@ The battery catches out of the box:
 - **Frozen world** — no entity movement across the liveness grace
   window → Fail (catches soft-locks)
 - **Panic capture** — crash → Crash
-- **Log capture** — ERROR → Fail, WARN → informational
+- **Log capture** — ERROR → Fail, WARN → informational; lost or
+  unavailable capture makes a log/panic-gated run `Inconclusive`
+  (Crash outranks)
 - **Vacuity guard** — if no entity with a `Transform` existed at any
   point during the run, a Pass proves nothing; it fails loudly instead
   (the criterion is any-frame, so a game whose entities despawn before

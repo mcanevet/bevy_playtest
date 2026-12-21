@@ -1715,7 +1715,11 @@ recording until the GAME asserts readiness:
   (`bevy_playtest::PlaytestSettleReady::mark_ready(&mut World)`; a
   game that knows loading failed calls `fail(world, reason)` instead).
   Recorded frame 0 is then the first post-settle tick, with full
-  oracle/capture observation.
+  oracle/capture observation. Log and panic capture stays active during
+  the prelude: prelude findings are preserved and carry
+  `phase: "prelude"`. Prelude ERROR logs gate by default (there is
+  deliberately no scenario knob to demote them); prelude panics remain
+  Crash with `phase: "prelude"`.
 - `"settle_deadline_s": number` — the WALL-CLOCK settle deadline
   (default 30 when settle_assets is true). Checked COOPERATIVELY
   between settle updates: an infinite hang inside one `app.update()`

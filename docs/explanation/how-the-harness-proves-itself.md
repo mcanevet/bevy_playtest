@@ -100,8 +100,8 @@ threads, which is also why fixture battery runs serialize
 `log_capture_race` owns its own test binary: it installs a competing
 tracing subscriber before the harness's capture subscriber, reproducing the
 game-`LogPlugin`-wins race. The run must admit `log_capture_available=false`
-plus an informational `log_capture_lost` finding — a green report must never
-imply "no errors were logged" when it was deaf.
+plus a `log_capture_lost` finding and fail closed as `Inconclusive` — a
+green report must never imply "no errors were logged" when it was deaf.
 
 ## Golden report snapshots
 

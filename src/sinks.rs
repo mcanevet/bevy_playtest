@@ -28,6 +28,26 @@
 use crate::rules::Rule;
 use std::sync::Mutex;
 
+/// Capture phase label attached to every sink-captured finding.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CapturePhase {
+    Setup,
+    Prelude,
+    Run,
+    Finalize,
+}
+
+impl CapturePhase {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Setup => "setup",
+            Self::Prelude => "prelude",
+            Self::Run => "run",
+            Self::Finalize => "finalize",
+        }
+    }
+}
+
 /// A captured failure event.
 #[derive(Debug, Clone)]
 pub enum Captured {
@@ -35,18 +55,21 @@ pub enum Captured {
         message: String,
         location: Option<String>,
         frame: u64,
+        phase: &'static str,
     },
     Log {
         level: &'static str,
         target: String,
         message: String,
         frame: u64,
+        phase: &'static str,
     },
     SystemError {
         system: String,
         severity: String,
         message: String,
         frame: u64,
+        phase: &'static str,
     },
 }
 
@@ -54,16 +77,62 @@ pub enum Captured {
 /// frame stamp. Existence of this state IS the capture-active signal —
 /// events observed while no run is held are dropped (bounded memory, no
 /// cross-run contamination possible).
-#[derive(Default)]
 struct ActiveRun {
     events: Vec<Captured>,
     frame: u64,
-    /// While true, captured panics/logs are dropped (replay prefix).
+    /// While true, captured logs are dropped (replay prefix).
     suppressed: bool,
+    phase: CapturePhase,
+}
+
+impl Default for ActiveRun {
+    fn default() -> Self {
+        Self {
+            events: Vec::new(),
+            frame: 0,
+            suppressed: false,
+            phase: CapturePhase::Setup,
+        }
+    }
 }
 
 /// Process-global sink state. `None` = no run active (events dropped).
 static ACTIVE_RUN: Mutex<Option<ActiveRun>> = Mutex::new(None);
+
+/// Default bounded capture buffer. Overflow is counted, never silently
+/// ignored.
+const DEFAULT_CAPTURE_BUFFER_CAP: usize = 65_536;
+
+/// Process-wide cap used by the active buffer. Test seam only.
+static CAPTURE_BUFFER_CAP: std::sync::atomic::AtomicUsize =
+    std::sync::atomic::AtomicUsize::new(DEFAULT_CAPTURE_BUFFER_CAP);
+
+/// Sticky capture-loss counter for the active (or most recent) run.
+/// Reset only when a new run acquires the buffer; draining events never
+/// clears it.
+static CAPTURE_LOST: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+fn record_capture_loss() {
+    CAPTURE_LOST.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// Number of dropped capture events for the current/most recent run.
+pub fn capture_lost() -> u32 {
+    CAPTURE_LOST.load(std::sync::atomic::Ordering::Acquire)
+}
+
+/// Test seam: override the capture buffer cap. Returns the previous cap.
+#[doc(hidden)]
+pub fn set_capture_buffer_cap_for_test(cap: usize) -> usize {
+    CAPTURE_BUFFER_CAP.swap(cap, std::sync::atomic::Ordering::SeqCst)
+}
+
+/// Set the phase stamped on captured events for the active run.
+pub(crate) fn set_capture_phase(phase: CapturePhase) {
+    if let Some(run) = lock_active_run().as_mut() {
+        run.phase = phase;
+    }
+}
 
 /// True only while a panic will be caught and converted into a report /
 /// takeover outcome. Panics outside this window (setup/finish/cleanup,
@@ -142,6 +211,7 @@ pub(crate) fn try_acquire_run_suppressed(suppressed: bool) -> Result<RunGuard, S
     // releasing. Stale events here would mean stragglers from a prior
     // run arrived before this acquisition — impossible by ordering;
     // drop them defensively anyway.
+    CAPTURE_LOST.store(0, std::sync::atomic::Ordering::SeqCst);
     *guard = Some(ActiveRun {
         suppressed,
         ..ActiveRun::default()
@@ -178,9 +248,16 @@ fn lock_active_run() -> std::sync::MutexGuard<'static, Option<ActiveRun>> {
 /// thread.
 fn push_event(event: Captured) {
     if let Some(run) = lock_active_run().as_mut() {
-        if !run.suppressed {
-            run.events.push(event);
+        if run.suppressed {
+            record_capture_loss();
+            return;
         }
+        let cap = CAPTURE_BUFFER_CAP.load(std::sync::atomic::Ordering::Acquire);
+        if run.events.len() >= cap {
+            record_capture_loss();
+            return;
+        }
+        run.events.push(event);
     }
 }
 
@@ -220,18 +297,19 @@ pub fn set_current_frame(frame: u64) {
 /// The active run's suppression flag applies (replay-prefix events are
 /// dropped), and the current frame is stamped here on the calling thread.
 pub(crate) fn record_system_error(system: String, severity: String, message: String) {
-    let frame = current_frame();
+    let (frame, phase) = {
+        let guard = lock_active_run();
+        guard
+            .as_ref()
+            .map_or((0, CapturePhase::Setup), |run| (run.frame, run.phase))
+    };
     push_event(Captured::SystemError {
         system,
         severity,
         message,
         frame,
+        phase: phase.as_str(),
     });
-}
-
-/// Current frame stamp (read by the panic hook; any thread).
-pub fn current_frame() -> u64 {
-    lock_active_run().as_ref().map_or(0, |run| run.frame)
 }
 
 /// Drain captured events + observation fuel of the (active) run,
@@ -340,9 +418,11 @@ pub(crate) fn log_level_tampered() -> Option<bool> {
 /// tracing subscriber (typically DefaultPlugins' LogPlugin) wins the
 /// write-once global default, log_error/log_warn findings are
 /// under-reported. Setting this silences the loud warning and the
-/// report's informational `log_capture_lost` entry — and, since the
-/// bridge fix, the analogous `log_bridge_lost` entry/warning when
-/// another `log` crate logger owns the slot. The install-time
+/// report's `log_capture_lost` entry — and, since the bridge fix, the
+/// analogous `log_bridge_lost` entry/warning when another `log` crate
+/// logger owns the slot. It does NOT waive fail-closed Inconclusive:
+/// unavailable capture still makes evidence-gated runs inconclusive.
+/// The install-time
 /// WARNINGs are decided once (the first subscriber/bridge install);
 /// report entries consult the env var per run.
 ///
@@ -449,14 +529,19 @@ where
         if !matches!(level, tracing::Level::WARN | tracing::Level::ERROR) {
             return;
         }
-        let mut visitor = MessageVisitor(String::new());
+        let mut visitor = MessageVisitor::default();
         event.record(&mut visitor);
-        if visitor.0.is_empty() {
-            return;
+        let mut message = visitor.finish();
+        if message.is_empty() {
+            message = "(no fields)".to_string();
         }
-        let frame = current_frame();
+        let (frame, phase) = {
+            let guard = lock_active_run();
+            guard
+                .as_ref()
+                .map_or((0, CapturePhase::Setup), |run| (run.frame, run.phase))
+        };
         let target = event.metadata().target().to_string();
-        let message = visitor.0;
         push_event(Captured::Log {
             level: if level == tracing::Level::ERROR {
                 "ERROR"
@@ -466,17 +551,36 @@ where
             target,
             message,
             frame,
+            phase: phase.as_str(),
         });
     }
 }
 
-/// Records the `message` field of a tracing event.
-struct MessageVisitor(String);
+/// Records every field of a tracing event. Message-only events keep
+/// their historical formatting; message-less events (e.g. `error!(code = 3)`)
+/// are rendered from their formatted field list instead of being dropped.
+#[derive(Default)]
+struct MessageVisitor {
+    message: Option<String>,
+    fields: Vec<String>,
+}
+
+impl MessageVisitor {
+    fn finish(self) -> String {
+        match (self.message, self.fields.is_empty()) {
+            (Some(message), true) => message,
+            (Some(message), false) => format!("{} {}", message, self.fields.join(" ")),
+            (None, _) => self.fields.join(" "),
+        }
+    }
+}
 
 impl tracing::field::Visit for MessageVisitor {
     fn record_debug(&mut self, field: &tracing::field::Field, value: &dyn std::fmt::Debug) {
         if field.name() == "message" {
-            self.0 = format!("{:?}", value);
+            self.message = Some(format!("{:?}", value));
+        } else {
+            self.fields.push(format!("{}={:?}", field.name(), value));
         }
     }
 }
@@ -521,13 +625,21 @@ pub fn install_panic_hook() {
             let mut captured = false;
             if let Ok(mut guard) = ACTIVE_RUN.try_lock() {
                 if let Some(run) = guard.as_mut() {
-                    run.events.push(Captured::Panic {
-                        message,
-                        location,
-                        frame: run.frame,
-                    });
-                    captured = true;
+                    let cap = CAPTURE_BUFFER_CAP.load(std::sync::atomic::Ordering::Acquire);
+                    if run.events.len() >= cap {
+                        record_capture_loss();
+                    } else {
+                        run.events.push(Captured::Panic {
+                            message,
+                            location,
+                            frame: run.frame,
+                            phase: run.phase.as_str(),
+                        });
+                        captured = true;
+                    }
                 }
+            } else {
+                record_capture_loss();
             }
             // Suppress the previous hook only when this panic is
             // guaranteed to become a report/outcome (the caught run
@@ -551,39 +663,48 @@ pub fn to_violation_entries(
     #[allow(unused_variables)] strict_warnings: bool,
 ) -> Vec<crate::state::ViolationEntry> {
     use std::collections::BTreeMap;
-    // (rule, target, normalized message) -> (raw message, first, last, count)
-    type Groups = BTreeMap<(String, String, String), (String, u64, u64, u64)>;
+    // (rule, target, normalized message, phase) -> (raw message, first, last, count)
+    type Groups = BTreeMap<(String, String, String, String), (String, u64, u64, u64)>;
     let mut groups: Groups = BTreeMap::new();
     for event in captured {
-        let (rule, target, message, frame) = match event {
+        let (rule, target, message, frame, phase) = match event {
             Captured::Panic {
                 message,
                 location,
                 frame,
+                phase,
             } => {
                 let target = "world".to_string();
                 let detail = match location {
                     Some(loc) => format!("{message} at {loc}"),
                     None => message.clone(),
                 };
-                (Rule::Panic.name().to_string(), target, detail, frame)
+                (Rule::Panic.name().to_string(), target, detail, frame, phase)
             }
             Captured::SystemError {
                 system,
                 severity,
                 message,
                 frame,
+                phase,
             } => {
                 let detail = format!(
                     "system `{system}` returned a BevyError (severity {severity}): {message}"
                 );
-                (Rule::SystemError.name().to_string(), system, detail, frame)
+                (
+                    Rule::SystemError.name().to_string(),
+                    system,
+                    detail,
+                    frame,
+                    phase,
+                )
             }
             Captured::Log {
                 level,
                 target,
                 message,
                 frame,
+                phase,
             } => {
                 // WARN is captured under log_warn; gating is decided by
                 // Rule::is_informational + the driver's strict_warnings.
@@ -592,10 +713,15 @@ pub fn to_violation_entries(
                 } else {
                     Rule::LogWarn.name().to_string()
                 };
-                (rule, target, message, frame)
+                (rule, target, message, frame, phase)
             }
         };
-        let key = (rule, target.clone(), normalize_sink_message(&message));
+        let key = (
+            rule,
+            target.clone(),
+            normalize_sink_message(&message),
+            phase.to_string(),
+        );
         let entry = groups.entry(key).or_insert((message, frame, frame, 0));
         entry.1 = entry.1.min(frame);
         entry.2 = entry.2.max(frame);
@@ -604,20 +730,23 @@ pub fn to_violation_entries(
     groups
         .into_iter()
         .map(
-            |((rule, target, _), (message, first, last, count))| crate::state::ViolationEntry {
-                // Grouped by name (string order keeps the report order);
-                // every name here comes from a `Rule` above.
-                rule: Rule::from_name(&rule)
-                    .expect("sink rules are Rule names")
-                    .into(),
-                target,
-                first_frame: first,
-                last_frame: last,
-                count,
-                detail: format!("{message} (x{count})"),
-                last_detail: message,
-                meta: None,
-                issue: None,
+            |((rule, target, _, phase), (message, first, last, count))| {
+                crate::state::ViolationEntry {
+                    // Grouped by name (string order keeps the report order);
+                    // every name here comes from a `Rule` above.
+                    rule: Rule::from_name(&rule)
+                        .expect("sink rules are Rule names")
+                        .into(),
+                    target,
+                    first_frame: first,
+                    last_frame: last,
+                    count,
+                    detail: format!("{message} (x{count})"),
+                    last_detail: message,
+                    meta: None,
+                    phase: Some(phase),
+                    issue: None,
+                }
             },
         )
         .collect()
@@ -662,11 +791,13 @@ mod tests {
                     message: "entity 5 died".into(),
                     location: Some("game.rs:12".into()),
                     frame: 10,
+                    phase: "run",
                 },
                 Captured::Panic {
                     message: "entity 8 died".into(),
                     location: Some("game.rs:12".into()),
                     frame: 20,
+                    phase: "run",
                 },
             ],
             false,
@@ -686,6 +817,7 @@ mod tests {
                 target: "my_game::physics".into(),
                 message: "bad state".into(),
                 frame: 5,
+                phase: "run",
             }],
             false,
         );

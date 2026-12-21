@@ -10,7 +10,7 @@ says who reads the variable.
 | `BEVY_PLAYTEST_SCENARIO` | child | Scenario path, or the literals `"smoke"` / `"battery"`. Absent: `PlaytestPlugin` inert |
 | `BEVY_PLAYTEST_REPORT` | child | Report output path (default `<scenario>.report.json`) |
 | `BEVY_PLAYTEST_HEADLESS` | child | Assert headlessness without running a scenario: no window, no display needed when `PlaytestDefaultPlugins` removes winit; `RenderPlugin` still needs a GPU adapter (hardware or lavapipe) |
-| `BEVY_PLAYTEST_ALLOW_MISSING_LOG_CAPTURE` | child | Acknowledge a lost log subscriber instead of failing |
+| `BEVY_PLAYTEST_ALLOW_MISSING_LOG_CAPTURE` | child | Silence the lost-log-capture warning/violation (the report fields and fail-closed `Inconclusive` remain) |
 | `BEVY_PLAYTEST_SEED` | child | Override the loaded scenario's `bot.seed` (after loading). Pair with `BEVY_PLAYTEST_SCENARIO` (the seed var alone leaves the takeover inert). The default scheduler makes no seed-based choices given the same observed state and history; the Linux shim (default in battery runs) can vary intercepted `getrandom` calls |
 | `BEVY_PLAYTEST_DETRNG_SEED` | child (shim reads it) | Internal: deterministic-randomness shim seed; the battery parent sets it on the child from the scenario seed |
 | `BEVY_PLAYTEST_DETRNG_DISABLE` | parent | Internal: the battery parent reads it to skip preloading the shim on Linux |

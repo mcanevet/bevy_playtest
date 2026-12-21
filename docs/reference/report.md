@@ -17,10 +17,14 @@
     death
   - `{"config_rejected": {errors: [string]}}` — scenario/env rejected;
     the takeover writes the report
-  - `{"inconclusive": {reason}}` — currently emitted for missing
-    readiness (`settle_assets` timeout). Lost/unavailable evidence,
-    setup timeout, and child-process classification are not yet
-    produced as `Inconclusive` in this release.
+  - `{"inconclusive": {reason}}` — emitted for missing readiness
+    (`settle_assets` timeout) and for lost or unavailable evidence
+    (`reason: "evidence lost"`): dropped capture events
+    (`capture_lost > 0`), a lost tracing subscriber
+    (`log_capture_available: false`), or a lost `log` bridge
+    (`log_bridge_available: false`) make a log/panic-gated run
+    Inconclusive. This blocks both Pass and expected-failure
+    acceptance; an observed Crash still outranks evidence loss.
 
   Precedence is
   `ConfigRejected > Crash > Inconclusive > GameFailure > Pass`: no
@@ -33,15 +37,19 @@
   outcome, first unmet expectation (if any), observed value, tick, last
   input, and one exact rerun command where available.
 - `violations`: `[{ rule, target, first_frame, last_frame, count, detail,
-  last_detail }]` — generally aggregated by `(rule, target)`; `target`
+  last_detail, phase? }]` — generally aggregated by `(rule, target)`;
+  sink-captured findings (`log_error`, `log_warn`, `panic`,
+  `system_error`) also carry `phase` ∈ `setup | prelude | run | finalize`
+  and group by phase as well as `(rule, target, digit-normalized message)`.
+  `target`
   semantics vary by rule: the invariant's `name` for scenario bounds
   checks, the entity id for the global bounds oracle, the literal `"world"`
   for `frozen_world`, and the Bevy system name for the gating
   `system_error` rule (a `BevyError` with `ErrorContext::System` recorded
   by the wrapped error handler; the original game handler still executes
   unchanged). Sink-backed rules (`log_error`, `log_warn`, `panic`,
-  `system_error`) group by `(rule, target, digit-normalized message)`, so
-  one target may carry multiple entries (for `system_error`, distinct
+  `system_error`) group by `(rule, target, digit-normalized message,
+  phase)`, so one target may carry multiple entries (for `system_error`, distinct
   error templates from the same system become separate findings, each
   aggregating its own frames/count). Informational entries ride the same list: there is
   no separate informational section. The
@@ -328,20 +336,28 @@ recorded key substituted at least one token; unused keys reject at load), and
 `sources` (per-key provenance: `preset`, `scenario`, or `external`). Applied
 `bot_overrides` ride along verbatim. Absence means "not parameterized", never
 "empty parameters" (see [Parameterization](scenario-schema.md#parameterization-params-preset-external-layer))
-- `log_capture_available` (absent when not applicable; `log_capture_available: false` also produces an
-  informational `log_capture_lost` violation — see the
+- `log_capture_available` (absent when not applicable; `log_capture_available: false` also produces a
+  `log_capture_lost` violation and makes a log/panic-gated run
+  `Inconclusive` (`evidence lost`) — see the
   [lost-log-capture how-to](../how-to/how-to-handle-lost-log-capture.md);
   when the capture subscriber wins but the log→tracing bridge cannot
-  install, an informational `log_bridge_lost` violation is produced
-  instead)
+  install, a `log_bridge_lost` violation is produced instead and the
+  run is likewise `Inconclusive`)
 - `log_bridge_available` (absent when not applicable; `false` means
   another `log` crate logger owned the write-once slot, so
   `log`-crate events — bevy's B000x hierarchy validators, wgpu/naga —
   are invisible to `log_warn`/`log_error` even when
-  `log_capture_available` is `true`; paired with the informational
-  `log_bridge_lost` violation, which is emitted when the capture
-  subscriber won and not silenced by the
-  `BEVY_PLAYTEST_ALLOW_MISSING_LOG_CAPTURE` escape hatch)
+  `log_capture_available` is `true`; paired with the `log_bridge_lost`
+  violation, which is emitted when the capture subscriber won and not
+  silenced by the `BEVY_PLAYTEST_ALLOW_MISSING_LOG_CAPTURE` escape
+  hatch. Unavailable bridge capture fails closed as `Inconclusive`)
+- `capture_lost` (non-zero only; absent means `0`): sticky count of
+  capture events dropped during this run by buffer-cap overflow, lock
+  contention, or suppressed-capture drops. Sticky across drains and
+  retained on Crash/ConfigRejected reports as a lower-precedence loss
+  signal (`inconclusive_reason: "evidence lost"`). Any non-zero value
+  makes a log/panic-gated run `Inconclusive` unless Crash wins
+  precedence.
 - `game_build_profile` (absent on stubs and old reports): the
   reporting game binary's own debug/release profile — dev-profile
   behavior differs from release (`#[cfg(debug_assertions)]` keys)
@@ -389,8 +405,9 @@ recorded key substituted at least one token; unused keys reject at load), and
   archived place, replays the under-explored archive entry with the
   shortest action sequence (ties: fewest visits, then lowest place key)
   in a fresh App, matching the place over 2 consecutive frames with a
-  120-frame timeout; findings from the replay prefix are suppressed and
-  each episode resets detector/scheduler/learned state while carrying the
+  120-frame timeout; findings from the replay prefix are suppressed (each
+  suppressed drop increments `capture_lost`) and each episode resets
+  detector/scheduler/learned state while carrying the
   archive, aggregate violations, global frame numbering and positive
   oracle observations (matched entities, first-held frames, open episode
   folders, progress samples, input-reader taps, held-evidence totals) forward
@@ -564,7 +581,9 @@ silenced by the `BEVY_PLAYTEST_ALLOW_MISSING_LOG_CAPTURE` escape
 hatch (and the bridge entry requires the capture subscriber to have
 won, since `log_capture_lost` otherwise already tells the story).
 The fields themselves are never silenced — the report always
-carries the machine-readable truth.
+carries the machine-readable truth. Acknowledging the loss silences
+the warning/violation only; it does not waive fail-closed
+`Inconclusive` when capture is unavailable.
 
 - `ensured` (present only on a scenario that authors an `ensure`
   section; the additive-field doctrine — an unseeded run's report

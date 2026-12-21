@@ -35,8 +35,8 @@ pub mod __internal {
     pub use crate::injected::HarnessInjected;
     // White-box log/panic/isolation tests exercise the sink lifecycle directly.
     pub use crate::sinks::{
-        bridge_won, drain, ensure_global_subscriber, install_panic_hook, subscriber_won,
-        try_acquire_run, Captured, RunGuard,
+        bridge_won, capture_lost, drain, ensure_global_subscriber, install_panic_hook,
+        set_capture_buffer_cap_for_test, subscriber_won, try_acquire_run, Captured, RunGuard,
     };
     // Battery integration tests pin the summary artifact contract.
     pub use crate::summary::{emit, render_summary, ARTIFACT_DIR, ENV_SUMMARY};
