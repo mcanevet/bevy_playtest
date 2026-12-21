@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [0.48.0](https://github.com/mcanevet/bevy_playtest/compare/bevy_playtest-v0.47.1...bevy_playtest-v0.48.0) - 2026-12-21
+
+### Added
+
+- *(explorer)* confirm key and chord reactions by replay
+- *(explorer)* shift-click and ctrl-drag on declared targets
+
 ## [0.47.1](https://github.com/mcanevet/bevy_playtest/compare/bevy_playtest-v0.47.0...bevy_playtest-v0.47.1) - 2026-12-21
 
 ### Fixed
