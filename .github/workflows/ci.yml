@@ -60,7 +60,7 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Clippy (deny warnings)
-        run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+        run: cargo clippy --locked -p bevy_playtest --all-targets --all-features -- -D warnings
 
       # Feature-combination guard: the documented minimal in-process
       # configuration must stay compilable. The state-digest module uses
@@ -84,6 +84,12 @@ jobs:
         env:
           RUSTDOCFLAGS: "-D warnings"
         run: cargo doc --locked --no-deps --all-features
+
+      # Compile-only coverage for the unpublished tooling workspace crate so
+      # the moved benchmark/evaluation/sweep/fuzz code cannot rot. Its unit
+      # tests are built and run by test-build/test below.
+      - name: Tooling check (all targets)
+        run: cargo check --locked -p bevy_playtest_tooling --all-targets --all-features
 
   # Unit + integration tests of the harness itself, including the
   # fault-injection negative controls (tests/it/fault_injection.rs).
@@ -111,7 +117,7 @@ jobs:
 
       - name: Build and archive tests
         run: >
-          cargo nextest archive --locked --workspace --all-features --lib --tests
+          cargo nextest archive --locked -p bevy_playtest -p bevy_playtest_tooling --all-features --lib --tests
           --archive-file nextest-archive.tar.zst
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

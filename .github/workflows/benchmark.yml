@@ -14,6 +14,7 @@ on:
       - "benchmark/**"
       - "Cargo.toml"
       - "Cargo.lock"
+      - "crates/bevy_playtest_tooling/**"
       - "fixtures/Cargo.lock"
       - "fixtures/known_answer/**"
       - "fixtures/demon_stack/**"
@@ -131,7 +132,7 @@ jobs:
           save-if: "false"
 
       - name: Build benchmark runner
-        run: cargo build --locked --bin bevy_playtest_bench
+        run: cargo build --locked -p bevy_playtest_tooling --bin bevy_playtest_bench
 
       - name: Apply planted-bug patch
         env:
@@ -209,7 +210,7 @@ jobs:
           save-if: "false"
 
       - name: Build benchmark runner
-        run: cargo build --locked --bin bevy_playtest_bench
+        run: cargo build --locked -p bevy_playtest_tooling --bin bevy_playtest_bench
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
