@@ -66,7 +66,7 @@ pub struct DigestSnapshot {
     pub marker_counts: BTreeMap<String, usize>,
 }
 
-/// Internal hasher using FNV-1a algorithm (same as `replay.rs` for consistency).
+/// Internal hasher using the FNV-1a algorithm.
 pub(crate) fn fnv_hasher() -> u64 {
     0xcbf29ce484222325
 }

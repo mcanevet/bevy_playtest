@@ -1,8 +1,8 @@
 # Why the bot is seeded
 
-Nondeterminism without reproducibility is just flakiness. Every scenario
-carries a seed; a bug report that includes the seed is a reproducer
-anyone can run.
+Every scenario carries a seed so a bug report can name how to attempt a
+reproduction. The seed alone does not reconstruct the explorer's observed
+state and history, or explain why runs differed.
 
 Bot input itself is deterministic by construction. The scripted bot runs
 fully authored frame-indexed inputs (`key_presses`, `mouse_clicks`,

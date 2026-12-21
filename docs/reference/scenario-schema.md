@@ -1887,9 +1887,9 @@ other partial value.
 update (so `Startup` schedules have run and the game's own
 initial entities exist to be patched), before the second. The
 recorders that run after each update returns see the seed from
-frame 0: the state digest and fingerprint, and the invariant
-baselines taken there (the temporal operators' first sample), so a seeded entity or value is part of
-the starting scene, not an in-run change. Checks that run as
+frame 0: the optional state digest and the invariant baselines taken
+there (the temporal operators' first sample), so a seeded entity or
+value is part of the starting scene, not an in-run change. Checks that run as
 systems inside the update (frame timing, frozen world,
 nodes_in_bounds, NaN and bounds oracles) judged frame 0 before the
 seed landed and first see it on frame 1, so a one-tick run never
