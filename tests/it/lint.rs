@@ -197,6 +197,15 @@ fn lint_e2e_aggregates_all_errors_and_exits_1() {
         Some(exit_code::FAIL),
         "findings must exit 1 (rejected config): {stderr}"
     );
+    let first_ten: String = stderr.lines().take(10).collect::<Vec<_>>().join("\n");
+    assert!(
+        first_ten.contains("outcome: game_failure"),
+        "lint first-10 stderr block must lead with the outcome: {first_ten}"
+    );
+    assert!(
+        first_ten.contains("BEVY_PLAYTEST_LINT='1'"),
+        "lint rerun command must carry the lint env var: {first_ten}"
+    );
     // At least three independent findings: tps, duration_s, timeout_s,
     // plus the duplicate-name one.
     assert!(stderr.contains("tps"), "{stderr}");
@@ -207,7 +216,7 @@ fn lint_e2e_aggregates_all_errors_and_exits_1() {
     // violations entries (the amendment's channel).
     let report: serde_json::Value =
         serde_json::from_slice(&std::fs::read(&report_path).unwrap()).unwrap();
-    assert_eq!(report["status"], "fail", "{report}");
+    assert!(report["status"].get("game_failure").is_some(), "{report}");
     assert_eq!(report["harness_mode"], "lint", "{report}");
     let violations = report["violations"].as_array().unwrap();
     assert!(
@@ -404,7 +413,7 @@ fn lint_e2e_stage2_typo_resource_name() {
     );
     let report: serde_json::Value =
         serde_json::from_slice(&std::fs::read(&report_path).unwrap()).unwrap();
-    assert_eq!(report["status"], "fail", "{report}");
+    assert!(report["status"].get("game_failure").is_some(), "{report}");
     assert!(
         report["violations"]
             .as_array()
@@ -460,7 +469,7 @@ fn lint_e2e_gated_rule_still_probes_its_selector() {
     );
     let report: serde_json::Value =
         serde_json::from_slice(&std::fs::read(&report_path).unwrap()).unwrap();
-    assert_eq!(report["status"], "fail", "{report}");
+    assert!(report["status"].get("game_failure").is_some(), "{report}");
     let violations = report["violations"].as_array().unwrap();
     assert!(
         violations.iter().any(|v| v["rule"] == "lint_finding"
@@ -633,7 +642,7 @@ fn lint_e2e_stage2_nodes_in_bounds_unknown_selector_is_a_finding() {
     );
     let report: serde_json::Value =
         serde_json::from_slice(&std::fs::read(&report_path).unwrap()).unwrap();
-    assert_eq!(report["status"], "fail", "{report}");
+    assert!(report["status"].get("game_failure").is_some(), "{report}");
     assert!(
         report["violations"]
             .as_array()
@@ -762,7 +771,7 @@ fn lint_e2e_stage2_typo_progress_marker_is_a_finding() {
     );
     let report: serde_json::Value =
         serde_json::from_slice(&std::fs::read(&report_path).unwrap()).unwrap();
-    assert_eq!(report["status"], "fail", "{report}");
+    assert!(report["status"].get("game_failure").is_some(), "{report}");
     assert!(
         report["violations"]
             .as_array()
@@ -923,7 +932,22 @@ fn lint_e2e_probe_crash_reports_crash_and_exits_2() {
     );
     let report: serde_json::Value =
         serde_json::from_slice(&std::fs::read(&report_path).unwrap()).unwrap();
-    assert_eq!(report["status"], "crash", "{report}");
+    let crash = report["status"]
+        .get("crash")
+        .unwrap_or_else(|| panic!("lint crash status must be structured Crash: {report}"));
+    assert_eq!(crash["phase"], "setup", "{report}");
+    assert!(
+        crash["message"]
+            .as_str()
+            .is_some_and(|m| m.contains("demo crash")),
+        "lint crash must carry the real panic message: {report}"
+    );
+    assert!(
+        crash["location"]
+            .as_str()
+            .is_some_and(|l| l.contains("takeover_demo_crash.rs:")),
+        "lint crash must carry the captured panic location: {report}"
+    );
     assert_eq!(report["harness_mode"], "lint", "{report}");
     assert!(
         report["error"].is_string(),

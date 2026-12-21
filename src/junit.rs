@@ -67,9 +67,9 @@ impl PlaytestReport {
             time
         );
         let json = serde_json::to_string_pretty(self).unwrap_or_else(|_| "{}".to_string());
-        match self.status {
+        match &self.status {
             PlaytestStatus::Pass => {}
-            PlaytestStatus::Crash => {
+            PlaytestStatus::Crash { .. } => {
                 let msg = self.error.as_deref().unwrap_or("crash");
                 out.push_str(&format!(
                     "        <error message=\"{}\" type=\"crash\">{}\n        </error>\n",
@@ -77,7 +77,20 @@ impl PlaytestReport {
                     xml_escape(msg)
                 ));
             }
-            PlaytestStatus::Fail => {
+            PlaytestStatus::ConfigRejected { errors } => {
+                let msg = errors.join("; ");
+                out.push_str(&format!(
+                    "        <failure message=\"config rejected\" type=\"config_rejected\">\n{}\n        </failure>\n",
+                    xml_escape(&msg)
+                ));
+            }
+            PlaytestStatus::Inconclusive { reason } => {
+                out.push_str(&format!(
+                    "        <failure message=\"inconclusive\" type=\"inconclusive\">\n{}\n        </failure>\n",
+                    xml_escape(reason)
+                ));
+            }
+            PlaytestStatus::GameFailure { .. } => {
                 // One summary line per violation: rule / target /
                 // first..last frame / count / detail.
                 let mut body = String::new();
@@ -119,12 +132,13 @@ pub fn reports_to_junit(reports: &[(String, PlaytestReport)], suite_name: &str) 
     let tests = reports.len();
     let failures = reports
         .iter()
-        .filter(|(_, r)| r.status == PlaytestStatus::Fail)
+        .filter(|(_, r)| {
+            r.status.is_game_failure()
+                || r.status.is_config_rejected()
+                || r.status.is_inconclusive()
+        })
         .count();
-    let errors = reports
-        .iter()
-        .filter(|(_, r)| r.status == PlaytestStatus::Crash)
-        .count();
+    let errors = reports.iter().filter(|(_, r)| r.status.is_crash()).count();
     let total_time: f64 = reports
         .iter()
         .map(|(_, r)| {
@@ -167,7 +181,12 @@ mod tests {
 
     fn fail_report() -> PlaytestReport {
         let mut r = PlaytestReport::crashed_empty();
-        r.status = PlaytestStatus::Fail;
+        r.status = PlaytestStatus::GameFailure {
+            first_unmet: Some("nodes_in_bounds @ world".into()),
+            tick: Some(412),
+            observed: Some("out of bounds".into()),
+            last_input: None,
+        };
         r.violations.push(ViolationEntry {
             rule: crate::rules::Rule::NodesInBounds.into(),
             target: "Ball <&\"quoted\">".into(),

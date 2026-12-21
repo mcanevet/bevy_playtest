@@ -95,7 +95,7 @@ fn virtual_clock_drives_a_stagnant_finding() {
         "engine_clock_drivers__virtual_clock_drives_a_stagnant_finding",
         &report,
     );
-    assert_eq!(report.status, PlaytestStatus::Fail);
+    assert!(report.status.is_game_failure());
     let entry = report
         .violations
         .iter()

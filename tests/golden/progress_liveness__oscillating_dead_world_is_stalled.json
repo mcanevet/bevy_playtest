@@ -857,7 +857,7 @@
     }
   ],
   "scenario_name": "progtest",
-  "schema_version": 1,
+  "schema_version": 2,
   "simulated_duration_s": 12.0,
   "state_trace": {
     "notes": [
@@ -940,7 +940,14 @@
     "schedules_never_run": [],
     "schedules_run": []
   },
-  "status": "fail",
+  "status": {
+    "game_failure": {
+      "first_unmet": "stalled_progress @ world",
+      "last_input": "bot key_press @ frame 676 (ArrowUp hold=30)",
+      "observed": "churning-but-dead: the frame loop stayed alive (frozen_world never triggered) across the whole 8.0s window from frame 0, while no verifiable game state changed; ticker-suppressed (heartbeat) channels: none",
+      "tick": 0
+    }
+  },
   "tps": 60,
   "ui_surface": {
     "complete": false,

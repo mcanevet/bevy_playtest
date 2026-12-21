@@ -176,7 +176,7 @@ fn parented_world_overlap_fails_under_global() {
         "pairwise_global_frame__parented_world_overlap_fails_under_global",
         &report,
     );
-    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
+    assert!(report.status.is_game_failure());
     let v = report
         .violations
         .iter()
@@ -302,7 +302,7 @@ fn coincident_locals_still_fail_under_default_local() {
     "window_s": 1.0"#,
     );
     let report = run_scenario(&mut app, &scen).unwrap();
-    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
+    assert!(report.status.is_game_failure());
     assert!(report
         .violations
         .iter()
@@ -395,7 +395,7 @@ fn never_spawned_selector_is_vacuous_under_global() {
     "spatial_frame": "global""#,
     );
     let report = run_scenario(&mut app, &scen).unwrap();
-    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
+    assert!(report.status.is_game_failure());
     let v = report
         .violations
         .iter()

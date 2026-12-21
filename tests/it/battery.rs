@@ -111,6 +111,26 @@ fn gpu_panic_gets_named_failure_with_remediation() {
 }
 
 #[test]
+fn setup_panic_text_reaches_battery_gpu_diagnosis() {
+    let _slot = common::run_slot();
+    // A real panic during plugin finish (after the active run is
+    // acquired, before the caught loop) must still print its panic text:
+    // the battery's startup GPU-panic diagnosis depends on it.
+    let err = run_with_config(&BatteryConfig {
+        seed_override: None,
+        binary: env!("CARGO_BIN_EXE_takeover_demo_setup_panic").to_string(),
+        scenario: BUILTIN_BATTERY.to_string(),
+        timeout_secs: 30,
+        params_override: None,
+    })
+    .expect_err("setup-panic child writes no report, so the run must fail");
+    match &err {
+        BatteryError::GpuMissing { exit_code } => assert_eq!(exit_code, &Some(101)),
+        other => panic!("setup panic text must preserve the GPU diagnosis, got: {other:?}"),
+    }
+}
+
+#[test]
 fn generic_panic_keeps_plain_no_report_failure() {
     let _slot = common::run_slot();
     // Negative control: a generic panic (no GPU marker substring)

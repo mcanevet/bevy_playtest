@@ -4,8 +4,12 @@
 //! acquires it for the run's duration and drains it into the report
 //! after the loop.
 //!
-//! - Panics: std panic hook chained to the previous hook; captured with
-//!   location + current frame. Panics outside an active run (before
+//! - Panics: std panic hook captures location + current frame while a
+//!   run is active; the previous hook is suppressed only inside a caught
+//!   section guaranteed to become a report/outcome (so standard panic
+//!   output cannot displace the takeover's first-10-lines stderr block).
+//!   Setup panics and uncaught unwinds still chain to the previous hook.
+//!   Panics outside an active run (before
 //!   acquisition or after release) are DROPPED — there is no honest
 //!   owner to attribute them to. A setup-phase panic unwinds OUT of
 //!   `run_scenario` to the caller (setup is not catch_unwind-guarded),
@@ -60,6 +64,31 @@ struct ActiveRun {
 
 /// Process-global sink state. `None` = no run active (events dropped).
 static ACTIVE_RUN: Mutex<Option<ActiveRun>> = Mutex::new(None);
+
+/// True only while a panic will be caught and converted into a report /
+/// takeover outcome. Panics outside this window (setup/finish/cleanup,
+/// or anything unwinding out of `run_scenario`) chain to the previous
+/// panic hook so their text still reaches stderr/diagnosis.
+static PANIC_OUTCOME_OWNED: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+/// RAII marker claiming panic hook output suppression for a caught
+/// run-loop or lint-probe section.
+pub(crate) struct PanicOutputOwned;
+
+impl Drop for PanicOutputOwned {
+    fn drop(&mut self) {
+        PANIC_OUTCOME_OWNED.store(false, std::sync::atomic::Ordering::Release);
+    }
+}
+
+/// Claim panic output suppression until the returned guard drops. Only
+/// call this around a `catch_unwind` that converts the panic into a
+/// report/outcome.
+pub(crate) fn own_panic_output() -> PanicOutputOwned {
+    PANIC_OUTCOME_OWNED.store(true, std::sync::atomic::Ordering::Release);
+    PanicOutputOwned
+}
 
 /// Run exclusivity: held for a run's ENTIRE duration (acquisition
 /// through drain). Acquisition is NON-BLOCKING (`try_lock`): a second
@@ -452,8 +481,11 @@ impl tracing::field::Visit for MessageVisitor {
     }
 }
 
-/// Install the panic hook (once per process). Chains to the previous
-/// hook after capturing. Safe under concurrent first-install.
+/// Install the panic hook (once per process). Captures active-run panics;
+/// suppresses the previous hook output only for caught sections that are
+/// guaranteed to become a report/outcome (the takeover stderr block and
+/// report carry those panics). Setup panics and every uncaught unwind
+/// chain to the previous hook unchanged. Safe under concurrent first-install.
 pub fn install_panic_hook() {
     static INSTALLED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
     if INSTALLED
@@ -485,6 +517,8 @@ pub fn install_panic_hook() {
             // there is no honest owner to attribute it to. (The run
             // loop unwinds into catch_unwind which reports the crash
             // regardless, so a main-loop panic is never lost.)
+            let owned = PANIC_OUTCOME_OWNED.load(std::sync::atomic::Ordering::Acquire);
+            let mut captured = false;
             if let Ok(mut guard) = ACTIVE_RUN.try_lock() {
                 if let Some(run) = guard.as_mut() {
                     run.events.push(Captured::Panic {
@@ -492,9 +526,17 @@ pub fn install_panic_hook() {
                         location,
                         frame: run.frame,
                     });
+                    captured = true;
                 }
             }
-            prev(info);
+            // Suppress the previous hook only when this panic is
+            // guaranteed to become a report/outcome (the caught run
+            // loop or lint probe). Setup/finish/cleanup panics and any
+            // unwind without a report keep the standard panic text for
+            // stderr and battery diagnosis.
+            if !(captured && owned) {
+                prev(info);
+            }
         }));
     }
 }

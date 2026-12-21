@@ -21,9 +21,7 @@ mod ui_tests {
     use bevy_app::prelude::*;
     use bevy_app::NoopPluginGroup;
     use bevy_ecs::prelude::*;
-    use bevy_playtest::{
-        report::PlaytestReport, report::PlaytestStatus, run_scenario, scenario::Scenario,
-    };
+    use bevy_playtest::{report::PlaytestReport, run_scenario, scenario::Scenario};
     use bevy_ui::prelude::*;
 
     fn passive_scenario() -> Scenario {
@@ -75,7 +73,7 @@ mod ui_tests {
         let report = run_scenario(&mut app, &scenario).expect("run completes");
 
         crate::golden::check("ui_liveness__ui_changes_prevent_frozen_world", &report);
-        assert_ne!(report.status, PlaytestStatus::Crash, "run crashed");
+        assert!(!report.status.is_crash(), "run crashed");
 
         assert!(
             !frozen_fired(&report),
@@ -103,7 +101,7 @@ mod ui_tests {
         });
 
         let report = run_scenario(&mut app, &scenario).expect("run completes");
-        assert_ne!(report.status, PlaytestStatus::Crash, "run crashed");
+        assert!(!report.status.is_crash(), "run crashed");
 
         assert!(
             frozen_fired(&report),
@@ -132,7 +130,7 @@ mod ui_tests {
         app.add_systems(Update, nudge_ui_transforms);
 
         let report = run_scenario(&mut app, &scenario).expect("run completes");
-        assert_ne!(report.status, PlaytestStatus::Crash, "run crashed");
+        assert!(!report.status.is_crash(), "run crashed");
 
         assert!(
             !frozen_fired(&report),

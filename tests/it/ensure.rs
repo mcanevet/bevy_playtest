@@ -701,9 +701,8 @@ fn t_ensure_4_minimized_regression_reproduces_via_the_seed() {
     let mut app = app_fixture();
     let report =
         run_scenario(&mut app, &scenario).expect("seeded run executes once the machinery lands");
-    assert_eq!(
-        report.status,
-        bevy_playtest::report::PlaytestStatus::Fail,
+    assert!(
+        report.status.is_game_failure(),
         "the planted 42 must trip the equals-0 rule — the failure IS the seed"
     );
     let outcome = bevy_playtest::minimize::minimize_failure_with_budget(
@@ -719,9 +718,8 @@ fn t_ensure_4_minimized_regression_reproduces_via_the_seed() {
     // require the SAME seed-driven failure.
     let mut app2 = app_fixture();
     let rerun = run_scenario(&mut app2, &outcome.regression_scenario).expect("regression re-runs");
-    assert_eq!(
-        rerun.status,
-        bevy_playtest::report::PlaytestStatus::Fail,
+    assert!(
+        rerun.status.is_game_failure(),
         "the regression's ensure section must still plant the failing state"
     );
 }
@@ -803,7 +801,7 @@ fn t_ensure_2_lint_mode_child_aggregates_ensure_findings() {
     // Findings ride the report as lint_finding entries, zero frames.
     let report: serde_json::Value =
         serde_json::from_slice(&std::fs::read(&report_path).unwrap()).unwrap();
-    assert_eq!(report["status"], "fail", "{report}");
+    assert!(report["status"].get("game_failure").is_some(), "{report}");
     assert_eq!(report["harness_mode"], "lint", "{report}");
     assert_eq!(report["frame_count"].as_u64(), Some(0), "{report}");
     let violations = report["violations"].as_array().cloned().unwrap_or_default();
@@ -1004,9 +1002,8 @@ fn t_ensure_8_selectors_judge_seeded_entities_as_game_state() {
          seeded entities are judged as game state: {:?}",
         report.violations
     );
-    assert_eq!(
-        report.status,
-        bevy_playtest::report::PlaytestStatus::Fail,
+    assert!(
+        report.status.is_game_failure(),
         "a seeded violation fails the run — the positive control both \
          proves seeding happened and that oracles see it"
     );

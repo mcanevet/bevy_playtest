@@ -795,26 +795,30 @@ pub(crate) fn run_with_duration(
     let mut report: PlaytestReport =
         serde_json::from_slice(&bytes).map_err(|e| BatteryError::ReportParse(e.to_string()))?;
 
-    // Config-rejection classification (rejection-skeleton slice,
-    // roundtable v0.25 B3): an exit-3 child whose report is the
-    // `takeover_config` skeleton was REJECTED before any run — the
-    // game never executed, so returning `Ok(report)` would hand
-    // the caller a "verdict" with zero frames and a single
-    // config_error row: a rejected scenario BELIEVED TO HAVE RUN is
+    // Config-rejection classification: an exit-3 child whose report is
+    // the `takeover_config` ConfigRejected skeleton was REJECTED before
+    // any run — the game never executed, so returning `Ok(report)`
+    // would hand the caller a "verdict" with zero frames: a rejected
+    // scenario BELIEVED TO HAVE RUN is
     // the worst repro failure mode (the params doctrine). Surface
     // it as a distinct infrastructure error carrying the
     // skeleton's own reason, read from the artifact — the battery
     // says exactly why no run happened without parsing stderr.
-    if status.code() == Some(crate::plugin::exit_code::CONFIG_ERROR)
+    if status.code() == Some(crate::plugin::exit_code::CONFIG_REJECTED)
         && report.harness_mode == "takeover_config"
     {
-        return Err(BatteryError::ConfigRejected {
-            reason: report
-                .violations
-                .iter()
-                .find(|v| v.rule == "config_error")
-                .map(|v| v.detail.clone())
+        let reason = match &report.status {
+            crate::enums::PlaytestStatus::ConfigRejected { errors } => errors
+                .first()
+                .cloned()
                 .unwrap_or_else(|| "unknown config rejection".to_string()),
+            _ => report
+                .error
+                .clone()
+                .unwrap_or_else(|| "unknown config rejection".to_string()),
+        };
+        return Err(BatteryError::ConfigRejected {
+            reason,
             exit_code: status.code(),
         });
     }
@@ -1165,9 +1169,29 @@ pub fn run_and_expect_clean(binary: &str, scenario: &str) {
         Ok(report) => report,
         Err(e) => panic!("{e}"),
     };
-    match report.status {
-        crate::enums::PlaytestStatus::Pass => {}
-        _ => panic!("{}", report.findings_summary(scenario)),
+    if !report.status.is_pass() {
+        panic!("{}", report.findings_summary(scenario));
+    }
+}
+
+/// Crash / ConfigRejected / Inconclusive can never certify an
+/// expected-findings pin, however the report's rows shook out. Pass and
+/// GameFailure retain the historical expected-findings behavior (a Pass
+/// can satisfy pinned informational entries; gating findings are still
+/// checked by the helpers).
+fn expected_findings_outcome_problem(status: &crate::enums::PlaytestStatus) -> Option<String> {
+    use crate::enums::PlaytestStatus;
+    match status {
+        PlaytestStatus::Crash { .. } => Some(format!(
+            "RUN CRASHED (status: {status}) — expected findings cannot certify a crashed run"
+        )),
+        PlaytestStatus::ConfigRejected { .. } => Some(format!(
+            "RUN CONFIG_REJECTED (status: {status}) — expected findings cannot certify a rejected config"
+        )),
+        PlaytestStatus::Inconclusive { reason } => Some(format!(
+            "RUN INCONCLUSIVE (reason: {reason}) — expected findings cannot certify an inconclusive run"
+        )),
+        PlaytestStatus::Pass | PlaytestStatus::GameFailure { .. } => None,
     }
 }
 
@@ -1232,16 +1256,8 @@ pub fn run_and_expect_findings(
             None => problems.push(format!("expected finding {needle_desc} is missing")),
         }
     }
-    if report.status == crate::enums::PlaytestStatus::Crash {
-        // A crashed run is never a satisfied one, however the
-        // violation bookkeeping shook out (the scoped sibling's
-        // hard clause, back-ported — review F4): a mid-run crash
-        // keeps the run's real rows, and a pinned-informational-
-        // only expectation set must not green a crashed run.
-        problems.push(format!(
-            "RUN CRASHED (status: {}) — expected findings cannot certify a crashed run",
-            report.status
-        ));
+    if let Some(problem) = expected_findings_outcome_problem(&report.status) {
+        problems.push(problem);
     }
     let expected_pairs: std::collections::BTreeSet<(&str, &str)> =
         expected.iter().map(|(r, t, _)| (*r, *t)).collect();
@@ -1419,13 +1435,8 @@ pub fn run_and_expect_scoped_findings(binary: &str, scenario: &str, expects: &[E
         Err(e) => panic!("{e}"),
     };
     let mut problems: Vec<String> = Vec::new();
-    if report.status == crate::enums::PlaytestStatus::Crash {
-        // A crashed run is never a satisfied one, however the
-        // violation bookkeeping shook out.
-        problems.push(format!(
-            "RUN CRASHED (status: {}) — expected findings cannot certify a crashed run",
-            report.status
-        ));
+    if let Some(problem) = expected_findings_outcome_problem(&report.status) {
+        problems.push(problem);
     }
     // Greedy one-for-one consumption. Expectations are meant to be
     // few and non-overlapping (each describes one adjudicated
@@ -1739,7 +1750,7 @@ mod tests {
     #[test]
     fn failure_summary_carries_effective_seeds_and_written_report_path() {
         let mut report: PlaytestReport = serde_json::from_str(
-            r#"{"schema_version":1,"status":"fail","violations":[],"metrics":{"input_count":0,"frame_count":1,"worst_frame_ms":0.0,"crash_detected":false},"frame_count":1,"tps":60,"simulated_duration_s":0.016,"wall_time_s":0.1,"action_log":[],"input_trace":[],"choices":[],"harness_mode":"in_process"}"#,
+            r#"{"schema_version":2,"status":{"game_failure":{}},"violations":[],"metrics":{"input_count":0,"frame_count":1,"worst_frame_ms":0.0,"crash_detected":false},"frame_count":1,"tps":60,"simulated_duration_s":0.016,"wall_time_s":0.1,"action_log":[],"input_trace":[],"choices":[],"harness_mode":"in_process"}"#,
         )
         .unwrap();
         report.effective_seeds = vec![7];
@@ -1758,7 +1769,7 @@ mod tests {
     fn parallel_artifact_writes_are_unique_atomic_and_consistent() {
         fn base_report() -> PlaytestReport {
             serde_json::from_str(
-                r#"{"schema_version":1,"status":"pass","violations":[],"metrics":{"input_count":0,"frame_count":1,"worst_frame_ms":0.0,"crash_detected":false},"frame_count":1,"tps":60,"simulated_duration_s":0.016,"wall_time_s":0.1,"action_log":[],"input_trace":[],"choices":[],"harness_mode":"in_process"}"#,
+                r#"{"schema_version":2,"status":"pass","violations":[],"metrics":{"input_count":0,"frame_count":1,"worst_frame_ms":0.0,"crash_detected":false},"frame_count":1,"tps":60,"simulated_duration_s":0.016,"wall_time_s":0.1,"action_log":[],"input_trace":[],"choices":[],"harness_mode":"in_process"}"#,
             )
             .unwrap()
         }

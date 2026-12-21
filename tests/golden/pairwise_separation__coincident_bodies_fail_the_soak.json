@@ -441,7 +441,7 @@
       "surface_hash": 1045963228922501433
     }
   ],
-  "schema_version": 1,
+  "schema_version": 2,
   "simulated_duration_s": 4.0,
   "state_trace": {
     "notes": [
@@ -451,7 +451,14 @@
     "schedules_never_run": [],
     "schedules_run": []
   },
-  "status": "fail",
+  "status": {
+    "game_failure": {
+      "first_unmet": "pairwise_separation @ no_stacking",
+      "last_input": "bot key_press @ frame 237 (Digit6 hold=1)",
+      "observed": "entities #7 and #8 came within 0.000 (< 0.5) of each other, sustained for 3.983s of frame clock across frames 0–239 (1 violating pair, worst distance 0.000); a coincidence this long is bodies occupying the same space, not a fly-by",
+      "tick": 0
+    }
+  },
   "tps": 60,
   "ui_surface": {
     "complete": false,

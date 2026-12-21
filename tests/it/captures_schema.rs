@@ -189,8 +189,9 @@ fn capture_series_with_distinct_tags_loads_clean() {
 // ---------------------------------------------------------------------------
 // T6: report compatibility. A scenario WITHOUT captures produces a
 // report whose serialized form is unchanged versus the pre-capture
-// era: the `captures` field is skipped when empty, `schema_version`
-// stays put (the additive-field doctrine on state.rs).
+// era: the `captures` field is skipped when empty. The legacy v1 pass
+// report below still decodes because the Pass wire value is unchanged;
+// v2 is the current schema_version.
 // ---------------------------------------------------------------------------
 
 /// Deserializing a PRE-capture report (no captures field) into the

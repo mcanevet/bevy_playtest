@@ -99,6 +99,7 @@ scripted-input families, and every class of load-time rejection.
   "simulated_time": boolean,      // default true
   "single_threaded": boolean,      // default true
   "strict_warnings": boolean,     // default false
+  "required": boolean,            // default false; required journey: issue gate off
   "duration_s": number,           // default 15.0; max 3600
   "verify_replay": boolean,       // withdrawn: true is rejected at validation
   "ensure": {                    // optional: world-state seeding (see the
@@ -661,6 +662,16 @@ to EVERY effective bot uniformly; failure minimization (`minimize`)
 REJECTS multi-bot scenarios loudly rather than collapsing the fleet
 into a single-bot forgery — restate the minimized failure as a
 single-bot scenario.
+
+## Required journeys
+
+`"required": true` marks the scenario as a required journey. Required
+journeys run with the issue gate disabled from day one: the issues file
+is not consulted and open or muted issues can never convert a failing
+journey into a pass. `BEVY_PLAYTEST_UPDATE_ISSUES` is refused loudly on
+a required journey (the report carries a `minted_issues` refusal
+witness); nothing is minted. Ordinary scenarios (`"required": false`,
+the default) retain the issue-gate behavior.
 
 ## Rejection at load
 
@@ -1563,7 +1574,7 @@ Runtime behavior:
 ### Attestation and the deterministic manifest
 
 Every landed capture's report row is ATTESTED — self-describing
-evidence, additive fields only (`schema_version` stays 1;
+evidence, additive fields only (within current `schema_version` 2;
 pre-attestation rows deserialize with the fields absent, which
 reads as `captured`, the only outcome those rows could carry):
 

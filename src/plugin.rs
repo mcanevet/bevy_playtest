@@ -9,9 +9,13 @@
 //! the process exits with:
 //!
 //! - 0: Pass
-//! - 1: Fail (gating violations)
-//! - 2: Crash
-//! - 3: harness/config error (unreadable scenario, invalid env value)
+//! - 1: GameFailure (gating violations, missed deadline)
+//! - 2: Crash (panic or abnormal child death)
+//! - 3: ConfigRejected (unreadable scenario, invalid env value)
+//! - 4: Inconclusive (currently: missing readiness / settle prelude timeout)
+//!
+//! A report is written on every exit path the takeover controls; a
+//! child that dies without one is classified by the parent.
 //!
 //! When the env var is absent the plugin is inert: no runner swap, no
 //! resources, no systems, no env reads past the one `var_os` check.
@@ -121,9 +125,14 @@ const KNOWN_ENV_VARS: [&str; 14] = [
 /// Exit codes for the takeover process contract.
 pub mod exit_code {
     pub const PASS: i32 = 0;
-    pub const FAIL: i32 = 1;
+    pub const GAME_FAILURE: i32 = 1;
+    /// Back-compat alias for [`GAME_FAILURE`].
+    pub const FAIL: i32 = GAME_FAILURE;
     pub const CRASH: i32 = 2;
-    pub const CONFIG_ERROR: i32 = 3;
+    pub const CONFIG_REJECTED: i32 = 3;
+    /// Back-compat alias for [`CONFIG_REJECTED`].
+    pub const CONFIG_ERROR: i32 = CONFIG_REJECTED;
+    pub const INCONCLUSIVE: i32 = 4;
 }
 
 /// One-line integration plugin.
@@ -162,7 +171,6 @@ impl Plugin for PlaytestPlugin {
             Ok(Takeover::HeadlessAssert) => assert_headless(app),
             Ok(Takeover::Run(config)) => take_over(app, config),
             Err(err) => {
-                eprintln!("bevy_playtest: {err}");
                 // Rejection skeleton: the report-always contract
                 // extends to the earliest config failures too. The
                 // report path is derived exactly as read_env_config
@@ -173,20 +181,26 @@ impl Plugin for PlaytestPlugin {
                 // derivable path at all — the skeleton write is
                 // best-effort and stderr stays authoritative.
                 write_rejection_skeleton(&err);
-                std::process::exit(exit_code::CONFIG_ERROR);
+                let scenario =
+                    std::env::var_os(ENV_SCENARIO).map(|s| s.to_string_lossy().into_owned());
+                let report_path = rejection_report_path();
+                let report = rejection_report(&err);
+                let rerun = rerun_command(scenario.as_deref(), report_path.as_deref());
+                emit_stderr_summary(&report, rerun.as_deref());
+                std::process::exit(exit_code::CONFIG_REJECTED);
             }
         }
     }
 }
 
 /// Best-effort rejection-skeleton report on a pre-run config error:
-/// a minimal `PlaytestReport` carrying one `config_error` violation
-/// entry whose detail is the rejection reason, written wherever the
-/// takeover would have written its run report. Nothing about the
-/// game — the game never ran. Best-effort only: if the report path
-/// cannot even be derived (no usable ENV_SCENARIO/ENV_REPORT), the
-/// write is skipped and stderr remains the sole record, matching the
-/// pre-contract status quo for truly unaddressable invocations.
+/// a minimal `PlaytestReport` with status `ConfigRejected` carrying
+/// the rejection reason, written wherever the takeover would have
+/// written its run report. Nothing about the game — the game never
+/// ran. Best-effort only: if the report path cannot even be derived
+/// (no usable ENV_SCENARIO/ENV_REPORT), the write is skipped and
+/// stderr remains the sole record, matching the pre-contract status
+/// quo for truly unaddressable invocations.
 pub(crate) fn write_rejection_skeleton(reason: &str) {
     let Some(path) = rejection_report_path() else {
         return;
@@ -216,12 +230,13 @@ fn rejection_report_path() -> Option<String> {
     })
 }
 
-/// Build and write the rejection-skeleton report: status `Fail`,
-/// harness_mode `takeover_config`, one `config_error` violation entry
-/// carrying the rejection reason, `scenario_source` when derivable.
-/// Returns the write error for the caller to surface on stderr.
-fn write_rejection_report_to(path: &str, reason: &str) -> Result<(), String> {
+/// Build the rejection report: status `ConfigRejected`, harness_mode
+/// `takeover_config`, one error carrying the rejection reason,
+/// `scenario_source` when derivable. No `config_error` violation row:
+/// the outcome itself carries the rejection.
+pub(crate) fn rejection_report(reason: &str) -> crate::state::PlaytestReport {
     let mut report = crate::state::PlaytestReport::crashed_empty();
+    report.schema_version = 2;
     report.harness_mode = "takeover_config".to_string();
     if let Some(scenario) = std::env::var_os(ENV_SCENARIO) {
         let scenario = scenario.to_string_lossy().trim().to_string();
@@ -239,31 +254,66 @@ fn write_rejection_report_to(path: &str, reason: &str) -> Result<(), String> {
         }
     }
     report.error = Some(reason.to_string());
-    report.violations = vec![crate::state::ViolationEntry {
-        rule: crate::rules::Rule::ConfigError.into(),
-        target: "takeover_config".to_string(),
-        first_frame: 0,
-        last_frame: 0,
-        count: 1,
-        detail: reason.to_string(),
-        last_detail: reason.to_string(),
-        meta: None,
-        issue: None,
-    }];
-    // Same status and summary contracts as any run: pure functions of
-    // the report's own rows (config_error gates, so the status is Fail).
-    report.status = crate::verdict::verdict(
-        false,
-        &report.violations,
-        crate::verdict::Escalation::default(),
-        None,
-    );
-    // Same summary contract as any run: a pure function of the
-    // report's own rows. config_error findings gate (a rejected
-    // config is a failure, never informational) — and there is no
-    // held trace and no near-miss row to add.
+    report.status = crate::enums::PlaytestStatus::ConfigRejected {
+        errors: vec![reason.to_string()],
+    };
+    report.violations.clear();
     report.compute_finding_summary(false, false);
+    report
+}
+
+fn write_rejection_report_to(path: &str, reason: &str) -> Result<(), String> {
+    let report = rejection_report(reason);
     write_report(path, &report)
+}
+
+/// Build one exact rerun command from the takeover invocation where
+/// available: the current executable plus the scenario/report and any
+/// takeover env knobs that were set.
+fn rerun_command(scenario_path: Option<&str>, report_path: Option<&str>) -> Option<String> {
+    let exe = std::env::current_exe().ok()?;
+    let quote = |s: &str| format!("'{}'", s.replace('\'', "'\\''"));
+    let mut envs: Vec<String> = Vec::new();
+    if let Some(scenario) = scenario_path {
+        envs.push(format!("{ENV_SCENARIO}={}", quote(scenario)));
+    }
+    if let Some(report) = report_path {
+        envs.push(format!("{ENV_REPORT}={}", quote(report)));
+    }
+    for key in [
+        ENV_HEADLESS,
+        ENV_ALLOW_MISSING_LOG_CAPTURE,
+        ENV_SEED,
+        ENV_LINT,
+        ENV_DETRNG_SEED,
+        ENV_DETRNG_DISABLE,
+        "BEVY_PLAYTEST_FIXTURE",
+        crate::issues::ENV_ISSUES_FILE,
+        crate::issues::ENV_UPDATE_ISSUES,
+        crate::params::ENV_PARAMS,
+        crate::discovery::source_scan::ENV_SOURCE_ROOT,
+        crate::discovery::source_scan::ENV_SOURCE_SCAN_DISABLE,
+        "LD_PRELOAD",
+    ] {
+        if let Some(value) = std::env::var_os(key) {
+            let value = value.to_string_lossy();
+            if !value.is_empty() {
+                envs.push(format!("{key}={}", quote(&value)));
+            }
+        }
+    }
+    let mut cmd = envs.join(" ");
+    if !cmd.is_empty() {
+        cmd.push(' ');
+    }
+    cmd.push_str(&quote(&exe.to_string_lossy()));
+    Some(cmd)
+}
+
+fn emit_stderr_summary(report: &crate::state::PlaytestReport, rerun: Option<&str>) {
+    for line in crate::summary::render_outcome_stderr(report, rerun) {
+        eprintln!("{line}");
+    }
 }
 
 /// Env-derived takeover decision.
@@ -357,13 +407,22 @@ fn read_env_config() -> Result<Takeover, String> {
 #[cfg(feature = "takeover")]
 fn assert_headless(app: &App) {
     if app.is_plugin_added::<bevy_winit::WinitPlugin>() {
-        eprintln!(
-            "bevy_playtest: {} is set but WinitPlugin is present and no \
+        let reason = format!(
+            "{} is set but WinitPlugin is present and no \
              BEVY_PLAYTEST_SCENARIO is set to swap the runner — a window \
              would open. Remove WinitPlugin or set a scenario.",
             ENV_HEADLESS
         );
-        std::process::exit(exit_code::CONFIG_ERROR);
+        let report = rejection_report(&reason);
+        let report_path = rejection_report_path();
+        let rerun = rerun_command(None, report_path.as_deref());
+        emit_stderr_summary(&report, rerun.as_deref());
+        if let Some(path) = report_path {
+            if let Err(err) = write_report(&path, &report) {
+                eprintln!("bevy_playtest: {err}");
+            }
+        }
+        std::process::exit(exit_code::CONFIG_REJECTED);
     }
 }
 
@@ -396,11 +455,13 @@ fn run_takeover(app: &mut App, config: &TakeoverConfig) -> ! {
     // distinguishable from a crash with no report, from the parent
     // alone, without parsing stderr prose.
     fn reject(config: &TakeoverConfig, reason: &str) -> ! {
-        eprintln!("bevy_playtest: {reason}");
-        if let Err(err) = write_rejection_report_to(&config.report_path, reason) {
+        let report = rejection_report(reason);
+        let rerun = rerun_command(Some(&config.scenario_path), Some(&config.report_path));
+        emit_stderr_summary(&report, rerun.as_deref());
+        if let Err(err) = write_report(&config.report_path, &report) {
             eprintln!("bevy_playtest: {err}");
         }
-        std::process::exit(exit_code::CONFIG_ERROR);
+        std::process::exit(exit_code::CONFIG_REJECTED);
     }
     // Parameterization provenance: stamped on the report below when
     // the loaded document (or the external layer) parameterized the
@@ -544,7 +605,13 @@ fn run_takeover(app: &mut App, config: &TakeoverConfig) -> ! {
     // every scenario error and exit — never reaching the frame loop.
     // Intercept BEFORE run_scenario dispatch.
     if lint_mode {
-        run_lint(app, &scenario, &config.report_path, source);
+        run_lint(
+            app,
+            &scenario,
+            &config.scenario_path,
+            &config.report_path,
+            source,
+        );
     }
     let mut report = match crate::driver::run_scenario(app, &scenario) {
         Ok(report) => report,
@@ -583,12 +650,9 @@ fn run_takeover(app: &mut App, config: &TakeoverConfig) -> ! {
         Err(err) => reject(config, &err),
     }
     println!("bevy_playtest: report written to {}", config.report_path);
-    let code = match report.status {
-        crate::enums::PlaytestStatus::Pass => exit_code::PASS,
-        crate::enums::PlaytestStatus::Fail => exit_code::FAIL,
-        crate::enums::PlaytestStatus::Crash => exit_code::CRASH,
-    };
-    std::process::exit(code)
+    let rerun = rerun_command(Some(&config.scenario_path), Some(&config.report_path));
+    emit_stderr_summary(&report, rerun.as_deref());
+    std::process::exit(report.status.exit_code())
 }
 
 /// Run the scenario linter instead of the frame loop:
@@ -596,16 +660,18 @@ fn run_takeover(app: &mut App, config: &TakeoverConfig) -> ! {
 /// every scenario validation error at once (aggregate, never
 /// first-error-only) and exits without running a single frame.
 ///
-/// Exit codes: findings → [`exit_code::FAIL`] (rejected config,
-/// front-loading the same rejections a normal run would give one at
-/// a time), lint infra/config failures (report unwritable, etc.) →
-/// [`exit_code::CONFIG_ERROR`]. A CLEAN lint exits
+/// Exit codes: findings → [`exit_code::GAME_FAILURE`] (rejected
+/// config, front-loading the same rejections a normal run would give
+/// one at a time), a boot panic → [`exit_code::CRASH`], lint
+/// infra/config failures (report unwritable, etc.) →
+/// [`exit_code::CONFIG_REJECTED`]. A CLEAN lint exits
 /// [`exit_code::PASS`] with the standard report — meaning "the
 /// config is coherent", NEVER "the game will pass": frame-level
 /// judgments are out of lint's scope entirely.
 ///
 /// The report is the standard `PlaytestReport` (same schema every
-/// other takeover run produces): status `fail`, `harness_mode` set
+/// other takeover run produces): status `{"game_failure": ...}` for
+/// findings or `{"crash": ...}` for a boot panic, `harness_mode` set
 /// to the lint mode marker, and each finding riding `violations` as
 /// a `lint_finding` entry (mirroring `scenario_error`'s channel) —
 /// the rule name is lint-specific, so findings never mix with a
@@ -613,6 +679,7 @@ fn run_takeover(app: &mut App, config: &TakeoverConfig) -> ! {
 fn run_lint(
     app: &mut App,
     scenario: &crate::scenario::Scenario,
+    scenario_path: &str,
     report_path: &str,
     source: &str,
 ) -> ! {
@@ -642,13 +709,28 @@ fn run_lint(
     let probe_gated_only = findings
         .iter()
         .all(|f| matches!(f, crate::scenario::ScenarioError::NotImplemented(_)));
+    let mut panic_capture: Option<(String, Option<String>)> = None;
     let probe_crashed = if (findings.is_empty() || probe_gated_only) && lint_probe_wanted(scenario)
     {
         crate::driver::install_panic_hook();
         let guard = crate::sinks::try_acquire_run().ok();
-        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            lint_registry_probe(app, scenario)
-        }));
+        let owned = guard.is_some();
+        let result = {
+            let _panic_owner = owned.then(crate::sinks::own_panic_output);
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                lint_registry_probe(app, scenario)
+            }))
+        };
+        if result.is_err() && owned {
+            panic_capture = crate::sinks::drain()
+                .into_iter()
+                .find_map(|event| match event {
+                    crate::sinks::Captured::Panic {
+                        message, location, ..
+                    } => Some((message, location)),
+                    _ => None,
+                });
+        }
         drop(guard);
         match result {
             Ok(found) => {
@@ -674,9 +756,23 @@ fn run_lint(
     if scenario.ensure.is_some() {
         crate::driver::install_panic_hook();
         let guard = crate::sinks::try_acquire_run().ok();
-        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            ensure_lint_probe(app, scenario)
-        }));
+        let owned = guard.is_some();
+        let result = {
+            let _panic_owner = owned.then(crate::sinks::own_panic_output);
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                ensure_lint_probe(app, scenario)
+            }))
+        };
+        if result.is_err() && owned {
+            panic_capture = crate::sinks::drain()
+                .into_iter()
+                .find_map(|event| match event {
+                    crate::sinks::Captured::Panic {
+                        message, location, ..
+                    } => Some((message, location)),
+                    _ => None,
+                });
+        }
         drop(guard);
         match result {
             Ok(found) => findings.extend(found),
@@ -684,35 +780,42 @@ fn run_lint(
         }
     }
     let probe_crashed = probe_crashed || ensure_crashed;
-    // Findings print to stderr ONCE — here, after all stages have
-    // contributed (printing per-stage would show stage-1 errors
-    // twice: once eagerly, once beside their stage-2 siblings).
-    for err in &findings {
-        eprintln!("bevy_playtest: {err}");
-    }
-    if probe_crashed {
-        eprintln!(
-            "bevy_playtest: the game panicked during the lint warm-up frame — \
-             this is a game boot crash, not a lint finding; the scenario was \
-             not probed"
-        );
-    }
     let mut report = crate::state::PlaytestReport::crashed_empty();
     // Lint mode is not a run: its status is the lint verdict (a boot
     // crash, no lint finding, or lint findings), not crate::verdict.
     report.status = if probe_crashed {
-        crate::enums::PlaytestStatus::Crash
+        crate::enums::PlaytestStatus::Crash {
+            phase: "setup".to_string(),
+            message: Some(
+                panic_capture
+                    .as_ref()
+                    .map(|(message, _)| message.clone())
+                    .unwrap_or_else(|| "game panicked during the lint warm-up frame".to_string()),
+            ),
+            location: panic_capture.and_then(|(_, location)| location),
+        }
     } else if findings.is_empty() {
         crate::enums::PlaytestStatus::Pass
     } else {
-        crate::enums::PlaytestStatus::Fail
+        crate::enums::PlaytestStatus::GameFailure {
+            first_unmet: findings
+                .first()
+                .map(|f| format!("lint_finding @ scenario: {f}")),
+            tick: Some(0),
+            observed: findings.first().map(|f| f.to_string()),
+            last_input: None,
+        }
     };
     if probe_crashed {
-        // The run's crash path fills `error` ("run loop panicked"); the
-        // lint schema must be equally self-describing for machine
-        // consumers — a crash report with no reason field leaves the
-        // panic narrative stranded on stderr only.
-        report.error = Some("game panicked during the lint warm-up frame".to_string());
+        let message = match &report.status {
+            crate::enums::PlaytestStatus::Crash { message, .. } => message
+                .clone()
+                .unwrap_or_else(|| "unknown panic".to_string()),
+            _ => "unknown panic".to_string(),
+        };
+        report.error = Some(format!(
+            "game panicked during the lint warm-up frame: {message}"
+        ));
     }
     report.harness_mode = HARNESS_MODE_LINT.to_string();
     report.scenario_source = Some(source.to_string());
@@ -743,30 +846,43 @@ fn run_lint(
     // LOUDLY (stderr + the report's minted_issues witness block,
     // never a silent ignore; the twin is lint::
     // lint_e2e_mint_opt_in_is_refused_loudly_in_lint_mode).
+    let mut mint_refusal = None;
     if std::env::var_os(crate::issues::ENV_UPDATE_ISSUES).is_some_and(|v| !v.is_empty()) {
         let refusal = format!(
             "mint refused: {} is incompatible with lint mode — \
              lint findings are authoring errors, never game bugs",
             crate::issues::ENV_UPDATE_ISSUES
         );
-        eprintln!("bevy_playtest: {refusal}");
         report.minted_issues = Some(crate::issues::MintedIssues {
             minted: vec![],
             updated: vec![],
-            refused: vec![refusal],
+            refused: vec![refusal.clone()],
         });
+        mint_refusal = Some(refusal);
+    }
+    // Outcome block first (first-10-lines contract), then the verbose
+    // finding/probe/refusal lines, then any report-write error.
+    let rerun = rerun_command(Some(scenario_path), Some(report_path));
+    emit_stderr_summary(&report, rerun.as_deref());
+    for err in &findings {
+        eprintln!("bevy_playtest: {err}");
+    }
+    if probe_crashed {
+        eprintln!(
+            "bevy_playtest: the game panicked during the lint warm-up frame — \
+             this is a game boot crash, not a lint finding; the scenario was \
+             not probed"
+        );
+    }
+    if let Some(refusal) = mint_refusal {
+        eprintln!("bevy_playtest: {refusal}");
     }
     if let Err(err) = write_report(report_path, &report) {
         eprintln!("bevy_playtest: {err}");
-        std::process::exit(exit_code::CONFIG_ERROR);
+        std::process::exit(exit_code::CONFIG_REJECTED);
     }
     println!("bevy_playtest: report written to {report_path}");
-    let code = match report.status {
-        crate::enums::PlaytestStatus::Pass => exit_code::PASS,
-        crate::enums::PlaytestStatus::Fail => exit_code::FAIL,
-        crate::enums::PlaytestStatus::Crash => exit_code::CRASH,
-    };
-    std::process::exit(code)
+    std::process::exit(report.status.exit_code())
 }
 
 /// Whether the scenario has anything the type-registry probe could

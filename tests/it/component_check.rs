@@ -87,7 +87,7 @@ fn oscillating_entity_fails_eventually_check() {
         "component_check__oscillating_entity_fails_eventually_check",
         &report,
     );
-    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
+    assert!(report.status.is_game_failure());
     assert!(
         report
             .violations
@@ -130,7 +130,7 @@ fn always_mode_reports_first_crossing_with_value() {
         ),
     )
     .unwrap();
-    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
+    assert!(report.status.is_game_failure());
     let entry = report
         .violations
         .iter()
@@ -194,7 +194,7 @@ fn selector_matching_nothing_is_vacuous() {
             .map(|v| v.rule.clone())
             .collect::<Vec<_>>()
     );
-    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
+    assert!(report.status.is_game_failure());
 }
 
 /// An unregistered component name surfaces as oracle_error (the
@@ -381,7 +381,7 @@ fn late_satisfaction_misses_deadline() {
         ),
     )
     .unwrap();
-    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
+    assert!(report.status.is_game_failure());
     let entry = report
         .violations
         .iter()
@@ -482,7 +482,7 @@ fn crossing_one_frame_past_deadline_fails() {
         ),
     )
     .unwrap();
-    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
+    assert!(report.status.is_game_failure());
     let entry = report
         .violations
         .iter()
@@ -587,7 +587,7 @@ fn two_entities_disjoint_satisfaction_fails() {
         ),
     )
     .unwrap();
-    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
+    assert!(report.status.is_game_failure());
     assert!(
         report
             .violations
@@ -697,7 +697,7 @@ fn always_mode_multi_entity_names_violator() {
         ),
     )
     .unwrap();
-    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
+    assert!(report.status.is_game_failure());
     let entry = report
         .violations
         .iter()
@@ -763,7 +763,7 @@ fn ambiguous_short_name_reports_oracle_error() {
     );
     // Config errors demote the run too: the author must fix the
     // scenario before any verdict is meaningful.
-    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
+    assert!(report.status.is_game_failure());
     // And the audit must NOT pile a contradictory vacuous_invariant
     // or deadline entry on top of the config error (the config
     // error already failed the run; "spawn something to check"
@@ -817,7 +817,7 @@ fn non_numeric_leaf_reports_oracle_error() {
         .violations
         .iter()
         .any(|v| v.detail.contains("non-numeric")));
-    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
+    assert!(report.status.is_game_failure());
 }
 
 // ---------------------------------------------------------------------------
@@ -919,7 +919,7 @@ fn nodes_in_bounds_with_component_selector_is_accepted() {
         .find(|v| v.rule == "nodes_in_bounds")
         .expect("scoped bounds violation must fire");
     assert!(entry.detail.contains("via with_component 'Marker'"));
-    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
+    assert!(report.status.is_game_failure());
 }
 
 /// Scope correctly EXCLUDES matching entities that are in bounds, and
@@ -1110,7 +1110,7 @@ fn config_error_folds_collected_witness_into_message() {
         ),
     )
     .unwrap();
-    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
+    assert!(report.status.is_game_failure());
     let entry = report
         .violations
         .iter()
@@ -1191,5 +1191,5 @@ fn missing_type_registry_reports_oracle_error_only() {
             .any(|v| v.rule != "oracle_error" && v.target == "registryless"),
         "no-ATR invariant should produce no other entries: {targets:?}"
     );
-    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
+    assert!(report.status.is_game_failure());
 }

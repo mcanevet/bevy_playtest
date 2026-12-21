@@ -715,7 +715,7 @@ pub(super) fn run_scenario_inner(
     // pointing at naming the scenario. The file itself loads
     // after the run (the gate needs the FINAL violation snapshot);
     // this pre-pass only refuses impossible combinations early.
-    {
+    if !scenario.required {
         let explicit = std::env::var_os(crate::issues::ENV_ISSUES_FILE);
         if explicit.is_some() && scenario.name.is_none() {
             return Err(ScenarioError::Rejected(format!(
@@ -1235,772 +1235,1065 @@ pub(super) fn run_scenario_inner(
     // closure (r1 BLOCKER 3: the issued count must survive shots
     // that never landed — no row exists for them).
     let issued_explore_captures = std::cell::Cell::new(0u32);
-    let loop_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        // Explorer v2 (the scheduler bot): driver-side state, no ECS.
-        // The reaction detector and the scheduler sit beside the loop
-        // (the recorder doctrine: frame numbers match the driver's),
-        // and the bot owns the devices through the ActionQueue from
-        // before the first frame — the old bots stand down (their run
-        // conditions are false for BotType::Explorer, and the queue
-        // exists for the whole run anyway).
-        let explorer_bot = scenario
-            .bot
-            .as_ref()
-            .is_some_and(|b| b.bot_type == BotType::Explorer && !b.passive);
-        let mut reaction_detector = crate::input::reaction::ReactionDetector::default();
-        let mut scheduler = crate::input::scheduler::Scheduler::default();
-        let mut place_tracker = crate::input::archive::PlaceTracker::default();
-        let policy = scenario
-            .bot
-            .as_ref()
-            .map(|b| b.policy)
-            .unwrap_or(crate::scenario::BotPolicy::Scheduler);
-        let explorer_seed = scenario.bot.as_ref().map(|b| b.seed).unwrap_or_default();
-        let mut learned_policy = (explorer_bot && policy == crate::scenario::BotPolicy::Learned)
-            .then(|| crate::input::learned::LearnedPolicy::new(explorer_seed));
-        let mut pending_learned: Option<(
-            crate::input::learned::PolicyStateKey,
-            String,
-            crate::input::surface::Evidence,
-        )> = None;
-        let mut ingested = 0usize;
-        // Explorer v2 coverage bookkeeping (harness-only; never feeds
-        // back into the bot's actions or the reaction detector).
-        let mut explorer_seen: std::collections::BTreeMap<String, crate::input::surface::Evidence> =
-            std::collections::BTreeMap::new();
-        let mut explorer_places: std::collections::BTreeSet<u64> =
-            std::collections::BTreeSet::new();
-        let mut explorer_last_reaction_frame: Option<u64> = None;
-        let mut explorer_last_probe_frame: Option<u64> = None;
-        let mut action_contexts: std::collections::VecDeque<PendingActionContext> =
-            std::collections::VecDeque::new();
-        // Explorer v2 replay bookkeeping: last frame a new place was
-        // archived (stall detection), and the replay prefix state (None
-        // outside a replay prefix).
-        let mut last_new_place_frame = episode_start_frame;
-        let mut replay_prefix: Option<ReplayPrefix> = match &config.phase {
-            EpisodePhase::Replay {
-                target, actions, ..
-            } => Some(ReplayPrefix {
-                target: *target,
-                pre_place: None,
-                pre_seen: false,
-                #[cfg(feature = "snapshot")]
-                actions: if snapshot_restore_mode {
-                    std::collections::VecDeque::new()
-                } else {
-                    std::collections::VecDeque::from(actions.clone())
-                },
-                #[cfg(not(feature = "snapshot"))]
-                actions: std::collections::VecDeque::from(actions.clone()),
-                match_streak: 0,
-                delivered_frame: None,
-                prefix_done_frame: None,
-                finished: false,
-            }),
-            EpisodePhase::Confirm {
-                target,
-                pre,
-                actions,
-            } => Some(ReplayPrefix {
-                target: *target,
-                pre_place: Some(*pre),
-                pre_seen: false,
-                actions: std::collections::VecDeque::from(actions.clone()),
-                match_streak: 0,
-                delivered_frame: None,
-                prefix_done_frame: None,
-                finished: false,
-            }),
-            EpisodePhase::Live { .. } => None,
-        };
-        let mut replay_landed_frame: Option<u64> = None;
-        let config_phase_target: Option<crate::input::archive::PlaceKey> = match &config.phase {
-            EpisodePhase::Replay { target, .. } | EpisodePhase::Confirm { target, .. } => {
-                Some(*target)
-            }
-            EpisodePhase::Live { .. } => None,
-        };
-        let allow_stall = trigger_stall
-            || matches!(config.phase, EpisodePhase::Replay { .. }) && config_phase_target.is_some();
-        // Archetypes whose clicks reacted, for the surface's Learned
-        // tier, fed by the scheduler's reaction records.
-        let mut explorer_learned: std::collections::BTreeSet<Vec<usize>> =
-            std::collections::BTreeSet::new();
-        // Surface inputs, fixed for the run. With a declared raw
-        // surface, its keys are the Declared (authored) tier; without
-        // one, NOTHING is declared: the generic WASD/arrows backbone
-        // goes to the blind tier instead, so the source-scanned Code
-        // keys the game really reads keep outranking generic guesses.
-        // Mouse buttons default to the three standard ones.
-        let declared = scenario.bot.as_ref().and_then(|b| b.raw_surface.as_ref());
-        // The source scan runs once, and only when the code tier is
-        // used (an explorer without declared keys): its keys, chords
-        // and gamepad names all come from this one result.
-        let scan = (explorer_bot
-            && declared.is_none_or(|s| s.keys.is_none())
-            && !source_scan::scan_disabled())
-        .then(source_scan::scan_root_from_env)
-        .flatten()
-        .map(|root| source_scan::scan_from_root(&root));
-        let tiers = explorer_tiers(declared, explorer_bot, || {
-            scan.as_ref()
-                .map(source_scan::ranked_scan_keys)
-                .unwrap_or_default()
-        });
-        let code_chords_pads = scan
-            .as_ref()
-            .map(explorer_code_chords_pads)
-            .unwrap_or_default();
-        if explorer_bot {
-            let mut queue = crate::input::deliver::ActionQueue::default();
-            queue.set_frame_base(episode_start_frame);
-            app.insert_resource(queue);
-            if explorer_archive.borrow().is_none() {
-                *explorer_archive.borrow_mut() = Some(crate::input::archive::Archive::default());
-            }
-            let known_autonomous = explorer_archive
-                .borrow()
+    // Crash phase label: setup until the settle prelude or recorded loop
+    // actually starts, prelude during zero-delta settle updates, run once
+    // the recorded tick loop begins.
+    let run_phase = std::cell::Cell::new("setup");
+    let loop_result = {
+        let _panic_owner = sinks::own_panic_output();
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            // Explorer v2 (the scheduler bot): driver-side state, no ECS.
+            // The reaction detector and the scheduler sit beside the loop
+            // (the recorder doctrine: frame numbers match the driver's),
+            // and the bot owns the devices through the ActionQueue from
+            // before the first frame — the old bots stand down (their run
+            // conditions are false for BotType::Explorer, and the queue
+            // exists for the whole run anyway).
+            let explorer_bot = scenario
+                .bot
                 .as_ref()
-                .map(|archive| archive.autonomous_resources().clone())
+                .is_some_and(|b| b.bot_type == BotType::Explorer && !b.passive);
+            let mut reaction_detector = crate::input::reaction::ReactionDetector::default();
+            let mut scheduler = crate::input::scheduler::Scheduler::default();
+            let mut place_tracker = crate::input::archive::PlaceTracker::default();
+            let policy = scenario
+                .bot
+                .as_ref()
+                .map(|b| b.policy)
+                .unwrap_or(crate::scenario::BotPolicy::Scheduler);
+            let explorer_seed = scenario.bot.as_ref().map(|b| b.seed).unwrap_or_default();
+            let mut learned_policy = (explorer_bot
+                && policy == crate::scenario::BotPolicy::Learned)
+                .then(|| crate::input::learned::LearnedPolicy::new(explorer_seed));
+            let mut pending_learned: Option<(
+                crate::input::learned::PolicyStateKey,
+                String,
+                crate::input::surface::Evidence,
+            )> = None;
+            let mut ingested = 0usize;
+            // Explorer v2 coverage bookkeeping (harness-only; never feeds
+            // back into the bot's actions or the reaction detector).
+            let mut explorer_seen: std::collections::BTreeMap<
+                String,
+                crate::input::surface::Evidence,
+            > = std::collections::BTreeMap::new();
+            let mut explorer_places: std::collections::BTreeSet<u64> =
+                std::collections::BTreeSet::new();
+            let mut explorer_last_reaction_frame: Option<u64> = None;
+            let mut explorer_last_probe_frame: Option<u64> = None;
+            let mut action_contexts: std::collections::VecDeque<PendingActionContext> =
+                std::collections::VecDeque::new();
+            // Explorer v2 replay bookkeeping: last frame a new place was
+            // archived (stall detection), and the replay prefix state (None
+            // outside a replay prefix).
+            let mut last_new_place_frame = episode_start_frame;
+            let mut replay_prefix: Option<ReplayPrefix> = match &config.phase {
+                EpisodePhase::Replay {
+                    target, actions, ..
+                } => Some(ReplayPrefix {
+                    target: *target,
+                    pre_place: None,
+                    pre_seen: false,
+                    #[cfg(feature = "snapshot")]
+                    actions: if snapshot_restore_mode {
+                        std::collections::VecDeque::new()
+                    } else {
+                        std::collections::VecDeque::from(actions.clone())
+                    },
+                    #[cfg(not(feature = "snapshot"))]
+                    actions: std::collections::VecDeque::from(actions.clone()),
+                    match_streak: 0,
+                    delivered_frame: None,
+                    prefix_done_frame: None,
+                    finished: false,
+                }),
+                EpisodePhase::Confirm {
+                    target,
+                    pre,
+                    actions,
+                } => Some(ReplayPrefix {
+                    target: *target,
+                    pre_place: Some(*pre),
+                    pre_seen: false,
+                    actions: std::collections::VecDeque::from(actions.clone()),
+                    match_streak: 0,
+                    delivered_frame: None,
+                    prefix_done_frame: None,
+                    finished: false,
+                }),
+                EpisodePhase::Live { .. } => None,
+            };
+            let mut replay_landed_frame: Option<u64> = None;
+            let config_phase_target: Option<crate::input::archive::PlaceKey> = match &config.phase {
+                EpisodePhase::Replay { target, .. } | EpisodePhase::Confirm { target, .. } => {
+                    Some(*target)
+                }
+                EpisodePhase::Live { .. } => None,
+            };
+            let allow_stall = trigger_stall
+                || matches!(config.phase, EpisodePhase::Replay { .. })
+                    && config_phase_target.is_some();
+            // Archetypes whose clicks reacted, for the surface's Learned
+            // tier, fed by the scheduler's reaction records.
+            let mut explorer_learned: std::collections::BTreeSet<Vec<usize>> =
+                std::collections::BTreeSet::new();
+            // Surface inputs, fixed for the run. With a declared raw
+            // surface, its keys are the Declared (authored) tier; without
+            // one, NOTHING is declared: the generic WASD/arrows backbone
+            // goes to the blind tier instead, so the source-scanned Code
+            // keys the game really reads keep outranking generic guesses.
+            // Mouse buttons default to the three standard ones.
+            let declared = scenario.bot.as_ref().and_then(|b| b.raw_surface.as_ref());
+            // The source scan runs once, and only when the code tier is
+            // used (an explorer without declared keys): its keys, chords
+            // and gamepad names all come from this one result.
+            let scan = (explorer_bot
+                && declared.is_none_or(|s| s.keys.is_none())
+                && !source_scan::scan_disabled())
+            .then(source_scan::scan_root_from_env)
+            .flatten()
+            .map(|root| source_scan::scan_from_root(&root));
+            let tiers = explorer_tiers(declared, explorer_bot, || {
+                scan.as_ref()
+                    .map(source_scan::ranked_scan_keys)
+                    .unwrap_or_default()
+            });
+            let code_chords_pads = scan
+                .as_ref()
+                .map(explorer_code_chords_pads)
                 .unwrap_or_default();
-            place_tracker = crate::input::archive::PlaceTracker::with_autonomous(known_autonomous);
-        }
-        // ---- Settle prelude (issue #299, settle_assets only) ----
-        // The UNRECORDED pre-frame-0 phase: first (Startup) zero-delta
-        // update, T1 ensure, replay snapshot restore, then zero-delta
-        // settle updates until the game marks PlaytestSettleReady —
-        // or the wall-clock deadline expires (GATING violation, never
-        // a silent pass). Non-settle scenarios skip ALL of this
-        // bit-for-bit.
-        let mut settle_abort = false;
-        if scenario.settle_assets {
-            sinks::assert_log_bridge_level();
-            sinks::set_current_frame(episode_start_frame);
-            // No log-derived finding may gate from a settle update:
-            // capture suppression covers the whole prelude window
-            // (same mechanism as the replay prefix). Panics still
-            // crash — the catch_unwind below turns them into
-            // PlaytestStatus::Crash regardless of suppression.
-            sinks::suppress_capture(true);
-            // Scheduled harness systems (oracles, bots, delivery,
-            // UI liveness) stand down for every prelude update.
-            app.insert_resource(SettlePreludeActive);
-            // Zero simulated-time delta for every prelude update.
-            // Validation guarantees simulated_time, so the strategy to
-            // restore afterwards is the scenario's normal driver.
-            app.world_mut()
-                .insert_resource(TimeUpdateStrategy::ManualDuration(
-                    std::time::Duration::ZERO,
-                ));
-            // First update: Startup + game Update run NORMALLY (game
-            // code may observe a partially loaded world — the readiness
-            // hook is the game's assertion that this is safe and
-            // idempotent under arbitrary zero-delta updates).
-            app.update();
-            let mut settle_updates: u64 = 1;
-            #[cfg(feature = "screen")]
-            if let Some(engine) = capture_engine.as_mut() {
-                engine.observe_settle_update(app.world());
+            if explorer_bot {
+                let mut queue = crate::input::deliver::ActionQueue::default();
+                queue.set_frame_base(episode_start_frame);
+                app.insert_resource(queue);
+                if explorer_archive.borrow().is_none() {
+                    *explorer_archive.borrow_mut() =
+                        Some(crate::input::archive::Archive::default());
+                }
+                let known_autonomous = explorer_archive
+                    .borrow()
+                    .as_ref()
+                    .map(|archive| archive.autonomous_resources().clone())
+                    .unwrap_or_default();
+                place_tracker =
+                    crate::input::archive::PlaceTracker::with_autonomous(known_autonomous);
             }
-            // T1 seed application: same point as the plain loop's
-            // `i == 0` branch (after the first update, before tick 1
-            // / settle). Rejection aborts the whole episode before
-            // any scored frame, exactly like the loop path.
-            if ensure_pending {
-                ensure_pending = false;
-                match apply_ensure_plan(
-                    app,
-                    ensure_plan.as_ref().expect("plan present while pending"),
-                ) {
-                    Ok(echoes) => ensured_echo = Some(echoes),
-                    Err(e) => {
-                        ensure_apply_error = Some(e);
+            // ---- Settle prelude (issue #299, settle_assets only) ----
+            // The UNRECORDED pre-frame-0 phase: first (Startup) zero-delta
+            // update, T1 ensure, replay snapshot restore, then zero-delta
+            // settle updates until the game marks PlaytestSettleReady —
+            // or the wall-clock deadline expires (GATING violation, never
+            // a silent pass). Non-settle scenarios skip ALL of this
+            // bit-for-bit.
+            let mut settle_abort = false;
+            run_phase.set(if scenario.settle_assets {
+                "prelude"
+            } else {
+                "run"
+            });
+            if scenario.settle_assets {
+                sinks::assert_log_bridge_level();
+                sinks::set_current_frame(episode_start_frame);
+                // No log-derived finding may gate from a settle update:
+                // capture suppression covers the whole prelude window
+                // (same mechanism as the replay prefix). Panics still
+                // crash — the catch_unwind below turns them into
+                // PlaytestStatus::Crash regardless of suppression.
+                sinks::suppress_capture(true);
+                // Scheduled harness systems (oracles, bots, delivery,
+                // UI liveness) stand down for every prelude update.
+                app.insert_resource(SettlePreludeActive);
+                // Zero simulated-time delta for every prelude update.
+                // Validation guarantees simulated_time, so the strategy to
+                // restore afterwards is the scenario's normal driver.
+                app.world_mut()
+                    .insert_resource(TimeUpdateStrategy::ManualDuration(
+                        std::time::Duration::ZERO,
+                    ));
+                // First update: Startup + game Update run NORMALLY (game
+                // code may observe a partially loaded world — the readiness
+                // hook is the game's assertion that this is safe and
+                // idempotent under arbitrary zero-delta updates).
+                app.update();
+                let mut settle_updates: u64 = 1;
+                #[cfg(feature = "screen")]
+                if let Some(engine) = capture_engine.as_mut() {
+                    engine.observe_settle_update(app.world());
+                }
+                // T1 seed application: same point as the plain loop's
+                // `i == 0` branch (after the first update, before tick 1
+                // / settle). Rejection aborts the whole episode before
+                // any scored frame, exactly like the loop path.
+                if ensure_pending {
+                    ensure_pending = false;
+                    match apply_ensure_plan(
+                        app,
+                        ensure_plan.as_ref().expect("plan present while pending"),
+                    ) {
+                        Ok(echoes) => ensured_echo = Some(echoes),
+                        Err(e) => {
+                            ensure_apply_error = Some(e);
+                            settle_abort = true;
+                        }
+                    }
+                }
+                // Replay snapshot restore: same point as the plain loop's
+                // `i == 0` block (after the first update, before settle).
+                // A restore failure hands back to the episode driver
+                // (ordinary input-replay fallback) WITHOUT a settle phase:
+                // the fallback re-runs and settles there.
+                #[cfg(feature = "snapshot")]
+                if !settle_abort {
+                    let snapshot = snapshot_to_restore.take();
+                    if snapshot.is_some_and(|s| s.restore_verified(app.world_mut()).is_err()) {
+                        *episode_signal.borrow_mut() = EpisodeSignal::SnapshotFallback;
                         settle_abort = true;
                     }
                 }
-            }
-            // Replay snapshot restore: same point as the plain loop's
-            // `i == 0` block (after the first update, before settle).
-            // A restore failure hands back to the episode driver
-            // (ordinary input-replay fallback) WITHOUT a settle phase:
-            // the fallback re-runs and settles there.
-            #[cfg(feature = "snapshot")]
-            if !settle_abort {
-                let snapshot = snapshot_to_restore.take();
-                if snapshot.is_some_and(|s| s.restore_verified(app.world_mut()).is_err()) {
-                    *episode_signal.borrow_mut() = EpisodeSignal::SnapshotFallback;
-                    settle_abort = true;
-                }
-            }
-            if !settle_abort {
-                // The settle loop: hook check, deadline check, another
-                // zero-delta update — in that order, every iteration.
-                // The deadline is WALL-CLOCK and cooperative (checked
-                // between updates; a hang inside one update is not
-                // preemptible — documented).
-                let deadline_s = scenario.settle_deadline();
-                let deadline_at =
-                    std::time::Instant::now() + std::time::Duration::from_secs_f64(deadline_s);
-                let outcome = loop {
-                    let hook_ready = app
-                        .world()
-                        .get_resource::<PlaytestSettleReady>()
-                        .is_some_and(|h| h.is_ready());
-                    let hook_failure = app
-                        .world()
-                        .get_resource::<PlaytestSettleReady>()
-                        .and_then(|h| h.failure_reason().map(str::to_string));
-                    if hook_ready {
-                        // Ready: pre-settle exit. Hook state is per-episode
-                        // (a fresh App starts Pending); only a same-episode
-                        // snapshot restore can carry `ready` over.
-                        break (crate::state::SettleResult::Quiet, true, false);
-                    }
-                    if let Some(reason) = hook_failure {
-                        if let Some(mut v) = app.world_mut().get_resource_mut::<RunViolations>() {
-                            v.0.report(
-                                Rule::SettleFailed,
-                                "settle",
-                                format!("the game marked the settle phase failed: {reason}"),
-                                episode_start_frame,
-                            );
+                if !settle_abort {
+                    // The settle loop: hook check, deadline check, another
+                    // zero-delta update — in that order, every iteration.
+                    // The deadline is WALL-CLOCK and cooperative (checked
+                    // between updates; a hang inside one update is not
+                    // preemptible — documented).
+                    let deadline_s = scenario.settle_deadline();
+                    let deadline_at =
+                        std::time::Instant::now() + std::time::Duration::from_secs_f64(deadline_s);
+                    let outcome = loop {
+                        let hook_ready = app
+                            .world()
+                            .get_resource::<PlaytestSettleReady>()
+                            .is_some_and(|h| h.is_ready());
+                        let hook_failure = app
+                            .world()
+                            .get_resource::<PlaytestSettleReady>()
+                            .and_then(|h| h.failure_reason().map(str::to_string));
+                        if hook_ready {
+                            // Ready: pre-settle exit. Hook state is per-episode
+                            // (a fresh App starts Pending); only a same-episode
+                            // snapshot restore can carry `ready` over.
+                            break (crate::state::SettleResult::Quiet, true, false);
                         }
-                        break (crate::state::SettleResult::Failed, true, true);
-                    }
-                    if std::time::Instant::now() >= deadline_at {
-                        if let Some(mut v) = app.world_mut().get_resource_mut::<RunViolations>() {
-                            v.0.report(
-                                Rule::SettleDeadline,
-                                "settle",
-                                format!(
-                                    "the game never marked PlaytestSettleReady \
+                        if let Some(reason) = hook_failure {
+                            if let Some(mut v) = app.world_mut().get_resource_mut::<RunViolations>()
+                            {
+                                v.0.report(
+                                    Rule::SettleFailed,
+                                    "settle",
+                                    format!("the game marked the settle phase failed: {reason}"),
+                                    episode_start_frame,
+                                );
+                            }
+                            break (crate::state::SettleResult::Failed, true, true);
+                        }
+                        if std::time::Instant::now() >= deadline_at {
+                            if let Some(mut v) = app.world_mut().get_resource_mut::<RunViolations>()
+                            {
+                                v.0.report(
+                                    Rule::SettleDeadline,
+                                    "settle",
+                                    format!(
+                                        "the game never marked PlaytestSettleReady \
                                      ready within settle_deadline_s {deadline_s} \
                                      ({settle_updates} unrecorded settle updates ran \
                                      without readiness); the deadline is a \
                                      cooperative wall-clock guard checked between \
                                      settle updates"
-                                ),
-                                episode_start_frame,
-                            );
+                                    ),
+                                    episode_start_frame,
+                                );
+                            }
+                            break (crate::state::SettleResult::Timeout, false, true);
                         }
-                        break (crate::state::SettleResult::Timeout, false, true);
-                    }
-                    app.update();
-                    settle_updates += 1;
-                    #[cfg(feature = "screen")]
-                    if let Some(engine) = capture_engine.as_mut() {
-                        engine.observe_settle_update(app.world());
-                    }
-                };
-                let (result, via_hook, failed_now) = outcome;
-                *settle_outcome.borrow_mut() = Some(crate::state::SettleOutcome {
-                    ran: true,
-                    outcome: result,
-                    updates: settle_updates,
-                    deadline_s,
-                    via_hook,
-                });
-                settle_abort |= failed_now;
+                        app.update();
+                        settle_updates += 1;
+                        #[cfg(feature = "screen")]
+                        if let Some(engine) = capture_engine.as_mut() {
+                            engine.observe_settle_update(app.world());
+                        }
+                    };
+                    let (result, via_hook, failed_now) = outcome;
+                    *settle_outcome.borrow_mut() = Some(crate::state::SettleOutcome {
+                        ran: true,
+                        outcome: result,
+                        updates: settle_updates,
+                        deadline_s,
+                        via_hook,
+                    });
+                    settle_abort |= failed_now;
+                }
+                // Disarm: restore the simulated-time strategy, stand the
+                // scheduled systems back up, resume log capture (unless a
+                // replay episode holds its own longer-lived suppression).
+                app.world_mut()
+                    .insert_resource(TimeUpdateStrategy::ManualDuration(
+                        std::time::Duration::from_secs_f64(1.0 / tps as f64),
+                    ));
+                app.world_mut().remove_resource::<SettlePreludeActive>();
+                if !replay_phase {
+                    sinks::suppress_capture(false);
+                }
+                // Settle time must not inflate `wall_time_s` or any
+                // wall-budget consumption (r1 D2): re-base the origin.
+                start.set(std::time::Instant::now());
+                // State trace installs AFTER the prelude: states entered
+                // and resources written during settle are pre-frame-0
+                // history and never appear in the trace.
+                *state_trace.borrow_mut() = Some(
+                    crate::discovery::state_trace::StateTraceRecorder::install(app),
+                );
             }
-            // Disarm: restore the simulated-time strategy, stand the
-            // scheduled systems back up, resume log capture (unless a
-            // replay episode holds its own longer-lived suppression).
-            app.world_mut()
-                .insert_resource(TimeUpdateStrategy::ManualDuration(
-                    std::time::Duration::from_secs_f64(1.0 / tps as f64),
-                ));
-            app.world_mut().remove_resource::<SettlePreludeActive>();
-            if !replay_phase {
-                sinks::suppress_capture(false);
-            }
-            // Settle time must not inflate `wall_time_s` or any
-            // wall-budget consumption (r1 D2): re-base the origin.
-            start.set(std::time::Instant::now());
-            // State trace installs AFTER the prelude: states entered
-            // and resources written during settle are pre-frame-0
-            // history and never appear in the trace.
-            *state_trace.borrow_mut() = Some(
-                crate::discovery::state_trace::StateTraceRecorder::install(app),
-            );
-        }
-        // A settle failure ends the episode BEFORE recorded frame 0
-        // (the gating violation already fired — never silence); the
-        // recorded loop is skipped entirely.
-        let total_ticks = if settle_abort { 0 } else { total_ticks };
-        for i in 0..total_ticks {
-            let frame = episode_start_frame + i;
-            // Defense against a foreign log::set_max_level(Off): the
-            // bridge's logger is ours, so re-claim the level each
-            // tick. Cost is one atomic store. A ONE-TIME Off blinds
-            // at most the remainder of this tick; a persistent
-            // per-tick Off is flagged after app.update() below.
-            sinks::assert_log_bridge_level();
-            sinks::set_current_frame(frame);
-            app.update();
-            // T1 seed application (sec. 13.2): AFTER the i=0
-            // update returns (post-Startup) and BEFORE tick 1 is
-            // driven or scored. The one-line control-flow difference
-            // between T0 and T1. Patch zero-select is the ONE
-            // apply-time rejection (gate 3, world-content): temporal
-            // atomicity — the abort lands before any scored frame,
-            // and the run rejects without an ensured block (below,
-            // the Rejected stub).
-            //
-            // Settle runs (issue #299) applied the plan EARLIER, in
-            // the unrecorded prelude (after its first update, before
-            // settle) — so this branch does not fire there, and
-            // recorded frame 0 is the first POST-settle tick.
-            if i == 0 && ensure_pending {
-                ensure_pending = false;
-                match apply_ensure_plan(
-                    app,
-                    ensure_plan.as_ref().expect("plan present while pending"),
-                ) {
-                    Ok(echoes) => ensured_echo = Some(echoes),
-                    Err(e) => {
-                        ensure_apply_error = Some(e);
-                        break;
+            // A settle failure ends the episode BEFORE recorded frame 0
+            // (the gating violation already fired — never silence); the
+            // recorded loop is skipped entirely.
+            run_phase.set("run");
+            let total_ticks = if settle_abort { 0 } else { total_ticks };
+            for i in 0..total_ticks {
+                let frame = episode_start_frame + i;
+                // Defense against a foreign log::set_max_level(Off): the
+                // bridge's logger is ours, so re-claim the level each
+                // tick. Cost is one atomic store. A ONE-TIME Off blinds
+                // at most the remainder of this tick; a persistent
+                // per-tick Off is flagged after app.update() below.
+                sinks::assert_log_bridge_level();
+                sinks::set_current_frame(frame);
+                app.update();
+                // T1 seed application (sec. 13.2): AFTER the i=0
+                // update returns (post-Startup) and BEFORE tick 1 is
+                // driven or scored. The one-line control-flow difference
+                // between T0 and T1. Patch zero-select is the ONE
+                // apply-time rejection (gate 3, world-content): temporal
+                // atomicity — the abort lands before any scored frame,
+                // and the run rejects without an ensured block (below,
+                // the Rejected stub).
+                //
+                // Settle runs (issue #299) applied the plan EARLIER, in
+                // the unrecorded prelude (after its first update, before
+                // settle) — so this branch does not fire there, and
+                // recorded frame 0 is the first POST-settle tick.
+                if i == 0 && ensure_pending {
+                    ensure_pending = false;
+                    match apply_ensure_plan(
+                        app,
+                        ensure_plan.as_ref().expect("plan present while pending"),
+                    ) {
+                        Ok(echoes) => ensured_echo = Some(echoes),
+                        Err(e) => {
+                            ensure_apply_error = Some(e);
+                            break;
+                        }
                     }
                 }
-            }
-            #[cfg(feature = "snapshot")]
-            if i == 0 {
-                if let Some(snapshot) = snapshot_to_restore.as_ref() {
-                    if snapshot.restore_verified(app.world_mut()).is_err() {
-                        *episode_signal.borrow_mut() = EpisodeSignal::SnapshotFallback;
-                        break;
+                #[cfg(feature = "snapshot")]
+                if i == 0 {
+                    if let Some(snapshot) = snapshot_to_restore.as_ref() {
+                        if snapshot.restore_verified(app.world_mut()).is_err() {
+                            *episode_signal.borrow_mut() = EpisodeSignal::SnapshotFallback;
+                            break;
+                        }
                     }
                 }
-            }
-            // Delivery trace (B1 cheap tier): resolve presses whose
-            // check frame (injection frame + 1) has elapsed. Runs
-            // after update so both translation placements (same-frame
-            // under InputPlugin, next-frame under the harness
-            // fallback) are observed.
-            {
-                let mut ledger = std::mem::take(
-                    &mut app
-                        .world_mut()
+                // Delivery trace (B1 cheap tier): resolve presses whose
+                // check frame (injection frame + 1) has elapsed. Runs
+                // after update so both translation placements (same-frame
+                // under InputPlugin, next-frame under the harness
+                // fallback) are observed.
+                {
+                    let mut ledger = std::mem::take(
+                        &mut app
+                            .world_mut()
+                            .get_resource_mut::<InputDeliveryLedger>()
+                            .expect("delivery ledger seeded before loop")
+                            .pending,
+                    );
+                    // Stamp unstamped entries with the injection tick:
+                    // the writers run inside app.update() for tick i.
+                    // Leftovers from earlier ticks keep their stamps —
+                    // re-stamping would postpone their check forever.
+                    for p in &mut ledger {
+                        if p.frame.is_none() {
+                            p.frame = Some(frame);
+                        }
+                    }
+                    resolve_input_deliveries(app.world_mut(), &mut ledger, &mut input_trace, frame);
+                    app.world_mut()
                         .get_resource_mut::<InputDeliveryLedger>()
                         .expect("delivery ledger seeded before loop")
-                        .pending,
-                );
-                // Stamp unstamped entries with the injection tick:
-                // the writers run inside app.update() for tick i.
-                // Leftovers from earlier ticks keep their stamps —
-                // re-stamping would postpone their check forever.
-                for p in &mut ledger {
-                    if p.frame.is_none() {
-                        p.frame = Some(frame);
-                    }
+                        .pending = ledger;
                 }
-                resolve_input_deliveries(app.world_mut(), &mut ledger, &mut input_trace, frame);
-                app.world_mut()
-                    .get_resource_mut::<InputDeliveryLedger>()
-                    .expect("delivery ledger seeded before loop")
-                    .pending = ledger;
-            }
-            let ran_states = state_trace
-                .borrow_mut()
-                .as_mut()
-                .expect("state trace recorder installed before the loop")
-                .after_frame(app.world(), frame);
-            // Explorer v2: observe the settled frame, then feed the
-            // scheduler — closed reaction records first (learning),
-            // then planning and emission when the devices are free.
-            if explorer_bot {
-                let mut queue_idle = app
-                    .world()
-                    .get_resource::<crate::input::deliver::ActionQueue>()
-                    .is_some_and(|q| q.is_idle());
-                // Replay prefix: push the next concrete archived action as
-                // the queue drains (replay actions bypass the scheduler).
-                let mut replay_action_pushed = false;
-                if let Some(prefix) = replay_prefix.as_mut() {
-                    if queue_idle && !place_tracker.action_response_pending() {
-                        if let Some(action) = prefix.actions.pop_front() {
-                            if let Some(mut queue) =
-                                app.world_mut()
-                                    .get_resource_mut::<crate::input::deliver::ActionQueue>()
-                            {
-                                queue.push(action);
+                let ran_states = state_trace
+                    .borrow_mut()
+                    .as_mut()
+                    .expect("state trace recorder installed before the loop")
+                    .after_frame(app.world(), frame);
+                // Explorer v2: observe the settled frame, then feed the
+                // scheduler — closed reaction records first (learning),
+                // then planning and emission when the devices are free.
+                if explorer_bot {
+                    let mut queue_idle = app
+                        .world()
+                        .get_resource::<crate::input::deliver::ActionQueue>()
+                        .is_some_and(|q| q.is_idle());
+                    // Replay prefix: push the next concrete archived action as
+                    // the queue drains (replay actions bypass the scheduler).
+                    let mut replay_action_pushed = false;
+                    if let Some(prefix) = replay_prefix.as_mut() {
+                        if queue_idle && !place_tracker.action_response_pending() {
+                            if let Some(action) = prefix.actions.pop_front() {
+                                if let Some(mut queue) =
+                                    app.world_mut()
+                                        .get_resource_mut::<crate::input::deliver::ActionQueue>()
+                                {
+                                    queue.push(action);
+                                }
+                                queue_idle = false;
+                                replay_action_pushed = true;
                             }
-                            queue_idle = false;
-                            replay_action_pushed = true;
                         }
                     }
-                }
-                let idle_gap_ok = reaction_detector
-                    .last_closed_frame()
-                    .is_none_or(|closed| frame >= closed + EMIT_IDLE_GAP);
-                // No emit before the idle warm-up — startup layout and
-                // idle animation would otherwise be charged to the first
-                // action.
-                let warmed = frame >= episode_start_frame + EMIT_WARMUP_FRAMES;
-                // The scheduler plans whenever the queue is idle and the
-                // detector is ready, on this frame's fresh surface.
-                let want_plan = warmed
-                    && queue_idle
-                    && replay_prefix.is_none()
-                    && reaction_detector.is_idle()
-                    && idle_gap_ok;
-                // Declared chords and pads, re-read every frame: the
-                // readers' declarations may land mid-run.
-                #[cfg(feature = "input-readers")]
-                let bound_chords_pads = explorer_bound_chords_pads(&lw_declared, &bei_declared);
-                #[cfg(not(feature = "input-readers"))]
-                let bound_chords_pads = ExplorerChordsPads::default();
-                let surface = &explorer_observe_frame(
-                    app.world_mut(),
-                    &mut reaction_detector,
-                    frame,
-                    &ran_states,
-                    |world| {
-                        explorer_build_surface(
-                            world,
-                            &tiers,
-                            &code_chords_pads,
-                            &bound_chords_pads,
-                            &explorer_learned,
-                        )
-                    },
-                );
-                // Place archive: track the state configuration, compute the
-                // quantized content digest, and record the place with the
-                // delivered action log. Recording does not feed back into
-                // the bot's decisions or the reaction detector.
-                let place = crate::input::archive::compute_place_key(
-                    app.world_mut(),
-                    &mut place_tracker,
-                    &ran_states,
-                    surface.screen,
-                );
-                let place_key = place.key;
-                let place_state_key = place.state_key();
-                if let Some(context) = action_contexts.front_mut() {
-                    if context.target_place.is_none() && place_state_key != context.pre_place {
-                        context.target_place = Some(place_state_key);
-                    }
-                }
-                let policy_state = learned_policy.as_ref().map(|_| {
-                    crate::input::learned::policy_state_key(
+                    let idle_gap_ok = reaction_detector
+                        .last_closed_frame()
+                        .is_none_or(|closed| frame >= closed + EMIT_IDLE_GAP);
+                    // No emit before the idle warm-up — startup layout and
+                    // idle animation would otherwise be charged to the first
+                    // action.
+                    let warmed = frame >= episode_start_frame + EMIT_WARMUP_FRAMES;
+                    // The scheduler plans whenever the queue is idle and the
+                    // detector is ready, on this frame's fresh surface.
+                    let want_plan = warmed
+                        && queue_idle
+                        && replay_prefix.is_none()
+                        && reaction_detector.is_idle()
+                        && idle_gap_ok;
+                    // Declared chords and pads, re-read every frame: the
+                    // readers' declarations may land mid-run.
+                    #[cfg(feature = "input-readers")]
+                    let bound_chords_pads = explorer_bound_chords_pads(&lw_declared, &bei_declared);
+                    #[cfg(not(feature = "input-readers"))]
+                    let bound_chords_pads = ExplorerChordsPads::default();
+                    let surface = &explorer_observe_frame(
+                        app.world_mut(),
+                        &mut reaction_detector,
+                        frame,
+                        &ran_states,
+                        |world| {
+                            explorer_build_surface(
+                                world,
+                                &tiers,
+                                &code_chords_pads,
+                                &bound_chords_pads,
+                                &explorer_learned,
+                            )
+                        },
+                    );
+                    // Place archive: track the state configuration, compute the
+                    // quantized content digest, and record the place with the
+                    // delivered action log. Recording does not feed back into
+                    // the bot's decisions or the reaction detector.
+                    let place = crate::input::archive::compute_place_key(
                         app.world_mut(),
                         &mut place_tracker,
                         &ran_states,
                         surface.screen,
-                    )
-                });
-                if let (Some(policy), Some(state)) = (learned_policy.as_mut(), policy_state) {
-                    if replay_prefix.is_none() {
-                        policy.observe_state(state);
+                    );
+                    let place_key = place.key;
+                    let place_state_key = place.state_key();
+                    if let Some(context) = action_contexts.front_mut() {
+                        if context.target_place.is_none() && place_state_key != context.pre_place {
+                            context.target_place = Some(place_state_key);
+                        }
                     }
-                }
-                if replay_action_pushed {
-                    place_tracker.mark_action();
-                }
-                let remapped_targets = if !confirm_phase {
-                    if let Some(archive) = explorer_archive.borrow_mut().as_mut() {
-                        archive.note_autonomous_resources(place_tracker.autonomous_resources())
+                    let policy_state = learned_policy.as_ref().map(|_| {
+                        crate::input::learned::policy_state_key(
+                            app.world_mut(),
+                            &mut place_tracker,
+                            &ran_states,
+                            surface.screen,
+                        )
+                    });
+                    if let (Some(policy), Some(state)) = (learned_policy.as_mut(), policy_state) {
+                        if replay_prefix.is_none() {
+                            policy.observe_state(state);
+                        }
+                    }
+                    if replay_action_pushed {
+                        place_tracker.mark_action();
+                    }
+                    let remapped_targets = if !confirm_phase {
+                        if let Some(archive) = explorer_archive.borrow_mut().as_mut() {
+                            archive.note_autonomous_resources(place_tracker.autonomous_resources())
+                        } else {
+                            std::collections::BTreeMap::new()
+                        }
                     } else {
                         std::collections::BTreeMap::new()
-                    }
-                } else {
-                    std::collections::BTreeMap::new()
-                };
-                if let Some(prefix) = replay_prefix.as_mut() {
-                    update_replay_target(prefix, &remapped_targets);
-                }
-                if let Some(prefix) = replay_prefix.as_mut() {
-                    // The replay timeout clock starts once the concrete
-                    // prefix has finished delivering (queue drained and
-                    // nothing left to push). It must NOT wait for the
-                    // post-action response window: that window is part of
-                    // settling, not of delivering, and delaying the clock
-                    // would let a dead replay outlive its timeout (and the
-                    // shared budget).
-                    if queue_idle && prefix.actions.is_empty() && prefix.delivered_frame.is_none() {
-                        prefix.delivered_frame = Some(frame);
-                    }
-                    // Match waiting starts once the last action's response
-                    // window is over too, so delayed writes are already
-                    // attributed before the target place is compared.
-                    if queue_idle
-                        && !place_tracker.action_response_pending()
-                        && prefix.prefix_done_frame.is_none()
-                    {
-                        prefix.prefix_done_frame = Some(frame);
-                    }
-                    let compare_key = if confirm_phase {
-                        place_state_key
-                    } else {
-                        place_key
                     };
-                    if prefix.prefix_done_frame.is_some() {
-                        if let Some(pre) = prefix.pre_place {
-                            if compare_key == pre {
-                                prefix.pre_seen = true;
-                            }
+                    if let Some(prefix) = replay_prefix.as_mut() {
+                        update_replay_target(prefix, &remapped_targets);
+                    }
+                    if let Some(prefix) = replay_prefix.as_mut() {
+                        // The replay timeout clock starts once the concrete
+                        // prefix has finished delivering (queue drained and
+                        // nothing left to push). It must NOT wait for the
+                        // post-action response window: that window is part of
+                        // settling, not of delivering, and delaying the clock
+                        // would let a dead replay outlive its timeout (and the
+                        // shared budget).
+                        if queue_idle
+                            && prefix.actions.is_empty()
+                            && prefix.delivered_frame.is_none()
+                        {
+                            prefix.delivered_frame = Some(frame);
                         }
-                        if queue_idle {
-                            if compare_key == prefix.target {
-                                prefix.match_streak += 1;
-                                if prefix.match_streak >= MATCH_SETTLE_FRAMES {
-                                    replay_landed_frame = Some(frame);
-                                    prefix.finished = true;
+                        // Match waiting starts once the last action's response
+                        // window is over too, so delayed writes are already
+                        // attributed before the target place is compared.
+                        if queue_idle
+                            && !place_tracker.action_response_pending()
+                            && prefix.prefix_done_frame.is_none()
+                        {
+                            prefix.prefix_done_frame = Some(frame);
+                        }
+                        let compare_key = if confirm_phase {
+                            place_state_key
+                        } else {
+                            place_key
+                        };
+                        if prefix.prefix_done_frame.is_some() {
+                            if let Some(pre) = prefix.pre_place {
+                                if compare_key == pre {
+                                    prefix.pre_seen = true;
+                                }
+                            }
+                            if queue_idle {
+                                if compare_key == prefix.target {
+                                    prefix.match_streak += 1;
+                                    if prefix.match_streak >= MATCH_SETTLE_FRAMES {
+                                        replay_landed_frame = Some(frame);
+                                        prefix.finished = true;
+                                    }
+                                } else {
+                                    prefix.match_streak = 0;
                                 }
                             } else {
                                 prefix.match_streak = 0;
                             }
-                        } else {
-                            prefix.match_streak = 0;
-                        }
-                        if replay_landed_frame.is_none()
-                            && prefix.delivered_frame.is_some_and(|delivered| {
-                                frame.saturating_sub(delivered) >= MATCH_TIMEOUT_FRAMES
-                            })
-                        {
-                            prefix.finished = true;
+                            if replay_landed_frame.is_none()
+                                && prefix.delivered_frame.is_some_and(|delivered| {
+                                    frame.saturating_sub(delivered) >= MATCH_TIMEOUT_FRAMES
+                                })
+                            {
+                                prefix.finished = true;
+                            }
                         }
                     }
-                }
-                if replay_prefix.is_none() {
-                    if let Some(archive) = explorer_archive.borrow_mut().as_mut() {
-                        #[cfg(feature = "snapshot")]
-                        let is_new_place = if scenario.snapshot_replay {
-                            let log_owned: Vec<_> = app
-                                .world()
-                                .get_resource::<crate::input::deliver::ActionQueue>()
-                                .map(|q| q.log.clone())
-                                .unwrap_or_default();
-                            archive.record_identity_with_snapshot(place, frame, &log_owned, || {
-                                crate::snapshot::capture(app.world_mut()).ok()
+                    if replay_prefix.is_none() {
+                        if let Some(archive) = explorer_archive.borrow_mut().as_mut() {
+                            #[cfg(feature = "snapshot")]
+                            let is_new_place = if scenario.snapshot_replay {
+                                let log_owned: Vec<_> = app
+                                    .world()
+                                    .get_resource::<crate::input::deliver::ActionQueue>()
+                                    .map(|q| q.log.clone())
+                                    .unwrap_or_default();
+                                archive.record_identity_with_snapshot(
+                                    place,
+                                    frame,
+                                    &log_owned,
+                                    || crate::snapshot::capture(app.world_mut()).ok(),
+                                )
+                            } else {
+                                let empty: &[crate::input::deliver::ActionRecord] = &[];
+                                let log = app
+                                    .world()
+                                    .get_resource::<crate::input::deliver::ActionQueue>()
+                                    .map_or(empty, |q| &q.log);
+                                archive.record_identity(place, frame, log)
+                            };
+                            #[cfg(not(feature = "snapshot"))]
+                            let is_new_place = {
+                                let empty: &[crate::input::deliver::ActionRecord] = &[];
+                                let log = app
+                                    .world()
+                                    .get_resource::<crate::input::deliver::ActionQueue>()
+                                    .map_or(empty, |q| &q.log);
+                                archive.record_identity(place, frame, log)
+                            };
+                            if is_new_place {
+                                last_new_place_frame = frame;
+                                // Free-walkthrough auto-captures: the
+                                // explorer's first reach of a new
+                                // place is exactly the "see what the
+                                // bot saw" moment; enqueue a shot up
+                                // to the authored cap (N). Counting
+                                // only NEW places means revisits cost
+                                // nothing and the cap bounds the
+                                // run's screenshots by exploration
+                                // novelty, not visitation.
+                                #[cfg(feature = "screen")]
+                                if let Some(cap_n) = scenario.explore_captures {
+                                    if (issued_explore_captures.get() as usize) < cap_n {
+                                        issued_explore_captures
+                                            .set(issued_explore_captures.get() + 1);
+                                        let ordinal = issued_explore_captures.get() as usize;
+                                        if let Some(engine) = capture_engine.as_mut() {
+                                            engine.request_place_capture(
+                                                ordinal,
+                                                frame,
+                                                EXPLORE_CAPTURE_SETTLE_FRAMES,
+                                            );
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    let records: Vec<_> = reaction_detector
+                        .records()
+                        .iter()
+                        .skip(ingested)
+                        .cloned()
+                        .collect();
+                    for record in &records {
+                        if let Some(aimed) = scheduler.ingest(record, surface) {
+                            if let Some(archetype) = aimed.learnable_archetype() {
+                                explorer_learned.insert(archetype.clone());
+                            }
+                        }
+                        let action_context = action_contexts.pop_front();
+                        if let Some(candidate_key) = scheduler.take_key_reaction() {
+                            if !confirm_phase {
+                                if let Some(context) = action_context {
+                                    if let Some(target) = context.target_place {
+                                        if target != context.pre_place {
+                                            let log: Vec<crate::input::deliver::ActionRecord> = app
+                                                .world()
+                                                .get_resource::<crate::input::deliver::ActionQueue>(
+                                                )
+                                                .map(|q| q.log.clone())
+                                                .unwrap_or_default();
+                                            let reacting_action = record.action.clone();
+                                            let pos = log.iter().rposition(|r| {
+                                                r.error.is_none() && r.action == reacting_action
+                                            });
+                                            let prefix: Vec<_> = match pos {
+                                                Some(pos) => log[..pos]
+                                                    .iter()
+                                                    .filter(|r| r.error.is_none())
+                                                    .map(|r| r.action.clone())
+                                                    .collect(),
+                                                None => log
+                                                    .iter()
+                                                    .filter(|r| r.error.is_none())
+                                                    .map(|r| r.action.clone())
+                                                    .collect(),
+                                            };
+                                            carry.reaction_claims.push(ReactionClaim {
+                                                candidate_key,
+                                                epoch: config.epoch,
+                                                pre_place: context.pre_place,
+                                                target,
+                                                prefix,
+                                                confirmable: !snapshot_restored,
+                                            });
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if let Some((state, key, evidence)) = pending_learned.take() {
+                            if let (Some(policy), Some(result_state)) =
+                                (learned_policy.as_mut(), policy_state)
+                            {
+                                policy.observe_outcome(
+                                    state,
+                                    &key,
+                                    evidence,
+                                    record.reacted(),
+                                    result_state,
+                                    record.end_frame,
+                                );
+                            }
+                        }
+                    }
+                    ingested += records.len();
+                    // Coverage bookkeeping from this frame's fresh surface:
+                    // every candidate seen, the place it was seen on.
+                    for (key, candidate) in surface.keyed() {
+                        explorer_seen
+                            .entry(key)
+                            .and_modify(|e| {
+                                if candidate.evidence < *e {
+                                    *e = candidate.evidence;
+                                }
                             })
+                            .or_insert(candidate.evidence);
+                    }
+                    explorer_places.insert(surface.screen);
+                    if records.iter().any(|r| r.reacted()) {
+                        explorer_last_reaction_frame = Some(i);
+                    }
+                    // Emit only when the detector is idle AND a few idle
+                    // frames have passed since the last window closed, so
+                    // the baseline rhythm (BASELINE_LONG_RUN is 3 frames)
+                    // gets its quiet frames between actions.
+                    if want_plan {
+                        scheduler.plan(surface);
+                        let work = match (learned_policy.as_ref(), policy_state) {
+                            (Some(policy), Some(state)) => {
+                                let preferences = policy.rank_candidates(
+                                    state,
+                                    surface
+                                        .keyed()
+                                        .map(|(key, candidate)| (key, candidate.evidence)),
+                                );
+                                scheduler.emit_with_preference(surface, &preferences)
+                            }
+                            _ => scheduler.emit(surface),
+                        };
+                        if let Some(work) = work {
+                            explorer_last_probe_frame = Some(i);
+                            if let Some(policy) = learned_policy.as_mut() {
+                                if let (Some(key), Some(state)) = (&work.key, policy_state) {
+                                    let evidence = surface
+                                        .by_key(key)
+                                        .map(|candidate| candidate.evidence)
+                                        .unwrap_or(crate::input::surface::Evidence::Blind);
+                                    policy.record_selected(state, key, evidence);
+                                    pending_learned = Some((state, key.clone(), evidence));
+                                } else {
+                                    pending_learned = None;
+                                }
+                            }
+                            let action_frame = frame + 1;
+                            reaction_detector.begin_action(action_frame, work.action.clone(), None);
+                            if let Some(mut queue) =
+                                app.world_mut()
+                                    .get_resource_mut::<crate::input::deliver::ActionQueue>()
+                            {
+                                queue.push(work.action);
+                            }
+                            place_tracker.mark_action();
+                            if !confirm_phase {
+                                action_contexts.push_back(PendingActionContext {
+                                    pre_place: place_state_key,
+                                    target_place: None,
+                                });
+                            }
+                            if replay_prefix.is_none() {
+                                if let Some(archive) = explorer_archive.borrow_mut().as_mut() {
+                                    archive.mark_explored(place_key);
+                                }
+                            }
+                        }
+                    }
+                    // Publish the honest frozen_world signals: untried
+                    // candidates on the current surface (AFTER this frame's
+                    // plan/emission so the count reflects what remains) and
+                    // whether input produced reactions recently. Tagged with
+                    // frame `i` so the oracle can align a grace crossing with
+                    // the signal from the crossing frame (driver writes after
+                    // `app.update()`).
+                    if let Some(mut state) = app.world_mut().get_resource_mut::<RunState>() {
+                        let recent_window = state
+                            .frozen_grace_frames
+                            .saturating_add(FROZEN_RECENT_REACTION_FRAMES);
+                        state.explorer_signal = Some(ExplorerSignal {
+                            frame: i,
+                            untried: scheduler.untried_on(surface),
+                            recent_reaction: explorer_last_reaction_frame
+                                .is_some_and(|frame| i.saturating_sub(frame) <= recent_window),
+                            recent_probe: explorer_last_probe_frame
+                                .is_some_and(|frame| i.saturating_sub(frame) <= recent_window),
+                            last_reaction_frame: explorer_last_reaction_frame,
+                        });
+                    }
+                    // Resolve a crossing deferred on this frame now that its
+                    // signal exists — matters when this is the run's last tick.
+                    app.world_mut()
+                        .resource_scope(|world, mut state: Mut<RunState>| {
+                            if let Some(mut violations) = world.get_resource_mut::<RunViolations>()
+                            {
+                                if state.pending_frozen_crossing.is_some() {
+                                    super::oracles::resolve_pending_frozen_crossing(
+                                        &mut state,
+                                        &mut violations,
+                                    );
+                                }
+                                if state.pending_phantom_crossing.is_some() {
+                                    super::oracles::resolve_pending_phantom_crossing(
+                                        &mut state,
+                                        &mut violations,
+                                    );
+                                }
+                            }
+                        });
+                    // Publish partial coverage every frame so a mid-run panic
+                    // still carries the coverage accrued so far.
+                    *coverage_summary.borrow_mut() = Some(explorer_coverage(
+                        explorer_places.len(),
+                        &explorer_seen,
+                        scheduler.tried_keys(),
+                        scheduler.reacted_keys(),
+                        scheduler.tried_kinds(),
+                        (0, 0, 0),
+                    ));
+                    *learned_summary.borrow_mut() =
+                        learned_policy.as_ref().map(|policy| policy.summary());
+                }
+                // Replay prefix outcome: on a landed place, reset the
+                // exploration state fresh and resume live exploration in this
+                // same App; on timeout, end the episode as abandoned.
+                if replay_prefix.as_ref().is_some_and(|p| p.finished) {
+                    let landed = replay_landed_frame.is_some();
+                    let reached_pre = replay_prefix.as_ref().is_some_and(|p| p.pre_seen);
+                    replay_prefix = None;
+                    if confirm_phase {
+                        if let Some(mut state) = app.world_mut().get_resource_mut::<RunState>() {
+                            state.frame += 1;
+                        }
+                        *episode_signal.borrow_mut() = EpisodeSignal::ConfirmFinished {
+                            reached_target: landed,
+                            reached_pre,
+                        };
+                        break;
+                    }
+                    if landed {
+                        if let Some(archive) = explorer_archive.borrow_mut().as_mut() {
+                            if let Some(prefix) = &config_phase_target {
+                                archive.mark_replay_landed(*prefix);
+                                #[cfg(feature = "snapshot")]
+                                if snapshot_restore_mode {
+                                    archive.mark_snapshot_used(*prefix);
+                                }
+                            }
+                        }
+                        app.world_mut().remove_resource::<ReplayPrefixActive>();
+                        sinks::suppress_capture(false);
+                        reaction_detector = crate::input::reaction::ReactionDetector::default();
+                        scheduler = crate::input::scheduler::Scheduler::default();
+                        if let Some(policy) = learned_policy.as_mut() {
+                            *policy = crate::input::learned::LearnedPolicy::new(explorer_seed);
+                            pending_learned = None;
+                        }
+                        explorer_learned.clear();
+                        ingested = 0;
+                        last_new_place_frame = frame;
+                    } else {
+                        if let Some(mut state) = app.world_mut().get_resource_mut::<RunState>() {
+                            state.frame += 1;
+                        }
+                        replay_abandoned_at_budget_end.set(i + 1 >= total_ticks);
+                        #[cfg(feature = "snapshot")]
+                        let signal = if snapshot_restore_mode {
+                            EpisodeSignal::SnapshotFallback
                         } else {
-                            let empty: &[crate::input::deliver::ActionRecord] = &[];
-                            let log = app
-                                .world()
-                                .get_resource::<crate::input::deliver::ActionQueue>()
-                                .map_or(empty, |q| &q.log);
-                            archive.record_identity(place, frame, log)
+                            EpisodeSignal::ReplayAbandoned
                         };
                         #[cfg(not(feature = "snapshot"))]
-                        let is_new_place = {
-                            let empty: &[crate::input::deliver::ActionRecord] = &[];
-                            let log = app
-                                .world()
-                                .get_resource::<crate::input::deliver::ActionQueue>()
-                                .map_or(empty, |q| &q.log);
-                            archive.record_identity(place, frame, log)
-                        };
-                        if is_new_place {
-                            last_new_place_frame = frame;
-                            // Free-walkthrough auto-captures: the
-                            // explorer's first reach of a new
-                            // place is exactly the "see what the
-                            // bot saw" moment; enqueue a shot up
-                            // to the authored cap (N). Counting
-                            // only NEW places means revisits cost
-                            // nothing and the cap bounds the
-                            // run's screenshots by exploration
-                            // novelty, not visitation.
-                            #[cfg(feature = "screen")]
-                            if let Some(cap_n) = scenario.explore_captures {
-                                if (issued_explore_captures.get() as usize) < cap_n {
-                                    issued_explore_captures.set(issued_explore_captures.get() + 1);
-                                    let ordinal = issued_explore_captures.get() as usize;
-                                    if let Some(engine) = capture_engine.as_mut() {
-                                        engine.request_place_capture(
-                                            ordinal,
-                                            frame,
-                                            EXPLORE_CAPTURE_SETTLE_FRAMES,
-                                        );
-                                    }
-                                }
-                            }
-                        }
+                        let signal = EpisodeSignal::ReplayAbandoned;
+                        *episode_signal.borrow_mut() = signal;
+                        break;
                     }
                 }
-                let records: Vec<_> = reaction_detector
-                    .records()
-                    .iter()
-                    .skip(ingested)
-                    .cloned()
-                    .collect();
-                for record in &records {
-                    if let Some(aimed) = scheduler.ingest(record, surface) {
-                        if let Some(archetype) = aimed.learnable_archetype() {
-                            explorer_learned.insert(archetype.clone());
-                        }
+                // Live stall: no new place for STALL_WINDOW_FRAMES and an
+                // under-explored frontier exists -> hand back to the episode
+                // driver for replay.
+                if replay_prefix.is_none()
+                    && allow_stall
+                    && frame.saturating_sub(last_new_place_frame) >= STALL_WINDOW_FRAMES
+                    && explorer_archive
+                        .borrow()
+                        .as_ref()
+                        .is_some_and(|a| a.has_frontier())
+                {
+                    if let Some(mut state) = app.world_mut().get_resource_mut::<RunState>() {
+                        state.frame += 1;
                     }
-                    let action_context = action_contexts.pop_front();
-                    if let Some(candidate_key) = scheduler.take_key_reaction() {
-                        if !confirm_phase {
-                            if let Some(context) = action_context {
-                                if let Some(target) = context.target_place {
-                                    if target != context.pre_place {
-                                        let log: Vec<crate::input::deliver::ActionRecord> = app
-                                            .world()
-                                            .get_resource::<crate::input::deliver::ActionQueue>()
-                                            .map(|q| q.log.clone())
-                                            .unwrap_or_default();
-                                        let reacting_action = record.action.clone();
-                                        let pos = log.iter().rposition(|r| {
-                                            r.error.is_none() && r.action == reacting_action
-                                        });
-                                        let prefix: Vec<_> = match pos {
-                                            Some(pos) => log[..pos]
-                                                .iter()
-                                                .filter(|r| r.error.is_none())
-                                                .map(|r| r.action.clone())
-                                                .collect(),
-                                            None => log
-                                                .iter()
-                                                .filter(|r| r.error.is_none())
-                                                .map(|r| r.action.clone())
-                                                .collect(),
-                                        };
-                                        carry.reaction_claims.push(ReactionClaim {
-                                            candidate_key,
-                                            epoch: config.epoch,
-                                            pre_place: context.pre_place,
-                                            target,
-                                            prefix,
-                                            confirmable: !snapshot_restored,
-                                        });
-                                    }
-                                }
-                            }
-                        }
+                    stalled_at_budget_end.set(i + 1 >= total_ticks);
+                    *episode_signal.borrow_mut() = EpisodeSignal::Stalled;
+                    break;
+                }
+                // Detection half of the defense: a level still lowered
+                // after app.update() means a game system re-blinds every
+                // tick — repaired next tick, but each tick's tail was
+                // silently lost. Refusal over silence: report it; the
+                // count converges to the number of tampered ticks.
+                if sinks::log_level_tampered() == Some(true) {
+                    if let Some(mut v) = app.world_mut().get_resource_mut::<RunViolations>() {
+                        v.0.report(
+                            Rule::LogLevelTampered,
+                            "world",
+                            "the `log` max level was lowered mid-run while the harness \
+                         bridge owned the logger (foreign set_max_level): \
+                         log_error/log_warn findings are under-reported for the \
+                         affected tick tails"
+                                .to_string(),
+                            frame,
+                        );
                     }
-                    if let Some((state, key, evidence)) = pending_learned.take() {
-                        if let (Some(policy), Some(result_state)) =
-                            (learned_policy.as_mut(), policy_state)
-                        {
-                            policy.observe_outcome(
-                                state,
-                                &key,
-                                evidence,
-                                record.reacted(),
-                                result_state,
-                                record.end_frame,
+                }
+                #[cfg(feature = "takeover")]
+                {
+                    // A state transition means a new screen: refresh the
+                    // surface snapshot now and once more next frame (nodes
+                    // spawned by deferred commands lay out one frame later).
+                    if !ran_states.is_empty() || recapture_next {
+                        ui_surface_tracker.request_recapture();
+                    }
+                    recapture_next = !ran_states.is_empty();
+                    // Ride the shared boundary predicate the tracker
+                    // itself uses (recapture_pending): capture the
+                    // entity projection exactly when the enumeration
+                    // observes (first snapshot, interval boundaries,
+                    // forced recaptures after state transitions). Riding
+                    // the same boundaries keeps the report fields'
+                    // snapshots in lockstep — same tick, same world.
+                    let eos_capture_now = ui_surface_tracker
+                        .recapture_pending(frame, ui_recapture_interval)
+                        || entities_on_screen_latest.is_none();
+                    {
+                        let world = app.world();
+                        ui_surface_tracker.observe(
+                            world,
+                            frame,
+                            ui_recapture_interval,
+                            &explorer_learned,
+                        );
+                        if eos_capture_now {
+                            entities_on_screen_latest = Some(
+                                crate::discovery::entities_on_screen::dump_entities_on_screen(
+                                    world,
+                                ),
                             );
                         }
                     }
                 }
-                ingested += records.len();
-                // Coverage bookkeeping from this frame's fresh surface:
-                // every candidate seen, the place it was seen on.
-                for (key, candidate) in surface.keyed() {
-                    explorer_seen
-                        .entry(key)
-                        .and_modify(|e| {
-                            if candidate.evidence < *e {
-                                *e = candidate.evidence;
-                            }
-                        })
-                        .or_insert(candidate.evidence);
+                // Guaranteed end-of-frame recording (see comment above): after
+                // ALL schedules (incl. the game's own `Last` systems) ran.
+                if record_digest {
+                    crate::digest::record_digest_system(app.world_mut());
                 }
-                explorer_places.insert(surface.screen);
-                if records.iter().any(|r| r.reacted()) {
-                    explorer_last_reaction_frame = Some(i);
-                }
-                // Emit only when the detector is idle AND a few idle
-                // frames have passed since the last window closed, so
-                // the baseline rhythm (BASELINE_LONG_RUN is 3 frames)
-                // gets its quiet frames between actions.
-                if want_plan {
-                    scheduler.plan(surface);
-                    let work = match (learned_policy.as_ref(), policy_state) {
-                        (Some(policy), Some(state)) => {
-                            let preferences = policy.rank_candidates(
-                                state,
-                                surface
-                                    .keyed()
-                                    .map(|(key, candidate)| (key, candidate.evidence)),
-                            );
-                            scheduler.emit_with_preference(surface, &preferences)
-                        }
-                        _ => scheduler.emit(surface),
+                // Render-liveness sample (`render`): placed AFTER
+                // digest recording so the current frame's digest is
+                // visible, and reads the CURRENT frame's frozen-world
+                // streak (still unreset: `RunState.frame` increments at
+                // the end of this block, and `frozen_frames` was last
+                // written by this frame's oracle run). Same recorder
+                // doctrine as everything above: driver-invoked, never a
+                // scheduled system. `sim_active` for this tick: the world
+                // produced visible activity this frame
+                // (`frozen_frames == 0`), OR the opt-in broadened state
+                // digest just changed (visually silent but stepping —
+                // the same broadened evidence the frozen_world detail
+                // refinement uses). That digest-step signal is computed
+                // ONCE per tick below (see `changed_since_last_sample`'s
+                // single-call contract: a second call in the same tick
+                // would compare current-vs-current and answer `false`,
+                // starving the second caller's evidence).
+                #[cfg(feature = "render")]
+                let _digest_stepped_this_tick = app
+                    .world_mut()
+                    .get_resource_mut::<crate::digest::StateDigestRecorder>()
+                    .is_some_and(|mut r| r.changed_since_last_sample());
+                // Screen-liveness tick (`screen`): driver-loop
+                // recorder doctrine. Placement: BEFORE the frame
+                // counter increments. Spawns (probe camera at the first
+                // eligible tick, request entities at cadence ticks) land
+                // here, between `app.update()` calls — the extraction of
+                // the NEXT frame picks them up; captures land 1–2 ticks
+                // later via the game's own ScreenshotPlugin schedule
+                // and the rig's global observer.
+                #[cfg(feature = "screen")]
+                let unowned: Vec<(bevy_ecs::prelude::Entity, bevy_image::Image)> =
+                    if capture_rig_attached {
+                        capture_rig.borrow_mut().tick(app.world_mut())
+                    } else {
+                        Vec::new()
                     };
-                    if let Some(work) = work {
-                        explorer_last_probe_frame = Some(i);
-                        if let Some(policy) = learned_policy.as_mut() {
-                            if let (Some(key), Some(state)) = (&work.key, policy_state) {
-                                let evidence = surface
-                                    .by_key(key)
-                                    .map(|candidate| candidate.evidence)
-                                    .unwrap_or(crate::input::surface::Evidence::Blind);
-                                policy.record_selected(state, key, evidence);
-                                pending_learned = Some((state, key.clone(), evidence));
-                            } else {
-                                pending_learned = None;
-                            }
+                // Walkthrough captures: route the rig's UNOWNED sink
+                // entries (purpose discrimination — D2-i) to the engine,
+                // then tick the engine's own dispatch logic. Placed
+                // right after the rig tick so authored landings register
+                // BEFORE the engine considers its wire state this tick.
+                #[cfg(feature = "screen")]
+                if let Some(engine) = capture_engine.as_mut() {
+                    for (entity, image) in unowned {
+                        engine.route_landed(entity, image);
+                    }
+                    engine.tick(app.world_mut(), frame);
+                }
+                // Oracle recorders: observe the settled frame after
+                // `app.update()`, from the driver loop rather than as
+                // scheduled systems (reflection needs `&World`, and only
+                // post-update observation sees the whole frame). See
+                // `crate::oracle` and the invariant_eval module docs.
+                if replay_prefix.is_none() {
+                    let ctx = crate::oracle::FrameCtx { frame, tps };
+                    for oracle in &mut oracles {
+                        oracle.record(app, &ctx);
+                    }
+                }
+                #[cfg(feature = "input-readers")]
+                {
+                    // Unlatched (nothing kept, or only pad rows): read
+                    // every frame, so a keyboard map spawned mid-run or
+                    // bindings inserted in place on a pad-only map are
+                    // seen the frame they appear. The first read with a
+                    // keyboard or mouse row latches and ends polling.
+                    if !lw_declared_captured {
+                        let declared = crate::discovery::lw::read_declared(app.world());
+                        // A fresh read with a NON-PAD row ALWAYS stores
+                        // before latching — the latching read is
+                        // keyboard/mouse evidence, and a stale larger
+                        // pad read must not eat it. See
+                        // `lw_fresh_read_wins`.
+                        if lw_fresh_read_wins(lw_declared.len(), &declared) {
+                            lw_declared = declared.clone();
                         }
-                        let action_frame = frame + 1;
-                        reaction_detector.begin_action(action_frame, work.action.clone(), None);
-                        if let Some(mut queue) = app
-                            .world_mut()
-                            .get_resource_mut::<crate::input::deliver::ActionQueue>()
-                        {
-                            queue.push(work.action);
+                        if lw_should_capture(&declared) {
+                            lw_declared_captured = true;
                         }
-                        place_tracker.mark_action();
-                        if !confirm_phase {
-                            action_contexts.push_back(PendingActionContext {
-                                pre_place: place_state_key,
-                                target_place: None,
-                            });
-                        }
-                        if replay_prefix.is_none() {
-                            if let Some(archive) = explorer_archive.borrow_mut().as_mut() {
-                                archive.mark_explored(place_key);
+                    }
+                    let pressed = crate::discovery::lw::pressed_keys_this_frame(app.world());
+                    let held = crate::discovery::lw::held_inputs_this_frame(app.world());
+                    crate::discovery::lw::tap_manager_pipeline(
+                        app.world(),
+                        &pressed,
+                        &held,
+                        &lw_declared,
+                        &mut lw_tap_stats,
+                    );
+                }
+                #[cfg(feature = "input-readers")]
+                {
+                    if !bei_declared_captured {
+                        let declared = crate::discovery::bei::read_declared(app.world());
+                        if !declared.is_empty() {
+                            bei_declared = declared;
+                            bei_declared_captured = true;
+                            // Publish the key-ELIGIBLE declared names to the
+                            // bot's key surface resource — a one-way bridge
+                            // from the driver loop to the explorer.
+                            if let Some(mut res) =
+                                app.world_mut().get_resource_mut::<BeiKeySurface>()
+                            {
+                                res.keys = crate::discovery::bei::declared_key_pool(&bei_declared);
                             }
                         }
                     }
+                    for row in crate::discovery::bei::tap_manager_pipeline(
+                        app.world(),
+                        crate::discovery::bei::pressed_keys_this_frame(app.world()),
+                    ) {
+                        row.absorb_into(&mut bei_run_stats);
+                    }
                 }
-                // Publish the honest frozen_world signals: untried
-                // candidates on the current surface (AFTER this frame's
-                // plan/emission so the count reflects what remains) and
-                // whether input produced reactions recently. Tagged with
-                // frame `i` so the oracle can align a grace crossing with
-                // the signal from the crossing frame (driver writes after
-                // `app.update()`).
                 if let Some(mut state) = app.world_mut().get_resource_mut::<RunState>() {
-                    let recent_window = state
-                        .frozen_grace_frames
-                        .saturating_add(FROZEN_RECENT_REACTION_FRAMES);
-                    state.explorer_signal = Some(ExplorerSignal {
-                        frame: i,
-                        untried: scheduler.untried_on(surface),
-                        recent_reaction: explorer_last_reaction_frame
-                            .is_some_and(|frame| i.saturating_sub(frame) <= recent_window),
-                        recent_probe: explorer_last_probe_frame
-                            .is_some_and(|frame| i.saturating_sub(frame) <= recent_window),
-                        last_reaction_frame: explorer_last_reaction_frame,
-                    });
+                    state.frame += 1;
                 }
-                // Resolve a crossing deferred on this frame now that its
-                // signal exists — matters when this is the run's last tick.
-                app.world_mut()
-                    .resource_scope(|world, mut state: Mut<RunState>| {
-                        if let Some(mut violations) = world.get_resource_mut::<RunViolations>() {
-                            if state.pending_frozen_crossing.is_some() {
-                                super::oracles::resolve_pending_frozen_crossing(
-                                    &mut state,
-                                    &mut violations,
-                                );
-                            }
-                            if state.pending_phantom_crossing.is_some() {
-                                super::oracles::resolve_pending_phantom_crossing(
-                                    &mut state,
-                                    &mut violations,
-                                );
-                            }
-                        }
-                    });
-                // Publish partial coverage every frame so a mid-run panic
-                // still carries the coverage accrued so far.
+            }
+            if explorer_bot {
                 *coverage_summary.borrow_mut() = Some(explorer_coverage(
                     explorer_places.len(),
                     &explorer_seen,
@@ -2011,277 +2304,19 @@ pub(super) fn run_scenario_inner(
                 ));
                 *learned_summary.borrow_mut() =
                     learned_policy.as_ref().map(|policy| policy.summary());
-            }
-            // Replay prefix outcome: on a landed place, reset the
-            // exploration state fresh and resume live exploration in this
-            // same App; on timeout, end the episode as abandoned.
-            if replay_prefix.as_ref().is_some_and(|p| p.finished) {
-                let landed = replay_landed_frame.is_some();
-                let reached_pre = replay_prefix.as_ref().is_some_and(|p| p.pre_seen);
-                replay_prefix = None;
-                if confirm_phase {
-                    if let Some(mut state) = app.world_mut().get_resource_mut::<RunState>() {
-                        state.frame += 1;
-                    }
-                    *episode_signal.borrow_mut() = EpisodeSignal::ConfirmFinished {
-                        reached_target: landed,
-                        reached_pre,
-                    };
-                    break;
-                }
-                if landed {
-                    if let Some(archive) = explorer_archive.borrow_mut().as_mut() {
-                        if let Some(prefix) = &config_phase_target {
-                            archive.mark_replay_landed(*prefix);
-                            #[cfg(feature = "snapshot")]
-                            if snapshot_restore_mode {
-                                archive.mark_snapshot_used(*prefix);
-                            }
-                        }
-                    }
-                    app.world_mut().remove_resource::<ReplayPrefixActive>();
-                    sinks::suppress_capture(false);
-                    reaction_detector = crate::input::reaction::ReactionDetector::default();
-                    scheduler = crate::input::scheduler::Scheduler::default();
-                    if let Some(policy) = learned_policy.as_mut() {
-                        *policy = crate::input::learned::LearnedPolicy::new(explorer_seed);
-                        pending_learned = None;
-                    }
-                    explorer_learned.clear();
-                    ingested = 0;
-                    last_new_place_frame = frame;
-                } else {
-                    if let Some(mut state) = app.world_mut().get_resource_mut::<RunState>() {
-                        state.frame += 1;
-                    }
-                    replay_abandoned_at_budget_end.set(i + 1 >= total_ticks);
-                    #[cfg(feature = "snapshot")]
-                    let signal = if snapshot_restore_mode {
-                        EpisodeSignal::SnapshotFallback
-                    } else {
-                        EpisodeSignal::ReplayAbandoned
-                    };
-                    #[cfg(not(feature = "snapshot"))]
-                    let signal = EpisodeSignal::ReplayAbandoned;
-                    *episode_signal.borrow_mut() = signal;
-                    break;
+                if !confirm_phase {
+                    carry.coverage_inputs = Some(CoverageInputs {
+                        epoch: config.epoch,
+                        places: explorer_places.len(),
+                        seen: explorer_seen.clone(),
+                        tried: scheduler.tried_keys().clone(),
+                        reacted: scheduler.reacted_keys().clone(),
+                        tried_kinds: scheduler.tried_kinds().clone(),
+                    });
                 }
             }
-            // Live stall: no new place for STALL_WINDOW_FRAMES and an
-            // under-explored frontier exists -> hand back to the episode
-            // driver for replay.
-            if replay_prefix.is_none()
-                && allow_stall
-                && frame.saturating_sub(last_new_place_frame) >= STALL_WINDOW_FRAMES
-                && explorer_archive
-                    .borrow()
-                    .as_ref()
-                    .is_some_and(|a| a.has_frontier())
-            {
-                if let Some(mut state) = app.world_mut().get_resource_mut::<RunState>() {
-                    state.frame += 1;
-                }
-                stalled_at_budget_end.set(i + 1 >= total_ticks);
-                *episode_signal.borrow_mut() = EpisodeSignal::Stalled;
-                break;
-            }
-            // Detection half of the defense: a level still lowered
-            // after app.update() means a game system re-blinds every
-            // tick — repaired next tick, but each tick's tail was
-            // silently lost. Refusal over silence: report it; the
-            // count converges to the number of tampered ticks.
-            if sinks::log_level_tampered() == Some(true) {
-                if let Some(mut v) = app.world_mut().get_resource_mut::<RunViolations>() {
-                    v.0.report(
-                        Rule::LogLevelTampered,
-                        "world",
-                        "the `log` max level was lowered mid-run while the harness \
-                         bridge owned the logger (foreign set_max_level): \
-                         log_error/log_warn findings are under-reported for the \
-                         affected tick tails"
-                            .to_string(),
-                        frame,
-                    );
-                }
-            }
-            #[cfg(feature = "takeover")]
-            {
-                // A state transition means a new screen: refresh the
-                // surface snapshot now and once more next frame (nodes
-                // spawned by deferred commands lay out one frame later).
-                if !ran_states.is_empty() || recapture_next {
-                    ui_surface_tracker.request_recapture();
-                }
-                recapture_next = !ran_states.is_empty();
-                // Ride the shared boundary predicate the tracker
-                // itself uses (recapture_pending): capture the
-                // entity projection exactly when the enumeration
-                // observes (first snapshot, interval boundaries,
-                // forced recaptures after state transitions). Riding
-                // the same boundaries keeps the report fields'
-                // snapshots in lockstep — same tick, same world.
-                let eos_capture_now = ui_surface_tracker
-                    .recapture_pending(frame, ui_recapture_interval)
-                    || entities_on_screen_latest.is_none();
-                {
-                    let world = app.world();
-                    ui_surface_tracker.observe(
-                        world,
-                        frame,
-                        ui_recapture_interval,
-                        &explorer_learned,
-                    );
-                    if eos_capture_now {
-                        entities_on_screen_latest = Some(
-                            crate::discovery::entities_on_screen::dump_entities_on_screen(world),
-                        );
-                    }
-                }
-            }
-            // Guaranteed end-of-frame recording (see comment above): after
-            // ALL schedules (incl. the game's own `Last` systems) ran.
-            if record_digest {
-                crate::digest::record_digest_system(app.world_mut());
-            }
-            // Render-liveness sample (`render`): placed AFTER
-            // digest recording so the current frame's digest is
-            // visible, and reads the CURRENT frame's frozen-world
-            // streak (still unreset: `RunState.frame` increments at
-            // the end of this block, and `frozen_frames` was last
-            // written by this frame's oracle run). Same recorder
-            // doctrine as everything above: driver-invoked, never a
-            // scheduled system. `sim_active` for this tick: the world
-            // produced visible activity this frame
-            // (`frozen_frames == 0`), OR the opt-in broadened state
-            // digest just changed (visually silent but stepping —
-            // the same broadened evidence the frozen_world detail
-            // refinement uses). That digest-step signal is computed
-            // ONCE per tick below (see `changed_since_last_sample`'s
-            // single-call contract: a second call in the same tick
-            // would compare current-vs-current and answer `false`,
-            // starving the second caller's evidence).
-            #[cfg(feature = "render")]
-            let _digest_stepped_this_tick = app
-                .world_mut()
-                .get_resource_mut::<crate::digest::StateDigestRecorder>()
-                .is_some_and(|mut r| r.changed_since_last_sample());
-            // Screen-liveness tick (`screen`): driver-loop
-            // recorder doctrine. Placement: BEFORE the frame
-            // counter increments. Spawns (probe camera at the first
-            // eligible tick, request entities at cadence ticks) land
-            // here, between `app.update()` calls — the extraction of
-            // the NEXT frame picks them up; captures land 1–2 ticks
-            // later via the game's own ScreenshotPlugin schedule
-            // and the rig's global observer.
-            #[cfg(feature = "screen")]
-            let unowned: Vec<(bevy_ecs::prelude::Entity, bevy_image::Image)> =
-                if capture_rig_attached {
-                    capture_rig.borrow_mut().tick(app.world_mut())
-                } else {
-                    Vec::new()
-                };
-            // Walkthrough captures: route the rig's UNOWNED sink
-            // entries (purpose discrimination — D2-i) to the engine,
-            // then tick the engine's own dispatch logic. Placed
-            // right after the rig tick so authored landings register
-            // BEFORE the engine considers its wire state this tick.
-            #[cfg(feature = "screen")]
-            if let Some(engine) = capture_engine.as_mut() {
-                for (entity, image) in unowned {
-                    engine.route_landed(entity, image);
-                }
-                engine.tick(app.world_mut(), frame);
-            }
-            // Oracle recorders: observe the settled frame after
-            // `app.update()`, from the driver loop rather than as
-            // scheduled systems (reflection needs `&World`, and only
-            // post-update observation sees the whole frame). See
-            // `crate::oracle` and the invariant_eval module docs.
-            if replay_prefix.is_none() {
-                let ctx = crate::oracle::FrameCtx { frame, tps };
-                for oracle in &mut oracles {
-                    oracle.record(app, &ctx);
-                }
-            }
-            #[cfg(feature = "input-readers")]
-            {
-                // Unlatched (nothing kept, or only pad rows): read
-                // every frame, so a keyboard map spawned mid-run or
-                // bindings inserted in place on a pad-only map are
-                // seen the frame they appear. The first read with a
-                // keyboard or mouse row latches and ends polling.
-                if !lw_declared_captured {
-                    let declared = crate::discovery::lw::read_declared(app.world());
-                    // A fresh read with a NON-PAD row ALWAYS stores
-                    // before latching — the latching read is
-                    // keyboard/mouse evidence, and a stale larger
-                    // pad read must not eat it. See
-                    // `lw_fresh_read_wins`.
-                    if lw_fresh_read_wins(lw_declared.len(), &declared) {
-                        lw_declared = declared.clone();
-                    }
-                    if lw_should_capture(&declared) {
-                        lw_declared_captured = true;
-                    }
-                }
-                let pressed = crate::discovery::lw::pressed_keys_this_frame(app.world());
-                let held = crate::discovery::lw::held_inputs_this_frame(app.world());
-                crate::discovery::lw::tap_manager_pipeline(
-                    app.world(),
-                    &pressed,
-                    &held,
-                    &lw_declared,
-                    &mut lw_tap_stats,
-                );
-            }
-            #[cfg(feature = "input-readers")]
-            {
-                if !bei_declared_captured {
-                    let declared = crate::discovery::bei::read_declared(app.world());
-                    if !declared.is_empty() {
-                        bei_declared = declared;
-                        bei_declared_captured = true;
-                        // Publish the key-ELIGIBLE declared names to the
-                        // bot's key surface resource — a one-way bridge
-                        // from the driver loop to the explorer.
-                        if let Some(mut res) = app.world_mut().get_resource_mut::<BeiKeySurface>() {
-                            res.keys = crate::discovery::bei::declared_key_pool(&bei_declared);
-                        }
-                    }
-                }
-                for row in crate::discovery::bei::tap_manager_pipeline(
-                    app.world(),
-                    crate::discovery::bei::pressed_keys_this_frame(app.world()),
-                ) {
-                    row.absorb_into(&mut bei_run_stats);
-                }
-            }
-            if let Some(mut state) = app.world_mut().get_resource_mut::<RunState>() {
-                state.frame += 1;
-            }
-        }
-        if explorer_bot {
-            *coverage_summary.borrow_mut() = Some(explorer_coverage(
-                explorer_places.len(),
-                &explorer_seen,
-                scheduler.tried_keys(),
-                scheduler.reacted_keys(),
-                scheduler.tried_kinds(),
-                (0, 0, 0),
-            ));
-            *learned_summary.borrow_mut() = learned_policy.as_ref().map(|policy| policy.summary());
-            if !confirm_phase {
-                carry.coverage_inputs = Some(CoverageInputs {
-                    epoch: config.epoch,
-                    places: explorer_places.len(),
-                    seen: explorer_seen.clone(),
-                    tried: scheduler.tried_keys().clone(),
-                    reacted: scheduler.reacted_keys().clone(),
-                    tried_kinds: scheduler.tried_kinds().clone(),
-                });
-            }
-        }
-    }));
+        }))
+    };
     let coverage_summary = coverage_summary.into_inner();
     let learned_summary = learned_summary.into_inner();
     let crash_detected = loop_result.is_err();
@@ -2461,6 +2496,12 @@ pub(super) fn run_scenario_inner(
         .unwrap_or_default();
 
     let drained = sinks::drain();
+    let captured_panic = drained.iter().find_map(|event| match event {
+        crate::sinks::Captured::Panic {
+            message, location, ..
+        } => Some((message.clone(), location.clone())),
+        _ => None,
+    });
     let mut snap = violations.snapshot();
     // Drain panics/logs captured during the run (including the one
     // that unwound the loop itself) and merge into the snapshot.
@@ -2683,20 +2724,65 @@ pub(super) fn run_scenario_inner(
         tps,
         &|name| snap.iter().any(|v| v.target == name),
     );
-    let status = crate::verdict::verdict(crash_detected, &snap, escalation, None);
+    let last_input = action_log
+        .last()
+        .map(|a| {
+            let details = a
+                .details
+                .as_deref()
+                .map(|d| format!(" ({d})"))
+                .unwrap_or_default();
+            format!("{} {} @ frame {}{}", a.source, a.action, a.frame, details)
+        })
+        .or_else(|| {
+            input_trace.last().map(|t| {
+                let status = match t.status {
+                    crate::state::InputDeliveryStatus::Delivered => "delivered",
+                    crate::state::InputDeliveryStatus::Undelivered => "undelivered",
+                    crate::state::InputDeliveryStatus::Unresolved => "unresolved",
+                };
+                format!("{} {} @ frame {} ({status})", t.kind, t.code, t.frame)
+            })
+        });
+    let inconclusive = settle_outcome.borrow().as_ref().and_then(|s| {
+        (s.outcome == crate::state::SettleResult::Timeout).then(|| "missing readiness".to_string())
+    });
+    let crash_message = crash_detected.then(|| {
+        captured_panic
+            .as_ref()
+            .map(|(message, _)| message.clone())
+            .unwrap_or_else(|| "run loop panicked".to_string())
+    });
+    let crash_location = if crash_detected {
+        captured_panic.and_then(|(_, location)| location)
+    } else {
+        None
+    };
+    let outcome_inputs = crate::verdict::OutcomeInputs {
+        crashed: crash_detected,
+        crash_phase: crash_detected.then(|| run_phase.get().to_string()),
+        crash_message: crash_message.clone(),
+        crash_location,
+        inconclusive,
+        tick: state.frame,
+        last_input,
+        ..Default::default()
+    };
+    let verdict = crate::verdict::classify(&outcome_inputs, &snap, escalation, None);
     let archive = explorer_archive.into_inner();
     let archive_summary = archive.as_ref().map(|a| a.summary());
     *archive_slot = archive;
     let mut report = PlaytestReport {
-        schema_version: 1,
-        status,
+        schema_version: 2,
+        status: verdict.status,
+        inconclusive_reason: verdict.inconclusive_reason,
         violations: snap,
         metrics,
         frame_count: state.frame,
         tps: state.tps,
         simulated_duration_s: state.frame as f64 / state.tps as f64,
         wall_time_s,
-        error: crash_detected.then(|| "run loop panicked".to_string()),
+        error: crash_message,
         action_log,
         input_trace,
         harness_mode: "in_process".to_string(),
@@ -2762,6 +2848,7 @@ pub(super) fn run_scenario_inner(
         // disagree with the split it classifies.
         escalation_context: Default::default(),
         scenario_name: scenario.name.clone(),
+        required_journey: scenario.required,
         // Issue-DB surfaces: stamped by the gate below (after every
         // row is final); None until then — parity with pre-gate
         // reports when no issues file was consulted.
@@ -2794,77 +2881,80 @@ pub(super) fn run_scenario_inner(
         // the report (presence pin) with its `issue` block attached.
         // Runs WITHOUT an issues file never enter this branch at all —
         // report bytes identical to today (parity doctrine).
-        let mut issues_load = crate::issues::LoadOutcome::resolve(None, scenario.name.as_deref())
-            .map_err(ScenarioError::Rejected)?;
-        if !issues_load.by_fingerprint.is_empty()
-            || !issues_load.dropped_notes.is_empty()
-            || !issues_load.entry_drop_notes.is_empty()
-        {
-            let key = crate::issues::scenario_key(scenario.name.as_deref());
-            let gate = crate::issues::adjudicate(
-                &report.violations,
-                &mut issues_load,
-                &key,
-                scenario.strict_warnings,
-                scenario.liveness.progress.require_surface,
-            );
-            for (v, m) in report.violations.iter_mut().zip(gate.matches.iter()) {
-                v.issue = m.clone();
-            }
-            // The gate's classification feeds the same verdict: a crash
-            // stays terminal (the gate still classifies and reports); NEW or
-            // REOPENED findings fail the run; a failing run whose gating
-            // findings are all known issues passes (see crate::verdict).
-            report.status = crate::verdict::verdict(
-                crash_detected,
-                &report.violations,
-                escalation,
-                Some(&gate),
-            );
-            report.issue_gate = Some(gate);
-        }
-        // Mint (memo §2.4): only when the opt-in env var is set — the
-        // discover->mint->commit flow. Always leaves the loud witness
-        // block, even when it minted/refused nothing. Lint mode refuses
-        // (plugin-side); a crash never reaches this tail by construction
-        // (review round-1 B2 fold: the mint block below is now GATED on
-        // the run not having crashed, making the `crashing runs never
-        // reach here` doc in issues.rs empirically true — a crash run
-        // mints nothing, updates nothing, refuses nothing).
-        if report.status != PlaytestStatus::Crash
-            && std::env::var_os(crate::issues::ENV_UPDATE_ISSUES).is_some_and(|v| !v.is_empty())
-        {
-            if let Some(path) = issues_load.path.as_deref() {
+        if !scenario.required {
+            let mut issues_load =
+                crate::issues::LoadOutcome::resolve(None, scenario.name.as_deref())
+                    .map_err(ScenarioError::Rejected)?;
+            if !issues_load.by_fingerprint.is_empty()
+                || !issues_load.dropped_notes.is_empty()
+                || !issues_load.entry_drop_notes.is_empty()
+            {
                 let key = crate::issues::scenario_key(scenario.name.as_deref());
-                match crate::issues::mint(
-                    path,
+                let gate = crate::issues::adjudicate(
                     &report.violations,
+                    &mut issues_load,
                     &key,
                     scenario.strict_warnings,
                     scenario.liveness.progress.require_surface,
-                    "in_process",
-                ) {
-                    Ok(m) => report.minted_issues = Some(m),
-                    Err(note) => {
-                        // Loud, never silent: a failed mint surfaces on
-                        // the report it was meant to witness.
-                        report.minted_issues = Some(crate::issues::MintedIssues {
-                            minted: vec![],
-                            updated: vec![],
-                            refused: vec![note],
-                        });
-                    }
+                );
+                for (v, m) in report.violations.iter_mut().zip(gate.matches.iter()) {
+                    v.issue = m.clone();
                 }
-            } else {
-                report.minted_issues = Some(crate::issues::MintedIssues {
-                    minted: vec![],
-                    updated: vec![],
-                    refused: vec![format!(
-                        "mint refused: no issues file resolvable ({} not set)",
-                        crate::issues::ENV_ISSUES_FILE
-                    )],
-                });
+                let reopened = crate::verdict::classify(
+                    &outcome_inputs,
+                    &report.violations,
+                    escalation,
+                    Some(&gate),
+                );
+                report.status = reopened.status;
+                report.inconclusive_reason = reopened.inconclusive_reason;
+                report.issue_gate = Some(gate);
             }
+            // Mint (memo §2.4): only when the opt-in env var is set — the
+            // discover->mint->commit flow. Always leaves the loud witness
+            // block, even when it minted/refused nothing. Lint mode refuses
+            // (plugin-side); a crash never reaches this tail by construction
+            // (review round-1 B2 fold: the mint block below is now GATED on
+            // the run not having crashed, making the `crashing runs never
+            // reach here` doc in issues.rs empirically true — a crash run
+            // mints nothing, updates nothing, refuses nothing).
+            if !report.status.is_crash()
+                && std::env::var_os(crate::issues::ENV_UPDATE_ISSUES).is_some_and(|v| !v.is_empty())
+            {
+                if let Some(path) = issues_load.path.as_deref() {
+                    let key = crate::issues::scenario_key(scenario.name.as_deref());
+                    match crate::issues::mint(
+                        path,
+                        &report.violations,
+                        &key,
+                        scenario.strict_warnings,
+                        scenario.liveness.progress.require_surface,
+                        "in_process",
+                    ) {
+                        Ok(m) => report.minted_issues = Some(m),
+                        Err(note) => {
+                            // Loud, never silent: a failed mint surfaces on
+                            // the report it was meant to witness.
+                            report.minted_issues = Some(crate::issues::MintedIssues {
+                                minted: vec![],
+                                updated: vec![],
+                                refused: vec![note],
+                            });
+                        }
+                    }
+                } else {
+                    report.minted_issues = Some(crate::issues::MintedIssues {
+                        minted: vec![],
+                        updated: vec![],
+                        refused: vec![format!(
+                            "mint refused: no issues file resolvable ({} not set)",
+                            crate::issues::ENV_ISSUES_FILE
+                        )],
+                    });
+                }
+            }
+        } else {
+            refuse_mint_on_required_journey(&mut report);
         }
     }
     if !final_episode {
@@ -2877,6 +2967,25 @@ pub(super) fn run_scenario_inner(
         }
     }
     Ok((report, signal))
+}
+
+/// Required journeys run with the issue system off. A mint opt-in on a
+/// required journey is refused loudly rather than silently ignored:
+/// the report carries the refusal witness and stderr names it.
+fn refuse_mint_on_required_journey(report: &mut PlaytestReport) {
+    if std::env::var_os(crate::issues::ENV_UPDATE_ISSUES).is_some_and(|v| !v.is_empty()) {
+        let refusal = format!(
+            "mint refused: {} is incompatible with required journeys — \
+             required journeys run with the issue gate off",
+            crate::issues::ENV_UPDATE_ISSUES
+        );
+        eprintln!("bevy_playtest: {refusal}");
+        report.minted_issues = Some(crate::issues::MintedIssues {
+            minted: vec![],
+            updated: vec![],
+            refused: vec![refusal],
+        });
+    }
 }
 
 /// Finalize a merged report against the complete combined violations:
@@ -2894,64 +3003,123 @@ pub(super) fn finalize_merged_report(
     for v in report.violations.iter_mut() {
         v.issue = None;
     }
-    report.status = crate::verdict::verdict(crash_detected, &report.violations, escalation, None);
+    report.required_journey = scenario.required;
+    let existing_inconclusive =
+        report
+            .inconclusive_reason
+            .clone()
+            .or_else(|| match &report.status {
+                PlaytestStatus::Inconclusive { reason } => Some(reason.clone()),
+                _ => None,
+            });
+    let (crash_phase, crash_message, crash_location) = match &report.status {
+        PlaytestStatus::Crash {
+            phase,
+            message,
+            location,
+        } if crash_detected => (Some(phase.clone()), message.clone(), location.clone()),
+        _ if crash_detected => (
+            Some("run".to_string()),
+            report
+                .error
+                .clone()
+                .or_else(|| Some("run loop panicked".to_string())),
+            None,
+        ),
+        _ => (None, None, None),
+    };
+    let existing_last_input = match &report.status {
+        PlaytestStatus::GameFailure {
+            last_input: Some(last_input),
+            ..
+        } => Some(last_input.clone()),
+        _ => None,
+    };
+    let inputs = crate::verdict::OutcomeInputs {
+        crashed: crash_detected,
+        crash_phase,
+        crash_message,
+        crash_location,
+        inconclusive: existing_inconclusive,
+        tick: report.frame_count,
+        last_input: report.last_input_text().or(existing_last_input),
+        ..Default::default()
+    };
+    let verdict = crate::verdict::classify(&inputs, &report.violations, escalation, None);
+    report.status = verdict.status;
+    report.inconclusive_reason = verdict.inconclusive_reason;
     report.compute_finding_summary(
         scenario.strict_warnings,
         scenario.liveness.progress.require_surface,
     );
-    let mut issues_load = crate::issues::LoadOutcome::resolve(None, scenario.name.as_deref())
-        .map_err(ScenarioError::Rejected)?;
-    if !issues_load.by_fingerprint.is_empty()
-        || !issues_load.dropped_notes.is_empty()
-        || !issues_load.entry_drop_notes.is_empty()
-    {
-        let key = crate::issues::scenario_key(scenario.name.as_deref());
-        let gate = crate::issues::adjudicate(
-            &report.violations,
-            &mut issues_load,
-            &key,
-            scenario.strict_warnings,
-            scenario.liveness.progress.require_surface,
-        );
-        for (v, m) in report.violations.iter_mut().zip(gate.matches.iter()) {
-            v.issue = m.clone();
-        }
-        report.status =
-            crate::verdict::verdict(crash_detected, &report.violations, escalation, Some(&gate));
-        report.issue_gate = Some(gate);
-    }
-    if report.status != PlaytestStatus::Crash
-        && std::env::var_os(crate::issues::ENV_UPDATE_ISSUES).is_some_and(|v| !v.is_empty())
-    {
-        if let Some(path) = issues_load.path.as_deref() {
+    let mut issues_load = if scenario.required {
+        None
+    } else {
+        Some(
+            crate::issues::LoadOutcome::resolve(None, scenario.name.as_deref())
+                .map_err(ScenarioError::Rejected)?,
+        )
+    };
+    if let Some(issues_load) = issues_load.as_mut() {
+        if !issues_load.by_fingerprint.is_empty()
+            || !issues_load.dropped_notes.is_empty()
+            || !issues_load.entry_drop_notes.is_empty()
+        {
             let key = crate::issues::scenario_key(scenario.name.as_deref());
-            match crate::issues::mint(
-                path,
+            let gate = crate::issues::adjudicate(
                 &report.violations,
+                issues_load,
                 &key,
                 scenario.strict_warnings,
                 scenario.liveness.progress.require_surface,
-                "in_process",
-            ) {
-                Ok(m) => report.minted_issues = Some(m),
-                Err(note) => {
-                    report.minted_issues = Some(crate::issues::MintedIssues {
-                        minted: vec![],
-                        updated: vec![],
-                        refused: vec![note],
-                    });
-                }
+            );
+            for (v, m) in report.violations.iter_mut().zip(gate.matches.iter()) {
+                v.issue = m.clone();
             }
-        } else {
-            report.minted_issues = Some(crate::issues::MintedIssues {
-                minted: vec![],
-                updated: vec![],
-                refused: vec![format!(
-                    "mint refused: no issues file resolvable ({0} not set)",
-                    crate::issues::ENV_ISSUES_FILE
-                )],
-            });
+            let reopened =
+                crate::verdict::classify(&inputs, &report.violations, escalation, Some(&gate));
+            report.status = reopened.status;
+            report.inconclusive_reason = reopened.inconclusive_reason;
+            report.issue_gate = Some(gate);
         }
+    }
+    if let Some(issues_load) = issues_load.as_ref() {
+        if !report.status.is_crash()
+            && std::env::var_os(crate::issues::ENV_UPDATE_ISSUES).is_some_and(|v| !v.is_empty())
+        {
+            if let Some(path) = issues_load.path.as_deref() {
+                let key = crate::issues::scenario_key(scenario.name.as_deref());
+                match crate::issues::mint(
+                    path,
+                    &report.violations,
+                    &key,
+                    scenario.strict_warnings,
+                    scenario.liveness.progress.require_surface,
+                    "in_process",
+                ) {
+                    Ok(m) => report.minted_issues = Some(m),
+                    Err(note) => {
+                        report.minted_issues = Some(crate::issues::MintedIssues {
+                            minted: vec![],
+                            updated: vec![],
+                            refused: vec![note],
+                        });
+                    }
+                }
+            } else {
+                report.minted_issues = Some(crate::issues::MintedIssues {
+                    minted: vec![],
+                    updated: vec![],
+                    refused: vec![format!(
+                        "mint refused: no issues file resolvable ({0} not set)",
+                        crate::issues::ENV_ISSUES_FILE
+                    )],
+                });
+            }
+        }
+    }
+    if scenario.required {
+        refuse_mint_on_required_journey(report);
     }
     Ok(())
 }

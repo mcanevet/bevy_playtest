@@ -32,7 +32,7 @@ fn invariant_with_zero_entities_is_vacuous() {
         rules.contains(&"vacuous_invariant"),
         "expected vacuous_invariant among {rules:?}"
     );
-    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
+    assert!(report.status.is_game_failure());
     // The rule must be gating, not informational: a vacuous invariant
     // that doesn't fail the run would be a vacuous pass.
     assert!(!Rule::from_name("vacuous_invariant")
@@ -54,12 +54,7 @@ fn startup_panic_with_declared_invariant_stays_crash_not_fail() {
     let mut app = App::new();
     app.add_systems(bevy_app::Startup, exploding_startup);
     let report = run_scenario(&mut app, &scenario()).unwrap();
-    assert_eq!(
-        report.status,
-        bevy_playtest::report::PlaytestStatus::Crash,
-        "status: {:?}",
-        report.status
-    );
+    assert!(report.status.is_crash(), "status: {:?}", report.status);
     // The vacuity violation is still recorded alongside the crash.
     let rules: Vec<&str> = report.violations.iter().map(|v| v.rule.as_str()).collect();
     assert!(rules.contains(&"panic"), "expected panic among {rules:?}");

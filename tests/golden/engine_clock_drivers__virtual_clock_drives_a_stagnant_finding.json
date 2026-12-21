@@ -441,7 +441,7 @@
       "surface_hash": 6184786365304731750
     }
   ],
-  "schema_version": 1,
+  "schema_version": 2,
   "simulated_duration_s": 4.0,
   "state_trace": {
     "notes": [
@@ -451,7 +451,14 @@
     "schedules_never_run": [],
     "schedules_run": []
   },
-  "status": "fail",
+  "status": {
+    "game_failure": {
+      "first_unmet": "stagnant_resource @ score_moves_on_virtual_clock",
+      "last_input": "bot key_press @ frame 237 (Digit6 hold=1)",
+      "observed": "EcScoreboard.home stayed 0.000 for 1.000 of driver advance on bevy_time::time::Time<bevy_time::virt::Virtual>.elapsed_secs_f64",
+      "tick": 60
+    }
+  },
   "tps": 60,
   "ui_surface": {
     "complete": false,

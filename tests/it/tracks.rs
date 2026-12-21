@@ -380,7 +380,7 @@ fn parked_camera_sustained_drift_fires() {
     let _slot = common::run_slot();
     let mut app = camera_app(parked_camera);
     let report = run_scenario(&mut app, &scenario_with_invariant(CAMERA_TRACKS_INV)).unwrap();
-    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
+    assert!(report.status.is_game_failure());
     let v = report
         .violations
         .iter()
@@ -444,7 +444,7 @@ fn drift_episode_exactly_at_the_window_fires() {
     // planner frame 66 so the episode CLOSES mid-run.
     let mut app = camera_app(drifting_until_frame(68));
     let report = run_scenario(&mut app, &scenario_with_invariant(CAMERA_TRACKS_INV)).unwrap();
-    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
+    assert!(report.status.is_game_failure());
     let v = report
         .violations
         .iter()
@@ -602,7 +602,7 @@ fn frozen_composed_axis_piles_up_and_fires() {
     let _slot = common::run_slot();
     let mut app = pile_app(true);
     let report = run_scenario(&mut app, &scenario_with_invariant(PILE_SELF_PAIR_INV)).unwrap();
-    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
+    assert!(report.status.is_game_failure());
     let v = report
         .violations
         .iter()
@@ -684,7 +684,7 @@ fn gap_closes_the_episode_and_reseeds() {
     app.world_mut()
         .spawn((TkPlayer, Transform::from_xyz(0.0, 0.0, 0.0)));
     let report = run_scenario(&mut app, &scenario_with_invariant(CAMERA_TRACKS_INV)).unwrap();
-    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
+    assert!(report.status.is_game_failure());
     let v = report
         .violations
         .iter()
@@ -724,7 +724,7 @@ fn never_resolved_follower_set_is_vacuous() {
     app.world_mut()
         .spawn((TkPlayer, Transform::from_xyz(0.0, 0.0, 0.0)));
     let report = run_scenario(&mut app, &scenario_with_invariant(CAMERA_TRACKS_INV)).unwrap();
-    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
+    assert!(report.status.is_game_failure());
     let vacuous = report
         .violations
         .iter()
@@ -885,7 +885,7 @@ fn marker_scoped_frozen_composed_axis_piles_up_and_fires() {
         &scenario_with_invariant(PILE_SELF_PAIR_MARKER_INV),
     )
     .unwrap();
-    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
+    assert!(report.status.is_game_failure());
     let v = report
         .violations
         .iter()

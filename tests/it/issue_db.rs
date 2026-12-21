@@ -140,9 +140,8 @@ fn t_issue_1_resolved_issue_resighting_gates_reopened() {
     let report =
         run_scenario(&mut app, &runaway_scenario_named("issue-t1")).expect("re-run completes");
 
-    assert_eq!(
-        report.status,
-        bevy_playtest::report::PlaytestStatus::Fail,
+    assert!(
+        report.status.is_game_failure(),
         "T-ISSUE-1: a RESOLVED issue's re-sighting must FAIL the run \
          (resolved is the author's positive claim; REOPENED is the \
          regression alarm). Finding summary: {:?}",
@@ -345,9 +344,8 @@ fn t_issue_3a_distinct_log_templates_do_not_share_an_issue() {
             .map(|v| &v.last_detail)
             .collect::<Vec<_>>()
     );
-    assert_eq!(
-        report.status,
-        bevy_playtest::report::PlaytestStatus::Fail,
+    assert!(
+        report.status.is_game_failure(),
         "T-ISSUE-3a: the second, distinct failure under the same \
          module path must gate NEW -- the normalized template is the \
          fourth identity field (Row A); its sibling's open issue \
@@ -435,9 +433,8 @@ fn t_issue_3b_same_named_invariant_across_scenarios_stays_distinct() {
          (matched zero entities/resources). violations: {:?}",
         report.violation_pairs()
     );
-    assert_eq!(
-        report.status,
-        bevy_playtest::report::PlaytestStatus::Fail,
+    assert!(
+        report.status.is_game_failure(),
         "T-ISSUE-3b: the vacuity finding is never adjudicable (Row E) -- \
          alpha's open issue (a vacuity fingerprint) cannot soften ANY \
          run, and beta gates exactly as today. Any softening here is \
@@ -467,9 +464,8 @@ fn t_issue_4_minimal_valid_file_is_parity_and_zero_byte_drops_loudly() {
     let no_file =
         run_scenario(&mut app, &runaway_scenario_named("issue-t4")).expect("no-file run completes");
     drop(_guard);
-    assert_eq!(
-        no_file.status,
-        bevy_playtest::report::PlaytestStatus::Fail,
+    assert!(
+        no_file.status.is_game_failure(),
         "T-ISSUE-4 precondition: the runaway gates today (no file)."
     );
 
@@ -511,9 +507,8 @@ fn t_issue_4_minimal_valid_file_is_parity_and_zero_byte_drops_loudly() {
         .expect("zero-byte run completes");
     drop(_guard);
 
-    assert_eq!(
-        zero_byte.status,
-        bevy_playtest::report::PlaytestStatus::Fail,
+    assert!(
+        zero_byte.status.is_game_failure(),
         "T-ISSUE-4: the zero-byte file must DROP loudly and gate \
          everything NEW (safe failure direction)."
     );
@@ -587,9 +582,8 @@ fn t_issue_11a_wrong_schema_version_drops_whole_file_loudly() {
     // Whole-file rejection: the entry was NOT loaded (no softening —
     // the runaway finding still gates), and the drop note NAMES the
     // offending version.
-    assert_eq!(
-        report.status,
-        bevy_playtest::report::PlaytestStatus::Fail,
+    assert!(
+        report.status.is_game_failure(),
         "T-ISSUE-11a: an unsupported schema_version must drop the \nwhole file — nothing softens."
     );
     assert!(
@@ -664,11 +658,7 @@ fn t_issue_11b_unknown_entry_key_rejects_naming_the_key() {
 
     // The entry is rejected (no softening) AND the rejection names
     // the offending key.
-    assert_eq!(
-        report.status,
-        bevy_playtest::report::PlaytestStatus::Fail,
-        "T-ISSUE-11b: an entry with an unknown key must be rejected \n— it cannot soften its finding."
-    );
+    assert!(report.status.is_game_failure(), "T-ISSUE-11b: an entry with an unknown key must be rejected \n— it cannot soften its finding.");
     assert!(
         report
             .violations
@@ -775,9 +765,8 @@ fn t_issue_5_mint_walk_from_discover_to_commit() {
         run_scenario(&mut app, &runaway_scenario_named("issue-t5")).expect("mutated run completes");
     drop(_guard);
 
-    assert_eq!(
-        mutated.status,
-        bevy_playtest::report::PlaytestStatus::Fail,
+    assert!(
+        mutated.status.is_game_failure(),
         "T-ISSUE-5 leg 3: the mutated game's NEW finding gates -- the \
          mint stubs of the previous run do not stretch to new \
          failure semantics."
@@ -879,9 +868,8 @@ fn t_issue_5_mint_refusals_crash_vacuity_lint() {
         )
         .expect("crash run completes (the driver catches panics)");
 
-        assert_eq!(
-            report.status,
-            bevy_playtest::report::PlaytestStatus::Crash,
+        assert!(
+            report.status.is_crash(),
             "T-ISSUE-5 crash leg precondition: the panic forces Crash."
         );
         let stubs = read_issue_stubs(&issues_path);
@@ -931,9 +919,8 @@ fn t_issue_5_mint_refusals_crash_vacuity_lint() {
              fired (gate RED as today). violations: {:?}",
             report.violation_pairs()
         );
-        assert_eq!(
-            report.status,
-            bevy_playtest::report::PlaytestStatus::Fail,
+        assert!(
+            report.status.is_game_failure(),
             "T-ISSUE-5 vacuity leg: vacuity NEVER softens -- no \
              hand-authored or minted issue can de-escalate it (Row E)."
         );
@@ -1144,9 +1131,8 @@ fn t_issue_8_hand_authored_vacuous_issue_is_orphan_not_softener() {
             .any(|v| v.rule == "vacuous_invariant"),
         "T-ISSUE-8 precondition: the vacuity finding fired."
     );
-    assert_eq!(
-        report.status,
-        bevy_playtest::report::PlaytestStatus::Fail,
+    assert!(
+        report.status.is_game_failure(),
         "T-ISSUE-8: the vacuity finding STILL GATES -- no hand-authored \
          entry can silence the matched-zero-entities alarm (the \
          anti-false-confidence guard is not data-softenable)."
@@ -1315,9 +1301,8 @@ fn t_issue_10a_crash_run_status_crash_and_no_mint_for_new_finding() {
 
     // Precondition: the crash really happened and the pre-crash
     // finding is on the report.
-    assert_eq!(
-        report.status,
-        bevy_playtest::report::PlaytestStatus::Crash,
+    assert!(
+        report.status.is_crash(),
         "T-ISSUE-10a precondition: the panicking system forces Crash."
     );
     assert!(
@@ -1347,11 +1332,7 @@ fn t_issue_10a_crash_run_status_crash_and_no_mint_for_new_finding() {
     // classified the pre-crash finding NEW (>0) or reopened.
     // (If the run minted or downgraded, this assert reads the
     // mutated status; order-independent two-sided pin.)
-    assert_eq!(
-        report.status,
-        bevy_playtest::report::PlaytestStatus::Crash,
-        "T-ISSUE-10a (B3): Crash is TERMINAL — a NEW-counting gate \nmust not downgrade the status to Fail on a crash run."
-    );
+    assert!(report.status.is_crash(), "T-ISSUE-10a (B3): Crash is TERMINAL — a NEW-counting gate \nmust not downgrade the status to Fail on a crash run.");
 }
 
 /// TWIN B (B2+B3): a crash run with a pre-crash finding whose
@@ -1396,9 +1377,8 @@ fn t_issue_10b_crash_run_status_crash_and_no_mint_for_reopened_finding() {
     let report = run_scenario(&mut app, &crash_scenario("issue-crash-b"))
         .expect("crash run completes (the driver catches panics)");
 
-    assert_eq!(
-        report.status,
-        bevy_playtest::report::PlaytestStatus::Crash,
+    assert!(
+        report.status.is_crash(),
         "T-ISSUE-10b precondition: the panicking system forces Crash."
     );
     assert!(
@@ -1429,11 +1409,7 @@ fn t_issue_10b_crash_run_status_crash_and_no_mint_for_reopened_finding() {
         "T-ISSUE-10b (B2): no reopened_by_mint note on a crash run."
     );
     // Side 2 (B3), separate assert in the SAME run: Crash terminal.
-    assert_eq!(
-        report.status,
-        bevy_playtest::report::PlaytestStatus::Crash,
-        "T-ISSUE-10b (B3): Crash is TERMINAL — a REOPENED-counting \ngate must not downgrade the status to Fail on a crash run."
-    );
+    assert!(report.status.is_crash(), "T-ISSUE-10b (B3): Crash is TERMINAL — a REOPENED-counting \ngate must not downgrade the status to Fail on a crash run.");
 }
 
 /// system_error follows the log family's message-template identity: two
@@ -1859,4 +1835,89 @@ fn set_status_by_id(path: &Path, id: &str, status: &str) {
     }
     std::fs::write(path, serde_json::to_string_pretty(&json).unwrap())
         .expect("issues file writable");
+}
+
+/// Required journeys have the issue gate off from day one: an open or
+/// muted issue matching a gating finding can never flip the journey's
+/// failure to a pass.
+#[test]
+fn required_journey_ignores_open_and_muted_issues() {
+    let _slot = common::run_slot();
+    let dir = unique_dir("required");
+    let issues_path = dir.join("bevy_playtest.issues.json");
+    let _guard = EnvGuard::set(ENV_ISSUES_FILE, issues_path.to_str().unwrap());
+
+    for status in ["open", "muted"] {
+        std::fs::write(
+            &issues_path,
+            format!(
+                r#"{{
+  "schema_version": 1,
+  "issues": [
+    {{
+      "id": "BP-001",
+      "fingerprint": "{}",
+      "scenario_key": "issue-t2",
+      "rule": "nodes_in_bounds",
+      "target": "entity",
+      "status": "{status}",
+      "summary": "known runaway"
+    }}
+  ]
+}}"#,
+                NIB_ISSUE_T2
+            ),
+        )
+        .unwrap();
+        let scenario: Scenario = serde_json::from_str(
+            r#"{"name":"issue-t2","required":true,
+                "bot":{"type":"explorer","seed":42},
+                "duration_s":1.0,"tps":60}"#,
+        )
+        .unwrap();
+        let mut app = runaway_app();
+        let report = run_scenario(&mut app, &scenario).expect("run completes");
+        assert!(
+            report.status.is_game_failure(),
+            "a {status} issue must not flip a required journey to Pass: {:?}",
+            report.status
+        );
+        assert!(report.required_journey);
+        assert!(report.issue_gate.is_none());
+        assert!(
+            report.violations.iter().all(|v| v.issue.is_none()),
+            "required journey must not consult the issue file"
+        );
+    }
+}
+
+/// Required journeys run with the issue system off: an explicit mint
+/// opt-in is refused loudly in the report rather than silently ignored.
+#[test]
+fn required_journey_refuses_mint_loudly() {
+    let _slot = common::run_slot();
+    let dir = unique_dir("required_mint");
+    let issues_path = dir.join("bevy_playtest.issues.json");
+    let _issues = EnvGuard::set(ENV_ISSUES_FILE, issues_path.to_str().unwrap());
+    let _mint = EnvGuard::set(ENV_UPDATE_ISSUES, "1");
+    let scenario: Scenario = serde_json::from_str(
+        r#"{"name":"issue-t2","required":true,
+            "bot":{"type":"explorer","seed":42},
+            "duration_s":1.0,"tps":60}"#,
+    )
+    .unwrap();
+    let mut app = runaway_app();
+    let report = run_scenario(&mut app, &scenario).expect("run completes");
+    assert!(report.status.is_game_failure());
+    assert!(!issues_path.exists(), "required journey must mint nothing");
+    let refusal = report
+        .minted_issues
+        .as_ref()
+        .and_then(|m| m.refused.first())
+        .cloned()
+        .unwrap_or_default();
+    assert!(
+        refusal.contains("required journeys"),
+        "mint refusal must name the required-journey rule: {refusal:?}"
+    );
 }

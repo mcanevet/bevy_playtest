@@ -149,7 +149,7 @@ fn union_unknown_name_rejects_the_whole_rule_naming_it() {
         "marker_union__union_unknown_name_rejects_the_whole_rule_naming_it",
         &report,
     );
-    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
+    assert!(report.status.is_game_failure());
     let finding = report
         .violations
         .iter()
@@ -208,7 +208,7 @@ fn union_pairwise_fires_on_cross_marker_overlap() {
         "min_distance": 1.0,
         "window_s": 1.0"#;
     let report = run_scenario(&mut app, &scenario_with_invariant(inv)).unwrap();
-    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
+    assert!(report.status.is_game_failure());
     assert!(
         report
             .violations
@@ -231,7 +231,7 @@ fn union_pairwise_fires_on_same_marker_overlap() {
     // The ALL-PAIRS default must fire on the same-marker (A/A)
     // overlaps TOO (A1-A2 are 0.2 apart, under min 1.0).
     let report = run_scenario(&mut app, &scenario_with_invariant(inv)).unwrap();
-    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
+    assert!(report.status.is_game_failure());
     assert!(
         report
             .violations
@@ -259,7 +259,7 @@ fn cross_population_only_skips_same_population_pairs() {
     let report = run_scenario(&mut app, &scenario_with_invariant(inv)).unwrap();
     // Expected: A1/B is 0.2 → fires; A1/A2 is 0.2 → SKIPPED
     // (same population). Exactly the cross violation remains.
-    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
+    assert!(report.status.is_game_failure());
     let pw = report
         .violations
         .iter()
@@ -303,7 +303,7 @@ fn never_instantiated_union_member_contributes_nothing() {
         "min_distance": 1.0,
         "window_s": 1.0"#;
     let report = run_scenario(&mut app, &scenario_with_invariant(inv)).unwrap();
-    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
+    assert!(report.status.is_game_failure());
     assert!(
         report
             .violations
@@ -342,7 +342,7 @@ fn union_nodes_in_bounds_fires_and_audit_stays_quiet() {
         "min_y": -10.0, "max_y": 10.0,
         "min_z": -10.0, "max_z": 10.0"#;
     let report = run_scenario(&mut app, &scenario_with_invariant(inv)).unwrap();
-    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
+    assert!(report.status.is_game_failure());
     assert!(
         report
             .violations
@@ -622,9 +622,8 @@ fn component_check_union_second_member_violates_both_orders() {
         "value": 0.0"#
         );
         let report = run_scenario(&mut app, &scenario_with_invariant(&inv)).unwrap();
-        assert_eq!(
-            report.status,
-            bevy_playtest::report::PlaytestStatus::Fail,
+        assert!(
+            report.status.is_game_failure(),
             "orders {names}: the second member's violating entity must be judged"
         );
         assert!(

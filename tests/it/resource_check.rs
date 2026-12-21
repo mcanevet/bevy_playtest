@@ -148,7 +148,7 @@ fn frozen_scoreboard_on_running_clock_is_a_livelock() {
         "resource_check__frozen_scoreboard_on_running_clock_is_a_livelock",
         &report,
     );
-    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
+    assert!(report.status.is_game_failure());
     let entry = report
         .violations
         .iter()
@@ -201,7 +201,7 @@ fn stagnation_between_goals_fires() {
     let mut app = match_app();
     app.add_systems(Update, score_at);
     let report = run_scenario(&mut app, &scenario_with_invariants(STAGNANT_SCORE)).unwrap();
-    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
+    assert!(report.status.is_game_failure());
 }
 
 /// A non-advancing driver freezes the window: time stopped, so
@@ -289,7 +289,7 @@ fn one_finding_per_episode() {
         ),
     )
     .unwrap();
-    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
+    assert!(report.status.is_game_failure());
     // House dedupe doctrine: report() keys by (rule, target), so both
     // episodes collapse into ONE entry whose count is the number of
     // firings and whose frames span both episodes. The invariant is
@@ -338,7 +338,7 @@ fn negative_coins_fail_always_check() {
     let _slot = common::run_slot();
     let mut app = economy_app(drain_economy);
     let report = run_scenario(&mut app, &scenario_with_invariants(COINS_NONNEGATIVE)).unwrap();
-    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
+    assert!(report.status.is_game_failure());
     let entry = report
         .violations
         .iter()
@@ -386,7 +386,7 @@ fn eventually_deadline_miss_fails() {
     let _slot = common::run_slot();
     let mut app = economy_app(freeze_economy);
     let report = run_scenario(&mut app, &scenario_with_invariants(RICH_EVENTUALLY)).unwrap();
-    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
+    assert!(report.status.is_game_failure());
     let entry = report
         .violations
         .iter()
@@ -412,7 +412,7 @@ fn never_inserted_resource_is_vacuous() {
     app.add_systems(Update, wander_players);
     app.world_mut().spawn(Transform::from_xyz(0.0, 1.0, 0.0));
     let report = run_scenario(&mut app, &scenario_with_invariants(COINS_NONNEGATIVE)).unwrap();
-    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
+    assert!(report.status.is_game_failure());
     assert!(
         report
             .violations
@@ -446,7 +446,7 @@ fn unknown_resource_name_is_oracle_error() {
         ),
     )
     .unwrap();
-    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
+    assert!(report.status.is_game_failure());
     assert!(
         report
             .violations
@@ -490,7 +490,7 @@ fn component_type_as_resource_is_oracle_error() {
         ),
     )
     .unwrap();
-    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
+    assert!(report.status.is_game_failure());
     assert!(
         report
             .violations
@@ -921,7 +921,7 @@ fn never_arriving_driver_is_named_in_vacuity() {
     app.world_mut()
         .spawn((RcGhostMarker, Transform::from_xyz(0.0, 1.0, 0.0)));
     let report = run_scenario(&mut app, &scenario_with_invariants(STAGNANT_SCORE)).unwrap();
-    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
+    assert!(report.status.is_game_failure());
     let entry = report
         .violations
         .iter()
@@ -985,7 +985,7 @@ fn nan_watched_leaf_is_reported_not_swallowed() {
         ),
     )
     .unwrap();
-    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
+    assert!(report.status.is_game_failure());
     assert!(
         report.violations.iter().any(|v| v.rule == "oracle_error"
             && v.target == "nan_watch"
@@ -1069,7 +1069,7 @@ fn nan_driver_leaf_is_reported_and_does_not_fold() {
         ),
     )
     .unwrap();
-    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
+    assert!(report.status.is_game_failure());
     // The fault is reported ONCE, naming the driver leaf...
     let errors: Vec<_> = report
         .violations
@@ -1165,7 +1165,7 @@ fn retreating_driver_resets_the_window() {
         ),
     )
     .unwrap();
-    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
+    assert!(report.status.is_game_failure());
     let entry = report
         .violations
         .iter()
@@ -1235,7 +1235,7 @@ fn window_boundary_is_strictly_greater() {
         .unwrap(),
     )
     .unwrap();
-    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
+    assert!(report.status.is_game_failure());
     let entry = report
         .violations
         .iter()
@@ -1286,7 +1286,7 @@ fn one_typo_path_is_counted_once_not_per_frame() {
         ),
     )
     .unwrap();
-    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
+    assert!(report.status.is_game_failure());
     let entry = report
         .violations
         .iter()
@@ -1343,7 +1343,7 @@ fn two_distinct_config_errors_on_one_invariant_are_two_findings() {
         ),
     )
     .unwrap();
-    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
+    assert!(report.status.is_game_failure());
     let entries: Vec<_> = report
         .violations
         .iter()
@@ -1379,7 +1379,7 @@ fn bounds_recorder_config_error_is_counted_once() {
         ),
     )
     .unwrap();
-    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
+    assert!(report.status.is_game_failure());
     let entry = report
         .violations
         .iter()
@@ -1419,7 +1419,7 @@ fn unknown_short_name_lists_similar_registered_types() {
         ),
     )
     .unwrap();
-    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
+    assert!(report.status.is_game_failure());
     let entry = report
         .violations
         .iter()
@@ -1568,7 +1568,7 @@ fn forced_small_window_over_fires_as_documented() {
         ),
     )
     .unwrap();
-    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
+    assert!(report.status.is_game_failure());
     let entry = report
         .violations
         .iter()

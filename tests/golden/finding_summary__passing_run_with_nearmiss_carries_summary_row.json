@@ -467,7 +467,7 @@
       "surface_hash": 6551809966171397546
     }
   ],
-  "schema_version": 1,
+  "schema_version": 2,
   "simulated_duration_s": 4.0,
   "state_trace": {
     "notes": [

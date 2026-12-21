@@ -101,7 +101,7 @@ Every battery run renders one compact plain-ASCII aggregate by default
   occurrence count, first frame) / not applicable (and why) — with
   gating and informational findings clearly separated under the run's
   own escalation context.
-- **Verdict**: PASS/FAIL, effective seed(s), frames, wall time, finding
+- **Verdict**: outcome (PASS / GAME_FAILURE / CRASH / CONFIG_REJECTED / INCONCLUSIVE), effective seed(s), frames, wall time, finding
   counts, and the path to the full JSON report.
 
 Each completed battery run writes its summary and full JSON report into
@@ -135,19 +135,40 @@ line; under Bazel, read the paths in the sandbox or pass
 `--test_arg=--nocapture` plus `--test_output=all` so the short line
 reaches `test.log`.
 
-## Exit codes
+## Exit codes and outcomes
 
-The takeover runner exits the game process with:
-`0` Pass, `1` Fail, `2` Crash, `3` config error (bad scenario or env).
+The takeover runner exits the game process with one code per top-level
+outcome:
 
-On the exit-3 path the takeover writes a **rejection skeleton report**
-to the report path (the explicit `BEVY_PLAYTEST_REPORT`, or the derived
+| Outcome | Exit | Meaning |
+|---|---|---|
+| `Pass` | 0 | all gates accepted, all required evidence present |
+| `GameFailure` | 1 | a gate fired or a deadline was missed |
+| `Crash` | 2 | panic or abnormal child death |
+| `ConfigRejected` | 3 | scenario/env rejected; report written by the takeover |
+| `Inconclusive` | 4 | currently missing readiness (`settle_assets` deadline missed); lost/unavailable evidence, setup timeout, and child-process classification are not yet produced as `Inconclusive` |
+
+Precedence when several signals are present is
+`ConfigRejected > Crash > Inconclusive > GameFailure > Pass`. No lower
+signal can turn a higher one into a passing run; in particular a crash
+outranks an inconclusive signal (the outcome is `Crash` and the lower
+signal remains reported). In this release production emits
+`Inconclusive` only for missing readiness (a `settle_assets` timeout);
+other inconclusive reasons are reserved for later evidence-capture and
+process-harness work.
+
+The takeover's first 10 stderr lines carry the outcome, the first unmet
+expectation (if any), observed value, tick, last input, and one exact
+rerun command where available. This block is emitted on the run,
+rejection, lint, and headless-assert exit paths; an unwritable report
+error follows the block.
+
+On the exit-3 path the takeover writes a rejection report to the report
+path (the explicit `BEVY_PLAYTEST_REPORT`, or the derived
 `<scenario>.report.json` convention) before exiting: a minimal
-`PlaytestReport` with `status: "fail"`, `harness_mode:
-"takeover_config"`, and one `config_error` violation entry whose
-`detail` carries the rejection reason — the report-always contract
-holds on every exit path, so a parent distinguishes a config rejection
-from a crash-with-no-report without parsing stderr. When no report
-path can be derived at all (no usable scenario value), the skeleton is
-skipped and stderr remains the record. A passing run's report never
-carries a `config_error` entry.
+`PlaytestReport` with `status: {"config_rejected": {"errors": [...]}}`,
+`harness_mode: "takeover_config"`, and no `violations` — the outcome
+carries the rejection reason. A report is written on every exit path
+the takeover controls; a child that dies without one is classified by
+the parent. When no report path can be derived at all (no usable
+scenario value), the skeleton is skipped and stderr remains the record.

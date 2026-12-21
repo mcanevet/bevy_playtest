@@ -196,7 +196,7 @@
     }
   ],
   "scenario_name": "aim_walk",
-  "schema_version": 1,
+  "schema_version": 2,
   "simulated_duration_s": 5.0,
   "state_trace": {
     "notes": [
@@ -206,7 +206,14 @@
     "schedules_never_run": [],
     "schedules_run": []
   },
-  "status": "fail",
+  "status": {
+    "game_failure": {
+      "first_unmet": "pairwise_separation @ avoid_pillar",
+      "last_input": null,
+      "observed": "entities #38 and #39 came within 1.272 (< 2) of each other, sustained for 0.550s of frame clock across frames 266–299 (1 violating pair, worst distance 1.272); a coincidence this long is bodies occupying the same space, not a fly-by",
+      "tick": 266
+    }
+  },
   "tps": 60,
   "ui_surface": {
     "complete": false,

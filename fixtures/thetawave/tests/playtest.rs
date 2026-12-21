@@ -156,7 +156,7 @@ fn menu_idle_stall_is_deterministic() {
         &scenario.to_string_lossy(),
         &[("stalled_progress", "world", "churning-but-dead")],
     );
-    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
+    assert!(report.status.is_game_failure());
     let stalled = report
         .violations
         .iter()

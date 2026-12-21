@@ -8,8 +8,9 @@
 //! - **Oracles**: one line per oracle family, with held / fired (count,
 //!   first frame) / not applicable (and why), clearly separating gating
 //!   from informational findings.
-//! - **Verdict**: PASS/FAIL, seeds, frames, wall time, and where the
-//!   full JSON report lives.
+//! - **Verdict**: outcome (PASS / GAME_FAILURE / CRASH / CONFIG_REJECTED /
+//!   INCONCLUSIVE), seeds, frames, wall time, and where the full JSON
+//!   report lives.
 //!
 //! The battery parent writes each run's summary and report JSON into a
 //! unique per-run directory under [`ARTIFACT_DIR`]
@@ -77,6 +78,77 @@ pub fn render_summary(report: &PlaytestReport, scenario: &str, seed: Option<u64>
             .as_deref()
             .unwrap_or("(no stable report file for this run)"),
     )
+}
+
+/// Render the compact first-10-lines stderr outcome block for a takeover
+/// run or failure. Pure: same report + context, same lines.
+#[cfg(feature = "takeover")]
+pub fn render_outcome_stderr(report: &PlaytestReport, rerun: Option<&str>) -> Vec<String> {
+    use crate::enums::PlaytestStatus;
+    let outcome = report.status.to_string();
+    let (first_unmet, observed, tick) = match &report.status {
+        PlaytestStatus::Pass => (
+            "(none)".to_string(),
+            "(none)".to_string(),
+            report.frame_count,
+        ),
+        PlaytestStatus::GameFailure {
+            first_unmet,
+            tick,
+            observed,
+            ..
+        } => (
+            first_unmet.clone().unwrap_or_else(|| "(none)".to_string()),
+            observed
+                .clone()
+                .unwrap_or_else(|| "(unavailable)".to_string()),
+            tick.unwrap_or(report.frame_count),
+        ),
+        PlaytestStatus::Crash { message, .. } => (
+            "(none)".to_string(),
+            message
+                .clone()
+                .or_else(|| report.error.clone())
+                .unwrap_or_else(|| "(unavailable)".to_string()),
+            report.frame_count,
+        ),
+        PlaytestStatus::ConfigRejected { errors } => (
+            "(none)".to_string(),
+            if errors.is_empty() {
+                report
+                    .error
+                    .clone()
+                    .unwrap_or_else(|| "(unavailable)".to_string())
+            } else {
+                errors.join("; ")
+            },
+            report.frame_count,
+        ),
+        PlaytestStatus::Inconclusive { reason } => {
+            ("(none)".to_string(), reason.clone(), report.frame_count)
+        }
+    };
+    let last_input = match &report.status {
+        PlaytestStatus::GameFailure {
+            last_input: Some(last),
+            ..
+        } => last.clone(),
+        _ => report
+            .last_input_text()
+            .unwrap_or_else(|| "(none)".to_string()),
+    };
+    let one_line = |s: &str| s.replace(['\n', '\r'], " ");
+    vec![
+        format!("bevy_playtest: outcome: {outcome}"),
+        format!("bevy_playtest: first_unmet: {}", one_line(&first_unmet)),
+        format!("bevy_playtest: observed: {}", one_line(&observed)),
+        format!("bevy_playtest: tick: {tick}"),
+        format!("bevy_playtest: last_input: {}", one_line(&last_input)),
+        format!(
+            "bevy_playtest: rerun: {}",
+            one_line(rerun.unwrap_or("(unavailable)"))
+        ),
+    ]
 }
 
 /// Render with the full effective seed list and the report path the
@@ -632,10 +704,12 @@ fn render_authored_invariants(
 }
 
 fn render_verdict(out: &mut String, report: &PlaytestReport, seeds: &[u64], report_path: &str) {
-    let verdict = if report.status == crate::enums::PlaytestStatus::Pass {
-        "PASS"
-    } else {
-        "FAIL"
+    let verdict = match &report.status {
+        crate::enums::PlaytestStatus::Pass => "PASS".to_string(),
+        crate::enums::PlaytestStatus::GameFailure { .. } => "GAME_FAILURE".to_string(),
+        crate::enums::PlaytestStatus::Crash { .. } => "CRASH".to_string(),
+        crate::enums::PlaytestStatus::ConfigRejected { .. } => "CONFIG_REJECTED".to_string(),
+        crate::enums::PlaytestStatus::Inconclusive { .. } => "INCONCLUSIVE".to_string(),
     };
     let seeds_text = if seeds.is_empty() {
         "scenario default (not overridden)".to_string()
@@ -846,7 +920,7 @@ mod tests {
     fn empty_report_does_not_claim_oracles_held() {
         let crashed = PlaytestReport::crashed_empty();
         let text = render_summary(&crashed, "battery", None);
-        assert!(text.contains("Verdict: FAIL"), "{text}");
+        assert!(text.contains("Verdict: CRASH"), "{text}");
         assert!(!text.contains("bounds & finite transforms: held"), "{text}");
         assert!(
             text.contains(

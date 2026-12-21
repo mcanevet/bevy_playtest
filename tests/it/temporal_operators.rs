@@ -115,7 +115,7 @@ fn response_unserviced_demand_fails() {
     let mut app = scripted_app(depth, vec![0.0]);
     let report =
         run_scenario(&mut app, &scenario_with_invariant(RESPONSE_INV, DURATION_S)).unwrap();
-    assert_eq!(report.status, PlaytestStatus::Fail);
+    assert!(report.status.is_game_failure());
     let v = report
         .violations
         .iter()
@@ -183,7 +183,7 @@ fn response_sub_window_obligation_at_run_end_passes() {
     // finding lands (the drain judges the accrued span).
     let report =
         run_scenario(&mut app, &scenario_with_invariant(RESPONSE_INV, DURATION_S)).unwrap();
-    assert_eq!(report.status, PlaytestStatus::Fail);
+    assert!(report.status.is_game_failure());
     assert!(report.violations.iter().any(|v| v.rule == "response"));
 }
 

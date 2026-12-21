@@ -59,9 +59,8 @@ fn system_error_is_detected_and_original_handler_still_runs() {
     app.set_error_handler(recording_custom_handler);
 
     let report = run_scenario(&mut app, &scenario()).unwrap();
-    assert_eq!(
-        report.status,
-        PlaytestStatus::Fail,
+    assert!(
+        report.status.is_game_failure(),
         "system_error must gate like panic/log_error: {:?}",
         report.violations
     );
@@ -118,12 +117,8 @@ fn ignore_handler_is_preserved_while_error_is_still_reported() {
     app.set_error_handler(bevy_ecs::error::ignore);
 
     let report = run_scenario(&mut app, &scenario()).unwrap();
-    assert_ne!(
-        report.status,
-        PlaytestStatus::Crash,
-        "ignore stays non-panicking"
-    );
-    assert_eq!(report.status, PlaytestStatus::Fail);
+    assert!(!report.status.is_crash(), "ignore stays non-panicking");
+    assert!(report.status.is_game_failure());
     let finding = report
         .violations
         .iter()
@@ -152,9 +147,8 @@ fn panic_handler_still_panics_after_recording() {
     app.set_error_handler(bevy_ecs::error::panic);
 
     let report = run_scenario(&mut app, &scenario()).unwrap();
-    assert_eq!(
-        report.status,
-        PlaytestStatus::Crash,
+    assert!(
+        report.status.is_crash(),
         "original panic handler must still crash the run"
     );
     assert!(

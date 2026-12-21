@@ -238,7 +238,7 @@
     }
   ],
   "scenario_name": "fault-injection",
-  "schema_version": 1,
+  "schema_version": 2,
   "simulated_duration_s": 1.0,
   "state_trace": {
     "notes": [
@@ -248,7 +248,14 @@
     "schedules_never_run": [],
     "schedules_run": []
   },
-  "status": "fail",
+  "status": {
+    "game_failure": {
+      "first_unmet": "finite_transforms @ 8v0",
+      "last_input": "bot key_press @ frame 45 (KeyS hold=1)",
+      "observed": "entity 8v0 has non-finite translation: Vec3(NaN, 0.0, 0.0)",
+      "tick": 1
+    }
+  },
   "tps": 60,
   "ui_surface": {
     "complete": false,

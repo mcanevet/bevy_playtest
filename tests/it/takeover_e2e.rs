@@ -120,7 +120,7 @@ fn takeover_end_to_end_pass_and_fail() {
     assert_eq!(out.status.code(), Some(exit_code::FAIL));
     let report: serde_json::Value =
         serde_json::from_slice(&std::fs::read(&report_path).unwrap()).unwrap();
-    assert_eq!(report["status"], "fail", "{report}");
+    assert!(report["status"].get("game_failure").is_some(), "{report}");
     // The fail must come from THE declared invariant (bounds), not from
     // an unrelated violation (e.g. a stray error log) — otherwise the
     // test proves nothing about invariant evaluation itself.
@@ -128,6 +128,203 @@ fn takeover_end_to_end_pass_and_fail() {
     assert!(
         rules.contains(&"nodes_in_bounds"),
         "expected nodes_in_bounds among {rules:?}: {report}"
+    );
+}
+
+#[test]
+fn takeover_failure_stderr_summary_has_outcome_fields_and_rerun() {
+    let _slot = common::run_slot();
+    let dir = unique_dir("stderr-summary");
+    let scenario_path = dir.join("fail.json");
+    let report_path = dir.join("fail.json.report.json");
+    std::fs::write(
+        &scenario_path,
+        r#"{"bot":{"type":"scripted","key_presses":[{"key":"KeyW","frame":1}]},
+            "duration_s":0.1,"tps":60,
+            "invariants":[{"name":"bounds","rule":"nodes_in_bounds",
+                          "min_x":-1.0,"max_x":1.0}]}"#,
+    )
+    .unwrap();
+    let out = spawn_game(
+        Some(scenario_path.to_str().unwrap()),
+        Some(report_path.to_str().unwrap()),
+        &[
+            ("BEVY_PLAYTEST_FIXTURE", "demo"),
+            ("BEVY_PLAYTEST_DETRNG_SEED", "7"),
+            ("BEVY_PLAYTEST_DETRNG_DISABLE", "1"),
+        ],
+    );
+    assert_eq!(out.status.code(), Some(exit_code::GAME_FAILURE));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    let first_ten: Vec<&str> = stderr.lines().take(10).collect();
+    let block = first_ten.join("\n");
+    for needle in [
+        "outcome: game_failure",
+        "first_unmet:",
+        "observed:",
+        "tick:",
+        "last_input:",
+        "rerun:",
+        "BEVY_PLAYTEST_SCENARIO=",
+    ] {
+        assert!(
+            block.contains(needle),
+            "missing {needle:?} in first 10 lines: {block}"
+        );
+    }
+    assert!(
+        block.contains("nodes_in_bounds"),
+        "first_unmet must name the violated rule: {block}"
+    );
+    assert!(
+        block.contains("KeyW") || block.contains("key_press"),
+        "last_input must name the last input: {block}"
+    );
+    for needle in [
+        "BEVY_PLAYTEST_FIXTURE='demo'",
+        "BEVY_PLAYTEST_DETRNG_SEED='7'",
+        "BEVY_PLAYTEST_DETRNG_DISABLE='1'",
+    ] {
+        assert!(
+            block.contains(needle),
+            "rerun command must carry {needle}: {block}"
+        );
+    }
+}
+
+#[test]
+fn takeover_inconclusive_exits_4_and_prints_outcome_block() {
+    let _slot = common::run_slot();
+    let dir = unique_dir("inconclusive");
+    let scenario_path = dir.join("settle-timeout.json");
+    let report_path = dir.join("settle-timeout.report.json");
+    std::fs::write(
+        &scenario_path,
+        r#"{"bot":{"type":"explorer","seed":42},"duration_s":0.05,"tps":60,
+            "settle_assets":true,"settle_deadline_s":0.1}"#,
+    )
+    .unwrap();
+    let out = spawn_game(
+        Some(scenario_path.to_str().unwrap()),
+        Some(report_path.to_str().unwrap()),
+        &[],
+    );
+    assert_eq!(out.status.code(), Some(exit_code::INCONCLUSIVE));
+    let report: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&report_path).unwrap()).unwrap();
+    assert_eq!(
+        report["status"]["inconclusive"]["reason"],
+        "missing readiness"
+    );
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    let block: String = stderr.lines().take(10).collect::<Vec<_>>().join("\n");
+    for needle in [
+        "outcome: inconclusive",
+        "observed: missing readiness",
+        "tick:",
+        "last_input:",
+        "rerun:",
+        "BEVY_PLAYTEST_SCENARIO=",
+    ] {
+        assert!(
+            block.contains(needle),
+            "missing {needle:?} in first 10 lines: {block}"
+        );
+    }
+}
+
+#[test]
+fn takeover_stderr_block_on_pass_crash_and_config_rejected() {
+    let _slot = common::run_slot();
+    let dir = unique_dir("stderr-outcomes");
+
+    // Pass.
+    let report_path = dir.join("pass.report.json");
+    let out = spawn_game(Some("smoke"), Some(report_path.to_str().unwrap()), &[]);
+    assert_eq!(out.status.code(), Some(exit_code::PASS));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    let block: String = stderr.lines().take(10).collect::<Vec<_>>().join("\n");
+    assert!(block.contains("outcome: pass"), "{block}");
+    assert!(block.contains("rerun: BEVY_PLAYTEST_SCENARIO="), "{block}");
+
+    // ConfigRejected.
+    let bad = dir.join("bad.json");
+    std::fs::write(&bad, "{not json").unwrap();
+    let report_path = dir.join("rejected.report.json");
+    let out = spawn_game(
+        Some(bad.to_str().unwrap()),
+        Some(report_path.to_str().unwrap()),
+        &[],
+    );
+    assert_eq!(out.status.code(), Some(exit_code::CONFIG_REJECTED));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    let block: String = stderr.lines().take(10).collect::<Vec<_>>().join("\n");
+    assert!(block.contains("outcome: config_rejected"), "{block}");
+    assert!(block.contains("observed:"), "{block}");
+    assert!(block.contains("rerun: BEVY_PLAYTEST_SCENARIO="), "{block}");
+
+    // Crash.
+    let report_path = dir.join("crash.report.json");
+    let out = Command::new(PathBuf::from(env!("CARGO_BIN_EXE_takeover_demo_crash")))
+        .env_remove(ENV_SCENARIO)
+        .env_remove(ENV_REPORT)
+        .env(ENV_SCENARIO, "smoke")
+        .env(ENV_REPORT, &report_path)
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(exit_code::CRASH));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    let block: String = stderr.lines().take(10).collect::<Vec<_>>().join("\n");
+    assert!(block.contains("outcome: crash"), "{block}");
+    assert!(
+        block.contains("observed: demo crash"),
+        "crash stderr must carry the real panic message: {block}"
+    );
+    assert!(block.contains("rerun: BEVY_PLAYTEST_SCENARIO="), "{block}");
+}
+
+#[test]
+fn takeover_unwritable_report_emits_outcome_block_before_error() {
+    let _slot = common::run_slot();
+    let dir = unique_dir("unwritable");
+    let report_path = dir.join("missing-parent").join("report.json");
+    let out = spawn_game(Some("smoke"), Some(report_path.to_str().unwrap()), &[]);
+    assert_eq!(out.status.code(), Some(exit_code::CONFIG_REJECTED));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    let first_ten: String = stderr.lines().take(10).collect::<Vec<_>>().join("\n");
+    assert!(
+        first_ten.contains("outcome: config_rejected"),
+        "unwritable-report path must lead with the outcome block: {first_ten}"
+    );
+    assert!(
+        first_ten.contains("cannot write report"),
+        "the write error must be reported (inside or after the block): {first_ten}"
+    );
+}
+
+#[test]
+fn takeover_setup_panic_preserves_stderr_text_without_report() {
+    let _slot = common::run_slot();
+    let dir = unique_dir("setup-panic");
+    let report_path = dir.join("setup.report.json");
+    let out = Command::new(PathBuf::from(env!(
+        "CARGO_BIN_EXE_takeover_demo_setup_panic"
+    )))
+    .env_remove(ENV_SCENARIO)
+    .env_remove(ENV_REPORT)
+    .env(ENV_SCENARIO, "smoke")
+    .env(ENV_REPORT, &report_path)
+    .output()
+    .unwrap();
+    assert_eq!(out.status.code(), Some(101));
+    assert!(
+        !report_path.exists(),
+        "setup panic unwinds before a report is written"
+    );
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.contains("setup finish bomb"),
+        "setup-phase panic text must reach stderr: {stderr}"
     );
 }
 
@@ -193,14 +390,15 @@ fn takeover_rejection_writes_skeleton_report() {
     let text = std::fs::read_to_string(&report_path)
         .unwrap_or_else(|_| panic!("no rejection skeleton at {report_path:?}"));
     let report: serde_json::Value = serde_json::from_str(&text).unwrap();
-    assert_eq!(report["status"], "fail", "skeleton status: {text}");
+    let errors = report["status"]["config_rejected"]["errors"]
+        .as_array()
+        .unwrap_or_else(|| panic!("skeleton status must be ConfigRejected: {text}"));
+    assert!(!errors[0].as_str().unwrap().is_empty(), "{text}");
     assert_eq!(report["harness_mode"], "takeover_config");
     let violations = report["violations"].as_array().unwrap();
     assert!(
-        violations
-            .iter()
-            .any(|v| v["rule"] == "config_error" && !v["detail"].as_str().unwrap().is_empty()),
-        "skeleton must carry a config_error entry with the reason: {text}"
+        !violations.iter().any(|v| v["rule"] == "config_error"),
+        "a rejected config must not be reported as Fail + config_error: {text}"
     );
 
     // GREEN side (negative control): an explicit ENV_REPORT must be
@@ -217,7 +415,16 @@ fn takeover_rejection_writes_skeleton_report() {
     let text = std::fs::read_to_string(&explicit)
         .unwrap_or_else(|_| panic!("no skeleton at explicit {explicit:?}"));
     let report: serde_json::Value = serde_json::from_str(&text).unwrap();
-    assert_eq!(report["violations"][0]["rule"], "config_error");
+    assert!(
+        report["status"]["config_rejected"]["errors"][0]
+            .as_str()
+            .is_some_and(|e| !e.is_empty()),
+        "explicit skeleton must carry ConfigRejected errors: {text}"
+    );
+    assert!(
+        report["violations"].as_array().unwrap().is_empty(),
+        "{text}"
+    );
 
     // Discriminating control: a PASSING run's report never carries a
     // config_error entry (the skeleton fires on rejection only).
@@ -300,20 +507,36 @@ fn headless_env_with_winit_hard_fails() {
     if !cfg!(feature = "takeover") {
         return;
     }
+    let dir = unique_dir("headless_refuse");
+    let report_path = dir.join("headless.report.json");
     let path = PathBuf::from(env!("CARGO_BIN_EXE_takeover_demo_raw_winit"));
     let out = Command::new(&path)
         .env_remove(ENV_SCENARIO)
         .env_remove(ENV_REPORT)
         .env("BEVY_PLAYTEST_HEADLESS", "1")
+        .env(ENV_REPORT, &report_path)
         .output()
         .unwrap();
     let stderr = String::from_utf8_lossy(&out.stderr);
     let code = out.status.code();
     match code {
-        Some(exit_code::CONFIG_ERROR) => assert!(
-            stderr.contains("WinitPlugin") || stderr.contains("window"),
-            "exit-3 stderr must explain the headless refusal: {stderr}"
-        ),
+        Some(exit_code::CONFIG_ERROR) => {
+            assert!(
+                stderr.contains("WinitPlugin") || stderr.contains("window"),
+                "exit-3 stderr must explain the headless refusal: {stderr}"
+            );
+            let first_ten: String = stderr.lines().take(10).collect::<Vec<_>>().join("\n");
+            assert!(
+                first_ten.contains("outcome: config_rejected"),
+                "headless refusal must emit the outcome block: {first_ten}"
+            );
+            let report: serde_json::Value =
+                serde_json::from_slice(&std::fs::read(&report_path).unwrap()).unwrap();
+            assert!(
+                report["status"].get("config_rejected").is_some(),
+                "headless refusal must write a ConfigRejected report: {report}"
+            );
+        }
         // bevy_winit's eager event-loop panic on display-less hosts
         // (see comment above); happens before our assert can fire.
         Some(101) => assert!(
@@ -484,7 +707,7 @@ fn all_selector_runs_on_stock_game_without_annotations() {
     assert_eq!(out.status.code(), Some(exit_code::FAIL));
     let report: serde_json::Value =
         serde_json::from_slice(&std::fs::read(&tight_report).unwrap()).unwrap();
-    assert_eq!(report["status"], "fail", "{report}");
+    assert!(report["status"].get("game_failure").is_some(), "{report}");
 }
 
 #[test]
@@ -551,14 +774,22 @@ fn verify_replay_is_rejected_with_exit_3_and_report() {
     assert_stderr_contains(&out, "how-to-prove-a-scenario-is-deterministic");
     let report: serde_json::Value =
         serde_json::from_slice(&std::fs::read(&report_path).unwrap()).unwrap();
-    assert_eq!(report["status"], "fail", "{report}");
+    let errors = report["status"]["config_rejected"]["errors"]
+        .as_array()
+        .unwrap_or_else(|| panic!("withdrawn replay must report ConfigRejected: {report}"));
     assert!(
-        report["violations"]
+        errors
+            .iter()
+            .any(|e| e.as_str().unwrap().contains("withdrawn")),
+        "{report}"
+    );
+    assert!(
+        !report["violations"]
             .as_array()
             .unwrap()
             .iter()
             .any(|v| v["rule"] == "config_error"),
-        "today's rejection report carries config_error: {report}"
+        "rejection must not be Fail + config_error: {report}"
     );
     assert!(report.get("replay_verified").is_none(), "{report}");
 }
@@ -665,11 +896,11 @@ fn takeover_rejects_knob_passivized_after_override_application() {
     let text = std::fs::read_to_string(&report_path)
         .unwrap_or_else(|_| panic!("no rejection skeleton at {report_path:?}"));
     let report: serde_json::Value = serde_json::from_str(&text).unwrap();
-    let details: Vec<String> = report["violations"]
+    let details: Vec<String> = report["status"]["config_rejected"]["errors"]
         .as_array()
         .map(|arr| {
             arr.iter()
-                .filter_map(|v| v["detail"].as_str().map(str::to_string))
+                .filter_map(|v| v.as_str().map(str::to_string))
                 .collect()
         })
         .unwrap_or_default();

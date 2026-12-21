@@ -441,7 +441,7 @@
       "surface_hash": 11096977771703969331
     }
   ],
-  "schema_version": 1,
+  "schema_version": 2,
   "simulated_duration_s": 4.0,
   "state_trace": {
     "notes": [
@@ -524,7 +524,14 @@
     "schedules_never_run": [],
     "schedules_run": []
   },
-  "status": "fail",
+  "status": {
+    "game_failure": {
+      "first_unmet": "stagnant_resource @ score_moves",
+      "last_input": "bot key_press @ frame 237 (Digit6 hold=1)",
+      "observed": "RcScoreboard.home stayed 0.000 for 1.017 of driver advance on RcMatchClock.elapsed_s",
+      "tick": 61
+    }
+  },
   "tps": 60,
   "ui_surface": {
     "complete": false,

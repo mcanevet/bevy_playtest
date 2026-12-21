@@ -210,11 +210,11 @@ than hidden.
 ## How in-process takeover works
 
 When `BEVY_PLAYTEST_SCENARIO` is set, your binary becomes its own
-headless playtest runner (exit codes: 0 Pass, 1 Fail, 2 Crash, 3
-config error). Rejected scenarios exit 3 with a report carrying a
-`config_error` entry; a report is written on every exit path the
-takeover controls, and a child that dies without one is classified by
-the parent. Without the env var the plugin is inert — in the
+headless playtest runner (exit codes: 0 Pass, 1 GameFailure, 2 Crash,
+3 ConfigRejected, 4 Inconclusive). Rejected scenarios exit 3 with a
+`ConfigRejected` report. A report is written on every exit path the
+takeover controls; a child that dies without one is classified by the
+parent. Without the env var the plugin is inert — in the
 recommended integration this mode only exists in playtest-enabled
 builds, so normal and release builds contain zero bevy_playtest
 code.

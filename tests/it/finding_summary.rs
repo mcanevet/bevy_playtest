@@ -311,7 +311,7 @@ fn strict_escalated_warn_counts_gating_on_fail_report() {
         report.violations.iter().any(|v| v.rule == "log_warn"),
         "the warn entry must be present for its escalation to be the story"
     );
-    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
+    assert!(report.status.is_game_failure());
     let summary = report
         .finding_summary
         .as_ref()

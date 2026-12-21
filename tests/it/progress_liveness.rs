@@ -196,7 +196,7 @@ fn assert_red(report: &bevy_playtest::report::PlaytestReport, want: &str) {
         "expected '{want}' among {rules:?} (status {:?})",
         report.status
     );
-    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
+    assert!(report.status.is_game_failure());
 }
 
 /// The undeclared-scenario contract (rules-audit demote): a stall in
@@ -491,7 +491,7 @@ fn prefix_matching_nothing_reports_oracle_error() {
         "detail must state the prefix-matched-nothing cause: {}",
         entry.detail
     );
-    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
+    assert!(report.status.is_game_failure());
 }
 
 /// `exclude` subtracts from prefix-matched channels: watch the whole
