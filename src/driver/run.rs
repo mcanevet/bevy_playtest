@@ -227,6 +227,12 @@ pub struct RunState {
     pub(super) pending_frozen_crossing: Option<PendingFrozenCrossing>,
     /// A phantom-write crossing awaiting its frame's explorer signal.
     pub(super) pending_phantom_crossing: Option<PendingPhantomCrossing>,
+    /// Driver frame at which the current surface first had zero untried
+    /// candidates (the start of the exhausted-surface probing phase).
+    /// Reset when fresh candidates appear on a surface. Used by the
+    /// phantom path so an isolated reaction that restarts a phantom
+    /// streak cannot reset the bounded probing grace forever.
+    pub(super) phantom_probe_start_frame: Option<u64>,
     /// Effective per-axis half-extents for the runaway bounds oracle
     /// ([`crate::oracles::bounds_oracle_system`]): the per-axis union
     /// of the ±[`crate::oracles::DEFAULT_BOUNDS_EXTENT`] default box
@@ -328,6 +334,7 @@ impl Default for RunState {
             frozen_streak_gating_reported: false,
             pending_frozen_crossing: None,
             pending_phantom_crossing: None,
+            phantom_probe_start_frame: None,
             runaway_extent_x: crate::oracles::DEFAULT_BOUNDS_EXTENT,
             runaway_extent_y: crate::oracles::DEFAULT_BOUNDS_EXTENT,
             runaway_extent_z: crate::oracles::DEFAULT_BOUNDS_EXTENT,
@@ -345,6 +352,8 @@ pub(super) struct ExplorerSignal {
     /// actively probed even when every surface candidate has already
     /// been tried and none reacted.
     pub(super) recent_probe: bool,
+    /// Driver frame of the last ingested action reaction, if any.
+    pub(super) last_reaction_frame: Option<u64>,
 }
 
 /// Grace crossing waiting for the signal of its own frame.
@@ -1836,6 +1845,7 @@ pub(super) fn run_scenario_inner(
                             .is_some_and(|frame| i.saturating_sub(frame) <= recent_window),
                         recent_probe: explorer_last_probe_frame
                             .is_some_and(|frame| i.saturating_sub(frame) <= recent_window),
+                        last_reaction_frame: explorer_last_reaction_frame,
                     });
                 }
                 // Resolve a crossing deferred on this frame now that its
