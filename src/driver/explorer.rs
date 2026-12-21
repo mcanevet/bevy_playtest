@@ -360,7 +360,10 @@ fn restrict_to_declared(
         Gesture::Key(key) => keys.is_none_or(|keys| keys.contains(key)),
         // A chord is declared only when every member is.
         Gesture::Keys(members) => keys.is_none_or(|keys| members.iter().all(|m| keys.contains(m))),
-        Gesture::Click { button } | Gesture::Drag { button, .. } => {
+        Gesture::Click { button }
+        | Gesture::Drag { button, .. }
+        | Gesture::ShiftClick { button }
+        | Gesture::CtrlDrag { button, .. } => {
             mouse_button_from_canonical(button).is_some_and(|b| buttons.contains(&b))
         }
         // Typing is declared by a text-input widget, not a raw key
@@ -482,6 +485,21 @@ pub(super) fn explorer_action_entries(
                     ),
                 ),
                 crate::input::action::Action::Drag { button, .. } => ("drag", button.to_string()),
+                crate::input::action::Action::ShiftClick {
+                    button,
+                    at,
+                    count,
+                    hold,
+                } => (
+                    "shift_click",
+                    format!(
+                        "{button} at ({:.0},{:.0}) count={count} hold={hold}",
+                        at[0], at[1]
+                    ),
+                ),
+                crate::input::action::Action::CtrlDrag { button, .. } => {
+                    ("ctrl_drag", button.to_string())
+                }
                 crate::input::action::Action::Hover { .. } => ("hover", String::new()),
                 crate::input::action::Action::Scroll { at, dx, dy } => (
                     "scroll",

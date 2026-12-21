@@ -68,6 +68,18 @@ pub enum Action {
     Scroll { at: [f32; 2], dx: f32, dy: f32 },
     /// Connect the virtual gamepad the pad actions drive.
     PadConnect,
+    /// Hold Shift, move the cursor to `at`, then click `count` times
+    /// (2 is a double-click), each press held `hold` frames, releasing
+    /// Shift one frame after the last click.
+    ShiftClick {
+        button: String,
+        at: [f32; 2],
+        count: u8,
+        hold: u32,
+    },
+    /// Hold Ctrl while dragging `button` along `path`, releasing Ctrl
+    /// one frame after the drag.
+    CtrlDrag { button: String, path: Vec<[f32; 2]> },
     /// Press a gamepad button for `hold` frames.
     PadButton { button: String, hold: u32 },
     /// Move a gamepad axis to `value`, hold it `hold` frames, then
@@ -89,6 +101,8 @@ pub(crate) const INPUT_KIND_NAMES: &[&str] = &[
     "click",
     "double_click",
     "drag",
+    "shift_click",
+    "ctrl_drag",
     "hover",
     "scroll",
     "pad_connect",
@@ -107,6 +121,8 @@ impl Action {
             Action::Click { count, .. } if *count > 1 => "double_click",
             Action::Click { .. } => "click",
             Action::Drag { .. } => "drag",
+            Action::ShiftClick { .. } => "shift_click",
+            Action::CtrlDrag { .. } => "ctrl_drag",
             Action::Hover { .. } => "hover",
             Action::Scroll { .. } => "scroll",
             Action::PadConnect => "pad_connect",
@@ -231,6 +247,48 @@ pub(crate) fn compile(action: &Action) -> Result<Timeline, String> {
             }
             ops.push((t + 1, Op::Button(b, false)));
             t + 2
+        }
+        Action::ShiftClick {
+            button: b,
+            at: p,
+            count,
+            hold,
+        } => {
+            if *count == 0 {
+                return Err("shift_click: count must be at least 1".into());
+            }
+            let b = button(b)?;
+            let hold = duration("hold", *hold)?;
+            ops.push((0, Op::Cursor(at(*p)?)));
+            ops.push((0, Op::Key(KeyCode::ShiftLeft, true)));
+            let mut t = 1;
+            for i in 0..*count {
+                if i > 0 {
+                    t += DOUBLE_CLICK_GAP;
+                }
+                ops.push((t, Op::Button(b, true)));
+                t += hold;
+                ops.push((t, Op::Button(b, false)));
+            }
+            ops.push((t + 1, Op::Key(KeyCode::ShiftLeft, false)));
+            t + 2
+        }
+        Action::CtrlDrag { button: b, path } => {
+            if path.len() < 2 {
+                return Err("ctrl_drag: the path needs at least two points".into());
+            }
+            let b = button(b)?;
+            ops.push((0, Op::Cursor(at(path[0])?)));
+            ops.push((0, Op::Key(KeyCode::ControlLeft, true)));
+            ops.push((1, Op::Button(b, true)));
+            let mut t = 1;
+            for p in &path[1..] {
+                t += 1;
+                ops.push((t, Op::Cursor(at(*p)?)));
+            }
+            ops.push((t + 1, Op::Button(b, false)));
+            ops.push((t + 2, Op::Key(KeyCode::ControlLeft, false)));
+            t + 3
         }
         Action::Hover { at: p } => {
             ops.push((0, Op::Cursor(at(*p)?)));
@@ -359,6 +417,47 @@ mod tests {
     }
 
     #[test]
+    fn shift_click_holds_shift_across_the_click() {
+        let o = ops(Action::ShiftClick {
+            button: "left".into(),
+            at: [10.0, 20.0],
+            count: 1,
+            hold: 1,
+        });
+        let l = MouseButton::Left;
+        assert_eq!(
+            o,
+            vec![
+                (0, Op::Cursor(Vec2::new(10.0, 20.0))),
+                (0, Op::Key(KeyCode::ShiftLeft, true)),
+                (1, Op::Button(l, true)),
+                (2, Op::Button(l, false)),
+                (3, Op::Key(KeyCode::ShiftLeft, false)),
+            ]
+        );
+    }
+
+    #[test]
+    fn ctrl_drag_holds_ctrl_across_the_drag() {
+        let o = ops(Action::CtrlDrag {
+            button: "left".into(),
+            path: vec![[0.0, 0.0], [10.0, 0.0]],
+        });
+        let l = MouseButton::Left;
+        assert_eq!(
+            o,
+            vec![
+                (0, Op::Cursor(Vec2::ZERO)),
+                (0, Op::Key(KeyCode::ControlLeft, true)),
+                (1, Op::Button(l, true)),
+                (2, Op::Cursor(Vec2::new(10.0, 0.0))),
+                (3, Op::Button(l, false)),
+                (4, Op::Key(KeyCode::ControlLeft, false)),
+            ]
+        );
+    }
+
+    #[test]
     fn text_holds_shift_for_uppercase() {
         let o = ops(Action::Text { text: "Hi".into() });
         assert_eq!(
@@ -408,6 +507,16 @@ mod tests {
                 hold: 1,
             },
             Action::Drag {
+                button: "left".into(),
+                path: vec![[0.0, 0.0]],
+            },
+            Action::ShiftClick {
+                button: "left".into(),
+                at: [0.0, 0.0],
+                count: 0,
+                hold: 1,
+            },
+            Action::CtrlDrag {
                 button: "left".into(),
                 path: vec![[0.0, 0.0]],
             },

@@ -984,6 +984,14 @@ fn long_hold(action: Action) -> Action {
             count,
             hold: LONG_HOLD,
         },
+        Action::ShiftClick {
+            button, at, count, ..
+        } => Action::ShiftClick {
+            button,
+            at,
+            count,
+            hold: LONG_HOLD,
+        },
         Action::PadButton { button, .. } => Action::PadButton {
             button,
             hold: LONG_HOLD,
@@ -1014,6 +1022,14 @@ fn double_click(action: Action) -> Action {
         Action::Click {
             button, at, hold, ..
         } => Action::Click {
+            button,
+            at,
+            count: 2,
+            hold,
+        },
+        Action::ShiftClick {
+            button, at, hold, ..
+        } => Action::ShiftClick {
             button,
             at,
             count: 2,

@@ -83,6 +83,11 @@ pub(crate) enum Gesture {
     /// or, with no destination, a quarter of the window toward its
     /// center.
     Drag { button: String, to: Option<Vec2> },
+    /// Shift-click with `button` inside a region.
+    ShiftClick { button: String },
+    /// Ctrl-drag with `button` from inside a region to `to` (logical
+    /// px), or toward the window center like [`Gesture::Drag`].
+    CtrlDrag { button: String, to: Option<Vec2> },
     /// Type a short text probe into the focused text input.
     Text(String),
     /// Press one gamepad button (canonical name, e.g. `south`).
@@ -160,18 +165,22 @@ impl Candidate {
                 hold: 1,
             },
             Gesture::Drag { button, to } => {
-                let to = to.unwrap_or_else(|| {
-                    let toward = window * 0.5 - at;
-                    if toward.length() < 1.0 {
-                        at + Vec2::new(window.x * 0.25, 0.0)
-                    } else {
-                        at + toward.normalize() * window.min_element() * 0.25
-                    }
-                });
-                let path = (0..DRAG_POINTS)
-                    .map(|i| at.lerp(to, i as f32 / (DRAG_POINTS - 1) as f32).into())
-                    .collect();
+                let to = drag_destination(*to, at, window);
                 Action::Drag {
+                    button: button.clone(),
+                    path: drag_path(at, to),
+                }
+            }
+            Gesture::ShiftClick { button } => Action::ShiftClick {
+                button: button.clone(),
+                at: at.into(),
+                count: 1,
+                hold: 1,
+            },
+            Gesture::CtrlDrag { button, to } => {
+                let to = drag_destination(*to, at, window);
+                let path = drag_path(at, to);
+                Action::CtrlDrag {
                     button: button.clone(),
                     path,
                 }
@@ -188,6 +197,26 @@ impl Candidate {
             },
         }
     }
+}
+
+/// The endpoint of a drag from `at`: its explicit destination or a
+/// quarter of the window toward the center.
+fn drag_destination(to: Option<Vec2>, at: Vec2, window: Vec2) -> Vec2 {
+    to.unwrap_or_else(|| {
+        let toward = window * 0.5 - at;
+        if toward.length() < 1.0 {
+            at + Vec2::new(window.x * 0.25, 0.0)
+        } else {
+            at + toward.normalize() * window.min_element() * 0.25
+        }
+    })
+}
+
+/// Points along a drag from `at` to `to`, endpoints included.
+fn drag_path(at: Vec2, to: Vec2) -> Vec<[f32; 2]> {
+    (0..DRAG_POINTS)
+        .map(|i| at.lerp(to, i as f32 / (DRAG_POINTS - 1) as f32).into())
+        .collect()
 }
 
 impl ActionSurface {
@@ -217,6 +246,15 @@ impl ActionSurface {
                     to[1].round() as i32
                 ),
                 None => format!("drag:{button}:all"),
+            },
+            Gesture::ShiftClick { button } => format!("shift_click:{button}"),
+            Gesture::CtrlDrag { button, to } => match to {
+                Some(to) => format!(
+                    "ctrl_drag:{button}:{}:{}",
+                    to[0].round() as i32,
+                    to[1].round() as i32
+                ),
+                None => format!("ctrl_drag:{button}:all"),
             },
             Gesture::Text(text) => format!("text:{text}"),
             Gesture::PadButton(button) => format!("pad_button:{button}"),
@@ -251,6 +289,8 @@ impl ActionSurface {
             Gesture::Keys(keys) => format!("keys:{}#e{entity}", keys.join("+")),
             Gesture::Click { button } => format!("click:{button}#e{entity}"),
             Gesture::Drag { button, .. } => format!("drag:{button}#e{entity}"),
+            Gesture::ShiftClick { button } => format!("shift_click:{button}#e{entity}"),
+            Gesture::CtrlDrag { button, .. } => format!("ctrl_drag:{button}#e{entity}"),
             Gesture::Text(text) => format!("text:{text}#e{entity}"),
             Gesture::PadButton(button) => format!("pad_button:{button}#e{entity}"),
             Gesture::PadAxis { axis, value } => {
@@ -447,13 +487,29 @@ pub(crate) fn build(world: &World, inputs: &SurfaceInputs) -> ActionSurface {
     let mut candidates = Vec::new();
     #[cfg(feature = "takeover")]
     {
-        let off_ui = ui_candidates(world, inputs.learned, window, scale, &mut candidates);
+        let declared = |name: &str| {
+            inputs.keys.authored.iter().any(|k| k == name)
+                || inputs.keys.bound.iter().any(|k| k == name)
+        };
+        let modifiers = ModifierGestures {
+            shift_click: declared("ShiftLeft"),
+            ctrl_drag: declared("ControlLeft"),
+        };
+        let off_ui = ui_candidates(
+            world,
+            inputs.learned,
+            window,
+            scale,
+            modifiers,
+            &mut candidates,
+        );
         on_screen_candidates(
             world,
             &off_ui,
             inputs.learned,
             window,
             scale,
+            modifiers,
             &mut candidates,
         );
     }
@@ -772,6 +828,16 @@ fn ui_on_primary(world: &World, entity: Entity) -> bool {
         .is_none_or(|camera| renders_to_primary_window(world, camera))
 }
 
+/// Modifier gestures the declared inputs unlock: generated only for
+/// discovered declared targets, never sprayed across blind or hittable
+/// candidates.
+#[cfg(feature = "takeover")]
+#[derive(Clone, Copy, Default)]
+struct ModifierGestures {
+    shift_click: bool,
+    ctrl_drag: bool,
+}
+
 /// Declared and learned UI targets (from the UI surface), then the
 /// hittable nodes nothing declared. Returns the declared targets that
 /// have no UI geometry.
@@ -781,6 +847,7 @@ fn ui_candidates(
     learned: &BTreeSet<Vec<usize>>,
     window: Vec2,
     scale: f32,
+    modifiers: ModifierGestures,
     out: &mut Vec<Candidate>,
 ) -> OffUi {
     use crate::discovery::ui_surface::{
@@ -905,6 +972,18 @@ fn ui_candidates(
                 entity: Some(target.entity),
                 regions: vec![region],
             });
+            if modifiers.shift_click {
+                out.push(Candidate {
+                    gesture: Gesture::ShiftClick {
+                        button: "left".into(),
+                    },
+                    evidence: Evidence::Declared,
+                    label: format!("shift_click:{label}"),
+                    archetype: archetype_key(world, target.entity),
+                    entity: Some(target.entity),
+                    regions: vec![region],
+                });
+            }
         }
         if draggable {
             // The first enabled drop target the cursor can reach (on
@@ -939,6 +1018,19 @@ fn ui_candidates(
                 entity: Some(target.entity),
                 regions: vec![region],
             });
+            if modifiers.ctrl_drag {
+                out.push(Candidate {
+                    gesture: Gesture::CtrlDrag {
+                        button: "left".into(),
+                        to,
+                    },
+                    evidence: Evidence::Declared,
+                    label: format!("ctrl_drag:{label}"),
+                    archetype: archetype_key(world, target.entity),
+                    entity: Some(target.entity),
+                    regions: vec![region],
+                });
+            }
         }
         if target.role == WidgetRole::TextInput {
             // Typing is declared by the widget itself; the click
@@ -1066,6 +1158,7 @@ fn on_screen_candidates(
     learned: &BTreeSet<Vec<usize>>,
     window: Vec2,
     scale: f32,
+    modifiers: ModifierGestures,
     out: &mut Vec<Candidate>,
 ) {
     use crate::discovery::entities_on_screen::project_entities_on_screen;
@@ -1181,6 +1274,18 @@ fn on_screen_candidates(
                 entity: Some(owner),
                 regions: regions.clone(),
             });
+            if modifiers.shift_click {
+                out.push(Candidate {
+                    gesture: Gesture::ShiftClick {
+                        button: "left".into(),
+                    },
+                    evidence: Evidence::Declared,
+                    label: format!("shift_click:{label}"),
+                    archetype: archetype.clone(),
+                    entity: Some(owner),
+                    regions: regions.clone(),
+                });
+            }
         }
         if *draggable {
             // A part of the first drop target that is not the dragged
@@ -1206,10 +1311,23 @@ fn on_screen_candidates(
                 },
                 evidence: Evidence::Declared,
                 label: label.clone(),
-                archetype,
+                archetype: archetype.clone(),
                 entity: Some(owner),
-                regions,
+                regions: regions.clone(),
             });
+            if modifiers.ctrl_drag {
+                out.push(Candidate {
+                    gesture: Gesture::CtrlDrag {
+                        button: "left".into(),
+                        to,
+                    },
+                    evidence: Evidence::Declared,
+                    label: format!("ctrl_drag:{label}"),
+                    archetype,
+                    entity: Some(owner),
+                    regions,
+                });
+            }
         }
     }
     // Learned means seen reacting to clicks: it promotes the clicks,

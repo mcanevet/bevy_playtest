@@ -28,6 +28,8 @@
 //! | 7 | `PadButton` | button string, `u32 hold` |
 //! | 8 | `PadAxis` | axis string, `f32 value`, `u32 hold` |
 //! | 9 | `Text` | text string |
+//! | 10 | `ShiftClick` | button string, `f32 x`, `f32 y`, `u8 count`, `u32 hold` |
+//! | 11 | `CtrlDrag` | button string, `u8 points`, `points` × (`f32 x`, `f32 y`) |
 //!
 //! A string is a `u8` byte length followed by that many UTF-8 bytes.
 //! Counts, string lengths and coordinate values are all checked by the
@@ -217,6 +219,33 @@ impl<'a> Reader<'a> {
             9 => Ok(Action::Text {
                 text: self.read_string()?,
             }),
+            10 => {
+                let button = self.read_string()?;
+                let x = self.read_f32()?;
+                let y = self.read_f32()?;
+                let count = self.read_u8()?;
+                let hold = self.read_u32()?;
+                Ok(Action::ShiftClick {
+                    button,
+                    at: [x, y],
+                    count,
+                    hold,
+                })
+            }
+            11 => {
+                let button = self.read_string()?;
+                let points = self.read_u8()? as usize;
+                if points > MAX_PATH_POINTS {
+                    return Err(DecodeError::TooManyPathPoints);
+                }
+                let mut path = Vec::with_capacity(points);
+                for _ in 0..points {
+                    let x = self.read_f32()?;
+                    let y = self.read_f32()?;
+                    path.push([x, y]);
+                }
+                Ok(Action::CtrlDrag { button, path })
+            }
             other => Err(DecodeError::UnknownTag(other)),
         }
     }
@@ -353,6 +382,32 @@ pub fn encode_actions(actions: &[Action]) -> Vec<u8> {
                 out.push(9);
                 write_string(&mut out, text);
             }
+            Action::ShiftClick {
+                button,
+                at,
+                count,
+                hold,
+            } => {
+                out.push(10);
+                write_string(&mut out, button);
+                write_f32(&mut out, at[0]);
+                write_f32(&mut out, at[1]);
+                out.push(*count);
+                write_u32(&mut out, *hold);
+            }
+            Action::CtrlDrag { button, path } => {
+                assert!(
+                    path.len() <= MAX_PATH_POINTS,
+                    "too many path points to encode"
+                );
+                out.push(11);
+                write_string(&mut out, button);
+                out.push(path.len() as u8);
+                for point in path {
+                    write_f32(&mut out, point[0]);
+                    write_f32(&mut out, point[1]);
+                }
+            }
         }
     }
     out
@@ -488,6 +543,16 @@ mod tests {
             },
             Action::Text {
                 text: "Hi 42".into(),
+            },
+            Action::ShiftClick {
+                button: "left".into(),
+                at: [1.0, 2.0],
+                count: 1,
+                hold: 1,
+            },
+            Action::CtrlDrag {
+                button: "left".into(),
+                path: vec![[0.0, 0.0], [5.0, 5.0]],
             },
         ]
     }
