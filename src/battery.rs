@@ -1174,6 +1174,27 @@ pub fn run_and_expect_clean(binary: &str, scenario: &str) {
     }
 }
 
+/// Crash / ConfigRejected / Inconclusive can never certify an
+/// expected-findings pin, however the report's rows shook out. Pass and
+/// GameFailure retain the historical expected-findings behavior (a Pass
+/// can satisfy pinned informational entries; gating findings are still
+/// checked by the helpers).
+fn expected_findings_outcome_problem(status: &crate::enums::PlaytestStatus) -> Option<String> {
+    use crate::enums::PlaytestStatus;
+    match status {
+        PlaytestStatus::Crash { .. } => Some(format!(
+            "RUN CRASHED (status: {status}) — expected findings cannot certify a crashed run"
+        )),
+        PlaytestStatus::ConfigRejected { .. } => Some(format!(
+            "RUN CONFIG_REJECTED (status: {status}) — expected findings cannot certify a rejected config"
+        )),
+        PlaytestStatus::Inconclusive { reason } => Some(format!(
+            "RUN INCONCLUSIVE (reason: {reason}) — expected findings cannot certify an inconclusive run"
+        )),
+        PlaytestStatus::Pass | PlaytestStatus::GameFailure { .. } => None,
+    }
+}
+
 /// Golden-verdict twin of [`run_and_expect_clean`]: run one scenario
 /// and assert the report carries the expected findings — the same
 /// rule on the same target with a detail containing the given
@@ -1235,19 +1256,8 @@ pub fn run_and_expect_findings(
             None => problems.push(format!("expected finding {needle_desc} is missing")),
         }
     }
-    if !report.status.is_game_failure() {
-        // Only GameFailure satisfies an expected-findings pin: Crash,
-        // Inconclusive, ConfigRejected, and Pass are never a satisfied
-        // expected failure, however the rows shook out.
-        let clause = if report.status.is_crash() {
-            "RUN CRASHED"
-        } else {
-            "RUN NOT GameFailure"
-        };
-        problems.push(format!(
-            "{clause} (status: {}) — expected findings require a GameFailure outcome",
-            report.status
-        ));
+    if let Some(problem) = expected_findings_outcome_problem(&report.status) {
+        problems.push(problem);
     }
     let expected_pairs: std::collections::BTreeSet<(&str, &str)> =
         expected.iter().map(|(r, t, _)| (*r, *t)).collect();
@@ -1425,16 +1435,8 @@ pub fn run_and_expect_scoped_findings(binary: &str, scenario: &str, expects: &[E
         Err(e) => panic!("{e}"),
     };
     let mut problems: Vec<String> = Vec::new();
-    if !report.status.is_game_failure() {
-        let clause = if report.status.is_crash() {
-            "RUN CRASHED"
-        } else {
-            "RUN NOT GameFailure"
-        };
-        problems.push(format!(
-            "{clause} (status: {}) — expected findings require a GameFailure outcome",
-            report.status
-        ));
+    if let Some(problem) = expected_findings_outcome_problem(&report.status) {
+        problems.push(problem);
     }
     // Greedy one-for-one consumption. Expectations are meant to be
     // few and non-overlapping (each describes one adjudicated

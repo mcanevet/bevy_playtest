@@ -239,12 +239,12 @@ fn crashed_run_fails_golden_verdict_regardless_of_pins() {
     );
 }
 
-/// Inconclusive (and every other non-GameFailure outcome) can never
-/// satisfy an expected-findings pin, even when the report happens to
-/// carry the pinned violation rows. Missing readiness produces an
-/// Inconclusive report with a `settle_deadline` row.
+/// Inconclusive can never satisfy an expected-findings pin, even when
+/// the report happens to carry the pinned violation rows. Missing
+/// readiness produces an Inconclusive report with a `settle_deadline`
+/// row; Pass remains legal for informational scoped expectations.
 #[test]
-fn non_game_failure_outcome_fails_expected_findings_helpers() {
+fn inconclusive_outcome_fails_expected_findings_helpers() {
     let _slot = common::run_slot();
     let scenario = write_scenario(
         r#"{
@@ -263,7 +263,8 @@ fn non_game_failure_outcome_fails_expected_findings_helpers() {
     });
     let panic_msg = panic_message(&result);
     assert!(
-        panic_msg.contains("expected findings require a GameFailure outcome"),
+        panic_msg.contains("RUN INCONCLUSIVE")
+            && panic_msg.contains("expected findings cannot certify an inconclusive run"),
         "Inconclusive must fail run_and_expect_findings: {panic_msg}"
     );
 
@@ -281,7 +282,8 @@ fn non_game_failure_outcome_fails_expected_findings_helpers() {
     });
     let panic_msg = panic_message(&result);
     assert!(
-        panic_msg.contains("expected findings require a GameFailure outcome"),
+        panic_msg.contains("RUN INCONCLUSIVE")
+            && panic_msg.contains("expected findings cannot certify an inconclusive run"),
         "Inconclusive must fail run_and_expect_scoped_findings: {panic_msg}"
     );
 }
