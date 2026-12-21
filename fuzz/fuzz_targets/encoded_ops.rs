@@ -7,5 +7,5 @@ fuzz_target!(|data: &[u8]| {
     // Malformed tails are ignored by the lenient decoder; the harness
     // stops after a bounded number of frames and asserts transform
     // finiteness. libFuzzer's own timeout catches any hang.
-    bevy_playtest::fuzz::fuzz_encoded_ops(data);
+    bevy_playtest_tooling::fuzz::fuzz_encoded_ops(data);
 });

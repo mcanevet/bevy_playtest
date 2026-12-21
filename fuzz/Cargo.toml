@@ -9,7 +9,7 @@ cargo-fuzz = true
 
 [dependencies]
 libfuzzer-sys = "0.4.13"
-bevy_playtest = { path = "..", default-features = false, features = ["fuzz"] }
+bevy_playtest_tooling = { path = "../crates/bevy_playtest_tooling", default-features = false }
 
 [[bin]]
 name = "encoded_ops"

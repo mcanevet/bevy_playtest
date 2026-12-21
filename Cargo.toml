@@ -22,6 +22,10 @@ include = [
     "/LICENSE-*",
 ]
 
+[workspace]
+members = [".", "crates/bevy_playtest_tooling"]
+exclude = ["fixtures", "fuzz"]
+
 [dependencies]
 # Deliberately narrow: the residual-taint table promises the in-process tier
 # only unifies bevy_ecs/app/transform/input into the consumer's graph.
@@ -329,14 +333,6 @@ name = "takeover_demo_raw_winit"
 path = "src/bin/takeover_demo_raw_winit.rs"
 required-features = ["takeover"]
 
-# Demo "game" for the seed-sweep tests: the canonical
-# AccumulatedMouseMotion consumer (camera-pan idiom, signed delta).
-# See tests/it/sweep.rs.
-[[bin]]
-name = "takeover_demo_motion"
-path = "src/bin/takeover_demo_motion.rs"
-required-features = ["takeover"]
-
 [[bin]]
 name = "takeover_demo_transient"
 path = "src/bin/takeover_demo_transient.rs"
@@ -352,20 +348,6 @@ required-features = ["takeover"]
 [[bin]]
 name = "takeover_demo_rng"
 path = "src/bin/takeover_demo_rng.rs"
-required-features = ["takeover"]
-
-# Run planted-bug benchmark variants and combine their reports;
-# used by the benchmark workflow.
-[[bin]]
-name = "bevy_playtest_bench"
-path = "src/bin/bevy_playtest_bench.rs"
-required-features = ["takeover"]
-
-# Score a game's exploration against a committed targets file
-# (eval/targets/*.json); used by the evaluation workflow.
-[[bin]]
-name = "bevy_playtest_eval"
-path = "src/bin/bevy_playtest_eval.rs"
 required-features = ["takeover"]
 
 [features]
@@ -445,11 +427,10 @@ input-readers = ["in-process", "bevy_ecs/serialize"]
 # unifies it through the bevy meta-crate).
 snapshot = ["dep:bevy_world_serialization", "bevy_ecs/serialize"]
 
-# Cargo-fuzz support: compact arbitrary-byte encoding/decoder for bot
-# actions plus a bounded action-delivery loop. Kept off by default so
-# normal builds and CI graphs are unchanged; see `fuzz/` for the
-# libFuzzer target and docs/how-to/fuzz-bot-operations.md.
-fuzz = ["in-process"]
+
+# Internal seam for the unpublished tooling workspace crate (benchmark,
+# evaluation, sweep, fuzz). Not part of the documented public API.
+tooling = ["in-process"]
 
 # Local dev speedup: line-tables-only debuginfo (fast link, much
 # smaller target/ — full debuginfo made each Bevy rlib 190-370 MB).

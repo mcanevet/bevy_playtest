@@ -25,8 +25,8 @@ Limit time or iterations for a quick smoke run:
 cargo +nightly fuzz run encoded_ops --manifest-path fuzz/Cargo.toml -- -max_total_time=60
 ```
 
-The target calls `bevy_playtest::fuzz::fuzz_encoded_ops`, which decodes
-the compact operation stream documented in `src/fuzz.rs`, ignores a
+The target calls `bevy_playtest_tooling::fuzz::fuzz_encoded_ops`, which decodes
+the compact operation stream documented in `crates/bevy_playtest_tooling/src/fuzz.rs`, ignores a
 malformed tail, queues valid actions through the normal `ActionQueue`
 and `deliver_actions_system`, and runs a fresh `App` for at most
 `MAX_FUZZ_FRAMES` (128) frames. It panics if a game transforms a
@@ -35,7 +35,7 @@ and `deliver_actions_system`, and runs a fresh `App` for at most
 
 ## Seed corpus
 
-The encoding is documented in [`src/fuzz.rs`](../src/fuzz.rs). Useful
+The encoding is documented in [`crates/bevy_playtest_tooling/src/fuzz.rs`](../crates/bevy_playtest_tooling/src/fuzz.rs). Useful
 seeds are concatenations of operations, for example:
 
 - `wait(1)`: `00 01 00 00 00`
@@ -46,7 +46,7 @@ seeds are concatenations of operations, for example:
 - `pad_connect`: `06`
 - `text("Hi")`: `09 02 48 69`
 
-`bevy_playtest::fuzz::encode_actions` produces exact bytes for any
+`bevy_playtest_tooling::fuzz::encode_actions` produces exact bytes for any
 `Action` list and is handy for generating corpus files or minimizing a
 crash input.
 
