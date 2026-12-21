@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [0.47.1](https://github.com/mcanevet/bevy_playtest/compare/bevy_playtest-v0.47.0...bevy_playtest-v0.47.1) - 2026-12-21
+
+### Fixed
+
+- *(oracles)* gate exhausted phantom streaks without reactions
+
+### Other
+
+- *(oracles)* clarify phantom probing-grace semantics
+
 ## [0.47.0](https://github.com/mcanevet/bevy_playtest/compare/bevy_playtest-v0.46.0...bevy_playtest-v0.47.0) - 2026-12-21
 
 ### Added
