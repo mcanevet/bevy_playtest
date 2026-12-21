@@ -75,7 +75,14 @@ surviving fetch regeneration):
   camera dithering warning. (The bot ends up where animations churn
   while no verifiable state changes, but the battery declares no
   progress, so the rules audit's demote keeps the progress oracle
-  silent — the stall is not reported.) Anything else fails.
+  silent — the stall is not reported there; the deterministic
+  menu-idle scenario below pins the stall exhibit.) Anything else fails.
+- **Menu-idle stall** — a deterministic passive scripted scenario
+  (`MENU_IDLE_SCENARIO`, 12s) that idles in the main menu with
+  `progress.require_surface` declared: the menu idle animation keeps
+  the world churning while no verifiable game state changes, so
+  `stalled_progress` is pinned at frame 0 with exact count 1 — independent
+  of where an explorer bot would go.
 - **Reader demo** — a deterministic `MENU_DRIVE_SCENARIO`
   (Enter/arrows/WASD/Escape script) driving the real game binary,
   asserting from report data only:
