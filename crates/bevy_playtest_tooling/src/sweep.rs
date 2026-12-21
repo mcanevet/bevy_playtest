@@ -1,9 +1,7 @@
 //! Seed sweep, gated by the issues file.
 //!
-//! A single-seed battery verdict is LUCK-DEPENDENT (the flagship
-//! `mines` fixture famously passes seed 42 and fails 3 of 5 sampled
-//! seeds: its menu escapes only via a phase-precise click). The
-//! sweep runs the same scenario across many seeds, deduplicates
+//! A single-seed battery verdict can vary with the seed. The sweep
+//! runs the same scenario across many seeds, deduplicates
 //! failures by the issue fingerprint ([`bevy_playtest::report`]), and, with
 //! an issues file configured, gates only on NEW or REOPENED findings
 //! — giving CI memory across runs instead of a stateless per-seed

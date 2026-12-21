@@ -15,15 +15,6 @@ takeover runner's exit codes.
   delta-debugs a failing run's recorded inputs to a minimal
   reproducer and a check-in-ready regression scenario
   ([minimizer reference](minimize.md))
-- `bevy_playtest::report::run_scenario_verified(build: impl Fn() -> App,
-  &Scenario) -> Result<PlaytestReport, ScenarioError>` — runs the scenario
-  twice on freshly built apps and compares per-frame fingerprints
-  (and, when `record_digest: true`, the broadened per-frame state digests).
-  Two fields jointly certify determinism: `replay_verified == Some(true)`
-  attests only that the two-pass compare EXECUTED; the PASS/FAIL verdict of
-  that compare lives in `status`/`violations`. A test asserting determinism
-  must assert BOTH (a passing status AND `replay_verified == Some(true)`) —
-  asserting only the stamp lets a divergent run pass as "verified".
 - `bevy_playtest::report::reports_to_junit(&[(String, PlaytestReport)],
   &str) -> String`
 
@@ -71,8 +62,8 @@ for `cargo test` integration:
   the run outright
 - `run_with_config(&BatteryConfig)` — explicit config:
   `BatteryConfig { binary, scenario, timeout_secs, seed_override }`
-  (`seed_override` reproduces a sweep member exactly; see the
-  sweep how-to)
+  (`seed_override` overrides the scenario's `bot.seed`; see the seed
+  caveat in the README)
 - `BatteryError` — infrastructure failures only: `Spawn`, `Timeout`,
   `NoReport` (game exited before reporting), `ReportParse`,
   `ConfigRejected` (the takeover was rejected at config load — exit 3

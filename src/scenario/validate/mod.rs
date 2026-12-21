@@ -58,6 +58,15 @@ impl std::error::Error for ScenarioError {}
 /// already naming its invariant where the underlying check does.
 pub fn lint_scenario(scenario: &Scenario) -> Vec<ScenarioError> {
     let mut errors = Vec::new();
+    if scenario.verify_replay {
+        errors.push(ScenarioError::Rejected(
+            "verify_replay has been withdrawn: two-pass replay certification \
+             could report a verified run without comparing inputs or \
+             verdicts. See docs/how-to/how-to-prove-a-scenario-is-deterministic.md; \
+             record_digest: true remains available as an observation."
+                .to_string(),
+        ));
+    }
     validate_timing_and_liveness(scenario, &mut errors);
     validate_settle(scenario, &mut errors);
     validate_progress_config(&scenario.liveness.progress, scenario, &mut errors);

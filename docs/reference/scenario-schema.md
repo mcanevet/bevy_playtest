@@ -100,7 +100,7 @@ scripted-input families, and every class of load-time rejection.
   "single_threaded": boolean,      // default true
   "strict_warnings": boolean,     // default false
   "duration_s": number,           // default 15.0; max 3600
-  "verify_replay": boolean,       // default false; needs single_threaded. In-process runs two passes in one process; under the takeover a fresh subprocess is pass B. The report discloses whether it actually ran: see `replay_verified` in the report reference
+  "verify_replay": boolean,       // withdrawn: true is rejected at validation
   "ensure": {                    // optional: world-state seeding (see the
     "entries": [                 // ensure section at the bottom)
       { "name": "string", "op": { "spawn" | "resource" | "patch": ... } }
@@ -1691,10 +1691,10 @@ Rules:
 
 Games with asynchronous startup asset instantiation (GLB roots spawned
 when loads complete, custom loaders, deferred scene instancing) can
-fail `verify_replay` nondeterministically: one pass reaches recorded
-frame 0 with the world constituted, the other without it — the
-page-cache race. The settle prelude fixes the OPT-IN case by pausing
-the start of recording until the GAME asserts readiness:
+reach recorded frame 0 with the world partially constituted. The
+withdrawn `verify_replay` used to expose this as a page-cache race; the
+settle prelude retains the opt-in prelude that pauses the start of
+recording until the GAME asserts readiness:
 
 - `"settle_assets": true` — the driver runs an UNRECORDED pre-frame-0
   phase before the recorded tick loop: the first (Startup)
@@ -1730,9 +1730,9 @@ Hard rejects (each has a lint twin):
 - `settle_assets: true` with `schedule_shuffle_seed` — its digest
   comparison spans the settle window.
 
-Explicitly ALLOWED (the primary use): `settle_assets: true` with
-`verify_replay: true`, plus `ensure`, `captures`, `record_digest`,
-snapshots, and normal bots.
+Combinable with `settle_assets: true`: `ensure`, `captures`,
+`record_digest`, snapshots, and normal bots. `verify_replay: true` is
+rejected (withdrawn).
 
 How the game marks readiness:
 
@@ -1781,20 +1781,20 @@ Document-only limitations (allowed, no rejection):
 - Mid-run streaming loads and entity/spawn ORDER are not settled:
   concurrent loads may complete in IO-scheduling order, so entity IDs,
   `Children` order and iteration-order-sensitive game logic can still
-  diverge between passes. Games that need entity-keyed determinism
+  vary between runs. Games that need entity-keyed determinism
   should load/instantiate in a deterministic order (or key behavior on
   stable identifiers, not query/entity order). The harness cannot sort
   a game's spawner; settle makes the WORLD-CONSTITUTION timing
   deterministic, not the spawn order.
 - `ReplayPass` (`bevy_playtest::ReplayPass`, `Pass::A`/`Pass::B`) is a
   harness resource inserted before the first update for settle-enabled
-  runs and for every pass-B run (the second verified pass); on
-  non-settle pass-A runs it is ABSENT — absence means pass A, so a
-  resource entity does not shift entity IDs or progress counts in
-  non-settle reports. Games/twins MAY branch on it for DIAGNOSTIC
-  purposes only; production game behavior must never depend on it.
-  Both it and `PlaytestSettleReady` are `bevy_playtest::` types:
-  invisible to the state digest and capability census.
+  runs (the driver inserts `Pass::A` when no label was pre-inserted, now
+  that replay certification is withdrawn); on non-settle runs it is
+  ABSENT — absence means pass A, so a resource entity does not shift
+  entity IDs or progress counts in non-settle reports. Games/twins MAY branch on it for DIAGNOSTIC purposes only;
+  production game behavior must never depend on it. Both it and
+  `PlaytestSettleReady` are `bevy_playtest::` types: invisible to the
+  state digest and capability census.
 
 ## Informational consistency oracles
 
@@ -1822,8 +1822,8 @@ The `ensure` section seeds world state before the harness hands
 control to the game: it plants resources, spawns entities, and
 patches existing ones, all through the reflected-type vocabulary
 the invariants already use. Seeded state is GAME state in every
-downstream sense — oracles judge it, fingerprints cover it, the
-minimizer carries it — so a seed that trips an invariant fails
+downstream sense — oracles judge it, the state digest (when recorded)
+covers it, the minimizer carries it — so a seed that trips an invariant fails
 the run exactly as if the game had drifted there itself.
 
 <!-- doc-lint: skip — the fragment below illustrates the ensure
@@ -1887,9 +1887,9 @@ other partial value.
 update (so `Startup` schedules have run and the game's own
 initial entities exist to be patched), before the second. The
 recorders that run after each update returns see the seed from
-frame 0: the state digest and fingerprint, and the invariant
-baselines taken there (the temporal operators' first sample), so a seeded entity or value is part of
-the starting scene, not an in-run change. Checks that run as
+frame 0: the optional state digest and the invariant baselines taken
+there (the temporal operators' first sample), so a seeded entity or
+value is part of the starting scene, not an in-run change. Checks that run as
 systems inside the update (frame timing, frozen world,
 nodes_in_bounds, NaN and bounds oracles) judged frame 0 before the
 seed landed and first see it on frame 1, so a one-tick run never

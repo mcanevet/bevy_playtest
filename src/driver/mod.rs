@@ -16,7 +16,6 @@ mod scripted;
 
 pub use self::episodes::run_scenario_with_archive;
 pub use self::mouse::CursorInputResource;
-pub(crate) use self::run::run_scenario_labeled;
 pub use self::run::{run_scenario, RunState};
 
 use crate::enums::BotType;

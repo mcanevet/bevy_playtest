@@ -12,9 +12,7 @@ pub use crate::issues::{
     IssueStatus, LoadOutcome, MintedIssues,
 };
 pub use crate::junit::{reports_to_junit, xml_escape};
-pub use crate::replay::{
-    compare, run_scenario_verified, Divergence, FrameFingerprint, ReplaySeries,
-};
+pub use crate::replay::{compare, Divergence, FrameFingerprint};
 pub use crate::rules::{FindingRule, Rule};
 pub use crate::state::*;
 

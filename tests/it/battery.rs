@@ -81,8 +81,8 @@ fn gpu_panic_gets_named_failure_with_remediation() {
     // no report must yield the NAMED GpuMissing failure whose
     // Display names the cause (renderer still needs an adapter
     // headless) and the fix (mesa-vulkan-drivers / the how-to doc).
-    // Simulated — no GPU-less host needed: the battery diagnoses
-    // the child's stderr TEXT, not real renderer behavior.
+    // Tests the parser against a copied sample; does not detect
+    // upstream message drift.
     let err = run_with_config(&BatteryConfig {
         seed_override: None,
         binary: env!("CARGO_BIN_EXE_takeover_demo_gpu_panic").to_string(),

@@ -626,12 +626,11 @@ pub(crate) fn run_with_duration(
     let mut cmd = std::process::Command::new(&config.binary);
     // Isolate the run from the developer's shell FIRST. The takeover
     // REJECTS unknown BEVY_PLAYTEST_* variables (strict env contract),
-    // and a leaked BEVY_PLAYTEST_REPLAY_PASS_B_SERIES would turn every
-    // run into a pass-B child that never plays the game — so strip
-    // every playtest-related variable wholesale. Everything the child
-    // is allowed to see is set AFTER the strip: the scenario/report
-    // pair, the optional seed/params overrides, the forwarded
-    // source-scan knobs, and the deterministic-randomness seed.
+    // so strip every playtest-related variable wholesale. Everything
+    // the child is allowed to see is set AFTER the strip: the
+    // scenario/report pair, the optional seed/params overrides, the
+    // forwarded source-scan knobs, and the deterministic-randomness
+    // seed.
     for (key, _) in std::env::vars_os() {
         if let Some(k) = key.to_str() {
             if k.starts_with("BEVY_PLAYTEST") {

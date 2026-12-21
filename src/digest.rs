@@ -1,4 +1,4 @@
-//! Broadened state digest for replay verification and input-surface discovery.
+//! Broadened state digest for recording and input-surface discovery.
 //!
 //! [`compute_digest`] produces a per-frame `u64` fingerprint of the whole
 //! world: live entity count, archetype count, sorted Transform and
@@ -15,17 +15,15 @@
 //! Recording is opt-in: inserting [`StateDigestRecorder`] makes
 //! [`record_digest_system`] append one [`StateDigest`] per frame (plus
 //! expensive debug [`DigestSnapshot`]s behind `with_snapshots`).
-//! Compared to the narrow replay fingerprint (Transform translations
-//! only), this digest additionally sees spawns/despawns,
-//! structural archetype changes, marker-component flips, and resource
-//! state — the coverage the probe pool's double-control determinism
-//! gate and the discovery divergence diffs consume.
+//! It sees spawns/despawns, structural archetype changes,
+//! marker-component flips, and resource state; it is an observation,
+//! not a pass/fail certification.
 
 use bevy_ecs::prelude::*;
 use std::collections::BTreeMap;
 
-/// Per-frame state digest recorded during a run: a frame's hash, as
-/// the replay fingerprint, compared with [`crate::replay::compare`].
+/// Per-frame state digest recorded during a run: a frame's hash,
+/// compared with [`crate::replay::compare`].
 pub type StateDigest = crate::replay::FrameFingerprint;
 
 /// Resource that enables digest recording. When present, `record_digest_system`
@@ -68,7 +66,7 @@ pub struct DigestSnapshot {
     pub marker_counts: BTreeMap<String, usize>,
 }
 
-/// Internal hasher using FNV-1a algorithm (same as `replay.rs` for consistency).
+/// Internal hasher using the FNV-1a algorithm.
 pub(crate) fn fnv_hasher() -> u64 {
     0xcbf29ce484222325
 }

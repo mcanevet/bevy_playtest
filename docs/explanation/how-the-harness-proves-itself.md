@@ -75,9 +75,8 @@ planted-fault proof.
 
 ## Verification depth and report integrity
 
-- `verification_depth`: replay-divergence actually fires when hidden
-  nondeterminism exists (same scenario + seed producing different
-  fingerprints).
+- `verification_depth`: `verify_replay` is rejected and `record_digest`
+  records its observation without claiming certification.
 - `report_integrity`: what the `PlaytestReport` says matches what happened —
   provenance recorded, no phantom passes, findings not dropped on the floor
   between detection and report.

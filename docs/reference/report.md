@@ -313,23 +313,6 @@ recorded key substituted at least one token; unused keys reject at load), and
   behavior differs from release (`#[cfg(debug_assertions)]` keys)
 - `schedule_shuffle_seed` (absent when canonical order): the deterministic
   shuffle seed actually applied to every Bevy schedule on this single run.
-- `replay_verified` (absent when not applicable): whether the
-  scenario's `verify_replay: true` request was actually honored by
-  the code path that wrote this report. `true` = the two-pass
-  replay mechanism executed and the per-frame fingerprint series
-  (plus the opt-in state-digest series) were compared — it attests
-  PERFORMANCE, not a clean result: a `replay_divergence` finding in
-  the report means verification ran and found the divergence; the
-  outcome lives in `status`/`violations`. (When a pass crashed, the
-  series comparison is skipped by the crash exemption — a Crash
-  report is never a determinism certificate.) `false` = the scenario
-  REQUESTED verification but the producing path performed only a
-  single pass (an in-process `run_scenario` call outside the
-  verify_replay mechanisms) — the determinism claim the author
-  wanted was never checked, and the reader must not silently trust
-  it away. Absent = verification was not requested, or the report
-  is a stub that never ran one (including a lint-mode stub, which
-  runs zero game passes, not one).
 - `settle` (absent when the scenario did not set `settle_assets: true`, and
   absent on crash stubs): the settle prelude's outcome — `{ ran, outcome,
   updates, deadline_s, via_hook }`. `outcome` is `quiet` (the game marked

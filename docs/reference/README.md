@@ -14,8 +14,8 @@ Public API surface for integrators.
   "healthy" (includes `ui_surface` under the
   `takeover` feature)
 - [Battery](battery.md) — entry points (`run_scenario`,
-  verified replay, JUnit output), the `run`/`run_and_expect_*`
-  helpers, the plugins, and the takeover runner's exit codes
+  JUnit output), the `run`/`run_and_expect_*` helpers, the plugins, and
+  the takeover runner's exit codes
 - [DynamicWorld snapshots](dynamic-world-snapshots.md) — opt-in,
   reflect-complete world snapshot/restore with digest verification, input
   replay fallback, and `snapshot_replay` provenance
@@ -28,10 +28,8 @@ Public API surface for integrators.
 - [SurfaceEntry schema](surface-entry-schema.md) — the
   Leafwing-reconcile intermediate representation carried by
   `lw_reconciled`
-- [Deterministic boot](deterministic-boot.md) — the "why + how to fix"
-  target for `replay_divergence` messages: seeding your game's RNG,
-  and common causes beyond the canonical three (persisted state,
-  network sockets)
+- [Deterministic boot](deterministic-boot.md) — why runs can diverge
+  and how to seed your game's RNG and remove other nondeterminism
 - [Known-answer fixture](known-answer-fixture.md) — the planted-truth
   fixture: hand-authored input surface, committed ground truth, and
   the measurement/mutation harnesses that grade the declared tier

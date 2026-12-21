@@ -3,7 +3,7 @@ name = "bevy_playtest"
 version = "0.48.0"
 edition = "2021"
 rust-version = "1.97"
-description = "Playtesting harness for Bevy games: a deterministic bot explores your game while oracles watch for NaNs, soft-locks, stuck entities and spawn hazards — and fails a plain cargo test in CI the moment one fires. Replay-verified verdicts, three-file integration."
+description = "Drive a Bevy game headlessly with scripted inputs or an exploratory bot, check the game outcomes you declare, and fail `cargo test` with a readable report."
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/mcanevet/bevy_playtest"
 readme = "README.md"
@@ -225,20 +225,6 @@ required-features = ["takeover"]
 [[bin]]
 name = "takeover_demo_stock"
 path = "src/bin/takeover_demo_stock.rs"
-required-features = ["takeover"]
-
-[[bin]]
-name = "takeover_demo_nondet"
-path = "src/bin/takeover_demo_nondet.rs"
-required-features = ["takeover"]
-
-# Takeover-child ReplayPass twin (issue #299): observes its own pass
-# label at Startup (before the first update) and writes it to
-# BEVY_PLAYTEST_PASSB_OBS for the parent test to assert. Test-child
-# game only — excluded from packaging like the other demos.
-[[bin]]
-name = "takeover_demo_passb"
-path = "src/bin/takeover_demo_passb.rs"
 required-features = ["takeover"]
 
 [[bin]]

@@ -137,13 +137,10 @@ Lessons from five games' worth of this loop, each earned the hard way:
 - **Mutate to prove the pin would catch it.** Sever the guarded wire,
   restore the old code, break the flag — watch the pin go RED with the
   failure you expect, then restore. A guard that has never seen its
-  fault is a rumor. This applies to the pin's *own machinery*: strip
-  `verify_replay` from a determinism pin's scenario and watch the pin
-  stay green — that's a pin whose protection you never tested.
-- **Assert the two-tier determinism rule.** `replay_verified == Some(true)`
-  attests the two-pass compare *ran*; the verdict lives in
-  `status`/`violations`. Assert both, or a divergent run can pass as
-  "verified".
+  fault is a rumor.
+- **Replay certification is withdrawn.** `verify_replay` is rejected;
+  do not build pins on a replay attestation. Use explicit invariants
+  and `record_digest: true` as an observation only.
 - **Measure episode duration before choosing the rule form.** A real
   0.117s clip episode is *shorter* than the 0.25s soak its sibling pin
   uses — the soak form discards it as a transient fly-by and stays

@@ -1,12 +1,13 @@
 # Reproduce a failure
 
-A failing playtest is a reproducer by construction — the seed makes bot input
-deterministic.
+A failing playtest is usually reproducible by re-running the same scenario,
+but a same-seed rerun is an attempt, not a guarantee.
 
 1. **Re-run the same scenario verbatim.** The bot seed lives in the scenario
-   file; the same seed replays the identical key sequence, so the failure
-   recurs unless it depends on unseeded state (wall clock, unseeded game RNG,
-   unordered iteration — which the replay-divergence check exists to expose).
+   file. Scripted inputs replay identically; the explorer scheduler makes no
+   seed-based choices given the same observed state and history. The failure
+   may not recur if it depends on unseeded state (wall clock, unseeded game
+   RNG, unordered iteration) or if the game observes a different state first.
 2. **Run locally** rather than in CI to iterate quickly:
    `BEVY_PLAYTEST_SCENARIO=<scenario.json> cargo run --features playtest`
    inside the game crate, or run the failing test directly. The
@@ -17,9 +18,11 @@ deterministic.
    id, or `"world"` for frozen-world; see the
    [report reference](../reference/report.md)), and the first/last frame it
    was observed — start the debugger at `first_frame`, not at the end.
-4. **If the failure does not reproduce with the same seed** — suspect hidden
-   nondeterminism in the game, not harness flakiness. Turn on
-   `"verify_replay": true` to get the first divergent frame.
+4. **If the failure does not reproduce with the same seed** — the cause may
+   be unseeded state or different observations between runs; it is not yet
+   established whether the game or something else differed. Turn on
+   `record_digest: true` to record per-frame state digests (observation only)
+   and compare the runs.
 5. **Pin it once understood.** If the finding is a known issue you're
    tracking (rather than fixing right away), pin it with plain assertions
    instead of letting the test fail forever. Get the report with

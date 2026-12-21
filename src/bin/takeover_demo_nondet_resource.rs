@@ -1,9 +1,7 @@
-//! Zero-annotation demo "game" with HIDDEN RESOURCE-ONLY
-//! NONDETERMINISM: a reflected game resource (`GameClock`) is driven
-//! from the wall clock, while no Transform ever changes. The narrow
-//! replay fingerprint (Transform-only) stays blind to it; only the
-//! broadened state digest sees it. Used by e2e tests as the
-//! takeover-mode digest-handoff negative control.
+//! Zero-annotation demo "game" with hidden resource-only
+//! nondeterminism: a reflected game resource (`GameClock`) is driven
+//! from the wall clock, while no Transform ever changes. Used by the
+//! lint probe and digest tests.
 fn main() {
     use bevy_app::prelude::*;
     use bevy_ecs::prelude::*;
@@ -17,8 +15,8 @@ fn main() {
     let mut app = App::new();
     app.add_plugins(PlaytestPlugin);
     // Register reflection BEFORE inserting the resource, then set up
-    // the world state. Static transform: the narrow fingerprint stays
-    // constant, so ONLY the digest can flag this game's nondeterminism.
+    // the world state. Static transform: only the state digest can
+    // see this resource-only nondeterminism.
     {
         let world = app.world_mut();
         world
@@ -30,9 +28,8 @@ fn main() {
         world.spawn(Transform::from_xyz(1.0, 2.0, 0.0));
     }
     app.add_systems(Update, |mut clock: ResMut<GameClock>| {
-        // Wall-clock nanos: differs between replay pass A and pass B
-        // (separate processes, microseconds apart) — hidden
-        // nondeterminism the digest exists to expose.
+        // Wall-clock nanos: differs across runs, hidden nondeterminism
+        // the state digest exists to observe.
         clock.0 = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()

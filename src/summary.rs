@@ -488,8 +488,8 @@ fn render_oracles(out: &mut String, report: &PlaytestReport) {
                 "run did not complete; structural audit not recorded",
             ),
             "replay determinism" => (
-                report.replay_verified.is_some() || has_any_rule(report, family.rules),
-                "replay verification not requested",
+                has_any_rule(report, family.rules),
+                "replay certification withdrawn",
             ),
             "run guards" => (
                 completed || has_any_rule(report, family.rules),
@@ -500,20 +500,14 @@ fn render_oracles(out: &mut String, report: &PlaytestReport) {
                 "run did not complete; oracle outcome not recorded",
             ),
         };
-        let mut special_reason = None;
-        if family.name == "replay determinism"
-            && report.replay_verified == Some(false)
-            && !has_any_rule(report, family.rules)
-        {
-            special_reason = Some("REQUESTED BUT NOT PERFORMED (attestation gap)".to_string());
-        }
+        let special_reason: Option<&str> = None;
         out.push_str(&render_family(
             report,
             family.name,
             family.rules,
             applicable,
             reason,
-            special_reason.as_deref(),
+            special_reason,
             ctx,
         ));
     }
@@ -846,27 +840,6 @@ mod tests {
             "{text}"
         );
         assert!(text.contains("held 1 (gating)"), "{text}");
-    }
-
-    #[test]
-    fn replay_attestation_gap_is_distinct_from_not_applicable() {
-        let mut report = base_report();
-        report.replay_verified = Some(false);
-        let text = render_summary(&report, "battery", None);
-        assert!(
-            text.contains("replay determinism: REQUESTED BUT NOT PERFORMED (attestation gap)"),
-            "{text}"
-        );
-        assert!(
-            !text.contains("replay determinism: not applicable"),
-            "{text}"
-        );
-        report.replay_verified = None;
-        let none = render_summary(&report, "battery", None);
-        assert!(
-            none.contains("replay determinism: not applicable (replay verification not requested)"),
-            "{none}"
-        );
     }
 
     #[test]
