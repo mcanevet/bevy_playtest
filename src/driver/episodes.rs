@@ -874,6 +874,38 @@ mod tests {
             other => panic!("expected GameFailure, got {other:?}"),
         }
 
+        let mut failure_no_logs = PlaytestReport::crashed_empty();
+        failure_no_logs.status = crate::enums::PlaytestStatus::GameFailure {
+            first_unmet: Some("old @ target".to_string()),
+            tick: Some(2),
+            observed: Some("old detail".to_string()),
+            last_input: Some("scripted key W @ frame 1".to_string()),
+        };
+        failure_no_logs
+            .violations
+            .push(crate::state::ViolationEntry {
+                rule: crate::rules::Rule::LogError.into(),
+                target: "game".to_string(),
+                first_frame: 3,
+                last_frame: 3,
+                count: 1,
+                detail: "boom".to_string(),
+                last_detail: "boom".to_string(),
+                meta: None,
+                issue: None,
+            });
+        finalize_merged_report(&mut failure_no_logs, &scenario, false).unwrap();
+        match &failure_no_logs.status {
+            crate::enums::PlaytestStatus::GameFailure { last_input, .. } => {
+                assert_eq!(
+                    last_input.as_deref(),
+                    Some("scripted key W @ frame 1"),
+                    "merged GameFailure must preserve existing last_input when logs are empty"
+                );
+            }
+            other => panic!("expected GameFailure, got {other:?}"),
+        }
+
         let mut crash = PlaytestReport::crashed_empty();
         crash.status = crate::enums::PlaytestStatus::Crash {
             phase: "prelude".to_string(),

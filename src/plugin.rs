@@ -714,10 +714,14 @@ fn run_lint(
     {
         crate::driver::install_panic_hook();
         let guard = crate::sinks::try_acquire_run().ok();
-        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            lint_registry_probe(app, scenario)
-        }));
-        if result.is_err() {
+        let owned = guard.is_some();
+        let result = {
+            let _panic_owner = owned.then(crate::sinks::own_panic_output);
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                lint_registry_probe(app, scenario)
+            }))
+        };
+        if result.is_err() && owned {
             panic_capture = crate::sinks::drain()
                 .into_iter()
                 .find_map(|event| match event {
@@ -752,10 +756,14 @@ fn run_lint(
     if scenario.ensure.is_some() {
         crate::driver::install_panic_hook();
         let guard = crate::sinks::try_acquire_run().ok();
-        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            ensure_lint_probe(app, scenario)
-        }));
-        if result.is_err() {
+        let owned = guard.is_some();
+        let result = {
+            let _panic_owner = owned.then(crate::sinks::own_panic_output);
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                ensure_lint_probe(app, scenario)
+            }))
+        };
+        if result.is_err() && owned {
             panic_capture = crate::sinks::drain()
                 .into_iter()
                 .find_map(|event| match event {

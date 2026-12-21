@@ -303,6 +303,32 @@ fn takeover_unwritable_report_emits_outcome_block_before_error() {
 }
 
 #[test]
+fn takeover_setup_panic_preserves_stderr_text_without_report() {
+    let _slot = common::run_slot();
+    let dir = unique_dir("setup-panic");
+    let report_path = dir.join("setup.report.json");
+    let out = Command::new(PathBuf::from(env!(
+        "CARGO_BIN_EXE_takeover_demo_setup_panic"
+    )))
+    .env_remove(ENV_SCENARIO)
+    .env_remove(ENV_REPORT)
+    .env(ENV_SCENARIO, "smoke")
+    .env(ENV_REPORT, &report_path)
+    .output()
+    .unwrap();
+    assert_eq!(out.status.code(), Some(101));
+    assert!(
+        !report_path.exists(),
+        "setup panic unwinds before a report is written"
+    );
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.contains("setup finish bomb"),
+        "setup-phase panic text must reach stderr: {stderr}"
+    );
+}
+
+#[test]
 fn takeover_config_errors() {
     let _slot = common::run_slot();
     let dir = unique_dir("errors");
