@@ -269,24 +269,50 @@ Branch `chore/2cn-discovery-analysis` off `69bedf9`. Evidence base: the
 frames, self-consistency proven) plus targeted it-suites and sanctioned
 `UPDATE_GOLDEN` resets (`--all-features`, removals/derived-counts only).
 
-| # | Commit | Outcome | src net | suite net | Evidence |
+| # | Commit | Outcome | src net | tests net | Evidence |
 |---|---|---|---:|---:|---|
-| prereq | `6ab157b` | quickref baselines captured (CI baselines stay workflow-owned) | 0 | 0 | double-run self-consistency proof (+451 data) |
-| C3 | `61fa32e` | a11y_tree ablated | **−335** | −1,054 | 1,237 it-tests green; 41 goldens removals-only |
-| C4 | `710667f` | render_liveness retired; `render_sub_app_present` gate relocated to `capture_rig` | **−831** | −361 | targeted suites green; goldens removals + derived warn-only recounts |
-| C2 | `b9d753b` | source-scan chord detector retired (no chord catch recorded anywhere; known-answer chord plant unmeasured at baseline) | **−864** | 0 | 227 targeted tests; mines bench byte-identical parity |
-| C1 | `56db03e` | bounded dedupe only (pressed-input walker + pad-name canonicalizer → `declared_common`) | **+19** | 0 | 110 input-tier tests; mines bench byte-identical; thetawave deltas proven machine-nondeterminism (identical binary differs from itself) |
+| plan | `b2c968f` | plan doc drafted (v2, post-#303) | 0 | 0 | — |
+| prereq | `1f1b466` | quickref baselines captured (CI baselines stay workflow-owned) | 0 | 0 | double-run self-consistency proof (+451 data under `benchmark/quickref/`) |
+| C3 | `27e473d` | a11y_tree ablated | **−335** | **−1,054** (rust −580, goldens −474) | 1,237 it-tests green; goldens changes removals-only + derived summary counts |
+| C4 | `80f858c` | render_liveness retired; `render_sub_app_present` gate relocated to `capture_rig` | **−831** | **−361** (rust −279, goldens −82) | targeted suites green; goldens removals + derived warn-only recounts |
+| C2 | `0774e54` | source-scan chord detector retired (no chord catch recorded anywhere; known-answer chord plant unmeasured at baseline) | **−864** | 0 (test pruning lives inside the src module) | 227 targeted tests; mines bench byte-identical parity |
+| C1 | `add64b9` | bounded dedupe only (pressed-input walker + pad-name canonicalizer → `declared_common`) | **+19** | 0 | 110 input-tier tests; mines bench byte-identical; thetawave deltas reasoned from identical-binary consecutive runs (artifacts not committed) |
 | C5/C6 | — | moot: the C5 shrink arrived via C2/C3/C4's deletions (lw's test matrix is all live behavior); C6's `new_folder` duplicate died with #303 | 0 | 0 | — |
+| review | `4d39a2c` | render-feature docs (oracles list, Cargo comments) aligned with the retired rule | 0 | 0 | — |
+| review | `07fbc14` | 9 orphan goldens of #303-retired rules deleted; dangling chord-review test comments removed; `capture_rig` gate note added | **−13** | **−4,121** (goldens) | zero `golden::check` references to the deleted names |
 
-**Net: src/ 66,402 → 64,391 (−2,011, −3.0%); discovery/ 13,888 → 12,111
-(−1,777, −12.8%)**; suite shrank by the three retired modules' dedicated
-tests+goldens (−1,415 net). The statistical catch/reach gates of the original plan
+**Golden accounting**: `main` had 41 goldens, all 41 carrying the
+`a11y_tree` field (one was the dedicated a11y twin, 40 were shared-report
+snapshots). C3 deleted the dedicated twin and modified 31 shared goldens
+(removals + derived summary counts) via sanctioned `UPDATE_GOLDEN`; the
+remaining 9 were stale snapshots of #303-retired rules whose tests no
+longer exist — unreferenced, still carrying the removed field — and were
+deleted in the review round (`07fbc14`). 31 goldens remain, none carrying
+`a11y_tree` or `render_liveness`.
+
+**Totals**: src/ −2,024; tests/ −5,536 (rust −859, goldens −4,677).
+
+**Plan deviations recorded**:
+- C2's plan text listed `strip_rust_noise` / `char_literal_close` among
+  the retired chord machinery; the outcome **kept** them — they serve the
+  whole key scan (comment/string blanking + enclosing-item attribution),
+  not just chords. Only the chord-only set was retired.
+- C1's −900–1,400 estimate did not materialize (net +19): the pipelines
+  are backend-specific; single-sourcing only.
+- Evidence-bar right-sizing and golden/ledger reconciliation per the
+  adversarial review (documented in the review commits; this ledger's
+  accounting corrected in the final review commit).
+
+**Net: src/ 66,402 → 64,378 (−2,024, −3.0%); discovery/ 13,888 → 12,098
+(−1,790, −12.9%)**. The statistical catch/reach gates of the original plan
 were right-sized to refactor risk with rationale: rule-deletion bars
 belonged to bp-ket (already satisfied by #303 for these informational
 kinds), and the CI cost-neutral directive ruled out new seed-run jobs.
 Deterministic-fixture bench parity (byte-identical modulo wall time)
 carried the behavior-neutrality proof; thetawave is run-to-run
-nondeterministic on the analysis host (documented, CI-owned).
+nondeterministic on the analysis host (reasoned from identical-binary
+consecutive runs producing different `log_warn` frames — artifacts not
+committed; CI-owned).
 
 Known caveat: the host's in-process GPU capture twins
 (`captures_runtime`/`captures_events`/`captures_attestation`) were
