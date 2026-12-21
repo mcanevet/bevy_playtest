@@ -400,7 +400,9 @@ pub fn run_scenario_with_archive(
     }
     final_report.metrics.frame_count = base;
     final_report.metrics.crash_detected = crash_seen;
-    final_report.error = crash_seen.then(|| "run loop panicked".to_string());
+    if crash_seen && final_report.error.is_none() {
+        final_report.error = Some("run loop panicked".to_string());
+    }
     final_report.state_trace = merged_trace;
     final_report.state_digest = merged_digest;
     merged_progress.sort_by_key(|s| s.frame);
@@ -817,5 +819,79 @@ mod tests {
         assert_eq!(row.entered_variants, vec!["Menu", "Playing"], "{row:?}");
         assert_eq!(row.never_entered, vec!["Secret"], "{row:?}");
         assert_eq!(coverage.notes, vec!["note-a", "note-b"]);
+    }
+
+    #[test]
+    fn finalize_merged_report_preserves_outcome_metadata() {
+        let scenario: crate::scenario::Scenario = serde_json::from_str(
+            r#"{"bot":{"type":"explorer","seed":42},"duration_s":1.0,"required":true}"#,
+        )
+        .unwrap();
+        let action = crate::state::ActionEntry {
+            frame: 7,
+            source: "explorer".to_string(),
+            action: "key_press".to_string(),
+            details: Some("KeyW".to_string()),
+        };
+
+        let mut inconclusive = PlaytestReport::crashed_empty();
+        inconclusive.action_log.push(action.clone());
+        inconclusive.inconclusive_reason = Some("missing readiness".to_string());
+        inconclusive.status = crate::enums::PlaytestStatus::Inconclusive {
+            reason: "missing readiness".to_string(),
+        };
+        finalize_merged_report(&mut inconclusive, &scenario, false).unwrap();
+        assert!(inconclusive.status.is_inconclusive());
+        assert_eq!(
+            inconclusive.inconclusive_reason.as_deref(),
+            Some("missing readiness")
+        );
+        assert!(inconclusive.required_journey);
+
+        let mut failure = PlaytestReport::crashed_empty();
+        failure.action_log.push(action);
+        failure.violations.push(crate::state::ViolationEntry {
+            rule: crate::rules::Rule::LogError.into(),
+            target: "game".to_string(),
+            first_frame: 3,
+            last_frame: 3,
+            count: 1,
+            detail: "boom".to_string(),
+            last_detail: "boom".to_string(),
+            meta: None,
+            issue: None,
+        });
+        finalize_merged_report(&mut failure, &scenario, false).unwrap();
+        match &failure.status {
+            crate::enums::PlaytestStatus::GameFailure { last_input, .. } => {
+                assert!(
+                    last_input
+                        .as_deref()
+                        .is_some_and(|input| input.contains("key_press")),
+                    "merged GameFailure must preserve last_input: {last_input:?}"
+                );
+            }
+            other => panic!("expected GameFailure, got {other:?}"),
+        }
+
+        let mut crash = PlaytestReport::crashed_empty();
+        crash.status = crate::enums::PlaytestStatus::Crash {
+            phase: "prelude".to_string(),
+            message: Some("boom".to_string()),
+            location: Some("game.rs:10".to_string()),
+        };
+        finalize_merged_report(&mut crash, &scenario, true).unwrap();
+        match &crash.status {
+            crate::enums::PlaytestStatus::Crash {
+                phase,
+                message,
+                location,
+            } => {
+                assert_eq!(phase, "prelude");
+                assert_eq!(message.as_deref(), Some("boom"));
+                assert_eq!(location.as_deref(), Some("game.rs:10"));
+            }
+            other => panic!("expected Crash, got {other:?}"),
+        }
     }
 }

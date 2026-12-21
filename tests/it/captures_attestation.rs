@@ -58,8 +58,8 @@
 //! - T-ATT-7 (serde/schema pin): a hand-written PRE-RIDER
 //!   report row JSON (the exact wire shape shipped in 0.30,
 //!   none of the new fields present) still deserializes into
-//!   ReportCapture — the additive-only proof that keeps
-//!   schema_version at 1. Expectations are hand-derived
+//!   ReportCapture — the additive-only proof
+//!   inside schema_version 2. Expectations are hand-derived
 //!   constants, not implementation-printed (the issue-db
 //!   twin-integrity lesson).
 //! - T-ATT-8 (state-weld pin): with `record_digest: true`, a
@@ -539,7 +539,7 @@ fn unwritable_root_row_attests_failure_not_silence() {
 /// The exact wire shape a 0.30 (phase-1) report shipped for one
 /// capture row — hand-written, none of the attestation fields
 /// present. It must deserialize: additive-only fields with
-/// `default` keep `schema_version` at 1 (the a11y absence-of-field
+/// `default` are additive within schema_version 2 (the a11y absence-of-field
 /// twin precedent).
 #[test]
 fn pre_rider_report_row_json_still_deserializes() {
@@ -575,11 +575,12 @@ fn pre_rider_report_row_json_still_deserializes() {
     assert_eq!(row.status, None);
     assert_eq!(row.digest_absent_reason, None);
     assert_eq!(row.state_digest_at_frame, None);
+}
 
-    // And a full PRE-RIDER REPORT round-trips through the
-    // current constructor: schema_version stays 1.
-    let old = bevy_playtest::report::PlaytestReport::crashed_empty();
-    let json = serde_json::to_string(&old).unwrap();
+#[test]
+fn current_report_roundtrips_with_schema_version_2() {
+    let report = bevy_playtest::report::PlaytestReport::crashed_empty();
+    let json = serde_json::to_string(&report).unwrap();
     let back: bevy_playtest::report::PlaytestReport = serde_json::from_str(&json).unwrap();
     assert_eq!(back.schema_version, 2);
     assert!(back.captures.is_empty());

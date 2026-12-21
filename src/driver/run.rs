@@ -22,7 +22,7 @@ use super::{
     undelivered_input_findings, vacuity_findings, RunViolations, ScenarioResource,
 };
 use crate::discovery::source_scan;
-use crate::enums::BotType;
+use crate::enums::{BotType, PlaytestStatus};
 use crate::input::adapter::*;
 use crate::rules::Rule;
 use crate::scenario::{validate_scenario, Scenario, ScenarioError};
@@ -1235,6 +1235,10 @@ pub(super) fn run_scenario_inner(
     // closure (r1 BLOCKER 3: the issued count must survive shots
     // that never landed — no row exists for them).
     let issued_explore_captures = std::cell::Cell::new(0u32);
+    // Crash phase label: setup until the settle prelude or recorded loop
+    // actually starts, prelude during zero-delta settle updates, run once
+    // the recorded tick loop begins.
+    let run_phase = std::cell::Cell::new("setup");
     let loop_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         // Explorer v2 (the scheduler bot): driver-side state, no ECS.
         // The reaction detector and the scheduler sit beside the loop
@@ -1374,6 +1378,11 @@ pub(super) fn run_scenario_inner(
         // a silent pass). Non-settle scenarios skip ALL of this
         // bit-for-bit.
         let mut settle_abort = false;
+        run_phase.set(if scenario.settle_assets {
+            "prelude"
+        } else {
+            "run"
+        });
         if scenario.settle_assets {
             sinks::assert_log_bridge_level();
             sinks::set_current_frame(episode_start_frame);
@@ -1527,6 +1536,7 @@ pub(super) fn run_scenario_inner(
         // A settle failure ends the episode BEFORE recorded frame 0
         // (the gating violation already fired — never silence); the
         // recorded loop is skipped entirely.
+        run_phase.set("run");
         let total_ticks = if settle_abort { 0 } else { total_ticks };
         for i in 0..total_ticks {
             let frame = episode_start_frame + i;
@@ -2461,6 +2471,12 @@ pub(super) fn run_scenario_inner(
         .unwrap_or_default();
 
     let drained = sinks::drain();
+    let captured_panic = drained.iter().find_map(|event| match event {
+        crate::sinks::Captured::Panic {
+            message, location, ..
+        } => Some((message.clone(), location.clone())),
+        _ => None,
+    });
     let mut snap = violations.snapshot();
     // Drain panics/logs captured during the run (including the one
     // that unwound the loop itself) and merge into the snapshot.
@@ -2706,10 +2722,22 @@ pub(super) fn run_scenario_inner(
     let inconclusive = settle_outcome.borrow().as_ref().and_then(|s| {
         (s.outcome == crate::state::SettleResult::Timeout).then(|| "missing readiness".to_string())
     });
+    let crash_message = crash_detected.then(|| {
+        captured_panic
+            .as_ref()
+            .map(|(message, _)| message.clone())
+            .unwrap_or_else(|| "run loop panicked".to_string())
+    });
+    let crash_location = if crash_detected {
+        captured_panic.and_then(|(_, location)| location)
+    } else {
+        None
+    };
     let outcome_inputs = crate::verdict::OutcomeInputs {
         crashed: crash_detected,
-        crash_phase: crash_detected.then(|| "run".to_string()),
-        crash_message: crash_detected.then(|| "run loop panicked".to_string()),
+        crash_phase: crash_detected.then(|| run_phase.get().to_string()),
+        crash_message: crash_message.clone(),
+        crash_location,
         inconclusive,
         tick: state.frame,
         last_input,
@@ -2729,7 +2757,7 @@ pub(super) fn run_scenario_inner(
         tps: state.tps,
         simulated_duration_s: state.frame as f64 / state.tps as f64,
         wall_time_s,
-        error: crash_detected.then(|| "run loop panicked".to_string()),
+        error: crash_message,
         action_log,
         input_trace,
         harness_mode: "in_process".to_string(),
@@ -2900,6 +2928,8 @@ pub(super) fn run_scenario_inner(
                     });
                 }
             }
+        } else {
+            refuse_mint_on_required_journey(&mut report);
         }
     }
     if !final_episode {
@@ -2912,6 +2942,25 @@ pub(super) fn run_scenario_inner(
         }
     }
     Ok((report, signal))
+}
+
+/// Required journeys run with the issue system off. A mint opt-in on a
+/// required journey is refused loudly rather than silently ignored:
+/// the report carries the refusal witness and stderr names it.
+fn refuse_mint_on_required_journey(report: &mut PlaytestReport) {
+    if std::env::var_os(crate::issues::ENV_UPDATE_ISSUES).is_some_and(|v| !v.is_empty()) {
+        let refusal = format!(
+            "mint refused: {} is incompatible with required journeys — \
+             required journeys run with the issue gate off",
+            crate::issues::ENV_UPDATE_ISSUES
+        );
+        eprintln!("bevy_playtest: {refusal}");
+        report.minted_issues = Some(crate::issues::MintedIssues {
+            minted: vec![],
+            updated: vec![],
+            refused: vec![refusal],
+        });
+    }
 }
 
 /// Finalize a merged report against the complete combined violations:
@@ -2929,11 +2978,39 @@ pub(super) fn finalize_merged_report(
     for v in report.violations.iter_mut() {
         v.issue = None;
     }
+    report.required_journey = scenario.required;
+    let existing_inconclusive =
+        report
+            .inconclusive_reason
+            .clone()
+            .or_else(|| match &report.status {
+                PlaytestStatus::Inconclusive { reason } => Some(reason.clone()),
+                _ => None,
+            });
+    let (crash_phase, crash_message, crash_location) = match &report.status {
+        PlaytestStatus::Crash {
+            phase,
+            message,
+            location,
+        } if crash_detected => (Some(phase.clone()), message.clone(), location.clone()),
+        _ if crash_detected => (
+            Some("run".to_string()),
+            report
+                .error
+                .clone()
+                .or_else(|| Some("run loop panicked".to_string())),
+            None,
+        ),
+        _ => (None, None, None),
+    };
     let inputs = crate::verdict::OutcomeInputs {
         crashed: crash_detected,
-        crash_phase: crash_detected.then(|| "run".to_string()),
-        crash_message: crash_detected.then(|| "run loop panicked".to_string()),
+        crash_phase,
+        crash_message,
+        crash_location,
+        inconclusive: existing_inconclusive,
         tick: report.frame_count,
+        last_input: report.last_input_text(),
         ..Default::default()
     };
     let verdict = crate::verdict::classify(&inputs, &report.violations, escalation, None);
@@ -3008,6 +3085,9 @@ pub(super) fn finalize_merged_report(
                 });
             }
         }
+    }
+    if scenario.required {
+        refuse_mint_on_required_journey(report);
     }
     Ok(())
 }

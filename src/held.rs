@@ -71,10 +71,9 @@ use crate::scenario::Invariant;
 
 /// Report object: evidence that one invariant HELD — the pass-side
 /// mirror of a violation entry. Serialized additively
-/// (`skip_serializing_if = "Vec::is_empty"` on the section), so the
-/// report's `schema_version` stays at 1: additive skipped-when-empty
-/// fields never bump the schema (older readers deserialize them as
-/// defaults; older writers simply omit them).
+/// (`skip_serializing_if = "Vec::is_empty"` on the section): the
+/// section stays additive within report schema_version 2 (older v2
+/// readers deserialize it as default/empty; older writers omit it).
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct HeldInvariant {
     /// Author's invariant name (same key violations use as target).

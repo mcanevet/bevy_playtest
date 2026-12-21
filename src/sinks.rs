@@ -4,8 +4,10 @@
 //! acquires it for the run's duration and drains it into the report
 //! after the loop.
 //!
-//! - Panics: std panic hook chained to the previous hook; captured with
-//!   location + current frame. Panics outside an active run (before
+//! - Panics: std panic hook captures location + current frame while a
+//!   run is active (the previous hook is chained only outside an active
+//!   run, so standard panic output cannot displace the takeover's
+//!   first-10-lines stderr outcome block). Panics outside an active run (before
 //!   acquisition or after release) are DROPPED — there is no honest
 //!   owner to attribute them to. A setup-phase panic unwinds OUT of
 //!   `run_scenario` to the caller (setup is not catch_unwind-guarded),
@@ -452,8 +454,10 @@ impl tracing::field::Visit for MessageVisitor {
     }
 }
 
-/// Install the panic hook (once per process). Chains to the previous
-/// hook after capturing. Safe under concurrent first-install.
+/// Install the panic hook (once per process). Captures active-run panics
+/// and suppresses the previous hook output for them (the takeover stderr
+/// block and report carry the panic); outside an active run it chains to
+/// the previous hook unchanged. Safe under concurrent first-install.
 pub fn install_panic_hook() {
     static INSTALLED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
     if INSTALLED
@@ -485,6 +489,7 @@ pub fn install_panic_hook() {
             // there is no honest owner to attribute it to. (The run
             // loop unwinds into catch_unwind which reports the crash
             // regardless, so a main-loop panic is never lost.)
+            let mut captured = false;
             if let Ok(mut guard) = ACTIVE_RUN.try_lock() {
                 if let Some(run) = guard.as_mut() {
                     run.events.push(Captured::Panic {
@@ -492,9 +497,18 @@ pub fn install_panic_hook() {
                         location,
                         frame: run.frame,
                     });
+                    captured = true;
                 }
             }
-            prev(info);
+            // When a run owns the panic, the takeover outcome block is
+            // the authoritative first-10-lines stderr surface (and the
+            // report carries the message/location); suppress the
+            // standard hook output so it cannot push that block past
+            // line 10. Panics outside an active run keep the default
+            // hook exactly as before.
+            if !captured {
+                prev(info);
+            }
         }));
     }
 }

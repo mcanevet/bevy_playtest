@@ -4,7 +4,11 @@
 `BEVY_PLAYTEST_REPORT` (default: `<scenario>.report.json`).
 
 - `schema_version`: `2` (the outcome-model revision changed `status` from a
-  string enum to structured outcomes).
+  string enum to structured outcomes). This is a breaking wire change:
+  schema_version 1 reports carrying `"status": "fail"` or `"status":
+  "crash"` have **no decode compatibility** in this version (there is no
+  migration shim; battery reads of old reports fail as `ReportParse`).
+  Only the unchanged unit `"status": "pass"` wire value still decodes.
 - `status`: top-level outcome, externally tagged:
   - `"pass"` — all gates accepted, all required evidence present
   - `{"game_failure": {first_unmet, tick, observed, last_input}}` — a
@@ -13,14 +17,17 @@
     death
   - `{"config_rejected": {errors: [string]}}` — scenario/env rejected;
     the takeover writes the report
-  - `{"inconclusive": {reason}}` — missing readiness, lost/unavailable
-    evidence, setup timeout, missing report, or harness error
+  - `{"inconclusive": {reason}}` — currently emitted for missing
+    readiness (`settle_assets` timeout). Lost/unavailable evidence,
+    setup timeout, and child-process classification are not yet
+    produced as `Inconclusive` in this release.
 
   Precedence is
   `ConfigRejected > Crash > Inconclusive > GameFailure > Pass`: no
-  combination yields a green outcome when evidence was lost. When a
-  higher-precedence outcome wins, a lower-precedence loss signal is
-  still reported in top-level `inconclusive_reason` (absent when none).
+  lower signal turns a higher one into a passing outcome. When a
+  higher-precedence outcome wins, a lower-precedence inconclusive
+  signal is still reported in top-level `inconclusive_reason` (absent
+  when none).
   Exit codes: `Pass` 0, `GameFailure` 1, `Crash` 2, `ConfigRejected` 3,
   `Inconclusive` 4. The takeover's first 10 stderr lines show the
   outcome, first unmet expectation (if any), observed value, tick, last
@@ -307,8 +314,9 @@
   controls; a child that dies without one is classified by the parent
 - `required_journey`: `true` when the scenario declared `"required":
   true` (a required journey). For such runs the issue gate is off: an
-  open or muted issue can never turn a failure into a pass, and
-  `issue_gate` / per-violation `issue` blocks are absent
+  open or muted issue can never turn a failure into a pass,
+  `issue_gate` / per-violation `issue` blocks are absent, and
+  `BEVY_PLAYTEST_UPDATE_ISSUES` is refused loudly in `minted_issues`
 - `scenario_source`: `"file"`, `"builtin_smoke"`, or `"builtin_battery"`
 - `effective_params` (absent when not applicable; present only when a
 parameterization feature was actually involved — a preset named, document

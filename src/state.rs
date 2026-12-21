@@ -434,9 +434,9 @@ pub struct PlaytestReport {
     /// name, merged params with per-key layer provenance, applied
     /// bot overrides). Present ONLY when parameterization was
     /// actually involved — absence means "not parameterized",
-    /// never "empty parameters" (the additive-field doctrine:
-    /// older readers deserialize it as absent, `schema_version`
-    /// stays 1).
+    /// never "empty parameters" (this field remains additive, though
+    /// the overall report schema is version 2 after the structured
+    /// outcome-model change).
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub effective_params: Option<crate::params::EffectiveParams>,
     /// Whether log capture was active for the producing process.
@@ -466,8 +466,8 @@ pub struct PlaytestReport {
     /// many unrecorded zero-delta updates it consumed, the effective
     /// wall-clock deadline, and whether completion was signaled by the
     /// game's readiness hook. `None` = no settle phase (non-settle
-    /// scenarios and crash stubs); additive field — older reports
-    /// deserialize with None and `schema_version` stays 1.
+    /// scenarios and crash stubs); additive field — older v2 reports
+    /// deserialize with None.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub settle: Option<SettleOutcome>,
     /// Per-frame broadened state digests (opt-in via `record_digest: true`).
@@ -490,8 +490,8 @@ pub struct PlaytestReport {
     /// deadline-met-at-frame-299 previously left NO trace on a
     /// passing report. Constant size (no per-frame arrays), default
     /// one entry per passing invariant. Skipped when empty (runs
-    /// without resource-tier invariants); additive field — older
-    /// readers deserialize it as empty, so `schema_version` stays 1.
+    /// without resource-tier invariants); additive field — older v2
+    /// readers deserialize it as empty.
     #[serde(skip_serializing_if = "Vec::is_empty", default)]
     pub held_invariants: Vec<crate::held::HeldInvariant>,
     /// Fulfilled authored captures (the walkthrough duty): one entry per
@@ -504,8 +504,8 @@ pub struct PlaytestReport {
     /// captures authored or none landed", which the run's
     /// violations (if any) distinguish. Capture digests are
     /// INFORMATIONAL ONLY (never verdict input; see
-    /// [`ReportCapture`]). Pre-0.30 reports deserialize with an
-    /// empty list, so `schema_version` stays 1.
+    /// [`ReportCapture`]). Pre-0.30 v2 reports deserialize with an
+    /// empty list.
     ///
     /// Attested rows: each entry carries its honest persistence
     /// outcome (`status`), image dimensions, PNG file name, and
@@ -683,7 +683,7 @@ pub struct PlaytestReport {
     /// artifacts (an older installed game binary behind the
     /// battery) parse as non-escalated — the correct semantics,
     /// since those runs' verdicts were computed without
-    /// escalation. `schema_version` stays 1.
+    /// escalation.
     #[serde(default)]
     pub escalation_context: EscalationContext,
     /// The scenario's `name` as the run loaded it (after parameter
@@ -703,7 +703,7 @@ pub struct PlaytestReport {
     /// drops), the mint witness, and the issues-file path the
     /// gate resolved. Absent when the run had no issues file and
     /// minted nothing — parity with today, byte-for-byte (the
-    /// additive-field doctrine; `schema_version` stays 1).
+    /// additive-field doctrine within schema_version 2).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub issue_gate: Option<crate::issues::GateOutcome>,
     /// Mint witness — present on EVERY run with the mint env var
@@ -792,8 +792,7 @@ const NEAR_MISS_ROW_CAP: usize = 8;
 /// state.rs): reports written by pre-field artifacts (an older
 /// installed game binary behind the battery) parse as
 /// non-escalated — the correct semantics, since those runs'
-/// verdicts were computed without escalation. `schema_version`
-/// stays 1.
+/// verdicts were computed without escalation.
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct EscalationContext {
     /// The scenario's `strict_warnings` knob, verbatim.
@@ -911,7 +910,7 @@ pub struct NearMissRow {
 /// reruns can compare artifacts structurally, and their absence
 /// never means a capture did not happen.
 ///
-/// ATTESTATION fields (additive, `schema_version` stays 1):
+/// ATTESTATION fields (additive within schema_version 2):
 /// `status`, `width`, `height`, `png_file_name`,
 /// `digest_absent_reason`, `state_digest_at_frame` — a capture
 /// row is now self-describing evidence: what happened

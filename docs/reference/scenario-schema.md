@@ -668,8 +668,10 @@ single-bot scenario.
 `"required": true` marks the scenario as a required journey. Required
 journeys run with the issue gate disabled from day one: the issues file
 is not consulted and open or muted issues can never convert a failing
-journey into a pass. Ordinary scenarios (`"required": false`, the
-default) retain the issue-gate behavior.
+journey into a pass. `BEVY_PLAYTEST_UPDATE_ISSUES` is refused loudly on
+a required journey (the report carries a `minted_issues` refusal
+witness); nothing is minted. Ordinary scenarios (`"required": false`,
+the default) retain the issue-gate behavior.
 
 ## Rejection at load
 
@@ -1572,7 +1574,7 @@ Runtime behavior:
 ### Attestation and the deterministic manifest
 
 Every landed capture's report row is ATTESTED — self-describing
-evidence, additive fields only (`schema_version` stays 1;
+evidence, additive fields only (within current `schema_version` 2;
 pre-attestation rows deserialize with the fields absent, which
 reads as `captured`, the only outcome those rows could carry):
 

@@ -17,7 +17,7 @@ as a regression scenario.
     )?)?;
     let mut app = game_app();            // YOUR game builder
     let report = bevy_playtest::run_scenario(&mut app, &scen)?;
-    assert_eq!(report.status, PlaytestStatus::Fail);
+    assert!(report.status.is_game_failure());
     ```
 
 2. **Minimize.** Give the minimizer a closure that rebuilds your

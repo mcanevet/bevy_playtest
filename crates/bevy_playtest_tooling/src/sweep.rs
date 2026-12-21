@@ -136,7 +136,8 @@ impl SweepConfig {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct SweepMember {
     pub seed: u64,
-    /// Final report status on a completed run (`Pass`/`Fail`/`Crash`),
+    /// Final report status on a completed run (`Pass` / `GameFailure` /
+    /// `Crash` / `ConfigRejected` / `Inconclusive`),
     /// or an infrastructure-error message (spawn/timeout/no-report —
     /// infrastructure failures do NOT fingerprint; they fail the
     /// sweep outright, like they fail a single battery run).
@@ -430,8 +431,9 @@ struct ScenarioFlags {
 }
 
 /// Recover the typed [`PlaytestStatus`] from the member's stringified
-/// status (children report lowercase `pass`/`fail`/`crash`; unknown
-/// strings are treated as failures, never passes).
+/// status (children report `pass` / `game_failure` / `crash` /
+/// `config_rejected` / `inconclusive`; unknown strings are treated as
+/// failures, never passes).
 fn typed_status(status: &Result<String, String>) -> Option<PlaytestStatus> {
     status.as_ref().ok().and_then(|s| match s.as_str() {
         "pass" => Some(PlaytestStatus::Pass),

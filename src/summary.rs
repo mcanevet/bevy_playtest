@@ -8,8 +8,9 @@
 //! - **Oracles**: one line per oracle family, with held / fired (count,
 //!   first frame) / not applicable (and why), clearly separating gating
 //!   from informational findings.
-//! - **Verdict**: PASS/FAIL, seeds, frames, wall time, and where the
-//!   full JSON report lives.
+//! - **Verdict**: outcome (PASS / GAME_FAILURE / CRASH / CONFIG_REJECTED /
+//!   INCONCLUSIVE), seeds, frames, wall time, and where the full JSON
+//!   report lives.
 //!
 //! The battery parent writes each run's summary and report JSON into a
 //! unique per-run directory under [`ARTIFACT_DIR`]

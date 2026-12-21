@@ -211,3 +211,23 @@ fn report_declares_log_capture_when_won() {
         report.violations
     );
 }
+
+/// Schema version 2 is a breaking status-wire change: v1 `"fail"` and
+/// `"crash"` reports have no decode compatibility and fail to parse
+/// (battery surfaces that as ReportParse). The unchanged unit `"pass"`
+/// wire value still decodes.
+#[test]
+fn v1_fail_and_crash_status_strings_are_not_decodable() {
+    let template = |status: &str| {
+        format!(
+            r#"{{"schema_version":1,"status":"{status}","violations":[],"metrics":{{"input_count":0,"frame_count":1,"worst_frame_ms":0.0,"crash_detected":false}},"frame_count":1,"tps":60,"simulated_duration_s":0.016,"wall_time_s":0.1,"action_log":[],"input_trace":[],"harness_mode":"in_process"}}"#
+        )
+    };
+    for status in ["fail", "crash"] {
+        serde_json::from_str::<bevy_playtest::report::PlaytestReport>(&template(status))
+            .expect_err("v1 fail/crash status strings are not decodable by the v2 outcome model");
+    }
+    let pass: bevy_playtest::report::PlaytestReport =
+        serde_json::from_str(&template("pass")).expect("v1 pass wire value still decodes");
+    assert!(pass.status.is_pass());
+}

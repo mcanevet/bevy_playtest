@@ -1890,3 +1890,34 @@ fn required_journey_ignores_open_and_muted_issues() {
         );
     }
 }
+
+/// Required journeys run with the issue system off: an explicit mint
+/// opt-in is refused loudly in the report rather than silently ignored.
+#[test]
+fn required_journey_refuses_mint_loudly() {
+    let _slot = common::run_slot();
+    let dir = unique_dir("required_mint");
+    let issues_path = dir.join("bevy_playtest.issues.json");
+    let _issues = EnvGuard::set(ENV_ISSUES_FILE, issues_path.to_str().unwrap());
+    let _mint = EnvGuard::set(ENV_UPDATE_ISSUES, "1");
+    let scenario: Scenario = serde_json::from_str(
+        r#"{"name":"issue-t2","required":true,
+            "bot":{"type":"explorer","seed":42},
+            "duration_s":1.0,"tps":60}"#,
+    )
+    .unwrap();
+    let mut app = runaway_app();
+    let report = run_scenario(&mut app, &scenario).expect("run completes");
+    assert!(report.status.is_game_failure());
+    assert!(!issues_path.exists(), "required journey must mint nothing");
+    let refusal = report
+        .minted_issues
+        .as_ref()
+        .and_then(|m| m.refused.first())
+        .cloned()
+        .unwrap_or_default();
+    assert!(
+        refusal.contains("required journeys"),
+        "mint refusal must name the required-journey rule: {refusal:?}"
+    );
+}

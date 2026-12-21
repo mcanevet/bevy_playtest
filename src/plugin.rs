@@ -12,7 +12,7 @@
 //! - 1: GameFailure (gating violations, missed deadline)
 //! - 2: Crash (panic or abnormal child death)
 //! - 3: ConfigRejected (unreadable scenario, invalid env value)
-//! - 4: Inconclusive (missing readiness or lost evidence)
+//! - 4: Inconclusive (currently: missing readiness / settle prelude timeout)
 //!
 //! A report is written on every exit path the takeover controls; a
 //! child that dies without one is classified by the parent.
@@ -285,11 +285,15 @@ fn rerun_command(scenario_path: Option<&str>, report_path: Option<&str>) -> Opti
         ENV_ALLOW_MISSING_LOG_CAPTURE,
         ENV_SEED,
         ENV_LINT,
+        ENV_DETRNG_SEED,
+        ENV_DETRNG_DISABLE,
+        "BEVY_PLAYTEST_FIXTURE",
         crate::issues::ENV_ISSUES_FILE,
         crate::issues::ENV_UPDATE_ISSUES,
         crate::params::ENV_PARAMS,
         crate::discovery::source_scan::ENV_SOURCE_ROOT,
         crate::discovery::source_scan::ENV_SOURCE_SCAN_DISABLE,
+        "LD_PRELOAD",
     ] {
         if let Some(value) = std::env::var_os(key) {
             let value = value.to_string_lossy();
@@ -403,13 +407,22 @@ fn read_env_config() -> Result<Takeover, String> {
 #[cfg(feature = "takeover")]
 fn assert_headless(app: &App) {
     if app.is_plugin_added::<bevy_winit::WinitPlugin>() {
-        eprintln!(
-            "bevy_playtest: {} is set but WinitPlugin is present and no \
+        let reason = format!(
+            "{} is set but WinitPlugin is present and no \
              BEVY_PLAYTEST_SCENARIO is set to swap the runner — a window \
              would open. Remove WinitPlugin or set a scenario.",
             ENV_HEADLESS
         );
-        std::process::exit(exit_code::CONFIG_ERROR);
+        let report = rejection_report(&reason);
+        let report_path = rejection_report_path();
+        let rerun = rerun_command(None, report_path.as_deref());
+        emit_stderr_summary(&report, rerun.as_deref());
+        if let Some(path) = report_path {
+            if let Err(err) = write_report(&path, &report) {
+                eprintln!("bevy_playtest: {err}");
+            }
+        }
+        std::process::exit(exit_code::CONFIG_REJECTED);
     }
 }
 
@@ -443,11 +456,11 @@ fn run_takeover(app: &mut App, config: &TakeoverConfig) -> ! {
     // alone, without parsing stderr prose.
     fn reject(config: &TakeoverConfig, reason: &str) -> ! {
         let report = rejection_report(reason);
+        let rerun = rerun_command(Some(&config.scenario_path), Some(&config.report_path));
+        emit_stderr_summary(&report, rerun.as_deref());
         if let Err(err) = write_report(&config.report_path, &report) {
             eprintln!("bevy_playtest: {err}");
         }
-        let rerun = rerun_command(Some(&config.scenario_path), Some(&config.report_path));
-        emit_stderr_summary(&report, rerun.as_deref());
         std::process::exit(exit_code::CONFIG_REJECTED);
     }
     // Parameterization provenance: stamped on the report below when
@@ -592,7 +605,13 @@ fn run_takeover(app: &mut App, config: &TakeoverConfig) -> ! {
     // every scenario error and exit — never reaching the frame loop.
     // Intercept BEFORE run_scenario dispatch.
     if lint_mode {
-        run_lint(app, &scenario, &config.report_path, source);
+        run_lint(
+            app,
+            &scenario,
+            &config.scenario_path,
+            &config.report_path,
+            source,
+        );
     }
     let mut report = match crate::driver::run_scenario(app, &scenario) {
         Ok(report) => report,
@@ -641,16 +660,18 @@ fn run_takeover(app: &mut App, config: &TakeoverConfig) -> ! {
 /// every scenario validation error at once (aggregate, never
 /// first-error-only) and exits without running a single frame.
 ///
-/// Exit codes: findings → [`exit_code::FAIL`] (rejected config,
-/// front-loading the same rejections a normal run would give one at
-/// a time), lint infra/config failures (report unwritable, etc.) →
-/// [`exit_code::CONFIG_ERROR`]. A CLEAN lint exits
+/// Exit codes: findings → [`exit_code::GAME_FAILURE`] (rejected
+/// config, front-loading the same rejections a normal run would give
+/// one at a time), a boot panic → [`exit_code::CRASH`], lint
+/// infra/config failures (report unwritable, etc.) →
+/// [`exit_code::CONFIG_REJECTED`]. A CLEAN lint exits
 /// [`exit_code::PASS`] with the standard report — meaning "the
 /// config is coherent", NEVER "the game will pass": frame-level
 /// judgments are out of lint's scope entirely.
 ///
 /// The report is the standard `PlaytestReport` (same schema every
-/// other takeover run produces): status `fail`, `harness_mode` set
+/// other takeover run produces): status `{"game_failure": ...}` for
+/// findings or `{"crash": ...}` for a boot panic, `harness_mode` set
 /// to the lint mode marker, and each finding riding `violations` as
 /// a `lint_finding` entry (mirroring `scenario_error`'s channel) —
 /// the rule name is lint-specific, so findings never mix with a
@@ -658,6 +679,7 @@ fn run_takeover(app: &mut App, config: &TakeoverConfig) -> ! {
 fn run_lint(
     app: &mut App,
     scenario: &crate::scenario::Scenario,
+    scenario_path: &str,
     report_path: &str,
     source: &str,
 ) -> ! {
@@ -687,6 +709,7 @@ fn run_lint(
     let probe_gated_only = findings
         .iter()
         .all(|f| matches!(f, crate::scenario::ScenarioError::NotImplemented(_)));
+    let mut panic_capture: Option<(String, Option<String>)> = None;
     let probe_crashed = if (findings.is_empty() || probe_gated_only) && lint_probe_wanted(scenario)
     {
         crate::driver::install_panic_hook();
@@ -694,6 +717,16 @@ fn run_lint(
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             lint_registry_probe(app, scenario)
         }));
+        if result.is_err() {
+            panic_capture = crate::sinks::drain()
+                .into_iter()
+                .find_map(|event| match event {
+                    crate::sinks::Captured::Panic {
+                        message, location, ..
+                    } => Some((message, location)),
+                    _ => None,
+                });
+        }
         drop(guard);
         match result {
             Ok(found) => {
@@ -722,6 +755,16 @@ fn run_lint(
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             ensure_lint_probe(app, scenario)
         }));
+        if result.is_err() {
+            panic_capture = crate::sinks::drain()
+                .into_iter()
+                .find_map(|event| match event {
+                    crate::sinks::Captured::Panic {
+                        message, location, ..
+                    } => Some((message, location)),
+                    _ => None,
+                });
+        }
         drop(guard);
         match result {
             Ok(found) => findings.extend(found),
@@ -729,27 +772,19 @@ fn run_lint(
         }
     }
     let probe_crashed = probe_crashed || ensure_crashed;
-    // Findings print to stderr ONCE — here, after all stages have
-    // contributed (printing per-stage would show stage-1 errors
-    // twice: once eagerly, once beside their stage-2 siblings).
-    for err in &findings {
-        eprintln!("bevy_playtest: {err}");
-    }
-    if probe_crashed {
-        eprintln!(
-            "bevy_playtest: the game panicked during the lint warm-up frame — \
-             this is a game boot crash, not a lint finding; the scenario was \
-             not probed"
-        );
-    }
     let mut report = crate::state::PlaytestReport::crashed_empty();
     // Lint mode is not a run: its status is the lint verdict (a boot
     // crash, no lint finding, or lint findings), not crate::verdict.
     report.status = if probe_crashed {
         crate::enums::PlaytestStatus::Crash {
             phase: "setup".to_string(),
-            message: Some("game panicked during the lint warm-up frame".to_string()),
-            location: None,
+            message: Some(
+                panic_capture
+                    .as_ref()
+                    .map(|(message, _)| message.clone())
+                    .unwrap_or_else(|| "game panicked during the lint warm-up frame".to_string()),
+            ),
+            location: panic_capture.and_then(|(_, location)| location),
         }
     } else if findings.is_empty() {
         crate::enums::PlaytestStatus::Pass
@@ -764,11 +799,15 @@ fn run_lint(
         }
     };
     if probe_crashed {
-        // The run's crash path fills `error` ("run loop panicked"); the
-        // lint schema must be equally self-describing for machine
-        // consumers — a crash report with no reason field leaves the
-        // panic narrative stranded on stderr only.
-        report.error = Some("game panicked during the lint warm-up frame".to_string());
+        let message = match &report.status {
+            crate::enums::PlaytestStatus::Crash { message, .. } => message
+                .clone()
+                .unwrap_or_else(|| "unknown panic".to_string()),
+            _ => "unknown panic".to_string(),
+        };
+        report.error = Some(format!(
+            "game panicked during the lint warm-up frame: {message}"
+        ));
     }
     report.harness_mode = HARNESS_MODE_LINT.to_string();
     report.scenario_source = Some(source.to_string());
@@ -799,22 +838,40 @@ fn run_lint(
     // LOUDLY (stderr + the report's minted_issues witness block,
     // never a silent ignore; the twin is lint::
     // lint_e2e_mint_opt_in_is_refused_loudly_in_lint_mode).
+    let mut mint_refusal = None;
     if std::env::var_os(crate::issues::ENV_UPDATE_ISSUES).is_some_and(|v| !v.is_empty()) {
         let refusal = format!(
             "mint refused: {} is incompatible with lint mode — \
              lint findings are authoring errors, never game bugs",
             crate::issues::ENV_UPDATE_ISSUES
         );
-        eprintln!("bevy_playtest: {refusal}");
         report.minted_issues = Some(crate::issues::MintedIssues {
             minted: vec![],
             updated: vec![],
-            refused: vec![refusal],
+            refused: vec![refusal.clone()],
         });
+        mint_refusal = Some(refusal);
+    }
+    // Outcome block first (first-10-lines contract), then the verbose
+    // finding/probe/refusal lines, then any report-write error.
+    let rerun = rerun_command(Some(scenario_path), Some(report_path));
+    emit_stderr_summary(&report, rerun.as_deref());
+    for err in &findings {
+        eprintln!("bevy_playtest: {err}");
+    }
+    if probe_crashed {
+        eprintln!(
+            "bevy_playtest: the game panicked during the lint warm-up frame — \
+             this is a game boot crash, not a lint finding; the scenario was \
+             not probed"
+        );
+    }
+    if let Some(refusal) = mint_refusal {
+        eprintln!("bevy_playtest: {refusal}");
     }
     if let Err(err) = write_report(report_path, &report) {
         eprintln!("bevy_playtest: {err}");
-        std::process::exit(exit_code::CONFIG_ERROR);
+        std::process::exit(exit_code::CONFIG_REJECTED);
     }
     println!("bevy_playtest: report written to {report_path}");
     std::process::exit(report.status.exit_code())

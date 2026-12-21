@@ -58,8 +58,8 @@
 //!   null geometry fields and a disclosed note - never a silent
 //!   empty list, never fabricated pixels.
 //! - T-EOS-5 (twin b, absence): the crash-stub report serializes
-//!   WITHOUT the key - the field is additive (schema_version
-//!   stays 1) and absence pre-capture is the honest shape.
+//!   WITHOUT the key - the field is additive within schema_version 2
+//!   and absence pre-capture is the honest shape.
 //! - T-EOS-6: cap pin - 262 candidates truncate to the 256 cap
 //!   with the exact suppressed count disclosed.
 //! - T-EOS-7: harness-probe exclusion - an entity carrying BOTH a
@@ -360,7 +360,7 @@ mod entities_on_screen_tests {
 
     // T-EOS-5 (twin b, absence pin): the crash-stub report
     // (crashed_empty) serializes WITHOUT the key - the field is
-    // additive (schema_version stays 1) and absence pre-capture
+    // additive within schema_version 2 and absence pre-capture
     // is the honest shape.
     #[test]
     fn crash_stub_report_has_no_entities_on_screen_key() {

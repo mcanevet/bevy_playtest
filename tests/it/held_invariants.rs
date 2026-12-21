@@ -270,7 +270,7 @@ fn held_section_round_trips_through_serde() {
     // Old-report compatibility: a REAL pre-section report (built by
     // the current `crashed_empty`, which omits the section entirely
     // thanks to skip_serializing_if) round-trips into this struct —
-    // the additive-field discipline that keeps `schema_version` at 1.
+    // the additive-field discipline within schema_version 2.
     let old = bevy_playtest::report::PlaytestReport::crashed_empty();
     let json = serde_json::to_string(&old).unwrap();
     let back: bevy_playtest::report::PlaytestReport = serde_json::from_str(&json).unwrap();

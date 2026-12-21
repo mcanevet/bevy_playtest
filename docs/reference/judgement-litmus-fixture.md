@@ -74,7 +74,7 @@ JSON → child process → takeover plugin → recorder → folded finding
 
 | Test | Scenario | Verdict pinned |
 |------|----------|----------------|
-| `pile_is_one_judged_episode_with_roster_evidence` | 20 s passive run, `min_distance: 0.5`, `window_s: 2.0` | Run status `fail` with EXACTLY ONE finding overall (complement pin: any other oracle firing on this deterministic scene is a misfire); detail needles "of each other" + "not a fly-by"; `_meta.pairwise_episode` with `sampled_pairs == 15` (= C(6,2), exact), roster UNtruncated, first violating frame ≤ 60, episode sustaining to the run's end |
+| `pile_is_one_judged_episode_with_roster_evidence` | 20 s passive run, `min_distance: 0.5`, `window_s: 2.0` | Run status `GameFailure` with EXACTLY ONE finding overall (complement pin: any other oracle firing on this deterministic scene is a misfire); detail needles "of each other" + "not a fly-by"; `_meta.pairwise_episode` with `sampled_pairs == 15` (= C(6,2), exact), roster UNtruncated, first violating frame ≤ 60, episode sustaining to the run's end |
 | `fly_by_control_stays_silent` | Same world, same contacts, `window_s: 20.0` — just above the episode's 19.43 s span | Genuine `pass` status (a crash is not silence) and zero pairwise findings — a boundary discard: soak drift in either direction flips the verdict |
 
 The fly-by control is the same world with a soak window sitting

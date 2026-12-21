@@ -336,7 +336,61 @@ fn panic_during_settle_remains_crash() {
     });
     let scenario = se_scenario(r#""settle_assets": true"#);
     let report = run_scenario(&mut app, &scenario).expect("run");
-    assert!(report.status.is_crash(), "{:?}", report.status);
+    match &report.status {
+        PlaytestStatus::Crash {
+            phase,
+            message,
+            location,
+        } => {
+            assert_eq!(phase, "prelude");
+            assert!(
+                message
+                    .as_deref()
+                    .is_some_and(|m| m.contains("boot grenade (during the settle prelude)")),
+                "real panic payload missing: {message:?}"
+            );
+            assert!(
+                location
+                    .as_deref()
+                    .is_some_and(|l| l.contains("settle.rs:")),
+                "captured panic location missing: {location:?}"
+            );
+        }
+        other => panic!("expected structured Crash, got {other:?}"),
+    }
+}
+
+#[test]
+fn panic_during_recorded_run_reports_run_phase() {
+    let _slot = common::run_slot();
+    let mut app = se_app(false);
+    app.add_systems(bevy_app::Update, || {
+        panic!("recorded grenade");
+    });
+    let scenario = se_scenario("");
+    let report = run_scenario(&mut app, &scenario).expect("run");
+    match &report.status {
+        PlaytestStatus::Crash {
+            phase,
+            message,
+            location,
+        } => {
+            assert_eq!(phase, "run");
+            assert!(
+                message
+                    .as_deref()
+                    .is_some_and(|m| m.contains("recorded grenade")),
+                "real panic payload missing: {message:?}"
+            );
+            assert!(
+                location
+                    .as_deref()
+                    .is_some_and(|l| l.contains("settle.rs:")),
+                "captured panic location missing: {location:?}"
+            );
+        }
+        other => panic!("expected structured Crash, got {other:?}"),
+    }
 }
 
 // ---------------------------------------------------------------------------

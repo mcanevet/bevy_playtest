@@ -146,17 +146,22 @@ outcome:
 | `GameFailure` | 1 | a gate fired or a deadline was missed |
 | `Crash` | 2 | panic or abnormal child death |
 | `ConfigRejected` | 3 | scenario/env rejected; report written by the takeover |
-| `Inconclusive` | 4 | missing readiness, lost/unavailable evidence, setup timeout, missing report, or harness error |
+| `Inconclusive` | 4 | currently missing readiness (`settle_assets` deadline missed); lost/unavailable evidence, setup timeout, and child-process classification are not yet produced as `Inconclusive` |
 
 Precedence when several signals are present is
 `ConfigRejected > Crash > Inconclusive > GameFailure > Pass`. No lower
 signal can turn a higher one into a passing run; in particular a crash
-outranks evidence loss (the outcome is `Crash` and the loss remains
-reported).
+outranks an inconclusive signal (the outcome is `Crash` and the lower
+signal remains reported). In this release production emits
+`Inconclusive` only for missing readiness (a `settle_assets` timeout);
+other inconclusive reasons are reserved for later evidence-capture and
+process-harness work.
 
 The takeover's first 10 stderr lines carry the outcome, the first unmet
 expectation (if any), observed value, tick, last input, and one exact
-rerun command where available.
+rerun command where available. This block is emitted on the run,
+rejection, lint, and headless-assert exit paths; an unwritable report
+error follows the block.
 
 On the exit-3 path the takeover writes a rejection report to the report
 path (the explicit `BEVY_PLAYTEST_REPORT`, or the derived

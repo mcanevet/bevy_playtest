@@ -238,3 +238,50 @@ fn crashed_run_fails_golden_verdict_regardless_of_pins() {
         "a crashed run must fail the golden verdict with the crash clause even when every row is pinned: {panic_msg}"
     );
 }
+
+/// Inconclusive (and every other non-GameFailure outcome) can never
+/// satisfy an expected-findings pin, even when the report happens to
+/// carry the pinned violation rows. Missing readiness produces an
+/// Inconclusive report with a `settle_deadline` row.
+#[test]
+fn non_game_failure_outcome_fails_expected_findings_helpers() {
+    let _slot = common::run_slot();
+    let scenario = write_scenario(
+        r#"{
+        "bot": {"type": "explorer", "seed": 42},
+        "duration_s": 0.05,
+        "tps": 60,
+        "settle_assets": true,
+        "settle_deadline_s": 0.1}"#,
+    );
+    let result = std::panic::catch_unwind(|| {
+        bevy_playtest::battery::run_and_expect_findings(
+            env!("CARGO_BIN_EXE_takeover_demo"),
+            scenario.to_str().unwrap(),
+            &[("settle_deadline", "settle", "never marked")],
+        );
+    });
+    let panic_msg = panic_message(&result);
+    assert!(
+        panic_msg.contains("expected findings require a GameFailure outcome"),
+        "Inconclusive must fail run_and_expect_findings: {panic_msg}"
+    );
+
+    let expect = bevy_playtest::battery::ExpectFinding::new(
+        bevy_playtest::report::Rule::SettleDeadline,
+        "missing readiness is the expected row but not a GameFailure",
+    )
+    .target("settle");
+    let result = std::panic::catch_unwind(|| {
+        bevy_playtest::battery::run_and_expect_scoped_findings(
+            env!("CARGO_BIN_EXE_takeover_demo"),
+            scenario.to_str().unwrap(),
+            &[expect],
+        );
+    });
+    let panic_msg = panic_message(&result);
+    assert!(
+        panic_msg.contains("expected findings require a GameFailure outcome"),
+        "Inconclusive must fail run_and_expect_scoped_findings: {panic_msg}"
+    );
+}

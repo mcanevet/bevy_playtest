@@ -1235,14 +1235,17 @@ pub fn run_and_expect_findings(
             None => problems.push(format!("expected finding {needle_desc} is missing")),
         }
     }
-    if report.status.is_crash() {
-        // A crashed run is never a satisfied one, however the
-        // violation bookkeeping shook out (the scoped sibling's
-        // hard clause, back-ported — review F4): a mid-run crash
-        // keeps the run's real rows, and a pinned-informational-
-        // only expectation set must not green a crashed run.
+    if !report.status.is_game_failure() {
+        // Only GameFailure satisfies an expected-findings pin: Crash,
+        // Inconclusive, ConfigRejected, and Pass are never a satisfied
+        // expected failure, however the rows shook out.
+        let clause = if report.status.is_crash() {
+            "RUN CRASHED"
+        } else {
+            "RUN NOT GameFailure"
+        };
         problems.push(format!(
-            "RUN CRASHED (status: {}) — expected findings cannot certify a crashed run",
+            "{clause} (status: {}) — expected findings require a GameFailure outcome",
             report.status
         ));
     }
@@ -1422,11 +1425,14 @@ pub fn run_and_expect_scoped_findings(binary: &str, scenario: &str, expects: &[E
         Err(e) => panic!("{e}"),
     };
     let mut problems: Vec<String> = Vec::new();
-    if report.status.is_crash() {
-        // A crashed run is never a satisfied one, however the
-        // violation bookkeeping shook out.
+    if !report.status.is_game_failure() {
+        let clause = if report.status.is_crash() {
+            "RUN CRASHED"
+        } else {
+            "RUN NOT GameFailure"
+        };
         problems.push(format!(
-            "RUN CRASHED (status: {}) — expected findings cannot certify a crashed run",
+            "{clause} (status: {}) — expected findings require a GameFailure outcome",
             report.status
         ));
     }
@@ -1742,7 +1748,7 @@ mod tests {
     #[test]
     fn failure_summary_carries_effective_seeds_and_written_report_path() {
         let mut report: PlaytestReport = serde_json::from_str(
-            r#"{"schema_version":1,"status":{"game_failure":{}},"violations":[],"metrics":{"input_count":0,"frame_count":1,"worst_frame_ms":0.0,"crash_detected":false},"frame_count":1,"tps":60,"simulated_duration_s":0.016,"wall_time_s":0.1,"action_log":[],"input_trace":[],"choices":[],"harness_mode":"in_process"}"#,
+            r#"{"schema_version":2,"status":{"game_failure":{}},"violations":[],"metrics":{"input_count":0,"frame_count":1,"worst_frame_ms":0.0,"crash_detected":false},"frame_count":1,"tps":60,"simulated_duration_s":0.016,"wall_time_s":0.1,"action_log":[],"input_trace":[],"choices":[],"harness_mode":"in_process"}"#,
         )
         .unwrap();
         report.effective_seeds = vec![7];
@@ -1761,7 +1767,7 @@ mod tests {
     fn parallel_artifact_writes_are_unique_atomic_and_consistent() {
         fn base_report() -> PlaytestReport {
             serde_json::from_str(
-                r#"{"schema_version":1,"status":"pass","violations":[],"metrics":{"input_count":0,"frame_count":1,"worst_frame_ms":0.0,"crash_detected":false},"frame_count":1,"tps":60,"simulated_duration_s":0.016,"wall_time_s":0.1,"action_log":[],"input_trace":[],"choices":[],"harness_mode":"in_process"}"#,
+                r#"{"schema_version":2,"status":"pass","violations":[],"metrics":{"input_count":0,"frame_count":1,"worst_frame_ms":0.0,"crash_detected":false},"frame_count":1,"tps":60,"simulated_duration_s":0.016,"wall_time_s":0.1,"action_log":[],"input_trace":[],"choices":[],"harness_mode":"in_process"}"#,
             )
             .unwrap()
         }
