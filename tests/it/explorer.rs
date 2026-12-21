@@ -353,3 +353,62 @@ fn scheduler_policy_runs_carry_no_learned_block() {
         "default scheduler report stays additive-byte-identical"
     );
 }
+
+/// A declared text-input widget is typed into: the explorer clicks it
+/// first (focus), then emits the declared text probe through Action::Text,
+/// and the coverage report lists the text input kind as exercised.
+#[test]
+fn explorer_types_into_a_text_input_and_reports_text_coverage() {
+    let _slot = common::run_slot();
+    let mut app = App::new();
+    app.add_plugins(
+        bevy::DefaultPlugins
+            .build()
+            .disable::<bevy_winit::WinitPlugin>(),
+    )
+    .add_systems(Startup, |mut commands: Commands| {
+        commands.spawn(Camera2d);
+        commands.spawn((
+            Node {
+                width: Val::Px(240.0),
+                height: Val::Px(60.0),
+                position_type: PositionType::Absolute,
+                left: Val::Px(520.0),
+                top: Val::Px(330.0),
+                ..default()
+            },
+            bevy_ui_widgets::TextInput,
+            bevy::input_focus::tab_navigation::TabIndex(0),
+        ));
+    });
+    let scenario: Scenario = serde_json::from_str(
+        r#"{"bot":{"type":"explorer","seed":3,
+            "raw_surface":{"keys":[],"mouse_buttons":["Left"]}},
+            "duration_s":8.0,"tps":60}"#,
+    )
+    .expect("scenario parses");
+    let report = run_scenario(&mut app, &scenario).expect("run completes");
+    let world = app.world_mut();
+    let mut query = world.query::<&bevy::text::EditableText>();
+    let values: Vec<String> = query
+        .iter(world)
+        .map(|editable| editable.value().to_string())
+        .collect();
+    assert!(
+        values.iter().any(|value| value.contains("test")),
+        "explorer must type the probe into the text input: {values:?}, actions: {:?}",
+        report.action_log
+    );
+    let coverage = report.coverage.expect("explorer runs carry coverage");
+    assert!(
+        coverage.input_kinds_exercised.iter().any(|k| k == "text"),
+        "coverage must report text as exercised: {coverage:?}"
+    );
+    assert!(
+        !coverage
+            .input_kinds_never_exercised
+            .iter()
+            .any(|k| k == "text"),
+        "text must not be listed as never exercised: {coverage:?}"
+    );
+}

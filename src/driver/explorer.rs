@@ -363,6 +363,9 @@ fn restrict_to_declared(
         Gesture::Click { button } | Gesture::Drag { button, .. } => {
             mouse_button_from_canonical(button).is_some_and(|b| buttons.contains(&b))
         }
+        // Typing is declared by a text-input widget, not a raw key
+        // allowlist entry.
+        Gesture::Text(_) => true,
         Gesture::PadButton(button) => pads.is_none_or(|pads| pads.iter().any(|p| p == button)),
         Gesture::PadAxis { axis, .. } => pads.is_none_or(|pads| pads.iter().any(|p| p == axis)),
     });
@@ -376,6 +379,7 @@ pub(super) fn explorer_coverage(
     seen: &std::collections::BTreeMap<String, crate::input::surface::Evidence>,
     tried: &std::collections::BTreeSet<String>,
     reacted: &std::collections::BTreeSet<String>,
+    tried_kinds: &std::collections::BTreeSet<&'static str>,
 ) -> crate::state::CoverageSummary {
     use crate::input::surface::Evidence;
     use crate::state::{CoverageSummary, EvidenceCoverage, COVERAGE_NEVER_TRIED_CAP};
@@ -430,6 +434,16 @@ pub(super) fn explorer_coverage(
         .into_iter()
         .take(COVERAGE_NEVER_TRIED_CAP)
         .collect();
+    let input_kinds_exercised: Vec<String> = crate::input::action::INPUT_KIND_NAMES
+        .iter()
+        .filter(|kind| tried_kinds.contains(**kind))
+        .map(|kind| kind.to_string())
+        .collect();
+    let input_kinds_never_exercised: Vec<String> = crate::input::action::INPUT_KIND_NAMES
+        .iter()
+        .filter(|kind| !tried_kinds.contains(**kind))
+        .map(|kind| kind.to_string())
+        .collect();
     CoverageSummary {
         places_reached: places,
         candidates_seen: seen_n,
@@ -438,6 +452,8 @@ pub(super) fn explorer_coverage(
         candidates_never_tried: seen_n.saturating_sub(tried_n),
         by_evidence,
         never_tried,
+        input_kinds_exercised,
+        input_kinds_never_exercised,
     }
 }
 

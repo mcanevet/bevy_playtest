@@ -80,6 +80,44 @@ pub enum Action {
     Wait { frames: u32 },
 }
 
+/// Stable names for every input kind the action language can express,
+/// in report order. Coverage reports compare exercised kinds against
+/// this universe so an input family the bot never tried is visible.
+pub(crate) const INPUT_KIND_NAMES: &[&str] = &[
+    "key_press",
+    "chord",
+    "click",
+    "double_click",
+    "drag",
+    "hover",
+    "scroll",
+    "pad_connect",
+    "pad_button",
+    "pad_axis",
+    "text",
+    "wait",
+];
+
+impl Action {
+    /// Stable report name of this action's input kind.
+    pub(crate) fn input_kind(&self) -> &'static str {
+        match self {
+            Action::Keys { keys, .. } if keys.len() > 1 => "chord",
+            Action::Keys { .. } => "key_press",
+            Action::Click { count, .. } if *count > 1 => "double_click",
+            Action::Click { .. } => "click",
+            Action::Drag { .. } => "drag",
+            Action::Hover { .. } => "hover",
+            Action::Scroll { .. } => "scroll",
+            Action::PadConnect => "pad_connect",
+            Action::PadButton { .. } => "pad_button",
+            Action::PadAxis { .. } => "pad_axis",
+            Action::Text { .. } => "text",
+            Action::Wait { .. } => "wait",
+        }
+    }
+}
+
 /// One low-level input write.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Op {

@@ -387,12 +387,17 @@ recorded key substituted at least one token; unused keys reject at load), and
   `candidates_never_tried`, `by_evidence` rows in fixed tier order
   (`declared`, `code`, `learned`, `hittable`, `blind`) with
   `seen`/`tried`/`reacted`/`never_tried` counts, and a bounded sorted
-  `never_tried` key sample (cap 32). Candidate keys are the surface's
-  stable unique keys; counts derive from the scheduler's read-only
-  bookkeeping and never alter the bot's actions or reaction results.
-  Absent (`None`) on non-explorer runs. Turns tried and reacted are
-  tracked run-long; a candidate first seen with one evidence tier keeps
-  its strongest tier in `seen`.
+  `never_tried` key sample (cap 32), plus `input_kinds_exercised` and
+  `input_kinds_never_exercised` (stable action-kind names in fixed
+  report order: keys/chords, clicks/double-clicks, drag, hover, scroll,
+  pad connect/button/axis, text, wait), so every input family the
+  action language can express is either exercised or disclosed as
+  never exercised. Candidate keys are the surface's stable unique keys;
+  counts derive from the scheduler's read-only bookkeeping and never
+  alter the bot's actions or reaction results. Absent (`None`) on
+  non-explorer runs. Turns tried and reacted are tracked run-long; a
+  candidate first seen with one evidence tier keeps its strongest tier
+  in `seen`.
 - `learned` (explorer runs with `bot.policy: "learned"` only; absent
   on scheduler and non-explorer runs so default reports stay
   byte-identical): learned novelty policy statistics and constants —

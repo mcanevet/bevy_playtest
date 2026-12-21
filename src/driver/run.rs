@@ -1864,6 +1864,7 @@ pub(super) fn run_scenario_inner(
                     &explorer_seen,
                     scheduler.tried_keys(),
                     scheduler.reacted_keys(),
+                    scheduler.tried_kinds(),
                 ));
                 *learned_summary.borrow_mut() =
                     learned_policy.as_ref().map(|policy| policy.summary());
@@ -2114,6 +2115,7 @@ pub(super) fn run_scenario_inner(
                 &explorer_seen,
                 scheduler.tried_keys(),
                 scheduler.reacted_keys(),
+                scheduler.tried_kinds(),
             ));
             *learned_summary.borrow_mut() = learned_policy.as_ref().map(|policy| policy.summary());
         }

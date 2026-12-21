@@ -83,6 +83,8 @@ pub(crate) enum Gesture {
     /// or, with no destination, a quarter of the window toward its
     /// center.
     Drag { button: String, to: Option<Vec2> },
+    /// Type a short text probe into the focused text input.
+    Text(String),
     /// Press one gamepad button (canonical name, e.g. `south`).
     PadButton(String),
     /// Deflect one gamepad axis to full positive (`+1.0`) or negative
@@ -114,6 +116,11 @@ pub(crate) struct Candidate {
 
 /// Points along a drag path, start and end included.
 const DRAG_POINTS: usize = 8;
+
+/// Short text probe offered by a declared text-input widget. Letters
+/// only so it compiles through the US-layout action writer, and short
+/// so the probe costs a handful of frames.
+pub(crate) const TEXT_PROBE: &str = "test";
 
 impl Candidate {
     /// The archetype a reaction to this candidate teaches: a click's
@@ -169,6 +176,7 @@ impl Candidate {
                     path,
                 }
             }
+            Gesture::Text(text) => Action::Text { text: text.clone() },
             Gesture::PadButton(button) => Action::PadButton {
                 button: button.clone(),
                 hold: 1,
@@ -210,6 +218,7 @@ impl ActionSurface {
                 ),
                 None => format!("drag:{button}:all"),
             },
+            Gesture::Text(text) => format!("text:{text}"),
             Gesture::PadButton(button) => format!("pad_button:{button}"),
             Gesture::PadAxis { axis, value } => format!("pad_axis:{axis}{}", axis_suffix(*value)),
         };
@@ -242,6 +251,7 @@ impl ActionSurface {
             Gesture::Keys(keys) => format!("keys:{}#e{entity}", keys.join("+")),
             Gesture::Click { button } => format!("click:{button}#e{entity}"),
             Gesture::Drag { button, .. } => format!("drag:{button}#e{entity}"),
+            Gesture::Text(text) => format!("text:{text}#e{entity}"),
             Gesture::PadButton(button) => format!("pad_button:{button}#e{entity}"),
             Gesture::PadAxis { axis, value } => {
                 format!("pad_axis:{axis}{}#e{entity}", axis_suffix(*value))
@@ -924,7 +934,21 @@ fn ui_candidates(
                     to,
                 },
                 evidence: Evidence::Declared,
-                label,
+                label: label.clone(),
+                archetype: archetype_key(world, target.entity),
+                entity: Some(target.entity),
+                regions: vec![region],
+            });
+        }
+        if target.role == WidgetRole::TextInput {
+            // Typing is declared by the widget itself; the click
+            // candidate just above runs first so the field is focused
+            // before the text probe lands. Text is entity-backed and
+            // non-spatial so its progress survives screen changes.
+            out.push(Candidate {
+                gesture: Gesture::Text(TEXT_PROBE.to_string()),
+                evidence: Evidence::Declared,
+                label: format!("text_input:{label}"),
                 archetype: archetype_key(world, target.entity),
                 entity: Some(target.entity),
                 regions: vec![region],
