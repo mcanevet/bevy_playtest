@@ -3,7 +3,7 @@
 Collect named reports and convert:
 
 ```rust
-let xml = bevy_playtest::junit::reports_to_junit(
+let xml = bevy_playtest::report::reports_to_junit(
     &[("smoke".to_string(), report)],
     "playtest-suite",
 );

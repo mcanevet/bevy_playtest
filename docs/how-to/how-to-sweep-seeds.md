@@ -22,9 +22,13 @@ The seed sweep fixes this in two layers:
 
 ## Run the sweep
 
+> The sweep lives in the repository's unpublished, workspace-local
+> `bevy_playtest_tooling` crate; it is not published to crates.io and is not
+> available to external consumers of the published `bevy_playtest` crate.
+
 ```rust
 // In your game's playtest test:
-use bevy_playtest::sweep::{run_sweep_and_gate, SweepConfig};
+use bevy_playtest_tooling::sweep::{run_sweep_and_gate, SweepConfig};
 
 #[test]
 fn seed_sweep_stays_within_known_findings() {

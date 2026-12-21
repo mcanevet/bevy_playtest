@@ -14,7 +14,7 @@ fn smoke() {
     // ... input/time plugins and your game systems ...
     app.add_plugins(bevy_playtest::PlaytestPlugin);
     let report = bevy_playtest::run_scenario(&mut app, &scenario).unwrap();
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Pass);
 }
 ```
 

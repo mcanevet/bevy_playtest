@@ -34,7 +34,7 @@ pinned Bevy revision (or the pinned thetawave fork).
 - `benchmark/scenarios/<fixture>/*.json` — optional authored scenarios
   run alongside the built-in battery (listed in the manifest's
   `scenarios`).
-- `src/benchmark.rs` + `src/bin/bevy_playtest_bench.rs` — runner,
+- `crates/bevy_playtest_tooling/src/benchmark.rs` + `crates/bevy_playtest_tooling/src/bin/bevy_playtest_bench.rs` — runner,
   scoring, JSON report and markdown summary.
 
 The clean control is implicit: no patch / no manifest entry, always run
@@ -162,7 +162,7 @@ To exercise a single variant locally (after building the patched fixture
 binary with `--features playtest`):
 
 ```bash
-bevy_playtest_bench --manifest benchmark/bugs/mines.json \
+cargo run -p bevy_playtest_tooling --bin bevy_playtest_bench -- --manifest benchmark/bugs/mines.json \
   --binary target/debug/fixture_mines --variant nan_board_normalization \
   --seeds 2 --frames 5000 --json-out bench-mines-nan.json
 ```
@@ -170,7 +170,7 @@ bevy_playtest_bench --manifest benchmark/bugs/mines.json \
 Combine per-variant artifacts into the fixture report:
 
 ```bash
-bevy_playtest_bench --manifest benchmark/bugs/mines.json --combine \
+cargo run -p bevy_playtest_tooling --bin bevy_playtest_bench -- --manifest benchmark/bugs/mines.json --combine \
   --inputs bench-mines-clean.json --inputs bench-mines-nan.json \
   --json-out benchmark-mines.json
 ```
