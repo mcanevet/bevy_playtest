@@ -1,0 +1,34 @@
+[package]
+name = "bevy_playtest_tooling"
+version = "0.0.0"
+edition = "2021"
+rust-version = "1.97"
+publish = false
+description = "Unpublished tooling (benchmark, evaluation, sweep, fuzz) for bevy_playtest"
+
+[dependencies]
+# The fuzz module only needs the in-process harness; benchmark/evaluation/sweep
+# enable `full` (which chains the published crate's takeover feature) so the
+# standalone fuzz package does not pull the full Bevy meta-crate dependency graph.
+bevy_playtest = { path = "../..", default-features = false, features = ["in-process", "tooling"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+bevy_input = { version = "0.20.1" }
+bevy_app = { version = "0.20.1", default-features = false, features = ["std"] }
+bevy_ecs = { version = "0.20.1", default-features = false, features = ["std", "bevy_reflect", "debug"] }
+bevy_time = { version = "0.20.1", default-features = false, features = ["std"] }
+bevy_transform = { version = "0.20.1", default-features = false, features = ["std", "bevy-support", "bevy_reflect"] }
+
+[features]
+default = ["full"]
+full = ["bevy_playtest/takeover"]
+
+[[bin]]
+name = "bevy_playtest_bench"
+path = "src/bin/bevy_playtest_bench.rs"
+required-features = ["full"]
+
+[[bin]]
+name = "bevy_playtest_eval"
+path = "src/bin/bevy_playtest_eval.rs"
+required-features = ["full"]

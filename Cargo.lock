@@ -1482,6 +1482,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "bevy_playtest_tooling"
+version = "0.0.0"
+dependencies = [
+ "bevy_app",
+ "bevy_ecs",
+ "bevy_input",
+ "bevy_playtest",
+ "bevy_time",
+ "bevy_transform",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "bevy_post_process"
 version = "0.20.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
