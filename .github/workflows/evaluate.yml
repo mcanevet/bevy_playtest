@@ -24,6 +24,7 @@ on:
       - "eval/**"
       - "Cargo.toml"
       - "Cargo.lock"
+      - "crates/bevy_playtest_tooling/**"
       - "fixtures/Cargo.lock"
       - "fixtures/known_answer/**"
       - "fixtures/demon_stack/**"
@@ -108,7 +109,7 @@ jobs:
         run: |
           cargo build --locked --manifest-path fixtures/Cargo.toml \
             -p "fixture_$FIXTURE" --features playtest --bin "fixture_$FIXTURE"
-          cargo build --locked --bin bevy_playtest_eval
+          cargo build --locked -p bevy_playtest_tooling --bin bevy_playtest_eval
 
       - name: Evaluate
         env:
