@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.49.0](https://github.com/mcanevet/bevy_playtest/compare/bevy_playtest-v0.48.0...bevy_playtest-v0.49.0) - 2026-12-21
+
+### Fixed
+
+- [**breaking**] withdraw replay certification ([#318](https://github.com/mcanevet/bevy_playtest/pull/318))
+
 ## [0.48.0](https://github.com/mcanevet/bevy_playtest/compare/bevy_playtest-v0.47.1...bevy_playtest-v0.48.0) - 2026-12-21
 
 ### Added
