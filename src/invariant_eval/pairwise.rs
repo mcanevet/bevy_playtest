@@ -10,7 +10,7 @@ use super::*;
 /// the post-run vacuity audit needs the full-series observability
 /// flags.
 #[derive(Resource, Default)]
-pub struct PairwiseBookkeeping {
+pub(crate) struct PairwiseBookkeeping {
     /// Invariant name → the selector resolved AND a pair was
     /// enumerable in at least one observed frame (≥2 checkable
     /// entities: fewer can never violate). Otherwise the invariant
@@ -91,7 +91,7 @@ struct PwOutcome {
 /// doctrine: `min_distance` is "coincident bodies", not "personal
 /// space", so the soak filters legitimate fly-bys and only
 /// sustained overlap becomes a finding.
-pub fn record_pairwise_separation(world: &mut World, frame: u64, tps: u64) {
+pub(crate) fn record_pairwise_separation(world: &mut World, frame: u64, tps: u64) {
     // Clone the relevant invariants out so no world borrow survives
     // the phase split below.
     let invariants: Vec<Invariant> = world
@@ -524,7 +524,7 @@ fn pairwise_meta_of(
 /// fold it out and judge it like any other closed episode. Called
 /// once, after the driver loop ends and before the bookkeeping is
 /// audited.
-pub fn close_pairwise_episodes(world: &mut World) {
+pub(crate) fn close_pairwise_episodes(world: &mut World) {
     let invariants: Vec<Invariant> = world
         .get_resource::<ScenarioInvariants>()
         .map(|invariants| {
@@ -565,7 +565,7 @@ pub fn close_pairwise_episodes(world: &mut World) {
 /// check proves nothing — reported as `vacuous_invariant`, named
 /// per invariant. Config-errored invariants are suppressed (their
 /// `oracle_error` already told the story).
-pub fn audit_pairwise_separation(
+pub(crate) fn audit_pairwise_separation(
     invariants: &[Invariant],
     book: &PairwiseBookkeeping,
     last_frame: u64,

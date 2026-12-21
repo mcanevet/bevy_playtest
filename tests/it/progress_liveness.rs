@@ -12,8 +12,8 @@ use crate::common;
 
 use bevy_app::prelude::*;
 use bevy_ecs::prelude::*;
-use bevy_playtest::driver::run_scenario;
-use bevy_playtest::rules::Rule;
+use bevy_playtest::report::Rule;
+use bevy_playtest::run_scenario;
 use bevy_reflect::Reflect;
 use bevy_transform::prelude::Transform;
 
@@ -189,20 +189,20 @@ fn base_app() -> App {
     app
 }
 
-fn assert_red(report: &bevy_playtest::state::PlaytestReport, want: &str) {
+fn assert_red(report: &bevy_playtest::report::PlaytestReport, want: &str) {
     let rules: Vec<&str> = report.violations.iter().map(|v| v.rule.as_str()).collect();
     assert!(
         rules.contains(&want),
         "expected '{want}' among {rules:?} (status {:?})",
         report.status
     );
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Fail);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
 }
 
 /// The undeclared-scenario contract (rules-audit demote): a stall in
 /// a scenario that never declared what progress means emits NOTHING —
 /// the run passes with no progress finding at all.
-fn assert_progress_silent(report: &bevy_playtest::state::PlaytestReport) {
+fn assert_progress_silent(report: &bevy_playtest::report::PlaytestReport) {
     let rules: Vec<&str> = report.violations.iter().map(|v| v.rule.as_str()).collect();
     assert!(
         !rules.contains(&"stalled_progress")
@@ -212,16 +212,16 @@ fn assert_progress_silent(report: &bevy_playtest::state::PlaytestReport) {
     );
     assert_eq!(
         report.status,
-        bevy_playtest::enums::PlaytestStatus::Pass,
+        bevy_playtest::report::PlaytestStatus::Pass,
         "unexpected gating violations: {rules:?}"
     );
 }
 
-fn assert_green(report: &bevy_playtest::state::PlaytestReport) {
+fn assert_green(report: &bevy_playtest::report::PlaytestReport) {
     let rules: Vec<&str> = report.violations.iter().map(|v| v.rule.as_str()).collect();
     assert_eq!(
         report.status,
-        bevy_playtest::enums::PlaytestStatus::Pass,
+        bevy_playtest::report::PlaytestStatus::Pass,
         "unexpected violations: {rules:?}"
     );
 }
@@ -491,7 +491,7 @@ fn prefix_matching_nothing_reports_oracle_error() {
         "detail must state the prefix-matched-nothing cause: {}",
         entry.detail
     );
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Fail);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
 }
 
 /// `exclude` subtracts from prefix-matched channels: watch the whole
@@ -690,7 +690,7 @@ fn declared_empty_surface_is_warn_only() {
         "remediation must name the role attributes: {}",
         entry.detail
     );
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Pass);
 }
 
 /// strict_warnings cannot escalate the empty surface either: an

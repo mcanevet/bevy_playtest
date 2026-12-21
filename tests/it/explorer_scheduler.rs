@@ -14,7 +14,7 @@
 use crate::common;
 
 use bevy::prelude::*;
-use bevy_playtest::driver::run_scenario;
+use bevy_playtest::run_scenario;
 
 /// The screen the game is on. Menu offers the opening key; Level
 /// offers the half-button; Won is the terminal.
@@ -371,13 +371,16 @@ fn explorer_coverage_is_deterministic_and_non_explorer_is_none() {
 fn explorer_crash_report_keeps_partial_coverage() {
     let _slot = common::run_slot();
     let mut app = game();
-    app.add_systems(Update, |state: Res<bevy_playtest::driver::RunState>| {
-        if state.frame >= 40 {
-            panic!("scripted explorer crash");
-        }
-    });
+    app.add_systems(
+        Update,
+        |state: Res<bevy_playtest::report::__internal::RunState>| {
+            if state.frame >= 40 {
+                panic!("scripted explorer crash");
+            }
+        },
+    );
     let report = run_scenario(&mut app, &scenario()).expect("crash run returns a report");
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Crash);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Crash);
     let coverage = report
         .coverage
         .expect("explorer crash report keeps its partial coverage");

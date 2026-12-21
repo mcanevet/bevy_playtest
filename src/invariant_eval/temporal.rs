@@ -53,7 +53,7 @@ struct T4Outcome {
 /// state machine per invariant, full-series observability flags
 /// for the vacuity audit).
 #[derive(Resource, Default)]
-pub struct TemporalBookkeeping {
+pub(crate) struct TemporalBookkeeping {
     /// Invariant name → the resource AND watched leaf resolved in
     /// at least one observed frame (existence evidence; the
     /// audit's anti-vacuity input).
@@ -95,7 +95,7 @@ pub struct TemporalBookkeeping {
 /// The per-invariant temporal state machine. `last` is the
 /// previous fully-observed (watched, driver) sample — the seam
 /// every driver-delta is attributed across.
-pub struct T4Machine {
+pub(crate) struct T4Machine {
     /// The previous fully-observed (watched, driver) sample.
     last: Option<(f64, f64)>,
     /// The frame of the last fully-observed sample (the drain's
@@ -122,7 +122,7 @@ impl T4Machine {
 }
 
 /// The operator phasing.
-pub enum T4Phase {
+pub(crate) enum T4Phase {
     /// response: idle (re-arms on the next rise above arm_above).
     ResponseIdle,
     /// response: armed at `armed_value` since `origin_driver`;
@@ -139,7 +139,7 @@ pub enum T4Phase {
 /// stagnant_resource recorder doctrine verbatim: read phase
 /// resolves leaves against the registry, write phase folds into
 /// the per-invariant machine).
-pub fn record_temporal_operators(world: &mut World, frame: u64, tps: u64) {
+pub(crate) fn record_temporal_operators(world: &mut World, frame: u64, tps: u64) {
     let invariants: Vec<Invariant> = world
         .get_resource::<ScenarioInvariants>()
         .map(|invariants| {
@@ -515,7 +515,7 @@ pub(crate) fn t4_driver_label(inv: &Invariant) -> String {
 /// - response: an armed obligation still open at run end is
 ///   judged if its span reached the window (the run ending is
 ///   not a service; time simply ran out).
-pub fn close_temporal_episodes(world: &mut World) {
+pub(crate) fn close_temporal_episodes(world: &mut World) {
     let invariants: Vec<Invariant> = world
         .get_resource::<ScenarioInvariants>()
         .map(|invariants| {
@@ -597,7 +597,7 @@ pub fn close_temporal_episodes(world: &mut World) {
 ///   proves nothing).
 /// - response never-armed: green — the fixture owns the
 ///   trigger-proof; no entry.
-pub fn audit_temporal_operators(
+pub(crate) fn audit_temporal_operators(
     invariants: &[Invariant],
     book: &TemporalBookkeeping,
     last_frame: u64,

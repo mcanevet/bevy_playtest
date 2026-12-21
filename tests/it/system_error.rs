@@ -8,8 +8,8 @@ use bevy_app::prelude::*;
 use bevy_ecs::error::{BevyError, ErrorContext, Severity};
 use bevy_ecs::prelude::*;
 use bevy_ecs::schedule::ScheduleLabel;
-use bevy_playtest::driver::run_scenario;
-use bevy_playtest::enums::PlaytestStatus;
+use bevy_playtest::report::PlaytestStatus;
+use bevy_playtest::run_scenario;
 use bevy_playtest::scenario::Scenario;
 use bevy_transform::prelude::Transform;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -265,7 +265,7 @@ fn early_return_restores_handler_resource_absence_or_value() {
             "duration_s":0.2,"tps":60}"#,
     )
     .expect("scenario parses");
-    let _env = EnvGuard::set(bevy_playtest::issues::ENV_ISSUES_FILE, "");
+    let _env = EnvGuard::set(bevy_playtest::battery::ENV_ISSUES_FILE, "");
     let err = run_scenario(&mut app, &named).unwrap_err();
     assert!(
         err.to_string()

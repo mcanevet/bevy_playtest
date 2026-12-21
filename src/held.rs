@@ -10,7 +10,7 @@
 //!
 //! ## Why a separate resource
 //!
-//! The accumulators live in their own [`HeldBookkeeping`] ECS
+//! The accumulators live in their own `HeldBookkeeping` ECS
 //! resource, deliberately SEPARATE from
 //! [`crate::invariant_eval::WatchedResources`]/[`crate::invariant_eval::WatchedInvariants`]:
 //! the existing watched state encodes verdict logic (episode firing,
@@ -231,7 +231,7 @@ type Extremum = (f64, u64);
 /// RULE'S OWN bookkeeping (`PairwiseBookkeeping`),
 /// not here: the fold sites (per-frame `apply_*_outcome` and the
 /// run-end drains) already own those books, so routing through
-/// [`HeldBookkeeping`] would nest resource scopes without buying
+/// `HeldBookkeeping` would nest resource scopes without buying
 /// anything — and those books survive to the collector as driver
 /// locals anyway.
 ///
@@ -343,7 +343,7 @@ impl EpisodeHeldStats {
 /// entity — matching the `frames_matched` semantics of the
 /// resource tier (existence evidence).
 #[derive(Resource, Default)]
-pub struct HeldBookkeeping {
+pub(crate) struct HeldBookkeeping {
     /// Invariant name → count of frames the resource resolved and
     /// the leaf was read.
     pub frames_matched: std::collections::HashMap<String, u64>,
@@ -475,7 +475,7 @@ impl HeldBooks {
 
 /// The tier bookkeepings `collect` cross-references, bundled so the
 /// collector's signature stays inside clippy's argument budget.
-pub struct HeldSources<'a> {
+pub(crate) struct HeldSources<'a> {
     /// Resource-tier bookkeeping (`WatchedResources`).
     pub watched: &'a crate::invariant_eval::WatchedResources,
     /// Component-tier bookkeeping (`WatchedInvariants`).

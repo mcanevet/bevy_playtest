@@ -126,14 +126,14 @@ mod entities_on_screen_tests {
     /// The dump seam: the report's serialized `entities_on_screen`
     /// field. RED today: the key is absent, so this returns
     /// `Value::Null` and every twin fails naming the missing dump.
-    fn dump_of(report: &bevy_playtest::state::PlaytestReport) -> serde_json::Value {
+    fn dump_of(report: &bevy_playtest::report::PlaytestReport) -> serde_json::Value {
         let json = serde_json::to_value(report).expect("report serializes");
         json.get("entities_on_screen")
             .cloned()
             .unwrap_or(serde_json::Value::Null)
     }
 
-    fn require_dump(report: &bevy_playtest::state::PlaytestReport) -> serde_json::Value {
+    fn require_dump(report: &bevy_playtest::report::PlaytestReport) -> serde_json::Value {
         let dump = dump_of(report);
         assert!(
             dump.is_object(),
@@ -364,7 +364,7 @@ mod entities_on_screen_tests {
     // is the honest shape.
     #[test]
     fn crash_stub_report_has_no_entities_on_screen_key() {
-        let stub = bevy_playtest::state::PlaytestReport::crashed_empty();
+        let stub = bevy_playtest::report::PlaytestReport::crashed_empty();
         let json = serde_json::to_value(&stub).expect("stub serializes");
         assert!(
             json.get("entities_on_screen").is_none(),
@@ -438,7 +438,7 @@ mod entities_on_screen_tests {
                 Name::new("ProbeAvatar"),
                 Sprite::from_color(Color::WHITE, Vec2::new(8., 8.)),
                 Transform::from_xyz(0., 0., 0.),
-                bevy_playtest::injected::HarnessInjected,
+                bevy_playtest::report::__internal::HarnessInjected,
             ));
         });
         let report = run_scenario(&mut app, &scenario(1.0)).expect("run completes");
@@ -471,7 +471,7 @@ mod entities_on_screen_tests {
             bevy_app::Update,
             |mut commands: Commands,
              mut late: ResMut<LateSpawn>,
-             run_state: Option<Res<bevy_playtest::driver::RunState>>| {
+             run_state: Option<Res<bevy_playtest::report::__internal::RunState>>| {
                 if late.done {
                     return;
                 }

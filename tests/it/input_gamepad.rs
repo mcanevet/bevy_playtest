@@ -69,7 +69,7 @@ use crate::common;
 use bevy::ecs::message::MessageReader;
 use bevy::input::gamepad::{Gamepad, GamepadAxis, GamepadButton};
 use bevy::prelude::*;
-use bevy_playtest::replay::run_scenario_verified;
+use bevy_playtest::report::run_scenario_verified;
 use bevy_playtest::run_scenario;
 use bevy_playtest::scenario::Scenario;
 use bevy_transform::prelude::Transform;
@@ -141,7 +141,7 @@ fn pad_probe(
 /// (and determinism). This is also the recommended consumer shape
 /// for headless runs; the schema page documents it.
 fn gamepad_fixture_app() -> App {
-    bevy_playtest::sinks::ensure_global_subscriber();
+    bevy_playtest::report::__internal::ensure_global_subscriber();
     let mut app = App::new();
     app.add_plugins(
         bevy::DefaultPlugins
@@ -387,7 +387,7 @@ fn scripted_gamepad_scenario_is_replay_determinate() {
         run_scenario_verified(gamepad_fixture_app, &scenario).expect("verified run completes");
     assert_eq!(
         report.status,
-        bevy_playtest::enums::PlaytestStatus::Pass,
+        bevy_playtest::report::PlaytestStatus::Pass,
         "{:?}",
         report.violations
     );

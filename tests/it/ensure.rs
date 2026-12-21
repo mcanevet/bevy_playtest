@@ -60,10 +60,10 @@ use crate::common;
 
 use bevy_app::App;
 use bevy_ecs::prelude::*;
-use bevy_playtest::driver::run_scenario;
 use bevy_playtest::minimize::replay_scenario;
+use bevy_playtest::report::PlaytestReport;
+use bevy_playtest::run_scenario;
 use bevy_playtest::scenario::Scenario;
-use bevy_playtest::state::PlaytestReport;
 use bevy_reflect::Reflect;
 use bevy_transform::prelude::Transform;
 use std::process::Command;
@@ -117,7 +117,7 @@ fn wiggle_background(mut q: Query<&mut Transform, With<EnMover>>) {
 /// (apply before the first update) is clobbered and the T1 twin
 /// discriminates the timing.
 fn app_fixture() -> App {
-    bevy_playtest::sinks::ensure_global_subscriber();
+    bevy_playtest::report::__internal::ensure_global_subscriber();
     let mut app = App::new();
     app.register_type::<EnScore>();
     app.register_type::<EnTotal>();
@@ -312,7 +312,7 @@ fn t_ensure_1_application_applies_all_three_ops_at_seed_frame_one() {
     // and misses the deadline.
     assert_eq!(
         report.status,
-        bevy_playtest::enums::PlaytestStatus::Pass,
+        bevy_playtest::report::PlaytestStatus::Pass,
         "the total_witness resource_check must hold on a properly \
          seeded run — a skip-apply or T0 mutant fails it instead"
     );
@@ -705,7 +705,7 @@ fn t_ensure_4_minimized_regression_reproduces_via_the_seed() {
         run_scenario(&mut app, &scenario).expect("seeded run executes once the machinery lands");
     assert_eq!(
         report.status,
-        bevy_playtest::enums::PlaytestStatus::Fail,
+        bevy_playtest::report::PlaytestStatus::Fail,
         "the planted 42 must trip the equals-0 rule — the failure IS the seed"
     );
     let outcome = bevy_playtest::minimize::minimize_failure_with_budget(
@@ -723,7 +723,7 @@ fn t_ensure_4_minimized_regression_reproduces_via_the_seed() {
     let rerun = run_scenario(&mut app2, &outcome.regression_scenario).expect("regression re-runs");
     assert_eq!(
         rerun.status,
-        bevy_playtest::enums::PlaytestStatus::Fail,
+        bevy_playtest::report::PlaytestStatus::Fail,
         "the regression's ensure section must still plant the failing state"
     );
 }
@@ -749,7 +749,7 @@ fn t_ensure_5_verify_replay_passes_agree_on_a_seeded_scenario() {
         s.verify_replay = true;
         s
     };
-    let report = bevy_playtest::replay::run_scenario_verified(app_fixture, &scenario)
+    let report = bevy_playtest::report::run_scenario_verified(app_fixture, &scenario)
         .expect("two-pass verify executes once the ensure machinery lands");
     assert_eq!(
         report.replay_verified,
@@ -1054,7 +1054,7 @@ fn t_ensure_8_selectors_judge_seeded_entities_as_game_state() {
     );
     assert_eq!(
         report.status,
-        bevy_playtest::enums::PlaytestStatus::Fail,
+        bevy_playtest::report::PlaytestStatus::Fail,
         "a seeded violation fails the run — the positive control both \
          proves seeding happened and that oracles see it"
     );
@@ -1084,7 +1084,7 @@ fn t_ensure_8_selectors_judge_seeded_entities_as_game_state() {
 #[test]
 fn t_ensure_8_seeded_pose_participates_in_the_replay_fingerprint() {
     let _slot = common::run_slot();
-    use bevy_playtest::replay::ReplaySeries;
+    use bevy_playtest::report::ReplaySeries;
 
     fn series_of(ensure: bool) -> Vec<u64> {
         let mut app = app_fixture();
@@ -1102,8 +1102,7 @@ fn t_ensure_8_seeded_pose_participates_in_the_replay_fingerprint() {
             )
             .unwrap()
         };
-        let _report =
-            bevy_playtest::driver::run_scenario(&mut app, &scenario).expect("run executes");
+        let _report = bevy_playtest::run_scenario(&mut app, &scenario).expect("run executes");
         app.world_mut()
             .remove_resource::<ReplaySeries>()
             .map(|s| s.0.iter().map(|f| f.hash).collect())

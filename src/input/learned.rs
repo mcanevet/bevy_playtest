@@ -85,7 +85,7 @@ impl PolicyStateKey {
         Self(h)
     }
 
-    #[cfg(test)]
+    #[cfg(any(test, feature = "tooling"))]
     pub(crate) fn test(value: u64) -> Self {
         Self(value)
     }
@@ -544,8 +544,8 @@ fn splitmix64(mut z: u64) -> u64 {
     z ^ (z >> 31)
 }
 
-#[cfg(test)]
-pub(crate) fn test_summary() -> LearnedSummary {
+#[cfg(any(test, feature = "tooling"))]
+pub fn test_summary() -> LearnedSummary {
     let mut p = LearnedPolicy::new(1);
     let s0 = PolicyStateKey::test(500);
     let s1 = PolicyStateKey::test(501);

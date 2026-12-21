@@ -44,7 +44,7 @@ fn warm_up_plugins(app: &mut App) {
 }
 
 fn gpu_app(setup: impl FnOnce(&mut App) + Send + Sync + 'static) -> App {
-    bevy_playtest::sinks::ensure_global_subscriber();
+    bevy_playtest::report::__internal::ensure_global_subscriber();
     let mut app = App::new();
     app.add_plugins(
         bevy::DefaultPlugins
@@ -121,7 +121,7 @@ fn never_landing_capture_is_a_gating_finding() {
     if has_finding {
         assert_ne!(
             report.status,
-            bevy_playtest::enums::PlaytestStatus::Pass,
+            bevy_playtest::report::PlaytestStatus::Pass,
             "capture_unfulfilled is a GATING finding (D6a)"
         );
         assert!(
@@ -180,7 +180,7 @@ fn landed_captures_never_flip_a_pass_by_themselves() {
             Vec::<&str>::new(),
             "a landed capture on a clean scene emits no capture findings"
         );
-        assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
+        assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Pass);
     } else {
         assert_eq!(
             capture_findings,
@@ -385,7 +385,7 @@ fn renderless_app_leaves_captures_silent_not_failing() {
     let _slot = common::run_slot();
 
     let mut app = App::new();
-    bevy_playtest::sinks::ensure_global_subscriber();
+    bevy_playtest::report::__internal::ensure_global_subscriber();
     app.add_systems(
         Update,
         |mut q: Query<&mut bevy_transform::prelude::Transform>| {
@@ -465,7 +465,7 @@ fn clear_only_capture_trips_tripwire_unless_opted_out() {
     if trip {
         assert_ne!(
             report.status,
-            bevy_playtest::enums::PlaytestStatus::Pass,
+            bevy_playtest::report::PlaytestStatus::Pass,
             "capture_clear_trap is GATING (D5)"
         );
     }
@@ -591,11 +591,14 @@ fn captures_before_panic_survive() {
         });
         // Panics at frame 30: the frame-10 capture must have landed
         // long before and survive the crash.
-        app.add_systems(Update, |state: Res<bevy_playtest::driver::RunState>| {
-            if state.frame == 30 {
-                panic!("scripted mid-run crash");
-            }
-        });
+        app.add_systems(
+            Update,
+            |state: Res<bevy_playtest::report::__internal::RunState>| {
+                if state.frame == 30 {
+                    panic!("scripted mid-run crash");
+                }
+            },
+        );
     });
 
     let scenario = scenario_with_captures(&format!(
@@ -870,7 +873,8 @@ fn transition_capture_multi_fire_occurrences_survive() {
         // Three flips: frames 15, 25, 35.
         app.add_systems(
             Update,
-            |state: Res<bevy_playtest::driver::RunState>, mut f: ResMut<FlipCounter>| {
+            |state: Res<bevy_playtest::report::__internal::RunState>,
+             mut f: ResMut<FlipCounter>| {
                 if [15u64, 25, 35].contains(&state.frame) {
                     f.0 += 1;
                 }
@@ -939,7 +943,8 @@ fn rapid_transitions_queue_both_occurrences() {
         // Back-to-back flips: frames 15 and 16.
         app.add_systems(
             Update,
-            |state: Res<bevy_playtest::driver::RunState>, mut f: ResMut<FlipCounter>| {
+            |state: Res<bevy_playtest::report::__internal::RunState>,
+             mut f: ResMut<FlipCounter>| {
                 if [15u64, 16].contains(&state.frame) {
                     f.0 += 1;
                 }
@@ -1009,7 +1014,8 @@ fn queued_occurrence_miss_is_disclosed_not_erased() {
         // ever dispatch.
         app.add_systems(
             Update,
-            |state: Res<bevy_playtest::driver::RunState>, mut f: ResMut<FlipCounter>| {
+            |state: Res<bevy_playtest::report::__internal::RunState>,
+             mut f: ResMut<FlipCounter>| {
                 if [15u64, 59].contains(&state.frame) {
                     f.0 += 1;
                 }
@@ -1101,7 +1107,8 @@ fn clean_multifire_run_must_pass_with_no_findings() {
         // Three flips: frames 15, 25, 35.
         app.add_systems(
             Update,
-            |state: Res<bevy_playtest::driver::RunState>, mut f: ResMut<FlipCounter>| {
+            |state: Res<bevy_playtest::report::__internal::RunState>,
+             mut f: ResMut<FlipCounter>| {
                 if [15u64, 25, 35].contains(&state.frame) {
                     f.0 += 1;
                 }
@@ -1141,7 +1148,7 @@ fn clean_multifire_run_must_pass_with_no_findings() {
     );
     assert_eq!(
         report.status,
-        bevy_playtest::enums::PlaytestStatus::Pass,
+        bevy_playtest::report::PlaytestStatus::Pass,
         "a fully-landed capture set must not flip the run to FAIL"
     );
 }
@@ -1175,7 +1182,8 @@ fn partial_fulfillment_findings_must_match_landed_counts() {
         // cannot re-arm before the run ends.
         app.add_systems(
             Update,
-            |state: Res<bevy_playtest::driver::RunState>, mut f: ResMut<FlipCounter>| {
+            |state: Res<bevy_playtest::report::__internal::RunState>,
+             mut f: ResMut<FlipCounter>| {
                 if [15u64, 59].contains(&state.frame) {
                     f.0 += 1;
                 }

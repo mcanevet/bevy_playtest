@@ -49,8 +49,8 @@ use crate::common;
 use bevy_app::prelude::*;
 use bevy_ecs::message::{MessageReader, MessageWriter, Messages};
 use bevy_ecs::prelude::*;
-use bevy_playtest::driver::run_scenario;
-use bevy_playtest::enums::PlaytestStatus;
+use bevy_playtest::report::PlaytestStatus;
+use bevy_playtest::run_scenario;
 use bevy_playtest::scenario::Scenario;
 use bevy_transform::prelude::Transform;
 
@@ -268,13 +268,13 @@ fn late_read_channel_never_fires() {
         Update,
         (
             |mut writer: MessageWriter<HsLateSignal>,
-             state: Res<bevy_playtest::driver::RunState>| {
+             state: Res<bevy_playtest::report::__internal::RunState>| {
                 if state.frame < 3 {
                     writer.write(HsLateSignal);
                 }
             },
             |mut reader: MessageReader<HsLateSignal>,
-             state: Res<bevy_playtest::driver::RunState>| {
+             state: Res<bevy_playtest::report::__internal::RunState>| {
                 if state.frame > 10 {
                     for _e in reader.read() {}
                 }

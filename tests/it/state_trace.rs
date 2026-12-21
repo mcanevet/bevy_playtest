@@ -8,7 +8,7 @@ use crate::common;
 
 use bevy::prelude::*;
 use bevy::state::app::StatesPlugin;
-use bevy_playtest::driver::run_scenario;
+use bevy_playtest::run_scenario;
 
 #[derive(States, Default, Debug, Clone, PartialEq, Eq, Hash)]
 enum Phase {

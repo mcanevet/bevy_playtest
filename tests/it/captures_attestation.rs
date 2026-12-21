@@ -132,7 +132,7 @@ fn warm_up_plugins(app: &mut App) {
 }
 
 fn gpu_app(setup: impl FnOnce(&mut App) + Send + Sync + 'static) -> App {
-    bevy_playtest::sinks::ensure_global_subscriber();
+    bevy_playtest::report::__internal::ensure_global_subscriber();
     let mut app = App::new();
     app.add_plugins(
         bevy::DefaultPlugins
@@ -297,7 +297,7 @@ fn row_digest_equals_recomputed_hash_of_persisted_png() {
     });
     let rgba = img.to_rgba8();
     let (w, h) = (rgba.width(), rgba.height());
-    let recomputed = bevy_playtest::discovery::capture_rig::phash_4b(rgba.as_raw(), w, h)
+    let recomputed = bevy_playtest::report::__internal::phash_4b(rgba.as_raw(), w, h)
         .expect("the decoded PNG is hashable");
     assert_eq!(
         digest, recomputed,
@@ -422,7 +422,7 @@ fn same_seed_reruns_produce_byte_identical_manifests() {
     // only the run-allocated outdir masked; every other field is
     // run-stable (tag, frames, digest, width, height, caption,
     // png_file_name, status).
-    let mask = |report: &bevy_playtest::state::PlaytestReport| -> serde_json::Value {
+    let mask = |report: &bevy_playtest::report::PlaytestReport| -> serde_json::Value {
         let mut v = serde_json::to_value(&report.captures).unwrap();
         for row in v.as_array_mut().expect("rows").iter_mut() {
             row["outdir"] = serde_json::Value::Null;
@@ -523,7 +523,7 @@ fn unwritable_root_row_attests_failure_not_silence() {
         "the digest IS present: no absence reason rides the row"
     );
     // Round-trip: the honest-absence row survives serde intact.
-    let back = serde_json::from_value::<Vec<bevy_playtest::state::ReportCapture>>(
+    let back = serde_json::from_value::<Vec<bevy_playtest::report::ReportCapture>>(
         serde_json::to_value(&report.captures).unwrap(),
     )
     .unwrap();
@@ -553,7 +553,7 @@ fn pre_rider_report_row_json_still_deserializes() {
             "outdir": "/tmp/bevy_playtest/captures/demo/0"
         }
     ]"#;
-    let rows: Vec<bevy_playtest::state::ReportCapture> =
+    let rows: Vec<bevy_playtest::report::ReportCapture> =
         serde_json::from_str(pre_rider).expect("pre-rider row JSON deserializes");
     let row = &rows[0];
     // Hand-derived expectations (the 0.30 wire contract, frozen):
@@ -578,9 +578,9 @@ fn pre_rider_report_row_json_still_deserializes() {
 
     // And a full PRE-RIDER REPORT round-trips through the
     // current constructor: schema_version stays 1.
-    let old = bevy_playtest::state::PlaytestReport::crashed_empty();
+    let old = bevy_playtest::report::PlaytestReport::crashed_empty();
     let json = serde_json::to_string(&old).unwrap();
-    let back: bevy_playtest::state::PlaytestReport = serde_json::from_str(&json).unwrap();
+    let back: bevy_playtest::report::PlaytestReport = serde_json::from_str(&json).unwrap();
     assert_eq!(back.schema_version, 1);
     assert!(back.captures.is_empty());
 }
@@ -694,7 +694,7 @@ fn contended_capture_welds_the_state_digest_at_requested_not_landed() {
         });
         app.add_systems(
             Update,
-            |state: Res<bevy_playtest::driver::RunState>,
+            |state: Res<bevy_playtest::report::__internal::RunState>,
              mut q: Query<&mut Transform, With<bevy::sprite::Sprite>>| {
                 for mut t in q.iter_mut() {
                     t.translation.x = state.frame as f32;

@@ -32,7 +32,7 @@ fn main() {
     app.add_systems(
         Startup,
         move |pass: Option<Res<bevy_playtest::ReplayPass>>,
-              state: Option<Res<bevy_playtest::driver::RunState>>| {
+              state: Option<Res<bevy_playtest::report::__internal::RunState>>| {
             let observed = match (&pass, &state) {
                 (Some(p), Some(s)) => {
                     format!("pass={:?} before_first_update={}", p.0, s.frame == 0)

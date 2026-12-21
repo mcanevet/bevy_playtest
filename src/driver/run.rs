@@ -372,7 +372,7 @@ pub(super) struct PendingPhantomCrossing {
 
 /// Welford statistics for frame timing.
 #[derive(Default)]
-pub struct FrameTimingStats {
+pub(crate) struct FrameTimingStats {
     pub mean: f64,
     pub m2: f64,
     pub count: u64,

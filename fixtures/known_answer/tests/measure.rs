@@ -17,7 +17,7 @@
 
 mod support;
 
-use bevy_playtest::discovery::surface::{DiscoveryFindingKind, Evidence};
+use bevy_playtest::discovery::{DiscoveryFindingKind, Evidence};
 use std::collections::BTreeSet;
 use support::{Context, EffectClass};
 
@@ -49,7 +49,7 @@ fn ground_truth_vocabularies_are_closed() {
 
 /// Run the fixture under the deterministic LW-lens scenario —
 /// single-sourced in `tests/support` (measure + mutation share it).
-fn run_lw_lens(tag: &str) -> bevy_playtest::state::PlaytestReport {
+fn run_lw_lens(tag: &str) -> bevy_playtest::report::PlaytestReport {
     support::run_lw_lens(tag)
 }
 
@@ -213,7 +213,7 @@ fn lw_reconcile_lens_known_answer_commitments() {
 
     // Alarm precision: exactly ONE DeclaredButDead (L1 KeyN) in the
     // pristine run — zero false taps keeps the alarm channel alive.
-    let alarms: Vec<&bevy_playtest::discovery::surface::DiscoveryFinding> = rec_a
+    let alarms: Vec<&bevy_playtest::discovery::DiscoveryFinding> = rec_a
         .findings
         .iter()
         .filter(|f| matches!(f.kind, DiscoveryFindingKind::DeclaredButDead))

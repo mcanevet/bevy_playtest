@@ -25,7 +25,7 @@ use crate::common;
 use bevy_app::prelude::*;
 use bevy_ecs::prelude::*;
 use bevy_playtest::{
-    enums::PlaytestStatus, run_scenario, scenario::Scenario, state::PlaytestReport,
+    report::PlaytestReport, report::PlaytestStatus, run_scenario, scenario::Scenario,
 };
 use bevy_transform::prelude::*;
 
@@ -40,7 +40,7 @@ fn frozen_scenario(record_digest: bool) -> Scenario {
     .unwrap()
 }
 
-fn frozen_entry(report: &PlaytestReport) -> &bevy_playtest::state::ViolationEntry {
+fn frozen_entry(report: &PlaytestReport) -> &bevy_playtest::report::ViolationEntry {
     report
         .violations
         .iter()
@@ -52,7 +52,7 @@ fn frozen_entry(report: &PlaytestReport) -> &bevy_playtest::state::ViolationEntr
 /// mutated every frame — the exact field-report shape. Only the
 /// broadened digest can see the ticking clock.
 fn match_clock_app() -> App {
-    bevy_playtest::sinks::ensure_global_subscriber();
+    bevy_playtest::report::__internal::ensure_global_subscriber();
     #[derive(Resource, Debug, bevy_reflect::Reflect)]
     #[reflect(bevy_ecs::reflect::ReflectResource)]
     struct MatchClock(f32);
@@ -76,7 +76,7 @@ fn match_clock_app() -> App {
 
 /// A fully static game: nothing changes anywhere, digest included.
 fn static_app() -> App {
-    bevy_playtest::sinks::ensure_global_subscriber();
+    bevy_playtest::report::__internal::ensure_global_subscriber();
     let mut app = App::new();
     app.world_mut().spawn(Transform::from_xyz(1.0, 2.0, 0.0));
     app
@@ -198,7 +198,7 @@ fn stepping_without_digest_stays_honest_unknown() {
 #[test]
 fn inert_probe_lull_under_bounded_window_stays_idle_advisory() {
     let _slot = common::run_slot();
-    bevy_playtest::sinks::ensure_global_subscriber();
+    bevy_playtest::report::__internal::ensure_global_subscriber();
     let mut app = App::new();
     app.world_mut().spawn(Transform::from_xyz(0.0, 0.0, 0.0));
     // Grace 0.4s = 24 frames, probing grace = 48 frames; 0.65s = 39
@@ -233,7 +233,7 @@ fn inert_probe_lull_under_bounded_window_stays_idle_advisory() {
 #[test]
 fn static_world_with_explorer_gates_within_bounded_horizon() {
     let _slot = common::run_slot();
-    bevy_playtest::sinks::ensure_global_subscriber();
+    bevy_playtest::report::__internal::ensure_global_subscriber();
     let mut app = App::new();
     app.world_mut().spawn(Transform::from_xyz(0.0, 0.0, 0.0));
     // Grace 24 frames, probing grace 48 frames: gating must arrive
@@ -277,7 +277,7 @@ fn interior_silent_frame_digest_change_counts_as_stepping() {
     #[reflect(bevy_ecs::reflect::ReflectResource)]
     struct TicksOnce(f32);
 
-    bevy_playtest::sinks::ensure_global_subscriber();
+    bevy_playtest::report::__internal::ensure_global_subscriber();
     let mut app = App::new();
     app.world_mut()
         .get_resource_or_insert_with(AppTypeRegistry::default)
@@ -288,7 +288,7 @@ fn interior_silent_frame_digest_change_counts_as_stepping() {
     app.world_mut().spawn(Transform::from_xyz(0.0, 0.0, 0.0));
     app.add_systems(
         Update,
-        |state: Res<bevy_playtest::driver::RunState>,
+        |state: Res<bevy_playtest::report::__internal::RunState>,
          mut q: Query<&mut Transform>,
          mut clock: ResMut<TicksOnce>| {
             // Move through tick 9 (activity), then go silent…

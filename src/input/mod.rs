@@ -9,9 +9,6 @@
 //! games read exist, and runs Bevy's translation systems on apps that
 //! have no `InputPlugin` (e.g. `MinimalPlugins`).
 
-#[cfg(feature = "fuzz")]
-pub mod action;
-#[cfg(not(feature = "fuzz"))]
 pub(crate) mod action;
 pub(crate) mod adapter;
 pub(crate) mod archive;
@@ -36,7 +33,7 @@ use bevy_input::prelude::ButtonInput;
 /// Register the input channels and resources the bots write and games
 /// read, plus Bevy's translation systems when the app has no
 /// `InputPlugin`.
-pub(crate) fn prepare_channels(app: &mut App) {
+pub fn prepare_channels(app: &mut App) {
     // The harness writes keyboard messages; ensure they are registered
     // even on apps that never set up input. Games commonly read
     // ButtonInput<KeyCode>; MinimalPlugins lacks InputPlugin, so the

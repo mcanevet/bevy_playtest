@@ -25,8 +25,8 @@ use crate::common;
 
 use bevy_app::prelude::*;
 use bevy_ecs::prelude::*;
-use bevy_playtest::driver::run_scenario;
-use bevy_playtest::enums::PlaytestStatus;
+use bevy_playtest::report::PlaytestStatus;
+use bevy_playtest::run_scenario;
 use bevy_playtest::scenario::{Scenario, ScenarioError};
 use bevy_reflect::Reflect;
 use bevy_transform::prelude::*;

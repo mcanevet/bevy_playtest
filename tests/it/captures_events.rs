@@ -57,7 +57,7 @@ fn warm_up_plugins(app: &mut App) {
 }
 
 fn gpu_app(setup: impl FnOnce(&mut App) + Send + Sync + 'static) -> App {
-    bevy_playtest::sinks::ensure_global_subscriber();
+    bevy_playtest::report::__internal::ensure_global_subscriber();
     let mut app = App::new();
     app.add_plugins(
         bevy::DefaultPlugins
@@ -111,7 +111,7 @@ fn event_fired_at_frame_lands_capture() {
         // Fire the message at a deterministic mid-run frame.
         app.add_systems(
             Update,
-            |state: Res<bevy_playtest::driver::RunState>,
+            |state: Res<bevy_playtest::report::__internal::RunState>,
              mut writer: bevy_ecs::prelude::MessageWriter<ObjectiveWon>| {
                 if state.frame == 30 {
                     writer.write(ObjectiveWon);
@@ -252,7 +252,7 @@ fn event_fires_twice_both_occurrences_land() {
         });
         app.add_systems(
             Update,
-            |state: Res<bevy_playtest::driver::RunState>,
+            |state: Res<bevy_playtest::report::__internal::RunState>,
              mut writer: bevy_ecs::prelude::MessageWriter<ObjectiveWon>| {
                 if [30u64, 45].contains(&state.frame) {
                     writer.write(ObjectiveWon);
@@ -317,7 +317,7 @@ fn clean_event_run_is_pass_with_zero_capture_findings() {
         });
         app.add_systems(
             Update,
-            |state: Res<bevy_playtest::driver::RunState>,
+            |state: Res<bevy_playtest::report::__internal::RunState>,
              mut writer: bevy_ecs::prelude::MessageWriter<ObjectiveWon>| {
                 if [20u64, 50].contains(&state.frame) {
                     writer.write(ObjectiveWon);
@@ -353,7 +353,7 @@ fn clean_event_run_is_pass_with_zero_capture_findings() {
     );
     assert_eq!(
         report.status,
-        bevy_playtest::enums::PlaytestStatus::Pass,
+        bevy_playtest::report::PlaytestStatus::Pass,
         "capture machinery never flips a pass by itself (verdict \
          isolation)"
     );

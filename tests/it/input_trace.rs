@@ -25,12 +25,12 @@
 use crate::common;
 
 use bevy_app::App;
+use bevy_playtest::report::{InputDeliveryStatus, InputTraceEntry};
 use bevy_playtest::run_scenario;
 use bevy_playtest::scenario::Scenario;
-use bevy_playtest::state::{InputDeliveryStatus, InputTraceEntry};
 
 fn minimal_app() -> App {
-    bevy_playtest::sinks::ensure_global_subscriber();
+    bevy_playtest::report::__internal::ensure_global_subscriber();
     App::new()
 }
 
@@ -50,7 +50,7 @@ fn spawn_observable_entity(app: &mut App) {
 }
 
 fn trace_of<'a>(
-    report: &'a bevy_playtest::state::PlaytestReport,
+    report: &'a bevy_playtest::report::PlaytestReport,
     code: &str,
 ) -> Vec<&'a InputTraceEntry> {
     report
@@ -123,7 +123,7 @@ fn wiped_channel_marks_every_press_undelivered() {
     // read raw messages instead).
     assert_eq!(
         report.status,
-        bevy_playtest::enums::PlaytestStatus::Pass,
+        bevy_playtest::report::PlaytestStatus::Pass,
         "input_undelivered is informational: {report:?}"
     );
 }
@@ -164,7 +164,7 @@ fn healthy_presses_trace_delivered() {
         "no finding on the healthy graph: {:?}",
         report.violations,
     );
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Pass);
 }
 
 /// Mouse clicks ride the same trace: a delivered in-place click

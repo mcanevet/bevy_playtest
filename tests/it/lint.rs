@@ -8,7 +8,7 @@
 
 use crate::common;
 use bevy_playtest::plugin::{exit_code, ENV_LINT, ENV_REPORT, ENV_SCENARIO};
-use bevy_playtest::rules::Rule;
+use bevy_playtest::report::Rule;
 use bevy_playtest::scenario::{lint_scenario, validate_scenario, Scenario, ScenarioError};
 use std::path::PathBuf;
 use std::process::Command;

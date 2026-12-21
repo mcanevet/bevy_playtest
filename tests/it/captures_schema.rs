@@ -212,7 +212,7 @@ fn report_without_captures_field_deserializes_clean() {
         "action_log": [],
         "harness_mode": "in_process"
     }"#;
-    let report: bevy_playtest::state::PlaytestReport =
+    let report: bevy_playtest::report::PlaytestReport =
         serde_json::from_str(legacy).expect("legacy report must parse");
     assert!(report.captures.is_empty());
 }
@@ -222,8 +222,8 @@ fn report_without_captures_field_deserializes_clean() {
 /// pre-capture era, the T6 pin).
 #[test]
 fn captureless_report_serializes_without_captures_key() {
-    let mut report = bevy_playtest::state::PlaytestReport::crashed_empty();
-    report.status = bevy_playtest::enums::PlaytestStatus::Pass;
+    let mut report = bevy_playtest::report::PlaytestReport::crashed_empty();
+    report.status = bevy_playtest::report::PlaytestStatus::Pass;
     report.captures = vec![];
     let ser = serde_json::to_string(&report).unwrap();
     assert!(
@@ -231,7 +231,7 @@ fn captureless_report_serializes_without_captures_key() {
         "capture-less reports must not carry a captures key, got: {ser}"
     );
     // Round-trip: the serialized form parses back cleanly.
-    let back: bevy_playtest::state::PlaytestReport = serde_json::from_str(&ser).unwrap();
+    let back: bevy_playtest::report::PlaytestReport = serde_json::from_str(&ser).unwrap();
     assert!(back.captures.is_empty());
 }
 
@@ -275,7 +275,7 @@ fn captures_resolution_parses_when_authored() {
 /// serialize — pre-persistence-era reports stay byte-compatible.
 #[test]
 fn report_row_outdir_round_trips_and_hides_when_absent() {
-    let row = bevy_playtest::state::ReportCapture {
+    let row = bevy_playtest::report::ReportCapture {
         tag: "evidence".into(),
         requested_frame: 42,
         landed_frame: 44,
@@ -294,10 +294,10 @@ fn report_row_outdir_round_trips_and_hides_when_absent() {
         ser.contains("\"outdir\""),
         "authored outdir serializes: {ser}"
     );
-    let back: bevy_playtest::state::ReportCapture = serde_json::from_str(&ser).unwrap();
+    let back: bevy_playtest::report::ReportCapture = serde_json::from_str(&ser).unwrap();
     assert_eq!(back.outdir.as_deref(), Some("/root/my-scenario/3"));
     // Absence hides: pre-persistence reports byte-compatible.
-    let row = bevy_playtest::state::ReportCapture {
+    let row = bevy_playtest::report::ReportCapture {
         outdir: None,
         tag: "evidence".into(),
         requested_frame: 42,

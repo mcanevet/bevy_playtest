@@ -32,7 +32,7 @@ use crate::common;
 
 use bevy_app::prelude::*;
 use bevy_ecs::prelude::*;
-use bevy_playtest::driver::run_scenario;
+use bevy_playtest::run_scenario;
 use bevy_playtest::scenario::{validate_scenario, ScenarioError};
 use bevy_reflect::Reflect;
 use bevy_transform::prelude::Transform;
@@ -149,7 +149,7 @@ fn union_unknown_name_rejects_the_whole_rule_naming_it() {
         "marker_union__union_unknown_name_rejects_the_whole_rule_naming_it",
         &report,
     );
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Fail);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
     let finding = report
         .violations
         .iter()
@@ -208,7 +208,7 @@ fn union_pairwise_fires_on_cross_marker_overlap() {
         "min_distance": 1.0,
         "window_s": 1.0"#;
     let report = run_scenario(&mut app, &scenario_with_invariant(inv)).unwrap();
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Fail);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
     assert!(
         report
             .violations
@@ -231,7 +231,7 @@ fn union_pairwise_fires_on_same_marker_overlap() {
     // The ALL-PAIRS default must fire on the same-marker (A/A)
     // overlaps TOO (A1-A2 are 0.2 apart, under min 1.0).
     let report = run_scenario(&mut app, &scenario_with_invariant(inv)).unwrap();
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Fail);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
     assert!(
         report
             .violations
@@ -259,7 +259,7 @@ fn cross_population_only_skips_same_population_pairs() {
     let report = run_scenario(&mut app, &scenario_with_invariant(inv)).unwrap();
     // Expected: A1/B is 0.2 → fires; A1/A2 is 0.2 → SKIPPED
     // (same population). Exactly the cross violation remains.
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Fail);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
     let pw = report
         .violations
         .iter()
@@ -303,7 +303,7 @@ fn never_instantiated_union_member_contributes_nothing() {
         "min_distance": 1.0,
         "window_s": 1.0"#;
     let report = run_scenario(&mut app, &scenario_with_invariant(inv)).unwrap();
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Fail);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
     assert!(
         report
             .violations
@@ -342,7 +342,7 @@ fn union_nodes_in_bounds_fires_and_audit_stays_quiet() {
         "min_y": -10.0, "max_y": 10.0,
         "min_z": -10.0, "max_z": 10.0"#;
     let report = run_scenario(&mut app, &scenario_with_invariant(inv)).unwrap();
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Fail);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
     assert!(
         report
             .violations
@@ -371,7 +371,7 @@ fn union_nodes_in_bounds_green_is_not_vacuous() {
         "min_y": -10.0, "max_y": 10.0,
         "min_z": -10.0, "max_z": 10.0"#;
     let report = run_scenario(&mut app, &scenario_with_invariant(inv)).unwrap();
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Pass);
     assert!(
         !report
             .violations
@@ -400,7 +400,7 @@ fn findings_render_the_union_not_all() {
         "min_distance": 1.0,
         "window_s": 1.0"#;
     let report = run_scenario(&mut app, &scenario_with_invariant(inv)).unwrap();
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Pass);
     let held = report
         .held_invariants
         .iter()
@@ -442,7 +442,7 @@ fn partially_instantiated_union_is_not_vacuous() {
     let report = run_scenario(&mut app, &scenario_with_invariant(inv)).unwrap();
     assert_eq!(
         report.status,
-        bevy_playtest::enums::PlaytestStatus::Pass,
+        bevy_playtest::report::PlaytestStatus::Pass,
         "violations: {:?}",
         report
             .violations
@@ -487,7 +487,7 @@ fn duplicate_union_names_stay_clean() {
         "window_s": 1.0"#;
     let report = run_scenario(&mut app, &scenario_with_invariant(inv)).unwrap();
     // Same set as ["MuA"]: holds cleanly, judged (not vacuous).
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Pass);
     assert!(
         !report
             .violations
@@ -549,7 +549,7 @@ fn cross_population_only_passes_clean_when_only_same_population_overlaps() {
     let report = run_scenario(&mut app, &scenario_with_invariant(inv)).unwrap();
     assert_eq!(
         report.status,
-        bevy_playtest::enums::PlaytestStatus::Pass,
+        bevy_playtest::report::PlaytestStatus::Pass,
         "violations: {:?}",
         report
             .violations
@@ -624,7 +624,7 @@ fn component_check_union_second_member_violates_both_orders() {
         let report = run_scenario(&mut app, &scenario_with_invariant(&inv)).unwrap();
         assert_eq!(
             report.status,
-            bevy_playtest::enums::PlaytestStatus::Fail,
+            bevy_playtest::report::PlaytestStatus::Fail,
             "orders {names}: the second member's violating entity must be judged"
         );
         assert!(
@@ -689,7 +689,7 @@ fn tracks_union_leader_selects_its_members() {
     let report = run_scenario(&mut app, &scenario_with_invariant(inv)).unwrap();
     assert_eq!(
         report.status,
-        bevy_playtest::enums::PlaytestStatus::Pass,
+        bevy_playtest::report::PlaytestStatus::Pass,
         "violations: {:?}",
         report
             .violations

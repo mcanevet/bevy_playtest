@@ -21,7 +21,7 @@ use crate::common;
 
 use bevy_app::App;
 use bevy_ecs::prelude::*;
-use bevy_playtest::enums::PlaytestStatus;
+use bevy_playtest::report::PlaytestStatus;
 use bevy_playtest::scenario::Scenario;
 use bevy_transform::prelude::Transform;
 
@@ -52,11 +52,11 @@ const DECLARED_WIDE_SCENARIO: &str = r#"{
 /// canonicalizes its target). The strict invariant_eval finding prints
 /// a declared box instead; it is a DIFFERENT producer of the same rule
 /// name and must not be confused with a runaway.
-fn is_runaway_finding(v: &bevy_playtest::state::ViolationEntry) -> bool {
+fn is_runaway_finding(v: &bevy_playtest::report::ViolationEntry) -> bool {
     v.rule == "nodes_in_bounds" && v.detail.contains("still moving away")
 }
 
-fn runaway_findings(report: &bevy_playtest::state::PlaytestReport) -> Vec<String> {
+fn runaway_findings(report: &bevy_playtest::report::PlaytestReport) -> Vec<String> {
     report
         .violations
         .iter()
@@ -70,7 +70,7 @@ fn runaway_findings(report: &bevy_playtest::state::PlaytestReport) -> Vec<String
 
 /// One serialized `run_scenario` call: acquires the slot, runs,
 /// releases.
-fn run(app: &mut App, scenario: &Scenario) -> bevy_playtest::state::PlaytestReport {
+fn run(app: &mut App, scenario: &Scenario) -> bevy_playtest::report::PlaytestReport {
     let _slot = common::run_slot();
     bevy_playtest::run_scenario(app, scenario).expect("run completes")
 }

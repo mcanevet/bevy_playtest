@@ -334,7 +334,7 @@ pub(crate) fn gamepad_axis_from_canonical(
 /// `ResMut<RunState>` (every bot) would conflict with a `Res`
 /// in the writer param.
 #[derive(Resource, Default)]
-pub(crate) struct InputDeliveryLedger {
+pub struct InputDeliveryLedger {
     pub(crate) pending: Vec<PendingDelivery>,
 }
 
@@ -343,7 +343,7 @@ pub(crate) struct InputDeliveryLedger {
 /// and the wrapped `bevy_window::WindowEvent` form. Mirrors the mouse-bot
 /// dual-form pattern from #50 so consumers of either stream see bot keys.
 #[derive(SystemParam)]
-pub(crate) struct BotKeyboardWriters<'w> {
+pub struct BotKeyboardWriters<'w> {
     pub(crate) raw: MessageWriter<'w, KeyboardInput>,
     pub(crate) window: MessageWriter<'w, bevy_window::WindowEvent>,
     pub(crate) modifiers: ResMut<'w, KeyboardModifierState>,
@@ -366,7 +366,7 @@ pub(crate) struct BotKeyboardWriters<'w> {
 /// `Update`; the message→`ButtonInput` translation runs in the next
 /// frame's `PreUpdate`, so the resource lags the bot by one frame.
 #[derive(Resource, Default)]
-pub(crate) struct KeyboardModifierState {
+pub struct KeyboardModifierState {
     pub(crate) shift_left_held: bool,
     pub(crate) shift_right_held: bool,
     /// Control, Alt and Super keys currently held (left and right
@@ -470,7 +470,7 @@ impl BotKeyboardWriters<'_> {
 /// `MouseMotion` form (feeds `AccumulatedMouseMotion`), and the wrapped
 /// `bevy_window::WindowEvent` form (what bevy_picking reads).
 #[derive(SystemParam)]
-pub(crate) struct BotMouseWriters<'w, 's> {
+pub struct BotMouseWriters<'w, 's> {
     pub(crate) raw: MessageWriter<'w, bevy_input::mouse::MouseButtonInput>,
     pub(crate) motion: MessageWriter<'w, bevy_input::mouse::MouseMotion>,
     pub(crate) wheel: MessageWriter<'w, bevy_input::mouse::MouseWheel>,
@@ -647,7 +647,7 @@ impl BotMouseWriters<'_, '_> {
 /// gamepad entry to resolve; delivery assurance rides the twin
 /// tests instead).
 #[derive(SystemParam)]
-pub(crate) struct BotGamepadWriters<'w> {
+pub struct BotGamepadWriters<'w> {
     pub(crate) raw: MessageWriter<'w, bevy_input::gamepad::RawGamepadEvent>,
     pub(crate) button: MessageWriter<'w, bevy_input::gamepad::RawGamepadButtonChangedEvent>,
     pub(crate) axis: MessageWriter<'w, bevy_input::gamepad::RawGamepadAxisChangedEvent>,

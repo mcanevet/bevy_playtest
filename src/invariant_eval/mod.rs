@@ -117,7 +117,7 @@ fn error_class_of(detail: &str) -> String {
 /// [`record_component_checks`] in the driver loop; this system skips
 /// them (they never reached the schedule-only path — validation
 /// rejects a component_check without a component selector).
-pub fn evaluate_invariants_system(
+pub(crate) fn evaluate_invariants_system(
     state: Res<RunState>,
     mut violations: ResMut<RunViolations>,
     invariants: Res<ScenarioInvariants>,
@@ -204,7 +204,7 @@ fn evaluate_bounds(
 
 /// Resource carrying the scenario's invariants into the run loop.
 #[derive(Resource)]
-pub struct ScenarioInvariants(pub Vec<Invariant>);
+pub(crate) struct ScenarioInvariants(pub Vec<Invariant>);
 
 /// Current episode epoch: fresh Apps in the same run allocate entity
 /// indices from zero again, so entity-keyed carried bookkeeping tags
@@ -231,7 +231,7 @@ pub(crate) fn current_epoch(world: &World) -> u64 {
 ///   invariant: those would tell a contradictory story (blaming the
 ///   game for what is an oracle-evaluability failure).
 #[derive(Resource, Default)]
-pub struct WatchedInvariants {
+pub(crate) struct WatchedInvariants {
     /// Invariant name → matched ≥1 entity at least one frame.
     pub matched: std::collections::HashSet<String>,
     /// Invariant name → frame the predicate first held for every
@@ -301,7 +301,7 @@ struct CcOutcome {
 /// Frames where the named component is absent or unresolved do not
 /// count; vacuity is judged by the post-run audit
 /// ([`audit_component_checks`]) with any-frame observability.
-pub fn record_bounds_with_component(world: &mut World, frame: u64) {
+pub(crate) fn record_bounds_with_component(world: &mut World, frame: u64) {
     // Clone the relevant invariants out so no world borrow survives
     // the phase split below (read phase: &World; write phase: &mut).
     let invariants: Vec<Invariant> = world
@@ -561,9 +561,9 @@ mod stagnant_resource;
 mod temporal;
 mod tracks;
 
-pub use dangling_ref::*;
-pub use pairwise::*;
-pub use resource_check::*;
-pub use stagnant_resource::*;
-pub use temporal::*;
-pub use tracks::*;
+pub(crate) use dangling_ref::*;
+pub(crate) use pairwise::*;
+pub(crate) use resource_check::*;
+pub(crate) use stagnant_resource::*;
+pub(crate) use temporal::*;
+pub(crate) use tracks::*;

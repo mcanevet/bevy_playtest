@@ -80,7 +80,7 @@ use crate::scenario::Invariant;
 /// driver-loop-local, never a Resource (a Resource spawns a world
 /// entity in bevy 0.20, tainting the digest twin).
 #[derive(Default)]
-pub struct DanglingRefSweep {
+pub(crate) struct DanglingRefSweep {
     /// Invariant names whose registry/config errored (already
     /// reported once as `oracle_error`; the sweep goes quiet —
     /// one defect, one error, the resource_check doctrine).
@@ -292,7 +292,11 @@ struct PendingFinding {
 /// Findings report per (invariant, owner, target) triple once at
 /// first sight and once per RE-entry (healed-then-dangled-again),
 /// through the shared `Violations.report` fold.
-pub fn record_dangling_entity_ref(world: &mut World, frame: u64, sweep: &mut DanglingRefSweep) {
+pub(crate) fn record_dangling_entity_ref(
+    world: &mut World,
+    frame: u64,
+    sweep: &mut DanglingRefSweep,
+) {
     let invariants: Vec<Invariant> = world
         .get_resource::<ScenarioInvariants>()
         .map(|invariants| {
@@ -501,7 +505,7 @@ fn judge_leaves(
 /// vacuous_invariant_rule precedent. Config-errored rules skip
 /// (the oracle_error already failed the run; one defect, one
 /// error).
-pub fn audit_dangling_entity_ref(
+pub(crate) fn audit_dangling_entity_ref(
     invariants: &[Invariant],
     sweep: &DanglingRefSweep,
     last_frame: u64,

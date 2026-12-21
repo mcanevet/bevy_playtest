@@ -569,7 +569,7 @@ pub struct PlaytestReport {
     /// What the game did during the run, observed generically: state
     /// schedules that ran (and those that never did) and game
     /// resources that changed. `None` on crash stubs and pre-field
-    /// reports. See [`crate::discovery::state_trace`].
+    /// reports. See [`crate::discovery::StateTrace`].
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub state_trace: Option<crate::discovery::state_trace::StateTrace>,
     /// Whether the battery made OS-seeded randomness deterministic for
@@ -627,7 +627,7 @@ pub struct PlaytestReport {
     /// feature is off or the run ended before capture). Same
     /// additive-honesty contract as
     /// [`Self::capability_census`]: absence never means "no UI".
-    /// See [`crate::discovery::ui_surface`].
+    /// See [`crate::discovery::UiSurfaceResult`].
     #[cfg(feature = "takeover")]
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub ui_surface: Option<crate::discovery::ui_surface::UiSurfaceResult>,
@@ -639,7 +639,7 @@ pub struct PlaytestReport {
     /// Informational only: no verdict derives from it; absence
     /// never means "no entities". Entities without a resolvable
     /// camera carry null geometry with a disclosed note.
-    /// See [`crate::discovery::entities_on_screen`].
+    /// See [`crate::discovery::EntitiesOnScreenDump`].
     #[cfg(feature = "takeover")]
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub entities_on_screen: Option<crate::discovery::entities_on_screen::EntitiesOnScreenDump>,

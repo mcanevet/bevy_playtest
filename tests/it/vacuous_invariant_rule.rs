@@ -6,8 +6,8 @@
 use crate::common;
 
 use bevy_app::prelude::*;
-use bevy_playtest::driver::run_scenario;
-use bevy_playtest::rules::Rule;
+use bevy_playtest::report::Rule;
+use bevy_playtest::run_scenario;
 fn scenario() -> bevy_playtest::scenario::Scenario {
     serde_json::from_str(
         r#"{"bot":{"type":"explorer","seed":42},"duration_s":0.05,"tps":60,
@@ -32,7 +32,7 @@ fn invariant_with_zero_entities_is_vacuous() {
         rules.contains(&"vacuous_invariant"),
         "expected vacuous_invariant among {rules:?}"
     );
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Fail);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
     // The rule must be gating, not informational: a vacuous invariant
     // that doesn't fail the run would be a vacuous pass.
     assert!(!Rule::from_name("vacuous_invariant")
@@ -56,7 +56,7 @@ fn startup_panic_with_declared_invariant_stays_crash_not_fail() {
     let report = run_scenario(&mut app, &scenario()).unwrap();
     assert_eq!(
         report.status,
-        bevy_playtest::enums::PlaytestStatus::Crash,
+        bevy_playtest::report::PlaytestStatus::Crash,
         "status: {:?}",
         report.status
     );

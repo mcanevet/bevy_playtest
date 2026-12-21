@@ -9,7 +9,7 @@ use crate::common;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use bevy::prelude::*;
-use bevy_playtest::driver::{run_scenario, run_scenario_with_archive};
+use bevy_playtest::{run_scenario, run_scenario_with_archive};
 
 #[derive(States, Default, Debug, Clone, PartialEq, Eq, Hash)]
 enum Phase {
@@ -275,7 +275,7 @@ fn early_episode_gating_violation_survives_merge() {
     );
     assert_eq!(
         report.status,
-        bevy_playtest::enums::PlaytestStatus::Fail,
+        bevy_playtest::report::PlaytestStatus::Fail,
         "episode 0 gating violation must fail the merged run: {:?}",
         report.violations
     );

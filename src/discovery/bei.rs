@@ -1,11 +1,11 @@
 //! bevy_enhanced_input (BEI) declared tier — reader, intent-tap,
-//! and reconcile, mirroring [`super::lw`]'s three-part structure.
+//! and reconcile, mirroring `super::lw`'s three-part structure.
 //!
 //! ZERO BEI DEPENDENCY: the harness never links
 //! `bevy_enhanced_input`. Everything is read via
 //! [`AppTypeRegistry`] from the game's OWN registrations, matched
 //! by type-path prefix — the same pure-reflection doctrine as
-//! [`super::lw`]. BEI's plugin registers its surfaces automatically
+//! `super::lw`. BEI's plugin registers its surfaces automatically
 //! (runtime-proven: 49 types including `Binding`, `TriggerState`,
 //! `ActionEvents`, `ActionMock`, `ActionValue`, `BindingOf`,
 //! `ModKeys`, and the `ActionOf<C>`/`ContextActivity<C>`/
@@ -15,7 +15,7 @@
 //! pinned in `fixtures/known_answer/tests/
 //! bei_reflection_contracts.rs`).
 //!
-//! 1. **Reader** ([`read_declared`]): enumerate every binding
+//! 1. **Reader** (`read_declared`): enumerate every binding
 //!    entity (`Binding` component) and walk UP the BSN graph —
 //!    binding <- `BindingOf(Entity)` <- action <- `Name`(full
 //!    action type path) <- `ActionOf<C>`(context entity). Rows are
@@ -37,8 +37,8 @@
 //!    must share the tick for the manager pipeline to be credited
 //!    (`manager_pipeline_ok`, the same-tick window the T-BEI-2
 //!    twin pins). WIRING liveness ONLY (see the discipline in
-//!    [`super::lw`]).
-//! 3. **Reconciliation** ([`reconcile`]): the `DeclaredButDead`
+//!    `super::lw`).
+//! 3. **Reconciliation** (`reconcile`): the `DeclaredButDead`
 //!    alarm per the LOCKED single-conjunction spec (design memo
 //!    `.local/design-bei-reader.md` §3.3, review rounds 1-2):
 //!    fires IFF (binding is bare Keyboard/MouseButton with empty
@@ -149,7 +149,7 @@ pub(crate) fn is_zero(v: &u64) -> bool {
 /// One declared (context, action) row with its binding census.
 ///
 /// Serializable so it can ride a `PlaytestReport` field out of
-/// probe-child processes (same wire discipline as [`super::lw`]). `Entity`
+/// probe-child processes (same wire discipline as `super::lw`). `Entity`
 /// serializes as its raw index+generation pair, which is stable
 /// within a run — the rows are per-run evidence, never persisted
 /// beyond the report.
@@ -209,7 +209,7 @@ pub struct BeiTapStats {
 }
 
 /// Run-wide accumulated evidence for one (context, action) pair —
-/// what [`reconcile`] consumes. The driver (or a test absorbing
+/// what `reconcile` consumes. The driver (or a test absorbing
 /// frame rows) merges [`BeiTapStats`] observations into these.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct BeiRunStat {
@@ -236,7 +236,7 @@ pub struct BeiRunStat {
     /// Sticky: the action entity carried an active `ActionMock` at
     /// any tapped frame (the alarm's sever surface — the twins
     /// sever through it; recorded as evidence, the alarm still
-    /// evaluates, see [`reconcile`]).
+    /// evaluates, see `reconcile`).
     pub mocked_observed: bool,
 }
 
@@ -647,7 +647,7 @@ fn bits_u8(value: &dyn PartialReflect) -> Option<u8> {
 /// frame (BEI evaluates in `PreUpdate`, so the post-update state
 /// describes this frame's presses — the same-tick window the
 /// T-BEI-2 twin pins). WIRING liveness ONLY: a credited action the
-/// game ignores is a note, never an alarm (see [`reconcile`]).
+/// game ignores is a note, never an alarm (see `reconcile`).
 pub fn tap_manager_pipeline(
     world: &World,
     pressed_this_frame: std::collections::BTreeSet<String>,

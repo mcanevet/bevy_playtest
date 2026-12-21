@@ -9,7 +9,7 @@ use bevy_playtest::scenario::Scenario;
 use bevy_transform::prelude::Transform;
 
 fn minimal_app() -> App {
-    bevy_playtest::sinks::ensure_global_subscriber();
+    bevy_playtest::report::__internal::ensure_global_subscriber();
     App::new()
 }
 
@@ -37,7 +37,7 @@ fn explorer_run_passes_on_minimal_app() {
     let mut app = minimal_app();
     spawn_observable_entity(&mut app);
     let report = run_scenario(&mut app, &scenario).unwrap();
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Pass);
     assert_eq!(report.frame_count, 6);
     assert!(report.violations.is_empty());
     assert!(report.wall_time_s >= 0.0);
@@ -75,7 +75,7 @@ fn key_presses_drive_a_real_system() {
     app.insert_resource(ObservedPresses::default());
     app.add_systems(bevy_app::Update, observe_keys);
     let report = run_scenario(&mut app, &scenario).unwrap();
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Pass);
     assert_eq!(
         app.world().get_resource::<ObservedPresses>().unwrap().0,
         1,
@@ -112,7 +112,7 @@ fn panicking_game_system_yields_crash_status_with_violation() {
     let report = run_scenario(&mut app, &scenario).unwrap();
     assert_eq!(
         report.status,
-        bevy_playtest::enums::PlaytestStatus::Crash,
+        bevy_playtest::report::PlaytestStatus::Crash,
         "status: {:?}",
         report.status
     );
@@ -147,7 +147,7 @@ fn game_log_error_yields_log_error_violation() {
     assert!(log_violations[0].detail.contains("score went negative"));
     assert_eq!(
         report.status,
-        bevy_playtest::enums::PlaytestStatus::Fail,
+        bevy_playtest::report::PlaytestStatus::Fail,
         "log_error must gate by default"
     );
 }
@@ -169,7 +169,7 @@ fn log_warn_is_informational_by_default() {
     assert!(report.violations.iter().any(|v| v.rule == "log_warn"));
     assert_eq!(
         report.status,
-        bevy_playtest::enums::PlaytestStatus::Pass,
+        bevy_playtest::report::PlaytestStatus::Pass,
         "log_warn must NOT gate unless strict_warnings"
     );
 }
@@ -198,7 +198,7 @@ fn nan_transform_yields_finite_transforms_violation() {
         "{:?}",
         report.violations
     );
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Fail);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
 }
 
 #[test]
@@ -264,7 +264,7 @@ fn scenario_bounds_are_enforced_per_axis() {
         "{:?}",
         report.violations
     );
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Fail);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
 }
 
 /// An entity escaping along the Z axis must be caught like X/Y escapes.
@@ -517,5 +517,5 @@ fn passive_bot_emits_no_inputs_and_its_run_still_observes() {
     // moving entity keeps the vacuity guard quiet, and the run
     // passes — observation, not emptiness.
     assert_eq!(report.frame_count, 60);
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Pass);
 }

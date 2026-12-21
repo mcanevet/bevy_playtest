@@ -14,8 +14,8 @@
 
 use bevy_app::prelude::*;
 use bevy_ecs::prelude::*;
-use bevy_playtest::driver::run_scenario;
-use bevy_playtest::held::HeldInvariant;
+use bevy_playtest::report::HeldInvariant;
+use bevy_playtest::run_scenario;
 use bevy_reflect::Reflect;
 use bevy_transform::prelude::Transform;
 
@@ -110,7 +110,7 @@ fn always_check_reports_extrema_and_margin_frame() {
         "held_invariants__always_check_reports_extrema_and_margin_frame",
         &report,
     );
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Pass);
     let held = report
         .held_invariants
         .iter()
@@ -153,7 +153,7 @@ fn failing_invariant_is_not_held() {
         ),
     )
     .unwrap();
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Fail);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
     assert!(report.held_invariants.is_empty());
 }
 
@@ -173,7 +173,7 @@ fn config_error_excludes_held_entry() {
         ),
     )
     .unwrap();
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Fail);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
     assert!(report.held_invariants.is_empty());
 }
 
@@ -193,7 +193,7 @@ fn vacuous_invariant_gets_no_held_entry() {
     app.add_systems(Update, (tick_clock, wander));
     app.world_mut().spawn(Transform::from_xyz(0.0, 1.0, 0.0));
     let report = run_scenario(&mut app, &scenario_with_invariants(COINS_NONNEGATIVE)).unwrap();
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Fail);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
     assert!(report.held_invariants.is_empty());
 }
 
@@ -271,9 +271,9 @@ fn held_section_round_trips_through_serde() {
     // the current `crashed_empty`, which omits the section entirely
     // thanks to skip_serializing_if) round-trips into this struct —
     // the additive-field discipline that keeps `schema_version` at 1.
-    let old = bevy_playtest::state::PlaytestReport::crashed_empty();
+    let old = bevy_playtest::report::PlaytestReport::crashed_empty();
     let json = serde_json::to_string(&old).unwrap();
-    let back: bevy_playtest::state::PlaytestReport = serde_json::from_str(&json).unwrap();
+    let back: bevy_playtest::report::PlaytestReport = serde_json::from_str(&json).unwrap();
     assert!(back.held_invariants.is_empty());
     assert_eq!(back.schema_version, 1);
     // Component-tier wire contract: the component fields' wire names
@@ -380,7 +380,7 @@ fn stagnant_check_reports_driver_advance_total() {
         ),
     )
     .unwrap();
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Pass);
     let held = report
         .held_invariants
         .iter()
@@ -429,7 +429,7 @@ fn fired_stagnant_check_is_not_held() {
         ),
     )
     .unwrap();
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Fail);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
     assert!(
         report
             .violations
@@ -490,7 +490,7 @@ fn component_check_reports_workload_and_nearest_margin() {
     let _slot = common::run_slot();
     let mut app = marker_app(drift_forward);
     let report = run_scenario(&mut app, &scenario_with_invariants(MARKER_Z_NONNEGATIVE)).unwrap();
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Pass);
     let held = report
         .held_invariants
         .iter()
@@ -564,7 +564,7 @@ fn eventually_s_component_check_reports_the_walk_arc() {
         ),
     )
     .unwrap();
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Pass);
     let held = report
         .held_invariants
         .iter()
@@ -606,7 +606,7 @@ fn component_check_extrema_span_the_selector_population() {
     app.world_mut()
         .spawn((HeldMarker, Transform::from_xyz(0.0, 1.0, 0.5)));
     let report = run_scenario(&mut app, &scenario_with_invariants(MARKER_Z_NONNEGATIVE)).unwrap();
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Pass);
     let held = report
         .held_invariants
         .iter()
@@ -686,7 +686,7 @@ fn component_check_extrema_ignore_non_finite_samples() {
         ),
     )
     .unwrap();
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Pass);
     let held = report
         .held_invariants
         .iter()
@@ -717,7 +717,7 @@ fn failing_component_check_is_not_held() {
         ),
     )
     .unwrap();
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Fail);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
     assert!(report.held_invariants.is_empty());
     assert!(report
         .violations
@@ -742,7 +742,7 @@ fn component_check_config_error_excludes_held_entry() {
         ),
     )
     .unwrap();
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Fail);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
     assert!(report.held_invariants.is_empty());
 }
 
@@ -767,7 +767,7 @@ fn vacuous_component_check_gets_no_held_entry() {
         ),
     )
     .unwrap();
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Fail);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
     assert!(
         report
             .violations
@@ -807,7 +807,7 @@ fn nodes_in_bounds_reports_workload_without_margin() {
         ),
     )
     .unwrap();
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Pass);
     let held = report
         .held_invariants
         .iter()
@@ -848,7 +848,7 @@ fn all_selector_nodes_in_bounds_gets_held_entry() {
         ),
     )
     .unwrap();
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Pass);
     let held = report
         .held_invariants
         .iter()
@@ -1015,7 +1015,7 @@ fn pairwise_clean_pass_reports_workload_without_span() {
     let mut app = rival_app(drift_apart);
     let report =
         run_scenario(&mut app, &scenario_with_invariants(SEPARATION_NEARMISS_INV)).unwrap();
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Pass);
     let held = report
         .held_invariants
         .iter()
@@ -1068,7 +1068,7 @@ fn pairwise_subsoak_nearmiss_gets_span_witness() {
     let mut app = crossing_app();
     let report =
         run_scenario(&mut app, &scenario_with_invariants(SEPARATION_NEARMISS_INV)).unwrap();
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Pass);
     let held = report
         .held_invariants
         .iter()
@@ -1128,7 +1128,7 @@ fn vacuous_pairwise_gets_no_held_entry() {
         .spawn((HeldRival, Transform::from_xyz(0.0, 0.0, 0.0)));
     let report =
         run_scenario(&mut app, &scenario_with_invariants(SEPARATION_NEARMISS_INV)).unwrap();
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Fail);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
     assert!(report
         .violations
         .iter()

@@ -546,10 +546,10 @@ fn explorer_policy_learned_is_accepted_and_non_explorer_rejects_it() {
 
 #[test]
 fn bot_overrides_policy_applies_and_validates_on_non_explorer() {
-    let overrides: bevy_playtest::params::ScenarioOverrides =
+    let overrides: bevy_playtest::scenario::ScenarioOverrides =
         serde_json::from_str(r#"{"bot_overrides":{"policy":"learned"}}"#).unwrap();
     let mut scripted = parse(minimal_scenario("scripted"));
-    bevy_playtest::params::apply_bot_overrides(&mut scripted, overrides.bot_overrides.as_ref());
+    bevy_playtest::scenario::apply_bot_overrides(&mut scripted, overrides.bot_overrides.as_ref());
     assert_eq!(
         scripted.single_bot().policy,
         bevy_playtest::scenario::BotPolicy::Learned
@@ -558,6 +558,6 @@ fn bot_overrides_policy_applies_and_validates_on_non_explorer() {
     assert!(err.to_string().contains("explorer"), "{err}");
 
     let mut explorer = parse(minimal_scenario("explorer"));
-    bevy_playtest::params::apply_bot_overrides(&mut explorer, overrides.bot_overrides.as_ref());
+    bevy_playtest::scenario::apply_bot_overrides(&mut explorer, overrides.bot_overrides.as_ref());
     validate_scenario(&explorer).expect("explorer override valid");
 }

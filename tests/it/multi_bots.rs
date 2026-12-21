@@ -78,7 +78,7 @@ fn mb_two_avatar_app() -> App {
 /// needs them neck-and-neck).+x-far/-x-far symmetric variants are
 /// not needed: the movement rig always marches +X.
 fn mb_two_avatar_app_at(x0: f32, x1: f32) -> App {
-    bevy_playtest::sinks::ensure_global_subscriber();
+    bevy_playtest::report::__internal::ensure_global_subscriber();
     let mut app = App::new();
     app.add_systems(Startup, move |mut commands: Commands| {
         commands.spawn(Transform::from_xyz(0.0, 0.0, 0.0));
@@ -242,7 +242,7 @@ fn t_multi_2_interleaved_presses_share_one_stream_in_author_order() {
     // Byte-compare the SERIALIZED traces (the report file's own
     // bytes — stronger than field-by-field, and the honest
     // definition of "byte-identical").
-    let trace_bytes = |r: &bevy_playtest::state::PlaytestReport| {
+    let trace_bytes = |r: &bevy_playtest::report::PlaytestReport| {
         serde_json::to_vec(r.input_trace.as_slice()).expect("trace serializes")
     };
     assert_eq!(
@@ -365,7 +365,7 @@ fn t_multi_4_two_players_through_the_doorway_are_deterministic() {
     )
     .expect("scenario parses once the multi-bot grammar lands");
 
-    let report = bevy_playtest::replay::run_scenario_verified(mb_doorway_app, &scenario)
+    let report = bevy_playtest::report::run_scenario_verified(mb_doorway_app, &scenario)
         .expect("verified run completes");
 
     // Two-tier determinism assertion (the battery doctrine):
@@ -377,7 +377,7 @@ fn t_multi_4_two_players_through_the_doorway_are_deterministic() {
     );
     assert_eq!(
         report.status,
-        bevy_playtest::enums::PlaytestStatus::Pass,
+        bevy_playtest::report::PlaytestStatus::Pass,
         "the merged two-bot tape must pass: {:?}",
         report.violations
     );
@@ -386,7 +386,7 @@ fn t_multi_4_two_players_through_the_doorway_are_deterministic() {
     // scripted players live through the doorway, and the law held
     // (lower id advanced farther; neither clip through the band).
     let mut app = mb_doorway_app();
-    bevy_playtest::driver::run_scenario(&mut app, &scenario).expect("run completes");
+    bevy_playtest::run_scenario(&mut app, &scenario).expect("run completes");
     let mut avatars = app.world_mut().query::<(&MbAvatar, &Transform)>();
     let xs: Vec<(usize, f32)> = avatars
         .iter(app.world())
@@ -659,7 +659,7 @@ mod bei_census {
     /// Two contexts, DISJOINT key sets (KeyJ/KeyK vs KeyN/KeyM) —
     /// two humans on one keyboard, TRINC's per-player rig shape.
     fn mb_bei_app() -> App {
-        bevy_playtest::sinks::ensure_global_subscriber();
+        bevy_playtest::report::__internal::ensure_global_subscriber();
         let mut app = App::new();
         app.add_plugins(MinimalPlugins);
         app.add_plugins(AssetPlugin::default());
@@ -776,7 +776,7 @@ mod bei_census {
             .filter(|f| {
                 matches!(
                     f,
-                    bevy_playtest::discovery::bei::BeiFinding::DeclaredButDead { .. }
+                    bevy_playtest::discovery::BeiFinding::DeclaredButDead { .. }
                 )
             })
             .count();

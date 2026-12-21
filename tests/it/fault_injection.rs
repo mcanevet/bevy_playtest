@@ -16,7 +16,7 @@ use crate::common;
 
 use bevy_app::App;
 use bevy_ecs::prelude::*;
-use bevy_playtest::enums::PlaytestStatus;
+use bevy_playtest::report::PlaytestStatus;
 use bevy_playtest::run_scenario;
 use bevy_playtest::scenario::Scenario;
 use bevy_transform::prelude::Transform;
@@ -61,7 +61,7 @@ fn violated_with(status: PlaytestStatus, rules: &[String], rule: &str) -> bool {
 fn detects_nan_transform() {
     let _slot = common::run_slot();
     let mut app = App::new();
-    app.init_resource::<bevy_playtest::driver::RunViolations>();
+    app.init_resource::<bevy_playtest::report::__internal::RunViolations>();
     // A static NaN transform, mutated every frame (so it counts as
     // "changed" and frozen_world does not fire first).
     app.add_systems(bevy_app::Update, |mut q: Query<&mut Transform>| {
@@ -226,7 +226,7 @@ fn detects_error_log() {
 }
 
 /// Extract just the rule names from a report (helper).
-fn rule_names(report: &bevy_playtest::state::PlaytestReport) -> Vec<String> {
+fn rule_names(report: &bevy_playtest::report::PlaytestReport) -> Vec<String> {
     report
         .violations
         .iter()

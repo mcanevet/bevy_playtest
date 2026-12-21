@@ -16,7 +16,7 @@ fn scenario_json(extra: &str) -> Scenario {
 }
 
 fn moving_cube_app() -> App {
-    bevy_playtest::sinks::ensure_global_subscriber();
+    bevy_playtest::report::__internal::ensure_global_subscriber();
     let mut app = App::new();
     app.add_systems(
         bevy_app::Update,
@@ -38,8 +38,8 @@ fn moving_cube_app() -> App {
 fn replay_verification_passes_on_deterministic_app() {
     let _slot = common::run_slot();
     let scenario = scenario_json(r#","verify_replay":true"#);
-    let report = bevy_playtest::replay::run_scenario_verified(moving_cube_app, &scenario).unwrap();
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
+    let report = bevy_playtest::report::run_scenario_verified(moving_cube_app, &scenario).unwrap();
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Pass);
     assert!(!report
         .violations
         .iter()
@@ -63,10 +63,10 @@ fn a_crash_in_the_second_pass_stays_a_crash() {
         }
         app
     };
-    let report = bevy_playtest::replay::run_scenario_verified(build, &scenario).unwrap();
+    let report = bevy_playtest::report::run_scenario_verified(build, &scenario).unwrap();
     assert_eq!(
         report.status,
-        bevy_playtest::enums::PlaytestStatus::Crash,
+        bevy_playtest::report::PlaytestStatus::Crash,
         "a crash is terminal, even when it only happens in the replay pass"
     );
     assert!(
@@ -108,15 +108,15 @@ fn replay_divergence_fires_on_nondeterministic_app() {
     let _ = run_scenario(&mut app_b, &scenario).unwrap();
     let sa = app_a
         .world_mut()
-        .remove_resource::<bevy_playtest::replay::ReplaySeries>()
+        .remove_resource::<bevy_playtest::report::ReplaySeries>()
         .map(|s| s.0)
         .unwrap();
     let sb = app_b
         .world_mut()
-        .remove_resource::<bevy_playtest::replay::ReplaySeries>()
+        .remove_resource::<bevy_playtest::report::ReplaySeries>()
         .map(|s| s.0)
         .unwrap();
-    let div = bevy_playtest::replay::compare(&sa, &sb).unwrap_err();
+    let div = bevy_playtest::report::compare(&sa, &sb).unwrap_err();
     assert!(
         div.frame < 6,
         "divergence must be detected early, got frame {}",
@@ -154,8 +154,8 @@ fn replay_divergence_report_summarizes_the_divergence() {
         );
         a
     };
-    let report = bevy_playtest::replay::run_scenario_verified(mk, &scenario).unwrap();
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Fail);
+    let report = bevy_playtest::report::run_scenario_verified(mk, &scenario).unwrap();
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
     assert!(
         report
             .violations
@@ -185,17 +185,17 @@ fn replay_fingerprint_is_stable_across_identical_constructions() {
     let _ = run_scenario(&mut app_b, &scenario).unwrap();
     let sa = app_a
         .world_mut()
-        .remove_resource::<bevy_playtest::replay::ReplaySeries>()
+        .remove_resource::<bevy_playtest::report::ReplaySeries>()
         .map(|s| s.0)
         .unwrap();
     let sb = app_b
         .world_mut()
-        .remove_resource::<bevy_playtest::replay::ReplaySeries>()
+        .remove_resource::<bevy_playtest::report::ReplaySeries>()
         .map(|s| s.0)
         .unwrap();
     assert_eq!(sa.len(), sb.len());
     assert!(!sa.is_empty(), "fingerprints were recorded");
-    bevy_playtest::replay::compare(&sa, &sb).expect("identical constructions must agree");
+    bevy_playtest::report::compare(&sa, &sb).expect("identical constructions must agree");
 }
 
 /// End-to-end: `record_digest: true` alone (no verify_replay) must
@@ -270,8 +270,8 @@ fn digest_recording_absent_by_default() {
 fn digest_replay_verification_passes_on_deterministic_app() {
     let _slot = common::run_slot();
     let scenario = scenario_json(r#","record_digest":true,"verify_replay":true"#);
-    let report = bevy_playtest::replay::run_scenario_verified(moving_cube_app, &scenario).unwrap();
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
+    let report = bevy_playtest::report::run_scenario_verified(moving_cube_app, &scenario).unwrap();
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Pass);
     assert!(!report
         .violations
         .iter()
@@ -320,7 +320,7 @@ fn digest_divergence_fires_on_nondeterministic_resource() {
     // Sanity control: the narrow fingerprint alone must NOT flag it
     // (this is the coverage gap the broad digest fills).
     let scenario_narrow = scenario_json(r#""#);
-    let report_narrow = bevy_playtest::replay::run_scenario_verified(mk, &scenario_narrow).unwrap();
+    let report_narrow = bevy_playtest::report::run_scenario_verified(mk, &scenario_narrow).unwrap();
     assert!(
         !report_narrow
             .violations
@@ -335,7 +335,7 @@ fn digest_divergence_fires_on_nondeterministic_resource() {
 
     // With record_digest, the divergence must be caught.
     let scenario = scenario_json(r#","record_digest":true,"verify_replay":true"#);
-    let report = bevy_playtest::replay::run_scenario_verified(mk, &scenario).unwrap();
+    let report = bevy_playtest::report::run_scenario_verified(mk, &scenario).unwrap();
     assert!(
         report
             .violations
@@ -343,7 +343,7 @@ fn digest_divergence_fires_on_nondeterministic_resource() {
             .any(|v| v.rule == "replay_divergence"),
         "state digest must catch a diverging reflected resource"
     );
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Fail);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
     // Divergence found means the mechanism RAN — the attestation
     // stays Some(true): it certifies performance, never outcome.
     assert_eq!(report.replay_verified, Some(true));
@@ -362,7 +362,7 @@ fn single_pass_driver_discloses_requested_but_unperformed() {
     let _slot = common::run_slot();
     let scenario = scenario_json(r#","verify_replay":true"#);
     let mut app = moving_cube_app();
-    let report = bevy_playtest::driver::run_scenario(&mut app, &scenario).unwrap();
+    let report = bevy_playtest::run_scenario(&mut app, &scenario).unwrap();
     assert_eq!(report.replay_verified, Some(false));
 }
 
@@ -373,7 +373,7 @@ fn plain_run_has_no_replay_attestation() {
     let _slot = common::run_slot();
     let scenario = scenario_json("");
     let mut app = moving_cube_app();
-    let report = bevy_playtest::driver::run_scenario(&mut app, &scenario).unwrap();
+    let report = bevy_playtest::run_scenario(&mut app, &scenario).unwrap();
     assert_eq!(report.replay_verified, None);
     // Wire-format pin: the key is skipped, not null — absence is the
     // "not requested" reading, matching the log_* attestation trio.
@@ -388,6 +388,6 @@ fn plain_run_has_no_replay_attestation() {
 /// took a request: no attestation.
 #[test]
 fn crashed_empty_stub_has_no_replay_attestation() {
-    let report = bevy_playtest::state::PlaytestReport::crashed_empty();
+    let report = bevy_playtest::report::PlaytestReport::crashed_empty();
     assert_eq!(report.replay_verified, None);
 }

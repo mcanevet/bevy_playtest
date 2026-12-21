@@ -11,7 +11,7 @@
 //! log_crate_bridge tests.
 
 use bevy_app::App;
-use bevy_playtest::enums::PlaytestStatus;
+use bevy_playtest::report::PlaytestStatus;
 use bevy_playtest::scenario::Scenario;
 
 struct CompetingLogger;
@@ -39,15 +39,15 @@ fn lost_log_bridge_race_reports_log_bridge_lost() {
 
     // Now the harness's bridge loses; ensure_global_subscriber must
     // record the loss (bridge_won == false).
-    bevy_playtest::sinks::ensure_global_subscriber();
+    bevy_playtest::report::__internal::ensure_global_subscriber();
     assert!(
-        !bevy_playtest::sinks::bridge_won(),
+        !bevy_playtest::report::__internal::bridge_won(),
         "harness log bridge must be recorded as having LOST the race"
     );
     // The tracing subscriber itself has no competitor here, so the
     // report must distinguish the two losses.
     assert!(
-        bevy_playtest::sinks::subscriber_won(),
+        bevy_playtest::report::__internal::subscriber_won(),
         "capture subscriber must still win (only the log slot was taken)"
     );
 

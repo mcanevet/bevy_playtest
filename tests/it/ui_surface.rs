@@ -20,7 +20,7 @@ mod ui_tests {
     use bevy_math::{UVec2, Vec2};
     use bevy_picking::events::PointerClick;
     use bevy_picking::Pickable;
-    use bevy_playtest::discovery::ui_surface::{enumerate_ui, InteractableKind, WidgetRole};
+    use bevy_playtest::discovery::{enumerate_ui, InteractableKind, WidgetRole};
     use bevy_transform::prelude::*;
     use bevy_ui::prelude::*;
     use bevy_ui::UiPlugin;
@@ -187,11 +187,10 @@ mod ui_tests {
 
         run_frames(&mut app, 2);
 
-        let key = bevy_playtest::discovery::ui_surface::archetype_key(app.world(), live)
-            .expect("entity exists");
+        let key =
+            bevy_playtest::discovery::archetype_key(app.world(), live).expect("entity exists");
         let learned = std::collections::BTreeSet::from([key]);
-        let surface =
-            bevy_playtest::discovery::ui_surface::enumerate_ui_with(app.world(), &learned);
+        let surface = bevy_playtest::discovery::enumerate_ui_with(app.world(), &learned);
         assert!(surface.interactables.iter().any(|i| i.entity == other));
         assert!(surface.interactables.iter().all(|i| i.entity != inert));
     }

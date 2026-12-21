@@ -177,7 +177,7 @@ fn engine_and_harness_types_are_excluded() {
     // snapshot (probe hygiene, same doctrine as the digest).
     world.spawn((
         GamePos { x: 100, y: 100 },
-        bevy_playtest::injected::HarnessInjected,
+        bevy_playtest::report::__internal::HarnessInjected,
     ));
 
     check_reflect_complete(&world).expect("engine/harness types are excluded");
@@ -254,7 +254,7 @@ fn dest_with_probe_id_shift() -> World {
     // entities receive NEW ids rather than matching source ids.
     world.spawn((
         GamePos { x: 999, y: 999 },
-        bevy_playtest::injected::HarnessInjected,
+        bevy_playtest::report::__internal::HarnessInjected,
     ));
     world
 }

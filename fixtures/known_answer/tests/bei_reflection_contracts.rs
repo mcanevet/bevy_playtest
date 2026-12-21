@@ -181,7 +181,7 @@ fn bei_plugin_registers_the_reader_type_paths() {
 fn reader_enumerates_the_full_binding_census() {
     let app = bei_app();
     // Harness reader API per the locked memo:
-    let surface = bevy_playtest::discovery::bei::read_declared(app.world());
+    let surface = bevy_playtest::report::__internal::bei_read_declared(app.world());
 
     // Two actions, one binding each, both bare Keyboard: two rows.
     assert_eq!(surface.len(), 2, "expected one row per (context, action) entity");
@@ -217,7 +217,7 @@ fn duplicate_action_instances_do_not_merge() {
             ]
         })
         .unwrap();
-    let surface = bevy_playtest::discovery::bei::read_declared(app.world());
+    let surface = bevy_playtest::report::__internal::bei_read_declared(app.world());
     let jump_rows = surface
         .iter()
         .filter(|row| row.action_type_name.ends_with("Jump"))
@@ -253,9 +253,9 @@ fn tap_credits_pipeline_ok_on_the_press_tick() {
         });
     app.update(); // BEI evaluates in this PreUpdate window
 
-    let tapped = bevy_playtest::discovery::bei::tap_manager_pipeline(
+    let tapped = bevy_playtest::report::__internal::bei_tap_manager_pipeline(
         app.world(),
-        bevy_playtest::discovery::bei::pressed_keys_this_frame(app.world()),
+        bevy_playtest::report::__internal::bei_pressed_keys_this_frame(app.world()),
     );
     let jump = tapped
         .iter()
