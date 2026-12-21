@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+### Breaking changes
+
+- Narrow the published public surface to `battery`, `scenario`, `report`,
+  `plugin`, `discovery`, `minimize`, and `snapshot`; `state` becomes `report`,
+  `params`/`settle`/`motion_compile` entry points move under `scenario`, and
+  `driver`/`enums`/`rules`/`issues`/`junit`/`held`/`digest`/`replay`/`sinks`/
+  `summary` modules become private façades. See
+  `docs/dev/breaking-changes-0.46.md` for the full migration table.
+- Move `benchmark`, `evaluation`, `sweep`, and `fuzz` tooling (and the
+  `bevy_playtest_bench`/`bevy_playtest_eval` bins and `fuzz` feature) out of the
+  published crate into the unpublished `bevy_playtest_tooling` workspace crate.
+  Scheduled for the `0.46.0` breaking-change wave (v0.45.0 was released on main
+  before this landed).
+
 ## [0.45.0](https://github.com/mcanevet/bevy_playtest/compare/v0.44.0...v0.45.0) - 2026-12-20
 
 ### Added

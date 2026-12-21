@@ -1,16 +1,16 @@
 # Fuzz bot operations with cargo-fuzz
 
-Use the `fuzz` feature and the excluded `fuzz/` package to throw arbitrary
+Use the unpublished `bevy_playtest_tooling` crate and the excluded `fuzz/` package to throw arbitrary
 bytes at the playtest harness's bot action decoder and delivery loop.
 
 ## What is exercised
 
-`bevy_playtest::fuzz` defines a compact byte encoding for the full
+`bevy_playtest_tooling::fuzz` defines a compact byte encoding for the full
 `Action` language (`Wait`, `Keys`, `Click`, `Drag`, `Hover`, `Scroll`,
 `PadConnect`, `PadButton`, `PadAxis`, `Text`). A buffer is a concatenation
 of at most 32 operations; strings are length-prefixed UTF-8 with a
 128-byte cap, and operation counts/path lengths have fixed caps. See the
-table in `src/fuzz.rs` for the exact wire format.
+table in `crates/bevy_playtest_tooling/src/fuzz.rs` for the exact wire format.
 
 The decoder is strict (`decode_actions`) and lenient
 (`decode_actions_lossy`): both check every length and cap before
@@ -47,7 +47,7 @@ normal builds.
 
 ```sh
 cargo check --manifest-path fuzz/Cargo.toml
-cargo test --features fuzz --lib fuzz::
+cargo test -p bevy_playtest_tooling --lib
 ```
 
 The targeted unit tests cover round-tripping every action variant,

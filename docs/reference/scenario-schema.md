@@ -584,7 +584,7 @@ rejection still applies. The crate ships one built-in genre seed:
 `spatial_bracket` (coincident-body bracket pair for arcade/spatial
 games: `clean_min_distance`, `firing_min_distance`,
 `pair_soak_seconds`). A game registers its own via
-`bevy_playtest::params::register_preset` — idempotent per name,
+`bevy_playtest::scenario::register_preset` — idempotent per name,
 called from `PlaytestPlugin::build` (which runs before any scenario
 loads). Using part of a bundle is the designed use: preset keys are
 exempt from the unused-parameter guard, and the full adopted

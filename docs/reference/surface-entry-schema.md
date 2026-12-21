@@ -1,7 +1,7 @@
 # SurfaceEntry schema (report IR)
 
 The canonical intermediate representation for input-surface
-observations: `bevy_playtest::discovery::surface::SurfaceEntry`,
+observations: `bevy_playtest::discovery::SurfaceEntry`,
 plus the provenance grades, context witnesses, evidence kinds and
 finding vocabulary that surround it. Only names with a producer
 exist: today the sole producer is the Leafwing reconcile (reported as

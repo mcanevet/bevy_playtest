@@ -1,6 +1,6 @@
 # Report
 
-`bevy_playtest::state::PlaytestReport` — written as JSON to
+`bevy_playtest::report::PlaytestReport` — written as JSON to
 `BEVY_PLAYTEST_REPORT` (default: `<scenario>.report.json`).
 
 - `status`: `Pass | Fail | Crash`

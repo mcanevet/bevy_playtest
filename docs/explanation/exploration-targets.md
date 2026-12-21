@@ -31,7 +31,7 @@ because it never had such a yardstick.)
   `last_frame` as the honest witness/upper bound. A nested `unmeasurable`
   check makes the enclosing ordered check unmeasurable. Unmeasurable targets
   stay in the file so the gap stays visible.
-- `bevy_playtest_eval` runs the fixture's battery once per seed with a
+- `bevy_playtest_eval` (built from `bevy_playtest_tooling`) runs the fixture's battery once per seed with a
   fixed frame budget and reports, per target, how many seeds reached it
   and the median frame of first reach.
 
@@ -51,7 +51,7 @@ because it never had such a yardstick.)
 - **Hit:** a target counts as reached when ≥ 80% of seeds reach it
   (4 of 5 in the old 5-seed baseline; 16 of 20 in the current one).
 - **Locally:** build the fixtures with `--features playtest`, then
-  `bevy_playtest_eval --targets eval/targets/<fixture>.json
+  `cargo run -p bevy_playtest_tooling --bin bevy_playtest_eval -- --targets eval/targets/<fixture>.json
   --binary target/debug/fixture_<fixture> [--seeds N] [--frames N]`.
 
 ## Baseline (explorer v2 default bot)
