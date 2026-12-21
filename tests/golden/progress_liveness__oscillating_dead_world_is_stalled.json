@@ -303,6 +303,22 @@
     "candidates_reacted": 0,
     "candidates_seen": 30,
     "candidates_tried": 30,
+    "input_kinds_exercised": [
+      "key_press",
+      "click"
+    ],
+    "input_kinds_never_exercised": [
+      "chord",
+      "double_click",
+      "drag",
+      "hover",
+      "scroll",
+      "pad_connect",
+      "pad_button",
+      "pad_axis",
+      "text",
+      "wait"
+    ],
     "places_reached": 1
   },
   "entities_on_screen": {

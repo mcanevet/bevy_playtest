@@ -294,6 +294,8 @@ pub(crate) struct Scheduler {
     tried: BTreeSet<String>,
     /// Candidate keys whose action ever reacted (coverage bookkeeping).
     reacted_coverage: BTreeSet<String>,
+    /// Input kinds ever emitted (coverage bookkeeping, run-long).
+    tried_kinds: BTreeSet<&'static str>,
 }
 
 impl Scheduler {
@@ -402,7 +404,11 @@ impl Scheduler {
         state.searched = true;
         if matches!(
             candidate.gesture,
-            Gesture::Key(_) | Gesture::Keys(_) | Gesture::PadButton(_) | Gesture::PadAxis { .. }
+            Gesture::Key(_)
+                | Gesture::Keys(_)
+                | Gesture::Text(_)
+                | Gesture::PadButton(_)
+                | Gesture::PadAxis { .. }
         ) {
             // Keys and declared chords get ONE search variant: the long
             // hold. `Action::Keys` compiles to a single press, so
@@ -566,6 +572,7 @@ impl Scheduler {
                 candidate.gesture,
                 Gesture::Key(_)
                     | Gesture::Keys(_)
+                    | Gesture::Text(_)
                     | Gesture::PadButton(_)
                     | Gesture::PadAxis { .. }
             );
@@ -642,7 +649,11 @@ impl Scheduler {
     /// the queues, combined work last. Returns `None` when everything
     /// planned so far is already in flight or done.
     pub(crate) fn emit(&mut self, surface: &ActionSurface) -> Option<Work> {
-        self.emit_inner(surface, None)
+        let work = self.emit_inner(surface, None);
+        if let Some(work) = &work {
+            self.tried_kinds.insert(work.action.input_kind());
+        }
+        work
     }
 
     /// Learned-policy emission: the same queues and refill mechanics,
@@ -653,7 +664,11 @@ impl Scheduler {
         surface: &ActionSurface,
         prefer: &BTreeMap<String, usize>,
     ) -> Option<Work> {
-        self.emit_inner(surface, Some(prefer))
+        let work = self.emit_inner(surface, Some(prefer));
+        if let Some(work) = &work {
+            self.tried_kinds.insert(work.action.input_kind());
+        }
+        work
     }
 
     fn emit_inner(
@@ -946,6 +961,11 @@ impl Scheduler {
     /// Candidate keys whose action ever reacted (coverage snapshot).
     pub(crate) fn reacted_keys(&self) -> &BTreeSet<String> {
         &self.reacted_coverage
+    }
+
+    /// Input kinds ever emitted (coverage read-only snapshot).
+    pub(crate) fn tried_kinds(&self) -> &BTreeSet<&'static str> {
+        &self.tried_kinds
     }
 }
 

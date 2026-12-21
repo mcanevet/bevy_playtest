@@ -327,6 +327,13 @@ pub struct CoverageSummary {
     /// Bounded, sorted sample of never-tried candidate keys.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub never_tried: Vec<String>,
+    /// Input kinds emitted at least once, in stable report order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub input_kinds_exercised: Vec<String>,
+    /// Input kinds the action language can express but the bot never
+    /// emitted, in stable report order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub input_kinds_never_exercised: Vec<String>,
 }
 
 /// Per-evidence-tier candidate counts.

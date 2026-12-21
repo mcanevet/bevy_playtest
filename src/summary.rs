@@ -247,6 +247,20 @@ fn render_candidates(out: &mut String, report: &PlaytestReport) {
             ));
         }
     }
+    if !cov.input_kinds_exercised.is_empty() || !cov.input_kinds_never_exercised.is_empty() {
+        let exercised = if cov.input_kinds_exercised.is_empty() {
+            "none".to_string()
+        } else {
+            cov.input_kinds_exercised.join(", ")
+        };
+        let never = if cov.input_kinds_never_exercised.is_empty() {
+            "none".to_string()
+        } else {
+            cov.input_kinds_never_exercised.join(", ")
+        };
+        out.push_str(&format!("    input kinds exercised: {exercised}\n"));
+        out.push_str(&format!("    input kinds never exercised: {never}\n"));
+    }
     if let Some(learned) = &report.learned {
         out.push_str(&format!(
             "    learned policy: {} states seen / {} visited ({} repeats), \n      {} actions selected across {} candidates, {} updates ({} attributed), \n      table {}/{} entries ({} evicted), cell {} decay {} frames\n",
@@ -748,6 +762,8 @@ mod tests {
                 never_tried: 3,
             }],
             never_tried: vec!["KeyK".into(), "Space".into()],
+            input_kinds_exercised: vec!["key_press".into(), "text".into()],
+            input_kinds_never_exercised: vec!["scroll".into()],
         });
         let text = render_summary(&report, "battery", None);
         assert!(
@@ -756,6 +772,14 @@ mod tests {
         );
         assert!(text.contains("declared: 7/10 tried (70.0%)"), "{text}");
         assert!(text.contains("KeyK, Space"), "{text}");
+        assert!(
+            text.contains("input kinds exercised: key_press, text"),
+            "{text}"
+        );
+        assert!(
+            text.contains("input kinds never exercised: scroll"),
+            "{text}"
+        );
         assert!(text.contains("screens reached: 3"), "{text}");
     }
 
@@ -893,6 +917,7 @@ mod tests {
             candidates_never_tried: 40,
             by_evidence: vec![],
             never_tried: (0..40).map(|i| format!("Key{i}")).collect(),
+            ..Default::default()
         });
         let text = render_summary(&report, "battery", None);
         assert!(text.contains("40 total"), "{text}");
@@ -911,6 +936,7 @@ mod tests {
             candidates_never_tried: 0,
             by_evidence: vec![],
             never_tried: (0..40).map(|i| format!("Key{i}")).collect(),
+            ..Default::default()
         });
         let text = render_summary(&report, "battery", Some(7));
         assert!(text.is_ascii(), "summary output must be pure ASCII");

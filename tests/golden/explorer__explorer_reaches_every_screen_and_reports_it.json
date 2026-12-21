@@ -305,6 +305,22 @@
     "candidates_reacted": 34,
     "candidates_seen": 55,
     "candidates_tried": 35,
+    "input_kinds_exercised": [
+      "click"
+    ],
+    "input_kinds_never_exercised": [
+      "key_press",
+      "chord",
+      "double_click",
+      "drag",
+      "hover",
+      "scroll",
+      "pad_connect",
+      "pad_button",
+      "pad_axis",
+      "text",
+      "wait"
+    ],
     "never_tried": [
       "click:Left|anywhere:Left|",
       "click:left#e443v0",
