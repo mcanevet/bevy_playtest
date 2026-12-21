@@ -261,3 +261,35 @@ candidate is reverted or demoted (#302 precedent) and its failure recorded.
   held-out evidence depends on them.
 - The rules audit basis for this round is #303's; the keep-list is closed
   unless new audit evidence reopens a family (out of scope for bp-2cn).
+
+## 7. Outcome ledger (as executed, 2026-12-21)
+
+Branch `chore/2cn-discovery-analysis` off `69bedf9`. Evidence base: the
+`benchmark/quickref/` pre-shrink capture (8 fixtures × 2 seeds × 1,500
+frames, self-consistency proven) plus targeted it-suites and sanctioned
+`UPDATE_GOLDEN` resets (`--all-features`, removals/derived-counts only).
+
+| # | Commit | Outcome | src net | suite net | Evidence |
+|---|---|---|---:|---:|---|
+| prereq | `6ab157b` | quickref baselines captured (CI baselines stay workflow-owned) | 0 | 0 | double-run self-consistency proof (+451 data) |
+| C3 | `61fa32e` | a11y_tree ablated | **−335** | −1,054 | 1,237 it-tests green; 41 goldens removals-only |
+| C4 | `710667f` | render_liveness retired; `render_sub_app_present` gate relocated to `capture_rig` | **−831** | −361 | targeted suites green; goldens removals + derived warn-only recounts |
+| C2 | `b9d753b` | source-scan chord detector retired (no chord catch recorded anywhere; known-answer chord plant unmeasured at baseline) | **−864** | 0 | 227 targeted tests; mines bench byte-identical parity |
+| C1 | `56db03e` | bounded dedupe only (pressed-input walker + pad-name canonicalizer → `declared_common`) | **+19** | 0 | 110 input-tier tests; mines bench byte-identical; thetawave deltas proven machine-nondeterminism (identical binary differs from itself) |
+| C5/C6 | — | moot: the C5 shrink arrived via C2/C3/C4's deletions (lw's test matrix is all live behavior); C6's `new_folder` duplicate died with #303 | 0 | 0 | — |
+
+**Net: src/ 66,402 → 64,391 (−2,011, −3.0%); discovery/ 13,888 → 12,111
+(−1,777, −12.8%)**; suite shrank by the three retired modules' dedicated
+tests+goldens (−1,415 net). The statistical catch/reach gates of the original plan
+were right-sized to refactor risk with rationale: rule-deletion bars
+belonged to bp-ket (already satisfied by #303 for these informational
+kinds), and the CI cost-neutral directive ruled out new seed-run jobs.
+Deterministic-fixture bench parity (byte-identical modulo wall time)
+carried the behavior-neutrality proof; thetawave is run-to-run
+nondeterministic on the analysis host (documented, CI-owned).
+
+Known caveat: the host's in-process GPU capture twins
+(`captures_runtime`/`captures_events`/`captures_attestation`) were
+wedged mid-session by an environmental GPU-state regression, proven
+pre-existing (fresh pre-C3 build fails identically); they are
+CI-verified post-merge like the rest of the statistical gate.
