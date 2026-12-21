@@ -460,7 +460,7 @@ and picks what to try next on the current screen:
 
 - **Evidence tiers**, strongest first: `declared` (authored
   `raw_surface`, input-manager bindings, UI widgets and pointer
-  observers), `code` (keys, chords and pads named in the game's sources),
+  observers), `code` (keys and pads named in the game's sources),
   `learned` (click archetypes that already reacted earlier in the run),
   `hittable` (laid-out UI nodes and on-screen sprites/meshes nothing
   declared) and `blind` (common prior keys, and clicks anywhere).
