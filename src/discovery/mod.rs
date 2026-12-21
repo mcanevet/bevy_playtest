@@ -19,6 +19,7 @@ pub mod capture_rig;
 #[cfg(feature = "screen")]
 pub(crate) mod captures;
 pub mod census;
+pub(crate) mod declared_common;
 #[cfg(feature = "takeover")]
 pub mod entities_on_screen;
 #[cfg(feature = "input-readers")]
