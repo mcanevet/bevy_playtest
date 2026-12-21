@@ -516,7 +516,15 @@ and picks what to try next on the current screen:
   well before its 5000-frame budget). Once every candidate is tried, no
   recent input reaction exists, and either the explorer has stopped
   probing or that bound expires, the gating `frozen_world` finding
-  applies; other bots keep the legacy gating behavior.
+  applies; other bots keep the legacy gating behavior. The
+  phantom-write path preserves the same 1800-frame probing bound but
+  filters reactions that predate the current phantom streak (they
+  explain the start of the silence, not live input during it) and also
+  measures the probing grace from when the surface first reached zero
+  untried candidates (`phantom_probe_start_frame`), so an isolated
+  restart reaction cannot renew the clock forever. The plain frozen
+  path keeps the raw pre-streak reaction signal so clean menu and
+  loading-screen advisories remain unchanged.
 
 ## Parameterization (`params`, `preset`, external layer)
 
