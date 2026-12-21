@@ -49,11 +49,33 @@ const MENU_DRIVE_SCENARIO: &str = r#"{
   }
 }"#;
 
-/// Write [`MENU_DRIVE_SCENARIO`] to a fresh temp file (RAII-removed on
-/// every exit path, panic included) and return its path.
-fn menu_drive_scenario_file(tag: &str) -> (std::path::PathBuf, impl Drop) {
+/// Deterministic menu-idle exhibit: a passive scripted bot types and
+/// clicks nothing, so the bot cannot wander out of the menu. The game's
+/// menu idle animation churns transforms (frozen_world stays silent)
+/// while no verifiable game state changes; the scenario declares
+/// progress (require_surface) so the stall gates as stalled_progress —
+/// deterministically, independent of where an explorer would have gone.
+/// The 12s run covers exactly one complete 8s window.
+const MENU_IDLE_SCENARIO: &str = r#"{
+  "name": "menu_idle",
+  "bot": {
+    "type": "scripted",
+    "passive": true
+  },
+  "tps": 60,
+  "duration_s": 12.0,
+  "liveness": {
+    "progress": {
+      "require_surface": true
+    }
+  }
+}"#;
+
+/// Write a scenario to a fresh temp file (RAII-removed on every exit
+/// path, panic included) and return its path.
+fn scenario_file(tag: &str, scenario: &str) -> (std::path::PathBuf, impl Drop) {
     let dir = std::env::temp_dir().join(format!(
-        "bevy_playtest_thetawave_menudrive_{}_{}_{}",
+        "bevy_playtest_thetawave_{}_{}_{}",
         tag,
         std::process::id(),
         std::time::SystemTime::now()
@@ -62,8 +84,8 @@ fn menu_drive_scenario_file(tag: &str) -> (std::path::PathBuf, impl Drop) {
             .as_nanos()
     ));
     std::fs::create_dir_all(&dir).expect("temp scenario dir creatable");
-    let path = dir.join("menu_drive_scenario.json");
-    std::fs::write(&path, MENU_DRIVE_SCENARIO).expect("scenario file writable");
+    let path = dir.join("scenario.json");
+    std::fs::write(&path, scenario).expect("scenario file writable");
     struct Cleanup(std::path::PathBuf);
     impl Drop for Cleanup {
         fn drop(&mut self) {
@@ -71,6 +93,11 @@ fn menu_drive_scenario_file(tag: &str) -> (std::path::PathBuf, impl Drop) {
         }
     }
     (path, Cleanup(dir))
+}
+
+/// Write [`MENU_DRIVE_SCENARIO`] to a fresh temp file.
+fn menu_drive_scenario_file(tag: &str) -> (std::path::PathBuf, impl Drop) {
+    scenario_file(tag, MENU_DRIVE_SCENARIO)
 }
 
 /// Run the fixture under the deterministic menu-drive scenario
@@ -114,6 +141,29 @@ fn playtest_battery() {
         bevy_playtest::battery::BUILTIN_BATTERY,
         &[("log_warn", "bevy_core_pipeline::tonemapping", "dithering")],
     );
+}
+
+/// Deterministic stalled-progress exhibit: a passive scripted bot idles
+/// in the main menu, the menu idle animation keeps the frame loop
+/// churning, and the declared progress surface stays unchanged — one
+/// complete window, pinned at frame 0 with exact count 1.
+#[cfg(feature = "playtest")]
+#[test]
+fn menu_idle_stall_is_deterministic() {
+    let (scenario, _cleanup) = scenario_file("menu_idle", MENU_IDLE_SCENARIO);
+    let report = bevy_playtest::battery::run_and_expect_findings(
+        env!("CARGO_BIN_EXE_fixture_thetawave"),
+        &scenario.to_string_lossy(),
+        &[("stalled_progress", "world", "churning-but-dead")],
+    );
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
+    let stalled = report
+        .violations
+        .iter()
+        .find(|v| v.rule == "stalled_progress")
+        .expect("pinned stalled_progress finding");
+    assert_eq!(stalled.first_frame, 0, "window starts at frame 0");
+    assert_eq!(stalled.count, 1, "12s covers exactly one 8s window");
 }
 
 /// READER DEMO (honest claims only — thetawave is NOT a planted
@@ -244,3 +294,8 @@ fn playtest_battery() {}
 #[test]
 #[ignore = "playtest feature inactive: self-dev-dependency stripped (e.g. cargo package). Run `cargo test --features playtest`."]
 fn reader_demo_enumerates_real_input_maps() {}
+
+#[cfg(not(feature = "playtest"))]
+#[test]
+#[ignore = "playtest feature inactive: self-dev-dependency stripped (e.g. cargo package). Run `cargo test --features playtest`."]
+fn menu_idle_stall_is_deterministic() {}
