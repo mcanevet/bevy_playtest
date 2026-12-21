@@ -43,7 +43,7 @@ struct SrOutcome {
 ///   A paused clock may legitimately hold a frozen scoreboard.
 /// - A RETREATING driver (delta < 0) resets the budget: clock
 ///   rewinds (seek, replay) rather than time flowing forward.
-pub fn record_stagnant_resources(world: &mut World, frame: u64) {
+pub(crate) fn record_stagnant_resources(world: &mut World, frame: u64) {
     // Clone the invariants out so no world borrow survives the phase
     // split below.
     let invariants: Vec<Invariant> = world
@@ -422,7 +422,7 @@ fn apply_sr_outcome(
 /// complete per episode (fired episodes were reported during the
 /// run; episodes still under budget at run end simply never reached
 /// the bar — which is the property holding, not a miss).
-pub fn audit_resource_checks(
+pub(crate) fn audit_resource_checks(
     invariants: &[Invariant],
     watched: &WatchedResources,
     tps: u64,

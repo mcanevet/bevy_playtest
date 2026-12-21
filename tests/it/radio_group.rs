@@ -7,8 +7,8 @@ use crate::common;
 use bevy_app::prelude::*;
 use bevy_ecs::hierarchy::ChildOf;
 use bevy_ecs::prelude::*;
-use bevy_playtest::driver::run_scenario;
-use bevy_playtest::enums::PlaytestStatus;
+use bevy_playtest::report::PlaytestStatus;
+use bevy_playtest::run_scenario;
 use bevy_playtest::scenario::Scenario;
 use bevy_transform::prelude::Transform;
 use bevy_ui::Checked;
@@ -38,7 +38,7 @@ fn base_app() -> App {
     app
 }
 
-fn radio_findings(report: &bevy_playtest::state::PlaytestReport) -> usize {
+fn radio_findings(report: &bevy_playtest::report::PlaytestReport) -> usize {
     report
         .violations
         .iter()

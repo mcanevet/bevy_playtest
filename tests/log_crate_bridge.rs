@@ -15,7 +15,7 @@
 //! so this suite runs its checks sequentially in one test.
 
 use bevy_app::App;
-use bevy_playtest::enums::PlaytestStatus;
+use bevy_playtest::report::PlaytestStatus;
 use bevy_playtest::scenario::Scenario;
 
 fn scenario(strict_warnings: bool) -> Scenario {

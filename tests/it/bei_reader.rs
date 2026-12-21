@@ -33,7 +33,7 @@ struct TestFire;
 struct TestMove;
 
 fn bei_app_with_bsn(with_bsn: bool) -> App {
-    bevy_playtest::sinks::ensure_global_subscriber();
+    bevy_playtest::report::__internal::ensure_global_subscriber();
     let mut app = App::new();
     // BSN spawning requires the asset/scene stack; BEI's PreUpdate
     // evaluation and the driver's KeyboardInput message injections
@@ -85,7 +85,7 @@ fn explorer_scenario(seed: u64) -> Scenario {
 
 /// The action-log key names of an explorer run (the ActionQueue log is
 /// the record).
-fn key_draw_labels(report: &bevy_playtest::state::PlaytestReport) -> Vec<&str> {
+fn key_draw_labels(report: &bevy_playtest::report::PlaytestReport) -> Vec<&str> {
     report
         .action_log
         .iter()
@@ -116,13 +116,13 @@ fn bei_surface_seeds_the_explorer_pool_over_the_backbone() {
         &report,
     );
 
-    let declared: Vec<bevy_playtest::discovery::bei::BeiDeclaration> = report.bei_declared.clone();
+    let declared: Vec<bevy_playtest::discovery::BeiDeclaration> = report.bei_declared.clone();
     assert!(
         !declared.is_empty(),
         "the BEI plant must declare rows the reader captures"
     );
     let pool: std::collections::BTreeSet<String> =
-        bevy_playtest::discovery::bei::declared_key_pool(&declared)
+        bevy_playtest::report::__internal::bei_declared_key_pool(&declared)
             .into_iter()
             .collect();
     assert_eq!(
@@ -215,7 +215,7 @@ fn live_sever_via_action_mock_yields_declared_but_dead_mocked() {
     let mut alarms = findings
         .iter()
         .filter_map(|f| match f {
-            bevy_playtest::discovery::bei::BeiFinding::DeclaredButDead {
+            bevy_playtest::discovery::BeiFinding::DeclaredButDead {
                 action,
                 key,
                 mocked,

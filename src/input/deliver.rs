@@ -46,7 +46,7 @@ struct Running {
 /// older bots stand down only while it exists, and their pending
 /// releases (or the running action's) would be lost across a handover.
 #[derive(Resource, Default)]
-pub(crate) struct ActionQueue {
+pub struct ActionQueue {
     pending: VecDeque<Action>,
     running: Option<Running>,
     frame: u64,
@@ -56,24 +56,24 @@ pub(crate) struct ActionQueue {
 }
 
 impl ActionQueue {
-    pub(crate) fn push(&mut self, action: Action) {
+    pub fn push(&mut self, action: Action) {
         self.pending.push_back(action);
     }
 
     /// Start the queue's frame clock at `base`, so delivery log frames
     /// use the run's global frame numbering across episodes.
-    pub(crate) fn set_frame_base(&mut self, base: u64) {
+    pub fn set_frame_base(&mut self, base: u64) {
         self.frame = base;
     }
 
     /// Nothing running and nothing waiting.
-    pub(crate) fn is_idle(&self) -> bool {
+    pub fn is_idle(&self) -> bool {
         self.running.is_none() && self.pending.is_empty()
     }
 }
 
 /// Plays the queued actions. See the module docs.
-pub(crate) fn deliver_actions_system(
+pub fn deliver_actions_system(
     mut queue: ResMut<ActionQueue>,
     // The cursor position every mouse writer shares: motion deltas
     // start from it, and readers of the cursor see the queue's moves.

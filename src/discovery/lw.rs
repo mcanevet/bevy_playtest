@@ -3,7 +3,7 @@
 //!
 //! Three cooperating capabilities, one module:
 //!
-//! 1. **Reader** ([`read_declared`]): enumerate EVERY `InputMap` in a
+//! 1. **Reader** (`read_declared`): enumerate EVERY `InputMap` in a
 //!    running game — RON-loaded and code-built alike — through pure
 //!    reflection (registry walk + `ReflectComponent`), WITHOUT a
 //!    Leafwing dependency in this crate. The concrete binding type
@@ -20,11 +20,11 @@
 //!    liveness ONLY, never game liveness (the game may ignore a
 //!    fired action; that distinction is the product's honesty spine
 //!    and is never blurred here).
-//! 3. **Reconciliation** ([`reconcile`]): cross-grade the declared
+//! 3. **Reconciliation** (`reconcile`): cross-grade the declared
 //!    set against the measured draft surface. Exactly one
 //!    alarm-grade outcome exists — `DeclaredButDead` — and it fires
 //!    only for bindings with NO mitigating evidence (see
-//!    [`reconcile`] for the full discipline).
+//!    `reconcile` for the full discipline).
 //!
 //! The library never links Leafwing: the module matches registrations
 //! by type-path prefix
@@ -139,7 +139,7 @@ pub struct LwTapStats {
     /// sticky for the whole run (a later re-enable never clears it).
     /// The reconcile treats the flag as evidence, never verdict: an
     /// action that FIRED despite the sticky flag overrides it (see
-    /// [`reconcile`]'s alarm discipline).
+    /// `reconcile`'s alarm discipline).
     pub disabled: bool,
 }
 
@@ -733,7 +733,7 @@ fn chord_held(group: &[String], held: &std::collections::BTreeSet<String>) -> bo
 ///
 /// WIRING liveness ONLY: a fired action with no world effect is a
 /// `manager_pipeline_ok` binding the game ignores — a note, never
-/// an alarm (see [`reconcile`]).
+/// an alarm (see `reconcile`).
 pub fn tap_manager_pipeline(
     world: &World,
     pressed_this_frame: &std::collections::BTreeSet<String>,
@@ -1092,7 +1092,7 @@ pub fn held_inputs_this_frame(world: &World) -> std::collections::BTreeSet<Strin
 /// child world.
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct LwRunEvidence {
-    /// Declaration rows (from [`read_declared`], taken at the
+    /// Declaration rows (from `read_declared`, taken at the
     /// first post-update frame where Leafwing state exists).
     pub declared: Vec<LwDeclaration>,
     /// Per (action-map, action) tap statistics across the run.
@@ -1136,7 +1136,7 @@ pub struct ReconciledLw {
 /// scenario drove: stats rows for the same (action-map, action)
 /// MERGE — counters sum, `pressed_inputs` union, `disabled`
 /// sticks. The merged evidence is exactly what one holistic run
-/// would have recorded, so [`reconcile`] treats it unchanged.
+/// would have recorded, so `reconcile` treats it unchanged.
 ///
 /// `None` when no child declared anything (game without Leafwing
 /// state, or the `input-readers` feature compiled out of the children)
@@ -1214,7 +1214,7 @@ pub fn aggregate_lw_evidence(reports: &[&crate::state::PlaytestReport]) -> Optio
 /// `live_inputs`: inputs independently measured LIVE (effect
 /// signature observed). Chord awareness comes from the declaration
 /// rows themselves (`LwDeclaration::chord`). With no liveness
-/// evidence at all, use [`reconcile_without_liveness`].
+/// evidence at all, use `reconcile_without_liveness`.
 pub fn reconcile(
     evidence: &LwRunEvidence,
     live_inputs: &std::collections::BTreeSet<String>,
@@ -1222,7 +1222,7 @@ pub fn reconcile(
     reconcile_impl(evidence, Some(live_inputs))
 }
 
-/// [`reconcile`] for runs with NO independent liveness evidence (the
+/// `reconcile` for runs with NO independent liveness evidence (the
 /// per-run report path): identical, except no `ContextUnverified`
 /// grade is emitted — with nothing to verify against it would flag
 /// every working binding.

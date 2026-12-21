@@ -37,12 +37,12 @@ fn mk_base_world() -> World {
 fn reflected_game_resource_value_changes_affect_digest() {
     let mut world = mk_base_world();
     world.resource_mut::<GameScore>().0 = 100;
-    let digest_before = bevy_playtest::digest::compute_digest(&mut world);
+    let digest_before = bevy_playtest::report::__internal::compute_digest(&mut world);
 
     // In-place value change: structure constant, reflected value changed.
     world.resource_mut::<GameScore>().0 = 200;
 
-    let digest_after = bevy_playtest::digest::compute_digest(&mut world);
+    let digest_after = bevy_playtest::report::__internal::compute_digest(&mut world);
     assert_ne!(
         digest_before, digest_after,
         "in-place reflected game resource value changes must change the digest"
@@ -59,8 +59,8 @@ fn same_resources_same_digest_independent_of_insertion_order() {
     world_b.resource_mut::<Health>().0 = 2;
     world_b.resource_mut::<GameScore>().0 = 1;
 
-    let digest_a = bevy_playtest::digest::compute_digest(&mut world_a);
-    let digest_b = bevy_playtest::digest::compute_digest(&mut world_b);
+    let digest_a = bevy_playtest::report::__internal::compute_digest(&mut world_a);
+    let digest_b = bevy_playtest::report::__internal::compute_digest(&mut world_b);
     assert_eq!(
         digest_a, digest_b,
         "digest must be independent of resource insertion order (canonical sorting)"
@@ -81,13 +81,13 @@ fn engine_resources_are_excluded_from_digest() {
             .write()
             .register::<bevy_time::Time<bevy_time::Virtual>>();
     }
-    let digest_before = bevy_playtest::digest::compute_digest(&mut world);
+    let digest_before = bevy_playtest::report::__internal::compute_digest(&mut world);
 
     world
         .resource_mut::<bevy_time::Time<bevy_time::Virtual>>()
         .advance_by(std::time::Duration::from_secs(1));
 
-    let digest_after = bevy_playtest::digest::compute_digest(&mut world);
+    let digest_after = bevy_playtest::report::__internal::compute_digest(&mut world);
     assert_eq!(
         digest_before, digest_after,
         "engine resource value changes must not leak into the digest"
@@ -96,7 +96,7 @@ fn engine_resources_are_excluded_from_digest() {
 
 #[test]
 fn resource_exclusion_predicate_works() {
-    use bevy_playtest::digest::resource_is_excluded;
+    use bevy_playtest::report::__internal::resource_is_excluded;
 
     // Engine types excluded.
     assert!(resource_is_excluded("bevy_time::Time", "Time"));
@@ -105,7 +105,7 @@ fn resource_exclusion_predicate_works() {
 
     // Harness types excluded by `bevy_playtest::` full-path prefix.
     assert!(resource_is_excluded(
-        "bevy_playtest::driver::RunState",
+        "bevy_playtest::report::__internal::RunState",
         "RunState"
     ));
 
@@ -128,7 +128,7 @@ fn snapshot_captures_resource_values() {
     let mut world = mk_base_world();
     world.resource_mut::<GameScore>().0 = 42;
 
-    let snapshot = bevy_playtest::digest::build_snapshot(&mut world);
+    let snapshot = bevy_playtest::report::__internal::build_snapshot(&mut world);
 
     // Verify GameScore appears in the snapshot keyed by FULL type path
     // (distinct resources can share a short name).
@@ -174,7 +174,7 @@ fn reflected_marker_type_swap_changes_digest_at_constant_structure() {
 
     // Direct signal check: the snapshot's marker_counts must attribute
     // the entity to the `Powerup` type by FULL path.
-    let snapshot_before = bevy_playtest::digest::build_snapshot(&mut world);
+    let snapshot_before = bevy_playtest::report::__internal::build_snapshot(&mut world);
     assert_eq!(
         snapshot_before
             .marker_counts
@@ -189,7 +189,7 @@ fn reflected_marker_type_swap_changes_digest_at_constant_structure() {
     world.entity_mut(e).remove::<Powerup>();
     world.entity_mut(e).insert(Cursed);
 
-    let snapshot_after = bevy_playtest::digest::build_snapshot(&mut world);
+    let snapshot_after = bevy_playtest::report::__internal::build_snapshot(&mut world);
     assert_eq!(
         snapshot_after
             .marker_counts
@@ -207,10 +207,10 @@ fn reflected_marker_type_swap_changes_digest_at_constant_structure() {
     );
 
     // End to end: the whole digest must notice the swap.
-    let digest_swap_a = bevy_playtest::digest::compute_digest(&mut world);
+    let digest_swap_a = bevy_playtest::report::__internal::compute_digest(&mut world);
     world.entity_mut(e).remove::<Cursed>();
     world.entity_mut(e).insert(Powerup);
-    let digest_swap_b = bevy_playtest::digest::compute_digest(&mut world);
+    let digest_swap_b = bevy_playtest::report::__internal::compute_digest(&mut world);
     assert_ne!(
         digest_swap_a, digest_swap_b,
         "marker-type swap at constant entity/archetype counts must change the digest"
@@ -238,16 +238,18 @@ fn nan_payload_divergence_changes_digest() {
         world
     }
 
-    let digest_a = bevy_playtest::digest::compute_digest(&mut world_with(0x7FC0_0000));
-    let digest_b = bevy_playtest::digest::compute_digest(&mut world_with(0xFFC0_0000));
+    let digest_a = bevy_playtest::report::__internal::compute_digest(&mut world_with(0x7FC0_0000));
+    let digest_b = bevy_playtest::report::__internal::compute_digest(&mut world_with(0xFFC0_0000));
     assert_ne!(
         digest_a, digest_b,
         "distinct NaN payloads must produce different digests"
     );
 
     // -0.0 vs 0.0 also collapse under Debug; bit-exactness must catch it.
-    let digest_neg = bevy_playtest::digest::compute_digest(&mut world_with(0x8000_0000)); // -0.0
-    let digest_pos = bevy_playtest::digest::compute_digest(&mut world_with(0x0000_0000)); // 0.0
+    let digest_neg =
+        bevy_playtest::report::__internal::compute_digest(&mut world_with(0x8000_0000)); // -0.0
+    let digest_pos =
+        bevy_playtest::report::__internal::compute_digest(&mut world_with(0x0000_0000)); // 0.0
     assert_ne!(
         digest_neg, digest_pos,
         "-0.0 vs 0.0 must produce different digests"
@@ -262,9 +264,9 @@ fn ui_transform_changes_affect_digest_when_feature_enabled() {
 
         let mut world = World::new();
         world.spawn(UiTransform::default());
-        let digest_before = bevy_playtest::digest::compute_digest(&mut world);
+        let digest_before = bevy_playtest::report::__internal::compute_digest(&mut world);
         let e = world.spawn(UiTransform::default()).id();
-        let digest_after = bevy_playtest::digest::compute_digest(&mut world);
+        let digest_after = bevy_playtest::report::__internal::compute_digest(&mut world);
         assert_ne!(
             digest_before, digest_after,
             "UI entity count must affect digest"
@@ -275,7 +277,7 @@ fn ui_transform_changes_affect_digest_when_feature_enabled() {
             translation: bevy_ui::Val2::px(100.0, 200.0),
             ..Default::default()
         });
-        let digest_changed = bevy_playtest::digest::compute_digest(&mut world);
+        let digest_changed = bevy_playtest::report::__internal::compute_digest(&mut world);
         assert_ne!(
             digest_after, digest_changed,
             "UiTransform change must affect digest"
@@ -287,8 +289,8 @@ fn ui_transform_changes_affect_digest_when_feature_enabled() {
         // Feature disabled: UiTransform is not part of the digest. A plain
         // world must still produce a stable digest.
         let mut world = World::new();
-        let digest_a = bevy_playtest::digest::compute_digest(&mut world);
-        let digest_b = bevy_playtest::digest::compute_digest(&mut world);
+        let digest_a = bevy_playtest::report::__internal::compute_digest(&mut world);
+        let digest_b = bevy_playtest::report::__internal::compute_digest(&mut world);
         assert_eq!(digest_a, digest_b, "digest must remain stable");
     }
 }

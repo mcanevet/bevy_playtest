@@ -14,8 +14,8 @@ use crate::common;
 
 use bevy_app::prelude::*;
 use bevy_ecs::prelude::*;
-use bevy_playtest::driver::run_scenario;
-use bevy_playtest::rules::Rule;
+use bevy_playtest::report::Rule;
+use bevy_playtest::run_scenario;
 use bevy_reflect::Reflect;
 use bevy_transform::prelude::Transform;
 
@@ -87,7 +87,7 @@ fn oscillating_entity_fails_eventually_check() {
         "component_check__oscillating_entity_fails_eventually_check",
         &report,
     );
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Fail);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
     assert!(
         report
             .violations
@@ -108,7 +108,7 @@ fn advancing_entity_passes_eventually_check() {
     let _slot = common::run_slot();
     let mut app = app_with_marker(advance_z);
     let report = run_scenario(&mut app, &scenario_with_invariant(OSCILLATE_INV)).unwrap();
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Pass);
 }
 
 /// Always-mode: a value that crosses the threshold must be reported
@@ -130,7 +130,7 @@ fn always_mode_reports_first_crossing_with_value() {
         ),
     )
     .unwrap();
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Fail);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
     let entry = report
         .violations
         .iter()
@@ -194,7 +194,7 @@ fn selector_matching_nothing_is_vacuous() {
             .map(|v| v.rule.clone())
             .collect::<Vec<_>>()
     );
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Fail);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
 }
 
 /// An unregistered component name surfaces as oracle_error (the
@@ -252,7 +252,7 @@ fn engine_component_short_name_selects_entities() {
         ),
     )
     .unwrap();
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Pass);
 }
 
 /// always-mode: short name resolution also works for the FULL path
@@ -276,7 +276,7 @@ fn healthy_value_passes_always_check() {
         ),
     )
     .unwrap();
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Pass);
 }
 
 /// Time windows remain unimplemented regardless of rule.
@@ -381,7 +381,7 @@ fn late_satisfaction_misses_deadline() {
         ),
     )
     .unwrap();
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Fail);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
     let entry = report
         .violations
         .iter()
@@ -454,7 +454,7 @@ fn satisfaction_at_deadline_boundary_counts() {
         ),
     )
     .unwrap();
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Pass);
 }
 
 /// The flip side of the boundary test: first holding ONE frame past
@@ -482,7 +482,7 @@ fn crossing_one_frame_past_deadline_fails() {
         ),
     )
     .unwrap();
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Fail);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
     let entry = report
         .violations
         .iter()
@@ -557,7 +557,7 @@ fn selector_scopes_to_the_named_component_only() {
         ),
     )
     .unwrap();
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Pass);
 }
 
 /// The real disjoint-satisfaction test: both entities carry the
@@ -587,7 +587,7 @@ fn two_entities_disjoint_satisfaction_fails() {
         ),
     )
     .unwrap();
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Fail);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
     assert!(
         report
             .violations
@@ -659,7 +659,7 @@ fn late_spawn_never_satisfying_does_not_flip_verdict() {
     .unwrap();
     assert_eq!(
         report.status,
-        bevy_playtest::enums::PlaytestStatus::Pass,
+        bevy_playtest::report::PlaytestStatus::Pass,
         "subset-snapshot semantics: solo satisfaction recorded at ~frame 20 \
          stands; violations were {:?}",
         report
@@ -697,7 +697,7 @@ fn always_mode_multi_entity_names_violator() {
         ),
     )
     .unwrap();
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Fail);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
     let entry = report
         .violations
         .iter()
@@ -763,7 +763,7 @@ fn ambiguous_short_name_reports_oracle_error() {
     );
     // Config errors demote the run too: the author must fix the
     // scenario before any verdict is meaningful.
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Fail);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
     // And the audit must NOT pile a contradictory vacuous_invariant
     // or deadline entry on top of the config error (the config
     // error already failed the run; "spawn something to check"
@@ -817,7 +817,7 @@ fn non_numeric_leaf_reports_oracle_error() {
         .violations
         .iter()
         .any(|v| v.detail.contains("non-numeric")));
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Fail);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
 }
 
 // ---------------------------------------------------------------------------
@@ -919,7 +919,7 @@ fn nodes_in_bounds_with_component_selector_is_accepted() {
         .find(|v| v.rule == "nodes_in_bounds")
         .expect("scoped bounds violation must fire");
     assert!(entry.detail.contains("via with_component 'Marker'"));
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Fail);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
 }
 
 /// Scope correctly EXCLUDES matching entities that are in bounds, and
@@ -952,7 +952,7 @@ fn scoped_bounds_hold_when_all_marked_entities_stay_inside() {
     .unwrap();
     assert_eq!(
         report.status,
-        bevy_playtest::enums::PlaytestStatus::Pass,
+        bevy_playtest::report::PlaytestStatus::Pass,
         "violations: {:?}",
         report
             .violations
@@ -1071,7 +1071,7 @@ fn integer_leaf_is_compared() {
         ),
     )
     .unwrap();
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Pass);
 }
 
 // ---------------------------------------------------------------------------
@@ -1110,7 +1110,7 @@ fn config_error_folds_collected_witness_into_message() {
         ),
     )
     .unwrap();
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Fail);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
     let entry = report
         .violations
         .iter()
@@ -1191,5 +1191,5 @@ fn missing_type_registry_reports_oracle_error_only() {
             .any(|v| v.rule != "oracle_error" && v.target == "registryless"),
         "no-ATR invariant should produce no other entries: {targets:?}"
     );
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Fail);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
 }

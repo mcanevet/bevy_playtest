@@ -232,7 +232,7 @@ fn os_randomness_is_deterministic_per_seed() {
         .expect("demo run completes")
     };
     let run = || run_seeded(None);
-    let last = |r: &bevy_playtest::state::PlaytestReport| {
+    let last = |r: &bevy_playtest::report::PlaytestReport| {
         r.state_digest
             .last()
             .map(|d| d.hash)
@@ -298,9 +298,9 @@ fn os_randomness_is_deterministic_per_seed() {
 fn summary_is_written_by_default_with_stable_files() {
     let _slot = common::run_slot();
     // SAFETY: test env mutation, serialized by the run slot.
-    unsafe { std::env::remove_var(bevy_playtest::summary::ENV_SUMMARY) };
+    unsafe { std::env::remove_var(bevy_playtest::report::__internal::ENV_SUMMARY) };
     assert!(
-        bevy_playtest::summary::emit(&dummy_pass_report(), "battery", None).is_some(),
+        bevy_playtest::report::__internal::emit(&dummy_pass_report(), "battery", None).is_some(),
         "emit must render by default (no env needed)"
     );
     let report = run_with_config(&BatteryConfig {
@@ -313,7 +313,7 @@ fn summary_is_written_by_default_with_stable_files() {
     .expect("demo run completes");
     assert_eq!(
         report.status,
-        bevy_playtest::enums::PlaytestStatus::Pass,
+        bevy_playtest::report::PlaytestStatus::Pass,
         "summary writing must not disturb the verdict"
     );
     let report_path = std::path::PathBuf::from(
@@ -334,11 +334,11 @@ fn summary_is_written_by_default_with_stable_files() {
         "{summary}"
     );
     let json = std::fs::read_to_string(&report_path).expect("report JSON written by default");
-    let parsed: bevy_playtest::state::PlaytestReport =
+    let parsed: bevy_playtest::report::PlaytestReport =
         serde_json::from_str(&json).expect("stable report JSON parses");
-    assert_eq!(parsed.status, bevy_playtest::enums::PlaytestStatus::Pass);
+    assert_eq!(parsed.status, bevy_playtest::report::PlaytestStatus::Pass);
     assert_eq!(parsed.effective_seeds, vec![42]);
-    let text = bevy_playtest::summary::render_summary(&report, BUILTIN_BATTERY, None);
+    let text = bevy_playtest::report::__internal::render_summary(&report, BUILTIN_BATTERY, None);
     assert!(text.contains("Verdict: PASS"), "{text}");
     assert!(
         text.contains(&format!("report: {}", report_path.display())),
@@ -356,17 +356,17 @@ fn summary_opt_out_writes_no_artifacts_and_cleans_legacy_paths() {
     impl Drop for Restore {
         fn drop(&mut self) {
             // SAFETY: test env mutation, serialized by the run slot.
-            unsafe { std::env::remove_var(bevy_playtest::summary::ENV_SUMMARY) };
+            unsafe { std::env::remove_var(bevy_playtest::report::__internal::ENV_SUMMARY) };
         }
     }
-    let legacy_dir = std::path::Path::new(bevy_playtest::summary::ARTIFACT_DIR);
+    let legacy_dir = std::path::Path::new(bevy_playtest::report::__internal::ARTIFACT_DIR);
     std::fs::create_dir_all(legacy_dir).unwrap();
     let stale_summary = legacy_dir.join("summary.md");
     let stale_report = legacy_dir.join("report.json");
     std::fs::write(&stale_summary, "stale PASS").unwrap();
     std::fs::write(&stale_report, "{}").unwrap();
     // SAFETY: test env mutation, serialized by the run slot.
-    unsafe { std::env::set_var(bevy_playtest::summary::ENV_SUMMARY, "0") };
+    unsafe { std::env::set_var(bevy_playtest::report::__internal::ENV_SUMMARY, "0") };
     let restore = Restore;
     let report = run_with_config(&BatteryConfig {
         binary: env!("CARGO_BIN_EXE_takeover_demo_stock").to_string(),
@@ -376,7 +376,7 @@ fn summary_opt_out_writes_no_artifacts_and_cleans_legacy_paths() {
         params_override: None,
     })
     .expect("demo run completes");
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Pass);
     assert!(report.battery_report_path.is_none());
     assert_eq!(report.effective_seeds, vec![42]);
     assert!(!stale_summary.exists());
@@ -388,8 +388,8 @@ fn summary_opt_out_writes_no_artifacts_and_cleans_legacy_paths() {
 fn early_failure_cleans_stale_legacy_artifacts_without_writing_pass_summary() {
     let _slot = common::run_slot();
     // SAFETY: test env mutation, serialized by the run slot.
-    unsafe { std::env::remove_var(bevy_playtest::summary::ENV_SUMMARY) };
-    let dir = std::path::Path::new(bevy_playtest::summary::ARTIFACT_DIR);
+    unsafe { std::env::remove_var(bevy_playtest::report::__internal::ENV_SUMMARY) };
+    let dir = std::path::Path::new(bevy_playtest::report::__internal::ARTIFACT_DIR);
     std::fs::create_dir_all(dir).unwrap();
     let stale_summary = dir.join("summary.md");
     let stale_report = dir.join("report.json");
@@ -414,7 +414,7 @@ fn early_failure_cleans_stale_legacy_artifacts_without_writing_pass_summary() {
 /// Minimal hand-built passing report for the `emit` seam pin: the
 /// seam needs a report-shaped value, not a game run — the renderer
 /// itself is unit-tested in `summary::tests`.
-fn dummy_pass_report() -> bevy_playtest::state::PlaytestReport {
+fn dummy_pass_report() -> bevy_playtest::report::PlaytestReport {
     serde_json::from_str(
         r#"{
             "schema_version": 1,
@@ -451,7 +451,7 @@ fn battery_knob_colliding_with_params_override_key_rejects() {
     unsafe { std::env::set_var(bevy_playtest::battery::ENV_EXPLORE_CAPTURES, "2") };
     let _restore = Restore;
     let overrides =
-        bevy_playtest::params::parse_env_params(r#"{"params":{"battery_explore_captures": 3}}"#)
+        bevy_playtest::scenario::parse_env_params(r#"{"params":{"battery_explore_captures": 3}}"#)
             .unwrap();
     let dir = std::env::temp_dir().join(format!(
         "bevy_playtest_battery_knob_collision_{}_{}",

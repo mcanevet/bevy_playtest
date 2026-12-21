@@ -47,7 +47,7 @@
 /// selection and the roster's worst-first sort — the two can never
 /// disagree about what "worst" means.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum WorstDirection {
+pub(crate) enum WorstDirection {
     /// Smaller values are worse. The pairwise vocabulary: severity
     /// is proximity, and the deepest contact is the minimum
     /// observed distance.
@@ -87,7 +87,7 @@ impl WorstDirection {
 /// makes (a, b) and (b, a) the same pair so per-frame rosters
 /// dedupe across traversal order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct PairKey {
+pub(crate) struct PairKey {
     pub low: u32,
     pub high: u32,
     /// Episode epoch that allocated both entities (see [`StagKey::epoch`]).
@@ -112,7 +112,7 @@ impl PairKey {
 /// NEW key, so the fold treats the successor as a fresh entity
 /// even if some intermediate bookkeeping missed the despawn).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct StagKey {
+pub(crate) struct StagKey {
     pub index: u32,
     pub generation: u32,
     /// Episode epoch that allocated this entity. A fresh App restarts
@@ -145,7 +145,7 @@ impl StagKey {
 /// folder's [`WorstDirection`] — the engine itself only requires
 /// finiteness.
 #[derive(Clone, Copy, Debug)]
-pub struct Observation<K> {
+pub(crate) struct Observation<K> {
     pub key: K,
     pub value: f32,
 }
@@ -156,7 +156,7 @@ pub struct Observation<K> {
 /// ([`DEFAULT_ROSTER_CAP`]) so a pathological crowd cannot balloon
 /// `_meta`; truncation is disclosed, never silent.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct RosterEntry<K> {
+pub(crate) struct RosterEntry<K> {
     pub key: K,
     pub first_frame: u64,
     pub worst_value: f32,
@@ -165,13 +165,13 @@ pub struct RosterEntry<K> {
 }
 
 /// Default cap on distinct keys recorded in an episode's roster.
-pub const DEFAULT_ROSTER_CAP: usize = 32;
+pub(crate) const DEFAULT_ROSTER_CAP: usize = 32;
 
 /// The worst observation of an episode: the most severe value
 /// observed (per the folder's direction), tie-broken by earliest
 /// frame.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct WorstObservation<K> {
+pub(crate) struct WorstObservation<K> {
     pub key: K,
     pub value: f32,
     pub frame: u64,
@@ -184,7 +184,7 @@ pub struct WorstObservation<K> {
 /// the rule's `window_s` (which the author expressed in the same
 /// unit) and discard sub-soak episodes as transient.
 #[derive(Clone, Debug, PartialEq)]
-pub struct ClosedEpisode<K> {
+pub(crate) struct ClosedEpisode<K> {
     /// First frame with a violating key.
     pub start_frame: u64,
     /// Last frame with a violating key (the episode ends AFTER it).
@@ -371,7 +371,7 @@ impl<K: Copy + Ord + std::hash::Hash> OpenEpisode<K> {
 /// [`WorstDirection::SmallerIsWorse`] — deepest contact first); a
 /// deviation-family vocabulary constructs its folder with entity
 /// keys and [`WorstDirection::LargerIsWorse`].
-pub struct EpisodeFolder<K = PairKey> {
+pub(crate) struct EpisodeFolder<K = PairKey> {
     open: Option<OpenEpisode<K>>,
     roster_cap: usize,
     direction: WorstDirection,

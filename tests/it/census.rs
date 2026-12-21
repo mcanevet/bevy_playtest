@@ -21,7 +21,7 @@
 use bevy_app::prelude::*;
 use bevy_ecs::prelude::*;
 use bevy_ecs::reflect::AppTypeRegistry;
-use bevy_playtest::discovery::census::{run_capability_census, CapabilityKind, CapabilityStatus};
+use bevy_playtest::discovery::{run_capability_census, CapabilityKind, CapabilityStatus};
 use bevy_reflect::Reflect;
 
 /// A gameplay component type the rich world registers.

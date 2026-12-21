@@ -20,7 +20,7 @@ use crate::common;
 
 use bevy_app::prelude::*;
 use bevy_ecs::prelude::*;
-use bevy_playtest::driver::run_scenario;
+use bevy_playtest::run_scenario;
 use bevy_playtest::scenario::Scenario;
 use bevy_reflect::Reflect;
 use bevy_transform::prelude::{GlobalTransform, Transform, TransformPlugin};
@@ -363,7 +363,7 @@ fn tracking_camera_passes_with_held_evidence() {
     let mut app = camera_app(tracking_pair);
     let report = run_scenario(&mut app, &scenario_with_invariant(CAMERA_TRACKS_INV)).unwrap();
     crate::golden::check("tracks__tracking_camera_passes_with_held_evidence", &report);
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Pass);
     assert!(report.violations.is_empty());
     let held = report
         .held_invariants
@@ -380,7 +380,7 @@ fn parked_camera_sustained_drift_fires() {
     let _slot = common::run_slot();
     let mut app = camera_app(parked_camera);
     let report = run_scenario(&mut app, &scenario_with_invariant(CAMERA_TRACKS_INV)).unwrap();
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Fail);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
     let v = report
         .violations
         .iter()
@@ -444,7 +444,7 @@ fn drift_episode_exactly_at_the_window_fires() {
     // planner frame 66 so the episode CLOSES mid-run.
     let mut app = camera_app(drifting_until_frame(68));
     let report = run_scenario(&mut app, &scenario_with_invariant(CAMERA_TRACKS_INV)).unwrap();
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Fail);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
     let v = report
         .violations
         .iter()
@@ -462,7 +462,7 @@ fn drift_episode_one_frame_under_the_window_discards() {
     // returns at planner frame 65.
     let mut app = camera_app(drifting_until_frame(65));
     let report = run_scenario(&mut app, &scenario_with_invariant(CAMERA_TRACKS_INV)).unwrap();
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Pass);
 }
 
 // ---------------------------------------------------------------------------
@@ -523,7 +523,7 @@ fn multi_leader_agreement_pools_the_closest() {
         ),
     )
     .unwrap();
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Pass);
     let held = report
         .held_invariants
         .iter()
@@ -583,7 +583,7 @@ fn healthy_pile_self_pair_passes_with_held_evidence() {
     let _slot = common::run_slot();
     let mut app = pile_app(false);
     let report = run_scenario(&mut app, &scenario_with_invariant(PILE_SELF_PAIR_INV)).unwrap();
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Pass);
     assert!(report.violations.is_empty());
     let held = report
         .held_invariants
@@ -602,7 +602,7 @@ fn frozen_composed_axis_piles_up_and_fires() {
     let _slot = common::run_slot();
     let mut app = pile_app(true);
     let report = run_scenario(&mut app, &scenario_with_invariant(PILE_SELF_PAIR_INV)).unwrap();
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Fail);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
     let v = report
         .violations
         .iter()
@@ -684,7 +684,7 @@ fn gap_closes_the_episode_and_reseeds() {
     app.world_mut()
         .spawn((TkPlayer, Transform::from_xyz(0.0, 0.0, 0.0)));
     let report = run_scenario(&mut app, &scenario_with_invariant(CAMERA_TRACKS_INV)).unwrap();
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Fail);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
     let v = report
         .violations
         .iter()
@@ -724,7 +724,7 @@ fn never_resolved_follower_set_is_vacuous() {
     app.world_mut()
         .spawn((TkPlayer, Transform::from_xyz(0.0, 0.0, 0.0)));
     let report = run_scenario(&mut app, &scenario_with_invariant(CAMERA_TRACKS_INV)).unwrap();
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Fail);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
     let vacuous = report
         .violations
         .iter()
@@ -864,7 +864,7 @@ fn marker_scoped_pile_self_pair_passes_with_held_evidence() {
         &scenario_with_invariant(PILE_SELF_PAIR_MARKER_INV),
     )
     .unwrap();
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Pass);
     assert!(report.violations.is_empty());
     let held = report
         .held_invariants
@@ -885,7 +885,7 @@ fn marker_scoped_frozen_composed_axis_piles_up_and_fires() {
         &scenario_with_invariant(PILE_SELF_PAIR_MARKER_INV),
     )
     .unwrap();
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Fail);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
     let v = report
         .violations
         .iter()

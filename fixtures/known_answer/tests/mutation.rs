@@ -16,7 +16,7 @@
 
 mod support;
 
-use bevy_playtest::discovery::surface::DiscoveryFindingKind;
+use bevy_playtest::discovery::DiscoveryFindingKind;
 
 /// The game's mutation selector: exactly `LW_dead`, or unset/empty
 /// (none, enforced by a loud panic in the game on anything else).
@@ -123,7 +123,7 @@ fn mutation_lw_dead_alarms_on_healthy_binding_turned_dead() {
     // multi-press in BOTH arms), Ignored/Gated/RonBound keep the same
     // findings and never alarm.
     fn kinds<'a>(
-        rec: &'a bevy_playtest::discovery::lw::ReconciledLw,
+        rec: &'a bevy_playtest::discovery::ReconciledLw,
         key: &str,
     ) -> Vec<&'a DiscoveryFindingKind> {
         rec.findings

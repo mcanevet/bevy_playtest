@@ -77,7 +77,7 @@ fn menu_drive_scenario_file(tag: &str) -> (std::path::PathBuf, impl Drop) {
 /// (headless, via the battery runner) and return the parsed report —
 /// the LW declared rows and tap stats ride the report out of the
 /// child process.
-fn run_menu_drive(tag: &str) -> bevy_playtest::state::PlaytestReport {
+fn run_menu_drive(tag: &str) -> bevy_playtest::report::PlaytestReport {
     let (scenario, _cleanup) = menu_drive_scenario_file(tag);
     let config = bevy_playtest::battery::BatteryConfig {
         seed_override: None,
@@ -90,7 +90,7 @@ fn run_menu_drive(tag: &str) -> bevy_playtest::state::PlaytestReport {
         .expect("menu-drive run completes and reports");
     assert_eq!(
         report.status,
-        bevy_playtest::enums::PlaytestStatus::Pass,
+        bevy_playtest::report::PlaytestStatus::Pass,
         "the real game must run clean under a scenario that drives its \
          own declared menu actions — this is the real-world fixture's \
          basic health claim"
@@ -194,8 +194,8 @@ fn reader_demo_enumerates_real_input_maps() {
     // no driven menu action is reported dead. `retracted_residue`
     // must cover every declared input (all are declared, hence any
     // draft DiscoveredButUndeclared residue on them retracts).
-    let reconciled = bevy_playtest::discovery::lw::reconcile(
-        &bevy_playtest::discovery::lw::LwRunEvidence {
+    let reconciled = bevy_playtest::report::__internal::lw_reconcile(
+        &bevy_playtest::discovery::LwRunEvidence {
             declared: report.lw_declared.clone(),
             stats: report.lw_tap_stats.clone(),
         },
@@ -204,7 +204,7 @@ fn reader_demo_enumerates_real_input_maps() {
     assert!(
         reconciled.entries.iter().any(|e| matches!(
             e.grade,
-            bevy_playtest::discovery::provenance::ProvenanceGrade::ManagerPipelineOk
+            bevy_playtest::discovery::ProvenanceGrade::ManagerPipelineOk
         ) && e.action_label.as_deref() == Some("Confirm")),
         "reconcile must grade the really-driven Confirm action \
          manager_pipeline_ok"
@@ -224,7 +224,7 @@ fn reader_demo_enumerates_real_input_maps() {
             .findings
             .iter()
             .any(|f| f.kind
-                == bevy_playtest::discovery::surface::DiscoveryFindingKind::DeclaredButDead),
+                == bevy_playtest::discovery::DiscoveryFindingKind::DeclaredButDead),
         "no DeclaredButDead alarm may fire anywhere in the menu-drive \
          run — pressed bindings must fire, disabled ones are expected \
          to re-enable, not die"

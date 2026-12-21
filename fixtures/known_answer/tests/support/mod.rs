@@ -303,7 +303,7 @@ pub fn lw_lens_scenario_file(tag: &str) -> (std::path::PathBuf, impl Drop) {
 /// battery, headless) and return the parsed report — LW declared
 /// rows + tap stats ride the report out of the child process.
 #[cfg(feature = "measure")]
-pub fn run_lw_lens(tag: &str) -> bevy_playtest::state::PlaytestReport {
+pub fn run_lw_lens(tag: &str) -> bevy_playtest::report::PlaytestReport {
     let (scenario, _cleanup) = lw_lens_scenario_file(tag);
     let config = bevy_playtest::battery::BatteryConfig {
         seed_override: None,

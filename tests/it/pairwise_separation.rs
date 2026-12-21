@@ -15,7 +15,7 @@ use crate::common;
 
 use bevy_app::prelude::*;
 use bevy_ecs::prelude::*;
-use bevy_playtest::driver::run_scenario;
+use bevy_playtest::run_scenario;
 use bevy_reflect::Reflect;
 use bevy_transform::prelude::Transform;
 
@@ -107,7 +107,7 @@ fn coincident_bodies_fail_the_soak() {
         "pairwise_separation__coincident_bodies_fail_the_soak",
         &report,
     );
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Fail);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
     let v = report
         .violations
         .iter()
@@ -141,7 +141,7 @@ fn approaching_then_diverging_bodies_pass() {
     let _slot = common::run_slot();
     let mut app = app_fixture(always_apart);
     let report = run_scenario(&mut app, &scenario_with_invariant(SEPARATION_INV)).unwrap();
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Pass);
     assert!(!report
         .violations
         .iter()
@@ -175,7 +175,7 @@ fn fast_fly_by_is_discarded() {
     app.world_mut()
         .spawn((Enemy, Transform::from_xyz(0.0, 0.0, -0.05)));
     let report = run_scenario(&mut app, &scenario_with_invariant(SEPARATION_INV)).unwrap();
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Pass);
     assert!(
         !report
             .violations
@@ -221,7 +221,7 @@ fn declared_driver_leaf_is_the_soak_clock() {
     // The overlap episode (~3.7s of run ≈ 3.7 min of clock advance
     // at 1/60 min/frame × 60 fps = 1 min/real-second) exceeds the
     // 1.0-minute soak → the finding fires.
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Fail);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
     assert!(
         report
             .violations
@@ -266,7 +266,7 @@ fn slow_clock_keeps_the_same_overlap_sub_soak() {
     let report = run_scenario(&mut app, &scen).unwrap();
     assert_eq!(
         report.status,
-        bevy_playtest::enums::PlaytestStatus::Pass,
+        bevy_playtest::report::PlaytestStatus::Pass,
         "violations: {:?}",
         report
             .violations
@@ -317,7 +317,7 @@ fn never_spawned_selector_is_vacuous() {
     "window_s": 1.0"#,
     );
     let report = run_scenario(&mut app, &scen).unwrap();
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Fail);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
     let v = report
         .violations
         .iter()
@@ -343,7 +343,7 @@ fn lone_entity_is_vacuous() {
         .spawn((Enemy, Transform::from_xyz(0.0, 0.0, 0.0)));
 
     let report = run_scenario(&mut app, &scenario_with_invariant(SEPARATION_INV)).unwrap();
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Fail);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
     assert!(
         report
             .violations
@@ -372,7 +372,7 @@ fn unregistered_selector_reports_config_error() {
     "window_s": 1.0"#,
     );
     let report = run_scenario(&mut app, &scen).unwrap();
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Fail);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
     assert!(
         report
             .violations

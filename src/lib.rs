@@ -6,48 +6,39 @@
 
 #[cfg(feature = "takeover")]
 pub mod battery;
-#[cfg(feature = "takeover")]
-pub mod benchmark;
-pub mod digest;
+mod digest;
 pub mod discovery;
-pub mod driver;
-pub mod ensure;
-pub mod enums;
-pub mod episode;
-#[cfg(feature = "takeover")]
-pub mod evaluation;
-#[cfg(feature = "fuzz")]
-pub mod fuzz;
-pub mod held;
-pub mod injected;
-#[cfg(feature = "fuzz")]
-pub mod input;
-#[cfg(not(feature = "fuzz"))]
+mod driver;
+mod ensure;
+mod enums;
+#[allow(dead_code)]
+mod episode;
+mod held;
+mod injected;
 mod input;
-pub mod invariant_eval;
-pub mod issues;
-pub mod junit;
+mod invariant_eval;
+mod issues;
+mod junit;
 pub mod minimize;
-pub mod motion_compile;
+mod motion_compile;
 mod oracle;
 pub(crate) mod oracles;
-pub mod params;
+mod params;
 #[cfg(feature = "takeover")]
 pub mod plugin;
 pub(crate) mod progress;
 #[cfg(feature = "takeover")]
 mod radio_group;
-pub mod replay;
-pub mod rules;
+mod replay;
+pub mod report;
+mod rules;
 pub mod scenario;
-pub mod settle;
-pub mod sinks;
+mod settle;
+mod sinks;
 #[cfg(feature = "snapshot")]
 pub mod snapshot;
-pub mod state;
-pub mod summary;
-#[cfg(feature = "takeover")]
-pub mod sweep;
+mod state;
+mod summary;
 mod system_error;
 pub(crate) mod verdict;
 

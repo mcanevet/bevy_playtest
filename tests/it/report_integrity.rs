@@ -8,9 +8,9 @@
 use crate::common;
 
 use bevy_app::App;
+use bevy_playtest::report::__internal as sinks;
 use bevy_playtest::run_scenario;
 use bevy_playtest::scenario::Scenario;
-use bevy_playtest::sinks;
 use bevy_transform::prelude::Transform;
 
 fn minimal_app() -> App {
@@ -41,7 +41,7 @@ fn zero_entity_game_must_not_pass_vacuously() {
     );
     assert_ne!(
         report.status,
-        bevy_playtest::enums::PlaytestStatus::Pass,
+        bevy_playtest::report::PlaytestStatus::Pass,
         "a run with zero entities and zero transforms must not pass; got violations={:?}",
         report.violations
     );
@@ -168,7 +168,7 @@ fn crash_status_implies_crash_detected_metric() {
     let report = run_scenario(&mut app, &scenario).unwrap();
     assert_eq!(
         report.status,
-        bevy_playtest::enums::PlaytestStatus::Crash,
+        bevy_playtest::report::PlaytestStatus::Crash,
         "a panicking system must be classified as Crash"
     );
     assert!(
@@ -186,7 +186,7 @@ fn crash_status_implies_crash_detected_metric() {
 #[test]
 fn report_declares_log_capture_when_won() {
     let _slot = common::run_slot();
-    bevy_playtest::sinks::ensure_global_subscriber();
+    bevy_playtest::report::__internal::ensure_global_subscriber();
     let mut app = minimal_app();
     app.world_mut()
         .spawn(bevy_transform::prelude::Transform::from_xyz(0.0, 0.0, 0.0));

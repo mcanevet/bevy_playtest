@@ -16,8 +16,8 @@ use crate::common;
 
 use bevy_app::prelude::*;
 use bevy_ecs::prelude::*;
-use bevy_playtest::driver::run_scenario;
-use bevy_playtest::state::NearMissRow;
+use bevy_playtest::report::NearMissRow;
+use bevy_playtest::run_scenario;
 use bevy_reflect::Reflect;
 use bevy_transform::prelude::{Transform, TransformPlugin};
 
@@ -121,7 +121,7 @@ fn passing_run_with_nearmiss_carries_summary_row() {
         "finding_summary__passing_run_with_nearmiss_carries_summary_row",
         &report,
     );
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Pass);
     let summary = report
         .finding_summary
         .as_ref()
@@ -176,7 +176,7 @@ fn informational_note_counts_warn_only_not_gating() {
     });
     app.init_resource::<SummaryBoard>();
     let report = run_scenario(&mut app, &scenario_with_invariants(QUIET_DRIVER_INV)).unwrap();
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Pass);
     let summary = report.finding_summary.as_ref().expect("summary present");
     assert_eq!(summary.gating, 0);
     assert_eq!(summary.warn_only, 1, "the window_unelapsed note");
@@ -207,7 +207,7 @@ fn clean_pass_carries_zero_summary() {
     app.world_mut()
         .spawn((SumRival, Transform::from_xyz(-2.0, 0.0, 0.0)));
     let report = run_scenario(&mut app, &scenario_with_invariants(NEARMISS_INV)).unwrap();
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Pass);
     let summary = report.finding_summary.as_ref().expect("summary present");
     assert_eq!(summary.gating, 0);
     assert_eq!(summary.warn_only, 0);
@@ -258,7 +258,7 @@ fn summary_serializes_stably() {
 /// never "clean".
 #[test]
 fn crash_stub_has_no_summary() {
-    let report = bevy_playtest::state::PlaytestReport::crashed_empty();
+    let report = bevy_playtest::report::PlaytestReport::crashed_empty();
     assert!(report.finding_summary.is_none());
 }
 
@@ -267,7 +267,7 @@ fn crash_stub_has_no_summary() {
 /// public-API contract — no escalation context applies).
 #[test]
 fn scenario_error_summary_counts_itself_gating() {
-    let report = bevy_playtest::state::PlaytestReport::scenario_error("bad scenario");
+    let report = bevy_playtest::report::PlaytestReport::scenario_error("bad scenario");
     let summary = report
         .finding_summary
         .as_ref()
@@ -311,7 +311,7 @@ fn strict_escalated_warn_counts_gating_on_fail_report() {
         report.violations.iter().any(|v| v.rule == "log_warn"),
         "the warn entry must be present for its escalation to be the story"
     );
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Fail);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
     let summary = report
         .finding_summary
         .as_ref()
@@ -344,7 +344,7 @@ fn non_escalated_warn_stays_warn_only_on_pass_report() {
     )
     .unwrap();
     let report = run_scenario(&mut app, &scen).unwrap();
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Pass);
     let summary = report.finding_summary.as_ref().expect("summary present");
     assert_eq!(summary.gating, 0);
     assert!(

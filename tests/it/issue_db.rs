@@ -142,7 +142,7 @@ fn t_issue_1_resolved_issue_resighting_gates_reopened() {
 
     assert_eq!(
         report.status,
-        bevy_playtest::enums::PlaytestStatus::Fail,
+        bevy_playtest::report::PlaytestStatus::Fail,
         "T-ISSUE-1: a RESOLVED issue's re-sighting must FAIL the run \
          (resolved is the author's positive claim; REOPENED is the \
          regression alarm). Finding summary: {:?}",
@@ -222,7 +222,7 @@ fn t_issue_2_known_open_passes_reports_and_notes_orphans() {
 
     assert_eq!(
         report.status,
-        bevy_playtest::enums::PlaytestStatus::Pass,
+        bevy_playtest::report::PlaytestStatus::Pass,
         "T-ISSUE-2: an OPEN issue must NOT gate (that is the entire \
          point of the gate). Finding summary: {:?}",
         report.finding_summary
@@ -347,7 +347,7 @@ fn t_issue_3a_distinct_log_templates_do_not_share_an_issue() {
     );
     assert_eq!(
         report.status,
-        bevy_playtest::enums::PlaytestStatus::Fail,
+        bevy_playtest::report::PlaytestStatus::Fail,
         "T-ISSUE-3a: the second, distinct failure under the same \
          module path must gate NEW -- the normalized template is the \
          fourth identity field (Row A); its sibling's open issue \
@@ -437,7 +437,7 @@ fn t_issue_3b_same_named_invariant_across_scenarios_stays_distinct() {
     );
     assert_eq!(
         report.status,
-        bevy_playtest::enums::PlaytestStatus::Fail,
+        bevy_playtest::report::PlaytestStatus::Fail,
         "T-ISSUE-3b: the vacuity finding is never adjudicable (Row E) -- \
          alpha's open issue (a vacuity fingerprint) cannot soften ANY \
          run, and beta gates exactly as today. Any softening here is \
@@ -469,7 +469,7 @@ fn t_issue_4_minimal_valid_file_is_parity_and_zero_byte_drops_loudly() {
     drop(_guard);
     assert_eq!(
         no_file.status,
-        bevy_playtest::enums::PlaytestStatus::Fail,
+        bevy_playtest::report::PlaytestStatus::Fail,
         "T-ISSUE-4 precondition: the runaway gates today (no file)."
     );
 
@@ -513,7 +513,7 @@ fn t_issue_4_minimal_valid_file_is_parity_and_zero_byte_drops_loudly() {
 
     assert_eq!(
         zero_byte.status,
-        bevy_playtest::enums::PlaytestStatus::Fail,
+        bevy_playtest::report::PlaytestStatus::Fail,
         "T-ISSUE-4: the zero-byte file must DROP loudly and gate \
          everything NEW (safe failure direction)."
     );
@@ -589,7 +589,7 @@ fn t_issue_11a_wrong_schema_version_drops_whole_file_loudly() {
     // offending version.
     assert_eq!(
         report.status,
-        bevy_playtest::enums::PlaytestStatus::Fail,
+        bevy_playtest::report::PlaytestStatus::Fail,
         "T-ISSUE-11a: an unsupported schema_version must drop the \nwhole file — nothing softens."
     );
     assert!(
@@ -666,7 +666,7 @@ fn t_issue_11b_unknown_entry_key_rejects_naming_the_key() {
     // the offending key.
     assert_eq!(
         report.status,
-        bevy_playtest::enums::PlaytestStatus::Fail,
+        bevy_playtest::report::PlaytestStatus::Fail,
         "T-ISSUE-11b: an entry with an unknown key must be rejected \n— it cannot soften its finding."
     );
     assert!(
@@ -754,7 +754,7 @@ fn t_issue_5_mint_walk_from_discover_to_commit() {
 
     assert_eq!(
         known_run.status,
-        bevy_playtest::enums::PlaytestStatus::Pass,
+        bevy_playtest::report::PlaytestStatus::Pass,
         "T-ISSUE-5 leg 2: the freshly minted issue defaults open => \
          the re-run is gate-clean while the finding stays reported \
          (violations: {:?})",
@@ -777,7 +777,7 @@ fn t_issue_5_mint_walk_from_discover_to_commit() {
 
     assert_eq!(
         mutated.status,
-        bevy_playtest::enums::PlaytestStatus::Fail,
+        bevy_playtest::report::PlaytestStatus::Fail,
         "T-ISSUE-5 leg 3: the mutated game's NEW finding gates -- the \
          mint stubs of the previous run do not stretch to new \
          failure semantics."
@@ -881,7 +881,7 @@ fn t_issue_5_mint_refusals_crash_vacuity_lint() {
 
         assert_eq!(
             report.status,
-            bevy_playtest::enums::PlaytestStatus::Crash,
+            bevy_playtest::report::PlaytestStatus::Crash,
             "T-ISSUE-5 crash leg precondition: the panic forces Crash."
         );
         let stubs = read_issue_stubs(&issues_path);
@@ -933,7 +933,7 @@ fn t_issue_5_mint_refusals_crash_vacuity_lint() {
         );
         assert_eq!(
             report.status,
-            bevy_playtest::enums::PlaytestStatus::Fail,
+            bevy_playtest::report::PlaytestStatus::Fail,
             "T-ISSUE-5 vacuity leg: vacuity NEVER softens -- no \
              hand-authored or minted issue can de-escalate it (Row E)."
         );
@@ -989,7 +989,7 @@ fn t_issue_6_muted_counts_but_never_gates_or_hides() {
 
     assert_eq!(
         report.status,
-        bevy_playtest::enums::PlaytestStatus::Pass,
+        bevy_playtest::report::PlaytestStatus::Pass,
         "T-ISSUE-6: muted is open-but-quiet -- non-gating."
     );
     assert!(
@@ -1069,7 +1069,7 @@ fn t_issue_7_open_issue_softens_escalated_log_warn_witnessed() {
     );
     assert_eq!(
         report.status,
-        bevy_playtest::enums::PlaytestStatus::Pass,
+        bevy_playtest::report::PlaytestStatus::Pass,
         "T-ISSUE-7: the open issue softens the context-escalated \
          log_warn -- explicit authored de-escalation. Mutant: a \
          still-gating escalation fails here."
@@ -1146,7 +1146,7 @@ fn t_issue_8_hand_authored_vacuous_issue_is_orphan_not_softener() {
     );
     assert_eq!(
         report.status,
-        bevy_playtest::enums::PlaytestStatus::Fail,
+        bevy_playtest::report::PlaytestStatus::Fail,
         "T-ISSUE-8: the vacuity finding STILL GATES -- no hand-authored \
          entry can silence the matched-zero-entities alarm (the \
          anti-false-confidence guard is not data-softenable)."
@@ -1317,7 +1317,7 @@ fn t_issue_10a_crash_run_status_crash_and_no_mint_for_new_finding() {
     // finding is on the report.
     assert_eq!(
         report.status,
-        bevy_playtest::enums::PlaytestStatus::Crash,
+        bevy_playtest::report::PlaytestStatus::Crash,
         "T-ISSUE-10a precondition: the panicking system forces Crash."
     );
     assert!(
@@ -1349,7 +1349,7 @@ fn t_issue_10a_crash_run_status_crash_and_no_mint_for_new_finding() {
     // mutated status; order-independent two-sided pin.)
     assert_eq!(
         report.status,
-        bevy_playtest::enums::PlaytestStatus::Crash,
+        bevy_playtest::report::PlaytestStatus::Crash,
         "T-ISSUE-10a (B3): Crash is TERMINAL — a NEW-counting gate \nmust not downgrade the status to Fail on a crash run."
     );
 }
@@ -1398,7 +1398,7 @@ fn t_issue_10b_crash_run_status_crash_and_no_mint_for_reopened_finding() {
 
     assert_eq!(
         report.status,
-        bevy_playtest::enums::PlaytestStatus::Crash,
+        bevy_playtest::report::PlaytestStatus::Crash,
         "T-ISSUE-10b precondition: the panicking system forces Crash."
     );
     assert!(
@@ -1431,7 +1431,7 @@ fn t_issue_10b_crash_run_status_crash_and_no_mint_for_reopened_finding() {
     // Side 2 (B3), separate assert in the SAME run: Crash terminal.
     assert_eq!(
         report.status,
-        bevy_playtest::enums::PlaytestStatus::Crash,
+        bevy_playtest::report::PlaytestStatus::Crash,
         "T-ISSUE-10b (B3): Crash is TERMINAL — a REOPENED-counting \ngate must not downgrade the status to Fail on a crash run."
     );
 }
@@ -1593,7 +1593,7 @@ fn t_issue_12a_seeded_fingerprint_table_matches_implementation() {
         ),
     ];
     for (want, rule, target, key, fourth) in table {
-        let got = bevy_playtest::issues::fingerprint_hex(rule, target, key, fourth);
+        let got = bevy_playtest::report::__internal::fingerprint_hex(rule, target, key, fourth);
         assert_eq!(
             &got, want,
             "T-ISSUE-12a: hand-derived constant for ({rule},{target},{key}) \ndrifted from the implementation — the digest recipe moved."
@@ -1618,13 +1618,13 @@ fn t_issue_12b_scenario_key_is_a_digest_input_not_decoration() {
     let beta = "453215552805a6fde65f22e8156a685102a90a29561d7f11ba8c5cd5318b7bfe";
     // Inputs: log_error / my_game::physics / "faulted past the rim",
     // differing ONLY in scenario_key (alpha vs beta).
-    let got_alpha = bevy_playtest::issues::fingerprint_hex(
+    let got_alpha = bevy_playtest::report::__internal::fingerprint_hex(
         "log_error",
         "my_game::physics",
         "alpha",
         "faulted past the rim",
     );
-    let got_beta = bevy_playtest::issues::fingerprint_hex(
+    let got_beta = bevy_playtest::report::__internal::fingerprint_hex(
         "log_error",
         "my_game::physics",
         "beta",
@@ -1694,7 +1694,7 @@ fn t_issue_13_next_to_scenario_file_resolution_arm_works_when_driven() {
     // Drive the resolution seam directly — no ENV_ISSUES_FILE:
     // the file must resolve from the scenario path's directory.
     let load =
-        bevy_playtest::issues::LoadOutcome::resolve(Some(&scenario_path), Some("issue-nit-res"))
+        bevy_playtest::report::LoadOutcome::resolve(Some(&scenario_path), Some("issue-nit-res"))
             .expect("resolution succeeds");
     assert_eq!(
         load.path.as_deref(),
@@ -1713,7 +1713,7 @@ fn t_issue_13_next_to_scenario_file_resolution_arm_works_when_driven() {
     // call above proved the file loads THROUGH THE SCENARIO PATH;
     // the resolve(None) call below proves the driver's current call
     // shape finds NOTHING (no override, no scenario path).
-    let load_none = bevy_playtest::issues::LoadOutcome::resolve(None, Some("issue-nit-res"))
+    let load_none = bevy_playtest::report::LoadOutcome::resolve(None, Some("issue-nit-res"))
         .expect("resolution succeeds");
     assert_eq!(
         load_none.path, None,

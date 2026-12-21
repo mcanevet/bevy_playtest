@@ -11,7 +11,7 @@
 
 use crate::common;
 use bevy_playtest::battery::{run_with_config, BatteryConfig, BatteryError};
-use bevy_playtest::params::{
+use bevy_playtest::scenario::{
     parse_env_params, prepare, register_preset, Preset, ScenarioOverrides,
 };
 
@@ -57,13 +57,13 @@ fn battery_params_override_flows_to_report_effective_params() {
     // The external layer won the member_seed key...
     assert_eq!(
         eff.sources["member_seed"],
-        bevy_playtest::params::ParamSource::External
+        bevy_playtest::scenario::ParamSource::External
     );
     assert_eq!(eff.params["member_seed"], serde_json::json!(99));
     // ...while the document's own index key stayed scenario-sourced.
     assert_eq!(
         eff.sources["index"],
-        bevy_playtest::params::ParamSource::Scenario
+        bevy_playtest::scenario::ParamSource::Scenario
     );
 }
 
@@ -313,7 +313,7 @@ fn parse_env_layer_is_strict_about_unknown_fields() {
 fn registered_preset_via_api_contributates_lowest_layer() {
     // register_preset + prepare: a game-registered bundle seeds
     // keys below the document's own params.
-    bevy_playtest::params::clear_registered_presets();
+    bevy_playtest::scenario::clear_registered_presets();
     register_preset(Preset {
         name: "it_game_preset".into(),
         meaning: "integration-test bundle".into(),
@@ -335,9 +335,9 @@ fn registered_preset_via_api_contributates_lowest_layer() {
     let eff = prepared.effective.unwrap();
     assert_eq!(
         eff.sources["hp_target"],
-        bevy_playtest::params::ParamSource::Preset
+        bevy_playtest::scenario::ParamSource::Preset
     );
-    bevy_playtest::params::clear_registered_presets();
+    bevy_playtest::scenario::clear_registered_presets();
 }
 
 // The two battery-driven tests spawn real game binaries; in the
@@ -386,7 +386,7 @@ fn battery_explore_captures_env_flows_to_report_provenance() {
     let eff = report.effective_params.expect("run was parameterized");
     assert_eq!(
         eff.sources.get("battery_explore_captures"),
-        Some(&bevy_playtest::params::ParamSource::External),
+        Some(&bevy_playtest::scenario::ParamSource::External),
         "the knob must stamp External provenance: {:?}",
         eff.sources
     );
@@ -452,7 +452,7 @@ fn battery_rejects_unknown_builtin_param_and_bad_knob_values() {
     let provenance = provenance.expect("applied knob stamps provenance");
     assert_eq!(
         provenance.sources.get("battery_explore_captures"),
-        Some(&bevy_playtest::params::ParamSource::External)
+        Some(&bevy_playtest::scenario::ParamSource::External)
     );
 
     let _ = std::fs::remove_dir_all(&dir);
@@ -488,7 +488,7 @@ fn battery_knob_and_bot_overrides_both_stamp_provenance() {
     let eff = report.effective_params.expect("run was parameterized");
     assert_eq!(
         eff.sources.get("battery_explore_captures"),
-        Some(&bevy_playtest::params::ParamSource::External),
+        Some(&bevy_playtest::scenario::ParamSource::External),
         "the knob must stamp External provenance: {:?}",
         eff.sources
     );
@@ -518,7 +518,7 @@ fn battery_knob_with_passivizing_overrides_rejects_at_lint() {
     // re-lint). Only the SECOND lint can see the vacuous combo.
     let (mut scenario, _) = bevy_playtest::plugin::battery_scenario_with_params(&overrides)
         .expect("knob-applied literal validates while the bot is still active");
-    bevy_playtest::params::apply_bot_overrides(&mut scenario, overrides.bot_overrides.as_ref());
+    bevy_playtest::scenario::apply_bot_overrides(&mut scenario, overrides.bot_overrides.as_ref());
     let err = bevy_playtest::scenario::validate_scenario(&scenario).unwrap_err();
     let msg = err.to_string();
     assert!(

@@ -30,7 +30,7 @@ use bevy_playtest::run_scenario;
 use bevy_playtest::scenario::Scenario;
 
 fn minimal_app() -> App {
-    bevy_playtest::sinks::ensure_global_subscriber();
+    bevy_playtest::report::__internal::ensure_global_subscriber();
     App::new()
 }
 
@@ -207,7 +207,7 @@ fn teleport_form_discloses_synthesized_delta() {
     // Informational posture: the run still PASSES (the disclosure
     // explains, never gates) — a report reader sees the hazard
     // without the scenario author's CI going red.
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Pass);
 }
 
 /// First-appearance positioned click: no prior cursor position, no

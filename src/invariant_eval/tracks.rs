@@ -31,7 +31,7 @@ use super::*;
 /// set, never-judged pair), the config-errored suppression, and
 /// one episode folder per invariant keyed by follower index.
 #[derive(Resource, Default)]
-pub struct TracksBookkeeping {
+pub(crate) struct TracksBookkeeping {
     /// Invariant name → the follower selector resolved AND at
     /// least one checkable follower (marker/entity + resolvable
     /// follower leaf... existence is per-frame; the leaf itself
@@ -113,7 +113,7 @@ struct TkOutcome {
 /// component first, Transform fallback — the
 /// `resolve_entity_numeric_path` doctrine), and folds
 /// disagreement observations into episodes soaked by `window_s`.
-pub fn record_tracks(world: &mut World, frame: u64, tps: u64) {
+pub(crate) fn record_tracks(world: &mut World, frame: u64, tps: u64) {
     let invariants: Vec<Invariant> = world
         .get_resource::<ScenarioInvariants>()
         .map(|invariants| {
@@ -701,7 +701,7 @@ fn leader_selector_name(inv: &Invariant) -> String {
 /// Run-end drain: a disagreement still open at the last frame is
 /// judged like any other closed episode (the
 /// close_pairwise_episodes doctrine).
-pub fn close_tracks_episodes(world: &mut World) {
+pub(crate) fn close_tracks_episodes(world: &mut World) {
     let invariants: Vec<Invariant> = world
         .get_resource::<ScenarioInvariants>()
         .map(|invariants| {
@@ -744,7 +744,7 @@ pub fn close_tracks_episodes(world: &mut World) {
 /// set; never-resolved leader set ("a leader that never appeared
 /// verifies nothing"); never-judged pair (existence evidence).
 /// Config-errored invariants suppressed (N-B/N-C).
-pub fn audit_tracks(
+pub(crate) fn audit_tracks(
     invariants: &[Invariant],
     book: &TracksBookkeeping,
     last_frame: u64,

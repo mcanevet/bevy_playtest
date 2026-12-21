@@ -19,7 +19,7 @@ use crate::common;
 
 use bevy_app::prelude::*;
 use bevy_ecs::prelude::*;
-use bevy_playtest::driver::run_scenario;
+use bevy_playtest::run_scenario;
 use bevy_playtest::scenario::validate_scenario;
 use bevy_playtest::scenario::Scenario;
 use bevy_reflect::Reflect;
@@ -176,7 +176,7 @@ fn parented_world_overlap_fails_under_global() {
         "pairwise_global_frame__parented_world_overlap_fails_under_global",
         &report,
     );
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Fail);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
     let v = report
         .violations
         .iter()
@@ -202,7 +202,7 @@ fn diverging_parents_pass_under_global() {
     let _slot = common::run_slot();
     let mut app = parented_cabins_app(diverge_parents);
     let report = run_scenario(&mut app, &scenario_with_invariant(GLOBAL_INV)).unwrap();
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Pass);
     assert!(!report
         .violations
         .iter()
@@ -250,7 +250,7 @@ fn coincident_locals_worlds_apart_pass_under_global() {
         .spawn((PwDecoy, Transform::from_xyz(100.0, 0.0, 0.0)));
 
     let report = run_scenario(&mut app, &scenario_with_invariant(GLOBAL_INV)).unwrap();
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Pass);
     assert!(!report
         .violations
         .iter()
@@ -302,7 +302,7 @@ fn coincident_locals_still_fail_under_default_local() {
     "window_s": 1.0"#,
     );
     let report = run_scenario(&mut app, &scen).unwrap();
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Fail);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
     assert!(report
         .violations
         .iter()
@@ -352,7 +352,7 @@ fn unparented_scene_identical_under_global_and_default() {
     ] {
         let mut app = flat_app();
         let report = run_scenario(&mut app, &scenario_with_invariant(inv)).unwrap();
-        assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
+        assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Pass);
         assert!(!report
             .violations
             .iter()
@@ -395,7 +395,7 @@ fn never_spawned_selector_is_vacuous_under_global() {
     "spatial_frame": "global""#,
     );
     let report = run_scenario(&mut app, &scen).unwrap();
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Fail);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Fail);
     let v = report
         .violations
         .iter()

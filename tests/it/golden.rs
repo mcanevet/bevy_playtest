@@ -21,7 +21,7 @@
 //! [`normalized`]): wall-clock time, temp paths, and everything that
 //! depends on GPU readback timing (pixel screen liveness).
 
-use bevy_playtest::state::PlaytestReport;
+use bevy_playtest::report::PlaytestReport;
 use serde_json::Value;
 use std::path::PathBuf;
 

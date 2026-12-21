@@ -1,33 +1,39 @@
 //! What the harness can learn about a game's input surface and world.
 //!
-//! - [`source_scan`]: milliseconds-cost text scan of the game's sources
-//!   for `KeyCode::` variants; feeds the explorer's code evidence tier.
-//! - [`census`]: load-time capability census, default-on.
-//! - [`state_trace`]: which state schedules ran and which game
-//!   resources changed, per run (generic; no reflection needed).
-//! - `lw` (`input-readers`): Leafwing declared tier — reader, intent-tap,
-//!   and reconcile, stamped on every report as `lw_reconciled`.
-//! - `ui_surface` (`takeover`): declared UI/interactable enumeration.
-//! - `capture_rig` (`screen`): the harness-owned capture routing wire,
-//!   plus the render-sub-app presence gate GPU readers attach on.
-//! - [`surface`], [`provenance`]: shared report/IR types.
+//! Discovery internals stay crate-private; the report-facing vocabulary is
+//! re-exported here as the single public discovery surface.
 
 #[cfg(feature = "input-readers")]
-pub mod bei;
+pub(crate) mod bei;
 #[cfg(feature = "screen")]
-pub mod capture_rig;
+pub(crate) mod capture_rig;
 #[cfg(feature = "screen")]
 pub(crate) mod captures;
-pub mod census;
+pub(crate) mod census;
 pub(crate) mod declared_common;
 #[cfg(feature = "takeover")]
-pub mod entities_on_screen;
+pub(crate) mod entities_on_screen;
 #[cfg(feature = "input-readers")]
-pub mod lw;
-pub mod provenance;
-pub mod source_scan;
-pub mod state_trace;
-pub mod surface;
+#[allow(dead_code)]
+pub(crate) mod lw;
+pub(crate) mod provenance;
+#[allow(dead_code)]
+pub(crate) mod source_scan;
+pub(crate) mod state_trace;
+pub(crate) mod surface;
 #[cfg(feature = "takeover")]
-pub mod ui_surface;
-pub mod unconsumed_messages;
+pub(crate) mod ui_surface;
+pub(crate) mod unconsumed_messages;
+
+#[cfg(feature = "input-readers")]
+pub use bei::{BeiBinding, BeiDeclaration, BeiFinding, BeiRunStat, BeiTapStats};
+pub use census::*;
+#[cfg(feature = "takeover")]
+pub use entities_on_screen::*;
+#[cfg(feature = "input-readers")]
+pub use lw::{LwDeclaration, LwRunEvidence, LwTapStats, ReconciledLw};
+pub use provenance::{ProvenanceGrade, TAP_STAGE_MANAGER_PIPELINE};
+pub use state_trace::*;
+pub use surface::*;
+#[cfg(feature = "takeover")]
+pub use ui_surface::*;

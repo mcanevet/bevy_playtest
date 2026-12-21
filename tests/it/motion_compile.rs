@@ -39,7 +39,7 @@ use crate::common;
 
 use bevy::prelude::*;
 use bevy::time::TimePlugin;
-use bevy_playtest::driver::run_scenario;
+use bevy_playtest::run_scenario;
 use bevy_playtest::scenario::validate_scenario;
 use bevy_reflect::Reflect;
 use serde_json::json;
@@ -176,7 +176,7 @@ fn aim_at_point_enters_region_it_aims_at() {
     );
     assert_eq!(
         report.status,
-        bevy_playtest::enums::PlaytestStatus::Fail,
+        bevy_playtest::report::PlaytestStatus::Fail,
         "aimed actor must walk into the pillar region (flight signature)"
     );
     let rules: Vec<&str> = report.violations.iter().map(|v| v.rule.as_str()).collect();
@@ -211,7 +211,7 @@ fn wrong_angle_control_misses_region() {
     let report = run_scenario(&mut app, &scenario).unwrap();
     assert_eq!(
         report.status,
-        bevy_playtest::enums::PlaytestStatus::Pass,
+        bevy_playtest::report::PlaytestStatus::Pass,
         "wrong-angle control must MISS the region (mutation-RED twin)"
     );
 }
@@ -276,10 +276,8 @@ fn compiled_turn_matches_hand_written_corpus_constant() {
             "repeat_frames": 30,
         })))
         .unwrap();
-    bevy_playtest::motion_compile::compile_into_deltas(
-        &mut scenario.bot.as_mut().unwrap().mouse_motion,
-    )
-    .unwrap();
+    bevy_playtest::scenario::compile_into_deltas(&mut scenario.bot.as_mut().unwrap().mouse_motion)
+        .unwrap();
     let entry = &scenario.single_bot().mouse_motion[0];
     let (Some(dx), Some(dy)) = (entry.dx, entry.dy) else {
         panic!("steering entry must compile to a raw delta");
@@ -314,14 +312,10 @@ fn aim_compiles_to_the_same_deltas_as_turn_to() {
         "turn_to": {"yaw_radians": target_yaw, "radians_per_pixel": 0.02},
         "repeat_frames": 45,
     }));
-    bevy_playtest::motion_compile::compile_into_deltas(
-        &mut aimed.bot.as_mut().unwrap().mouse_motion,
-    )
-    .unwrap();
-    bevy_playtest::motion_compile::compile_into_deltas(
-        &mut turned.bot.as_mut().unwrap().mouse_motion,
-    )
-    .unwrap();
+    bevy_playtest::scenario::compile_into_deltas(&mut aimed.bot.as_mut().unwrap().mouse_motion)
+        .unwrap();
+    bevy_playtest::scenario::compile_into_deltas(&mut turned.bot.as_mut().unwrap().mouse_motion)
+        .unwrap();
     let a = &aimed.single_bot().mouse_motion[0];
     let t = &turned.single_bot().mouse_motion[0];
     assert_eq!(a.dx, t.dx, "aim and turn_to must share the sweep path");
@@ -354,10 +348,8 @@ fn successive_turns_compose_via_accumulated_yaw() {
             "duration_s": 5.0,
         }))
         .unwrap();
-        bevy_playtest::motion_compile::compile_into_deltas(
-            &mut s.bot.as_mut().unwrap().mouse_motion,
-        )
-        .unwrap();
+        bevy_playtest::scenario::compile_into_deltas(&mut s.bot.as_mut().unwrap().mouse_motion)
+            .unwrap();
         s
     };
     let s = mk(vec![
@@ -397,10 +389,8 @@ fn compilation_is_deterministic() {
                 "repeat_frames": 30,
             })))
             .unwrap();
-        bevy_playtest::motion_compile::compile_into_deltas(
-            &mut s.bot.as_mut().unwrap().mouse_motion,
-        )
-        .unwrap();
+        bevy_playtest::scenario::compile_into_deltas(&mut s.bot.as_mut().unwrap().mouse_motion)
+            .unwrap();
         s
     };
     let a = mk();
@@ -427,7 +417,7 @@ fn raw_deltas_still_parse_and_drive() {
     let report = run_scenario(&mut app, &scenario).unwrap();
     // 5.0 * 0.02 * 30 = 3 rad turn — actor veers well off +Z and
     // misses the pillar at (0, -16).
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Pass);
 }
 
 // ---------------------------------------------------------------------------

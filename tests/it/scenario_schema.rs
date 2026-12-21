@@ -1,4 +1,4 @@
-use bevy_playtest::enums::{BotType, CheckOp};
+use bevy_playtest::report::{BotType, CheckOp};
 use bevy_playtest::scenario::{normalize_key_name, validate_scenario, Scenario, ScenarioError};
 
 fn minimal_scenario(bot_type: &str) -> serde_json::Value {
@@ -870,7 +870,7 @@ fn target_selector_all_parses() {
     let s = parse(json);
     assert_eq!(
         s.invariants[0].target_selector,
-        Some(bevy_playtest::enums::TargetSelector::All)
+        Some(bevy_playtest::report::TargetSelector::All)
     );
 }
 

@@ -22,7 +22,7 @@ mod ui_tests {
     use bevy_app::NoopPluginGroup;
     use bevy_ecs::prelude::*;
     use bevy_playtest::{
-        enums::PlaytestStatus, run_scenario, scenario::Scenario, state::PlaytestReport,
+        report::PlaytestReport, report::PlaytestStatus, run_scenario, scenario::Scenario,
     };
     use bevy_ui::prelude::*;
 

@@ -149,7 +149,7 @@ fn foreign_set_max_level_off_cannot_blind_the_bridge() {
             .expect("the one tampered tick must be detected");
         assert_eq!(tampered.count, 1, "only tick 0 was tampered");
         // Informational: must NOT gate the status.
-        assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
+        assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Pass);
     }
 
     // Phase 3: persistent per-tick re-blinding. The re-assert repairs
@@ -177,7 +177,7 @@ fn foreign_set_max_level_off_cannot_blind_the_bridge() {
             "every tampered tick must be counted (18 ticks in this scenario): {}",
             tampered.count
         );
-        assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
+        assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Pass);
     }
 
     // Phase 4: setup-window pin for the RUN-START re-assert. A

@@ -12,9 +12,9 @@
 use crate::common;
 
 use bevy_app::App;
+use bevy_playtest::report::__internal as sinks;
 use bevy_playtest::run_scenario;
 use bevy_playtest::scenario::Scenario;
-use bevy_playtest::sinks;
 use std::sync::{Mutex, MutexGuard, OnceLock};
 
 /// The panic-hook routing in these tests targets PROCESS-GLOBAL state
@@ -72,7 +72,7 @@ fn aborted_run_does_not_leak_into_next_run() {
     let first = run_scenario(&mut app1, &explorer_scenario(0.2)).unwrap();
     assert_ne!(
         first.status,
-        bevy_playtest::enums::PlaytestStatus::Pass,
+        bevy_playtest::report::PlaytestStatus::Pass,
         "sanity: first run must not pass while panicking"
     );
 
@@ -84,7 +84,7 @@ fn aborted_run_does_not_leak_into_next_run() {
     // The residue assertion: a clean second run must be clean. If the
     // first run's panic residue leaked, status or error would reflect
     // a crash that didn't happen in THIS run.
-    assert_eq!(second.status, bevy_playtest::enums::PlaytestStatus::Pass);
+    assert_eq!(second.status, bevy_playtest::report::PlaytestStatus::Pass);
     assert!(
         second.error.is_none(),
         "second run inherited residue from the aborted first run: {:?}",
@@ -109,7 +109,7 @@ fn drain_returns_only_current_run_events() {
     let mut app = minimal_app();
     spawn_observable_entity(&mut app);
     let report = run_scenario(&mut app, &explorer_scenario(0.2)).unwrap();
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Pass);
 
     // After a completed run the sink is drained; a subsequent drain
     // must be empty. If run_scenario drains only on some paths, stale
@@ -145,7 +145,7 @@ fn nested_run_is_rejected() {
     let report = run_scenario(&mut app, &explorer_scenario(0.2)).unwrap();
     // The outer run itself completes cleanly (the nested rejection
     // happens inside a game system and does not crash the run).
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Pass);
 }
 
 /// A panic with no active run (post-run straggler) is DROPPED, never
@@ -156,13 +156,13 @@ fn post_run_panic_is_dropped_not_reattributed() {
     let _slot = common::run_slot();
     let _battery = battery_lock();
     // Install the harness's panic hook explicitly.
-    bevy_playtest::sinks::install_panic_hook();
+    bevy_playtest::report::__internal::install_panic_hook();
 
     // Run one scenario to completion.
     let mut app = minimal_app();
     spawn_observable_entity(&mut app);
     let report = run_scenario(&mut app, &explorer_scenario(0.2)).unwrap();
-    assert_eq!(report.status, bevy_playtest::enums::PlaytestStatus::Pass);
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Pass);
 
     // Panic with no active run (post-run window). The hook should drop
     // it — there is no honest owner to attribute it to.

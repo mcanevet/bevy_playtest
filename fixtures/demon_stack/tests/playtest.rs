@@ -117,7 +117,7 @@ fn pile_is_one_judged_episode_with_roster_evidence() {
     // findings are drained, not adjudicated).
     assert_eq!(
         report.status,
-        bevy_playtest::enums::PlaytestStatus::Fail,
+        bevy_playtest::report::PlaytestStatus::Fail,
         "the planted pile must fail the run — status {:?} with violations {:?}",
         report.status,
         report
@@ -220,7 +220,7 @@ fn fly_by_control_stays_silent() {
     // must never satisfy a negative control.
     assert_eq!(
         report.status,
-        bevy_playtest::enums::PlaytestStatus::Pass,
+        bevy_playtest::report::PlaytestStatus::Pass,
         "the sub-soak run must be a genuine clean pass — status {:?} \
          with violations {:?}",
         report.status,
@@ -352,7 +352,7 @@ fn solve_demand_stays_serviced_when_the_record_step_runs() {
 
     assert_eq!(
         report.status,
-        bevy_playtest::enums::PlaytestStatus::Pass,
+        bevy_playtest::report::PlaytestStatus::Pass,
         "serviced demand must read green — status {:?} with violations {:?}",
         report.status,
         report
@@ -394,7 +394,7 @@ fn dropped_solve_record_flips_the_response_verdict() {
 
     assert_eq!(
         report.status,
-        bevy_playtest::enums::PlaytestStatus::Fail,
+        bevy_playtest::report::PlaytestStatus::Fail,
         "the dropped record step must fail the run — status {:?} with violations {:?}",
         report.status,
         report
@@ -450,7 +450,7 @@ fn aura_tracks_beat_when_the_blend_engages() {
 
     assert_eq!(
         report.status,
-        bevy_playtest::enums::PlaytestStatus::Pass,
+        bevy_playtest::report::PlaytestStatus::Pass,
         "the engaged blend must track the beat — status {:?} with violations {:?}",
         report.status,
         report
@@ -491,7 +491,7 @@ fn inverted_aura_blend_flips_the_tracks_verdict() {
 
     assert_eq!(
         report.status,
-        bevy_playtest::enums::PlaytestStatus::Fail,
+        bevy_playtest::report::PlaytestStatus::Fail,
         "the inverted blend must fail the run — status {:?} with violations {:?}",
         report.status,
         report

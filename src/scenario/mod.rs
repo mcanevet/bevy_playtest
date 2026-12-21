@@ -1265,5 +1265,10 @@ mod fields;
 mod keys;
 mod validate;
 
+pub use crate::motion_compile::compile_into_deltas;
+pub use crate::params::*;
+pub use crate::settle::{
+    Pass, PlaytestSettleReady, ReplayPass, DEFAULT_SETTLE_DEADLINE_S, MAX_SETTLE_DEADLINE_S,
+};
 pub use keys::*;
 pub use validate::*;

@@ -20,11 +20,11 @@ use crate::common;
 
 use bevy_app::App;
 use bevy_ecs::prelude::*;
-use bevy_playtest::driver::run_scenario;
-use bevy_playtest::enums::PlaytestStatus;
+use bevy_playtest::report::PlaytestReport;
+use bevy_playtest::report::PlaytestStatus;
+use bevy_playtest::run_scenario;
 use bevy_playtest::scenario::Scenario;
-use bevy_playtest::settle::{Pass, PlaytestSettleReady, ReplayPass};
-use bevy_playtest::state::PlaytestReport;
+use bevy_playtest::scenario::{Pass, PlaytestSettleReady, ReplayPass};
 use bevy_reflect::Reflect;
 use bevy_transform::prelude::Transform;
 
@@ -122,7 +122,7 @@ fn se_count_updates(mut counter: ResMut<SeCounter>) {
 
 /// The settle fixture: update counter + the pass-indexed loader.
 fn se_app(never_ready: bool) -> App {
-    bevy_playtest::sinks::ensure_global_subscriber();
+    bevy_playtest::report::__internal::ensure_global_subscriber();
     let mut app = App::new();
     app.register_type::<SeCounter>();
     app.register_type::<SeGate>();
@@ -168,7 +168,7 @@ fn pass_indexed_fixture_diverges_without_settle() {
     let _slot = common::run_slot();
     let scenario = se_scenario(r#""verify_replay": true"#);
     let report =
-        bevy_playtest::replay::run_scenario_verified(|| se_app(false), &scenario).expect("run");
+        bevy_playtest::report::run_scenario_verified(|| se_app(false), &scenario).expect("run");
     let divergence = report
         .violations
         .iter()
@@ -206,7 +206,7 @@ fn pass_indexed_fixture_converges_with_settle_and_hook() {
     let scenario =
         se_scenario(r#""verify_replay": true, "record_digest": false, "settle_assets": true"#);
     let report =
-        bevy_playtest::replay::run_scenario_verified(|| se_app(false), &scenario).expect("run");
+        bevy_playtest::report::run_scenario_verified(|| se_app(false), &scenario).expect("run");
     assert!(
         !report
             .violations
@@ -224,7 +224,7 @@ fn pass_indexed_fixture_converges_with_settle_and_hook() {
     assert_eq!(report.replay_verified, Some(true));
     let settle = report.settle.as_ref().expect("settle block present");
     assert!(settle.ran);
-    assert_eq!(settle.outcome, bevy_playtest::state::SettleResult::Quiet);
+    assert_eq!(settle.outcome, bevy_playtest::report::SettleResult::Quiet);
     assert!(settle.via_hook, "quiet completion is hook-signaled");
     assert!(settle.updates > 0, "the prelude ran unrecorded updates");
     assert_eq!(settle.deadline_s, 30.0, "default deadline is 30s");
@@ -320,7 +320,7 @@ fn deadline_never_ready_gates() {
     assert!(!report.violations.iter().any(|v| v.rule == "frozen_world"));
     assert!(!report.violations.iter().any(|v| v.rule == "log_error"));
     let settle = report.settle.as_ref().expect("settle block present");
-    assert_eq!(settle.outcome, bevy_playtest::state::SettleResult::Timeout);
+    assert_eq!(settle.outcome, bevy_playtest::report::SettleResult::Timeout);
     assert!(!settle.via_hook, "deadline expiry is not hook-signaled");
     assert!(settle.updates > 0);
     assert_eq!(settle.deadline_s, 0.2);
@@ -360,7 +360,7 @@ fn hook_failed_gates() {
     assert!(finding.detail.contains("assets/gone.glb: NotFound"));
     assert!(report.frame_count == 0, "{}", report.frame_count);
     let settle = report.settle.as_ref().expect("settle block present");
-    assert_eq!(settle.outcome, bevy_playtest::state::SettleResult::Failed);
+    assert_eq!(settle.outcome, bevy_playtest::report::SettleResult::Failed);
     assert!(settle.via_hook, "hook-signaled failure");
 }
 
@@ -474,7 +474,7 @@ fn ensure_applies_before_settle() {
         "seeded run echoes the ensured block"
     );
     let settle = report.settle.as_ref().expect("settle block present");
-    assert_eq!(settle.outcome, bevy_playtest::state::SettleResult::Quiet);
+    assert_eq!(settle.outcome, bevy_playtest::report::SettleResult::Quiet);
     // The gate was closed during the prelude's FIRST update, so the
     // loader could not open at update 2 like pass B: at least one
     // settle loop update ran after the ensure application.
@@ -503,9 +503,9 @@ fn settle_block_absent_for_plain_runs_and_old_json() {
     let parsed: PlaytestReport = serde_json::from_str(old).expect("old report parses");
     assert_eq!(parsed.settle, None);
     // And the settle block round-trips with the documented shape.
-    let outcome = bevy_playtest::state::SettleOutcome {
+    let outcome = bevy_playtest::report::SettleOutcome {
         ran: true,
-        outcome: bevy_playtest::state::SettleResult::Quiet,
+        outcome: bevy_playtest::report::SettleResult::Quiet,
         updates: 5,
         deadline_s: 30.0,
         via_hook: true,

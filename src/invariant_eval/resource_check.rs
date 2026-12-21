@@ -92,7 +92,7 @@ pub(crate) fn reflect_resource<'a>(
 /// across frames (same doctrine as [`WatchedInvariants`]: post-run
 /// audits need any-frame observability and full-series history).
 #[derive(Resource, Default)]
-pub struct WatchedResources {
+pub(crate) struct WatchedResources {
     /// Invariant name → the resource resolved and the leaf was read
     /// at least once during the run. Otherwise the invariant is
     /// vacuous — it proved nothing.
@@ -162,7 +162,7 @@ struct RcOutcome {
 /// [`record_component_checks`]. Resources are game-wide singletons
 /// (scores, economies, cooldowns), so there is exactly one value per
 /// frame, never a per-entity sweep.
-pub fn record_resource_checks(world: &mut World, frame: u64) {
+pub(crate) fn record_resource_checks(world: &mut World, frame: u64) {
     // Clone the invariants out so no world borrow survives the phase
     // split below (read phase: &World; write phase: resource_scope).
     let invariants: Vec<Invariant> = world
@@ -342,7 +342,7 @@ fn apply_rc_outcome(
 ///
 /// `frame` is the number of the frame that just ran (matches
 /// `RunState::frame` at this point in the loop).
-pub fn record_component_checks(world: &mut World, frame: u64) {
+pub(crate) fn record_component_checks(world: &mut World, frame: u64) {
     // Clone the component_check invariants out so NO world borrow is
     // held across the phases below (the read phase needs &World, the
     // write phase needs &mut World).
@@ -1172,7 +1172,7 @@ pub(crate) fn reflect_numeric_path(
 /// - An `eventually_s` invariant that never held for all matched
 ///   entities at once missed its deadline: reported as a
 ///   component_check violation.
-pub fn audit_component_checks(
+pub(crate) fn audit_component_checks(
     invariants: &[Invariant],
     watched: &WatchedInvariants,
     tps: u64,
