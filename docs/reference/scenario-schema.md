@@ -482,7 +482,12 @@ and picks what to try next on the current screen:
 - **Declared surface:** an authored `raw_surface.keys` is the whole key
   surface (no code or blind keys). A `raw_surface` that omits `keys`
   narrows only the mouse buttons; omitting `pads` keeps scanned/bound
-  pads, an explicit list (even empty) narrows them.
+  pads, an explicit list (even empty) narrows them. When `ShiftLeft` is
+  declared, discovered declared clickable targets also get a
+  shift-click candidate; when `ControlLeft` is declared, declared
+  draggable targets also get a ctrl-drag candidate (left modifier and
+  left mouse button only; no modifier gestures are sprayed on blind or
+  hittable targets).
 - **Policy:** `bot.policy` selects the action-selection policy.
   `"scheduler"` (default) is the fixed evidence-ranked scheduler above,
   unchanged. `"learned"` opts into the deterministic fixed-point tabular

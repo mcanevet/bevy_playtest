@@ -296,6 +296,9 @@ pub(crate) struct Scheduler {
     reacted_coverage: BTreeSet<String>,
     /// Input kinds ever emitted (coverage bookkeeping, run-long).
     tried_kinds: BTreeSet<&'static str>,
+    /// Candidate key credited by the last ingested record, when it
+    /// reacted (transient handoff to the driver's replay confirmation).
+    last_key_reaction: Option<String>,
 }
 
 impl Scheduler {
@@ -312,10 +315,18 @@ impl Scheduler {
         record: &ReactionRecord,
         surface: &ActionSurface,
     ) -> Option<AimedAt> {
+        self.last_key_reaction = None;
         let (key, probe, aimed) = self.emitted.pop_front()?;
         let reacted = record.reacted().then(|| aimed.clone()).flatten();
         self.learn(record, key, probe, aimed, surface);
         reacted
+    }
+
+    /// Candidate key whose action just reacted, consumed by the driver
+    /// to schedule replay confirmation (keys and chords only are
+    /// confirmed; other input kinds return `None`).
+    pub(crate) fn take_key_reaction(&mut self) -> Option<String> {
+        self.last_key_reaction.take()
     }
 
     /// The bookkeeping half of [`Scheduler::ingest`].
@@ -363,6 +374,12 @@ impl Scheduler {
         let first = !state.reacted;
         state.reacted = true;
         self.reacted_coverage.insert(key.clone());
+        if matches!(
+            aimed.as_deref().map(|c| &c.gesture),
+            Some(Gesture::Key(_) | Gesture::Keys(_))
+        ) {
+            self.last_key_reaction = Some(key.clone());
+        }
         // A reaction clears the demotion: a candidate
         // that came back different deserves its evidence tier again.
         state.cold = false;

@@ -390,14 +390,42 @@ recorded key substituted at least one token; unused keys reject at load), and
   `never_tried` key sample (cap 32), plus `input_kinds_exercised` and
   `input_kinds_never_exercised` (stable action-kind names in fixed
   report order: keys/chords, clicks/double-clicks, drag, shift_click,
-  ctrl_drag, hover, scroll, pad connect/button/axis, text, wait), so every input family the
+  ctrl_drag, hover, scroll, pad connect/button/axis, text, wait; shift_click
+  uses ShiftLeft and ctrl_drag ControlLeft only, and both require the
+  modifier key and mouse button to be declared plus a discovered declared
+  target), so every input family the
   action language can express is either exercised or disclosed as
   never exercised. Candidate keys are the surface's stable unique keys;
   counts derive from the scheduler's read-only bookkeeping and never
   alter the bot's actions or reaction results. Absent (`None`) on
   non-explorer runs. Turns tried and reacted are tracked run-long; a
   candidate first seen with one evidence tier keeps its strongest tier
-  in `seen`.
+  in `seen`. In the episode driver (`run_scenario_with_archive`), a
+  key or chord reaction credit whose window newly changed the place is
+  probed by replaying the episode's action prefix without the reacting
+  action in a fresh App: if the NEW target place is reached anyway (a
+  timed transition), that claim is rejected and drops the candidate's
+  credit only when no other claim for that candidate was confirmed or
+  left unconfirmed. Claims are per credit and scoped to the final
+  episode's coverage; a key/chord reaction that left the place
+  unchanged is never claim-confirmed. Confirmation is bounded (at most
+  8 probes per run; the remainder stay unconfirmed and keep their
+  credit), requires a fresh App that reconstructs the same world, is
+  skipped for snapshot-restored episodes (their input prefix is
+  incomplete), and treats replay errors, crashes, failed pre-place
+  reconstruction, or short budgets as unconfirmed rather than confirmed
+  or rejected. Confirmation work runs after the shared frame budget
+  (its wall time is included in `wall_time_s`). Coverage reports
+  `key_reactions_confirmed`, `key_reactions_rejected` and
+  `key_reactions_unconfirmed` (omitted when zero). A confirmed claim
+  records only that the recorded action prefix without the reacting
+  action did not reach the new target place within the confirmation
+  timeout in a reconstructible fresh App; it is not a proof that the key
+  was necessary unconditionally (a non-reconstructible world or a longer
+  timed transition stays unconfirmed/confirmed respectively). Single-App
+  explorer runs report followed-by reactions (no fresh App is available
+  to replay), so `reacted` is a bounded, reconstruction-dependent
+  confirmation.
 - `learned` (explorer runs with `bot.policy: "learned"` only; absent
   on scheduler and non-explorer runs so default reports stay
   byte-identical): learned novelty policy statistics and constants —

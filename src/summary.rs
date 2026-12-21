@@ -764,6 +764,7 @@ mod tests {
             never_tried: vec!["KeyK".into(), "Space".into()],
             input_kinds_exercised: vec!["key_press".into(), "text".into()],
             input_kinds_never_exercised: vec!["scroll".into()],
+            ..Default::default()
         });
         let text = render_summary(&report, "battery", None);
         assert!(

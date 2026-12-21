@@ -89,6 +89,7 @@ pub fn run_scenario_with_archive(
     #[cfg(feature = "takeover")]
     let mut merged_entities_on_screen = None;
     let mut crash_seen = false;
+    let mut last_episode_crashed = false;
     let mut carry = EpisodeCarry::default();
     let mut episode_epoch = 0u64;
     let mut wall_time_s = 0.0f64;
@@ -170,6 +171,7 @@ pub fn run_scenario_with_archive(
         worst_frame_ms = worst_frame_ms.max(report.metrics.worst_frame_ms);
         let crash = report.metrics.crash_detected;
         crash_seen |= crash;
+        last_episode_crashed = crash;
         if let Some(learned) = report.learned.take() {
             match &mut merged_learned {
                 Some(acc) => acc.merge_from(&learned),
@@ -195,6 +197,7 @@ pub fn run_scenario_with_archive(
             break;
         }
         match signal {
+            EpisodeSignal::ConfirmFinished { .. } => {}
             EpisodeSignal::Completed => {
                 if advanced == 0 {
                     break;
@@ -252,6 +255,134 @@ pub fn run_scenario_with_archive(
                     break;
                 }
             }
+        }
+    }
+
+    // Confirm key/chord reaction credits by replaying the action prefix
+    // WITHOUT the reacting action in a fresh App: if the NEW target
+    // place is reached anyway (a timed transition, not the key), drop
+    // that claim's credit. Bounded per run; failures/crashes/non-
+    // reconstructed pre-places stay unconfirmed and keep their credit.
+    const MAX_CONFIRMATIONS: usize = 8;
+    enum ProbeResult {
+        Confirmed,
+        Rejected,
+        Unconfirmed,
+    }
+    let mut confirmed = 0usize;
+    let mut rejected = 0usize;
+    let mut unconfirmed = 0usize;
+    let mut confirm_wall_time_s = 0.0f64;
+    let claims = std::mem::take(&mut carry.reaction_claims);
+    // A crashed final episode already published its per-frame partial
+    // coverage; never rebuild it from a previous episode's carry.
+    let mut coverage_inputs = carry.coverage_inputs.take();
+    if last_episode_crashed {
+        coverage_inputs = None;
+    }
+    let final_epoch = coverage_inputs.as_ref().map(|inputs| inputs.epoch);
+    // Per-claim rejection, then drop a candidate's credit only when
+    // every claim for that candidate in the final episode was rejected
+    // (a different genuine reaction of the same key keeps its credit).
+    let mut claims_dropped: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+    let mut claims_kept: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+    let mut attempts = 0usize;
+    for claim in claims {
+        if Some(claim.epoch) != final_epoch {
+            continue;
+        }
+        let result = if !claim.confirmable || attempts >= MAX_CONFIRMATIONS {
+            ProbeResult::Unconfirmed
+        } else {
+            attempts += 1;
+            let started = std::time::Instant::now();
+            let probe = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                let mut app = build();
+                let mut confirm_archive: Option<crate::input::archive::Archive> = None;
+                let mut confirm_carry = EpisodeCarry::default();
+                let config = EpisodeConfig {
+                    frame_base: 0,
+                    end_frame: u64::MAX,
+                    epoch: episode_epoch,
+                    phase: EpisodePhase::Confirm {
+                        target: claim.target,
+                        pre: claim.pre_place,
+                        actions: claim.prefix.clone(),
+                    },
+                    finalize: false,
+                };
+                episode_epoch += 1;
+                match run_scenario_inner(
+                    &mut app,
+                    scenario,
+                    config,
+                    &mut confirm_archive,
+                    &mut confirm_carry,
+                ) {
+                    Ok((report, signal)) => {
+                        if report.metrics.crash_detected {
+                            ProbeResult::Unconfirmed
+                        } else {
+                            match signal {
+                                EpisodeSignal::ConfirmFinished {
+                                    reached_target: true,
+                                    ..
+                                } => ProbeResult::Rejected,
+                                EpisodeSignal::ConfirmFinished {
+                                    reached_target: false,
+                                    reached_pre: true,
+                                } => ProbeResult::Confirmed,
+                                _ => ProbeResult::Unconfirmed,
+                            }
+                        }
+                    }
+                    Err(_) => ProbeResult::Unconfirmed,
+                }
+            }));
+            confirm_wall_time_s += started.elapsed().as_secs_f64();
+            match probe {
+                Ok(result) => result,
+                Err(_) => ProbeResult::Unconfirmed,
+            }
+        };
+        let outcome = match result {
+            ProbeResult::Rejected => {
+                rejected += 1;
+                true
+            }
+            ProbeResult::Confirmed => {
+                confirmed += 1;
+                false
+            }
+            ProbeResult::Unconfirmed => {
+                unconfirmed += 1;
+                false
+            }
+        };
+        if outcome {
+            claims_dropped.insert(claim.candidate_key);
+        } else {
+            claims_kept.insert(claim.candidate_key);
+        }
+    }
+    wall_time_s += confirm_wall_time_s;
+    if let Some(inputs) = coverage_inputs {
+        let dropped: std::collections::BTreeSet<String> =
+            claims_dropped.difference(&claims_kept).cloned().collect();
+        let reacted: std::collections::BTreeSet<String> = inputs
+            .reacted
+            .into_iter()
+            .filter(|key| !dropped.contains(key))
+            .collect();
+        if let Some(report) = last_report.as_mut() {
+            report.coverage = Some(super::explorer::explorer_coverage(
+                inputs.places,
+                &inputs.seen,
+                &inputs.tried,
+                &reacted,
+                &inputs.tried_kinds,
+                (confirmed, rejected, unconfirmed),
+            ));
         }
     }
 
