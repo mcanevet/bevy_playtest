@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [0.46.0](https://github.com/mcanevet/bevy_playtest/compare/bevy_playtest-v0.45.0...bevy_playtest-v0.46.0) - 2026-12-21
+
+### Other
+
+- add scheduled breaking-change note for 0.46.0 and update references
+- *(api)* narrow public surface to battery, scenario, report, plugin, discovery, minimize and snapshot
+- *(tooling)* move benchmark, evaluation, sweep and fuzz into an unpublished workspace crate
+- *(discovery)* shrink discovery — retire a11y/render-liveness probes, chord detector; bound lw+bei dedupe ([#307](https://github.com/mcanevet/bevy_playtest/pull/307))
+
 ### Breaking changes
 
 - Narrow the published public surface to `battery`, `scenario`, `report`,
