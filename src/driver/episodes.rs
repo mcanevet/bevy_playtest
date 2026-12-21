@@ -57,7 +57,7 @@ fn is_explorer_scenario(scenario: &Scenario) -> bool {
 
 /// Run a scenario with explorer-v2 place archive replay. `build` must
 /// construct a fresh, reconstruction-safe App on every call (the same
-/// contract as [`crate::replay::run_scenario_verified`]).
+/// contract as the removed two-pass verifier).
 pub fn run_scenario_with_archive(
     build: impl Fn() -> App,
     scenario: &Scenario,

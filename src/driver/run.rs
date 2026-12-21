@@ -647,30 +647,6 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     Ok(report)
 }
 
-/// Run one scenario labeling the app's [`ReplayPass`] resource with an
-/// explicit pass. Used by the verified paths (in-process
-/// `run_scenario_verified`, takeover child) so the resource exists
-/// before the first update with the RIGHT label.
-///
-/// Pass A is inserted ONLY for settle-enabled scenarios: an insert on
-/// every plain run would add a resource entity and shift entity IDs /
-/// progress counts in every non-settle report (golden snapshots
-/// included), violating the bit-for-bit unchanged contract. For the
-/// non-settle pass-A case the resource's absence means pass A (the
-/// fixture convention is `get_resource::<ReplayPass>().map(|p| p.0)
-/// .unwrap_or(Pass::A)`); pass B is ALWAYS inserted because it is the
-/// label the verified paths exist to carry.
-pub(crate) fn run_scenario_labeled(
-    app: &mut App,
-    scenario: &Scenario,
-    pass: Pass,
-) -> Result<PlaytestReport, ScenarioError> {
-    if pass == Pass::B || scenario.settle_assets {
-        app.insert_resource(ReplayPass(pass));
-    }
-    run_scenario(app, scenario)
-}
-
 /// Apply the resolved ensure plan at T1. Shared by the plain loop's
 /// `i == 0` branch and the settle prelude's pre-settle point — both
 /// apply at the SAME semantic instant (after the first update, before
@@ -710,10 +686,8 @@ pub(super) fn run_scenario_inner(
     #[cfg(feature = "snapshot")]
     let snapshot_restore_mode = snapshot_to_restore.is_some();
 
-    // Pass identity (issue #299): for SETTLE-enabled runs the harness
-    // resource is inserted before the first update (before Startup),
-    // pass A unless a verified path pre-inserted the right label via
-    // [`run_scenario_labeled`]. Non-settle plain runs deliberately do
+    // Settle runs insert the pass-labelled resource before the first
+    // update (before Startup). Non-settle plain runs deliberately do
     // NOT insert it: a resource entity would shift entity IDs and
     // progress counts relative to pre-settle reports, breaking the
     // bit-for-bit unchanged contract (absence means pass A).
@@ -913,9 +887,6 @@ pub(super) fn run_scenario_inner(
     if let Some(recorder) = carry.progress.take() {
         app.insert_resource(recorder);
     }
-    if scenario.verify_replay {
-        app.insert_resource(crate::replay::ReplaySeries::default());
-    }
     if scenario.record_digest {
         // Opt-in per-frame state digest recording. Cheap when present
         // (a few queries + a reflection walk per frame), zero cost when
@@ -967,7 +938,7 @@ pub(super) fn run_scenario_inner(
         ),
     );
 
-    // Per-frame RECORDERS (replay fingerprint + state digest) are NOT
+    // Per-frame RECORDERS (state digest) are NOT
     // scheduled systems: they are invoked by the driver loop directly
     // after `app.update()` returns. No schedule placement — not even
     // `Last` — can guarantee ordering relative to the game's OWN
@@ -975,7 +946,6 @@ pub(super) fn run_scenario_inner(
     // so the only guaranteed end-of-frame observation point is outside
     // all schedules. Recording here means the series capture the fully
     // settled post-update world every frame, including the final frame.
-    let record_fingerprint = scenario.verify_replay;
     let record_digest = scenario.record_digest;
     // Delivery trace (B1 cheap tier): the settled trace series.
     let mut input_trace: Vec<crate::state::InputTraceEntry> = Vec::new();
@@ -2170,9 +2140,6 @@ pub(super) fn run_scenario_inner(
             }
             // Guaranteed end-of-frame recording (see comment above): after
             // ALL schedules (incl. the game's own `Last` systems) ran.
-            if record_fingerprint {
-                crate::replay::fingerprint_system(app.world_mut());
-            }
             if record_digest {
                 crate::digest::record_digest_system(app.world_mut());
             }
@@ -2737,20 +2704,6 @@ pub(super) fn run_scenario_inner(
         effective_params: None,
         log_capture_available: Some(log_capture_available),
         log_bridge_available: Some(sinks::bridge_won()),
-        // The driver only ever performs a SINGLE pass — the two-pass
-        // replay verification lives in the verify_replay mechanisms
-        // (replay.rs in-process, plugin.rs subprocess), which flip this
-        // stamp to Some(true) after their compares. A report coming
-        // straight out of run_scenario on a verify_replay scenario
-        // therefore honestly declares: requested, NOT performed by
-        // this path. The loud Some(false) disclosure is the point — a
-        // reader must never mistake a single-pass report for a
-        // verified one. No request means Nothing to disclose: None.
-        replay_verified: if scenario.verify_replay {
-            Some(false)
-        } else {
-            None
-        },
         schedule_shuffle_seed: scenario.schedule_shuffle_seed,
         // The report-writing code runs in the game's own binary
         // (in-process here, takeover child elsewhere), so the

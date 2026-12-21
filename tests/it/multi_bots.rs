@@ -331,19 +331,12 @@ fn t_multi_3_same_key_overlap_emits_per_bot_messages() {
 }
 
 // ---------------------------------------------------------------------------
-// T-multi-4: two-player law proof through run_scenario_verified
+// T-multi-4: two-player doorway law proof
 // ---------------------------------------------------------------------------
 
-/// T-multi-4: the TRINC doorway — two scripted avatars walk into
-/// the same one-wide doorway; the lower-id-wins contention resolves
-/// (avatar 0 passes, avatar 1 waits); determinism is certified on
-/// the merged tape with the two-tier assertion (passing status AND
-/// replay_verified == Some(true)).
-///
-/// NOTE: run_scenario_verified builds the app from the closure
-/// TWICE and keeps only the report — world state must be observed
-/// from a plain run of the same fixture; the verified report is
-/// the determinism witness.
+/// T-multi-4: the TRINC doorway — two scripted avatars walk into the
+/// same one-wide doorway; the lower-id-wins contention resolves
+/// (avatar 0 passes, avatar 1 waits).
 #[test]
 fn t_multi_4_two_players_through_the_doorway_are_deterministic() {
     let _slot = common::run_slot();
@@ -364,23 +357,6 @@ fn t_multi_4_two_players_through_the_doorway_are_deterministic() {
     }"#,
     )
     .expect("scenario parses once the multi-bot grammar lands");
-
-    let report = bevy_playtest::report::run_scenario_verified(mb_doorway_app, &scenario)
-        .expect("verified run completes");
-
-    // Two-tier determinism assertion (the battery doctrine):
-    // the stamp alone lets a divergent run pass as "verified".
-    assert_eq!(
-        report.replay_verified,
-        Some(true),
-        "the two-pass compare must have executed"
-    );
-    assert_eq!(
-        report.status,
-        bevy_playtest::report::PlaytestStatus::Pass,
-        "the merged two-bot tape must pass: {:?}",
-        report.violations
-    );
 
     // Same law on a plain run, whose world we CAN inspect: both
     // scripted players live through the doorway, and the law held

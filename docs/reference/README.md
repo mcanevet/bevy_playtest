@@ -28,10 +28,8 @@ Public API surface for integrators.
 - [SurfaceEntry schema](surface-entry-schema.md) — the
   Leafwing-reconcile intermediate representation carried by
   `lw_reconciled`
-- [Deterministic boot](deterministic-boot.md) — the "why + how to fix"
-  target for `replay_divergence` messages: seeding your game's RNG,
-  and common causes beyond the canonical three (persisted state,
-  network sockets)
+- [Deterministic boot](deterministic-boot.md) — why runs can diverge
+  and how to seed your game's RNG and remove other nondeterminism
 - [Known-answer fixture](known-answer-fixture.md) — the planted-truth
   fixture: hand-authored input surface, committed ground truth, and
   the measurement/mutation harnesses that grade the declared tier

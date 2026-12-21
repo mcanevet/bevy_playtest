@@ -193,9 +193,10 @@ pub struct Scenario {
     /// Liveness configuration (default 2s timeout, real-time mode).
     #[serde(default)]
     pub liveness: LivenessConfig,
-    /// Replay-divergence verification: run the scenario twice against
-    /// freshly built Apps and compare per-frame fingerprints. Default
-    /// false.
+    /// Withdrawn: two-pass replay certification was removed because it
+    /// could report verified runs without comparing anything. Setting
+    /// this to true is rejected by validation; see
+    /// `docs/how-to/how-to-prove-a-scenario-is-deterministic.md`.
     #[serde(default)]
     pub verify_replay: bool,
     /// World-state seeding (the ensure surface, design memo sec. 13):
@@ -229,9 +230,8 @@ pub struct Scenario {
     /// per-frame digest covering entity/archetype counts, Transform/
     /// UiTransform translations, and reflected game resources, and
     /// attach the series to the report as `state_digest`. Default
-    /// false (zero-cost opt-in). When combined with `verify_replay`,
-    /// the digest series of both passes are additionally compared and
-    /// a divergence fails the run.
+    /// false (zero-cost opt-in). This is an observation only; it does
+    /// not certify determinism.
     #[serde(default)]
     pub record_digest: bool,
     /// Opt-in DynamicWorld snapshot replay (explorer archive replay path).
@@ -264,7 +264,7 @@ pub struct Scenario {
     /// `simulated_time` (the zero-delta prelude is meaningless against
     /// a wall-clock soak); incompatible with `schedule_shuffle_seed`
     /// (its digest comparison spans the settle window); combinable
-    /// with `verify_replay`, `ensure`, `captures`,
+    /// with `ensure`, `captures`,
     /// `record_digest`, snapshots and normal bots. Absent = off
     /// (byte-identical default).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]

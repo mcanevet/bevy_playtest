@@ -15,15 +15,6 @@ takeover runner's exit codes.
   delta-debugs a failing run's recorded inputs to a minimal
   reproducer and a check-in-ready regression scenario
   ([minimizer reference](minimize.md))
-- `bevy_playtest::report::run_scenario_verified(build: impl Fn() -> App,
-  &Scenario) -> Result<PlaytestReport, ScenarioError>` — runs the scenario
-  twice on freshly built apps and compares per-frame fingerprints
-  (and, when `record_digest: true`, the broadened per-frame state digests).
-  Two fields jointly certify determinism: `replay_verified == Some(true)`
-  attests only that the two-pass compare EXECUTED; the PASS/FAIL verdict of
-  that compare lives in `status`/`violations`. A test asserting determinism
-  must assert BOTH (a passing status AND `replay_verified == Some(true)`) —
-  asserting only the stamp lets a divergent run pass as "verified".
 - `bevy_playtest::report::reports_to_junit(&[(String, PlaytestReport)],
   &str) -> String`
 

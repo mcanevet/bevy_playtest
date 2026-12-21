@@ -521,10 +521,10 @@ fn invariant_with_zero_entities_fires_vacuous_invariant() {
 }
 
 #[test]
-fn replay_verification_passes_on_deterministic_stock_game() {
+fn verify_replay_is_rejected_with_exit_3_and_report() {
     let _slot = common::run_slot();
     let stock = PathBuf::from(env!("CARGO_BIN_EXE_takeover_demo_stock"));
-    let dir = unique_dir("replay_ok");
+    let dir = unique_dir("replay_withdrawn");
     let scenario_path = dir.join("scenario.json");
     let report_path = dir.join("report.json");
     std::fs::write(
@@ -534,150 +534,32 @@ fn replay_verification_passes_on_deterministic_stock_game() {
     )
     .unwrap();
     let out = Command::new(&stock)
+        .env_remove(ENV_SCENARIO)
+        .env_remove(ENV_REPORT)
         .env(ENV_SCENARIO, &scenario_path)
         .env(ENV_REPORT, &report_path)
         .output()
         .unwrap();
     assert_eq!(
         out.status.code(),
-        Some(exit_code::PASS),
+        Some(exit_code::CONFIG_ERROR),
         "stdout={} stderr={}",
         String::from_utf8_lossy(&out.stdout),
         String::from_utf8_lossy(&out.stderr),
     );
-    let report: serde_json::Value =
-        serde_json::from_slice(&std::fs::read(&report_path).unwrap()).unwrap();
-    assert_eq!(report["status"], "pass", "{report}");
-    // Wire pin: the subprocess two-pass mechanism attests performance
-    // through the takeover path too.
-    assert_eq!(report["replay_verified"], true, "{report}");
-}
-
-#[test]
-fn replay_divergence_fails_on_nondeterministic_stock_game() {
-    let _slot = common::run_slot();
-    let nondet = PathBuf::from(env!("CARGO_BIN_EXE_takeover_demo_nondet"));
-    let dir = unique_dir("replay_div");
-    let scenario_path = dir.join("scenario.json");
-    let report_path = dir.join("report.json");
-    std::fs::write(
-        &scenario_path,
-        r#"{"bot":{"type":"explorer","seed":42},"duration_s":0.05,"tps":60,
-            "verify_replay":true}"#,
-    )
-    .unwrap();
-    let out = Command::new(&nondet)
-        .env(ENV_SCENARIO, &scenario_path)
-        .env(ENV_REPORT, &report_path)
-        .output()
-        .unwrap();
-    assert_eq!(
-        out.status.code(),
-        Some(exit_code::FAIL),
-        "wall-clock nondeterminism must fail: stdout={} stderr={}",
-        String::from_utf8_lossy(&out.stdout),
-        String::from_utf8_lossy(&out.stderr),
-    );
+    assert_stderr_contains(&out, "withdrawn");
     let report: serde_json::Value =
         serde_json::from_slice(&std::fs::read(&report_path).unwrap()).unwrap();
     assert_eq!(report["status"], "fail", "{report}");
-    let rules: Vec<&str> = report["violations"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|v| v["rule"].as_str().unwrap())
-        .collect();
     assert!(
-        rules.contains(&"replay_divergence"),
-        "expected replay_divergence among {rules:?}"
+        report["violations"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|v| v["rule"] == "config_error"),
+        "today's rejection report carries config_error: {report}"
     );
-    // Wire pin: a divergence finding means the mechanism RAN — the
-    // attestation stays true (performance, never outcome).
-    assert_eq!(report["replay_verified"], true, "{report}");
-}
-
-/// Takeover-mode digest handoff, end to end: a game whose only
-/// nondeterminism is a wall-clock-driven REFLECTED RESOURCE must be
-/// flagged when `record_digest: true` (pass-B child writes the digest
-/// series, parent reads and compares it) — while the narrow
-/// fingerprint-only run of the same game stays blind and passes.
-/// Guards the child->parent digest file handoff; a regression there
-/// would leave takeover reports blind while in-process tests stay
-/// green.
-#[test]
-fn digest_divergence_fires_on_resource_nondeterminism_in_takeover() {
-    let _slot = common::run_slot();
-    let nondet_resource = PathBuf::from(env!("CARGO_BIN_EXE_takeover_demo_nondet_resource"));
-    let dir = unique_dir("replay_digest_div");
-
-    // Control: without record_digest, the narrow fingerprint is blind
-    // to resource-only nondeterminism, so the run passes.
-    let scenario_control = dir.join("scenario_control.json");
-    let report_control = dir.join("report_control.json");
-    std::fs::write(
-        &scenario_control,
-        r#"{"bot":{"type":"explorer","seed":42},"duration_s":0.05,"tps":60,
-            "verify_replay":true,"record_digest":false}"#,
-    )
-    .unwrap();
-    let out = Command::new(&nondet_resource)
-        .env(ENV_SCENARIO, &scenario_control)
-        .env(ENV_REPORT, &report_control)
-        .output()
-        .unwrap();
-    assert_eq!(
-        out.status.code(),
-        Some(exit_code::PASS),
-        "control: fingerprint-only replay must stay blind to resource-only \
-         nondeterminism: stdout={} stderr={}",
-        String::from_utf8_lossy(&out.stdout),
-        String::from_utf8_lossy(&out.stderr),
-    );
-
-    // With record_digest, the digest series comparison must catch the
-    // divergence the fingerprint missed.
-    let scenario_digest = dir.join("scenario_digest.json");
-    let report_digest = dir.join("report_digest.json");
-    std::fs::write(
-        &scenario_digest,
-        r#"{"bot":{"type":"explorer","seed":42},"duration_s":0.05,"tps":60,
-            "verify_replay":true,"record_digest":true}"#,
-    )
-    .unwrap();
-    let out = Command::new(&nondet_resource)
-        .env(ENV_SCENARIO, &scenario_digest)
-        .env(ENV_REPORT, &report_digest)
-        .output()
-        .unwrap();
-    assert_eq!(
-        out.status.code(),
-        Some(exit_code::FAIL),
-        "record_digest must flag resource-only nondeterminism in takeover: \
-         stdout={} stderr={}",
-        String::from_utf8_lossy(&out.stdout),
-        String::from_utf8_lossy(&out.stderr),
-    );
-    let report: serde_json::Value =
-        serde_json::from_slice(&std::fs::read(&report_digest).unwrap()).unwrap();
-    assert_eq!(report["status"], "fail", "{report}");
-    let rules: Vec<&str> = report["violations"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|v| v["rule"].as_str().unwrap())
-        .collect();
-    assert!(
-        rules.contains(&"replay_divergence"),
-        "expected replay_divergence among {rules:?}"
-    );
-    // The digest series must be attached to the report (handoff worked
-    // end to end, and the failure evidence cites the digest, not just
-    // the fingerprint).
-    let has_digest = report["state_digest"]
-        .as_array()
-        .map(|a| !a.is_empty())
-        .unwrap_or(false);
-    assert!(has_digest, "state_digest series missing from report");
+    assert!(report.get("replay_verified").is_none(), "{report}");
 }
 
 /// A game whose only entity despawns just before the run ends is NOT
@@ -812,62 +694,4 @@ fn takeover_rejects_knob_passivized_after_override_application() {
         Some(0),
         "passivity without the knob must stay a legal run"
     );
-}
-// Takeover-child ReplayPass twin (issue #299, r2 R6 + impl-review NIT 1a)
-// ---------------------------------------------------------------------------
-
-/// The verify_replay CHILD must observe `ReplayPass(Pass::B)` BEFORE its
-/// first update: the takeover child derives the label from
-/// `BEVY_PLAYTEST_REPLAY_PASS_B_SERIES` before any pass code runs (the
-/// pre-fix bug shape was detection AFTER running the pass-A code). The
-/// fixture binary writes its Startup-phase observation — the resource
-/// value plus whether the driver frame was still 0 — to a file; the
-/// parent asserts the CHILD's file (both passes write it; the child
-/// overwrites last).
-///
-/// RED proof (impl-review fold): neuter = the env-derived pass in
-/// `verify_replay_subprocess` pinned to `Pass::A` (one clause) — the
-/// child then labeled itself A, its observation said `pass=A`, and this
-/// twin FAILED at the pass=B assertion. Restored: GREEN.
-#[test]
-fn takeover_child_observes_pass_b_before_first_update() {
-    let _slot = common::run_slot();
-    let dir = unique_dir("passb");
-    let scenario_path = dir.join("scenario.json");
-    let report_path = dir.join("report.json");
-    let obs_path = dir.join("obs.txt");
-    std::fs::write(
-        &scenario_path,
-        r#"{"bot":{"type":"explorer","seed":42},"duration_s":0.05,"tps":60,
-            "verify_replay":true}"#,
-    )
-    .unwrap();
-    let passb = PathBuf::from(env!("CARGO_BIN_EXE_takeover_demo_passb"));
-    let out = Command::new(&passb)
-        .env(ENV_SCENARIO, &scenario_path)
-        .env(ENV_REPORT, &report_path)
-        .env("BEVY_PLAYTEST_PASSB_OBS", &obs_path)
-        .output()
-        .unwrap();
-    assert_eq!(
-        out.status.code(),
-        Some(exit_code::PASS),
-        "stdout={} stderr={}",
-        String::from_utf8_lossy(&out.stdout),
-        String::from_utf8_lossy(&out.stderr)
-    );
-    let obs = std::fs::read_to_string(&obs_path).expect("child wrote its observation");
-    assert!(
-        obs.contains("pass=B"),
-        "the verify_replay child must be labeled Pass::B before its first \
-         update: {obs}"
-    );
-    assert!(
-        obs.contains("before_first_update=true"),
-        "the observation must happen before the first update: {obs}"
-    );
-    // And the mechanism attests through the takeover path as usual.
-    let report: serde_json::Value =
-        serde_json::from_slice(&std::fs::read(&report_path).unwrap()).unwrap();
-    assert_eq!(report["replay_verified"], true, "{report}");
 }

@@ -325,9 +325,7 @@ fn lint_e2e_non_1_value_still_lints() {
     let scenario_path = dir.join("typo.json");
     std::fs::write(&scenario_path, scenario).unwrap();
     let report_path = dir.join("typo.report.json");
-    // Any value counts as set; here also assert lint beats the
-    // replay/run dispatch by using a verify_replay scenario (would
-    // otherwise require single_threaded at dispatch).
+    // Any value counts as set.
     let out = Command::new(game_binary())
         .env_remove(ENV_SCENARIO)
         .env_remove(ENV_REPORT)

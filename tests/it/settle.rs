@@ -148,94 +148,6 @@ fn se_scenario(extra: &str) -> Scenario {
 }
 
 // ---------------------------------------------------------------------------
-// The headline pair: without settle the passes diverge at frame 0;
-// with settle + the hook they converge.
-// ---------------------------------------------------------------------------
-
-/// RED twin (issue #299's race, reproduced deterministically): the
-/// pass-indexed loader makes pass A reach frame 0 with ZERO instances
-/// and pass B with three — `verify_replay` must report
-/// `replay_divergence`. This twin is what the settle mechanism
-/// exists to fix.
-///
-/// RED proof (mechanism neuter: ReplayPass insertion removed from
-/// `run_scenario_inner` — commit 5e6bb43 tree, one clause): both
-/// passes initialized the barrier symmetrically (pass A timing),
-/// the frames matched, no divergence was reported, and this twin
-/// FAILED at `replay_divergence` must be present. Restored: GREEN.
-#[test]
-fn pass_indexed_fixture_diverges_without_settle() {
-    let _slot = common::run_slot();
-    let scenario = se_scenario(r#""verify_replay": true"#);
-    let report =
-        bevy_playtest::report::run_scenario_verified(|| se_app(false), &scenario).expect("run");
-    let divergence = report
-        .violations
-        .iter()
-        .find(|v| v.rule == "replay_divergence")
-        .expect("the pass-indexed loader must diverge without settle");
-    assert!(
-        divergence.first_frame == 0 || divergence.detail.contains("frame 0"),
-        "divergence must be at frame 0: {divergence:?}"
-    );
-    // And the report carries NO settle block (no settle requested).
-    assert_eq!(report.settle, None);
-}
-
-/// GREEN twin: with settle + the hook, both passes run their
-/// (different-length!) settle preludes and reach frame 0 with the
-/// SAME instances — fingerprints match, the run passes, and the
-/// report's settle block records a hook-signaled quiet phase with
-/// unrecorded updates that consumed no frame budget.
-///
-/// RED proof (impl-review NIT 4 corrected note): the FULL neuter
-/// requires neutralizing ALL settle-conditional branches TOGETHER —
-/// the prelude condition (`if scenario.settle_assets` -> `if false`)
-/// AND the state-trace deferral that arms with it (the `then(|| install)`
-/// in the state-trace RefCell and the post-prelude install). Disabling
-/// only the prelude block leaves the trace uninstalled while the
-/// recorded loop expects it, tripping the state-trace invariant panic
-/// before the divergence assertion — an infra panic, not the claimed
-/// failure. With both branches neutralized: the prelude never ran,
-/// the loader raced to frame 0 unevenly, `replay_divergence` fired,
-/// `report.settle` stayed None, and this twin FAILED at the
-/// `replay_divergence` assertion. Restored: GREEN.
-#[test]
-fn pass_indexed_fixture_converges_with_settle_and_hook() {
-    let _slot = common::run_slot();
-    let scenario =
-        se_scenario(r#""verify_replay": true, "record_digest": false, "settle_assets": true"#);
-    let report =
-        bevy_playtest::report::run_scenario_verified(|| se_app(false), &scenario).expect("run");
-    assert!(
-        !report
-            .violations
-            .iter()
-            .any(|v| v.rule == "replay_divergence"),
-        "settle must remove the frame-0 race: {:?}",
-        report.violations
-    );
-    assert_eq!(
-        report.status,
-        PlaytestStatus::Pass,
-        "{:?}",
-        report.violations
-    );
-    assert_eq!(report.replay_verified, Some(true));
-    let settle = report.settle.as_ref().expect("settle block present");
-    assert!(settle.ran);
-    assert_eq!(settle.outcome, bevy_playtest::report::SettleResult::Quiet);
-    assert!(settle.via_hook, "quiet completion is hook-signaled");
-    assert!(settle.updates > 0, "the prelude ran unrecorded updates");
-    assert_eq!(settle.deadline_s, 30.0, "default deadline is 30s");
-    // The settle updates consumed NO frame budget: recorded frames
-    // still span the full authored duration.
-    assert_eq!(
-        report.frame_count, 12,
-        "0.2s at tps 60 = 12 recorded frames"
-    );
-}
-
 /// Frame-0 ordering twin: recorded frame 0 is the first POST-settle
 /// tick. The counter counts EVERY update (prelude included); pass A
 /// settles at update 5, so the first recorded frame sees updates == 6.
@@ -721,11 +633,13 @@ fn lint_twins_hard_rejects() {
     );
 }
 
-/// The ALLOWED primary use: settle + verify_replay (+ a capture and
-/// record_digest) parses and validates.
+/// verify_replay is rejected even when combined with settle_assets and
+/// record_digest: withdrawal has no exceptions.
 #[test]
-fn lint_allows_settle_with_verify_replay_and_friends() {
+fn lint_rejects_verify_replay_with_settle_and_friends() {
     let scenario =
         se_scenario(r#""settle_assets": true, "verify_replay": true, "record_digest": true"#);
-    bevy_playtest::scenario::validate_scenario(&scenario).expect("settle+verify_replay allowed");
+    let err = bevy_playtest::scenario::validate_scenario(&scenario)
+        .expect_err("verify_replay must be rejected");
+    assert!(err.to_string().contains("withdrawn"), "{err}");
 }

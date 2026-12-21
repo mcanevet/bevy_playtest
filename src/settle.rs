@@ -25,10 +25,8 @@ use bevy_ecs::resource::Resource;
 
 /// Which replay pass an app is running. The driver inserts a
 /// [`ReplayPass`] resource before the first `app.update()` for
-/// settle-enabled runs and for every pass-B run (the second verified
-/// pass: in-process via `run_scenario_verified`, or takeover via the
-/// `BEVY_PLAYTEST_REPLAY_PASS_B_SERIES` env marker, read BEFORE the
-/// child's pass runs); pass A on non-settle runs is represented by
+/// settle-enabled runs (always `Pass::A` now that replay
+/// certification is withdrawn); non-settle runs are represented by
 /// ABSENCE (inserting it would add a resource entity and change
 /// non-settle reports). Read it as
 /// `get_resource::<ReplayPass>().map(|p| p.0).unwrap_or(Pass::A)`.

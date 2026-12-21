@@ -19,7 +19,7 @@ deterministic.
    was observed — start the debugger at `first_frame`, not at the end.
 4. **If the failure does not reproduce with the same seed** — suspect hidden
    nondeterminism in the game, not harness flakiness. Turn on
-   `"verify_replay": true` to get the first divergent frame.
+   `record_digest: true` to record per-frame state digests (observation only).
 5. **Pin it once understood.** If the finding is a known issue you're
    tracking (rather than fixing right away), pin it with plain assertions
    instead of letting the test fail forever. Get the report with

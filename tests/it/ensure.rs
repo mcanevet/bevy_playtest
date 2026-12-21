@@ -25,16 +25,14 @@
 //! - reducers preserve the section verbatim (T-ENSURE-4):
 //!   ddmin's `replay_scenario` clones the scenario WHOLESALE, so
 //!   an ensure section rides into the regression un-dropped;
-//! - replay parity (T-ENSURE-5): seeded state is covered by the
-//!   verify_replay fingerprint series;
 //! - sweep neutrality (T-ENSURE-6): the ensured block does not
 //!   vary with the bot seed;
 //! - mode-2 coverage (T-ENSURE-7): ensure resolves against the
 //!   registry INSIDE the takeover binary (the acceptance-suite
 //!   pattern — ensure is pure scenario data, no in-process
 //!   hook needed);
-//! - NO HarnessInjected marker (T-ENSURE-8, axis-3b, both
-//!   sides): a seeded entity VIOLATES a pairwise_separation rule
+//! - NO HarnessInjected marker (axis-3b):
+//!   a seeded entity VIOLATES a pairwise_separation rule
 //!   (selectors see it — there is no marker filter in the
 //!   archetype walk), and its pose joins the replay fingerprint
 //!   (the digest/fingerprint walks subtract ONLY harness probe
@@ -729,52 +727,6 @@ fn t_ensure_4_minimized_regression_reproduces_via_the_seed() {
 }
 
 // ---------------------------------------------------------------------------
-// T-ENSURE-5 REPLAY PARITY (verify_replay covers seeded state)
-// ---------------------------------------------------------------------------
-
-/// verify_replay's two passes both seed (the section is in the
-/// scenario FILE, so pass B re-runs it identically) and the
-/// fingerprint series must agree. RED today at the parse; the
-/// fingerprint-side SUBTRACTION hazard (seeded entities marked
-/// HarnessInjected vanishing from fingerprint_frame's
-/// Without<HarnessInjected> walk, replay.rs:52) would surface
-/// here as an unjustified PASS only if BOTH passes subtract —
-/// so this twin pins the PARITY contract, and T-ENSURE-8's
-/// fingerprint arm pins the COVERAGE contract.
-#[test]
-fn t_ensure_5_verify_replay_passes_agree_on_a_seeded_scenario() {
-    let _slot = common::run_slot();
-    let scenario: Scenario = {
-        let mut s = ensure_scenario();
-        s.verify_replay = true;
-        s
-    };
-    let report = bevy_playtest::report::run_scenario_verified(app_fixture, &scenario)
-        .expect("two-pass verify executes once the ensure machinery lands");
-    assert_eq!(
-        report.replay_verified,
-        Some(true),
-        "the two-pass mechanism must attest performance"
-    );
-    assert!(
-        !report
-            .violations
-            .iter()
-            .any(|v| v.rule == "replay_divergence"),
-        "both passes seed identically (same file, fresh processes/apps) — \
-         seeded state must not break replay parity: {:?}",
-        report.violations
-    );
-    // And the seeded run's own echo lands on the verified report.
-    let block = ensured_block(&report);
-    assert_eq!(
-        block.get("seed_frame").and_then(|f| f.as_u64()),
-        Some(1),
-        "the verified report also echoes the ensured block at T1: {block}"
-    );
-}
-
-// ---------------------------------------------------------------------------
 // T-ENSURE-2 LINT ARM (stage-2 takeover lint, §13.2 walker)
 // ---------------------------------------------------------------------------
 
@@ -1057,83 +1009,6 @@ fn t_ensure_8_selectors_judge_seeded_entities_as_game_state() {
         bevy_playtest::report::PlaytestStatus::Fail,
         "a seeded violation fails the run — the positive control both \
          proves seeding happened and that oracles see it"
-    );
-}
-
-/// FINGERPRINT SIDE (Mutant A, the real hazard): under
-/// verify_replay, a seeded entity's POSE participates in the
-/// fingerprint (fingerprint_frame's Transform walk, replay.rs:52
-/// subtracts ONLY HarnessInjected probes). The mutant — ensure
-/// marking seeded spawns HarnessInjected — makes the pose-mutation
-/// twin below unable to flip the fingerprint (digest-blindness:
-/// the vacuous-green path). This twin constructs the twin worlds
-/// DIRECTLY: a spawned body's Transform hashed by
-/// fingerprint_frame proves the seeded pose COVERS the
-/// fingerprint... asserted through the public seam instead: two
-/// verify_replay passes of the SAME seeded scenario agree (parity,
-/// T-ENSURE-5's arm), and — the discriminator — the scenario's
-/// seeded pose differs from the UNSEEDED fixture pose, so the
-/// fingerprint SERIES of a seeded run must differ from an unseeded
-/// run's at every post-seed frame. A mutant that subtracts seeded
-/// entities collapses both to the same series (only the mover
-/// remains) and the distinction vanishes — RED.
-///
-/// In-process fingerprint access goes through the recorded series
-/// the driver leaves on the app (ReplaySeries, replay.rs:271):
-/// compare the SEEDED and UNSEEDED series directly.
-#[test]
-fn t_ensure_8_seeded_pose_participates_in_the_replay_fingerprint() {
-    let _slot = common::run_slot();
-    use bevy_playtest::report::ReplaySeries;
-
-    fn series_of(ensure: bool) -> Vec<u64> {
-        let mut app = app_fixture();
-        let scenario: Scenario = if ensure {
-            let mut s = ensure_scenario();
-            // ReplaySeries is inserted only when verify_replay is set
-            // (driver.rs:2269/:2705) — the seeded arm needs the series
-            // recorded too, mirroring the unseeded arm.
-            s.verify_replay = true;
-            s
-        } else {
-            serde_json::from_str(
-                r#"{"name": "ensure_fp_base", "bot": {"type": "explorer", "seed": 42},
-                    "duration_s": 0.5, "tps": 60, "verify_replay": true}"#,
-            )
-            .unwrap()
-        };
-        let _report = bevy_playtest::run_scenario(&mut app, &scenario).expect("run executes");
-        app.world_mut()
-            .remove_resource::<ReplaySeries>()
-            .map(|s| s.0.iter().map(|f| f.hash).collect())
-            .unwrap_or_default()
-    }
-
-    let seeded = series_of(true);
-    let unseeded = series_of(false);
-    assert!(
-        !seeded.is_empty() && !unseeded.is_empty(),
-        "both runs must record fingerprint series under verify_replay"
-    );
-    // The seeded spawn's pose (at x=3.0, plus the patched anchor at
-    // x=-7.0) enters every post-seed frame's Transform walk, so the
-    // series DIVERGE from the seed frame on. A mutant marking the
-    // seeded entity HarnessInjected subtracts it from the walk —
-    // the two series collapse onto the mover-only world and the
-    // distinction (this assertion) goes RED.
-    let post_seed_differs = seeded
-        .iter()
-        .zip(unseeded.iter())
-        .enumerate()
-        .skip(1) // frame 0 precedes the seed (T1)
-        .any(|(i, (a, b))| {
-            let _ = i;
-            a != b
-        });
-    assert!(
-        post_seed_differs,
-        "seeded poses must move the fingerprint series — \
-         digest-blindness of seeded state is the vacuous-green hazard (axis 3b)"
     );
 }
 

@@ -1,10 +1,9 @@
 # Deterministic boot
 
-How to make a game's boot deterministic so playtests can trust
-their verdicts. The harness can *detect* nondeterminism
-(`verify_replay` divergence) but only the game can *remove* it.
-This page is the "why + how to fix" target for that message: when a
-run degrades, the remediation is in your game, not in the scenario.
+How to make a game's boot deterministic so playtests reproduce.
+The harness does not currently certify determinism (`verify_replay`
+was withdrawn); only the game can remove nondeterminism. This page
+explains the usual causes and game-side fixes.
 
 ## The one-line fix: read your seed from the environment
 
@@ -45,11 +44,11 @@ battery's deterministic OS-randomness shim applies to the game process
 Nothing in the harness *fails* on an unseeded game RNG. What happens
 is quieter and worse: the run **degrades**.
 
-- `verify_replay: true` compares two freshly built apps running the
-  same scenario. Unseeded game RNG diverges the per-frame
-  fingerprints; the report fails with `replay_divergence` citing the
-  first mismatching frame, with the canonical causes in its message:
-  wall clock, unseeded RNG, or unordered iteration.
+- Two runs of the same scenario can diverge under unseeded game RNG
+  (wall clock, randomness, or unordered iteration). The withdrawn
+  `verify_replay` field used to compare two builds and report
+  `replay_divergence`; it is rejected now and does not certify
+  determinism.
 
 The remediation for unseeded RNG is the seed line above (plus, for the
 other canonical causes: a fixed virtual time instead of wall-clock
@@ -57,11 +56,9 @@ reads, and avoiding unordered-iteration-dependent state).
 
 ## Common causes beyond the message
 
-When a replay comparison diverges, the harness reports the first
-mismatching frame and both hashes, and the violation message names
-the canonical causes (wall clock, unseeded RNG, unordered
-iteration). It does not classify beyond that — these are frequent
-culprits from experience, not harness-detected categories:
+The harness does not classify nondeterminism beyond reporting what
+it observed; these are frequent culprits from experience, not
+harness-detected categories:
 
 - **Persisted external state** — a game that reads or writes state
   outside the process (a save file, a cache) boots differently on the

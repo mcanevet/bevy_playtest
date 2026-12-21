@@ -92,9 +92,9 @@ T2 5/5; all hit counts unchanged. Explorer v2 lost no target; A3
 920 — the bot no longer mashes Space as fast as random input did), and
 L1's median frame moved 114 -> 129 (software-renderer loading speed).
 
-Passive targets are reached without meaningful input (a timer, the
-ball, or the source scan already aiming the bot); they are regression
-checks, not exploration goals. Before the cursor fix the random bot never
+Several targets are reachable without input (a timer, the ball, or the
+source scan already aiming the bot); there is no current passive/random
+control, so they are regression checks, not exploration goals. Before the cursor fix the random bot never
 left thetawave's main menu; it now reaches the game on every seed, so T1
 and T2 move to the speed criterion.
 

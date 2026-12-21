@@ -24,11 +24,10 @@
 //!
 //! # Headless by construction
 //!
-//! `set_runner` is last-set-wins: adding `PlaytestPlugin` after
-//! `DefaultPlugins` overwrites winit's runner with the takeover runner,
-//! and window creation (which happens inside winit's runner) never
-//! executes. A stock `DefaultPlugins` game therefore runs headless
-//! under takeover with no plugin-group swap and no window.
+//! Use `PlaytestDefaultPlugins`: bevy_winit builds its event loop at
+//! plugin build and otherwise needs a display. `RenderPlugin` needs a
+//! GPU adapter (hardware or lavapipe). `set_runner` takeover alone is
+//! too late to avoid winit's build-time requirement.
 //!
 //! # Ordering responsibility (no runtime guard)
 //!
@@ -93,12 +92,10 @@ pub const ENV_DETRNG_SEED: &str = "BEVY_PLAYTEST_DETRNG_SEED";
 /// parent. Listed as known so an inherited value is never rejected.
 pub const ENV_DETRNG_DISABLE: &str = "BEVY_PLAYTEST_DETRNG_DISABLE";
 
-const KNOWN_ENV_VARS: [&str; 17] = [
+const KNOWN_ENV_VARS: [&str; 14] = [
     ENV_SCENARIO,
     ENV_REPORT,
     ENV_HEADLESS,
-    ENV_REPLAY_PASS_B,
-    ENV_REPLAY_PASS_B_DIGEST,
     ENV_ALLOW_MISSING_LOG_CAPTURE,
     ENV_DETRNG_SEED,
     // Battery-parent opt-out for the shim; harmless if inherited.
@@ -119,11 +116,6 @@ const KNOWN_ENV_VARS: [&str; 17] = [
     // that runs the explorer (forwarded by the battery parent).
     crate::discovery::source_scan::ENV_SOURCE_ROOT,
     crate::discovery::source_scan::ENV_SOURCE_SCAN_DISABLE,
-    // Takeover-child ReplayPass twin's observation-file channel: the
-    // fixture binary (takeover_demo_passb) writes its Startup-phase
-    // pass observation there for the parent test to assert. Harness
-    // core never reads it.
-    "BEVY_PLAYTEST_PASSB_OBS",
 ];
 
 /// Exit codes for the takeover process contract.
@@ -535,11 +527,10 @@ fn run_takeover(app: &mut App, config: &TakeoverConfig) -> ! {
         }
     }
     // Validate the ORIGINAL scenario constraints before any child
-    // marker clears schedule_shuffle_seed / verify_replay and before
-    // dispatching to a wrapper. Driver validation runs after those
-    // clears, so without this the takeover path would silently accept
-    // conflicting verify_replay/schedule_shuffle_seed that in-process
-    // rejects.
+    // marker clears schedule_shuffle_seed and before dispatching to a
+    // wrapper. Driver validation runs after those clears, so without
+    // this the takeover path would silently accept conflicting
+    // schedule_shuffle_seed that in-process rejects.
     // Lint mode keeps its own aggregate walker below.
     let lint_mode = std::env::var_os(ENV_LINT).is_some();
     if !lint_mode {
@@ -555,45 +546,28 @@ fn run_takeover(app: &mut App, config: &TakeoverConfig) -> ! {
     }
     // Lint mode intercept: with BEVY_PLAYTEST_LINT set, aggregate
     // every scenario error and exit — never reaching the frame loop.
-    // Intercept BEFORE the verify_replay/run_scenario dispatch so
-    // lint covers replay scenarios too.
+    // Intercept BEFORE run_scenario dispatch.
     if lint_mode {
         run_lint(app, &scenario, &config.report_path, source);
     }
-    // Replay verification needs TWO freshly built Apps. The takeover
-    // already owns process lifetime and `set_runner` hands us the App
-    // after plugin-build; a true rebuild requires re-running the
-    // game's construction, which only the game's own entry point can
-    // do. Mechanism chosen: pass B re-runs the game executable as a
-    // child process with the same scenario env and a marker variable;
-    // the child runs one pass and writes its fingerprint series to a
-    // file, which the parent compares against pass A. This is a true
-    // rebuild — no mutable runtime state is shared between passes.
-    let mut report = if scenario.verify_replay {
-        match verify_replay_subprocess(app, &scenario, &config.report_path) {
-            Ok(report) => report,
-            Err(err) => reject(config, &err),
-        }
-    } else {
-        match crate::driver::run_scenario(app, &scenario) {
-            Ok(report) => report,
-            Err(err) => {
-                // Fail-fast is kept, but if the error was a scenario
-                // VALIDATION rejection, point the author at lint mode:
-                // it collects every rejection in one pass instead of
-                // one per run. A validation rejection is exactly a
-                // first element of the lint list (same walker), so the
-                // identity check can never fire on unrelated errors
-                // (run-guard, infra).
-                if crate::scenario::lint_scenario(&scenario).first() == Some(&err) {
-                    eprintln!(
-                        "bevy_playtest: run with {}=1 to see all scenario \
-                         errors at once",
-                        ENV_LINT
-                    );
-                }
-                reject(config, &err.to_string())
+    let mut report = match crate::driver::run_scenario(app, &scenario) {
+        Ok(report) => report,
+        Err(err) => {
+            // Fail-fast is kept, but if the error was a scenario
+            // VALIDATION rejection, point the author at lint mode:
+            // it collects every rejection in one pass instead of
+            // one per run. A validation rejection is exactly a
+            // first element of the lint list (same walker), so the
+            // identity check can never fire on unrelated errors
+            // (run-guard, infra).
+            if crate::scenario::lint_scenario(&scenario).first() == Some(&err) {
+                eprintln!(
+                    "bevy_playtest: run with {}=1 to see all scenario \
+                     errors at once",
+                    ENV_LINT
+                );
             }
+            reject(config, &err.to_string())
         }
     };
     report.scenario_source = Some(source.to_string());
@@ -1399,146 +1373,6 @@ pub fn battery_scenario_with_params(
             bot_overrides: None,
         });
     Ok((scenario, provenance))
-}
-
-/// Env var marking a replay-verification PASS-B child process: the
-/// takeover skips verification (avoiding recursion), runs one pass,
-/// writes the fingerprint series to the path in the value, and exits.
-const ENV_REPLAY_PASS_B: &str = "BEVY_PLAYTEST_REPLAY_PASS_B_SERIES";
-const ENV_REPLAY_PASS_B_DIGEST: &str = "BEVY_PLAYTEST_REPLAY_PASS_B_DIGEST";
-
-/// Replay verification on the takeover path: pass A runs in this
-/// process, writing its fingerprint series to a file; a child process
-/// re-runs the game binary + scenario for pass B; the series are
-/// compared and divergence becomes a ReplayDivergence violation.
-fn verify_replay_subprocess(
-    app: &mut App,
-    scenario: &crate::scenario::Scenario,
-    report_path: &str,
-) -> Result<crate::state::PlaytestReport, String> {
-    if !scenario.single_threaded {
-        return Err(
-            "verify_replay requires single_threaded: true (multi-threaded \
-             schedules have nondeterministic system ordering)"
-                .to_string(),
-        );
-    }
-
-    // Pass identity (issue #299): derived BEFORE any pass runs — the
-    // child (env present) is labeled pass B from the start, so its
-    // ReplayPass resource exists before the first update (today's
-    // detection ran the "pass A" code before reading the env). The
-    // env contract (names/stripping) is unchanged; only the label
-    // timing follows it.
-    let pass = if std::env::var_os(ENV_REPLAY_PASS_B).is_some() {
-        crate::settle::Pass::B
-    } else {
-        crate::settle::Pass::A
-    };
-    // Pass A: this process.
-    let mut report = crate::driver::run_scenario_labeled(app, scenario, pass)
-        .map_err(|err| format!("replay pass A failed: {err}"))?;
-    let series_a = app
-        .world_mut()
-        .remove_resource::<crate::replay::ReplaySeries>()
-        .map(|s| s.0)
-        .unwrap_or_default();
-
-    if std::env::var_os(ENV_REPLAY_PASS_B).is_some() {
-        // We ARE the child: write the series, exit 0 (parent compares).
-        let series_path = std::env::var(ENV_REPLAY_PASS_B).unwrap();
-        let bytes = serde_json::to_vec(&series_a)
-            .map_err(|err| format!("cannot serialize replay series: {err}"))?;
-        std::fs::write(&series_path, bytes)
-            .map_err(|err| format!("cannot write replay series '{series_path}': {err}"))?;
-        // Opt-in broad digest series travels alongside the fingerprint
-        // series so takeover replay verification covers the same widened
-        // state surface as the in-process path.
-        if let Some(digest_path) = std::env::var_os(ENV_REPLAY_PASS_B_DIGEST) {
-            let digest_bytes = serde_json::to_vec(&report.state_digest)
-                .map_err(|err| format!("cannot serialize digest series: {err}"))?;
-            let digest_path = digest_path.to_string_lossy();
-            std::fs::write(&*digest_path, digest_bytes).map_err(|err| {
-                format!("cannot write replay digest series '{digest_path}': {err}")
-            })?;
-        }
-        std::process::exit(0);
-    }
-
-    // Pass B: re-run the game binary as a child with the same env.
-    let exe = std::env::current_exe()
-        .map_err(|err| format!("cannot locate current executable for replay pass B: {err}"))?;
-    let series_path = format!("{report_path}.replay-series-b.json");
-    let digest_path = format!("{report_path}.digest-series-b.json");
-    let output = std::process::Command::new(&exe)
-        // Pass-B child must behave identically to a fresh run: strip
-        // OUR report target (set explicitly below) and never inherit
-        // takeover-adjacent env from the parent's environment.
-        .env_remove("BEVY_PLAYTEST_REPORT")
-        .env_remove("BEVY_PLAYTEST_HEADLESS")
-        .env(ENV_REPLAY_PASS_B, &series_path)
-        .env(ENV_REPLAY_PASS_B_DIGEST, &digest_path)
-        .output()
-        .map_err(|err| format!("cannot spawn replay pass B ({exe:?}): {err}"))?;
-    if !output.status.success() {
-        return Err(format!(
-            "replay pass B exited with {}: {}",
-            output.status,
-            String::from_utf8_lossy(&output.stderr)
-        ));
-    }
-    let bytes = std::fs::read(&series_path)
-        .map_err(|err| format!("cannot read replay pass B series: {err}"))?;
-    let frames_b: Vec<crate::replay::FrameFingerprint> = serde_json::from_slice(&bytes)
-        .map_err(|err| format!("corrupt replay pass B series: {err}"))?;
-    let _ = std::fs::remove_file(&series_path);
-
-    // Compare the fingerprint series, then (opt-in) the digest series.
-    let mut fingerprint = None;
-    let mut digest = None;
-    if report.status != crate::enums::PlaytestStatus::Crash {
-        fingerprint = crate::replay::compare(&series_a, &frames_b).err();
-        if scenario.record_digest {
-            let bytes = std::fs::read(&digest_path)
-                .map_err(|err| format!("cannot read replay pass B digest series: {err}"))?;
-            let digests_b: Vec<crate::digest::StateDigest> = serde_json::from_slice(&bytes)
-                .map_err(|err| format!("corrupt replay pass B digest series: {err}"))?;
-            digest = crate::replay::compare(&report.state_digest, &digests_b).err();
-        }
-    }
-    let _ = std::fs::remove_file(&digest_path);
-    if let Some(violation) = crate::replay::divergence_violation(fingerprint, digest) {
-        report.violations.push(violation);
-        // The status follows from the findings, as for any run (the
-        // comparison above only runs when pass A did not crash).
-        report.status = crate::verdict::verdict(
-            report.status == crate::enums::PlaytestStatus::Crash,
-            &report.violations,
-            crate::verdict::Escalation::of(scenario),
-            report.issue_gate.as_ref(),
-        );
-    }
-    // Attestation: the two-pass mechanism executed (this parent ran
-    // pass A in-process, re-ran the game as a subprocess for pass B,
-    // and compared the series — crash-exempt skips still compared
-    // what could be compared, outcome visible in status/violations).
-    // Asserts performance, not a clean result: a divergence finding
-    // means verification ran and found it.
-    report.replay_verified = Some(true);
-
-    // Recompute the finding summary LAST: the divergence append
-    // above (and the status flip it carries) landed AFTER the
-    // driver computed it inside run_scenario, so a divergence-only
-    // report would otherwise ship status: Fail with
-    // finding_summary.gating: 0 — exactly the summary/status
-    // disagreement the block exists to prevent. Same escalation
-    // context the driver used, so the counts cannot disagree
-    // with the status line.
-    report.compute_finding_summary(
-        scenario.strict_warnings,
-        scenario.liveness.progress.require_surface,
-    );
-    Ok(report)
 }
 
 enum LoadedScenario {

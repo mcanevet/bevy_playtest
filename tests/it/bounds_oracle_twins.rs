@@ -48,8 +48,8 @@ const DECLARED_WIDE_SCENARIO: &str = r#"{
 }"#;
 
 /// The runaway oracle's finding: the frozen message shape consumed
-/// downstream by seeds/fingerprints (docs/how-to/how-to-sweep-seeds.md
-/// canonicalizes its target). The strict invariant_eval finding prints
+/// downstream by seeds/fingerprints (the sweep canonicalizes its
+/// target). The strict invariant_eval finding prints
 /// a declared box instead; it is a DIFFERENT producer of the same rule
 /// name and must not be confused with a runaway.
 fn is_runaway_finding(v: &bevy_playtest::report::ViolationEntry) -> bool {

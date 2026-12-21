@@ -1,14 +1,13 @@
 # bevy_playtest
 
-A playtesting harness for Bevy games. A deterministic bot plays your
-game while oracles watch for NaN propagation, runaway geometry,
-soft-locks, panics and error spam — and fail a plain `cargo test` the
-moment any of them fires. No test hooks, no contract in game code:
-the bot reads your game's own sources and registered types to find
-out what to press, and verdicts can be replay-verified with
-per-frame fingerprints: a reported failure, re-run with the same
-seed, must recur bit-exactly — unless the game itself is
-nondeterministic, which the harness exposes.
+A playtesting harness for Bevy games. Drive your game headlessly with
+scripted inputs or an exploratory bot, check the game outcomes you
+declare, and fail `cargo test` with a readable report. No test hooks,
+no contract in game code: the bot reads your game's own sources and
+registered types to find out what to press. A reported failure,
+re-run with the same seed, is expected to recur — the harness reports
+what it observed and what it did not observe, not a playability
+certificate.
 
 The integration touches three files, needs no scenario to start, and
 compiles to zero bevy_playtest code in normal and release builds.
@@ -172,26 +171,20 @@ For the union grammar see
 
 Honesty is enforced in both directions: a rule that watched nothing
 fails as `vacuous_invariant` instead of passing green, and passing
-runs state what they proved (`held_invariants`, `finding_summary`,
-`replay_verified`). Every advertised detection is paired with a CI
+runs state what they proved (`held_invariants`, `finding_summary`). Every advertised detection is paired with a CI
 test that plants that fault — see [how the harness proves
 itself](docs/explanation/how-the-harness-proves-itself.md) — and
 every strict JSON example in the reference docs is parsed and
 validated against the current grammar in CI, so those examples
 cannot rot silently.
 
-How much the oracles catch on realistic planted bugs is measured the
-same way: the committed
-[oracle benchmark](benchmark/README.md) baseline (8 fixture games,
-20 seeds × 5,000 frames, scheduler bot) catches 14 of 40 planted
-bugs — demon_stack 4/5, breakout 2/5, loading_screen 2/5, mines 2/5,
-alien_cake_addict, desk_toy, game_menu and thetawave 1/5 each
-(`benchmark/baseline/*.json`) — and missed bugs are classified
+The committed [oracle benchmark](benchmark/README.md) is historical:
+revision 2b29995, archived fixtures. 14/40 planted mutations produced
+a qualifying gating finding; 10/35 excluding the harness's own litmus
+fixture. Not a measure of current sensitivity or of false-alarm
+probability on other games. Missed bugs are classified
 (`exploration_gap`, `oracle_gap`, `indeterminate`, `error`) rather
 than hidden.
-Clean controls fire one gating finding only on unpatched thetawave
-(`nodes_in_bounds` on 4 of 20 clean seeds: entities in the
-unmodified game drift past the default ±1000 box).
 
 ## Going further
 
@@ -209,12 +202,6 @@ unmodified game drift past the default ±1000 box).
   delta-debugs the recorded stream down to a minimal, replayable
   key list — or refuses loudly when the failure is not
   input-reproducible.
-- **Prove determinism itself** with
-  [replay verification](docs/how-to/how-to-prove-a-scenario-is-deterministic.md)
-  (the scenario runs twice; per-frame fingerprints must match).
-- **Escape single-seed luck** with a
-  [seed sweep](docs/how-to/how-to-sweep-seeds.md) gated by an
-  issues file of known findings.
 - **Seed world state** before the harness takes over — plant
   resources, spawn entities, patch `Name`-selected targets with
   [ensure](docs/how-to/how-to-seed-world-state.md); the report
@@ -224,8 +211,10 @@ unmodified game drift past the default ±1000 box).
 
 When `BEVY_PLAYTEST_SCENARIO` is set, your binary becomes its own
 headless playtest runner (exit codes: 0 Pass, 1 Fail, 2 Crash, 3
-config error; a report is written on every exit path, including
-config rejections). Without the env var the plugin is inert — in the
+config error). Rejected scenarios exit 3 with a report carrying a
+`config_error` entry; a report is written on every exit path the
+takeover controls, and a child that dies without one is classified by
+the parent. Without the env var the plugin is inert — in the
 recommended integration this mode only exists in playtest-enabled
 builds, so normal and release builds contain zero bevy_playtest
 code.
@@ -247,6 +236,13 @@ assertions are not among the oracles.
 
 ## Caveats
 
+- **Seeds:** the default scheduler makes no seed-based choices given
+  the same observed state and history. The Linux shim (currently on by
+  default in battery runs) can vary calls to the intercepted
+  `getrandom` symbol.
+- **Time:** simulation time is stepped by 1/tps per update (the first
+  update of a fresh clock may observe zero delta); OS wall clock,
+  async tasks and the render thread are not controlled.
 - **Release purity**: the feature activates for any test build.
   Enforce the clean-bin contract in CI:
   `cargo tree -e normal | grep -q "bevy_playtest v" && echo LEAK`.
