@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.50.0](https://github.com/mcanevet/bevy_playtest/compare/bevy_playtest-v0.49.0...bevy_playtest-v0.50.0) - 2026-12-21
+
+### Added
+
+- [**breaking**] structured outcome model with exit codes and required-journey issue gate ([#320](https://github.com/mcanevet/bevy_playtest/pull/320))
+
 ## [0.49.0](https://github.com/mcanevet/bevy_playtest/compare/bevy_playtest-v0.48.0...bevy_playtest-v0.49.0) - 2026-12-21
 
 ### Fixed
