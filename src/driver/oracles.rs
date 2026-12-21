@@ -119,6 +119,11 @@ fn classify_frozen_crossing(
     // `_meta` for machines. No recorded digest ⇒ unknown ⇒ legacy
     // wording, no meta (the battery's discovery annotation can
     // still attach, it only fills `meta == None`).
+    // Plain frozen path: intentionally keeps the RAW explorer signal
+    // (no phantom-streak reaction filter). Clean menu / loading-screen
+    // fixtures rely on a reaction just before the streak keeping the
+    // crossing advisory. Only the phantom-write path filters
+    // pre-streak reactions (see `phantom_idle_signal`).
     if let Some(idle) = explorer_idle(signal, frozen_frames > probing_grace_frames(state)) {
         if crossed {
             let detail = match idle {
@@ -188,6 +193,48 @@ fn probing_grace_frames(state: &RunState) -> u64 {
     state
         .frozen_grace_frames
         .saturating_mul(FROZEN_PROBING_GRACE_MULTIPLIER)
+}
+
+/// Whether an explorer reaction frame falls inside the silent streak of
+/// `frames` frames ending at `frame` (inclusive). Written without a
+/// saturating subtraction so a reaction at frame 0 counts as inside a
+/// run-start streak.
+fn reaction_in_streak(last_reaction: Option<u64>, frame: u64, frames: u64) -> bool {
+    last_reaction.is_some_and(|last| last.saturating_add(frames) > frame)
+}
+
+/// Filter the explorer signal for the phantom-write path: a reaction
+/// that predates the current phantom streak only explains why the
+/// silence began and must not classify it as idle. Active probes are
+/// left intact — the bounded probing grace still protects genuine
+/// probe-active wait-for-input states. The plain frozen path keeps the
+/// raw signal on purpose: clean menus/loading screens rely on a
+/// reaction just before the streak staying advisory.
+fn phantom_idle_signal(
+    signal: (u64, bool, bool, Option<u64>),
+    frame: u64,
+    frames: u64,
+) -> (u64, bool, bool) {
+    let (untried, recent_reaction, recent_probe, last_reaction) = signal;
+    (
+        untried,
+        recent_reaction && reaction_in_streak(last_reaction, frame, frames),
+        recent_probe,
+    )
+}
+
+/// Whether the bounded probing grace for the current exhausted surface
+/// has expired. Counts both the phantom streak's own length (the
+/// original bound, which still applies when the surface exhausts
+/// mid-streak) and time since the surface first reached zero untried
+/// candidates: a brief reaction must not hand a soft-locked phantom
+/// world a fresh 2x grace window every time it interrupts the streak.
+fn phantom_probing_expired(state: &RunState, frame: u64, frames: u64) -> bool {
+    let grace = probing_grace_frames(state);
+    frames > grace
+        || state
+            .phantom_probe_start_frame
+            .is_some_and(|start| frame.saturating_sub(start) > grace)
 }
 
 /// Why the explorer is still legitimately idle (advisory, not a
@@ -286,6 +333,13 @@ pub(super) fn frozen_world_oracle_system(
     // next oracle run — before this frame's activity can reset the
     // streak. Classifying here anchors the finding at the crossing
     // frame and uses that frame's signals.
+    if let Some(sig) = state.explorer_signal {
+        if sig.untried == 0 {
+            state.phantom_probe_start_frame.get_or_insert(sig.frame);
+        } else {
+            state.phantom_probe_start_frame = None;
+        }
+    }
     resolve_pending_frozen_crossing(&mut state, &mut violations);
     resolve_pending_phantom_crossing(&mut state, &mut violations);
 
@@ -493,7 +547,6 @@ pub(super) fn frozen_world_oracle_system(
         let frames = state
             .phantom_consecutive_intervals
             .max(state.phantom_dominant_consecutive_intervals)
-            .saturating_sub(1)
             * RunState::PHANTOM_INTERVAL_FRAMES;
         let detail = state
             .phantom_streak_detail
@@ -505,11 +558,21 @@ pub(super) fn frozen_world_oracle_system(
             } else {
                 "phantom transform writes"
             };
+        let probing_expired = phantom_probing_expired(&state, state.frame, frames);
         match state.explorer_signal {
             Some(sig) if sig.frame == state.frame => {
                 if explorer_idle(
-                    Some((sig.untried, sig.recent_reaction, sig.recent_probe)),
-                    frames > probing_grace_frames(&state),
+                    Some(phantom_idle_signal(
+                        (
+                            sig.untried,
+                            sig.recent_reaction,
+                            sig.recent_probe,
+                            sig.last_reaction_frame,
+                        ),
+                        state.frame,
+                        frames,
+                    )),
+                    probing_expired,
                 )
                 .is_none()
                 {
@@ -582,7 +645,12 @@ fn report_phantom_crossing(
                 frames,
                 detail,
                 idle_kind,
-                Some((sig.untried, sig.recent_reaction, sig.recent_probe)),
+                Some((
+                    sig.untried,
+                    sig.recent_reaction,
+                    sig.recent_probe,
+                    sig.last_reaction_frame,
+                )),
                 initial,
             );
         }
@@ -616,10 +684,14 @@ fn emit_phantom_crossing(
     frames: u64,
     detail: String,
     idle_kind: &str,
-    signal: Option<(u64, bool, bool)>,
+    signal: Option<(u64, bool, bool, Option<u64>)>,
     initial: bool,
 ) {
-    if let Some(idle) = explorer_idle(signal, frames > probing_grace_frames(state)) {
+    // Same filtered predicate as the direct late-escalation branch: a
+    // pre-streak reaction cannot keep the streak idle, while active
+    // probes keep the bounded probing grace intact.
+    let signal = signal.map(|sig| phantom_idle_signal(sig, frame, frames));
+    if let Some(idle) = explorer_idle(signal, phantom_probing_expired(state, frame, frames)) {
         if !initial {
             return;
         }
@@ -658,7 +730,14 @@ pub(super) fn resolve_pending_phantom_crossing(
         state
             .explorer_signal
             .filter(|sig| sig.frame == pending.frame)
-            .map(|sig| (sig.untried, sig.recent_reaction, sig.recent_probe))
+            .map(|sig| {
+                (
+                    sig.untried,
+                    sig.recent_reaction,
+                    sig.recent_probe,
+                    sig.last_reaction_frame,
+                )
+            })
     });
     if let Some(signal) = ready {
         let pending = state
@@ -788,6 +867,7 @@ mod frozen_world_classification_tests {
             untried,
             recent_reaction,
             recent_probe: false,
+            last_reaction_frame: recent_reaction.then_some(frame),
         });
     }
 
@@ -880,6 +960,7 @@ mod frozen_world_classification_tests {
                 untried: 0,
                 recent_reaction: false,
                 recent_probe: true,
+                last_reaction_frame: None,
             });
             app.world_mut().resource_mut::<RunState>().frame += 1;
         }
@@ -915,6 +996,7 @@ mod frozen_world_classification_tests {
                 untried: 0,
                 recent_reaction: false,
                 recent_probe: true,
+                last_reaction_frame: None,
             });
             app.world_mut().resource_mut::<RunState>().frame += 1;
         }
@@ -1054,6 +1136,7 @@ mod frozen_world_classification_tests {
             untried,
             recent_reaction,
             recent_probe,
+            last_reaction_frame: recent_reaction.then_some(frame),
         });
         app.world_mut().resource_mut::<RunState>().frame += 1;
     }
@@ -1551,6 +1634,266 @@ mod frozen_world_classification_tests {
     }
 
     #[test]
+    fn reaction_in_streak_boundaries_include_frame_zero() {
+        // Streak of 30 frames ending at frame 100 covers 71..=100.
+        assert!(!reaction_in_streak(Some(70), 100, 30));
+        assert!(reaction_in_streak(Some(71), 100, 30));
+        assert!(reaction_in_streak(Some(100), 100, 30));
+        // Run-start streak: a reaction at frame 0 is inside.
+        assert!(reaction_in_streak(Some(0), 0, 30));
+        assert!(reaction_in_streak(Some(0), 29, 30));
+        // And with no reaction frame recorded, nothing is inside.
+        assert!(!reaction_in_streak(None, 100, 30));
+    }
+
+    #[test]
+    fn phantom_crossing_ignores_reactions_that_predate_the_streak() {
+        fn run(stale_reaction: bool) -> RunViolations {
+            let mut app = App::new();
+            app.world_mut().spawn(Transform::default());
+            let mut state = RunState::default();
+            state.frozen_grace_frames = 2;
+            state.phantom_grace_intervals = 0;
+            app.insert_resource(state);
+            app.init_resource::<RunViolations>();
+            app.add_systems(
+                bevy_app::Update,
+                (
+                    |mut q: Query<&mut Transform>| {
+                        for mut t in &mut q {
+                            t.translation.x = 1.0;
+                        }
+                    },
+                    frozen_world_oracle_system,
+                ),
+            );
+            for _ in 0..(2 * RunState::PHANTOM_INTERVAL_FRAMES + 5) {
+                let frame = app.world().resource::<RunState>().frame;
+                app.update();
+                app.world_mut().resource_mut::<RunState>().explorer_signal = Some(ExplorerSignal {
+                    frame,
+                    untried: 0,
+                    recent_reaction: true,
+                    recent_probe: false,
+                    last_reaction_frame: Some(if stale_reaction { 0 } else { frame }),
+                });
+                app.world_mut().resource_mut::<RunState>().frame += 1;
+            }
+            app.world_mut().remove_resource::<RunViolations>().unwrap()
+        }
+
+        // A reaction just before the silent streak is not evidence that
+        // input still works during it: gate the exhausted phantom world.
+        let gated = run(true);
+        assert!(gated
+            .0
+            .entries
+            .contains_key(&("frozen_world".to_string(), "world".to_string())));
+        assert!(!gated
+            .0
+            .entries
+            .contains_key(&("frozen_world_idle".to_string(), "world".to_string())));
+
+        // A reaction observed inside the streak keeps the wait-for-input
+        // advisory honest (the clean desk_toy shape).
+        let idle = run(false);
+        assert!(idle
+            .0
+            .entries
+            .contains_key(&("frozen_world_idle".to_string(), "world".to_string())));
+        assert!(!idle
+            .0
+            .entries
+            .contains_key(&("frozen_world".to_string(), "world".to_string())));
+    }
+
+    fn phantom_grace_900_app() -> App {
+        let mut app = App::new();
+        app.world_mut().spawn(Transform::default());
+        let mut state = RunState::default();
+        state.frozen_grace_frames = 900;
+        state.phantom_grace_intervals = 900 / RunState::PHANTOM_INTERVAL_FRAMES;
+        app.insert_resource(state);
+        app.init_resource::<RunViolations>();
+        app.add_systems(
+            bevy_app::Update,
+            (
+                |mut q: Query<&mut Transform>| {
+                    for mut t in &mut q {
+                        t.translation.x = 1.0;
+                    }
+                },
+                frozen_world_oracle_system,
+            ),
+        );
+        app
+    }
+
+    #[test]
+    fn phantom_probe_active_crossing_preserves_bounded_grace() {
+        let mut app = phantom_grace_900_app();
+        let mut crossing_frame = None;
+        let mut gating_frame = None;
+        for frame in 0..2100 {
+            app.update();
+            app.world_mut().resource_mut::<RunState>().explorer_signal = Some(ExplorerSignal {
+                frame,
+                untried: 0,
+                // Stale pre-streak reaction: raw true, but predates the
+                // phantom streak. Active probes keep the bounded grace.
+                recent_reaction: true,
+                recent_probe: true,
+                last_reaction_frame: Some(0),
+            });
+            app.world_mut().resource_mut::<RunState>().frame += 1;
+            let violations = app.world().resource::<RunViolations>();
+            let has_gate = violations
+                .0
+                .entries
+                .contains_key(&("frozen_world".to_string(), "world".to_string()));
+            let idle = violations
+                .0
+                .entries
+                .get(&("frozen_world_idle".to_string(), "world".to_string()));
+            if let Some(idle) = idle {
+                if crossing_frame.is_none() {
+                    crossing_frame = Some(idle.first_frame);
+                    assert!(idle.detail.contains("still probing"));
+                    assert!(!has_gate, "probe-active crossing must stay advisory");
+                }
+            }
+            if has_gate {
+                gating_frame = Some(frame);
+                break;
+            }
+        }
+        let crossing = crossing_frame.expect("phantom crossing reported idle");
+        assert!(
+            (900..1000).contains(&crossing),
+            "grace-900 crossing expected near frame 930, got {crossing}"
+        );
+        let gating = gating_frame.expect("bounded probing grace must expire and gate");
+        assert!(
+            gating > 1800,
+            "probe-active world must stay advisory through the 1800-frame grace, gated at {gating}"
+        );
+        let violations = app.world().resource::<RunViolations>();
+        let entry = violations
+            .0
+            .entries
+            .get(&("frozen_world".to_string(), "world".to_string()))
+            .expect("gating frozen_world");
+        assert!(entry.detail.contains("phantom writes"), "{}", entry.detail);
+    }
+
+    #[test]
+    fn phantom_probe_stop_before_grace_gates() {
+        let mut app = phantom_grace_900_app();
+        // Cross with active probes: stays advisory while probes continue.
+        for frame in 0..1050 {
+            app.update();
+            app.world_mut().resource_mut::<RunState>().explorer_signal = Some(ExplorerSignal {
+                frame,
+                untried: 0,
+                recent_reaction: false,
+                recent_probe: true,
+                last_reaction_frame: None,
+            });
+            app.world_mut().resource_mut::<RunState>().frame += 1;
+        }
+        {
+            let violations = app.world().resource::<RunViolations>();
+            assert!(violations
+                .0
+                .entries
+                .contains_key(&("frozen_world_idle".to_string(), "world".to_string())));
+            assert!(!violations
+                .0
+                .entries
+                .contains_key(&("frozen_world".to_string(), "world".to_string())));
+        }
+        let gating_frame = app.world().resource::<RunState>().frame;
+        // Probes stop: the next resolved signal must gate, well before
+        // the 1800-frame bounded probing grace.
+        for _ in 0..5 {
+            let frame = app.world().resource::<RunState>().frame;
+            app.update();
+            app.world_mut().resource_mut::<RunState>().explorer_signal = Some(ExplorerSignal {
+                frame,
+                untried: 0,
+                recent_reaction: false,
+                recent_probe: false,
+                last_reaction_frame: None,
+            });
+            app.world_mut().resource_mut::<RunState>().frame += 1;
+        }
+        let violations = app.world().resource::<RunViolations>();
+        let entry = violations
+            .0
+            .entries
+            .get(&("frozen_world".to_string(), "world".to_string()))
+            .expect("probes stopping must gate frozen_world");
+        assert!(
+            entry.first_frame >= gating_frame,
+            "anchored at the first post-probe frame: {} < {}",
+            entry.first_frame,
+            gating_frame
+        );
+        assert!(entry.detail.contains("phantom writes"), "{}", entry.detail);
+    }
+
+    #[test]
+    fn phantom_direct_late_escalation_uses_same_reaction_filter() {
+        fn run(last_reaction: Option<u64>) -> RunViolations {
+            let mut app = App::new();
+            app.world_mut().spawn(Transform::default());
+            let mut state = RunState::default();
+            state.frozen_grace_frames = 2;
+            state.phantom_grace_intervals = 0;
+            app.insert_resource(state);
+            app.init_resource::<RunViolations>();
+            app.add_systems(bevy_app::Update, frozen_world_oracle_system);
+            // Warm up so the spawn's Changed<Transform> is consumed.
+            app.update();
+            app.world_mut().resource_mut::<RunState>().frame = 100;
+            {
+                let mut state = app.world_mut().resource_mut::<RunState>();
+                state.phantom_streak_detail = Some("phantom writes".to_string());
+                state.phantom_consecutive_intervals = 2;
+                // Signal matching state.frame takes the DIRECT late
+                // escalation branch instead of the deferred one.
+                state.explorer_signal = Some(ExplorerSignal {
+                    frame: 100,
+                    untried: 0,
+                    recent_reaction: true,
+                    recent_probe: false,
+                    last_reaction_frame: last_reaction,
+                });
+            }
+            app.update();
+            app.world_mut().remove_resource::<RunViolations>().unwrap()
+        }
+
+        // Reaction at frame 0 predates the 60-frame streak ending at 100.
+        let stale = run(Some(0));
+        assert!(stale
+            .0
+            .entries
+            .contains_key(&("frozen_world".to_string(), "world".to_string())));
+        assert!(!stale
+            .0
+            .entries
+            .contains_key(&("frozen_world_idle".to_string(), "world".to_string())));
+
+        // Reaction at frame 99 is inside the streak: no late gating.
+        let inside = run(Some(99));
+        assert!(!inside
+            .0
+            .entries
+            .contains_key(&("frozen_world".to_string(), "world".to_string())));
+    }
+
+    #[test]
     fn phantom_writes_with_continued_probes_escalate_after_bounded_window() {
         let mut app = App::new();
         app.world_mut().spawn(Transform::default());
@@ -1578,6 +1921,7 @@ mod frozen_world_classification_tests {
                 untried: 0,
                 recent_reaction: false,
                 recent_probe: true,
+                last_reaction_frame: None,
             });
             app.world_mut().resource_mut::<RunState>().frame += 1;
         }
