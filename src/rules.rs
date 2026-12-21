@@ -199,8 +199,6 @@ impl Rule {
             Self::Response => "Armed demand must be serviced (judgement layer, L4 temporal family): when a watched numeric leaf on a reflected resource rises above `arm_above`, it must fall by at least `drop` within window_s of driver advance — demand without service is the livelock a flat pin calls green (the queue that fills and never drains). One finding per unfulfilled arming, signature the worst shortfall; never-armed is green, and the fixture owns the trigger-proof that arming demonstrably happened.",
             Self::DanglingEntityRef => "Lifecycle oracle (judgement layer): every registered reflected game component's Entity fields must point at live entities — a game-owned reference to a despawned entity (the vanished-projectile arrow class) is a state bug the moment it exists, so the sweep is periodic post-update, not transition-driven: the referrer stands still while the world changes around it. Two detection paths, each pinned by its own twin: the engine's own field enumeration (`#[entities]` via map_entities with a RECORDER mapper) and a recursive reflect walk (opaque Entity leaves — Option<Entity>, Vec<Entity>, HashMap values) that sees UNMARKED fields too. Exempt by definition: Entity::PLACEHOLDER (the documented sentinel), engine-owned `bevy::`/`bevy_` types (ChildOf hierarchy state is the engine's bookkeeping), harness `bevy_playtest::` types. Name-only authoring surface: no knobs, no selector, no soak — a dangling ref is not an episode. Zero-taint: the sweep reads reflect clones under &World and keeps ALL bookkeeping outside the world (a Resource would spawn a world entity in bevy 0.20 and shift count_spawned against the digest). Gating; a run that never swept one reflected component instance is vacuous — never a silent pass.",
             Self::FiniteTransforms => "Every entity's Transform holds finite values (no NaN/inf).",
-            #[cfg(feature = "render")]
-            Self::RenderLiveness => "A structurally live render path: a sim-active run with something to draw should have at least one camera that is enabled and written out; informational — a structural rule, it sees the main-world camera components, never the rendered pixels (a live camera rendering black passes).",
             #[cfg(feature = "screen")]
             Self::CaptureUnfulfilled => "An authored capture request that never landed: the scenario asked for walkthrough evidence and the run ended without it — a silently vanished capture is missing evidence, never a quiet pass. Names the capture tag and the reason it never landed (no camera, ambiguous cameras, renderless app, or request still in flight at run end).",
             #[cfg(feature = "screen")]
@@ -228,24 +226,22 @@ impl Rule {
     /// never gating the run status. Derived from the enum so the
     /// registry cannot drift.
     pub fn is_informational(self) -> bool {
-        match self {
+        matches!(
+            self,
             Self::LogWarn
-            | Self::LogCaptureLost
-            | Self::LogBridgeLost
-            | Self::LogLevelTampered
-            | Self::ProgressSurfaceEmpty
-            | Self::StalledProgressAdvisory
-            | Self::WindowUnelapsed
-            | Self::CursorTeleport
-            | Self::InputUndelivered
-            | Self::UnconsumedMessages
-            | Self::UnconsumedMessagesBlind
-            | Self::FrozenWorldIdle
-            | Self::RadioGroupSelection => true,
-            #[cfg(feature = "render")]
-            Self::RenderLiveness => true,
-            _ => false,
-        }
+                | Self::LogCaptureLost
+                | Self::LogBridgeLost
+                | Self::LogLevelTampered
+                | Self::ProgressSurfaceEmpty
+                | Self::StalledProgressAdvisory
+                | Self::WindowUnelapsed
+                | Self::CursorTeleport
+                | Self::InputUndelivered
+                | Self::UnconsumedMessages
+                | Self::UnconsumedMessagesBlind
+                | Self::FrozenWorldIdle
+                | Self::RadioGroupSelection
+        )
     }
 }
 
@@ -333,12 +329,6 @@ declare_rules! {
 
     // Structural render-path health (informational; render-liveness
     // feature). A visual game with no working camera is soft-broken,
-    // but "renders correctly" cannot be judged structurally — see
-    // Rule::meaning and docs/how-to/headless-ci-gpu.md. Compiled out
-    // entirely when the feature is off (Rule::ALL shrinks with it).
-    #[cfg(feature = "render")]
-    RenderLiveness => "render_liveness",
-
     // (screen_liveness: retired by the tier-B rules audit —
     // informational pixel-hash evidence with no campaign catch.)
 

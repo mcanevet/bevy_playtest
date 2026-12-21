@@ -12,8 +12,8 @@
 //!   channels count entities, archetypes, and `Transform`s; probe
 //!   churn there would masquerade as simulation activity and mask a
 //!   genuine soft-lock;
-//! - `render_liveness` judges "the GAME has a camera" — the probe
-//!   camera must not satisfy it.
+//! - the capture rig's probe entities must not pose as game
+//!   cameras or game content — the rig tags everything it spawns.
 //!
 //! The fix is one marker, [`HarnessInjected`], attached to every
 //! entity the driver spawns into the game world mid-run, plus

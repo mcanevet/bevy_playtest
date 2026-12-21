@@ -8,8 +8,12 @@
 //! the ONE global `ScreenshotCaptured` observer and its sink,
 //! drained between ticks and at run end (the authored-capture
 //! engine routes its landings through it — B1), and the
-//! perceptual-hash helper the capture clear-trap tripwire uses.
+//! perceptual-hash helper the capture clear-trap tripwire uses,
+//! plus the render sub-app presence gate every GPU-reading
+//! consumer attaches on (`render_liveness`'s informational camera
+//! tracker was retired with it).
 
+use bevy_app::App;
 use bevy_ecs::prelude::*;
 use bevy_image::Image;
 
@@ -64,6 +68,30 @@ pub fn phash_4b(pixels: &[u8], width: u32, height: u32) -> Option<u64> {
         }
     }
     Some(hash)
+}
+
+/// A render sub-app is present (the primary `RenderApp`, or the
+/// `pipelined_rendering` `RenderExtractApp` when ExtractPlugin is
+/// never added because `RenderCreation` failed). Everything that
+/// reads back GPU output gates its attachment on this — honestly
+/// "not evaluated" when absent.
+pub(crate) fn render_sub_app_present(app: &App) -> bool {
+    if app.get_sub_app(bevy_render::RenderApp).is_some() {
+        return true;
+    }
+    // `pipelined_rendering` is non-wasm upstream (`pub mod` carries
+    // `#[cfg(not(target_arch = "wasm32"))]`); on wasm the RenderApp is
+    // never shipped away, so the primary lookup alone is the whole
+    // truth there.
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        app.get_sub_app(bevy_render::pipelined_rendering::RenderExtractApp)
+            .is_some()
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        false
+    }
 }
 
 /// The capture-routing rig. Driver-loop invoked ([`Self::tick`]

@@ -93,8 +93,6 @@ mod radio_group;
 // Drives the capture rig and, for its GPU-positive cases, the real
 // renderer; both only exist under the feature.
 mod minimize;
-#[cfg(feature = "render")]
-mod render_liveness;
 mod report_integrity;
 mod resource_check;
 mod scenario_schema;

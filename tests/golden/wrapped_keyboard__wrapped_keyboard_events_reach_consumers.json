@@ -238,15 +238,6 @@
       "surface_hash": 12757131488945897490
     }
   ],
-  "render_liveness": {
-    "cameras_seen": 0,
-    "notes": [
-      "sample at tick 0: 0 camera(s), 0 active, 0 writing"
-    ],
-    "samples": 4,
-    "sim_active_ever": false,
-    "tier": "live"
-  },
   "scenario_name": "wrapped-keyboard",
   "schema_version": 1,
   "simulated_duration_s": 2.0,

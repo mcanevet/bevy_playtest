@@ -457,11 +457,6 @@ recorded key substituted at least one token; unused keys reject at load), and
   with no camera dumps entries with null geometry and a
   disclosure note - absence never means "empty world", and no
   verdict derives from it (informational only)
-- `render_liveness` (present only with the `render` feature
-  and a render sub-app in the game; carries `{ cameras_seen,
-  sim_active_ever, tier, samples, notes }` — the evidence behind the
-  informational `render_liveness` violation; absence means "not
-  evaluated", never "healthy")
 - `captures` (present only with the `screen` feature and
   a scenario that authors captures; empty when nothing landed):
   one ATTESTED row per capture that landed, ordered by the

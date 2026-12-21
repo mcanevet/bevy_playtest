@@ -63,31 +63,21 @@ macOS runners (and developer machines) have Metal and are unaffected —
 no extra packages are needed. The panic is a Linux/GPU-less-host issue;
 the `mesa-vulkan-drivers` stanza above is Linux-only.
 
-## What render_liveness proves here (and what it cannot)
+## Structural camera checks here (and what they cannot prove)
 
-With the `render` feature, the report carries an
-informational `render_liveness` verdict about the game's cameras (no
-camera ever spawned, every sampled camera disabled, or no active
-camera writing output — every sampled active camera sat on
-`CameraOutputMode::Skip`; a disabled camera's mode is irrelevant —
-see the
-[report reference](../reference/report.md) and
-[the oracles list](../reference/README.md#oracles)). Even on a
-`lavapipe` host, that verdict is structural: it reads the main-world
-`Camera` components, never the render world or the GPU. A camera can
-be present, enabled, and writing — and still produce a black image
-(bad clear color, broken pipeline, empty scene); `render_liveness`
-cannot tell. Pixel-level liveness exists as
-`screen`: with the
-`screen` feature the harness captures its own `Camera2d`'s
-frames and hashes the pixels (see
-[screen liveness](../reference/README.md#oracles)) — but note
-that
-rule's own honest boundary: it is 2D-only (purely-3D scenes are
-labeled `not_evaluated_3d`, not guessed), informational-only (a
-frozen screen never gates a run), and needs a working GPU readback
-under the adapter this page configures. Treat the verdict with the
-adapter's fidelity in mind: on the software-rasterizer hosts
+The informational `render_liveness` camera-health rule was retired
+by the shrink audit: with the `render` feature the harness only
+uses the render sub-app presence gate (in `capture_rig`) to attach
+GPU-reading machinery, and judges nothing structurally about the
+game's cameras. Structural liveness cannot see pixels anyway: a
+camera can be present, enabled, and writing — and still produce a
+black image (bad clear color, broken pipeline, empty scene). The
+remaining pixel-level machinery is the `screen` capture rig: with
+that feature the harness captures its own `Camera2d`'s frames for
+authored walkthrough captures (see
+[captures](../reference/report.md#captures)) — treat the
+pixels with the adapter's fidelity in mind: on the
+software-rasterizer hosts
 described below, readback CONTENT is not faithful (a moving scene
 can hash identical; a static one can drift), so treat
 `insufficient_captures` as "readback wire unavailable here" and any

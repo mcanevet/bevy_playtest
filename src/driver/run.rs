@@ -910,33 +910,16 @@ pub(super) fn run_scenario_inner(
         crate::discovery::entities_on_screen::EntitiesOnScreenDump,
     > = None;
 
-    // Render-liveness sampler (`render`): identical
-    // construction to the two trackers above — borrowed into the
-    // `catch_unwind` loop so a panicking run can still report the
-    // partial evidence (a camera that existed before the crash is
-    // evidence worth keeping; refusal over silence). The RESULT is
-    // computed only when the render-sub-app gate passed: the
-    // "not evaluated" tier attaches NOTHING.
-    #[cfg(feature = "render")]
-    let render_liveness_attached = crate::discovery::render_liveness::render_sub_app_present(app);
-    #[cfg(feature = "render")]
-    let render_liveness_tracker = std::cell::RefCell::new(
-        crate::discovery::render_liveness::RenderLivenessTracker::default(),
-    );
-    #[cfg(feature = "render")]
-    let render_liveness_interval = crate::discovery::render_liveness::sample_interval(tps);
-
-    // Screen-liveness capture rig (`screen`): identical
-    // construction doctrine to the render-liveness tracker —
-    // RefCell-wrapped so a panicking run still reports partial
-    // captures, gated by render sub-app presence AND the rig's own
-    // world-side prerequisites (the `Assets<Image>` store). The rig
-    // SPAWNS entities mid-run (probe camera, capture requests,
-    // observer) — all marker-tagged, census-invisible — so its
-    // tick hook must stay OUTSIDE the App::update call itself:
-    // between-tick driver-loop placement only, after all schedules.
+    // Screen-liveness capture rig (`screen`): RefCell-wrapped so a
+    // panicking run still reports partial captures, gated by render
+    // sub-app presence AND the rig's own world-side prerequisites
+    // (the `Assets<Image>` store). The rig SPAWNS entities mid-run
+    // (probe camera, capture requests, observer) — all
+    // marker-tagged, census-invisible — so its tick hook must stay
+    // OUTSIDE the App::update call itself: between-tick driver-loop
+    // placement only, after all schedules.
     #[cfg(feature = "screen")]
-    let capture_rig_attached = crate::discovery::render_liveness::render_sub_app_present(app)
+    let capture_rig_attached = crate::discovery::capture_rig::render_sub_app_present(app)
         && crate::discovery::capture_rig::CaptureRig::attachable(app.world());
     #[cfg(feature = "screen")]
     let capture_rig = std::cell::RefCell::new(crate::discovery::capture_rig::CaptureRig::new());
@@ -1767,37 +1750,14 @@ pub(super) fn run_scenario_inner(
             // ONCE per tick below (see `changed_since_last_sample`'s
             // single-call contract: a second call in the same tick
             // would compare current-vs-current and answer `false`,
-            // starving the second caller's evidence) — the
-            // render-liveness sampler and the screen-liveness rig
-            // both consume the shared boolean.
+            // starving the second caller's evidence).
             #[cfg(feature = "render")]
-            let digest_stepped_this_tick = app
+            let _digest_stepped_this_tick = app
                 .world_mut()
                 .get_resource_mut::<crate::digest::StateDigestRecorder>()
                 .is_some_and(|mut r| r.changed_since_last_sample());
-            // Sim-active evidence, shared by both liveness rigs
-            // (frozen_frames cannot move between here and the frame
-            // increment below, so a single read serves both).
-            #[cfg(feature = "render")]
-            let sim_active_this_tick = app
-                .world()
-                .get_resource::<RunState>()
-                .is_some_and(|s| s.frozen_frames == 0)
-                || digest_stepped_this_tick;
-            #[cfg(feature = "render")]
-            if render_liveness_attached {
-                render_liveness_tracker.borrow_mut().observe(
-                    app.world(),
-                    frame,
-                    render_liveness_interval,
-                    sim_active_this_tick,
-                );
-            }
-            // Screen-liveness tick (`screen`): same
-            // driver-loop recorder doctrine, same `sim_active`
-            // evidence signal as render-liveness. Placement: AFTER
-            // the render-liveness observe (the two evidence
-            // timelines align tick-for-tick) and BEFORE the frame
+            // Screen-liveness tick (`screen`): driver-loop
+            // recorder doctrine. Placement: BEFORE the frame
             // counter increments. Spawns (probe camera at the first
             // eligible tick, request entities at cadence ticks) land
             // here, between `app.update()` calls — the extraction of
@@ -1962,15 +1922,6 @@ pub(super) fn run_scenario_inner(
     let input_trace = input_trace;
 
     let wall_time_s = start.elapsed().as_secs_f64();
-
-    // Render-liveness verdict: derive the tier from the samples the
-    // loop took (partial evidence if the run panicked — kept on
-    // purpose). The ATTACHMENT decision stays the render-sub-app
-    // gate: no renderer ⇒ `None` ⇒ "not evaluated", the field is
-    // simply absent (older-schema consumers never see a surprise).
-    #[cfg(feature = "render")]
-    let render_liveness_tracker_result = render_liveness_attached
-        .then(|| std::cell::RefCell::into_inner(render_liveness_tracker).into_result());
 
     // Capture-rig finish: the GPU wait-poll + direct channel drain
     // (escape hatch for slow readbacks) feeding the capture engine's
@@ -2254,73 +2205,6 @@ pub(super) fn run_scenario_inner(
         });
     }
 
-    // render_liveness (informational, `render` feature):
-    // the structural camera-health verdict as a violation entry so
-    // it rides the same violations list consumers already read. The
-    // attachment gate (render sub-app present) is the
-    // "not evaluated" tier; the tier/`sim_active` nuance lives in
-    // the detail text, and the full evidence ALSO rides the
-    // report's `render_liveness` field. Informational by registry
-    // (src/rules.rs `is_informational`) — never gates status.
-    #[cfg(feature = "render")]
-    if let Some(rl) = render_liveness_tracker_result.as_ref() {
-        let (detail, last_detail) = match rl.tier {
-            crate::discovery::render_liveness::RenderLivenessTier::Live => {
-                // Structural findings only; the "live" tier emits
-                // NOTHING (refusal over silence: no finding, no noise).
-                (String::new(), String::new())
-            }
-            crate::discovery::render_liveness::RenderLivenessTier::NoCameras => (
-                format!(
-                    "simulation was observed active during the run ({} \
-                     {}) but no camera ever existed in any of them: \
-                     the game has nothing wired up to display its state",
-                    rl.samples.max(1),
-                    if rl.samples.max(1) == 1 {
-                        "sample"
-                    } else {
-                        "samples"
-                    }
-                ),
-                "no camera ever existed".to_string(),
-            ),
-            crate::discovery::render_liveness::RenderLivenessTier::AllCamerasInactive => (
-                format!(
-                    "{} camera(s) existed but every sampled camera had \
-                     is_active == false: rendering was disabled (a \
-                     debug-disabled camera left on, or game logic parking \
-                     the camera)",
-                    rl.cameras_seen
-                ),
-                "every sampled camera was inactive".to_string(),
-            ),
-            crate::discovery::render_liveness::RenderLivenessTier::AllCamerasSkip => (
-                format!(
-                    "{} camera(s) existed with an active one, but no \
-                     sampled active camera used a write-mode \
-                     CameraOutputMode, so nothing was written \
-                     to any target (may be intentional: compositing or \
-                     prepass-only setups park cameras on Skip)",
-                    rl.cameras_seen
-                ),
-                "no sampled active camera wrote output".to_string(),
-            ),
-        };
-        if !detail.is_empty() {
-            snap.push(crate::state::ViolationEntry {
-                rule: Rule::RenderLiveness.into(),
-                target: "world".to_string(),
-                first_frame: 0,
-                last_frame: state.frame,
-                count: 1,
-                detail,
-                last_detail,
-                meta: None,
-                issue: None,
-            });
-        }
-    }
-
     // Deterministic ordering: stats accumulate in registry-walk order,
     // which is registration-stable within a run but sort anyway so
     // byte-stability holds across the double run.
@@ -2458,8 +2342,6 @@ pub(super) fn run_scenario_inner(
         ui_surface: ui_surface_tracker.into_result(),
         #[cfg(feature = "takeover")]
         entities_on_screen: entities_on_screen_latest,
-        #[cfg(feature = "render")]
-        render_liveness: render_liveness_tracker_result,
         // Stamped by compute_finding_summary below — last, after
         // every row it summarizes is final.
         finding_summary: None,

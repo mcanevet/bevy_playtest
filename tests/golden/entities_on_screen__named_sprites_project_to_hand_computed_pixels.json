@@ -136,15 +136,6 @@
       "surface_hash": 15284959712931208434
     }
   ],
-  "render_liveness": {
-    "cameras_seen": 1,
-    "notes": [
-      "sample at tick 0: 1 camera(s), 1 active, 1 writing"
-    ],
-    "samples": 2,
-    "sim_active_ever": true,
-    "tier": "live"
-  },
   "schema_version": 1,
   "simulated_duration_s": 1.0,
   "state_trace": {

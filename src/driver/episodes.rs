@@ -88,8 +88,6 @@ pub fn run_scenario_with_archive(
     let mut merged_ui_surface = None;
     #[cfg(feature = "takeover")]
     let mut merged_entities_on_screen = None;
-    #[cfg(feature = "render")]
-    let mut merged_render_liveness = None;
     let mut crash_seen = false;
     let mut carry = EpisodeCarry::default();
     let mut episode_epoch = 0u64;
@@ -189,8 +187,6 @@ pub fn run_scenario_with_archive(
             &mut merged_ui_surface,
             #[cfg(feature = "takeover")]
             &mut merged_entities_on_screen,
-            #[cfg(feature = "render")]
-            &mut merged_render_liveness,
         );
         last_report = Some(report);
         base += advanced;
@@ -342,10 +338,6 @@ pub fn run_scenario_with_archive(
         final_report.ui_surface = merged_ui_surface;
         final_report.entities_on_screen = merged_entities_on_screen;
     }
-    #[cfg(feature = "render")]
-    {
-        final_report.render_liveness = merged_render_liveness;
-    }
     final_report.archive = archive.as_ref().map(Archive::summary);
     // Finalize on the COMPLETE merged violations: verdict, finding summary
     // and issue-DB gate/mint must see every episode's findings.
@@ -366,9 +358,6 @@ fn merge_report_fields(
     >,
     #[cfg(feature = "takeover")] entities: &mut Option<
         crate::discovery::entities_on_screen::EntitiesOnScreenDump,
-    >,
-    #[cfg(feature = "render")] render_liveness: &mut Option<
-        crate::discovery::render_liveness::RenderLivenessResult,
     >,
 ) {
     if let Some(new_trace) = report.state_trace.take() {
@@ -432,10 +421,6 @@ fn merge_report_fields(
         if report.entities_on_screen.is_some() {
             *entities = report.entities_on_screen.take();
         }
-    }
-    #[cfg(feature = "render")]
-    if report.render_liveness.is_some() {
-        *render_liveness = report.render_liveness.take();
     }
 }
 
@@ -662,8 +647,6 @@ mod tests {
         let mut ui_surface = None;
         #[cfg(feature = "takeover")]
         let mut entities = None;
-        #[cfg(feature = "render")]
-        let mut render_liveness = None;
         let mut r0 = report_with("Menu", "Playing", "note-a");
         merge_report_fields(
             &mut r0,
@@ -676,8 +659,6 @@ mod tests {
             &mut ui_surface,
             #[cfg(feature = "takeover")]
             &mut entities,
-            #[cfg(feature = "render")]
-            &mut render_liveness,
         );
         let mut r1 = report_with("Playing", "Menu", "note-b");
         merge_report_fields(
@@ -691,8 +672,6 @@ mod tests {
             &mut ui_surface,
             #[cfg(feature = "takeover")]
             &mut entities,
-            #[cfg(feature = "render")]
-            &mut render_liveness,
         );
         let coverage = acc_trace
             .expect("trace kept")

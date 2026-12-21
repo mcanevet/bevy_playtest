@@ -579,21 +579,6 @@ pub struct PlaytestReport {
     #[cfg(feature = "takeover")]
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub entities_on_screen: Option<crate::discovery::entities_on_screen::EntitiesOnScreenDump>,
-    /// Structural render-liveness verdict: whether the game had a
-    /// camera, whether it was active, whether its output was
-    /// written anywhere (`render` feature; `None` when the
-    /// feature is off or the game has no render sub-app — "not
-    /// evaluated", never "healthy"). Same additive-honesty
-    /// contract as
-    /// [`Self::capability_census`]: absence never means "fine".
-    /// The finding ALSO rides `violations` as an informational
-    /// `render_liveness` entry; this field carries the evidence
-    /// (tier, camera counts, sample count, notes). See
-    /// [`crate::discovery::render_liveness`].
-    #[cfg(feature = "render")]
-    #[serde(skip_serializing_if = "Option::is_none", default)]
-    pub render_liveness: Option<crate::discovery::render_liveness::RenderLivenessResult>,
-
     /// Top-level finding summary (anti-false-confidence): the counts
     /// a report skimmer reads first, joined over the report's own
     /// rows instead of leaving the reader to reconstruct them from
@@ -997,10 +982,6 @@ impl PlaytestReport {
             // captured, and absence never means "empty world".
             #[cfg(feature = "takeover")]
             entities_on_screen: None,
-            // Crash stub: same reasoning — no render-liveness
-            // verdict exists, and absence never means "healthy".
-            #[cfg(feature = "render")]
-            render_liveness: None,
             // Crash stub: the run never produced a summarizable
             // finding set; absence never means "clean".
             finding_summary: None,
