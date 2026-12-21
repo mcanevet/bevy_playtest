@@ -412,3 +412,168 @@ fn explorer_types_into_a_text_input_and_reports_text_coverage() {
         "text must not be listed as never exercised: {coverage:?}"
     );
 }
+
+#[derive(Resource, Default)]
+struct ModifierEvidence {
+    shift_click: bool,
+    ctrl_drag: bool,
+}
+
+/// Declared ShiftLeft and ControlLeft unlock modifier gestures on
+/// discovered targets: a shift-click reaches the widget with Shift
+/// held and a ctrl-drag reaches the drag observer with Ctrl held; the
+/// coverage report lists both input kinds as exercised.
+#[test]
+fn explorer_delivers_shift_click_and_ctrl_drag_on_declared_surfaces() {
+    let _slot = common::run_slot();
+    let mut app = App::new();
+    app.add_plugins(
+        bevy::DefaultPlugins
+            .build()
+            .disable::<bevy_winit::WinitPlugin>(),
+    )
+    .init_resource::<ModifierEvidence>()
+    .add_systems(Startup, |mut commands: Commands| {
+        commands.spawn(Camera2d);
+        commands
+            .spawn(Node {
+                width: Val::Percent(100.0),
+                height: Val::Percent(100.0),
+                justify_content: JustifyContent::SpaceAround,
+                align_items: AlignItems::Center,
+                ..default()
+            })
+            .with_children(|parent| {
+                parent
+                    .spawn((
+                        Node {
+                            width: Val::Px(120.0),
+                            height: Val::Px(120.0),
+                            ..default()
+                        },
+                        children![Text::new("ShiftTarget")],
+                    ))
+                    .observe(
+                        |_: On<PointerClick>,
+                         keys: Res<ButtonInput<KeyCode>>,
+                         mut seen: ResMut<ModifierEvidence>| {
+                            if keys.pressed(KeyCode::ShiftLeft) {
+                                seen.shift_click = true;
+                            }
+                        },
+                    );
+                parent
+                    .spawn((
+                        Node {
+                            width: Val::Px(120.0),
+                            height: Val::Px(120.0),
+                            ..default()
+                        },
+                        children![Text::new("Card")],
+                    ))
+                    .observe(|_: On<PointerDragStart>| {})
+                    .observe(
+                        |_: On<PointerDrag>,
+                         keys: Res<ButtonInput<KeyCode>>,
+                         mut seen: ResMut<ModifierEvidence>| {
+                            if keys.pressed(KeyCode::ControlLeft) {
+                                seen.ctrl_drag = true;
+                            }
+                        },
+                    );
+                parent
+                    .spawn((
+                        Node {
+                            width: Val::Px(120.0),
+                            height: Val::Px(120.0),
+                            ..default()
+                        },
+                        children![Text::new("Slot")],
+                    ))
+                    .observe(|_: On<PointerDragDrop>| {});
+            });
+    });
+    let scenario: Scenario = serde_json::from_str(
+        r#"{"bot":{"type":"explorer","seed":3,
+            "raw_surface":{"keys":["ShiftLeft","ControlLeft"],"mouse_buttons":["Left"]}},
+            "duration_s":8.0,"tps":60}"#,
+    )
+    .expect("scenario parses");
+    let report = run_scenario(&mut app, &scenario).expect("run completes");
+    let evidence = app.world().resource::<ModifierEvidence>();
+    assert!(
+        evidence.shift_click,
+        "shift-click must reach the widget with Shift held; actions: {:?}",
+        report.action_log
+    );
+    assert!(
+        evidence.ctrl_drag,
+        "ctrl-drag must reach the drag observer with Ctrl held; actions: {:?}",
+        report.action_log
+    );
+    let coverage = report.coverage.expect("explorer runs carry coverage");
+    for kind in ["shift_click", "ctrl_drag"] {
+        assert!(
+            coverage.input_kinds_exercised.iter().any(|k| k == kind),
+            "coverage must report {kind} as exercised: {coverage:?}"
+        );
+        assert!(
+            !coverage
+                .input_kinds_never_exercised
+                .iter()
+                .any(|k| k == kind),
+            "{kind} must not be listed as never exercised: {coverage:?}"
+        );
+    }
+}
+
+/// Without a declared modifier, no modifier candidates are generated:
+/// the explorer neither invents ShiftLeft/ControlLeft input nor reports
+/// those kinds as exercised.
+#[test]
+fn explorer_does_not_spray_modifier_gestures_without_declaration() {
+    let _slot = common::run_slot();
+    let mut app = App::new();
+    app.add_plugins(
+        bevy::DefaultPlugins
+            .build()
+            .disable::<bevy_winit::WinitPlugin>(),
+    )
+    .add_systems(Startup, |mut commands: Commands| {
+        commands.spawn(Camera2d);
+        commands
+            .spawn((
+                Node {
+                    width: Val::Px(240.0),
+                    height: Val::Px(60.0),
+                    position_type: PositionType::Absolute,
+                    left: Val::Px(520.0),
+                    top: Val::Px(330.0),
+                    ..default()
+                },
+                children![Text::new("Plain")],
+            ))
+            .observe(|_: On<PointerClick>| {});
+    });
+    let scenario: Scenario = serde_json::from_str(
+        r#"{"bot":{"type":"explorer","seed":3,
+            "raw_surface":{"keys":["KeyA"],"mouse_buttons":["Left"]}},
+            "duration_s":3.0,"tps":60}"#,
+    )
+    .expect("scenario parses");
+    let report = run_scenario(&mut app, &scenario).expect("run completes");
+    let coverage = report.coverage.expect("explorer runs carry coverage");
+    for kind in ["shift_click", "ctrl_drag"] {
+        assert!(
+            !coverage.input_kinds_exercised.iter().any(|k| k == kind),
+            "{kind} must not be exercised without its modifier declaration: {coverage:?}"
+        );
+        assert!(
+            coverage
+                .input_kinds_never_exercised
+                .iter()
+                .any(|k| k == kind),
+            "{kind} must be disclosed as never exercised: {coverage:?}"
+        );
+    }
+}

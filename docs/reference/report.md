@@ -389,8 +389,8 @@ recorded key substituted at least one token; unused keys reject at load), and
   `seen`/`tried`/`reacted`/`never_tried` counts, and a bounded sorted
   `never_tried` key sample (cap 32), plus `input_kinds_exercised` and
   `input_kinds_never_exercised` (stable action-kind names in fixed
-  report order: keys/chords, clicks/double-clicks, drag, hover, scroll,
-  pad connect/button/axis, text, wait), so every input family the
+  report order: keys/chords, clicks/double-clicks, drag, shift_click,
+  ctrl_drag, hover, scroll, pad connect/button/axis, text, wait), so every input family the
   action language can express is either exercised or disclosed as
   never exercised. Candidate keys are the surface's stable unique keys;
   counts derive from the scheduler's read-only bookkeeping and never

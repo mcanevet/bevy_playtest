@@ -313,6 +313,8 @@
       "chord",
       "double_click",
       "drag",
+      "shift_click",
+      "ctrl_drag",
       "hover",
       "scroll",
       "pad_connect",
