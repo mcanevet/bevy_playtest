@@ -567,17 +567,6 @@ pub struct PlaytestReport {
     #[cfg(feature = "takeover")]
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub ui_surface: Option<crate::discovery::ui_surface::UiSurfaceResult>,
-    /// Measured accessibility tree: every accessibility node's
-    /// role, labels, hierarchy (immediate a11y parent, bevy's
-    /// platform-tree rule) and window-space rect — the tree a
-    /// platform screen reader would see (`takeover` feature;
-    /// `None` when the feature is off or the run ended before
-    /// capture). Informational only: no verdict derives from it.
-    /// Absence never means "the game is accessible".
-    /// See [`crate::discovery::a11y_tree`].
-    #[cfg(feature = "takeover")]
-    #[serde(skip_serializing_if = "Option::is_none", default)]
-    pub a11y_tree: Option<crate::discovery::a11y_tree::A11yTreeDump>,
     /// Measured entity-to-pixel projection: every interactive-
     /// world entity (Sprite/Text2d/Mesh2d/Mesh3d carrier) with
     /// its screen-space center and AABB rect in PHYSICAL pixels
@@ -1004,10 +993,6 @@ impl PlaytestReport {
             // first-frame point, so no UI surface exists.
             #[cfg(feature = "takeover")]
             ui_surface: None,
-            // Crash stub: same boundary — no a11y tree was captured,
-            // and absence never means "accessible".
-            #[cfg(feature = "takeover")]
-            a11y_tree: None,
             // Crash stub: same boundary — no entity-pixel dump was
             // captured, and absence never means "empty world".
             #[cfg(feature = "takeover")]

@@ -900,13 +900,6 @@ pub(super) fn run_scenario_inner(
         crate::discovery::ui_surface::UiSurfaceTracker::recapture_interval(tps);
     #[cfg(feature = "takeover")]
     let mut recapture_next = false;
-    // Measured a11y-tree dump (`takeover`): rides the SAME
-    // recapture cadence as `ui_surface_tracker` above — captured
-    // on every boundary the enumeration observes, so mid-run
-    // nodes join the latest snapshot (informational only; see
-    // src/discovery/a11y_tree.rs).
-    #[cfg(feature = "takeover")]
-    let mut a11y_tree_latest: Option<crate::discovery::a11y_tree::A11yTreeDump> = None;
     // Measured entity-to-pixel projection (`takeover`): rides
     // the SAME recapture cadence as `ui_surface_tracker` above —
     // captured on every boundary the enumeration observes, so
@@ -1726,15 +1719,12 @@ pub(super) fn run_scenario_inner(
                 }
                 recapture_next = !ran_states.is_empty();
                 // Ride the shared boundary predicate the tracker
-                // itself uses (recapture_pending): capture the a11y
-                // dump exactly when the enumeration observes (first
-                // snapshot, interval boundaries, forced recaptures
-                // after state transitions). Riding the same boundaries
-                // keeps the report fields' snapshots in lockstep —
-                // same tick, same world.
-                let a11y_capture_now = ui_surface_tracker
-                    .recapture_pending(frame, ui_recapture_interval)
-                    || a11y_tree_latest.is_none();
+                // itself uses (recapture_pending): capture the
+                // entity projection exactly when the enumeration
+                // observes (first snapshot, interval boundaries,
+                // forced recaptures after state transitions). Riding
+                // the same boundaries keeps the report fields'
+                // snapshots in lockstep — same tick, same world.
                 let eos_capture_now = ui_surface_tracker
                     .recapture_pending(frame, ui_recapture_interval)
                     || entities_on_screen_latest.is_none();
@@ -1746,9 +1736,6 @@ pub(super) fn run_scenario_inner(
                         ui_recapture_interval,
                         &explorer_learned,
                     );
-                    if a11y_capture_now {
-                        a11y_tree_latest = Some(crate::discovery::a11y_tree::dump_a11y_tree(world));
-                    }
                     if eos_capture_now {
                         entities_on_screen_latest = Some(
                             crate::discovery::entities_on_screen::dump_entities_on_screen(world),
@@ -2469,8 +2456,6 @@ pub(super) fn run_scenario_inner(
         capability_census: Some(capability_census),
         #[cfg(feature = "takeover")]
         ui_surface: ui_surface_tracker.into_result(),
-        #[cfg(feature = "takeover")]
-        a11y_tree: a11y_tree_latest,
         #[cfg(feature = "takeover")]
         entities_on_screen: entities_on_screen_latest,
         #[cfg(feature = "render")]

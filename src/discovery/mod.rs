@@ -12,8 +12,6 @@
 //!   pixel-observed liveness probes.
 //! - [`surface`], [`provenance`]: shared report/IR types.
 
-#[cfg(feature = "takeover")]
-pub mod a11y_tree;
 #[cfg(feature = "input-readers")]
 pub mod bei;
 #[cfg(feature = "screen")]

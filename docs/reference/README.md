@@ -11,7 +11,7 @@ Public API surface for integrators.
   and honest boundary
 - [Report](report.md) — every `PlaytestReport` JSON field, what each
   carries, and when absence means "not evaluated" rather than
-  "healthy" (includes `ui_surface` and `a11y_tree` under the
+  "healthy" (includes `ui_surface` under the
   `takeover` feature)
 - [Battery](battery.md) — entry points (`run_scenario`,
   verified replay, JUnit output), the `run`/`run_and_expect_*`

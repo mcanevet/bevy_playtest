@@ -213,8 +213,8 @@ fn ensured_block(report: &PlaytestReport) -> serde_json::Value {
 }
 
 /// The `report.get(name)` JSON-probe helper: None today for
-/// `ensured`, the additive-field RED seam (a11y_tree /
-/// captures_attestation pattern).
+/// `ensured`, the additive-field RED seam (captures_attestation
+/// pattern).
 fn report_json_get(report: &PlaytestReport, name: &str) -> Option<serde_json::Value> {
     serde_json::to_value(report)
         .expect("report serializes")

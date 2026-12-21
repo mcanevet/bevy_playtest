@@ -442,22 +442,6 @@ recorded key substituted at least one token; unused keys reject at load), and
 - `ui_surface` (`takeover` feature): the latest snapshot of the
   declared UI/interactable surface plus bounded delta notes —
   absence never means "no UI"
-- `a11y_tree` (`takeover` feature): the measured accessibility
-  tree — every accessibility node's `entity`, role, label,
-  description, toggled state, immediate a11y parent (`parent`:
-  the node's IMMEDIATE parent's entity if that parent carries an
-  accessibility node, else `null` — bevy's platform-tree rule: a
-  node below a non-accessible immediate parent attaches directly
-  to the primary window, exactly as a screen reader would see
-  it), a11y-hop depth, child count and window-space rect, plus
-  `roots`, `depth_max`, `truncated` (nodes suppressed past the
-  512 cap), `notes` and `complete` (`false` iff truncated).
-  Mirrors what a platform screen reader would receive: hidden
-  nodes are included (the platform tree is visibility-unfiltered;
-  disclosed in notes, keyed on inherited visibility), and a
-  node count of 0 is what a screen reader would also see, never
-  an accessibility verdict. Informational only — no verdict
-  derives from it; absence never means "accessible"
 - `entities_on_screen` (`takeover` feature): the measured
   entity-to-pixel projection: every interactive-world entity
   (a `Sprite`, `Text2d`, `Mesh2d` or `Mesh3d` carrier;

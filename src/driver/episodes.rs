@@ -87,8 +87,6 @@ pub fn run_scenario_with_archive(
     #[cfg(feature = "takeover")]
     let mut merged_ui_surface = None;
     #[cfg(feature = "takeover")]
-    let mut merged_a11y_tree = None;
-    #[cfg(feature = "takeover")]
     let mut merged_entities_on_screen = None;
     #[cfg(feature = "render")]
     let mut merged_render_liveness = None;
@@ -189,8 +187,6 @@ pub fn run_scenario_with_archive(
             &mut merged_held,
             #[cfg(feature = "takeover")]
             &mut merged_ui_surface,
-            #[cfg(feature = "takeover")]
-            &mut merged_a11y_tree,
             #[cfg(feature = "takeover")]
             &mut merged_entities_on_screen,
             #[cfg(feature = "render")]
@@ -344,7 +340,6 @@ pub fn run_scenario_with_archive(
     #[cfg(feature = "takeover")]
     {
         final_report.ui_surface = merged_ui_surface;
-        final_report.a11y_tree = merged_a11y_tree;
         final_report.entities_on_screen = merged_entities_on_screen;
     }
     #[cfg(feature = "render")]
@@ -369,7 +364,6 @@ fn merge_report_fields(
     #[cfg(feature = "takeover")] ui_surface: &mut Option<
         crate::discovery::ui_surface::UiSurfaceResult,
     >,
-    #[cfg(feature = "takeover")] a11y_tree: &mut Option<crate::discovery::a11y_tree::A11yTreeDump>,
     #[cfg(feature = "takeover")] entities: &mut Option<
         crate::discovery::entities_on_screen::EntitiesOnScreenDump,
     >,
@@ -434,9 +428,6 @@ fn merge_report_fields(
     {
         if report.ui_surface.is_some() {
             *ui_surface = report.ui_surface.take();
-        }
-        if report.a11y_tree.is_some() {
-            *a11y_tree = report.a11y_tree.take();
         }
         if report.entities_on_screen.is_some() {
             *entities = report.entities_on_screen.take();
@@ -670,8 +661,6 @@ mod tests {
         #[cfg(feature = "takeover")]
         let mut ui_surface = None;
         #[cfg(feature = "takeover")]
-        let mut a11y_tree = None;
-        #[cfg(feature = "takeover")]
         let mut entities = None;
         #[cfg(feature = "render")]
         let mut render_liveness = None;
@@ -685,8 +674,6 @@ mod tests {
             &mut held_rows,
             #[cfg(feature = "takeover")]
             &mut ui_surface,
-            #[cfg(feature = "takeover")]
-            &mut a11y_tree,
             #[cfg(feature = "takeover")]
             &mut entities,
             #[cfg(feature = "render")]
@@ -702,8 +689,6 @@ mod tests {
             &mut held_rows,
             #[cfg(feature = "takeover")]
             &mut ui_surface,
-            #[cfg(feature = "takeover")]
-            &mut a11y_tree,
             #[cfg(feature = "takeover")]
             &mut entities,
             #[cfg(feature = "render")]
