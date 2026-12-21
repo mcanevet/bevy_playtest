@@ -75,6 +75,11 @@ pub fn phash_4b(pixels: &[u8], width: u32, height: u32) -> Option<u64> {
 /// never added because `RenderCreation` failed). Everything that
 /// reads back GPU output gates its attachment on this — honestly
 /// "not evaluated" when absent.
+///
+/// Lives here (`screen` feature) because the authored-capture
+/// engine is its only consumer; if a render-only consumer ever
+/// appears, lift it out of this screen-gated module (e.g. into a
+/// `render`-gated `discovery` helper) rather than adding `screen`.
 pub(crate) fn render_sub_app_present(app: &App) -> bool {
     if app.get_sub_app(bevy_render::RenderApp).is_some() {
         return true;

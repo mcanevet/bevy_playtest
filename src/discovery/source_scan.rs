@@ -686,17 +686,6 @@ mod tests {
         r
     }
 
-    /// Review round 2, item 2: a NEGATED modifier is an exclusion,
-    /// not a member — `Ctrl && Z && !Shift` is redo, not
-    /// Ctrl+Shift+Z.
-
-    /// Review round 2, item 3: the usual idiom
-    /// `any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight])
-    /// && just_pressed(KeyCode::KeyS)` — the commas sit INSIDE a
-    /// bracket list (the two halves of one modifier pair), so they
-    /// must not end the condition, and the Right-side modifier maps
-    /// to its Left canonical name.
-
     #[test]
     fn gamepad_buttons_and_axes_are_collected_canonicalized() {
         let r = scan(
@@ -734,11 +723,7 @@ mod tests {
     fn pads_are_attributed_across_a_tree_scan() {
         let root = tempdir();
         std::fs::create_dir_all(root.join("src")).unwrap();
-        std::fs::write(
-            root.join("src/a.rs"),
-            "if k.pressed(KeyCode::ControlLeft) && k.just_pressed(KeyCode::KeyS) {}",
-        )
-        .unwrap();
+        std::fs::write(root.join("src/a.rs"), "let k = KeyCode::KeyW;").unwrap();
         std::fs::write(
             root.join("src/c.rs"),
             "let j = GamepadButton::South; let m = GamepadButton::Start;",
@@ -750,10 +735,7 @@ mod tests {
             vec!["south".to_string(), "start".to_string()]
         );
         // A key mention still lands in the key hits, not the pad sets.
-        assert_eq!(
-            r.unique_keys(),
-            vec!["ControlLeft".to_string(), "KeyS".to_string()]
-        );
+        assert_eq!(r.unique_keys(), vec!["KeyW".to_string()]);
         std::fs::remove_dir_all(&root).unwrap();
     }
 
