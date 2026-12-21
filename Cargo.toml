@@ -97,22 +97,22 @@ bevy_camera = { version = "0.20.1", default-features = false, optional = true }
 # bevy_render — this dep only NAMES it for direct use; zero
 # new crates.
 bevy_color = { version = "0.20.1", default-features = false, optional = true }
-# Structural render-liveness rule (the `render` feature,
-# src/discovery/render_liveness.rs): needs to probe for
-# `bevy_render::RenderApp` (the sub-app whose presence distinguishes
-# "renderer initialized, worth judging cameras" from "no render
-# pipeline, not evaluated"). default-features = false keeps it
-# renderer-only (no winit/GPU init). Under takeover the `bevy`
-# meta-crate already unifies it — zero new crates there.
+# Render-sub-app presence gate (the `render` feature,
+# src/discovery/capture_rig.rs): probes for
+# `bevy_render::RenderApp` / the pipelined `RenderExtractApp` so
+# GPU-reading consumers (authored captures under `screen`) attach
+# only when a render pipeline exists ("not evaluated" otherwise).
+# default-features = false keeps it renderer-only (no winit/GPU
+# init). Under takeover the `bevy` meta-crate already unifies it —
+# zero new crates there.
 bevy_render = { version = "0.20.1", default-features = false, optional = true }
-# Pixel-observed screen-liveness rule (the `screen`
-# feature, src/discovery/screen_liveness.rs): spawns a harness-owned
-# `Camera2d` rendering into an offscreen `Image` and reads pixels back
-# via bevy_render's screenshot wire. Needs `Assets<Image>` +
-# `Image`/`RenderAssetUsages` from bevy_asset/bevy_image — bevy_render
-# does NOT re-export them — plus `Camera2d`/`RenderTarget` (already
-# optional via bevy_camera). default-features = false on both; under
-# takeover the `bevy` meta-crate already unifies all of them.
+# Authored-capture engine (the `screen` feature,
+# src/discovery/captures.rs + capture_rig.rs): reads screenshots back
+# via bevy_render's wire. Needs `Assets<Image>` + `Image` from
+# bevy_asset/bevy_image — bevy_render does NOT re-export them — plus
+# `Camera`/`RenderTarget` (already optional via bevy_camera).
+# default-features = false on both; under takeover the `bevy`
+# meta-crate already unifies all of them.
 bevy_asset = { version = "0.20.1", default-features = false, optional = true }
 bevy_image = { version = "0.20.1", default-features = false, optional = true }
 # PNG encoding for scenario-authored captures (the `screen`
@@ -160,8 +160,8 @@ bevy = { version = "0.20.1", optional = true }
 # protocol as bevy's B000x hierarchy validators) to prove the harness
 # captures them. Dev/test-only: consumers' graphs never see it.
 log = "0.4.35"
-# Software-adapter detection for the screen_liveness GPU-positive
-# tests: pixel CONTENT pins (live-vs-frozen tiers) are only
+# Software-adapter detection for the GPU-positive capture
+# tests: pixel CONTENT pins (capture content tiers) are only
 # meaningful on hardware rasterizers — lavapipe (DeviceType::Cpu)
 # readback is content-unfaithful in both directions (a moving scene
 # can hash identical; a static one can drift), so those tests
@@ -184,7 +184,7 @@ bevy_enhanced_input = "0.27.2"
 # covers runtime use, but the test must prove the bevy_* filter drops a
 # genuinely registered engine type. Dev-deps do not taint consumers.
 bevy_time = { version = "0.20.1", features = ["bevy_reflect"] }
-# GPU-positive screen_liveness tests: DefaultPlugins-minus-Winit app
+# GPU-positive capture tests: DefaultPlugins-minus-Winit app
 # shape (real renderer, headless surface contract) + Sprite scenes,
 # mirroring the T2 capture spike. Dev/test-only: consumers' graphs
 # never see it (the spike proved the capture wire works under the
@@ -395,17 +395,18 @@ takeover = [
     "snapshot",
 ]
 
-# `render_liveness` (informational, read-only): the game has a
-# structurally live render path (a camera, not all disabled, writing
-# to some target) during a sim-active run; evaluated only when a
-# render sub-app exists. Adds nothing to the game's world.
+# `render`: the render-sub-app presence gate GPU-reading consumers
+# attach on (`capture_rig::render_sub_app_present` — authored
+# captures under `screen` treat "no render pipeline" as "not
+# evaluated", never "healthy"). Probe-only: it reads the App's
+# sub-apps and adds nothing to the game's world.
 render = ["dep:bevy_camera", "dep:bevy_render"]
 
 # Pixel evidence, which DOES add to the game's world:
-# - `screen_liveness` (informational): a harness-owned Camera2d renders
-#   the 2D scene offscreen, a GPU readback yields a perceptual hash per
-#   sample, and hashes that never change while the simulation is active
-#   are a frozen screen. Purely 3D scenes are "not evaluated".
+# - the capture rig (`capture_rig`): a global `ScreenshotCaptured`
+#   observer/sink wire routing landed frames to the authored-capture
+#   engine, plus the perceptual-hash helper the capture clear-trap
+#   tripwire uses (see `discovery::capture_rig`).
 # - scenario captures: PNG + manifest output for authored captures,
 #   the clear-color tripwire and the capture_unfulfilled contract.
 # The probe camera carries `HarnessInjected` and stays out of the
