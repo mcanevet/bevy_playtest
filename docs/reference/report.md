@@ -452,8 +452,17 @@ recorded key substituted at least one token; unused keys reject at load), and
   no recent reaction is recorded, and either the explorer has stopped
   probing (no emitted action within the same 300-frame margin) or the
   silent streak exceeds the bounded probing grace; non-explorer bots
-  that carry no coverage gate as before. Phantom-write crossings are
-  classified the same way with the same bound. Stepping-digest
+  that carry no coverage gate as before. The phantom-write path keeps
+  the same 1800-frame probing bound and still protects genuinely
+  probe-active worlds, but applies two intentional refinements: a
+  reaction observed before the current phantom streak only explains
+  why the silence began and no longer classifies that streak as idle,
+  and the bounded probing grace is also measured from when the surface
+  first reached zero untried candidates
+  (`phantom_probe_start_frame`), so a brief reaction that restarts a
+  phantom streak cannot reset the probing clock indefinitely. The plain
+  frozen path intentionally keeps the raw pre-streak reaction signal
+  (clean menus and loading screens rely on it). Stepping-digest
   `_meta.stepping` and phantom-write details remain on `frozen_world`
   only.
 - `capability_census` (absent on crash stubs): load-time capability

@@ -1783,6 +1783,10 @@ mod frozen_world_classification_tests {
             .entries
             .get(&("frozen_world".to_string(), "world".to_string()))
             .expect("gating frozen_world");
+        assert_eq!(
+            entry.first_frame, 1801,
+            "the bounded probing grace expires strictly after 1800 frames"
+        );
         assert!(entry.detail.contains("phantom writes"), "{}", entry.detail);
     }
 
@@ -1813,8 +1817,11 @@ mod frozen_world_classification_tests {
                 .contains_key(&("frozen_world".to_string(), "world".to_string())));
         }
         let gating_frame = app.world().resource::<RunState>().frame;
-        // Probes stop: the next resolved signal must gate, well before
-        // the 1800-frame bounded probing grace.
+        // Oracle-branch unit test: `recent_probe` is cleared directly on
+        // the next signal, modelling probes stopped without the real
+        // driver's grace+300 recent_probe retention window. Gating must
+        // follow on the next resolved signal, before the 1800-frame
+        // bounded probing grace would expire on its own.
         for _ in 0..5 {
             let frame = app.world().resource::<RunState>().frame;
             app.update();
