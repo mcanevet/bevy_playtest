@@ -205,8 +205,9 @@ pub(super) fn validate_explore_captures(scenario: &Scenario, errors: &mut Vec<Sc
     // produces zero rows, zero findings and zero summary lines
     // is the "believed it ran" failure mode at its purest.
     let has_active_explorer = scenario
-        .effective_bots()
-        .any(|bot| bot.bot_type == crate::enums::BotType::Explorer && !bot.passive);
+        .bot
+        .as_ref()
+        .is_some_and(|bot| bot.bot_type == crate::enums::BotType::Explorer && !bot.passive);
     if !has_active_explorer {
         errors.push(ScenarioError::Rejected(
             "explore_captures is set but the scenario has no ACTIVE explorer \

@@ -50,8 +50,6 @@ pub(super) fn scripted_motion_system(
     // promise is "emit no inputs", and a future validation gap must
     // not turn into a silent input leak. (Nothing held can leak
     // either: with no scripted entry ever applied, no hold started.)
-    // Fleets carry no singular bot (v1 rule 7: bots entries are
-    // keyboard-only) — nothing for this system to do.
     let Some(single_bot) = scenario.0.bot.as_ref() else {
         return;
     };
@@ -118,9 +116,6 @@ pub(super) fn scripted_scroll_system(
     mut writers: BotMouseWriters,
 ) {
     let window = primary_window.single().ok();
-    // Fleets carry no singular bot (v1 rule 7: bots entries are
-    // keyboard-only, mouse inputs rejected) — nothing for this
-    // system to do.
     let Some(single_bot) = scenario.0.bot.as_ref() else {
         return;
     };
@@ -206,9 +201,6 @@ pub(super) fn scripted_gamepad_system(
     mut holds: ResMut<GamepadHoldState>,
     mut writers: BotGamepadWriters,
 ) {
-    // Fleets carry no singular bot (v1 rule 7: bots entries are
-    // keyboard-only, gamepad inputs rejected) — nothing for this
-    // system to do.
     let Some(single_bot) = scenario.0.bot.as_ref() else {
         return;
     };
@@ -319,8 +311,6 @@ pub(super) fn scripted_mouse_system(
     mut writers: BotMouseWriters,
 ) {
     let window = primary_window.single().ok();
-    // Fleets carry no singular bot (v1 rule 7: bots entries are
-    // keyboard-only) — nothing for this system to do.
     let Some(single_bot) = scenario.0.bot.as_ref() else {
         return;
     };
@@ -489,15 +479,9 @@ mod passive_backstop_tests {
         app.add_systems(Update, scripted_bot_system);
         app.update();
         // No hold bookkeeping: an unguarded frame-0 KeyW press would
-        // land in `held` for its hold_frames duration. The state is a
-        // per-bot fleet (outer = one slot per effective bot); BOTH
-        // levels must be empty of holds.
+        // land in `held` for its hold_frames duration.
         assert!(
-            app.world()
-                .resource::<ScheduledHoldState>()
-                .held
-                .iter()
-                .all(|queue| queue.is_empty()),
+            app.world().resource::<ScheduledHoldState>().held.is_empty(),
             "passive backstop: no scheduled hold may linger"
         );
         // And no input was counted: the press arm increments

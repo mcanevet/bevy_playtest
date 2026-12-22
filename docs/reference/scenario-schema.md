@@ -12,13 +12,7 @@ scripted-input families, and every class of load-time rejection.
 ```json
 {
   "name": "string",              // [A-Za-z0-9_-] only (used in report file names)
-  "preset": "string",            // optional: name of a parameter bundle (see Parameterization)
-  "params": {                    // optional: declared parameters (see Parameterization)
-    "key": <any JSON value>      // values substituted into {{key}} tokens
-  },
-  "bot": {                       // the SINGLE-BOT form (see `bots` for the
-                                  // co-op alternative — the two are mutually
-                                  // exclusive; declaring both rejects)
+  "bot": {                       // required: the scenario's bot
     "type": "scripted" | "explorer",
     "seed": number,               // default 42
     "key_presses": [              // scripted needs this or another input list
@@ -86,13 +80,6 @@ scripted-input families, and every class of load-time rejection.
                                    // (which otherwise reject) and rejects any declared
                                    // inputs alongside it
   },
-  "bots": [                       // the CO-OP form: one entry per scripted player,
-                                   // each a full bot object (same shape as `bot`)
-                                   // with its OWN keyboard timeline. v1: entries
-                                   // must be scripted with keyboard-only
-                                   // input; other rejections name the entry index
-                                   // (see "Multi-bot scenarios")
-  ],
   "tps": number,                  // default 60; range 1..=1000
   "simulated_time": boolean,      // default true
   "single_threaded": boolean,      // default true
@@ -518,135 +505,6 @@ and picks what to try next on the current screen:
   path keeps the raw pre-streak reaction signal so clean menu and
   loading-screen advisories remain unchanged.
 
-## Parameterization (`params`, `preset`, external layer)
-
-Scenario files take parameters. A document declares a `params` map
-(string keys, any JSON values) and optionally a `preset` name, and
-writes `{{key}}` tokens in any string slot of the document —
-including nested invariant arms, bot arms, and array elements:
-
-<!-- doc-lint: skip — pre-substitution template: the {{token}} slots
-     expand to typed values before the strict schema runs; the
-     strict-parse lint would see a string seed where the expansion
-     yields a number -->
-```json
-{
-  "preset": "spatial_bracket",
-  "params": { "member_seed": 11, "epsilon": 0.45 },
-  "name": "member-3",
-  "bot": { "type": "explorer", "seed": "{{member_seed}}" },
-  "invariants": [
-    { "name": "coincident-bodies", "rule": "pairwise_separation",
-      "target_selector": {"with_component": {"name": "Bumper"}},
-      "min_distance": "{{epsilon}}", "window_s": 2.0 }
-  ]
-}
-```
-
-Substitution happens at the RAW-JSON level, before the strict
-schema ever parses the file: the document is read as a JSON tree,
-the parameter layers are merged, every token is substituted, and
-the POST-substitution tree hits the strict schema. That ordering is
-the whole power and the whole safety claim:
-
-- **Power**: any JSON value slot takes a parameter — a number, a
-  bool, a string, an array element. `"seed": "{{member_seed}}"` with
-  `"member_seed": 11` yields the NUMBER `11`, not the string.
-  (A string that IS exactly one `{{key}}` splices the value
-  node-wise; a token embedded in a longer string interpolates text:
-  strings bare, numbers/bools/null their literal, flat arrays of
-  those scalars comma-joined. Nested objects do not embed and
-  reject loudly — use the whole-string form.)
-- **Safety**: substitution can never widen the accepted-document
-  boundary. Whatever a template expands to rejects exactly as if the
-  author had written the expanded value by hand — unknown fields,
-  bad ranges, everything. A token in an object KEY position is
-  ignored (keys are structure, not value slots); single braces and
-  dangling `{{` pass through as literal authored text.
-
-**Layers** (lowest first; per-key shallow merge, higher layer wins
-a key outright):
-
-1. The named `preset`'s bundle.
-2. The document's own `params`.
-3. The external layer: `BEVY_PLAYTEST_PARAMS` on the child process
-   (written by the battery parent's
-   `BatteryConfig::params_override`, or by hand), a strict JSON
-   object `{"preset": ..., "params": {...}, "bot_overrides":
-   {...}}`. A malformed value is a config error (exit 3), never a
-   silently ignored layer. Preset NAME resolution: only one bundle
-   contributes — the external layer's `preset` choice wins a
-   contested name.
-
-**Presets** are parameter bundles only — never rule or bot fields —
-so the expanded document is ordinary scenario JSON and every strict
-rejection still applies. The crate ships one built-in genre seed:
-`spatial_bracket` (coincident-body bracket pair for arcade/spatial
-games: `clean_min_distance`, `firing_min_distance`,
-`pair_soak_seconds`). A game registers its own via
-`bevy_playtest::scenario::register_preset` — idempotent per name,
-called from `PlaytestPlugin::build` (which runs before any scenario
-loads). Using part of a bundle is the designed use: preset keys are
-exempt from the unused-parameter guard, and the full adopted
-bundle still appears in the report.
-
-**`bot_overrides`** (external layer only) adjust the bot after
-deserialization, arm-level and typed: `seed` and
-`passive` (an input-free observational run — the passive-stall bug
-class is invisible under active input). Precedence, high
-to low: `BEVY_PLAYTEST_SEED` (the takeover-level repro knob), the
-external `bot_overrides`, then the scenario's own `bot` fields.
-
-**Anti-false-confidence, both directions.** Parameterization
-rejects loudly at load rather than silently misconfiguring a run:
-
-- a `{{token}}` naming a missing key,
-- a document-DECLARED parameter that substitutes nowhere (the
-  authoring typo guard, the mirror image of `deny_unknown_fields`
-  — a parameter believed to configure the run when it configured
-  nothing is exactly the believed-X-ran failure),
-- an unknown preset name (the error lists every known name),
-- `preset`/`params` of the wrong JSON type,
-- an embedded nested-object or nested-array token.
-
-And it **discloses**: a parameterized run's report carries
-`effective_params` — the merged parameters with per-key layer
-provenance (`preset`/`scenario`/`external`), the preset name, and
-applied `bot_overrides` verbatim — so the run is reproducible from
-its own report, no scenario file or invocation needed. Plain runs
-omit the block; absence means "not parameterized", never "empty
-parameters".
-
-## Multi-bot scenarios (`bots`)
-
-`bot` is the single-player form: ONE scripted player, one keyboard
-or scripted timeline. `bots` is the co-op form: each entry is a full
-bot object (the same shape as `bot`) driving its OWN keyboard
-timeline — independent frame indices, no cross-bot arbitration.
-Two players can press the same key in the same frame: each hold
-emits its own Pressed/Released pair onto the one merged
-`KeyboardInput` stream, in author (entry-index) order — exactly
-like two people sharing one keyboard.
-
-The two fields are MUTUALLY EXCLUSIVE and validated at load:
-
-- Declaring BOTH a `bot` and a non-empty `bots` rejects.
-- Declaring NEITHER rejects (`bots: []` counts as absent — an
-  empty fleet is not a fleet).
-- A non-empty `bots` list with no `bot` is the multi-bot run.
-- A `bot` alone is exactly today's behavior, byte-identical.
-
-v1 restricts `bots` entries: each must be a `scripted`
-bot with keyboard-only input — no `mouse_clicks`, no
-`mouse_motion`, no `mouse_scrolls`, no explorer. (Scripted mouse/motion remain single-owner.) Violations reject at load NAMING THE ENTRY INDEX
-(`bots entry 1: ...`). `seed` on a bots entry parses but is inert in
-v1 (a keyboard-only fleet runs fixed authored timelines, so the seed has
-no bot-side effect), and Bot-level linters (overrides, seeds, sweeps) apply
-to EVERY effective bot uniformly; failure minimization (`minimize`)
-REJECTS multi-bot scenarios loudly rather than collapsing the fleet
-into a single-bot forgery — restate the minimized failure as a
-single-bot scenario.
-
 ## Required journeys
 
 `"required": true` marks the scenario as a required journey. The report
@@ -711,19 +569,8 @@ Two distinct error classes, at different stages:
   config is exempt from the duration-coupled checks so it can ride
   along short smoke runs); scenario
   `name` outside `[A-Za-z0-9_-]` (it is embedded in report file names —
-  path safety); broken bound pairs; typo'd or empty key lists
-  (a multi-bot entry's unknown key names the entry index:
-  `bots entry N: ...`); the multi-bot grammar
-  ([Multi-bot scenarios](#multi-bot-scenarios-bots)): both `bot`
-  and a non-empty `bots` declared together, neither declared, a
-  non-`scripted` bots entry, or a bots entry carrying
-  mouse inputs.
-  Parameterization rejects with its own loud errors (see
-  [Parameterization](#parameterization-params-preset-external-layer)),
-  before the schema itself ever parses:
-  a `{{token}}` naming a missing key; a document-declared parameter
-  that substitutes nowhere; an unknown preset name; `preset`/`params`
-  of the wrong JSON type; an embedded nested-object/array token.
+  path safety); broken bound pairs; typo'd or empty key lists; neither
+  bot declared.
 
 ## Union selectors: `with_component_any`
 
@@ -1370,8 +1217,7 @@ instead), entries at or before the first connect frame (the frame-
 discipline rule above), unknown button/axis names (with did-you-mean
 suggestions — "suth" suggests "south"), NaN/infinite axis values,
 and entries at/past the run end. Passive bots may not declare any
-gamepad list (the observe-only contract), and multi-bot `bots`
-entries may not (v1 fleets drive keyboards only).
+gamepad list (the observe-only contract).
 
 #### The scroll wheel: `mouse_scrolls`
 
@@ -1658,9 +1504,7 @@ Rules:
   and only the explorer first-reaches places; any other bot set
   rejects at lint with a message saying exactly that. A PASSIVE
   explorer is equally vacuous (passive bots reach no places) and
-  rejects the same way — as does a battery run whose external
-  `bot_overrides` flip the bot passive (re-linted after overrides
-  act).
+  rejects the same way.
 - Requires the quarantined, non-default, opt-in-only `screen` feature,
   like `captures` (the same engine, the same load-time rejection
   without the feature; scheduled opt-in job only, never in the battery
@@ -1685,10 +1529,8 @@ Rules:
   captures (`<captures_root>/<scenario>/<n>/explore_<k>_<frame>.png`).
 - The battery parent can enable the feature WITHOUT any scenario
   document: `BEVY_PLAYTEST_EXPLORE_CAPTURES=N` in the parent's
-  environment, traveling to the child as the external parameter
-  `battery_explore_captures` (see
-  [Parameterization](#parameterization-params-preset-external-layer)).
-  Provenance is stamped on the report via `effective_params`.
+  environment, forwarded to the child and applied to the built-in
+  battery literal (see [Environment](../reference/environment.md)).
 
 ## Settle prelude (`settle_assets`, issue #299)
 
@@ -1740,7 +1582,7 @@ Hard rejects (each has a lint twin):
   comparison spans the settle window.
 
 Combinable with `settle_assets: true`: `ensure`, `captures`,
-`record_digest` and normal bots. `verify_replay: true` is
+`record_digest` and the normal bot. `verify_replay: true` is
 rejected (withdrawn).
 
 How the game marks readiness:

@@ -129,7 +129,6 @@ mod synthetic_journey {
         let (path, _cleanup) = scenario_file(tag, scenario);
         run_with_config(&BatteryConfig {
             seed_override: None,
-            params_override: None,
             binary: env!("CARGO_BIN_EXE_fixture_game_menu").to_string(),
             scenario: path.to_string_lossy().into_owned(),
             timeout_secs: 120,
