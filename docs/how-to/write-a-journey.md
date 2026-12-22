@@ -10,7 +10,11 @@ required gate on a game; the exploratory bot stays a diagnostic.
 > feature `journey_actor`, off in the stock fixture). The extension spawns
 > a `JourneyActor` and drives a `PlaytestProgress` witness; it proves the
 > harness contract, not that stock `game_menu` is playable. A real game
-> must use its own entry and movement systems.
+> must use its own entry and movement systems. The amended PR6 pilot also
+> exercises this contract on thetawave's real entry and movement systems
+> (reference game only; owner-game rollout remains deferred — see
+> [`docs/dev/pr6-pilot.md`](../dev/pr6-pilot.md) and the
+> [thetawave fixture reference](../reference/thetawave-fixture.md)).
 
 ## 1. Add the game-owned witness
 

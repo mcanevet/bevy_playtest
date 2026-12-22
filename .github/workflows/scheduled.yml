@@ -204,8 +204,21 @@ jobs:
       - name: Battery tier (all fixtures, nextest)
         run: |
           set -o pipefail
-          timeout 900 cargo nextest run --locked --manifest-path fixtures/Cargo.toml --workspace --features playtest --test playtest --profile scheduled --config-file .config/nextest.toml --test-threads 2 \
+          timeout 900 cargo nextest run --locked --manifest-path fixtures/Cargo.toml --workspace --features playtest --test playtest -E 'not test(/^thetawave_journey::/)' --profile scheduled --config-file .config/nextest.toml --test-threads 2 \
             | tee scheduled-fixtures.log
+
+      # Non-required PR6 reference-game pilot coverage: thetawave's real
+      # entry and movement systems witnessed by PlaytestProgress. This is
+      # labelled non-required and does not make the owner trio required
+      # (owner-game rollout is deferred, not done here).
+      - name: Thetawave real-game journey trio (non-required pilot)
+        run: |
+          set -o pipefail
+          timeout 600 cargo nextest run --locked --manifest-path fixtures/Cargo.toml \
+            --package fixture_thetawave --features playtest --test playtest \
+            -E 'test(/^thetawave_journey::/)' \
+            --profile scheduled --config-file .config/nextest.toml --test-threads 1 \
+            | tee scheduled-thetawave-trio.log
 
       - name: Synthetic journey unrelated-ERROR regression
         run: |
@@ -221,6 +234,7 @@ jobs:
           path: |
             target/bevy_playtest/
             scheduled-fixtures.log
+            scheduled-thetawave-trio.log
             /tmp/breakout_flagless.log
           if-no-files-found: ignore
           retention-days: 14

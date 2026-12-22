@@ -36,10 +36,13 @@ game's actual `InputMap`s and that a driven action reaches
   `storage` feature — upstream parity, excluded from the playtest
   battery; gameplay unchanged. The port itself lives in the
   [mcanevet/thetawave](https://github.com/mcanevet/thetawave) fork
-  (branch `bevy-0.20-four-features`) and is cloned into `fixtures/thetawave/` by
+  (branch `env-only-captures`) and is cloned into `fixtures/thetawave/` by
   `scripts/fetch_bevy_examples.sh` at the pinned commit SHA — same
   pattern as the showcase games, except the remote is our fork
-  because the port is ours.
+  because the port is ours. The fork also carries the game-owned
+  `PlaytestProgress` journey witness (`src/playtest_witness.rs`) wired
+  into the real gameplay-entry and movement systems, plus the real-game
+  journey trio tests; see the PR6 pilot notes below.
 
 ### Stand-in assets (honesty statement)
 
@@ -91,6 +94,33 @@ surviving fetch regeneration):
   - the intent-tap observes the driven action fire;
   - reconcile grades at least one binding
     `manager_pipeline_ok` when driven.
+- **Real-game journey trio (PR6 reference-game pilot)** — scripted
+  scenarios read the numeric game-owned `PlaytestProgress.stage` via
+  `resource_check` (`entered` = stage >= 1, `moved` = stage >= 2):
+  - **journey** drives thetawave's own menu actions (ArrowDown selects,
+    Enter confirms, Enter joins/readies keyboard player), then holds KeyD;
+    asserts `Pass`, both witnesses met, KeyD `consumed_frame` stamped by
+    the real movement system, evidence available, and early completion
+    before the duration.
+  - **passive** (no scripted inputs) and **wrong-key** (KeyQ, unbound in
+    `input.ron`, substituted for the entry sequence) assert `GameFailure`
+    with `first_unmet = resource_check @ entered`, `moved` marked
+    `suppressed_by = entered`, exactly one independent gating expectation,
+    no unrelated gating findings, available evidence, and a run reaching
+    the last deadline.
+  - These scenarios use thetawave's **real** `OnEnter(AppStates::Game)`
+    spawn path and real `player_movement_system` (game-owned
+    `PlaytestProgress`, stage 0 boot / 1 entered / 2 moved after first
+    consumed movement command displacement exceeds epsilon). They are
+    not the synthetic `game_menu` extension (`journey_actor`).
+  - CI runs the trio in a **non-required scheduled** step
+    (`scheduled.yml`, log `scheduled-thetawave-trio.log`); it is not a
+    required check. The one-time broken-movement pilot evidence
+    (displacement-only disabled -> `first_unmet = resource_check @ moved`
+    with `entered` witnessed, then reverted) and the waived-inventory /
+    deferred-owner-rollout status are recorded in
+    [`docs/dev/pr6-pilot.md`](../dev/pr6-pilot.md). Owner-game rollout is
+    not done here.
 
 Known honest limitation, asserted as fact rather than papered over:
 the reader snapshot freezes `lw_declared` at the first non-empty

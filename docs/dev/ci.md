@@ -51,8 +51,14 @@ logs are retained.
   `entities_on_screen`, tooling `benchmark`/`evaluation`/`sweep` unit tests,
   and `input::surface::tests::on_screen_sprites_are_hittable_for_clicks_and_drags`.
 - `broad-fixtures` — full fixture battery tier (all generated showcase
-  fixtures, capped at two concurrent games), the flagless breakout UX pin,
-  and the synthetic-journey unrelated-ERROR regression variant.
+  fixtures, capped at two concurrent games) excluding the explicitly
+  labelled `thetawave_journey` trio, the flagless breakout UX pin, the
+  synthetic-journey unrelated-ERROR regression variant, and the dedicated
+  **Thetawave real-game journey trio (non-required pilot)** step. That
+  step runs the amended PR6 reference-game controls on thetawave's real
+  entry and movement systems (`PlaytestProgress` numeric witness), with
+  its log uploaded as `scheduled-thetawave-trio.log`. It is non-required:
+  the owner-game rollout / required owner trio remains deferred (PR13).
 - `quarantined-features` — builds the default/core configuration to
   confirm it excludes quarantined features, builds the explicit opt-in
   combinations (`ensure`, `minimize`, `takeover,screen`), and runs the
