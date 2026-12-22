@@ -1,7 +1,9 @@
 //! What the harness can learn about a game's input surface and world.
 //!
-//! Discovery internals stay crate-private; the report-facing vocabulary is
-//! re-exported here as the single public discovery surface.
+//! Advanced/report-facing discovery vocabulary. Discovery internals stay
+//! crate-private; the report-facing types (and the opt-in `input-readers`
+//! reader types) are re-exported here as a single advanced surface. The
+//! supported integration facade does not require importing this module.
 
 #[cfg(feature = "input-readers")]
 pub(crate) mod bei;

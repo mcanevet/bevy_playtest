@@ -12,6 +12,7 @@ machine-readable report.
 | Solve a specific task | [How-to guides](how-to/) |
 | Look up exact APIs and config fields | [Reference](reference/) |
 | Understand why it works this way — design rationale, or how the harness tests itself | [Explanation](explanation/) |
+| See the surviving modules, facade, and quarantine boundaries | [Architecture](ARCHITECTURE.md) |
 | See how the docs held up on held-out external games | [Validation reports](validation/) |
 
 ## What it does

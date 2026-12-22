@@ -43,7 +43,8 @@ percentage target is invented — targets are deltas against the measured anchor
 - Main released `v0.45.0` before this branch landed, so the scheduled breaking
   note lives in `docs/dev/breaking-changes-0.46.md` and targets `0.46.0`.
 - Implementation absorbed the new `settle` module from `v0.45.0` under `scenario`
-  (root settle re-exports remain), and removed the published `fuzz` feature.
+  (`PlaytestSettleReady` remains a root re-export; `Pass`/`ReplayPass` are under
+  `scenario`), and removed the published `fuzz` feature.
 - The tooling crate holds `benchmark`, `evaluation`, `sweep`, `fuzz`, and the two
   tooling bins; `tests/it/sweep.rs` was deleted, not ported. The moved unit tests
   travel with their source (51 nextest-runnable tests; 54 source `#[test]`
@@ -55,9 +56,42 @@ percentage target is invented — targets are deltas against the measured anchor
   with `default-features = false`, leaving only `in-process` + the internal
   tooling seam enabled. This shrinks `fuzz/Cargo.lock` from ~6.6k to ~1.5k lines.
 - `report::__internal` is narrowed to explicit, documented white-box test/tooling
-  helpers; public-facade equivalents (`report::run_scenario_verified`,
-  `report::ReplaySeries`, `discovery::*` types) are used by tests. `battery::run_with_duration` stays `pub(crate)` behind the
+  helpers; tests use the public `discovery::*` types and white-box seams where
+  needed. Replay certification was withdrawn, so `run_scenario_verified`,
+  `ReplaySeries`, and the public replay comparison re-exports are gone;
+  `record_digest` and `report::StateDigest` remain as an observation only.
+  `battery::run_with_duration` stays `pub(crate)` behind the
   `battery::__tooling` seam.
+
+### Post-restoration surface (current, after the generic-capability restorations)
+
+The initial Phase 2 narrowing over-deleted generic capabilities. Review found
+that removal must be justified by broken/misleading/redundant evidence, not by
+one game's non-use. The surface now keeps the plan core while restoring the
+generic capabilities that failed that test:
+
+- **Documented supported facade:** `PlaytestPlugin`,
+  `PlaytestDefaultPlugins`, `battery::{run, run_and_expect_clean,
+  BatteryConfig}` (plus `BUILTIN_BATTERY` used by the documented example),
+  `scenario::Scenario`, root `run_scenario`, `report::PlaytestReport`, root
+  `exit_code`, and root `PlaytestSettleReady`. `Scenario` and `PlaytestReport`
+  are not crate-root re-exports.
+- **Restored and reachable as advanced/opt-in:** generic invariant kinds
+  (`stagnant_resource`, `response`, `pairwise_separation`, `tracks`,
+  `dangling_entity_ref` and their validation/report metadata); opt-in
+  `input-readers` Leafwing/bevy_enhanced_input readers; multi-bot fleets
+  (`scenario.bots`/`bot` co-op grammar) and scenario parameters/presets
+  (`scenario::*` re-exports plus `params_override`).
+- **Still deleted:** `bot_overrides`; learned explorer policy; archive replay
+  episodes and snapshot restore; issue DB/mint/flock; replay certification.
+- **Quarantined (non-default opt-in, never required-path):** `ensure`,
+  `minimize`, `screen`/`render` captures.
+- **Public modules kept (6 top-level `pub mod`s; 9 `pub mod` declarations
+  total including hidden/nested seams):** `battery`, `scenario`, `report`,
+  `plugin`, `discovery`, `minimize` (feature-gated), with `scenario` absorbing
+  `params` and `motion_compile`. `plugin::exit_code`, `report::__internal`,
+  `battery::__tooling`, and the `tooling` feature are the nested/doc-hidden
+  seams; only `exit_code` is documented consumer API.
 
 ## 1. Public surface census (current `src/lib.rs`)
 
@@ -98,9 +132,9 @@ pub use plugin::{exit_code, PlaytestPlugin};    #[cfg(feature = "takeover")]
 ```
 
 **Public module count at analysis time: 28; after the settle feature landed on
-main: 29; after Phase 2: 7 top-level public modules (plus the nested
+main: 29; after Phase 2: 6 top-level public modules (plus the nested
 `plugin::exit_code`, hidden `battery::__tooling`, and hidden
-`report::__internal` seams, 10 `pub mod` declarations total). Target: ≤10.**
+`report::__internal` seams, 9 `pub mod` declarations total). Target: ≤10.**
 
 Classification key: **KEEP** = part of the intended public surface
 (battery / scenario / report / plugins, plus narrowly retained user workflows);
@@ -124,7 +158,7 @@ to tooling).
 | `params` | `TOKEN_PREFIX`, `TOKEN_SUFFIX`, `ENV_PARAMS`, `ParamSource`, `EffectiveParams`, `Preset`, `builtin_presets`, `register_preset`, `clear_registered_presets`, `find_preset`, `known_presets`, `ScenarioOverrides`, `parse_env_params`, `DocumentParams`, `extract_document_params`, `Prepared`, `prepare`, `scenario_from_document` | **NARROW** | scenario-loader entry points on `scenario`; implementation private |
 | `minimize` | `DEFAULT_MAX_REPLAYS`, `FailureSignature`, `ddmin_minimize`, `ddmin_minimize_with_budget`, `ReplayInputs`, `replay_scenario`, `replay_scenario_with_inputs`, `MinimizeError`, `MinimizeOutcome`, `minimize_failure`, `minimize_failure_with_budget` | **KEEP (narrow)** | keep `minimize` public (documented user workflow); hide pure ddmin/ReplayInputs internals not needed by callers |
 | `snapshot` (`snapshot`) | `SnapshotError`, `WorldSnapshot`, `capture`, `check_reflect_complete` | **DELETE** | removed with archive replay |
-| `replay` | `FrameFingerprint`, `Divergence`, `fingerprint_frame`, `compare`, `run_scenario_verified`, `ReplaySeries`, `fingerprint_system` | **NARROW** | `run_scenario_verified`/`ReplaySeries` re-exported through `report`/`scenario` if retained; encoder internals private |
+| `replay` | `FrameFingerprint`, `Divergence`, `fingerprint_frame`, `compare`, `run_scenario_verified`, `ReplaySeries`, `fingerprint_system` | **INTERNAL** | replay certification withdrawn; `StateDigest` stays public under `report`, comparison helpers test-only |
 | `driver` | re-exports `run_scenario`, `CursorInputResource`, `FrameTimingStats`, `RunState`, plus `RunViolations` (and root `run_scenario*`); internals already private submodules | **NARROW** | module private; root `run_scenario*` stays; result-facing types re-exported via `report` |
 | `digest` | `StateDigest`, `StateDigestRecorder`, `DigestSnapshot`, `compute_digest`, `resource_is_excluded`, `build_snapshot`, `record_digest_system` | **INTERNAL** | private; needed by tests via unit-test relocation |
 | `ensure` | (public functions only inside private validate module? module exposes no other `pub` items at top level; used via `scenario`/driver) | **INTERNAL** | private |
@@ -143,7 +177,7 @@ to tooling).
 Already-private modules (`oracle`, `oracles`, `progress`, `radio_group`, `system_error`,
 `verdict`) are not part of the public surface and stay internal.
 
-### 1.2 Proposed target public structure (7 top-level `pub mod`s, ≤10)
+### 1.2 Proposed target public structure (6 top-level `pub mod`s, 9 `pub mod` declarations total, ≤10)
 
 1. **`battery`** — battery runner, config, expectations (KEEP).
 2. **`scenario`** — scenario grammar, validation, params loader surface (KEEP + absorb
@@ -165,7 +199,7 @@ Everything else becomes private (or moves out). Counting deleted tooling modules
 (`benchmark`, `evaluation`, `sweep`, `fuzz`) and folded modules (`state`, `enums`,
 `rules`, `junit`, `params`, `digest`, `driver`, `ensure`, `held`,
 `injected`, `input`, `invariant_eval`, `sinks`, `episode`, `motion_compile`,
-`summary`, `replay`), the public module count drops from **28 at analysis time (29 after settle) → 7 top-level modules**.
+`summary`, `replay`), the public module count drops from **28 at analysis time (29 after settle) → 6 top-level modules**.
 
 ---
 
@@ -361,13 +395,13 @@ Exact removed/renamed items and one-line migration notes:
 | `bevy_playtest::junit::{xml_escape, reports_to_junit}` | `bevy_playtest::report::{xml_escape, reports_to_junit}`. |
 | `bevy_playtest::issues::*` | Removed with the issue DB / mint / flock subsystem. |
 | `bevy_playtest::summary::*` | Internal; battery still emits summary automatically (`ENV_SUMMARY` documented in `report`/environment docs). |
-| `bevy_playtest::params::*` | Loader helpers re-exported through `scenario` (e.g. `scenario::params` or `scenario::{prepare, scenario_from_document, ScenarioOverrides}`); env token constants via `scenario`. |
-| `bevy_playtest::replay::*` | `run_scenario_verified` / replay report types re-exported via `report`/`scenario`; fingerprint/encoder internals private. |
+| `bevy_playtest::params::*` | Loader helpers re-exported through `bevy_playtest::scenario::*` (e.g. `scenario::{prepare, scenario_from_document, ScenarioOverrides, ENV_PARAMS}`); env token constants also via `scenario::*`. |
+| `bevy_playtest::replay::*` | Module internal. Replay certification was withdrawn (`verify_replay` rejected); `StateDigest` remains under `report` for opt-in `record_digest`, and comparison helpers are test-only internals. |
 | `bevy_playtest::driver::*` | Module private; root `bevy_playtest::run_scenario` remains; `FrameTimingStats`/`RunState`/`RunViolations`/`CursorInputResource` via `report` if kept in public signatures, otherwise internal. |
 | `bevy_playtest::digest::*`, `::ensure::*`, `::held::*`, `::injected::*`, `::invariant_eval::*`, `::sinks::*`, `::episode::*`, `::motion_compile::*` | Implementation detail; no public replacement. Serialized report fields remain under `report`. |
 | `bevy_playtest::input::action::Action` (was `fuzz`-gated) | No longer public; fuzz tooling owns its action encoding. |
-| `bevy_playtest::discovery::{bei, lw, source_scan, capture_rig, provenance, unconsumed_messages, captures}` | Implementation detail (hidden); report-facing discovery types remain under `discovery`/`report`. |
-| `bevy_playtest::discovery::{surface, state_trace, ui_surface, entities_on_screen, census, lw, bei, provenance}` | Submodule paths flattened into `bevy_playtest::discovery`; `a11y_tree`/`render_liveness` retired by the discovery shrink; public report types re-exported from `discovery`/`report`. |
+| `bevy_playtest::discovery::{bei, lw, source_scan, capture_rig, provenance, unconsumed_messages, captures}` | Implementation detail (hidden); report-facing discovery types are exposed under `bevy_playtest::discovery` (report fields are typed through them; `report` does not re-export discovery types). |
+| `bevy_playtest::discovery::{surface, state_trace, ui_surface, entities_on_screen, census, lw, bei, provenance}` | Submodule paths flattened into `bevy_playtest::discovery`; `a11y_tree`/`render_liveness` retired by the discovery shrink; public discovery types are re-exported from `bevy_playtest::discovery` (not `report`). |
 
 ### 4.2 Narrowed-but-kept modules
 
@@ -452,7 +486,7 @@ is the Bevy/wgpu ecosystem and ~35 s is a dependency floor.
 - No arbitrary “API surface reduced by X%” or “check time improved by Y%” headline.
   Cold check is dependency-bound; the honest committed metrics after Phase 2 are the
   measured deltas in the table (especially bin codegen and `test-build`), plus
-  **29 → 7 top-level public modules** (28 at analysis time) and **−1 integration test file / −5 tests**.
+  **29 → 6 top-level public modules** (28 at analysis time) and **−1 integration test file / −5 tests**.
 - It does not split the 81k-LOC lib monolith (separate discovery-shrink/architectural
   work). Module visibility changes don't change the one-unit
   lib compile cost.

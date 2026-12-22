@@ -22,9 +22,15 @@
 use bevy_ecs::prelude::*;
 use std::collections::BTreeMap;
 
-/// Per-frame state digest recorded during a run: a frame's hash,
-/// compared with [`crate::replay::compare`].
-pub type StateDigest = crate::replay::FrameFingerprint;
+/// Per-frame state digest recorded during a run: a frame's hash.
+///
+/// This is an observation only; recording a digest never promotes a run
+/// to verified.
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
+pub struct StateDigest {
+    pub frame: u64,
+    pub hash: u64,
+}
 
 /// Resource that enables digest recording. When present, `record_digest_system`
 /// will compute and record a digest each frame.

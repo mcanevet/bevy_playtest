@@ -1788,7 +1788,7 @@ Document-only limitations (allowed, no rejection):
   stable identifiers, not query/entity order). The harness cannot sort
   a game's spawner; settle makes the WORLD-CONSTITUTION timing
   deterministic, not the spawn order.
-- `ReplayPass` (`bevy_playtest::ReplayPass`, `Pass::A`/`Pass::B`) is a
+- `ReplayPass` (`bevy_playtest::scenario::ReplayPass`, `Pass::A`/`Pass::B`) is a
   harness resource inserted before the first update for settle-enabled
   runs (the driver inserts `Pass::A` when no label was pre-inserted, now
   that replay certification is withdrawn); on non-settle runs it is

@@ -1,18 +1,10 @@
-//! Per-frame world fingerprint and state-digest comparison helpers.
+//! Internal per-frame state-digest comparison helper (tests only).
 //!
 //! The two-pass replay certifier that used this machinery was withdrawn
-//! (`verify_replay` is rejected). These types remain for the opt-in
-//! `record_digest` observation and its tests.
-//!
-//! A state digest is a `(frame, hash)` sample compared in order.
+//! (`verify_replay` is rejected). The opt-in `record_digest` observation
+//! carries plain [`crate::digest::StateDigest`] samples.
 
-/// One frame's hash: the replay fingerprint, and the broad state
-/// digest ([`crate::digest::StateDigest`] is this type).
-#[derive(Clone, Debug, serde::Serialize, serde::Deserialize, PartialEq, Eq)]
-pub struct FrameFingerprint {
-    pub frame: u64,
-    pub hash: u64,
-}
+use crate::digest::StateDigest;
 
 /// A replay divergence: the first frame where two series disagree.
 #[derive(Clone, Debug)]
@@ -25,7 +17,7 @@ pub struct Divergence {
 /// Compare two per-frame series (fingerprints or state digests);
 /// returns the first divergence. Frames out of step, or one series
 /// longer than the other, also diverge.
-pub fn compare(a: &[FrameFingerprint], b: &[FrameFingerprint]) -> Result<(), Divergence> {
+pub fn compare(a: &[StateDigest], b: &[StateDigest]) -> Result<(), Divergence> {
     for (fa, fb) in a.iter().zip(b.iter()) {
         if fa.frame != fb.frame || fa.hash != fb.hash {
             return Err(Divergence {
@@ -50,10 +42,10 @@ pub fn compare(a: &[FrameFingerprint], b: &[FrameFingerprint]) -> Result<(), Div
 mod tests {
     use super::*;
 
-    fn series(pairs: &[(u64, u64)]) -> Vec<FrameFingerprint> {
+    fn series(pairs: &[(u64, u64)]) -> Vec<StateDigest> {
         pairs
             .iter()
-            .map(|&(frame, hash)| FrameFingerprint { frame, hash })
+            .map(|&(frame, hash)| StateDigest { frame, hash })
             .collect()
     }
 

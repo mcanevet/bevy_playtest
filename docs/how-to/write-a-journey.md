@@ -10,9 +10,9 @@ required gate on a game; the exploratory bot stays a diagnostic.
 > feature `journey_actor`, off in the stock fixture). The extension spawns
 > a `JourneyActor` and drives a `PlaytestProgress` witness; it proves the
 > harness contract, not that stock `game_menu` is playable. A real game
-> must use its own entry and movement systems. The amended PR6 pilot also
+> must use its own entry and movement systems. The reference pilot also
 > exercises this contract on thetawave's real entry and movement systems
-> (reference game only; owner-game rollout remains deferred — see
+> (reference game only, non-required; owner-game rollout remains deferred — see
 > [`docs/dev/pr6-pilot.md`](../dev/pr6-pilot.md) and the
 > [thetawave fixture reference](../reference/thetawave-fixture.md)).
 
@@ -109,6 +109,12 @@ Use the existing `resource_check` eventual form:
 }
 ```
 
+Optionally set `"settle_assets": true` and call
+`bevy_playtest::PlaytestSettleReady::mark_ready(world)` once assets are ready
+(or `fail(world, reason)`); a missed settle deadline makes the run
+`Inconclusive` (`missing readiness`), never a false pass. See the
+[scenario reference](../reference/scenario-schema.md).
+
 `end_when_all_witnessed` may end a run early only after every declared
 `resource_check` / `component_check` invariant is witnessed, every
 scheduled scripted input (including hold and repeat tails) has been
@@ -120,8 +126,10 @@ last deadline. Leave the field off to always run the full `duration_s`.
 
 ## 3. Build the quartet
 
-Every journey needs three controls plus the broken-movement twin. All four
-must be run; none of them may be an ambiguous outcome.
+Every journey ships with the quartet: the clean journey plus three controls
+(passive, wrong-key, and broken-movement). All four must be run; none of them
+may be an ambiguous outcome. Start diagnosis from the first ten stderr lines —
+see [diagnose a failing journey](diagnose-a-failing-journey.md).
 
 | Scenario | Input | Accepted outcome |
 |---|---|---|

@@ -1,5 +1,6 @@
-//! ddmin failure minimizer: shrink a failing run's recorded input
-//! stream to the minimal subsequence that still reproduces the SAME
+//! ddmin failure minimizer (quarantined, opt-in `minimize` feature):
+//! shrink a failing run's recorded input stream to the minimal subsequence
+//! that still reproduces the SAME
 //! failure, and emit it as a ready-to-save regression scenario in
 //! the scripted bot format.
 //!

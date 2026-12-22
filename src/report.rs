@@ -1,14 +1,18 @@
 //! Stable report and finding vocabulary.
 //!
 //! Everything a caller needs to read or construct a
-//! [`PlaytestReport`] is re-exported here, keeping the public surface
-//! focused on battery/scenario/report/plugin entry points.
+//! [`PlaytestReport`] is re-exported here. This is an advanced surface:
+//! the supported integration facade is the plugin/battery entry points
+//! (`PlaytestPlugin`, `PlaytestDefaultPlugins`, `battery::{run,
+//! run_and_expect_clean, BatteryConfig}`), `scenario::Scenario`, root
+//! `run_scenario`, `report::PlaytestReport`, root `exit_code`, and root
+//! `PlaytestSettleReady`. `Scenario` and `PlaytestReport` are not crate-root
+//! re-exports.
 
 pub use crate::digest::StateDigest;
 pub use crate::enums::*;
 pub use crate::held::HeldInvariant;
 pub use crate::junit::{reports_to_junit, xml_escape};
-pub use crate::replay::{compare, Divergence, FrameFingerprint};
 pub use crate::rules::{FindingRule, Rule};
 pub use crate::state::*;
 
