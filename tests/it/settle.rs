@@ -230,6 +230,7 @@ fn deadline_never_ready_gates() {
     // and the episode ended before recorded frame 0.
     assert!(report.frame_count == 0, "{}", report.frame_count);
     assert!(!report.violations.iter().any(|v| v.rule == "frozen_world"));
+    assert!(!report.diagnostics.iter().any(|v| v.rule == "frozen_world"));
     assert!(!report.violations.iter().any(|v| v.rule == "log_error"));
     let settle = report.settle.as_ref().expect("settle block present");
     assert_eq!(settle.outcome, bevy_playtest::report::SettleResult::Timeout);
@@ -302,6 +303,7 @@ fn settle_window_preserves_prelude_error_with_phase() {
     assert!(finding.detail.contains("boot failed loudly during settle"));
     assert_eq!(finding.phase.as_deref(), Some("prelude"));
     assert!(!report.violations.iter().any(|v| v.rule == "frozen_world"));
+    assert!(!report.diagnostics.iter().any(|v| v.rule == "frozen_world"));
     // Post-frame-0 detection still works: the same error logged on a
     // RECORDED frame (loader loaded, counter past the settle point)
     // DOES gate. Second fixture: log while loaded.

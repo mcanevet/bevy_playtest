@@ -16,8 +16,8 @@ compiles to zero bevy_playtest code in normal and release builds.
 flowchart LR
     S["Scenario JSON\n(or built-in battery)"] --> B["Seeded bot\nkeys, clicks, motion"]
     B --> G["Your game\nheadless, in-process"]
-    G --> O["Oracles\nNaN, bounds, liveness,\npanics, logs, invariants"]
-    O --> R["PlaytestReport\nviolations + evidence\n(JSON / JUnit XML)"]
+    G --> O["Gates + diagnostics\nNaN, panics, logs, invariants,\nrunaway, frozen world"]
+    O --> R["PlaytestReport\nviolations, diagnostics,\nevidence (JSON / JUnit XML)"]
 ```
 
 ## Quick start
@@ -93,7 +93,7 @@ test result: ok. 1 passed; 0 failed
 
 That `ok` is a verdict, not a formality: for the battery's duration
 (~20 s of game time) a seeded bot explored your game while every
-oracle watched — and nothing fired. When something does, the test
+oracle and diagnostic watched — and no gate fired. When something does, the test
 prints the findings (rule, tick, entities involved) instead.
 
 Progress is watched too, but the battery doesn't fail on it — and
@@ -129,15 +129,24 @@ committed baseline the default bot reaches every required target on
 20/20 seeds — the per-target table lives in
 [exploration targets](docs/explanation/exploration-targets.md).
 
-The oracles watching every run:
+What watches a run, split into **gates** (they can fail the run) and
+**diagnostics** (reported under `diagnostics`, never gating):
 
-- **NaN transforms** — any non-finite `Transform.translation` fails.
-- **Runaway geometry** — an entity outside the default ±1000 box on
-  x/y/z that keeps moving away for 0.5 s fails; far-but-static level
-  geometry is not flagged (declare bounds for strict per-axis
-  checks).
-- **Frozen world** — no entity movement across the liveness grace
-  window (default 2 s) fails; catches soft-locks.
+**Gates:**
+
+- **Panics** — captured into the report, status Crash.
+- **ERROR logs** — ERROR fails; WARN is informational (escalatable via
+  `strict_warnings`); lost or unavailable capture makes a
+  log-gated run `Inconclusive`.
+- **Non-finite transforms** — any non-finite value in any of the ten
+  local `Transform` floats (translation, rotation, scale) fails, checked
+  on the settled final frame after every update.
+- **Declared milestones and invariants** — authored `resource_check`,
+  `component_check`, `nodes_in_bounds`, `stagnant_resource`,
+  `pairwise_separation`, `response`, `tracks` and `dangling_entity_ref`
+  checks. Bounds gate per axis through a declared `nodes_in_bounds`
+  invariant on the selected actor set (`min_x`/`max_x`/`min_y`/`max_y`/
+  `min_z`/`max_z`), not through a global heuristic.
 - **Progress heartbeat** — a world that churns without any
   game-verifiable state evolving for 8 s. It fails as
   `stalled_progress` only when the scenario declares what progress
@@ -145,14 +154,23 @@ The oracles watching every run:
   `liveness.progress`); an undeclared scenario is silent. A scenario
   that declares progress but watches an empty surface gets the
   warn-only `progress_surface_empty` note (reported, never gating).
-- **Panics** — captured into the report, status Crash.
-- **Logs** — ERROR fails; WARN is informational (escalatable via
-  `strict_warnings`); lost or unavailable capture makes a
-  log-gated run `Inconclusive`.
 - **Vacuity guard** — a run where nothing observable ever existed
   (no `Transform`- or UI-bearing entity at any point) fails loudly
   instead of passing green: a Pass
   that proved nothing is the worst outcome, never a convenience.
+
+**Diagnostics (advisory only, reported under `diagnostics`):**
+
+- **Runaway heuristic** — an entity outside the ±1000 box (widened per
+  axis by any declared `nodes_in_bounds` box) that keeps moving away for
+  0.5 s. This is a world-scale heuristic: it is reported for visibility
+  and never gates; declare a per-axis `nodes_in_bounds` invariant for
+  strict gating.
+- **Frozen world** — no entity movement (or visible UI change, under
+  `takeover`) across the liveness grace window (default 2 s). Reported
+  as a soft-lock diagnostic; it never gates.
+- **Explorer coverage** — places, candidates and input kinds explored,
+  reported in the summary and report evidence; never gates.
 
 Authored scenarios can add gameplay-semantic rules — respawns
 inside the danger zone, bodies stacked on one point, guests queuing

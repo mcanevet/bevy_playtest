@@ -58,7 +58,7 @@ fn is_runaway_finding(v: &bevy_playtest::report::ViolationEntry) -> bool {
 
 fn runaway_findings(report: &bevy_playtest::report::PlaytestReport) -> Vec<String> {
     report
-        .violations
+        .diagnostics
         .iter()
         .filter(|v| is_runaway_finding(v))
         .map(|v| v.detail.clone())
@@ -195,9 +195,14 @@ fn byte_compat_undeclared_still_fires() {
     let runaways = runaway_findings(&report);
     assert!(
         !runaways.is_empty(),
-        "undeclared walker beyond x=+1000 must still fire the runaway \
-         finding; got {:?}",
-        report.violations
+        "undeclared walker beyond x=+1000 must still report the runaway \
+         diagnostic; got {:?}",
+        report.diagnostics
+    );
+    assert_eq!(
+        report.status,
+        PlaytestStatus::Pass,
+        "undeclared world-scale heuristics are advisory diagnostics"
     );
     // Fingerprint shape: the message must keep its exact wording —
     // "out of bounds and still moving away after N frames".

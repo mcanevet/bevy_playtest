@@ -51,9 +51,10 @@ for `cargo test` integration:
   any uncovered violation still fails, and an expectation that stops
   matching (game fixed, behavior shifted) fails the run until the
   declaration is updated — expectations cannot silently rot. Scope
-  tightly: e.g. a menu-idle `frozen_world` fires at
-  onset + liveness-window frames, so a window around that fire-frame
-  admits only startup-phase freezes and leaves mid-game wedges red.
+  tightly: e.g. a declared `nodes_in_bounds` miss fires at the parse
+  frame, so a window around that frame admits only that phase and
+  leaves later escapes red. World-scale heuristics (`frozen_world`,
+  runaway) are diagnostics, not violation entries.
   Differences from `run_and_expect_clean`: informational findings
   (warnings, capture notes) do NOT fail the pin when they are
   non-gating under the run's own escalation context — the exemption

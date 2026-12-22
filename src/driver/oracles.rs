@@ -2,21 +2,11 @@ use super::run::RunState;
 use super::RunViolations;
 use crate::rules::Rule;
 use bevy_ecs::prelude::*;
-use bevy_time::Time;
 use bevy_transform::prelude::Transform;
 
 // ---------------------------------------------------------------------------
-// Oracles (frame timing, frozen_world)
+// Oracles (frozen_world diagnostic)
 // ---------------------------------------------------------------------------
-
-/// Frame timing oracle: Welford running mean + anomaly detection.
-pub(super) fn frame_timing_oracle_system(mut state: ResMut<RunState>, time: Res<Time>) {
-    let delta_ms = time.delta_secs_f64() * 1000.0;
-    state.frame_timing.observe(delta_ms);
-    if state.frame_timing.is_anomalous(delta_ms) {
-        state.frame_timing.anomalies += 1;
-    }
-}
 
 /// Sorted-bits transform value hash (canonical: equal transform SETS
 /// hash equal regardless of entity/spawn order — mirrors the state
@@ -57,7 +47,7 @@ fn transform_value_hash<'a>(transforms: impl Iterator<Item = &'a Transform>) -> 
 /// Frozen-world oracle: detects when the world stops changing. Counts
 /// consecutive frames with no `Changed<Transform>` anywhere (plus, under
 /// the `takeover` feature, no visible Bevy UI component change) and
-/// reports a `frozen_world` violation once the streak exceeds the grace
+/// reports a `frozen_world` diagnostic once the streak exceeds the grace
 /// window.
 /// Needs no marker: "anything changed" is the liveness evidence.
 ///
@@ -71,7 +61,7 @@ fn transform_value_hash<'a>(transforms: impl Iterator<Item = &'a Transform>) -> 
 /// `frozen_world` with a "phantom writes" detail. A softer secondary
 /// signal reports "mostly phantom writes" when ≥90% of frames flagged
 /// (not necessarily all) and the values stayed bit-identical; its
-/// counter resets only on a genuine value change. No streak gating:
+/// counter resets only on a genuine value change. No streak dependency:
 /// the phantom regime lives exactly where the frozen streak never
 /// builds, so this check is independent of `frozen_frames`.
 ///
@@ -90,7 +80,7 @@ fn transform_value_hash<'a>(transforms: impl Iterator<Item = &'a Transform>) -> 
 /// frozen-world oracle. `signal` is the explorer signal observed on
 /// `frame` (`None` for non-explorer bots); `crossed` distinguishes the
 /// first crossing (which may report the idle advisory) from a late
-/// gating escalation.
+/// diagnostic escalation.
 #[allow(clippy::too_many_arguments)]
 fn classify_frozen_crossing(
     state: &mut RunState,
@@ -141,7 +131,7 @@ fn classify_frozen_crossing(
                 ),
             };
             violations
-                .0
+                .1
                 .report(Rule::FrozenWorldIdle, "world", detail, frame);
         }
     } else {
@@ -155,16 +145,16 @@ fn classify_frozen_crossing(
             _ => format!("{watched} for {frozen_frames} frames — soft-lock?"),
         };
         violations
-            .0
+            .1
             .report(Rule::FrozenWorld, "world", detail, frame);
-        state.frozen_streak_gating_reported = true;
+        state.frozen_streak_reported = true;
         // Attach `_meta.stepping` alongside the verbatim detail when
         // (and only when) digest evidence exists; anchored at the
         // FIRST crossing so the entry stays its own reproduction
         // anchor (later crossings only bump count/last_frame).
         if stepping.is_some() {
             if let Some(entry) = violations
-                .0
+                .1
                 .entries
                 .get_mut(&(Rule::FrozenWorld.name().to_string(), "world".to_string()))
             {
@@ -184,7 +174,7 @@ fn classify_frozen_crossing(
 /// Maximum probing-advisory streak as a multiple of the grace window.
 /// Twice the grace window gives 1800 silent frames at the 900-frame
 /// battery grace, comfortably above the clean mines benchmark's longest
-/// inert-probe lull (~1286 frames, 601->1887) while still escalating a
+/// inert-probe lull (~1286 frames, 601->1887) while still reporting a
 /// genuinely static/soft-locked world at frame 1801, well inside the
 /// 5000-frame benchmark budget.
 const FROZEN_PROBING_GRACE_MULTIPLIER: u64 = 2;
@@ -253,7 +243,7 @@ enum ExplorerIdle {
 
 /// Classify an explorer frozen-world signal: `Some(reason)` when the
 /// explorer is still legitimately waiting for input, `None` when
-/// gating applies (surface exhausted, no recent reaction, and either
+/// diagnostic applies (surface exhausted, no recent reaction, and either
 /// probes stopped or the bounded probing grace expired — or no
 /// explorer signal at all).
 fn explorer_idle(signal: Option<(u64, bool, bool)>, probing_expired: bool) -> Option<ExplorerIdle> {
@@ -345,7 +335,7 @@ pub(super) fn frozen_world_oracle_system(
 
     if transform_activity || ui_activity {
         state.frozen_frames = 0;
-        state.frozen_streak_gating_reported = false;
+        state.frozen_streak_reported = false;
         state.pending_frozen_crossing = None;
     } else {
         state.frozen_frames += 1;
@@ -354,12 +344,12 @@ pub(super) fn frozen_world_oracle_system(
     // An explorer streak that started idle-advisory (untried candidates
     // or recent reactions) re-evaluates its classification as it
     // continues: once the input signals become "all candidates tried and
-    // no recent reaction" it still gates as frozen_world, once per
-    // streak, anchored at the first frame the gating condition held.
+    // no recent reaction" it still reports frozen_world, once per
+    // streak, anchored at the first frame the diagnostic condition held.
     let crossed = state.frozen_frames == state.frozen_grace_frames + 1;
-    let late_gating =
-        state.frozen_frames > state.frozen_grace_frames + 1 && !state.frozen_streak_gating_reported;
-    if crossed || late_gating {
+    let late_report =
+        state.frozen_frames > state.frozen_grace_frames + 1 && !state.frozen_streak_reported;
+    if crossed || late_report {
         // Stepping evidence (tri-state): did the broadened state
         // digest keep changing across the JUST-ENDED streak? Frame
         // alignment: the digest recorder (a driver-loop recorder,
@@ -402,8 +392,8 @@ pub(super) fn frozen_world_oracle_system(
         // soft-locked — report the informational `frozen_world_idle`
         // advisory. Once every candidate has been tried and none
         // reacted recently, the input stopped having an effect and the
-        // gating `frozen_world` finding applies. Non-explorer bots
-        // carry no signal and keep the legacy gating behavior.
+        // `frozen_world` diagnostic applies. Non-explorer bots
+        // carry no signal and keep the legacy diagnostic behavior.
         //
         // The crossing frame's own signal arrives one frame later (the
         // driver loop publishes after `app.update()`), so defer the
@@ -422,7 +412,7 @@ pub(super) fn frozen_world_oracle_system(
                 });
                 None
             }
-            // No explorer signal at all (non-explorer bot): legacy gating.
+            // No explorer signal at all (non-explorer bot): legacy diagnostic.
             None => Some(None),
         };
         if let Some(signal) = current_signal {
@@ -536,11 +526,11 @@ pub(super) fn frozen_world_oracle_system(
     }
 
     // Late escalation for the phantom path: a phantom segment that
-    // crossed as idle advisory must still gate once the explorer runs
+    // crossed as idle advisory must still report frozen_world once the explorer runs
     // out of untried candidates and no reaction is recent — mirroring
-    // the plain frozen streak's late-gating re-evaluation.
+    // the plain frozen streak's late diagnostic re-evaluation.
     if state.phantom_streak_detail.is_some()
-        && !state.phantom_streak_gating_reported
+        && !state.phantom_streak_reported
         && state.pending_phantom_crossing.is_none()
         && !state.phantom_ui_activity_since_sample
     {
@@ -577,9 +567,9 @@ pub(super) fn frozen_world_oracle_system(
                 .is_none()
                 {
                     violations
-                        .0
+                        .1
                         .report(Rule::FrozenWorld, "world", detail, state.frame);
-                    state.phantom_streak_gating_reported = true;
+                    state.phantom_streak_reported = true;
                 }
             }
             Some(_) => {
@@ -593,9 +583,9 @@ pub(super) fn frozen_world_oracle_system(
             }
             None => {
                 violations
-                    .0
+                    .1
                     .report(Rule::FrozenWorld, "world", detail, state.frame);
-                state.phantom_streak_gating_reported = true;
+                state.phantom_streak_reported = true;
             }
         }
     }
@@ -603,11 +593,11 @@ pub(super) fn frozen_world_oracle_system(
 
 fn clear_phantom_streak(state: &mut RunState) {
     state.phantom_streak_detail = None;
-    state.phantom_streak_gating_reported = false;
+    state.phantom_streak_reported = false;
     state.pending_phantom_crossing = None;
 }
 
-/// Begin a phantom-write streak at its grace crossing: retain the gating
+/// Begin a phantom-write streak at its grace crossing: retain the diagnostic
 /// detail for a possible late escalation and classify the crossing with
 /// the explorer signal.
 fn start_phantom_streak(
@@ -618,7 +608,7 @@ fn start_phantom_streak(
     idle_kind: &str,
 ) {
     state.phantom_streak_detail = Some(detail.clone());
-    state.phantom_streak_gating_reported = false;
+    state.phantom_streak_reported = false;
     report_phantom_crossing(state, violations, frames, detail, idle_kind, true);
 }
 
@@ -711,13 +701,13 @@ fn emit_phantom_crossing(
             ),
         };
         violations
-            .0
+            .1
             .report(Rule::FrozenWorldIdle, "world", idle_detail, frame);
     } else {
         violations
-            .0
+            .1
             .report(Rule::FrozenWorld, "world", detail, frame);
-        state.phantom_streak_gating_reported = true;
+        state.phantom_streak_reported = true;
     }
 }
 
@@ -893,7 +883,7 @@ mod frozen_world_classification_tests {
     fn untried_explorer_candidates_classify_as_idle_advisory() {
         let violations = run_classified(Some(3), false);
         let entry = violations
-            .0
+            .1
             .entries
             .get(&("frozen_world_idle".to_string(), "world".to_string()))
             .expect("frozen_world_idle advisory");
@@ -904,7 +894,7 @@ mod frozen_world_classification_tests {
         );
         assert!(Rule::FrozenWorldIdle.is_informational());
         assert!(!violations
-            .0
+            .1
             .entries
             .contains_key(&("frozen_world".to_string(), "world".to_string())));
     }
@@ -913,7 +903,7 @@ mod frozen_world_classification_tests {
     fn recent_explorer_reactions_keep_idle_advisory_without_untried() {
         let violations = run_classified(Some(0), true);
         let entry = violations
-            .0
+            .1
             .entries
             .get(&("frozen_world_idle".to_string(), "world".to_string()))
             .expect("frozen_world_idle advisory");
@@ -923,22 +913,22 @@ mod frozen_world_classification_tests {
             entry.detail
         );
         assert!(!violations
-            .0
+            .1
             .entries
             .contains_key(&("frozen_world".to_string(), "world".to_string())));
     }
 
     #[test]
-    fn all_tried_and_no_recent_reaction_is_gating_frozen_world() {
+    fn all_tried_and_no_recent_reaction_is_frozen_world_diagnostic() {
         let violations = run_classified(Some(0), false);
         let entry = violations
-            .0
+            .1
             .entries
             .get(&("frozen_world".to_string(), "world".to_string()))
-            .expect("gating frozen_world");
+            .expect("frozen_world diagnostic");
         assert!(entry.detail.contains("soft-lock?"), "{}", entry.detail);
         assert!(!violations
-            .0
+            .1
             .entries
             .contains_key(&("frozen_world_idle".to_string(), "world".to_string())));
     }
@@ -966,19 +956,19 @@ mod frozen_world_classification_tests {
         }
         let violations = app.world_mut().remove_resource::<RunViolations>().unwrap();
         let entry = violations
-            .0
+            .1
             .entries
             .get(&("frozen_world_idle".to_string(), "world".to_string()))
             .expect("frozen_world_idle advisory while probes continue");
         assert!(entry.detail.contains("still probing"), "{}", entry.detail);
         assert!(!violations
-            .0
+            .1
             .entries
             .contains_key(&("frozen_world".to_string(), "world".to_string())));
     }
 
     #[test]
-    fn prolonged_probing_escalates_to_gating_after_bounded_window() {
+    fn prolonged_probing_escalates_to_diagnostic_after_bounded_window() {
         let mut app = App::new();
         app.world_mut().spawn(Transform::default());
         let mut state = RunState::default();
@@ -987,7 +977,7 @@ mod frozen_world_classification_tests {
         app.init_resource::<RunViolations>();
         app.add_systems(bevy_app::Update, frozen_world_oracle_system);
         // Probing grace is 2 * grace = 4 frames: the streak crosses at
-        // 3 frames as advisory, then gates at 5 frames even though
+        // 3 frames as advisory, then reports at 5 frames even though
         // refill probes keep arriving.
         for frame in 0..10 {
             app.update();
@@ -1002,20 +992,20 @@ mod frozen_world_classification_tests {
         }
         let violations = app.world_mut().remove_resource::<RunViolations>().unwrap();
         assert!(violations
-            .0
+            .1
             .entries
             .contains_key(&("frozen_world_idle".to_string(), "world".to_string())));
         let entry = violations
-            .0
+            .1
             .entries
             .get(&("frozen_world".to_string(), "world".to_string()))
-            .expect("continued probes must eventually gate frozen_world");
+            .expect("continued probes must eventually report frozen_world diagnostic");
         assert!(entry.detail.contains("soft-lock?"), "{}", entry.detail);
         assert_eq!(entry.first_frame, 5, "anchored at the first expired frame");
     }
 
     #[test]
-    fn probing_streak_transitions_to_gating_when_probes_stop() {
+    fn probing_streak_transitions_to_diagnostic_when_probes_stop() {
         let mut app = new_app(10);
         // Probing grace is 20 frames; stop probes well before it expires.
         for _ in 0..14 {
@@ -1024,34 +1014,34 @@ mod frozen_world_classification_tests {
         assert!(app
             .world()
             .resource::<RunViolations>()
-            .0
+            .1
             .entries
             .contains_key(&("frozen_world_idle".to_string(), "world".to_string())));
         assert!(!app
             .world()
             .resource::<RunViolations>()
-            .0
+            .1
             .entries
             .contains_key(&("frozen_world".to_string(), "world".to_string())));
-        let gating_frame = app.world().resource::<RunState>().frame;
+        let report_frame = app.world().resource::<RunState>().frame;
         for _ in 0..4 {
             step_signal(&mut app, 0, false, false);
         }
         let violations = app.world().resource::<RunViolations>();
         let entry = violations
-            .0
+            .1
             .entries
             .get(&("frozen_world".to_string(), "world".to_string()))
-            .expect("probing advisory must gate when probes stop");
+            .expect("probing advisory must report when probes stop");
         assert!(entry.detail.contains("soft-lock?"), "{}", entry.detail);
         assert_eq!(
-            entry.first_frame, gating_frame,
+            entry.first_frame, report_frame,
             "anchored at the first frame without probes"
         );
     }
 
     #[test]
-    fn idle_streak_transitions_to_gating_when_untried_hit_zero() {
+    fn idle_streak_transitions_to_diagnostic_when_untried_hit_zero() {
         let mut app = App::new();
         app.world_mut().spawn(Transform::default());
         let mut state = RunState::default();
@@ -1068,7 +1058,7 @@ mod frozen_world_classification_tests {
         assert!(
             app.world()
                 .resource::<RunViolations>()
-                .0
+                .1
                 .entries
                 .contains_key(&("frozen_world_idle".to_string(), "world".to_string())),
             "idle advisory reported at the crossing"
@@ -1076,11 +1066,11 @@ mod frozen_world_classification_tests {
         assert!(!app
             .world()
             .resource::<RunViolations>()
-            .0
+            .1
             .entries
             .contains_key(&("frozen_world".to_string(), "world".to_string())));
         // The streak continues; candidates run out and no reaction is recent.
-        let gating_frame = app.world().resource::<RunState>().frame;
+        let report_frame = app.world().resource::<RunState>().frame;
         for _ in 0..5 {
             let frame = app.world().resource::<RunState>().frame;
             app.update();
@@ -1089,27 +1079,27 @@ mod frozen_world_classification_tests {
         }
         let violations = app.world().resource::<RunViolations>();
         let entry = violations
-            .0
+            .1
             .entries
             .get(&("frozen_world".to_string(), "world".to_string()))
-            .expect("gating frozen_world after the transition");
+            .expect("frozen_world diagnostic after the transition");
         assert!(entry.detail.contains("soft-lock?"), "{}", entry.detail);
         assert_eq!(
-            entry.first_frame, gating_frame,
-            "anchored at the first frame the gating condition holds"
+            entry.first_frame, report_frame,
+            "anchored at the first frame the diagnostic condition holds"
         );
         assert_eq!(entry.count, 1, "reported once per streak");
     }
 
     #[test]
-    fn no_explorer_coverage_keeps_legacy_gating() {
+    fn no_explorer_coverage_keeps_legacy_diagnostic() {
         let violations = run_classified(None, false);
         assert!(violations
-            .0
+            .1
             .entries
             .contains_key(&("frozen_world".to_string(), "world".to_string())));
         assert!(!violations
-            .0
+            .1
             .entries
             .contains_key(&("frozen_world_idle".to_string(), "world".to_string())));
     }
@@ -1146,36 +1136,36 @@ mod frozen_world_classification_tests {
     }
 
     #[test]
-    fn missed_gating_crossing_uses_crossing_frame_signal() {
+    fn missed_diagnostic_crossing_uses_crossing_frame_signal() {
         // Frame 0 sees the spawn's Changed<Transform>; grace = 1 makes the
         // crossing happen on frame 2. Frame 1 had untried > 0, frame 2 has
-        // 0 untried and no reaction (gating holds). Frame 3 brings
+        // 0 untried and no reaction (diagnostic holds). Frame 3 brings
         // Transform activity, resetting the streak.
         let mut app = new_app(1);
         step_frame(&mut app, 3, false); // frame 0 oracle (no signal yet)
         step_frame(&mut app, 3, false); // frame 1 oracle reads frame 0
-        step_frame(&mut app, 0, false); // frame 2 crossing: gating holds
+        step_frame(&mut app, 0, false); // frame 2 crossing: diagnostic holds
                                         // Frame 3: activity resets the streak; the deferred crossing still
                                         // resolves with frame 2's signal at the start of the oracle run.
         app.world_mut().spawn(Transform::default());
         app.update();
         let violations = app.world().resource::<RunViolations>();
         let entry = violations
-            .0
+            .1
             .entries
             .get(&("frozen_world".to_string(), "world".to_string()))
-            .expect("gating frozen_world from the crossing frame");
+            .expect("frozen_world diagnostic from the crossing frame");
         assert_eq!(entry.first_frame, 2, "anchored at the crossing frame");
         assert_eq!(entry.count, 1);
         assert!(!violations
-            .0
+            .1
             .entries
             .contains_key(&("frozen_world_idle".to_string(), "world".to_string())));
     }
 
     #[cfg(feature = "takeover")]
     #[test]
-    fn ui_visual_changes_prevent_gating_frozen_world() {
+    fn ui_visual_changes_prevent_frozen_world_diagnostic() {
         use bevy_ui::prelude::*;
         let mut app = App::new();
         app.world_mut().spawn((
@@ -1217,17 +1207,17 @@ mod frozen_world_classification_tests {
         let violations = app.world().resource::<RunViolations>();
         assert!(
             !violations
-                .0
+                .1
                 .entries
                 .contains_key(&("frozen_world".to_string(), "world".to_string())),
-            "UI visual changes must prevent gating frozen_world: {:?}",
-            violations.0.entries
+            "UI visual changes must prevent the frozen_world diagnostic: {:?}",
+            violations.1.entries
         );
     }
 
     #[cfg(feature = "takeover")]
     #[test]
-    fn text_color_only_change_prevents_gating_frozen_world() {
+    fn text_color_only_change_prevents_frozen_world_diagnostic() {
         use bevy::text::TextColor;
         use bevy_ui::prelude::*;
         let mut app = App::new();
@@ -1268,11 +1258,11 @@ mod frozen_world_classification_tests {
         let violations = app.world().resource::<RunViolations>();
         assert!(
             !violations
-                .0
+                .1
                 .entries
                 .contains_key(&("frozen_world".to_string(), "world".to_string())),
-            "TextColor-only UI changes must prevent gating frozen_world: {:?}",
-            violations.0.entries
+            "TextColor-only UI changes must prevent the frozen_world diagnostic: {:?}",
+            violations.1.entries
         );
     }
 
@@ -1282,7 +1272,7 @@ mod frozen_world_classification_tests {
         use bevy::text::{TextColor, TextSpan};
         use bevy_ui::prelude::*;
 
-        // Non-digit TextSpan recolor/relabel must not gate.
+        // Non-digit TextSpan recolor/relabel must not report frozen_world.
         let mut app = App::new();
         let parent = app
             .world_mut()
@@ -1330,13 +1320,13 @@ mod frozen_world_classification_tests {
         assert!(
             !app.world()
                 .resource::<RunViolations>()
-                .0
+                .1
                 .entries
                 .contains_key(&("frozen_world".to_string(), "world".to_string())),
-            "TextSpan text/color changes must not gate frozen_world"
+            "TextSpan text/color changes must not report frozen_world"
         );
 
-        // Ticking numeric TextSpan alone must still gate.
+        // Ticking numeric TextSpan alone must still report.
         let mut app = App::new();
         app.world_mut()
             .spawn((TextSpan::new("0"), TextColor::WHITE));
@@ -1365,16 +1355,16 @@ mod frozen_world_classification_tests {
         assert!(
             app.world()
                 .resource::<RunViolations>()
-                .0
+                .1
                 .entries
                 .contains_key(&("frozen_world".to_string(), "world".to_string())),
-            "ticking numeric TextSpan alone must still gate frozen_world"
+            "ticking numeric TextSpan alone must still report frozen_world"
         );
     }
 
     #[cfg(feature = "takeover")]
     #[test]
-    fn ticking_numeric_text_only_still_gates_frozen_world() {
+    fn ticking_numeric_text_only_still_reports_frozen_world() {
         use bevy_ui::prelude::*;
         let mut app = App::new();
         app.world_mut()
@@ -1404,17 +1394,17 @@ mod frozen_world_classification_tests {
         let violations = app.world().resource::<RunViolations>();
         assert!(
             violations
-                .0
+                .1
                 .entries
                 .contains_key(&("frozen_world".to_string(), "world".to_string())),
-            "ticking numeric Text alone must still gate frozen_world: {:?}",
-            violations.0.entries
+            "ticking numeric Text alone must still report frozen_world: {:?}",
+            violations.1.entries
         );
     }
 
     #[cfg(feature = "takeover")]
     #[test]
-    fn phantom_late_escalation_defers_while_ui_is_active() {
+    fn phantom_late_diagnostic_defers_while_ui_is_active() {
         use bevy_ui::prelude::*;
         let mut app = App::new();
         app.world_mut().spawn(Transform::default());
@@ -1466,17 +1456,17 @@ mod frozen_world_classification_tests {
         let violations = app.world().resource::<RunViolations>();
         assert!(
             !violations
-                .0
+                .1
                 .entries
                 .contains_key(&("frozen_world".to_string(), "world".to_string())),
-            "phantom late escalation must not gate while UI is active: {:?}",
-            violations.0.entries
+            "phantom late diagnostic must not report while UI is active: {:?}",
+            violations.1.entries
         );
     }
 
     #[cfg(feature = "takeover")]
     #[test]
-    fn static_ui_still_gates_frozen_world() {
+    fn static_ui_still_reports_frozen_world() {
         use bevy_ui::prelude::*;
         let mut app = App::new();
         app.world_mut().spawn((
@@ -1503,11 +1493,11 @@ mod frozen_world_classification_tests {
         let violations = app.world().resource::<RunViolations>();
         assert!(
             violations
-                .0
+                .1
                 .entries
                 .contains_key(&("frozen_world".to_string(), "world".to_string())),
-            "static UI must still gate frozen_world: {:?}",
-            violations.0.entries
+            "static UI must still report frozen_world: {:?}",
+            violations.1.entries
         );
     }
 
@@ -1545,16 +1535,16 @@ mod frozen_world_classification_tests {
         let violations = app.world().resource::<RunViolations>();
         assert!(
             violations
-                .0
+                .1
                 .entries
                 .contains_key(&("frozen_world".to_string(), "world".to_string())),
             "harness-injected UI probe must not count as activity: {:?}",
-            violations.0.entries
+            violations.1.entries
         );
     }
 
     #[test]
-    fn phantom_writes_with_idle_explorer_advise_instead_of_gating() {
+    fn phantom_writes_with_idle_explorer_advise_instead_of_reporting() {
         let mut app = App::new();
         app.world_mut().spawn(Transform::default());
         let mut state = RunState::default();
@@ -1582,7 +1572,7 @@ mod frozen_world_classification_tests {
         }
         let violations = app.world().resource::<RunViolations>();
         let idle = violations
-            .0
+            .1
             .entries
             .get(&("frozen_world_idle".to_string(), "world".to_string()))
             .expect("phantom writes with untried candidates must advise idle");
@@ -1598,17 +1588,17 @@ mod frozen_world_classification_tests {
         );
         assert!(
             !violations
-                .0
+                .1
                 .entries
                 .contains_key(&("frozen_world".to_string(), "world".to_string())),
-            "phantom writes with an honest idle signal must not gate: {:?}",
-            violations.0.entries
+            "phantom writes with an honest idle signal must not report: {:?}",
+            violations.1.entries
         );
 
         // The phantom streak continues; the explorer exhausts candidates
-        // and no reaction is recent -> late escalation gates frozen_world
-        // anchored at the first frame the gating condition holds.
-        let gating_frame = app.world().resource::<RunState>().frame;
+        // and no reaction is recent -> late escalation reports frozen_world
+        // anchored at the first frame the diagnostic condition holds.
+        let report_frame = app.world().resource::<RunState>().frame;
         for _ in 0..(RunState::PHANTOM_INTERVAL_FRAMES + 5) {
             let frame = app.world().resource::<RunState>().frame;
             app.update();
@@ -1617,18 +1607,18 @@ mod frozen_world_classification_tests {
         }
         let violations = app.world().resource::<RunViolations>();
         let entry = violations
-            .0
+            .1
             .entries
             .get(&("frozen_world".to_string(), "world".to_string()))
-            .expect("phantom idle advisory must escalate to gating frozen_world");
+            .expect("phantom idle advisory must escalate to frozen_world diagnostic");
         assert!(
             entry.detail.contains("phantom writes"),
             "escalated detail must keep the phantom detail: {}",
             entry.detail
         );
         assert_eq!(
-            entry.first_frame, gating_frame,
-            "anchored at the first frame the gating condition held"
+            entry.first_frame, report_frame,
+            "anchored at the first frame the diagnostic condition held"
         );
         assert_eq!(entry.count, 1, "reported once per phantom streak");
     }
@@ -1683,14 +1673,14 @@ mod frozen_world_classification_tests {
         }
 
         // A reaction just before the silent streak is not evidence that
-        // input still works during it: gate the exhausted phantom world.
+        // input still works during it: report the exhausted phantom world.
         let gated = run(true);
         assert!(gated
-            .0
+            .1
             .entries
             .contains_key(&("frozen_world".to_string(), "world".to_string())));
         assert!(!gated
-            .0
+            .1
             .entries
             .contains_key(&("frozen_world_idle".to_string(), "world".to_string())));
 
@@ -1698,11 +1688,11 @@ mod frozen_world_classification_tests {
         // advisory honest (the clean desk_toy shape).
         let idle = run(false);
         assert!(idle
-            .0
+            .1
             .entries
             .contains_key(&("frozen_world_idle".to_string(), "world".to_string())));
         assert!(!idle
-            .0
+            .1
             .entries
             .contains_key(&("frozen_world".to_string(), "world".to_string())));
     }
@@ -1733,7 +1723,7 @@ mod frozen_world_classification_tests {
     fn phantom_probe_active_crossing_preserves_bounded_grace() {
         let mut app = phantom_grace_900_app();
         let mut crossing_frame = None;
-        let mut gating_frame = None;
+        let mut report_frame = None;
         for frame in 0..2100 {
             app.update();
             app.world_mut().resource_mut::<RunState>().explorer_signal = Some(ExplorerSignal {
@@ -1748,11 +1738,11 @@ mod frozen_world_classification_tests {
             app.world_mut().resource_mut::<RunState>().frame += 1;
             let violations = app.world().resource::<RunViolations>();
             let has_gate = violations
-                .0
+                .1
                 .entries
                 .contains_key(&("frozen_world".to_string(), "world".to_string()));
             let idle = violations
-                .0
+                .1
                 .entries
                 .get(&("frozen_world_idle".to_string(), "world".to_string()));
             if let Some(idle) = idle {
@@ -1763,7 +1753,7 @@ mod frozen_world_classification_tests {
                 }
             }
             if has_gate {
-                gating_frame = Some(frame);
+                report_frame = Some(frame);
                 break;
             }
         }
@@ -1772,17 +1762,17 @@ mod frozen_world_classification_tests {
             (900..1000).contains(&crossing),
             "grace-900 crossing expected near frame 930, got {crossing}"
         );
-        let gating = gating_frame.expect("bounded probing grace must expire and gate");
+        let reported = report_frame.expect("bounded probing grace must expire and report");
         assert!(
-            gating > 1800,
-            "probe-active world must stay advisory through the 1800-frame grace, gated at {gating}"
+            reported > 1800,
+            "probe-active world must stay advisory through the 1800-frame grace, reported at {reported}"
         );
         let violations = app.world().resource::<RunViolations>();
         let entry = violations
-            .0
+            .1
             .entries
             .get(&("frozen_world".to_string(), "world".to_string()))
-            .expect("gating frozen_world");
+            .expect("frozen_world diagnostic");
         assert_eq!(
             entry.first_frame, 1801,
             "the bounded probing grace expires strictly after 1800 frames"
@@ -1791,7 +1781,7 @@ mod frozen_world_classification_tests {
     }
 
     #[test]
-    fn phantom_probe_stop_before_grace_gates() {
+    fn phantom_probe_stop_before_grace_reports() {
         let mut app = phantom_grace_900_app();
         // Cross with active probes: stays advisory while probes continue.
         for frame in 0..1050 {
@@ -1808,15 +1798,15 @@ mod frozen_world_classification_tests {
         {
             let violations = app.world().resource::<RunViolations>();
             assert!(violations
-                .0
+                .1
                 .entries
                 .contains_key(&("frozen_world_idle".to_string(), "world".to_string())));
             assert!(!violations
-                .0
+                .1
                 .entries
                 .contains_key(&("frozen_world".to_string(), "world".to_string())));
         }
-        let gating_frame = app.world().resource::<RunState>().frame;
+        let report_frame = app.world().resource::<RunState>().frame;
         // Oracle-branch unit test: `recent_probe` is cleared directly on
         // the next signal, modelling probes stopped without the real
         // driver's grace+300 recent_probe retention window. Gating must
@@ -1836,15 +1826,15 @@ mod frozen_world_classification_tests {
         }
         let violations = app.world().resource::<RunViolations>();
         let entry = violations
-            .0
+            .1
             .entries
             .get(&("frozen_world".to_string(), "world".to_string()))
-            .expect("probes stopping must gate frozen_world");
+            .expect("probes stopping must report frozen_world");
         assert!(
-            entry.first_frame >= gating_frame,
+            entry.first_frame >= report_frame,
             "anchored at the first post-probe frame: {} < {}",
             entry.first_frame,
-            gating_frame
+            report_frame
         );
         assert!(entry.detail.contains("phantom writes"), "{}", entry.detail);
     }
@@ -1884,18 +1874,18 @@ mod frozen_world_classification_tests {
         // Reaction at frame 0 predates the 60-frame streak ending at 100.
         let stale = run(Some(0));
         assert!(stale
-            .0
+            .1
             .entries
             .contains_key(&("frozen_world".to_string(), "world".to_string())));
         assert!(!stale
-            .0
+            .1
             .entries
             .contains_key(&("frozen_world_idle".to_string(), "world".to_string())));
 
-        // Reaction at frame 99 is inside the streak: no late gating.
+        // Reaction at frame 99 is inside the streak: no late diagnostic.
         let inside = run(Some(99));
         assert!(!inside
-            .0
+            .1
             .entries
             .contains_key(&("frozen_world".to_string(), "world".to_string())));
     }
@@ -1934,20 +1924,20 @@ mod frozen_world_classification_tests {
         }
         let violations = app.world().resource::<RunViolations>();
         let entry = violations
-            .0
+            .1
             .entries
             .get(&("frozen_world".to_string(), "world".to_string()))
-            .expect("continued probes must eventually gate phantom writes");
+            .expect("continued probes must eventually report phantom writes");
         assert!(
             entry.detail.contains("phantom writes"),
-            "gated phantom detail must keep the phantom wording: {}",
+            "reported phantom detail must keep the phantom wording: {}",
             entry.detail
         );
     }
 
     #[cfg(feature = "takeover")]
     #[test]
-    fn same_value_ui_rewrites_still_gate_frozen_world() {
+    fn same_value_ui_rewrites_still_report_frozen_world() {
         use bevy_ui::prelude::*;
         let mut app = App::new();
         app.world_mut().spawn((
@@ -1979,22 +1969,22 @@ mod frozen_world_classification_tests {
         let violations = app.world().resource::<RunViolations>();
         assert!(
             violations
-                .0
+                .1
                 .entries
                 .contains_key(&("frozen_world".to_string(), "world".to_string())),
-            "same-value UI rewrites must still gate frozen_world: {:?}",
-            violations.0.entries
+            "same-value UI rewrites must still report frozen_world: {:?}",
+            violations.1.entries
         );
     }
 
     #[cfg(feature = "takeover")]
     #[test]
-    fn non_ui_visibility_blink_still_gates_but_ui_node_blink_does_not() {
+    fn non_ui_visibility_blink_still_reports_but_ui_node_blink_does_not() {
         use bevy_camera::visibility::Visibility;
         use bevy_ui::prelude::*;
 
         // Non-UI entity (e.g. a sprite/light) whose Visibility blinks:
-        // not UI activity, so the world still gates.
+        // not UI activity, so the world still reports frozen_world.
         let mut app = App::new();
         app.world_mut().spawn(Visibility::Inherited);
         let mut state = RunState::default();
@@ -2024,10 +2014,10 @@ mod frozen_world_classification_tests {
         assert!(
             app.world()
                 .resource::<RunViolations>()
-                .0
+                .1
                 .entries
                 .contains_key(&("frozen_world".to_string(), "world".to_string())),
-            "blinking non-UI Visibility must still gate frozen_world"
+            "blinking non-UI Visibility must still report frozen_world"
         );
 
         // UI node blink: not frozen.
@@ -2064,17 +2054,17 @@ mod frozen_world_classification_tests {
         assert!(
             !app.world()
                 .resource::<RunViolations>()
-                .0
+                .1
                 .entries
                 .contains_key(&("frozen_world".to_string(), "world".to_string())),
-            "UI node Visibility blink must not gate frozen_world"
+            "UI node Visibility blink must not report frozen_world"
         );
     }
 
     #[test]
-    fn false_gating_screen_change_uses_crossing_frame_signal() {
+    fn false_diagnostic_screen_change_uses_crossing_frame_signal() {
         // Frame 0 sees the spawn's Changed<Transform>; grace = 1 makes the
-        // crossing happen on frame 2. Frame 1 had 0 untried (gating by old
+        // crossing happen on frame 2. Frame 1 had 0 untried (diagnostic by old
         // signal), frame 2 adds untried candidates on a new screen (idle
         // advisory holds).
         let mut app = new_app(1);
@@ -2085,7 +2075,7 @@ mod frozen_world_classification_tests {
         step_frame(&mut app, 4, false); // frame 3
         let violations = app.world().resource::<RunViolations>();
         let entry = violations
-            .0
+            .1
             .entries
             .get(&("frozen_world_idle".to_string(), "world".to_string()))
             .expect("idle advisory from the crossing frame");
@@ -2096,7 +2086,7 @@ mod frozen_world_classification_tests {
         );
         assert_eq!(entry.first_frame, 2, "anchored at the crossing frame");
         assert!(!violations
-            .0
+            .1
             .entries
             .contains_key(&("frozen_world".to_string(), "world".to_string())));
     }

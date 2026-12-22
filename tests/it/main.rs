@@ -84,6 +84,7 @@ mod multi_bots;
 #[cfg(feature = "takeover")]
 mod entities_on_screen;
 mod negative_validation;
+mod oracles_final_state;
 mod pairwise_global_frame;
 mod pairwise_separation;
 mod params;

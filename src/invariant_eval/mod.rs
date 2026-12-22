@@ -112,46 +112,43 @@ fn error_class_of(detail: &str) -> String {
     class
 }
 
-/// Evaluate the `nodes_in_bounds` invariants each frame. The
-/// `component_check` invariants are evaluated by
-/// [`record_component_checks`] in the driver loop; this system skips
-/// them (they never reached the schedule-only path — validation
-/// rejects a component_check without a component selector).
-pub(crate) fn evaluate_invariants_system(
-    state: Res<RunState>,
-    mut violations: ResMut<RunViolations>,
-    invariants: Res<ScenarioInvariants>,
-    // Optional: the driver initializes the accumulator, but an App
-    // driven outside `run_scenario` (manual test setups) may lack it.
-    // A missing accumulator must not crash the judge — held
-    // evidence is additive, never load-bearing.
-    mut held: Option<ResMut<crate::held::HeldBookkeeping>>,
-    q_all: Query<(Entity, &Transform)>,
-) {
-    for inv in &invariants.0 {
+/// Evaluate the all-selector `nodes_in_bounds` invariants from the
+/// driver loop after `app.update()` (same final-state doctrine as the
+/// recorders). The component-scoped invariants are evaluated by
+/// [`record_bounds_with_component`]; this function skips them.
+pub(crate) fn evaluate_invariants(world: &mut World) {
+    let frame = world
+        .get_resource::<RunState>()
+        .map_or(0, |state| state.frame);
+    let invariants: Vec<Invariant> = world
+        .get_resource::<ScenarioInvariants>()
+        .map(|invariants| invariants.0.clone())
+        .unwrap_or_default();
+    let transforms: Vec<(Entity, Transform)> = {
+        let mut query = world.query::<(Entity, &Transform)>();
+        query
+            .iter(world)
+            .map(|(entity, transform)| (entity, *transform))
+            .collect()
+    };
+    for inv in invariants {
         if inv.rule != InvariantRule::NodesInBounds {
             continue;
         }
         let selector = inv.target_selector.clone().unwrap_or_default();
         match selector {
             TargetSelector::All => {
-                let held = held.as_deref_mut();
-                evaluate_bounds(inv, state.frame, &mut violations, held, &mut q_all.iter());
+                world.resource_scope(|world, mut violations: Mut<RunViolations>| {
+                    let mut held = world.get_resource_mut::<crate::held::HeldBookkeeping>();
+                    let mut all = transforms
+                        .iter()
+                        .map(|(entity, transform)| (*entity, transform));
+                    evaluate_bounds(&inv, frame, &mut violations, held.as_deref_mut(), &mut all);
+                });
             }
-            TargetSelector::WithComponent { .. } => {
+            TargetSelector::WithComponent { .. } | TargetSelector::WithComponentAny { .. } => {
                 // Handled by the driver-loop recorder
-                // [`record_bounds_with_component`]: resolving a
-                // component TYPE NAME dynamically requires `&World`
-                // registry access, which cannot coexist with
-                // `ResMut<RunViolations>` in one system (same doctrine
-                // as the component_check recorder).
-                continue;
-            }
-            TargetSelector::WithComponentAny { .. } => {
-                // Same driver-loop recorder doctrine as the single-
-                // name form: the recorder walks union names through
-                // the identical resolve_registration + ComponentId
-                // path.
+                // [`record_bounds_with_component`].
                 continue;
             }
         }

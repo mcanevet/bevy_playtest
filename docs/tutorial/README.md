@@ -111,20 +111,21 @@ test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
 ```
 
 That `ok` is a verdict, not a formality: for the battery's duration a
-seeded bot pressed keys in your game while NaN checks, bounds checks,
-the liveness oracle, panic capture and log capture all watched — and
-none of them fired. Had something gone wrong, the test would print the
-violation list instead — non-finite translation, out-of-bounds entity,
-crash, or ERROR log, each with the tick and entities involved.
+seeded bot pressed keys in your game while NaN checks, declared bounds
+checks, panic capture and log capture all watched — and no gate fired.
+Had something gone wrong, the test would print the violation list
+instead — non-finite transform, declared-bound failure, crash, or ERROR
+log, each with the tick and entities involved; advisory diagnostics
+(runaway geometry, frozen world) ride a separate `diagnostics` list and
+never fail the run.
 
-The battery catches out of the box:
-- **Non-finite translations** — any non-finite `Transform.translation` → Fail (rotations/scales are not checked)
-- **Runaway geometry** — entities leaving bounds (a global ±1000 on
-  x/y/z runs even with nothing declared; declaring `nodes_in_bounds`
-  bounds widens that gate per axis to cover the declared box, so a
-  declared world is never flagged for playing inside itself)
-- **Frozen world** — no entity movement across the liveness grace
-  window → Fail (catches soft-locks)
+The battery gates out of the box:
+- **Non-finite transforms** — any non-finite value in any of the ten
+  local `Transform` floats (translation, rotation, scale) → Fail,
+  checked on the settled final frame after every update
+- **Declared milestones and invariants** — bounds gate per axis through
+  a declared `nodes_in_bounds` invariant on the selected actor set
+  (gating, including the final frame)
 - **Panic capture** — crash → Crash
 - **Log capture** — ERROR → Fail, WARN → informational; lost or
   unavailable capture makes a log/panic-gated run `Inconclusive`
@@ -137,6 +138,13 @@ The battery catches out of the box:
   the game's own state evolves → silent in the battery (the battery
   declares no progress expectation, so the demoted progress oracle
   says nothing)
+
+Advisory diagnostics (reported under `diagnostics`, never gating):
+- **Runaway geometry** — an entity outside the ±1000 box (widened per
+  axis by declared `nodes_in_bounds` boxes) that keeps moving away
+- **Frozen world** — no entity movement across the liveness grace
+  window
+- **Explorer coverage** — explored places, candidates and input kinds
 
 The battery doesn't fail on the progress heartbeat: without knowing
 what progress means for our game, it can't tell a dead game from a

@@ -150,17 +150,20 @@ intact.
   `suppressed_by: "entered"` instead of treating it as a second
   independent finding; only the root miss counts toward `first_unmet`
   and the gating finding count.
-- **No unrelated gating findings.** Any ERROR log, panic, NaN, vacuity,
-  frozen-world crossing or other invariant finding fails the control even
-  if the expected miss is present. A fixture variant that logs an
-  unrelated ERROR must make the twin check fail.
+- **No unrelated gating findings.** Any ERROR log, panic, non-finite
+  transform, vacuity or other gating invariant finding fails the control
+  even if the expected miss is present. World-scale heuristics (runaway,
+  frozen world) are advisory diagnostics under `diagnostics` and do not
+  alter the verdict. A fixture variant that logs an unrelated ERROR must
+  make the twin check fail.
 - **No ambiguous controls.** `Inconclusive`, `Crash`, `ConfigRejected`, a
   missing report, missing readiness, or `capture_lost > 0` never count as
   the expected failure. Check evidence availability (`capture_lost == 0`,
   log capture available) and that the report is a `GameFailure`.
-- **Keep liveness quiet for menu-only controls.** A long static menu can
-  trip `frozen_world`; set `liveness.timeout_s` beyond the journey's
-  expected duration rather than accepting it as an unrelated finding.
+- **Liveness stays advisory.** A long static menu can emit the
+  `frozen_world` diagnostic; it never gates the verdict. Setting
+  `liveness.timeout_s` beyond the journey's expected duration keeps the
+  diagnostic list quiet too.
 
 Read the report's `input_trace` to distinguish the emitted tick (`frame`),
 the translated tick (`translated_frame` on `ButtonInput`) and the

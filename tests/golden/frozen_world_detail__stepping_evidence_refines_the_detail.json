@@ -41,6 +41,21 @@
       }
     ]
   },
+  "diagnostics": [
+    {
+      "_meta": {
+        "pairwise_episode": null,
+        "stepping": true
+      },
+      "count": 1,
+      "detail": "no Transform or UI change for 31 frames — stepping but visually silent: the state digest kept changing while nothing moved, so the sim is running; presenter layers must write Transform/UI every frame to be observable",
+      "first_frame": 31,
+      "last_detail": "no Transform or UI change for 31 frames — stepping but visually silent: the state digest kept changing while nothing moved, so the sim is running; presenter layers must write Transform/UI every frame to be observable",
+      "last_frame": 31,
+      "rule": "frozen_world",
+      "target": "world"
+    }
+  ],
   "entities_on_screen": {
     "camera": null,
     "cameras_eligible": 0,
@@ -57,7 +72,7 @@
     "strict_warnings": false
   },
   "finding_summary": {
-    "gating": 1,
+    "gating": 0,
     "near_misses": [],
     "warn_only": 0
   },
@@ -478,14 +493,7 @@
     "schedules_never_run": [],
     "schedules_run": []
   },
-  "status": {
-    "game_failure": {
-      "first_unmet": "frozen_world @ world",
-      "last_input": null,
-      "observed": "no Transform or UI change for 31 frames — stepping but visually silent: the state digest kept changing while nothing moved, so the sim is running; presenter layers must write Transform/UI every frame to be observable",
-      "tick": 31
-    }
-  },
+  "status": "pass",
   "tps": 60,
   "ui_surface": {
     "complete": false,
@@ -498,20 +506,6 @@
       "recapture freshness: enumerated centers reflect the latest recapture, so surface changes are observed at the next recapture boundary"
     ]
   },
-  "violations": [
-    {
-      "_meta": {
-        "pairwise_episode": null,
-        "stepping": true
-      },
-      "count": 1,
-      "detail": "no Transform or UI change for 31 frames — stepping but visually silent: the state digest kept changing while nothing moved, so the sim is running; presenter layers must write Transform/UI every frame to be observable",
-      "first_frame": 31,
-      "last_detail": "no Transform or UI change for 31 frames — stepping but visually silent: the state digest kept changing while nothing moved, so the sim is running; presenter layers must write Transform/UI every frame to be observable",
-      "last_frame": 31,
-      "rule": "frozen_world",
-      "target": "world"
-    }
-  ],
+  "violations": [],
   "wall_time_s": "<masked>"
 }

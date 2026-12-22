@@ -169,6 +169,7 @@ pub fn render_summary_with(
     render_explored(&mut out, report);
     render_explore_captures(&mut out, report);
     render_oracles(&mut out, report);
+    render_diagnostics(&mut out, report);
     render_verdict(&mut out, report, &seeds, report_path);
     out
 }
@@ -383,10 +384,6 @@ const CORE_FAMILIES: &[Family] = &[
         rules: &["nodes_in_bounds", "finite_transforms"],
     },
     Family {
-        name: "frozen world",
-        rules: &["frozen_world", "frozen_world_idle"],
-    },
-    Family {
         name: "progress liveness",
         rules: &[
             "stalled_progress",
@@ -527,7 +524,7 @@ fn render_oracles(out: &mut String, report: &PlaytestReport) {
     let completed = run_completed_evidence(report);
     for family in CORE_FAMILIES {
         let (applicable, reason) = match family.name {
-            "bounds & finite transforms" | "frozen world" => (
+            "bounds & finite transforms" => (
                 completed || has_any_rule(report, family.rules),
                 "run did not complete; oracle outcome not recorded",
             ),
@@ -657,6 +654,58 @@ fn render_family(
         }
     }
     format!("  {name}: {}\n", parts.join("; "))
+}
+
+fn render_diagnostics(out: &mut String, report: &PlaytestReport) {
+    out.push_str("Diagnostics:\n");
+    let frozen: Vec<&crate::state::ViolationEntry> = report
+        .diagnostics
+        .iter()
+        .filter(|v| v.rule == "frozen_world" || v.rule == "frozen_world_idle")
+        .collect();
+    let runaway: Vec<&crate::state::ViolationEntry> = report
+        .diagnostics
+        .iter()
+        .filter(|v| v.rule == "nodes_in_bounds")
+        .collect();
+    let completed = run_completed_evidence(report);
+    if frozen.is_empty() {
+        out.push_str(&format!(
+            "  frozen world: {}\n",
+            if completed {
+                "diagnostic held (no frozen-world advisory)"
+            } else {
+                "not applicable (run did not complete)"
+            }
+        ));
+    } else {
+        out.push_str(&format!(
+            "  frozen world: {}\n",
+            format_fired("diagnostic", &frozen)
+        ));
+    }
+    if runaway.is_empty() {
+        out.push_str(&format!(
+            "  runaway geometry: {}\n",
+            if completed {
+                "diagnostic held (no runaway advisory)"
+            } else {
+                "not applicable (run did not complete)"
+            }
+        ));
+    } else {
+        out.push_str(&format!(
+            "  runaway geometry: {}\n",
+            format_fired("diagnostic", &runaway)
+        ));
+    }
+    match &report.coverage {
+        Some(cov) => out.push_str(&format!(
+            "  explorer coverage: diagnostic recorded ({} places, {}/{} candidates tried)\n",
+            cov.places_reached, cov.candidates_tried, cov.candidates_seen
+        )),
+        None => out.push_str("  explorer coverage: not applicable (no explorer run)\n"),
+    }
 }
 
 fn format_fired(grade: &str, entries: &[&crate::state::ViolationEntry]) -> String {
@@ -863,7 +912,7 @@ mod tests {
         let mut report = base_report();
         report.violations.push(violation("log_warn", "game", 3, 2));
         report
-            .violations
+            .diagnostics
             .push(violation("frozen_world", "world", 9, 1));
         let text = render_summary(&report, "battery", None);
         assert!(
@@ -871,9 +920,10 @@ mod tests {
             "{text}"
         );
         assert!(
-            text.contains(
-                "frozen world: gating fired 1 finding(s), 1 occurrence(s), first frame 9"
-            ),
+            text.contains("Diagnostics:")
+                && text.contains(
+                    "frozen world: diagnostic fired 1 finding(s), 1 occurrence(s), first frame 9"
+                ),
             "{text}"
         );
         assert!(text.contains("progress liveness: not applicable"), "{text}");

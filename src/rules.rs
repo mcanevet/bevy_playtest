@@ -181,8 +181,8 @@ impl Rule {
     /// protects).
     pub fn meaning(self) -> &'static str {
         match self {
-            Self::FrozenWorld => "Entities must keep changing: a world that stops updating while the game is running is a soft-lock.",
-            Self::FrozenWorldIdle => "A visually-silent world while the explorer still has untried surface candidates, recent input reactions, or active probes after exhausting the first pass (for at most twice the grace window): the game is waiting for input, not soft-locked. Advisory: informational by default, escalate with scenario strict_warnings. Once every candidate has been tried, none reacted recently, and either the explorer has stopped probing or the bounded probing grace expires, the gating frozen_world rule applies.",
+            Self::FrozenWorld => "Diagnostic advisory: entities stopped changing for the liveness grace window (a possible soft-lock). World-scale heuristics never gate; report under diagnostics.",
+            Self::FrozenWorldIdle => "Diagnostic advisory: a visually-silent world while the explorer still has untried surface candidates, recent input reactions, or active probes after exhausting the first pass. World-scale heuristics never gate; report under diagnostics.",
             Self::Panic => "A system panicked during the run (caught by the panic hook).",
             Self::SystemError => "A Bevy ECS system returned an error that reached the app's error handler (`BevyError` with `ErrorContext::System`). The harness wraps the handler to record the failing system name and error, then delegates to the original handler unchanged; gating like `panic`/`log_error`, with one aggregated finding per system and normalized error message.",
             Self::LogError => "Game code logged at error level.",
@@ -190,7 +190,7 @@ impl Rule {
             Self::LogCaptureLost => "Log capture was OFF for this process (another tracing subscriber, typically DefaultPlugins' LogPlugin, installed first): log_error/log_warn findings are under-reported for every run in this process.",
             Self::LogBridgeLost => "The log→tracing bridge could not be installed (another `log` crate logger already set): events emitted through `log` — bevy's B000x hierarchy validators, wgpu/naga, any log-crate user — are invisible to log_error/log_warn for every run in this process.",
             Self::LogLevelTampered => "The `log` crate's max level was lowered mid-run while the harness bridge owned the logger (a foreign `set_max_level`): log_error/log_warn findings are under-reported for the affected ticks. A one-time lowering is repaired within one tick by the harness's re-assert; a persistent one means game code re-blinds every tick.",
-            Self::NodesInBounds => "Entity positions stay inside declared play-space bounds.",
+            Self::NodesInBounds => "Entity positions stay inside declared per-axis play-space bounds (gating only for declared nodes_in_bounds invariants; the global runaway heuristic is a diagnostic).",
             Self::ComponentCheck => "An authored-intent check: a numeric field on a reflected component must satisfy the declared comparison across the selected entities (always, or eventually within a deadline).",
             Self::ResourceCheck => "An authored-intent check: a numeric field on a reflected resource must satisfy the declared comparison (always, or eventually within a deadline) — the resource sibling of component_check: game-wide state like scores, economies and cooldowns.",
             Self::StagnantResource => "Rate-form liveness: a watched numeric leaf on a reflected resource must change at least once per window of game time while a declared driver leaf strictly advances — constant scoreboards on a running clock are livelocks, not gameplay.",
@@ -241,6 +241,7 @@ impl Rule {
                 | Self::InputUndelivered
                 | Self::UnconsumedMessages
                 | Self::UnconsumedMessagesBlind
+                | Self::FrozenWorld
                 | Self::FrozenWorldIdle
                 | Self::RadioGroupSelection
         )

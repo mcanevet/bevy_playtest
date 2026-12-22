@@ -9,9 +9,9 @@ use super::explorer::{
 #[cfg(feature = "input-readers")]
 use super::mouse::BeiKeySurface;
 use super::mouse::{CursorInputResource, MouseHoldState};
+use super::oracles::frozen_world_oracle_system;
 #[cfg(feature = "takeover")]
 use super::oracles::ui_liveness_system;
-use super::oracles::{frame_timing_oracle_system, frozen_world_oracle_system};
 use super::scheduled::{scripted_bot_system, ScheduledHoldState};
 use super::scripted::{
     scripted_gamepad_system, scripted_motion_system, scripted_mouse_system, scripted_scroll_system,
@@ -274,8 +274,8 @@ pub struct RunState {
     pub(super) phantom_streak_detail: Option<String>,
     /// Whether the active phantom streak already emitted gating
     /// `frozen_world` (report-once per streak; mirrors
-    /// `frozen_streak_gating_reported`).
-    pub(super) phantom_streak_gating_reported: bool,
+    /// `frozen_streak_reported`).
+    pub(super) phantom_streak_reported: bool,
     /// Explorer v2 surface coverage signal for `frozen_world`, tagged
     /// with the frame it was observed on; `None` for every other bot
     /// (the oracle keeps its legacy gating behavior there). Published
@@ -285,7 +285,7 @@ pub struct RunState {
     /// Whether the current frozen streak has already emitted the gating
     /// `frozen_world` finding (report-once per streak; an explorer
     /// streak that started idle-advisory may turn gating later).
-    pub(super) frozen_streak_gating_reported: bool,
+    pub(super) frozen_streak_reported: bool,
     /// A grace crossing whose classification awaits the explorer signal
     /// observed on the crossing frame (published one frame later).
     pub(super) pending_frozen_crossing: Option<PendingFrozenCrossing>,
@@ -308,6 +308,8 @@ pub struct RunState {
     runaway_extent_x: f32,
     runaway_extent_y: f32,
     runaway_extent_z: f32,
+    /// Per-entity outward-streak state for the advisory runaway diagnostic.
+    pub(crate) runaway_outward: std::collections::HashMap<Entity, (f32, u32)>,
 }
 
 impl RunState {
@@ -393,15 +395,16 @@ impl Default for RunState {
             ui_value_hash: None,
             phantom_ui_activity_since_sample: false,
             phantom_streak_detail: None,
-            phantom_streak_gating_reported: false,
+            phantom_streak_reported: false,
             explorer_signal: None,
-            frozen_streak_gating_reported: false,
+            frozen_streak_reported: false,
             pending_frozen_crossing: None,
             pending_phantom_crossing: None,
             phantom_probe_start_frame: None,
             runaway_extent_x: crate::oracles::DEFAULT_BOUNDS_EXTENT,
             runaway_extent_y: crate::oracles::DEFAULT_BOUNDS_EXTENT,
             runaway_extent_z: crate::oracles::DEFAULT_BOUNDS_EXTENT,
+            runaway_outward: std::collections::HashMap::new(),
         }
     }
 }
@@ -443,43 +446,15 @@ pub(super) struct PendingPhantomCrossing {
     pub(super) initial: bool,
 }
 
-/// Welford statistics for frame timing.
+/// Non-gating wall-time statistics per update.
 #[derive(Default)]
 pub(crate) struct FrameTimingStats {
-    pub mean: f64,
-    pub m2: f64,
-    pub count: u64,
     pub worst_ms: f64,
-    pub anomalies: u64,
 }
 
 impl FrameTimingStats {
     pub fn observe(&mut self, value: f64) {
-        self.count += 1;
-        let delta = value - self.mean;
-        self.mean += delta / self.count as f64;
-        let delta2 = value - self.mean;
-        self.m2 += delta * delta2;
         self.worst_ms = self.worst_ms.max(value);
-    }
-
-    pub fn variance(&self) -> f64 {
-        if self.count < 2 {
-            return 0.0;
-        }
-        self.m2 / (self.count - 1) as f64
-    }
-
-    pub fn stddev(&self) -> f64 {
-        self.variance().sqrt()
-    }
-
-    pub fn is_anomalous(&self, value: f64) -> bool {
-        if self.count < 10 {
-            return false;
-        }
-        let z = (value - self.mean) / self.stddev().max(1e-9);
-        z > 3.0
     }
 }
 // ---------------------------------------------------------------------------
@@ -896,7 +871,7 @@ pub(super) fn run_scenario_inner(
     // Input channels the bots write, registered even on apps that
     // never set up input (see `crate::input`).
     crate::input::prepare_channels(app);
-    // Oracles read wall-clock delta; Time may be absent on minimal apps.
+    // Some game/input code expects a Time resource; minimal apps may lack one.
     if app.world().get_resource::<Time>().is_none() {
         app.insert_resource(Time::<()>::default());
     }
@@ -998,18 +973,12 @@ pub(super) fn run_scenario_inner(
     );
     app.add_systems(
         Update,
-        ((
-            frame_timing_oracle_system,
-            frozen_world_oracle_system,
-            crate::invariant_eval::evaluate_invariants_system,
-            crate::oracles::nan_oracle_system,
-            crate::oracles::bounds_oracle_system,
-        )
+        (frozen_world_oracle_system,)
             .run_if(not(resource_exists::<ReplayPrefixActive>))
             // Settle prelude (issue #299): no oracle observation
             // or bookkeeping during the unrecorded pre-frame-0
             // settle updates.
-            .run_if(not(resource_exists::<SettlePreludeActive>)),),
+            .run_if(not(resource_exists::<SettlePreludeActive>)),
     );
 
     // Per-frame RECORDERS (state digest) are NOT
@@ -1632,7 +1601,15 @@ pub(super) fn run_scenario_inner(
                 // per-tick Off is flagged after app.update() below.
                 sinks::assert_log_bridge_level();
                 sinks::set_current_frame(frame);
+                let update_started = std::time::Instant::now();
                 app.update();
+                // Non-gating wall time per update (replaces the old
+                // simulated-delta frame-timing metric).
+                if let Some(mut state) = app.world_mut().get_resource_mut::<RunState>() {
+                    state
+                        .frame_timing
+                        .observe(update_started.elapsed().as_secs_f64() * 1000.0);
+                }
                 // T1 seed application (sec. 13.2): AFTER the i=0
                 // update returns (post-Startup) and BEFORE tick 1 is
                 // driven or scored. The one-line control-flow difference
@@ -2100,18 +2077,19 @@ pub(super) fn run_scenario_inner(
                     // signal exists — matters when this is the run's last tick.
                     app.world_mut()
                         .resource_scope(|world, mut state: Mut<RunState>| {
-                            if let Some(mut violations) = world.get_resource_mut::<RunViolations>()
+                            if let Some(mut run_violations) =
+                                world.get_resource_mut::<RunViolations>()
                             {
                                 if state.pending_frozen_crossing.is_some() {
                                     super::oracles::resolve_pending_frozen_crossing(
                                         &mut state,
-                                        &mut violations,
+                                        &mut run_violations,
                                     );
                                 }
                                 if state.pending_phantom_crossing.is_some() {
                                     super::oracles::resolve_pending_phantom_crossing(
                                         &mut state,
-                                        &mut violations,
+                                        &mut run_violations,
                                     );
                                 }
                             }
@@ -2311,12 +2289,17 @@ pub(super) fn run_scenario_inner(
                     }
                     engine.tick(app.world_mut(), frame);
                 }
-                // Oracle recorders: observe the settled frame after
-                // `app.update()`, from the driver loop rather than as
-                // scheduled systems (reflection needs `&World`, and only
-                // post-update observation sees the whole frame). See
-                // `crate::oracle` and the invariant_eval module docs.
+                // Final-state oracles + recorder oracles: observe the
+                // settled frame after `app.update()`, from the driver
+                // loop rather than as scheduled systems (no schedule
+                // placement can order after the game's own `Last`
+                // systems; only post-update observation sees the whole
+                // frame, including the final one). See `crate::oracle`
+                // and the invariant_eval module docs.
                 if replay_prefix.is_none() {
+                    crate::oracles::check_finite_transforms(app.world_mut());
+                    crate::oracles::report_runaway_bounds(app.world_mut());
+                    crate::invariant_eval::evaluate_invariants(app.world_mut());
                     let ctx = crate::oracle::FrameCtx { frame, tps };
                     for oracle in &mut oracles {
                         oracle.record(app, &ctx);
@@ -2555,11 +2538,16 @@ pub(super) fn run_scenario_inner(
     }
     // Mutated only by the scenario-captures merge below.
     #[cfg_attr(not(feature = "screen"), allow(unused_mut))]
-    let mut violations = app
+    let run_violations = app
         .world_mut()
         .remove_resource::<RunViolations>()
-        .map(|v| v.0)
         .unwrap_or_default();
+    let mut violations = run_violations.0;
+    let diagnostics = run_violations.1;
+    let mut diagnostics_snap = diagnostics.snapshot();
+    diagnostics_snap.sort_by(|a, b| {
+        (a.first_frame, &a.rule, &a.target).cmp(&(b.first_frame, &b.rule, &b.target))
+    });
     // Walkthrough capture findings (scenario-captures): the
     // engine's own violation list (capture_unfulfilled D6a,
     // capture_clear_trap D5 — both GATING via the rules
@@ -2892,6 +2880,7 @@ pub(super) fn run_scenario_inner(
         status: verdict.status,
         inconclusive_reason: verdict.inconclusive_reason,
         violations: snap,
+        diagnostics: diagnostics_snap,
         metrics,
         frame_count: state.frame,
         tps: state.tps,

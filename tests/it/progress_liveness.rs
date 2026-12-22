@@ -598,16 +598,20 @@ fn phantom_write_world_is_frozen_with_phantom_detail() {
     app.add_systems(Update, phantom_write);
     let report = run_scenario(&mut app, &auto_scenario("")).unwrap();
     let entry = report
-        .violations
+        .diagnostics
         .iter()
         .find(|v| v.rule == "frozen_world")
-        .expect("frozen_world must fire on phantom writes");
+        .expect("frozen_world diagnostic must fire on phantom writes");
     assert!(
         entry.detail.contains("phantom writes"),
         "detail must carry the phantom-writes signature: {}",
         entry.detail
     );
-    assert_red(&report, "frozen_world");
+    assert_eq!(
+        report.status,
+        bevy_playtest::report::PlaytestStatus::Pass,
+        "frozen-world heuristic is advisory, not gating"
+    );
 }
 
 /// Quiet, turn-based-style world: entity present, nothing changes at
@@ -623,9 +627,10 @@ fn quiet_world_is_frozen_not_stalled() {
     let mut app = base_app(); // No movement system: nothing ever changes.
     let report = run_scenario(&mut app, &auto_scenario("")).unwrap();
     let rules: Vec<&str> = report.violations.iter().map(|v| v.rule.as_str()).collect();
+    let diagnostics: Vec<&str> = report.diagnostics.iter().map(|v| v.rule.as_str()).collect();
     assert!(
-        rules.contains(&"frozen_world"),
-        "a truly static world must trip frozen_world: {rules:?}"
+        diagnostics.contains(&"frozen_world"),
+        "a truly static world must report the frozen_world diagnostic: {diagnostics:?}"
     );
     assert!(
         !rules.contains(&"stalled_progress") && !rules.contains(&"stalled_progress_advisory"),
@@ -831,10 +836,11 @@ fn rotating_transform_is_genuine_change_not_phantom() {
     );
     let report = run_scenario(&mut app, &declared_auto_scenario()).unwrap();
     let rules: Vec<&str> = report.violations.iter().map(|v| v.rule.as_str()).collect();
+    let diagnostics: Vec<&str> = report.diagnostics.iter().map(|v| v.rule.as_str()).collect();
     assert!(
-        !rules.contains(&"frozen_world"),
+        !rules.contains(&"frozen_world") && !diagnostics.contains(&"frozen_world"),
         "rotating transforms are genuine change: phantom/frozen must stay \
-         silent, got {rules:?}"
+         silent, got violations={rules:?} diagnostics={diagnostics:?}"
     );
     // No game state evolves, though: the progress oracle still fires.
     assert!(rules.contains(&"stalled_progress"), "got {rules:?}");
@@ -862,10 +868,10 @@ fn mostly_phantom_writes_report_frozen() {
     );
     let report = run_scenario(&mut app, &auto_scenario("")).unwrap();
     let entry = report
-        .violations
+        .diagnostics
         .iter()
         .find(|v| v.rule == "frozen_world")
-        .expect("frozen_world must fire on mostly-phantom churn");
+        .expect("frozen_world diagnostic must fire on mostly-phantom churn");
     assert!(
         entry.detail.contains("mostly phantom writes"),
         "detail must carry the dominant-churn signature: {}",

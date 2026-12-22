@@ -78,7 +78,9 @@ fn runaway_scenario_named(name: &str) -> Scenario {
     serde_json::from_str(&format!(
         r#"{{"name": "{name}",
              "bot": {{"type": "explorer", "seed": 42}},
-             "duration_s": 1.0, "tps": 60}}"#
+             "duration_s": 1.0, "tps": 60,
+             "invariants": [{{"name": "runaway_area", "rule": "nodes_in_bounds",
+                 "max_x": 1000.0}}]}}"#
     ))
     .expect("scenario parses")
 }
@@ -125,7 +127,7 @@ fn t_issue_1_resolved_issue_resighting_gates_reopened() {
       "fingerprint": "{}",
       "scenario_key": "issue-t1",
       "rule": "nodes_in_bounds",
-      "target": "entity",
+      "target": "runaway_area",
       "status": "resolved",
       "summary": "runaway entity (seeded stub)"
     }}
@@ -195,7 +197,7 @@ fn t_issue_2_known_open_passes_reports_and_notes_orphans() {
       "fingerprint": "{}",
       "scenario_key": "issue-t2",
       "rule": "nodes_in_bounds",
-      "target": "entity",
+      "target": "runaway_area",
       "status": "open",
       "summary": "known runaway, accepted for now"
     }},
@@ -466,7 +468,7 @@ fn t_issue_4_minimal_valid_file_is_parity_and_zero_byte_drops_loudly() {
     drop(_guard);
     assert!(
         no_file.status.is_game_failure(),
-        "T-ISSUE-4 precondition: the runaway gates today (no file)."
+        "T-ISSUE-4 precondition: the declared-bounds finding gates today (no file)."
     );
 
     // Leg 2: minimal VALID file (empty issue list).
@@ -561,10 +563,10 @@ fn t_issue_11a_wrong_schema_version_drops_whole_file_loudly() {
   "issues": [
     {
       "id": "BP-001",
-      "fingerprint": "95fb2d7cb8d80257c903400905c4b2090381f8d6d09cbb94fbed7ca3a4c1ed50",
+      "fingerprint": "7f53a9f2fa536aa8b1e0a5161e60f1727eea301c406efdeba71a309fa5cb2b9a",
       "scenario_key": "issue-t11a",
       "rule": "nodes_in_bounds",
-      "target": "entity",
+      "target": "runaway_area",
       "status": "open",
       "summary": "would soften if the v2 file were trusted"
     }
@@ -580,7 +582,7 @@ fn t_issue_11a_wrong_schema_version_drops_whole_file_loudly() {
         run_scenario(&mut app, &runaway_scenario_named("issue-t11a")).expect("run completes");
 
     // Whole-file rejection: the entry was NOT loaded (no softening —
-    // the runaway finding still gates), and the drop note NAMES the
+    // the declared-bounds finding still gates), and the drop note NAMES the
     // offending version.
     assert!(
         report.status.is_game_failure(),
@@ -638,7 +640,7 @@ fn t_issue_11b_unknown_entry_key_rejects_naming_the_key() {
       "fingerprint": "{fp}",
       "scenario_key": "issue-t11b",
       "rule": "nodes_in_bounds",
-      "target": "entity",
+      "target": "runaway_area",
       "status": "open",
       "staus": "typo arm of the unknown-key twin",
       "summary": "known runaway"
@@ -702,7 +704,7 @@ fn t_issue_5_mint_walk_from_discover_to_commit() {
     let dir = unique_dir("t5");
     let issues_path = dir.join("bevy_playtest.issues.json");
 
-    // Leg 1 -- mint: the runaway finding gates NEW today, and the
+    // Leg 1 -- mint: the declared-bounds finding gates NEW today, and the
     // mint run converts it into a stub. RunState-observe: mint is
     // refused for findings minted under in-flight transitions;
     // here the whole run completes so every matchable finding is
@@ -958,7 +960,7 @@ fn t_issue_6_muted_counts_but_never_gates_or_hides() {
       "fingerprint": "{}",
       "scenario_key": "issue-t6",
       "rule": "nodes_in_bounds",
-      "target": "entity",
+      "target": "runaway_area",
       "status": "muted",
       "muted_reason": "tracked upstream, demo noise",
       "summary": "runaway entity"
@@ -1179,7 +1181,7 @@ fn t_issue_9_unnamed_scenario_with_shared_file_is_refused_loudly() {
       "fingerprint": "{}",
       "scenario_key": "unnamed",
       "rule": "nodes_in_bounds",
-      "target": "entity",
+      "target": "runaway_area",
       "status": "open",
       "summary": "some sibling scenario's runaway"
     }}
@@ -1195,7 +1197,9 @@ fn t_issue_9_unnamed_scenario_with_shared_file_is_refused_loudly() {
     let mut app = runaway_app();
     let unnamed: Scenario = serde_json::from_str(
         r#"{"bot": {"type": "explorer", "seed": 42},
-            "duration_s": 1.0, "tps": 60}"#,
+            "duration_s": 1.0, "tps": 60,
+            "invariants": [{"name": "runaway_area", "rule": "nodes_in_bounds",
+                "max_x": 1000.0}]}"#,
     )
     .expect("scenario parses (no name field)");
     assert!(
@@ -1512,16 +1516,16 @@ fn t_issue_12a_seeded_fingerprint_table_matches_implementation() {
     // matches the table in the Seeded Fingerprints section below.
     let table: &[(&str, &str, &str, &str, &str)] = &[
         (
-            "615d0c95b8d1800a841ef969f654989b7744f511421fc4e130ae87db2e65c453",
+            "2cc2f9182f75e6181a7002c8d382a54d8a90c581f98a765af4c168790ecc81d0",
             "nodes_in_bounds",
-            "entity",
+            "runaway_area",
             "issue-t1",
             "",
         ),
         (
-            "a9968e49d4b61231d9b96da7c5d1197dad043d0687157099f87d09780027620a",
+            "49efab7b626fe94b850863fb60dd5d8aceecbda41ae1e55f696385723699bc30",
             "nodes_in_bounds",
-            "entity",
+            "runaway_area",
             "issue-t2",
             "",
         ),
@@ -1540,9 +1544,9 @@ fn t_issue_12a_seeded_fingerprint_table_matches_implementation() {
             "",
         ),
         (
-            "3a72964a1d5e0a4d83d66b2553085a7f0419157051247dae9d2965410636ce72",
+            "713f2a3419c2a6bc8b0e499d8fa59f833cd73d1357cc58f1828fbd419a59e695",
             "nodes_in_bounds",
-            "entity",
+            "runaway_area",
             "issue-t6",
             "",
         ),
@@ -1561,9 +1565,9 @@ fn t_issue_12a_seeded_fingerprint_table_matches_implementation() {
             "",
         ),
         (
-            "a80aa41c2b19b1278aede4870a9cd7890f369c3b494db75a9b93ce1db902b84b",
+            "d24e5aa5e16b9ef20f92d2276d6428fa761e640a471848f9222d1f51a68dffca",
             "nodes_in_bounds",
-            "entity",
+            "runaway_area",
             "unnamed",
             "",
         ),
@@ -1645,7 +1649,7 @@ fn t_issue_13_next_to_scenario_file_resolution_arm_works_when_driven() {
     // Issues file next to the scenario, with an entry seeded for
     // the runaway finding under this run's key (fingerprint
     // hand-derived from the documented digest recipe:
-    // rule=nodes_in_bounds[15 bytes], target=entity[6],
+    // rule=nodes_in_bounds[15 bytes], target=runaway_area[12],
     // key=issue-nit-res[13], fourth=""[0]).
     let issues_path = dir.join("bevy_playtest.issues.json");
     std::fs::write(
@@ -1655,10 +1659,10 @@ fn t_issue_13_next_to_scenario_file_resolution_arm_works_when_driven() {
   "issues": [
     {
       "id": "BP-001",
-      "fingerprint": "7481fba7c900e94479e44f891809d2c6619ed2f88125a7c28699ccc39f3f5ec9",
+      "fingerprint": "be0fd8d557f3b0ebfbf90e0d2f0ebd8f615db88a1a533116282ebc978b5ad980",
       "scenario_key": "issue-nit-res",
       "rule": "nodes_in_bounds",
-      "target": "entity",
+      "target": "runaway_area",
       "status": "open",
       "summary": "would soften via the next-to-scenario file"
     }
@@ -1731,30 +1735,30 @@ fn t_issue_13_next_to_scenario_file_resolution_arm_works_when_driven() {
 //
 //  constant          rule                 target             key          fourth                      lens (r/t/k/f)  digest (first/last 4 bytes)
 //  ----------------  -------------------  -----------------  -----------  --------------------------  -------------  --------------------------
-//  NIB_ISSUE_T1      "nodes_in_bounds"   "entity"           "issue-t1"   ""                          15/6/8/0        615d..c453
-//  NIB_ISSUE_T2      "nodes_in_bounds"   "entity"           "issue-t2"   ""                          15/6/8/0        a996..620a
+//  NIB_ISSUE_T1      "nodes_in_bounds"   "runaway_area"     "issue-t1"   ""                          15/12/8/0        2cc2..81d0
+//  NIB_ISSUE_T2      "nodes_in_bounds"   "runaway_area"     "issue-t2"   ""                          15/12/8/0        49ef..bc30
 //  LOG_ERROR_RIM_3A "log_error"         "my_game::physics" "issue-t3a" "faulted past the rim"      9/16/9/20      a1ca..379f
 //  VACUOUS_ALPHA     "vacuous_invariant" "health_positive"  "alpha"      ""                          17/15/5/0      18b7..291b
-//  NIB_ISSUE_T6      "nodes_in_bounds"   "entity"           "issue-t6"   ""                          15/6/8/0        3a72..ce72
+//  NIB_ISSUE_T6      "nodes_in_bounds"   "runaway_area"     "issue-t6"   ""                          15/12/8/0        713f..e695
 //  LOG_WARN_FPS_T7   "log_warn"          "my_game::physics" "issue-t7" "fps dip below # fps"        8/16/8/19      f276..2c82
-//  VACUOUS_HEALTH_T8 "vacuous_invariant" "health_positive"  "issue-t8"  ""                          17/15/8/0      d4dc..bf8
-//  NIB_UNNAMED       "nodes_in_bounds"   "entity"           "unnamed"   ""                          15/6/7/0        a80a..b84b
-//  NIB_ISSUE_T11B    "nodes_in_bounds"   "entity"           "issue-t11b" ""                          15/6/10/0      0cb6..0d90
+//  VACUOUS_HEALTH_T8 "vacuous_invariant" "health_positive"  "issue-t8"  ""                          17/15/8/0      d4dc..5bf8
+//  NIB_UNNAMED       "nodes_in_bounds"   "runaway_area"     "unnamed"   ""                          15/12/7/0        d24e..ffca
+//  NIB_ISSUE_T11B    "nodes_in_bounds"   "runaway_area"     "issue-t11b" ""                          15/12/10/0      561d..ebd9
 //
 // The T-ISSUE-10a/10b/11a twins also plant hand-derived literals
 // inline (same recipe; scenario keys issue-crash-a / issue-crash-b
 // / issue-t11a — see the derivation comments at those sites).
 //
 // Hand-derived constants (NOT calls into the code under test):
-const NIB_ISSUE_T1: &str = "615d0c95b8d1800a841ef969f654989b7744f511421fc4e130ae87db2e65c453";
-const NIB_ISSUE_T2: &str = "a9968e49d4b61231d9b96da7c5d1197dad043d0687157099f87d09780027620a";
+const NIB_ISSUE_T1: &str = "2cc2f9182f75e6181a7002c8d382a54d8a90c581f98a765af4c168790ecc81d0";
+const NIB_ISSUE_T2: &str = "49efab7b626fe94b850863fb60dd5d8aceecbda41ae1e55f696385723699bc30";
 const LOG_ERROR_RIM_3A: &str = "a1ca01c708633e5980b95f30aff5839d8e5a70a9b0c7483c6c8d54d2768f379f";
 const VACUOUS_ALPHA: &str = "18b77f285e8eb765414f5c75cbcd2aeb381beec67bc470efdac287b428fa291b";
-const NIB_ISSUE_T6: &str = "3a72964a1d5e0a4d83d66b2553085a7f0419157051247dae9d2965410636ce72";
+const NIB_ISSUE_T6: &str = "713f2a3419c2a6bc8b0e499d8fa59f833cd73d1357cc58f1828fbd419a59e695";
 const LOG_WARN_FPS_T7: &str = "f276f539b65bf0017aab968aa024d7d8f85e6a68ea467e50d69c0a7b6ffb2c82";
 const VACUOUS_HEALTH_T8: &str = "d4dcace73b0d270125a5cfec38c93a63773401206b853df999749b82b6ec5bf8";
-const NIB_UNNAMED: &str = "a80aa41c2b19b1278aede4870a9cd7890f369c3b494db75a9b93ce1db902b84b";
-const NIB_ISSUE_T11B: &str = "0cb6baea96e0d6d61e11b5b179520900a77ac4878187b1c1196102a6c960d090";
+const NIB_UNNAMED: &str = "d24e5aa5e16b9ef20f92d2276d6428fa761e640a471848f9222d1f51a68dffca";
+const NIB_ISSUE_T11B: &str = "561d23c071e4c62d16b82800a2ef3a0fa7cec4d77fad87b63bf93deefa95ebd9";
 
 // ---------------------------------------------------------------------------
 // Test-local helpers
@@ -1859,7 +1863,7 @@ fn required_journey_ignores_open_and_muted_issues() {
       "fingerprint": "{}",
       "scenario_key": "issue-t2",
       "rule": "nodes_in_bounds",
-      "target": "entity",
+      "target": "runaway_area",
       "status": "{status}",
       "summary": "known runaway"
     }}
@@ -1872,7 +1876,9 @@ fn required_journey_ignores_open_and_muted_issues() {
         let scenario: Scenario = serde_json::from_str(
             r#"{"name":"issue-t2","required":true,
                 "bot":{"type":"explorer","seed":42},
-                "duration_s":1.0,"tps":60}"#,
+                "duration_s":1.0,"tps":60,
+                "invariants":[{"name":"runaway_area","rule":"nodes_in_bounds",
+                    "max_x":1000.0}]}"#,
         )
         .unwrap();
         let mut app = runaway_app();
@@ -1903,7 +1909,9 @@ fn required_journey_refuses_mint_loudly() {
     let scenario: Scenario = serde_json::from_str(
         r#"{"name":"issue-t2","required":true,
             "bot":{"type":"explorer","seed":42},
-            "duration_s":1.0,"tps":60}"#,
+            "duration_s":1.0,"tps":60,
+            "invariants":[{"name":"runaway_area","rule":"nodes_in_bounds",
+                "max_x":1000.0}]}"#,
     )
     .unwrap();
     let mut app = runaway_app();

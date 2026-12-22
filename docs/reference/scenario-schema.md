@@ -513,21 +513,22 @@ and picks what to try next on the current screen:
   block (place signatures seen/archived); learned runs also carry a
   `learned` block (policy config constants, states seen/visited/repeated,
   actions selected, candidates tried, updates, attributed reactions,
-  table entries, evictions). `frozen_world` becomes honest
-  about idle menus: while the explorer still has untried candidates on
-  the current surface, its input produced a reaction within the last
-  300 frames, or it is still actively emitting probes after exhausting
-  the surface's first pass, a visually-silent world reports the
-  informational `frozen_world_idle` advisory ("idle with N untried
+  table entries, evictions). `frozen_world` is a diagnostic-only
+  world-scale heuristic (reported under `diagnostics`, never gating) and
+  becomes honest about idle menus: while the explorer still has untried
+  candidates on the current surface, its input produced a reaction within
+  the last 300 frames, or it is still actively emitting probes after
+  exhausting the surface's first pass, a visually-silent world reports
+  the `frozen_world_idle` diagnostic ("idle with N untried
   candidate(s) — waiting for input?" or a recent-reaction/still-probing
-  variant, escalated by `strict_warnings`) instead of the gating
-  `frozen_world` soft-lock. Continued probing is bounded to twice the
-  grace window (1800 silent frames at the 900-frame battery grace, above
-  the clean mines benchmark's longest ~1286-frame inert-probe lull and
-  well before its 5000-frame budget). Once every candidate is tried, no
-  recent input reaction exists, and either the explorer has stopped
-  probing or that bound expires, the gating `frozen_world` finding
-  applies; other bots keep the legacy gating behavior. The
+  variant) instead of the plain `frozen_world` soft-lock diagnostic.
+  Continued probing is bounded to twice the grace window (1800 silent
+  frames at the 900-frame battery grace, above the clean mines benchmark's
+  longest ~1286-frame inert-probe lull and well before its 5000-frame
+  budget). Once every candidate is tried, no recent input reaction
+  exists, and either the explorer has stopped probing or that bound
+  expires, the plain `frozen_world` diagnostic applies; other bots use
+  the plain diagnostic too. Neither form ever gates the verdict. The
   phantom-write path preserves the same 1800-frame probing bound but
   filters reactions that predate the current phantom streak (they
   explain the start of the silence, not live input during it) and also
@@ -828,25 +829,29 @@ member.
   each defaulting
   to ±1000 when unset. The invariant's `name` must not look like a
   bevy entity debug string (`3v1`) or the literal `entity` — the name
-  doubles as the finding's target, and such a name would collide
-  with the seed-sweep fingerprint of the global bounds oracle (which
-  canonicalizes per-entity targets). A `target_selector:
+  doubles as the gating finding's target, and such a name would collide
+  with the canonicalized entity target used by the advisory runaway
+  diagnostic (which is never a gating finding). A `target_selector:
   {"with_component": {"name": "..."}}` narrows the check to entities
   carrying that named registered component (full type path or an
   unambiguous short path — same resolution rules as
   `component_check`, ambiguity and unknown names reported as
   `oracle_error`); an invariant that never matched a checkable entity
-  is `vacuous_invariant`. Additionally, a global runaway-bounds check
-  runs on all entities regardless of invariants or tagging. Its box is
+  is `vacuous_invariant`. Gating for bounds is per-axis through this
+  declared invariant on the selected actor set (`all` or
+  `with_component`); the global runaway heuristic is advisory only.
+  That heuristic runs on all entities regardless of invariants or
+  tagging and reports under `diagnostics` (never gating). Its box is
   ±1000 on x/y/z unless the scenario declares bounds: EVERY declared
-  `nodes_in_bounds` box widens the runaway gate per axis — the
+  `nodes_in_bounds` box widens the heuristic box per axis — the
   effective extent of an axis is the maximum of 1000 and the absolute
   values of all declared `min_i`/`max_i` across all bounds invariants
   (a per-axis union of the declared boxes with the default; an axis no
   invariant declares stays at ±1000). So a declared world is never
-  flagged for playing inside itself, while an entity leaking past even
-  the declared box, still moving outward, still trips it. With nothing
-  declared the gate is the historical ±1000, byte-identical.
+  reported for playing inside itself, while an entity leaking past even
+  the declared box, still moving outward, still gets a runaway
+  diagnostic. With nothing declared the heuristic is the historical
+  ±1000 shape, reported as a diagnostic.
 - `component_check`: an authored-intent oracle. Selects every entity
   carrying a named registered component
   (`target_selector: {"with_component": {"name": "..."}}` — full
@@ -1908,16 +1913,16 @@ other partial value.
 **Timing**: entries apply at T1 — after the driver's first
 update (so `Startup` schedules have run and the game's own
 initial entities exist to be patched), before the second. The
-recorders that run after each update returns see the seed from
-frame 0: the optional state digest and the invariant baselines taken
-there (the temporal operators' first sample), so a seeded entity or
-value is part of the starting scene, not an in-run change. Checks that run as
-systems inside the update (frame timing, frozen world,
-nodes_in_bounds, NaN and bounds oracles) judged frame 0 before the
-seed landed and first see it on frame 1, so a one-tick run never
-puts a seed in front of them: give a seeded scenario at least two
-ticks. The report's `ensured` block echoes `seed_frame: 1`
-(applied at T1, before the second update).
+recorders and final-state oracle checks that run after each update
+returns see the seed from frame 0: the optional state digest, the
+invariant baselines taken there (the temporal operators' first sample),
+and the final-state checks (finite full-transform NaN, runaway advisory,
+per-axis `nodes_in_bounds` invariants) observe the seeded scene on frame
+0. Checks that run as scheduled systems inside the update (the frozen
+world diagnostic) judged frame 0 before the seed landed and first see it
+on frame 1, so a one-tick run never puts a seed in front of them: give a
+seeded scenario at least two ticks. The report's `ensured` block echoes
+`seed_frame: 1` (applied at T1, before the second update).
 
 **Union-or-nothing**: resolution happens twice, and every entry
 must resolve before ANY applies — one bad entry rejects the whole

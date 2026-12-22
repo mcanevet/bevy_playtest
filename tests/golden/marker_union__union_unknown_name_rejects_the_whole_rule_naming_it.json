@@ -220,6 +220,17 @@
     ],
     "places_reached": 1
   },
+  "diagnostics": [
+    {
+      "count": 1,
+      "detail": "no Transform or UI change for 121 frames — idle with 23 untried candidate(s) — waiting for input?",
+      "first_frame": 121,
+      "last_detail": "no Transform or UI change for 121 frames — idle with 23 untried candidate(s) — waiting for input?",
+      "last_frame": 121,
+      "rule": "frozen_world_idle",
+      "target": "world"
+    }
+  ],
   "entities_on_screen": {
     "camera": null,
     "cameras_eligible": 0,
@@ -238,7 +249,7 @@
   "finding_summary": {
     "gating": 1,
     "near_misses": [],
-    "warn_only": 1
+    "warn_only": 0
   },
   "frame_count": 240,
   "game_build_profile": "debug",
@@ -495,15 +506,6 @@
       "last_frame": 239,
       "rule": "oracle_error",
       "target": "typo_union"
-    },
-    {
-      "count": 1,
-      "detail": "no Transform or UI change for 121 frames — idle with 23 untried candidate(s) — waiting for input?",
-      "first_frame": 121,
-      "last_detail": "no Transform or UI change for 121 frames — idle with 23 untried candidate(s) — waiting for input?",
-      "last_frame": 121,
-      "rule": "frozen_world_idle",
-      "target": "world"
     }
   ],
   "wall_time_s": "<masked>"

@@ -42,8 +42,8 @@
   and group by phase as well as `(rule, target, digit-normalized message)`.
   `target`
   semantics vary by rule: the invariant's `name` for scenario bounds
-  checks, the entity id for the global bounds oracle, the literal `"world"`
-  for `frozen_world`, and the Bevy system name for the gating
+  checks, the entity id for the runaway diagnostic, the literal `"world"`
+  for the frozen-world diagnostic, and the Bevy system name for the gating
   `system_error` rule (a `BevyError` with `ErrorContext::System` recorded
   by the wrapped error handler; the original game handler still executes
   unchanged). Sink-backed rules (`log_error`, `log_warn`, `panic`,
@@ -81,12 +81,13 @@
   `RadioButton` after the frame settles, `target` `"radio_group"`.
   Promotion requires benchmark validation on clean fixtures and
   planted bugs before any promotion to gating.
+- `diagnostics`: `[{ rule, target, first_frame, last_frame, count, detail, last_detail, meta?, phase?, issue?, suppressed_by? }]` — advisory world-scale heuristics in the same entry shape as `violations`, kept in a separate list so they can never gate the verdict. Currently the runaway-geometry heuristic (`nodes_in_bounds` detail "out of bounds and still moving away"), `frozen_world` (soft-lock heuristic), and `frozen_world_idle` ride here. Absent when there are none. Gating bounds come only from declared per-axis `nodes_in_bounds` invariants on the selected actor set, which remain in `violations`.
 - `finding_summary`: top-level skim-guard block (absent on crash
   stubs and pre-field reports; additive). `gating` /
   `warn_only` split the `violations` rows by verdict class under
   the SAME escalation context the verdict used:
-  `strict_warnings` escalates `log_warn` /
-  `frozen_world_idle` to gating; the demoted progress advisories
+  `strict_warnings` escalates `log_warn` to gating (world-scale
+  heuristics are diagnostics and never escalate); the demoted progress advisories
   (`stalled_progress_advisory`, `progress_surface_empty`) are
   warn-only under every escalation knob and (since the demote)
   emitted only for scenarios that declare what progress means —
@@ -107,7 +108,7 @@
   failing run with the passing side's `discarded_subsoak_episodes`
   check — episodes that ALMOST soaked are the calibration signal,
   never noise
-- `metrics`: `{ input_count, frame_count, worst_frame_ms, crash_detected }`
+- `metrics`: `{ input_count, frame_count, worst_frame_ms, crash_detected }` — `worst_frame_ms` is non-gating wall time per update (observed around `app.update()` in the driver loop; the old simulated-delta timing metric was removed).
 - `escalation_context`: `{ strict_warnings, require_surface,
   prelude_errors_gate? }` (additive; absent on pre-field reports,
   parsing as non-escalated and `prelude_errors_gate: true`; the
@@ -482,8 +483,9 @@ recorded key substituted at least one token; unused keys reject at load), and
   `states_visited`, and `candidates_tried` are true run-wide totals.
   The same block is threaded into evaluation `RunSummary` and benchmark
   `SeedRun` artifacts when present.
-- `frozen_world` classification: a visually-silent streak reports the
-  gating `frozen_world` finding ("soft-lock?") once the grace window is
+- `frozen_world` classification (diagnostic only — reported under
+  top-level `diagnostics`, never gating): a visually-silent streak reports
+  the `frozen_world` diagnostic ("soft-lock?") once the grace window is
   exceeded. Visual activity under `takeover` covers actual value changes
   of `UiTransform`, `BackgroundColor`, `BorderColor`, `Text`, `TextSpan`,
   `TextColor`, `ImageNode` and `Visibility` on UI nodes (`Node`,
@@ -493,33 +495,29 @@ recorded key substituted at least one token; unused keys reject at load), and
   counter/clock alone is not liveness), and harness-injected probes are
   excluded. A phantom-write interval with visible UI activity is not
   flagged, and a phantom streak that crossed as idle advisory escalates
-  to gating `frozen_world` once untried candidates are exhausted, no
-  reaction is recent, and either the probes stop or the bounded probing
-  grace expires — unless UI is still changing during the current
+  to the `frozen_world` diagnostic once untried candidates are exhausted,
+  no reaction is recent, and either the probes stop or the bounded
+  probing grace expires — unless UI is still changing during the current
   interval.
   Explorer v2 runs that still have untried candidates on the current
   surface, whose input produced a reaction within the last 300 frames
   beyond the grace window, or that are still actively emitting probes
   after the surface's first pass is exhausted (blind keys / refill
-  retries) instead report the informational `frozen_world_idle`
-  advisory, detail "idle with N untried candidate(s) — waiting for
-  input?", "idle with 0 untried candidates — input reacted recently;
-  waiting for input?", or "idle with 0 untried candidates — surface
-  exhausted but explorer is still probing; waiting for input?" — non-gating
-  by default, escalated to gating by scenario `strict_warnings` (like
-  `log_warn`). Surface exhaustion alone is not evidence that input
-  stopped, but continued probing is bounded: the probing advisory lasts
-  at most twice the grace window (2 * `frozen_grace_frames`; 1800 silent
-  frames at the 900-frame/15s battery grace). That bound is strictly
-  above the clean mines benchmark's longest inert-probe lull
-  (~1286 frames, 601->1887, 33-35 candidates exhausted) with ~514 frames
-  of margin, so clean mines stays advisory, while a genuinely static or
-  soft-locked world still gates at frame 1801, well inside the
-  5000-frame budget. Gating applies once every candidate has been tried,
+  retries) instead report the `frozen_world_idle` diagnostic, detail
+  "idle with N untried candidate(s) — waiting for input?", "idle with 0
+  untried candidates — input reacted recently; waiting for input?", or
+  "idle with 0 untried candidates — surface exhausted but explorer is
+  still probing; waiting for input?". Surface exhaustion alone is not
+  evidence that input stopped, but continued probing is bounded: the
+  probing advisory lasts at most twice the grace window (2 *
+  `frozen_grace_frames`; 1800 silent frames at the 900-frame/15s battery
+  grace). The bounded horizon remains well inside the 5000-frame budget.
+  The classification applies to both the `frozen_world` and
+  `frozen_world_idle` diagnostics once every candidate has been tried,
   no recent reaction is recorded, and either the explorer has stopped
   probing (no emitted action within the same 300-frame margin) or the
   silent streak exceeds the bounded probing grace; non-explorer bots
-  that carry no coverage gate as before. The phantom-write path keeps
+  that carry no coverage use the plain `frozen_world` diagnostic. The phantom-write path keeps
   the same 1800-frame probing bound and still protects genuinely
   probe-active worlds, but applies two intentional refinements: a
   reaction observed before the current phantom streak only explains
@@ -531,7 +529,7 @@ recorded key substituted at least one token; unused keys reject at load), and
   frozen path intentionally keeps the raw pre-streak reaction signal
   (clean menus and loading screens rely on it). Stepping-digest
   `_meta.stepping` and phantom-write details remain on `frozen_world`
-  only.
+  only; neither diagnostic ever gates the verdict.
 - `capability_census` (absent on crash stubs): load-time capability
   rows captured before bot/oracle registration — absence never
   means "no census"

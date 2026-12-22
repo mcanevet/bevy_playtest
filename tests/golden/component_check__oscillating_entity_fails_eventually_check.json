@@ -200,6 +200,17 @@
     ],
     "places_reached": 1
   },
+  "diagnostics": [
+    {
+      "count": 1,
+      "detail": "phantom transform writes for 150 frames — idle with 19 untried candidate(s) — waiting for input?",
+      "first_frame": 179,
+      "last_detail": "phantom transform writes for 150 frames — idle with 19 untried candidate(s) — waiting for input?",
+      "last_frame": 179,
+      "rule": "frozen_world_idle",
+      "target": "world"
+    }
+  ],
   "entities_on_screen": {
     "camera": null,
     "cameras_eligible": 0,
@@ -218,7 +229,7 @@
   "finding_summary": {
     "gating": 1,
     "near_misses": [],
-    "warn_only": 1
+    "warn_only": 0
   },
   "frame_count": 180,
   "game_build_profile": "debug",
@@ -415,15 +426,6 @@
     ]
   },
   "violations": [
-    {
-      "count": 1,
-      "detail": "phantom transform writes for 150 frames — idle with 19 untried candidate(s) — waiting for input?",
-      "first_frame": 179,
-      "last_detail": "phantom transform writes for 150 frames — idle with 19 untried candidate(s) — waiting for input?",
-      "last_frame": 179,
-      "rule": "frozen_world_idle",
-      "target": "world"
-    },
     {
       "count": 1,
       "detail": "authored intent missed its 2s deadline (~120 frames): the predicate never held. The check was authored as game intent and the game failed to fulfill it in time",

@@ -71,7 +71,7 @@ fn frozen_world_reports_exactly_one_violation() {
     let report = run_scenario(&mut app, &scenario).unwrap();
 
     let frozen: Vec<_> = report
-        .violations
+        .diagnostics
         .iter()
         .filter(|v| v.rule.as_str().contains("frozen"))
         .collect();
@@ -113,12 +113,12 @@ fn liveness_timeout_config_must_be_honored() {
     let short_report = run(&short);
     let long_report = run(&long);
     let short_frozen = short_report
-        .violations
+        .diagnostics
         .iter()
         .filter(|v| v.rule.as_str().contains("frozen"))
         .count();
     let long_frozen = long_report
-        .violations
+        .diagnostics
         .iter()
         .filter(|v| v.rule.as_str().contains("frozen"))
         .count();
