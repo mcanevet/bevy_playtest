@@ -54,7 +54,7 @@ fn press_on_frame_zero_reaches_update_in_same_frame() {
     let _slot = common::run_slot();
     let scenario = scenario(
         r#"{"bot":{"type":"scripted","key_presses":[{"frame":0,"key":"KeyW","hold_frames":1}]},
-            "duration_s":0.2,"tps":60,"liveness":{"timeout_s":5.0}}"#,
+            "duration_s":0.2,"tps":60,"liveness":{"timeout_s":0.2}}"#,
     );
     let mut app = App::new();
     observable_entity(&mut app);
@@ -76,7 +76,7 @@ fn press_on_final_frame_reaches_button_input() {
     // 0.1s at 60 tps = 6 ticks; frame 5 is the final frame.
     let scenario = scenario(
         r#"{"bot":{"type":"scripted","key_presses":[{"frame":5,"key":"KeyW","hold_frames":1}]},
-            "duration_s":0.1,"tps":60,"liveness":{"timeout_s":5.0}}"#,
+            "duration_s":0.1,"tps":60,"liveness":{"timeout_s":0.1}}"#,
     );
     let mut app = App::new();
     observable_entity(&mut app);
@@ -130,7 +130,7 @@ fn click_plus_motion_in_one_frame_both_arrive_same_frame() {
         r#"{"bot":{"type":"scripted",
             "mouse_clicks":[{"frame":2,"x":100.0,"y":100.0,"button":"left","hold_frames":1}],
             "mouse_motion":[{"frame":2,"dx":10.0,"dy":5.0,"repeat_frames":1}]},
-            "duration_s":0.2,"tps":60,"liveness":{"timeout_s":5.0}}"#,
+            "duration_s":0.2,"tps":60,"liveness":{"timeout_s":0.2}}"#,
     );
     let mut app = App::new();
     app.add_plugins(bevy::MinimalPlugins);
@@ -173,7 +173,7 @@ fn fixed_update_reader_sees_input_at_30_60_120_tps() {
         let _slot = common::run_slot();
         let json = format!(
             r#"{{"bot":{{"type":"scripted","key_presses":[{{"frame":2,"key":"KeyW","hold_frames":30}}]}},
-                "duration_s":0.5,"tps":{tps},"liveness":{{"timeout_s":5.0}}}}"#
+                "duration_s":0.5,"tps":{tps},"liveness":{{"timeout_s":0.5}}}}"#
         );
         let scenario = scenario(&json);
         let mut app = App::new();

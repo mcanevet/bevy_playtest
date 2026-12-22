@@ -95,7 +95,7 @@ const WITNESSED: &str = r#"{
   "duration_s": 3.0,
   "end_when_all_witnessed": true,
   "observation_window_s": 0.2,
-  "liveness": {"timeout_s": 10.0},
+  "liveness": {"timeout_s": 3.0},
   "invariants": [
     {"name": "entered", "rule": "resource_check", "resource": "Progress",
      "path": "stage", "check": "ge", "value": 1, "eventually_s": 1.0}
@@ -144,7 +144,7 @@ fn button_input_without_game_witness_is_not_consumed() {
           ]},
           "tps": 60,
           "duration_s": 0.3,
-          "liveness": {"timeout_s": 10.0},
+          "liveness": {"timeout_s": 0.3},
           "invariants": []
         }"#,
     );
@@ -214,7 +214,7 @@ fn expected_failure_runs_to_last_deadline_and_suppresses_dependent_miss() {
           "duration_s": 0.6,
           "end_when_all_witnessed": true,
           "observation_window_s": 0.0,
-          "liveness": {"timeout_s": 10.0},
+          "liveness": {"timeout_s": 0.6},
           "invariants": [
             {"name": "entered", "rule": "resource_check", "resource": "Progress",
              "path": "stage", "check": "ge", "value": 1, "eventually_s": 0.1},
@@ -293,7 +293,7 @@ fn unrelated_error_makes_expected_failure_twin_fail() {
           "bot": {"type": "scripted", "passive": true},
           "tps": 60,
           "duration_s": 0.6,
-          "liveness": {"timeout_s": 10.0},
+          "liveness": {"timeout_s": 0.6},
           "invariants": [
             {"name": "entered", "rule": "resource_check", "resource": "Progress",
              "path": "stage", "check": "ge", "value": 1, "eventually_s": 0.1}

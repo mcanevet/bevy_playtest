@@ -14,7 +14,11 @@
   - `{"game_failure": {first_unmet, tick, observed, last_input}}` — a
     gate fired or a deadline was missed
   - `{"crash": {phase, message, location}}` — panic or abnormal child
-    death
+    death. `phase` is `setup` (panic in plugin `finish`/`cleanup` or
+    other setup work, or the plugin-readiness wall deadline), `prelude`,
+    `run`, or `finalize`; panics before the takeover owns setup (for
+    example plugin `build`) still unwind with no report while preserving
+    their stderr diagnostics.
   - `{"config_rejected": {errors: [string]}}` — scenario/env rejected;
     the takeover writes the report
   - `{"inconclusive": {reason}}` — emitted for missing readiness

@@ -8,12 +8,12 @@
 //!   run is active; the previous hook is suppressed only inside a caught
 //!   section guaranteed to become a report/outcome (so standard panic
 //!   output cannot displace the takeover's first-10-lines stderr block).
-//!   Setup panics and uncaught unwinds still chain to the previous hook.
-//!   Panics outside an active run (before
-//!   acquisition or after release) are DROPPED — there is no honest
-//!   owner to attribute them to. A setup-phase panic unwinds OUT of
-//!   `run_scenario` to the caller (setup is not catch_unwind-guarded),
-//!   so it is never silently lost — the caller observes it directly.
+//!   Panics before the takeover owns setup (e.g. plugin build) and
+//!   uncaught unwinds still chain to the previous hook. Panics outside an
+//!   active run (before acquisition or after release) are DROPPED — there
+//!   is no honest owner to attribute them to. Panics in plugin
+//!   finish/cleanup or post-install setup are caught by the driver and
+//!   become a `Crash { phase: "setup" }` report.
 //! - Logs: a tracing Subscriber layer capturing ERROR/WARN events.
 //! - Storage is process-global (NOT thread-local) so events emitted on
 //!   worker threads (IoTaskPool asset tasks, compute systems) reach the
@@ -156,11 +156,10 @@ pub fn with_active_run_mutex_locked_for_test<R>(f: impl FnOnce() -> R) -> R {
 }
 
 /// True only while a panic will be caught and converted into a report /
-/// takeover outcome. Panics outside this window (setup/finish/cleanup,
-/// or anything unwinding out of `run_scenario`) chain to the previous
+/// takeover outcome. Panics outside this window (before the takeover owns
+/// setup, or anything unwinding out of `run_scenario`) chain to the previous
 /// panic hook so their text still reaches stderr/diagnosis.
-static PANIC_OUTCOME_OWNED: std::sync::atomic::AtomicBool =
-    std::sync::atomic::AtomicBool::new(false);
+static PANIC_OUTCOME_OWNED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
 /// RAII marker claiming panic hook output suppression for a caught
 /// run-loop or lint-probe section.
@@ -168,7 +167,7 @@ pub(crate) struct PanicOutputOwned;
 
 impl Drop for PanicOutputOwned {
     fn drop(&mut self) {
-        PANIC_OUTCOME_OWNED.store(false, std::sync::atomic::Ordering::Release);
+        PANIC_OUTCOME_OWNED.fetch_sub(1, std::sync::atomic::Ordering::Release);
     }
 }
 
@@ -176,7 +175,7 @@ impl Drop for PanicOutputOwned {
 /// call this around a `catch_unwind` that converts the panic into a
 /// report/outcome.
 pub(crate) fn own_panic_output() -> PanicOutputOwned {
-    PANIC_OUTCOME_OWNED.store(true, std::sync::atomic::Ordering::Release);
+    PANIC_OUTCOME_OWNED.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
     PanicOutputOwned
 }
 
@@ -642,7 +641,7 @@ pub fn install_panic_hook() {
             // there is no honest owner to attribute it to. (The run
             // loop unwinds into catch_unwind which reports the crash
             // regardless, so a main-loop panic is never lost.)
-            let owned = PANIC_OUTCOME_OWNED.load(std::sync::atomic::Ordering::Acquire);
+            let owned = PANIC_OUTCOME_OWNED.load(std::sync::atomic::Ordering::Acquire) > 0;
             let mut captured = false;
             if let Ok(mut guard) = ACTIVE_RUN.try_lock() {
                 if let Some(run) = guard.as_mut() {
@@ -663,10 +662,10 @@ pub fn install_panic_hook() {
                 record_capture_loss();
             }
             // Suppress the previous hook only when this panic is
-            // guaranteed to become a report/outcome (the caught run
-            // loop or lint probe). Setup/finish/cleanup panics and any
-            // unwind without a report keep the standard panic text for
-            // stderr and battery diagnosis.
+            // guaranteed to become a report/outcome (caught setup, run
+            // loop, or lint probe). Pre-setup and any unwind without a
+            // report keep the standard panic text for stderr and battery
+            // diagnosis.
             if !(captured && owned) {
                 prev(info);
             }
@@ -845,5 +844,28 @@ mod tests {
         );
         assert_eq!(entries[0].rule, "log_error");
         assert_eq!(entries[0].target, "my_game::physics");
+    }
+}
+
+#[cfg(test)]
+mod panic_output_ownership_tests {
+    use super::*;
+
+    #[test]
+    fn nested_panic_output_ownership_keeps_outer_scope_owned() {
+        let outer = own_panic_output();
+        {
+            let _inner = own_panic_output();
+            assert!(PANIC_OUTCOME_OWNED.load(std::sync::atomic::Ordering::Acquire) > 0);
+        }
+        assert!(
+            PANIC_OUTCOME_OWNED.load(std::sync::atomic::Ordering::Acquire) > 0,
+            "dropping inner owner must not clear outer ownership"
+        );
+        drop(outer);
+        assert_eq!(
+            PANIC_OUTCOME_OWNED.load(std::sync::atomic::Ordering::Acquire),
+            0
+        );
     }
 }

@@ -12,8 +12,8 @@
 //! fixed slot table: slot 0 is the main world and each existing sub-app gets
 //! its own slot, preserving distinct per-app handlers. `run_scenario_inner`
 //! installs wrappers after plugins finish/clean up and restores each world's
-//! original handler and resource presence at run end, including early returns
-//! and unwinds caught around the installed body. Limitation: more than
+//! original handler and resource presence explicitly after the catch_unwind
+//! scopes that own the installed body. Limitation: more than
 //! [`WRAPPER_SLOTS`] worlds, or a world that replaces `FallbackErrorHandler`
 //! after installation / a brand-new sub-app inserted later, bypasses wrapping
 //! for that world. Only one run is active per process (enforced by the sink run
@@ -175,36 +175,10 @@ pub(crate) fn install(app: &mut App) -> HandlerRestoration {
     restoration
 }
 
-/// RAII guard: restores every wrapped world's original handler and resource
-/// presence on every return or unwind path after installation.
-pub(crate) struct ErrorHandlerGuard {
-    app: *mut App,
-    restoration: Option<HandlerRestoration>,
-}
-
-impl Drop for ErrorHandlerGuard {
-    fn drop(&mut self) {
-        if let Some(restoration) = self.restoration.take() {
-            // SAFETY: the guard is created from the `&mut App` passed to the
-            // driver and is dropped before that borrow's owner (the `App`) is
-            // used again or dropped; the driver does not install a second guard
-            // over the same app.
-            restore(unsafe { &mut *self.app }, restoration);
-        }
-    }
-}
-
-/// Install wrappers and return a guard that restores them on drop.
-pub(crate) fn install_guard(app: &mut App) -> ErrorHandlerGuard {
-    let restoration = install(app);
-    ErrorHandlerGuard {
-        app: app as *mut App,
-        restoration: Some(restoration),
-    }
-}
-
 /// Restore every wrapped world's original handler and resource presence.
-fn restore(app: &mut App, restoration: HandlerRestoration) {
+/// The driver owns the sole `&mut App` and calls this explicitly after its
+/// setup/loop catch_unwind scopes, avoiding any raw-pointer guard.
+pub(crate) fn restore(app: &mut App, restoration: HandlerRestoration) {
     INSERTED_RESOURCE.store(false, Ordering::Release);
     for sub_app in app.sub_apps_mut().iter_mut() {
         let world = sub_app.world_mut();

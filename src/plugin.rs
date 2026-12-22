@@ -1002,12 +1002,9 @@ fn ensure_lint_probe(
 ) -> Vec<crate::scenario::ScenarioError> {
     use crate::scenario::ScenarioError;
 
-    while matches!(app.plugins_state(), bevy_app::PluginsState::Adding) {
-        bevy_tasks::tick_global_task_pools_on_main_thread();
-    }
-    if matches!(app.plugins_state(), bevy_app::PluginsState::Ready) {
-        app.finish();
-        app.cleanup();
+    let deadline = std::time::Instant::now() + crate::driver::PLUGIN_READINESS_DEADLINE;
+    if let Err(reason) = crate::driver::finish_plugins_until(app, deadline) {
+        return vec![ScenarioError::Rejected(reason)];
     }
     app.update();
 
@@ -1050,12 +1047,9 @@ fn lint_registry_probe(
     // Finish plugin building exactly like the frame loop would, then
     // run exactly ONE warm-up update: Startup schedules execute and
     // their entities exist for the instance-level checks below.
-    while matches!(app.plugins_state(), bevy_app::PluginsState::Adding) {
-        bevy_tasks::tick_global_task_pools_on_main_thread();
-    }
-    if matches!(app.plugins_state(), bevy_app::PluginsState::Ready) {
-        app.finish();
-        app.cleanup();
+    let deadline = std::time::Instant::now() + crate::driver::PLUGIN_READINESS_DEADLINE;
+    if let Err(reason) = crate::driver::finish_plugins_until(app, deadline) {
+        return vec![ScenarioError::Rejected(reason)];
     }
     app.update();
 

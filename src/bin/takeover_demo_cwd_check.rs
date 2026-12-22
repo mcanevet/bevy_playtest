@@ -21,6 +21,7 @@
 //! - exit 2: cwd still IS the parent's working directory.
 //! - exit 3: HOME was not repointed at the cwd.
 //! - exit 4: cwd-relative reads were blinded by the isolation.
+//! - exit 5: the fresh XDG save directories were missing, non-empty, or unwritable.
 //!
 //! Deliberately NOT an App run (same rationale as
 //! `takeover_demo_noop`): the test observes WHERE the child writes,
@@ -75,5 +76,23 @@ fn main() {
              cwd — the symlink tree did not preserve cwd-relative reads"
         );
         std::process::exit(4);
+    }
+    for key in ["XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME"] {
+        let Some(val) = std::env::var_os(key) else {
+            eprintln!("cwd_check FAILED: {key} not set by battery isolation");
+            std::process::exit(5);
+        };
+        let path = std::path::PathBuf::from(val);
+        let real = std::fs::canonicalize(&path).expect("canonicalize XDG save dir");
+        if real == cwd_real || real == repo_real || !real.is_dir() {
+            eprintln!("cwd_check FAILED: {key} is not a distinct fresh directory: {path:?}");
+            std::process::exit(5);
+        }
+        let count = std::fs::read_dir(&real).expect("read XDG save dir").count();
+        if count != 0 {
+            eprintln!("cwd_check FAILED: {key} was not fresh (contains {count} entries)");
+            std::process::exit(5);
+        }
+        std::fs::write(real.join("xdg_marker.txt"), b"xdg").expect("write XDG marker");
     }
 }

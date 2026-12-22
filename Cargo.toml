@@ -276,7 +276,7 @@ required-features = ["takeover"]
 
 # Negative-control crash child for the battery's diagnosis
 # regression: a GENERIC panic (no GPU marker substring) must keep
-# the plain NoReport verdict — detection must never mask other
+# the plain Crashed verdict — detection must never mask other
 # failures. See tests/it/battery.rs:
 # generic_panic_keeps_plain_no_report_failure.
 [[bin]]
@@ -302,6 +302,16 @@ required-features = ["takeover"]
 [[bin]]
 name = "takeover_demo_setup_panic"
 path = "src/bin/takeover_demo_setup_panic.rs"
+required-features = ["takeover"]
+
+[[bin]]
+name = "takeover_demo_build_panic"
+path = "src/bin/takeover_demo_build_panic.rs"
+required-features = ["takeover"]
+
+[[bin]]
+name = "takeover_demo_output_spam"
+path = "src/bin/takeover_demo_output_spam.rs"
 required-features = ["takeover"]
 
 # Grandchild-holding-pipe child for the battery's bounded-drain

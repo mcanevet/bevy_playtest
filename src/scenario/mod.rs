@@ -107,8 +107,7 @@ impl BotOverrides {
 }
 
 /// A playtest scenario.
-#[derive(Deserialize, Serialize, Clone, Debug)]
-#[serde(deny_unknown_fields)]
+#[derive(Serialize, Clone, Debug)]
 pub struct Scenario {
     /// Stable scenario name. Optional for plain playtests; required when
     /// a report needs to be attributable to a named case.
@@ -306,6 +305,141 @@ pub struct Scenario {
     /// runaway guard, never a soak budget).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub settle_deadline_s: Option<f64>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawLivenessConfig {
+    #[serde(default)]
+    mode: LivenessMode,
+    #[serde(default)]
+    timeout_s: Option<f32>,
+    #[serde(default)]
+    progress: ProgressConfig,
+}
+
+/// Raw wire shape for [`Scenario`], used to normalize an OMITTED liveness
+/// timeout to the effective default (`min(default_timeout, duration_s)`).
+/// Explicit `timeout_s` values are carried verbatim so validation can reject
+/// values greater than `duration_s`.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ScenarioRaw {
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default)]
+    bot: Option<BotConfig>,
+    #[serde(default)]
+    bots: Vec<BotConfig>,
+    #[serde(default = "default_tps")]
+    tps: u32,
+    #[serde(default = "default_true")]
+    simulated_time: bool,
+    #[serde(default = "default_true")]
+    single_threaded: bool,
+    #[serde(default)]
+    strict_warnings: bool,
+    #[serde(default = "default_true")]
+    prelude_errors_gate: bool,
+    #[serde(default)]
+    required: bool,
+    #[serde(default)]
+    end_when_all_witnessed: bool,
+    #[serde(default)]
+    observation_window_s: Option<f32>,
+    #[serde(default = "default_duration")]
+    duration_s: f32,
+    #[serde(default)]
+    invariants: Vec<Invariant>,
+    #[serde(default)]
+    captures: Vec<CaptureSpec>,
+    #[serde(default)]
+    captures_root: Option<String>,
+    #[serde(default)]
+    captures_resolution: Option<(u32, u32)>,
+    #[serde(default)]
+    oracles: Option<Vec<String>>,
+    #[serde(default)]
+    liveness: Option<RawLivenessConfig>,
+    #[serde(default)]
+    verify_replay: bool,
+    #[serde(default)]
+    ensure: Option<EnsureSpec>,
+    #[serde(default)]
+    explore_captures: Option<usize>,
+    #[serde(default)]
+    record_digest: bool,
+    #[serde(default)]
+    snapshot_replay: bool,
+    #[serde(default)]
+    schedule_shuffle_seed: Option<u64>,
+    #[serde(default)]
+    settle_assets: bool,
+    #[serde(default)]
+    settle_deadline_s: Option<f64>,
+}
+
+impl<'de> Deserialize<'de> for Scenario {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let raw = ScenarioRaw::deserialize(deserializer)?;
+        let liveness = match raw.liveness {
+            Some(raw_liveness) => {
+                let mut liveness = LivenessConfig {
+                    mode: raw_liveness.mode,
+                    timeout_s: raw_liveness
+                        .timeout_s
+                        .unwrap_or_else(default_liveness_timeout),
+                    progress: raw_liveness.progress,
+                };
+                if raw_liveness.timeout_s.is_none() {
+                    normalize_default_timeout(&mut liveness, raw.duration_s);
+                }
+                liveness
+            }
+            None => {
+                let mut liveness = LivenessConfig::default();
+                normalize_default_timeout(&mut liveness, raw.duration_s);
+                liveness
+            }
+        };
+        Ok(Self {
+            name: raw.name,
+            bot: raw.bot,
+            bots: raw.bots,
+            tps: raw.tps,
+            simulated_time: raw.simulated_time,
+            single_threaded: raw.single_threaded,
+            strict_warnings: raw.strict_warnings,
+            prelude_errors_gate: raw.prelude_errors_gate,
+            required: raw.required,
+            end_when_all_witnessed: raw.end_when_all_witnessed,
+            observation_window_s: raw.observation_window_s,
+            duration_s: raw.duration_s,
+            invariants: raw.invariants,
+            captures: raw.captures,
+            captures_root: raw.captures_root,
+            captures_resolution: raw.captures_resolution,
+            oracles: raw.oracles,
+            liveness,
+            verify_replay: raw.verify_replay,
+            ensure: raw.ensure,
+            explore_captures: raw.explore_captures,
+            record_digest: raw.record_digest,
+            snapshot_replay: raw.snapshot_replay,
+            schedule_shuffle_seed: raw.schedule_shuffle_seed,
+            settle_assets: raw.settle_assets,
+            settle_deadline_s: raw.settle_deadline_s,
+        })
+    }
+}
+
+fn normalize_default_timeout(liveness: &mut LivenessConfig, duration_s: f32) {
+    if duration_s.is_finite() && duration_s > 0.0 {
+        liveness.timeout_s = liveness.timeout_s.min(duration_s);
+    }
 }
 
 impl Scenario {
@@ -1298,4 +1432,5 @@ pub use crate::settle::{
     Pass, PlaytestSettleReady, ReplayPass, DEFAULT_SETTLE_DEADLINE_S, MAX_SETTLE_DEADLINE_S,
 };
 pub use keys::*;
+pub(crate) use validate::seconds_to_ticks_ceil;
 pub use validate::*;

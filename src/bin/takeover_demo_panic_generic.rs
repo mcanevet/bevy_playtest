@@ -4,7 +4,7 @@
 //! panic message — one WITHOUT the GPU marker substring — to
 //! stderr and dies with the standard Rust panic exit code (101)
 //! and no report. The battery must treat it EXACTLY as before:
-//! the plain `BatteryError::NoReport` verdict, never the GPU
+//! the plain `BatteryError::Crashed` verdict, never the GPU
 //! remediation (detection must not mask or rewrite other
 //! failures).
 //!

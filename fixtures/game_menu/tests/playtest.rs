@@ -54,7 +54,7 @@ mod synthetic_journey {
       "duration_s": 7.0,
       "end_when_all_witnessed": true,
       "observation_window_s": 0.5,
-      "liveness": {"timeout_s": 9.0},
+      "liveness": {"timeout_s": 7.0},
       "invariants": [
         {"name": "entered", "rule": "resource_check", "resource": "PlaytestProgress",
          "path": "stage", "check": "ge", "value": 1, "eventually_s": 3.0},
@@ -71,7 +71,7 @@ mod synthetic_journey {
       "duration_s": 7.0,
       "end_when_all_witnessed": true,
       "observation_window_s": 0.0,
-      "liveness": {"timeout_s": 9.0},
+      "liveness": {"timeout_s": 7.0},
       "invariants": [
         {"name": "entered", "rule": "resource_check", "resource": "PlaytestProgress",
          "path": "stage", "check": "ge", "value": 1, "eventually_s": 3.0},
@@ -94,7 +94,7 @@ mod synthetic_journey {
       "duration_s": 7.0,
       "end_when_all_witnessed": true,
       "observation_window_s": 0.0,
-      "liveness": {"timeout_s": 9.0},
+      "liveness": {"timeout_s": 7.0},
       "invariants": [
         {"name": "entered", "rule": "resource_check", "resource": "PlaytestProgress",
          "path": "stage", "check": "ge", "value": 1, "eventually_s": 3.0},

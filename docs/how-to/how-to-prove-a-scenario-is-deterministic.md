@@ -44,8 +44,8 @@ The lower-level `"schedule_shuffle_seed": 1` scenario field applies
 
 Limits and semantics:
 
-- Requires `single_threaded: true` (the executor must respect the shuffled
-  topological order).
+- Requires `single_threaded: true` (validated at load; the executor must
+  respect the shuffled topological order).
 - Seeded bots and single-threaded execution pin bot RNG and engine thread
   scheduling. Game-owned OS randomness (`rand::rng()`, `getrandom`) and
   direct wall-clock/`SystemTime` reads are NOT universally intercepted;

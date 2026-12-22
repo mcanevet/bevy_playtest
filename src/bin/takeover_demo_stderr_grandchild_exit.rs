@@ -9,7 +9,7 @@
 //! EOF. The battery's stderr drain must be BOUNDED and detach on
 //! grace expiry instead of joining forever (see `StderrTee::drain`
 //! in src/battery.rs): the verdict must still arrive on time, as
-//! plain NoReport (the child's stderr carries no GPU marker).
+//! plain Crashed (the child's stderr carries no GPU marker).
 //!
 //! The grandchild re-invokes THIS binary with `--park` and sleeps a
 //! bounded interval (not forever), so no stray process meaningfully
@@ -28,6 +28,9 @@
 //! mask a future removal of `required-features`).
 fn main() {
     if std::env::args().any(|a| a == "--park") {
+        if let Some(path) = std::env::var_os("BATTERY_TEST_PID_FILE") {
+            let _ = std::fs::write(path, std::process::id().to_string());
+        }
         // Grandchild: hold the inherited stderr pipe open by doing
         // nothing with it for a bounded interval, then exit. The
         // interval must DWARF the test's elapsed-time bound (10s)

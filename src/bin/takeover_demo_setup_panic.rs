@@ -1,8 +1,8 @@
 //! Setup-phase panic child for panic-hook suppression regressions: the
 //! active run is acquired before plugin finish/cleanup, and this
-//! plugin panics in `finish()` so the panic unwinds out of
-//! `run_scenario` with no report. Its panic text must still reach
-//! stderr for diagnosis (including the battery's GPU-panic parser).
+//! plugin panics in `finish()`. The driver catches it and writes a
+//! `Crash { phase: "setup" }` report; its panic text also reaches stderr
+//! via the takeover outcome block.
 #[cfg(feature = "takeover")]
 fn main() {
     use bevy_app::prelude::*;

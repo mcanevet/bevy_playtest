@@ -306,6 +306,9 @@ pub fn replay_scenario_with_inputs(
 ) -> Scenario {
     let mut regression = scenario.clone();
     regression.duration_s = duration_s;
+    if duration_s.is_finite() && duration_s > 0.0 {
+        regression.liveness.timeout_s = regression.liveness.timeout_s.min(duration_s);
+    }
     // R2 (memo §6): single-bot regression reconstruction — the
     // input-minimizer operates on ONE stream of labeled inputs,
     // so the regression replay is the SINGULAR-bot form. A

@@ -214,8 +214,14 @@ impl StderrTee {
     /// behind the shared `Arc`, so the returned clone is still
     /// whatever the tee managed to copy, and the run must conclude
     /// with its verdict rather than hang on `join`.
-    fn drain(mut self) -> Vec<u8> {
-        if self.eof.recv_timeout(TEE_EOF_GRACE).is_ok() {
+    fn drain(mut self, deadline: Option<std::time::Instant>) -> Vec<u8> {
+        let wait = match deadline {
+            Some(deadline) => deadline
+                .saturating_duration_since(std::time::Instant::now())
+                .min(TEE_EOF_GRACE),
+            None => TEE_EOF_GRACE,
+        };
+        if self.eof.recv_timeout(wait).is_ok() {
             // EOF observed: the thread is about to return, so this
             // join is a formality (never unbounded).
             if let Some(join) = self.join.take() {
@@ -339,9 +345,17 @@ pub enum BatteryError {
     Spawn(String),
     /// The game did not finish within the timeout (soft-lock/loop).
     Timeout { timeout_secs: u64 },
-    /// No report was written (game died before the takeover could
-    /// report — includes the exit code).
+    /// The configured timeout cannot be represented as a deadline on this
+    /// platform (so the watchdog cannot be armed safely).
+    InvalidTimeout { timeout_secs: u64 },
+    /// No report was written but the child exited cleanly (exit 0):
+    /// distinct from a crash.
     NoReport { exit_code: Option<i32> },
+    /// The child died (nonzero exit or signal) before writing a report.
+    Crashed {
+        exit_code: Option<i32>,
+        signal: Option<i32>,
+    },
     /// No report was written AND the buffered child stderr matches
     /// bevy_render's GPU-adapter panic (`initialize_renderer`'s
     /// `GPU_NOT_FOUND_ERROR_MESSAGE`). Headless≠GPU-less:
@@ -377,12 +391,24 @@ impl std::fmt::Display for BatteryError {
             Self::Timeout { timeout_secs } => {
                 write!(f, "run timed out after {timeout_secs}s (hung game?)")
             }
+            Self::InvalidTimeout { timeout_secs } => write!(
+                f,
+                "battery timeout_secs {timeout_secs} is not representable as a deadline \
+                 on this platform — refusing to run without a watchdog"
+            ),
             Self::NoReport { exit_code } => write!(
                 f,
-                "game exited ({exit_code:?}) without writing a playtest report — \
-                 it likely crashed before the takeover took over. Its stdout/stderr \
-                 are captured by the failing test output (use --test-threads=1 if \
-                 interleaving hides them)."
+                "game exited cleanly ({exit_code:?}) without writing a playtest \
+                 report — the takeover never ran. Its stdout/stderr are captured \
+                 by the failing test output (use --test-threads=1 if interleaving \
+                 hides them)."
+            ),
+            Self::Crashed { exit_code, signal } => write!(
+                f,
+                "game crashed (exit code {exit_code:?}, signal {signal:?}) without \
+                 writing a playtest report — it likely died before the takeover \
+                 took over. Its stdout/stderr are captured by the failing test \
+                 output (use --test-threads=1 if interleaving hides them)."
             ),
             Self::GpuMissing { exit_code } => write!(
                 f,
@@ -599,6 +625,16 @@ pub(crate) fn run_with_duration(
     std::fs::create_dir_all(&child_cwd)
         .map_err(|e| BatteryError::Spawn(format!("cannot create battery child cwd: {e}")))?;
     populate_symlink_tree(&child_cwd);
+    // A fresh save directory for per-user data/config/cache lookups (XDG),
+    // separate from the read-through cwd symlink tree so a game using its
+    // platform save location cannot write through a symlink into the host.
+    let child_data_dir = dir.join("save").join("data");
+    let child_config_dir = dir.join("save").join("config");
+    let child_cache_dir = dir.join("save").join("cache");
+    for save_dir in [&child_data_dir, &child_config_dir, &child_cache_dir] {
+        std::fs::create_dir_all(save_dir)
+            .map_err(|e| BatteryError::Spawn(format!("cannot create battery save dir: {e}")))?;
+    }
 
     let mut scenario_arg = config.scenario.clone();
 
@@ -615,6 +651,9 @@ pub(crate) fn run_with_duration(
                 .map_err(|e| BatteryError::Spawn(format!("parse scenario {scenario_arg}: {e}")))?
         };
         scenario.duration_s = duration_s;
+        if duration_s.is_finite() && duration_s > 0.0 {
+            scenario.liveness.timeout_s = scenario.liveness.timeout_s.min(duration_s);
+        }
         let path = dir.join("scenario.duration.json");
         let json = serde_json::to_string_pretty(&scenario)
             .map_err(|e| BatteryError::Spawn(format!("serialize scenario variant: {e}")))?;
@@ -717,9 +756,26 @@ pub(crate) fn run_with_duration(
     // the stderr tee: stdout still inherited, stderr PIPED so the
     // tee thread can forward it live and buffer a copy for the
     // failure path (see `tee_child_stderr`).
-    cmd.current_dir(&child_cwd).env("HOME", &child_cwd);
+    cmd.current_dir(&child_cwd)
+        .env("HOME", &child_cwd)
+        .env("XDG_DATA_HOME", &child_data_dir)
+        .env("XDG_CONFIG_HOME", &child_config_dir)
+        .env("XDG_CACHE_HOME", &child_cache_dir);
     cmd.stdout(std::process::Stdio::inherit());
     cmd.stderr(std::process::Stdio::piped());
+    // Put the child in its own process group on Unix so the watchdog can
+    // kill the whole tree (grandchildren included), not just the root pid.
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        cmd.process_group(0);
+    }
+
+    let deadline = std::time::Instant::now()
+        .checked_add(std::time::Duration::from_secs(config.timeout_secs))
+        .ok_or(BatteryError::InvalidTimeout {
+            timeout_secs: config.timeout_secs,
+        })?;
 
     let mut child = cmd
         .spawn()
@@ -734,8 +790,8 @@ pub(crate) fn run_with_duration(
 
     // Wall-clock watchdog: the run is deterministic and bounded by its
     // duration_s, but a game that blocks forever must fail the test,
-    // not CI.
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(config.timeout_secs);
+    // not CI. One parent-owned representable deadline covers the child and
+    // the bounded stderr drain below (overflow was rejected above).
     let status = loop {
         let Some(status) = child
             .try_wait()
@@ -768,27 +824,42 @@ pub(crate) fn run_with_duration(
         };
         break status;
     };
+    // Child reaped: kill any leftover process-group members (stalled
+    // grandchildren) before draining, so they cannot hold the stderr pipe
+    // for the grace window or outlive the run.
+    #[cfg(unix)]
+    kill_process_group(child.id());
     // Child reaped: the tail drives the no-report diagnosis below,
-    // so here the tee IS drained — BOUNDED by `TEE_EOF_GRACE` (a
-    // grandchild may still hold the pipe's write end). On grace
-    // expiry the tee thread is leaked deliberately: the tail it
-    // copied so far is still returned. (The timeout path above
-    // drops the tee WITHOUT draining — its verdict does not need
-    // the tail, and waiting the grace there would only delay it.)
-    let stderr_tail = stderr_tee.map(StderrTee::drain);
+    // so here the tee IS drained — BOUNDED by the remaining parent
+    // deadline and `TEE_EOF_GRACE` (a grandchild could still hold the
+    // pipe's write end). On expiry the tee thread is leaked deliberately:
+    // the tail it copied so far is still returned. (The timeout path above
+    // drops the tee WITHOUT draining — its verdict does not need the tail.)
+    let stderr_tail = stderr_tee.map(|tee| tee.drain(Some(deadline)));
 
     // GPU-panic diagnosis: a no-report death whose stderr matches
     // bevy_render's adapter panic gets a NAMED failure with
     // remediation guidance; any other death keeps the generic
-    // NoReport message — detection must never mask other failures.
+    // NoReport (clean exit) / Crashed (nonzero or signal) message —
+    // detection must never mask other failures.
     let bytes = std::fs::read(&report_path).map_err(|_| {
         if stderr_tail.as_deref().is_some_and(stderr_reports_gpu_panic) {
             BatteryError::GpuMissing {
                 exit_code: status.code(),
             }
         } else {
-            BatteryError::NoReport {
-                exit_code: status.code(),
+            let exit_code = status.code();
+            #[cfg(unix)]
+            let signal = {
+                use std::os::unix::process::ExitStatusExt;
+                status.signal()
+            };
+            #[cfg(not(unix))]
+            let signal = None;
+            if exit_code == Some(0) && signal.is_none() {
+                BatteryError::NoReport { exit_code }
+            } else {
+                BatteryError::Crashed { exit_code, signal }
             }
         }
     })?;
@@ -1115,6 +1186,8 @@ fn kill_process(child: &mut std::process::Child) {
             .args(["/PID", &child.id().to_string(), "/T", "/F"])
             .status();
     }
+    #[cfg(unix)]
+    kill_process_group(child.id());
     // Portable direct kill of OUR child (SIGKILL on Unix,
     // TerminateProcess on Windows): no PATH lookup, no external
     // binary to be missing.
@@ -1122,6 +1195,16 @@ fn kill_process(child: &mut std::process::Child) {
     // Reap so the OS doesn't hold a zombie entry until test exit.
     // Bounded: the child was just killed, so this returns promptly.
     let _ = child.wait();
+}
+
+/// Best-effort SIGKILL to the child's Unix process group (its pid was set
+/// as the group id at spawn via `process_group(0)`), reaping grandchildren.
+#[cfg(unix)]
+fn kill_process_group(pid: u32) {
+    // SAFETY: killpg is a plain syscall on a pid we spawned as a group leader.
+    unsafe {
+        libc::killpg(pid as libc::pid_t, libc::SIGKILL);
+    }
 }
 
 /// Verdict of a completed run.
