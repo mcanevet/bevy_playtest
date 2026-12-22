@@ -129,7 +129,10 @@ pub fn classify(
         };
     }
 
-    let gating: Vec<&ViolationEntry> = findings.iter().filter(|f| escalation.gates(f)).collect();
+    let gating: Vec<&ViolationEntry> = findings
+        .iter()
+        .filter(|f| escalation.gates(f) && f.suppressed_by.is_none())
+        .collect();
     let mut fail = !gating.is_empty();
     if let Some(gate) = gate {
         if gate

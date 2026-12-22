@@ -108,6 +108,12 @@ pub struct ViolationEntry {
     /// reports and never-matched findings.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub issue: Option<crate::issues::IssueMatch>,
+    /// Name of an earlier invariant whose missed deadline makes this
+    /// miss a dependent consequence rather than an independent finding.
+    /// Suppressed entries stay in the report for evidence but do not
+    /// select `first_unmet` or add a second failure reason.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub suppressed_by: Option<String>,
 }
 
 /// Runtime violation tracker.
@@ -176,6 +182,7 @@ impl Violations {
             meta: None,
             phase: None,
             issue: None,
+            suppressed_by: None,
         });
         entry.count += 1;
         entry.last_frame = frame;
@@ -304,6 +311,15 @@ pub struct InputTraceEntry {
     pub code: String,
     /// Delivery status against the harness-seeded engine channel.
     pub status: InputDeliveryStatus,
+    /// Frame on which the engine channel showed the translated press
+    /// (`ButtonInput::just_pressed` after `app.update()`). This is the
+    /// translation tick, distinct from the emitted tick in `frame`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub translated_frame: Option<u64>,
+    /// Frame on which a game-side witness consumed the command. Never
+    /// inferred from `ButtonInput` alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub consumed_frame: Option<u64>,
     /// Human-facing elaboration; `None` on plain `delivered`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub detail: Option<String>,
@@ -1224,13 +1240,15 @@ impl PlaytestReport {
         let mut gating = 0u64;
         let mut warn_only = 0u64;
         for v in &self.violations {
-            if crate::driver::is_violation_informational_public(
-                v.rule.as_str(),
-                v.phase.as_deref(),
-                strict_warnings,
-                require_surface,
-                prelude_errors_gate,
-            ) {
+            if v.suppressed_by.is_some()
+                || crate::driver::is_violation_informational_public(
+                    v.rule.as_str(),
+                    v.phase.as_deref(),
+                    strict_warnings,
+                    require_surface,
+                    prelude_errors_gate,
+                )
+            {
                 warn_only += 1;
             } else {
                 gating += 1;
@@ -1330,6 +1348,7 @@ impl PlaytestReport {
             // the pre-run rejection path — there is no finding to
             // adjudicate yet).
             issue: None,
+            suppressed_by: None,
         }];
         // A scenario_error IS the gating finding of its report; the
         // escalation flags never apply to it, so the honest summary
@@ -1416,6 +1435,7 @@ mod tests {
                 meta: None,
                 phase: None,
                 issue: None,
+                suppressed_by: None,
             })
             .collect();
         rep

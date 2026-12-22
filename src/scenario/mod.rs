@@ -168,6 +168,18 @@ pub struct Scenario {
     /// retain the issue-gate behavior).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub required: bool,
+    /// End a passing run as soon as every declared invariant has been
+    /// witnessed, every scheduled scripted input has been delivered, and
+    /// `observation_window_s` has elapsed after both. Expected-failure
+    /// runs never satisfy the witness condition and always run to the
+    /// last deadline. Default false (full `duration_s`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub end_when_all_witnessed: bool,
+    /// Observation window (seconds) that must elapse after all witnesses
+    /// and scripted inputs are complete before `end_when_all_witnessed`
+    /// may end the run. Default 0.0.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub observation_window_s: Option<f32>,
     #[serde(default = "default_duration")]
     pub duration_s: f32,
     #[serde(default)]

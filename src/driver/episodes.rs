@@ -864,6 +864,7 @@ mod tests {
             meta: None,
             phase: None,
             issue: None,
+            suppressed_by: None,
         });
         finalize_merged_report(&mut failure, &scenario, false).unwrap();
         match &failure.status {
@@ -898,6 +899,7 @@ mod tests {
                 meta: None,
                 phase: None,
                 issue: None,
+                suppressed_by: None,
             });
         finalize_merged_report(&mut failure_no_logs, &scenario, false).unwrap();
         match &failure_no_logs.status {

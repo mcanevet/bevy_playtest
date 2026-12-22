@@ -80,7 +80,7 @@
     "notes": [],
     "rows": [
       {
-        "count": 75,
+        "count": 76,
         "kind": "reflected_gameplay_types",
         "remediation": null,
         "status": "active"
@@ -228,67 +228,78 @@
       "code": "KeyW",
       "frame": 13,
       "kind": "key",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 13
     },
     {
       "code": "KeyA",
       "frame": 29,
       "kind": "key",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 29
     },
     {
       "code": "KeyS",
       "frame": 45,
       "kind": "key",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 45
     },
     {
       "code": "KeyD",
       "frame": 61,
       "kind": "key",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 61
     },
     {
       "code": "ArrowUp",
       "frame": 77,
       "kind": "key",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 77
     },
     {
       "code": "ArrowDown",
       "frame": 93,
       "kind": "key",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 93
     },
     {
       "code": "ArrowLeft",
       "frame": 109,
       "kind": "key",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 109
     },
     {
       "code": "ArrowRight",
       "frame": 125,
       "kind": "key",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 125
     },
     {
       "code": "Digit0",
       "frame": 141,
       "kind": "key",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 141
     },
     {
       "code": "Digit1",
       "frame": 157,
       "kind": "key",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 157
     },
     {
       "code": "Digit2",
       "frame": 173,
       "kind": "key",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 173
     }
   ],
   "log_bridge_available": true,

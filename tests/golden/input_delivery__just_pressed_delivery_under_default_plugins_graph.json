@@ -44,7 +44,7 @@
     "notes": [],
     "rows": [
       {
-        "count": 75,
+        "count": 76,
         "kind": "reflected_gameplay_types",
         "remediation": null,
         "status": "active"
@@ -171,31 +171,36 @@
       "code": "Digit1",
       "frame": 13,
       "kind": "key",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 13
     },
     {
       "code": "Digit1",
       "frame": 29,
       "kind": "key",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 29
     },
     {
       "code": "Digit1",
       "frame": 74,
       "kind": "key",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 74
     },
     {
       "code": "Digit1",
       "frame": 90,
       "kind": "key",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 90
     },
     {
       "code": "Digit1",
       "frame": 106,
       "kind": "key",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 106
     }
   ],
   "log_bridge_available": true,
@@ -266,7 +271,8 @@
     "resource_changes": [
       {
         "change_frames": [
-          14,
+          13,
+          29,
           30,
           31,
           32,
@@ -296,14 +302,13 @@
           56,
           57,
           58,
-          59,
-          75,
-          91,
-          107
+          74,
+          90,
+          106
         ],
-        "first_frame": 14,
+        "first_frame": 13,
         "frames_changed": 34,
-        "last_frame": 107,
+        "last_frame": 106,
         "name": "it::input_delivery::DeliveryProbe"
       }
     ],

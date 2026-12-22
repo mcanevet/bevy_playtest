@@ -26,7 +26,7 @@
     "notes": [],
     "rows": [
       {
-        "count": 75,
+        "count": 76,
         "kind": "reflected_gameplay_types",
         "remediation": null,
         "status": "active"
@@ -183,14 +183,15 @@
       "code": "KeyW",
       "frame": 13,
       "kind": "key",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 13
     },
     {
       "code": "KeyA",
-      "detail": "run ended before the check frame elapsed — delivery unknown, honestly",
       "frame": 29,
       "kind": "key",
-      "status": "unresolved"
+      "status": "delivered",
+      "translated_frame": 29
     }
   ],
   "log_bridge_available": true,

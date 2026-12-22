@@ -198,6 +198,7 @@ mod tests {
             meta: None,
             phase: None,
             issue: None,
+            suppressed_by: None,
         });
         r
     }

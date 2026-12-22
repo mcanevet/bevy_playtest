@@ -362,9 +362,10 @@ pub struct BotKeyboardWriters<'w> {
 /// down when ShiftRight releases) don't clear the modifier early.
 ///
 /// This state is owned by the harness rather than read from
-/// `ButtonInput<KeyCode>` because the bot writes messages during
-/// `Update`; the message→`ButtonInput` translation runs in the next
-/// frame's `PreUpdate`, so the resource lags the bot by one frame.
+/// `ButtonInput<KeyCode>` because the bot writes messages and modifier
+/// state together in `PreUpdate`; translation runs after injection in
+/// the same frame, so the writer tracks modifiers without depending on
+/// the engine resource update order.
 #[derive(Resource, Default)]
 pub struct KeyboardModifierState {
     pub(crate) shift_left_held: bool,

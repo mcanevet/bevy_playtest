@@ -44,7 +44,7 @@
     "notes": [],
     "rows": [
       {
-        "count": 75,
+        "count": 76,
         "kind": "reflected_gameplay_types",
         "remediation": null,
         "status": "active"
@@ -171,31 +171,36 @@
       "code": "KeyA",
       "frame": 13,
       "kind": "key",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 13
     },
     {
       "code": "KeyA",
       "frame": 29,
       "kind": "key",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 29
     },
     {
       "code": "KeyA",
       "frame": 74,
       "kind": "key",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 74
     },
     {
       "code": "KeyA",
       "frame": 90,
       "kind": "key",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 90
     },
     {
       "code": "KeyA",
       "frame": 106,
       "kind": "key",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 106
     }
   ],
   "log_bridge_available": true,
@@ -266,20 +271,20 @@
     "resource_changes": [
       {
         "change_frames": [
+          13,
           14,
-          15,
-          30,
-          60,
+          29,
+          59,
+          74,
           75,
-          76,
+          90,
           91,
-          92,
-          107,
-          108
+          106,
+          107
         ],
-        "first_frame": 14,
+        "first_frame": 13,
         "frames_changed": 10,
-        "last_frame": 108,
+        "last_frame": 107,
         "name": "it::wrapped_keyboard::WrappedKeyboardProbe"
       }
     ],

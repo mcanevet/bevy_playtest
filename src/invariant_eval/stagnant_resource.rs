@@ -422,12 +422,55 @@ fn apply_sr_outcome(
 /// complete per episode (fired episodes were reported during the
 /// run; episodes still under budget at run end simply never reached
 /// the bar — which is the property holding, not a miss).
+/// Whether `weaker` holding implies `stronger` holding for the same
+/// numeric leaf — used to identify a dependent deadline miss (a higher
+/// `ge` stage cannot hold when a lower `ge` stage never did).
+fn predicate_implies(weaker: &Invariant, stronger: &Invariant) -> bool {
+    let (Some(wc), Some(sc)) = (weaker.check, stronger.check) else {
+        return false;
+    };
+    let (Some(wv), Some(sv)) = (
+        weaker.value.as_ref().and_then(|v| v.as_f64()),
+        stronger.value.as_ref().and_then(|v| v.as_f64()),
+    ) else {
+        return false;
+    };
+    use crate::enums::CheckOp::*;
+    match (wc, sc) {
+        (Ge, Ge) | (Gt, Gt) => wv <= sv,
+        (Gt, Ge) => wv <= sv,
+        (Le, Le) | (Lt, Lt) => wv >= sv,
+        (Lt, Le) => wv >= sv,
+        (Equals, Equals) => wv == sv,
+        _ => false,
+    }
+}
+
 pub(crate) fn audit_resource_checks(
     invariants: &[Invariant],
     watched: &WatchedResources,
     tps: u64,
     last_frame: u64,
 ) -> Vec<crate::state::ViolationEntry> {
+    // Deadline misses first, so dependent misses can name the earlier
+    // invariant that explains them (e.g. a later stage threshold missed
+    // because the earlier entry threshold was never witnessed).
+    let deadline_missed: std::collections::HashMap<&str, f64> = invariants
+        .iter()
+        .filter(|inv| inv.rule == InvariantRule::ResourceCheck)
+        .filter_map(|inv| {
+            let deadline_s = inv.eventually_s?;
+            if watched.config_errored.contains(&inv.name) {
+                return None;
+            }
+            let deadline_frames = (deadline_s * tps as f32).ceil() as u64;
+            let held_in_time = watched
+                .first_held_frame
+                .get(&inv.name)
+                .is_some_and(|frame| *frame <= deadline_frames);
+            (!held_in_time).then_some((inv.name.as_str(), deadline_s as f64))
+        })
+        .collect();
     let mut entries = Vec::new();
     for inv in invariants.iter().filter(|i| {
         i.rule == InvariantRule::ResourceCheck || i.rule == InvariantRule::StagnantResource
@@ -476,6 +519,7 @@ pub(crate) fn audit_resource_checks(
                     meta: None,
                     phase: None,
                     issue: None,
+                    suppressed_by: None,
                 });
             } else {
                 entries.push(vacuous_resource_entry(&inv.name, last_frame));
@@ -497,6 +541,24 @@ pub(crate) fn audit_resource_checks(
                         ),
                         None => "the predicate never held".to_string(),
                     };
+                    let suppressed_by = invariants
+                        .iter()
+                        .filter(|other| {
+                            other.name != inv.name
+                                && other.rule == InvariantRule::ResourceCheck
+                                && other.resource == inv.resource
+                                && other.path == inv.path
+                                && deadline_missed.get(other.name.as_str()).is_some_and(
+                                    |other_deadline| *other_deadline <= deadline_s as f64,
+                                )
+                                && predicate_implies(other, inv)
+                        })
+                        .min_by(|a, b| {
+                            deadline_missed[a.name.as_str()]
+                                .total_cmp(&deadline_missed[b.name.as_str()])
+                                .then_with(|| a.name.cmp(&b.name))
+                        })
+                        .map(|other| other.name.clone());
                     entries.push(crate::state::ViolationEntry {
                         rule: crate::rules::Rule::ResourceCheck.into(),
                         target: inv.name.clone(),
@@ -513,6 +575,7 @@ pub(crate) fn audit_resource_checks(
                         meta: None,
                         phase: None,
                         issue: None,
+                        suppressed_by,
                     });
                 }
             }
@@ -579,6 +642,7 @@ pub(crate) fn audit_resource_checks(
                     meta: None,
                     phase: None,
                     issue: None,
+                    suppressed_by: None,
                 });
             }
         }

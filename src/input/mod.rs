@@ -95,8 +95,6 @@ pub fn prepare_channels(app: &mut App) {
     // bots write these alongside the raw forms so pointer-driven games
     // see bot input).
     adapter::add_window_event_channel(app);
-    // Order: translate BEFORE game systems in Update so games observe the
-    // same-frame state (matching InputPlugin's placement in PreUpdate).
     // ONLY register when the app has no input plugin of its own: a second
     // copy of `keyboard_input_system` in PreUpdate is not harmless —
     // `ButtonInput::clear()` in the second copy wipes the first copy's
@@ -112,6 +110,10 @@ pub fn prepare_channels(app: &mut App) {
     // the resource seeding above still applies, and the translation
     // systems run exactly once regardless of plugin graph.
     if !app.is_plugin_added::<bevy_input::InputPlugin>() {
+        // Injection runs in PreUpdate before `InputSystems`; the fallback
+        // translators run after injection so Update and FixedUpdate see
+        // the same-frame input state. Under InputPlugin its own systems
+        // occupy `InputSystems` and translate the injected messages.
         app.add_systems(
             bevy_app::prelude::PreUpdate,
             (
@@ -122,7 +124,8 @@ pub fn prepare_channels(app: &mut App) {
                 bevy_input::gamepad::gamepad_connection_system,
                 bevy_input::gamepad::gamepad_event_processing_system
                     .after(bevy_input::gamepad::gamepad_connection_system),
-            ),
+            )
+                .after(bevy_input::InputSystems),
         );
     }
 }

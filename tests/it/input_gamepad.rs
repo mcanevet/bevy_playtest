@@ -49,11 +49,10 @@
 //! - FRAME DISCIPLINE: the pad entity must exist with its
 //!   `Gamepad` component BEFORE `gamepad_event_processing_system`
 //!   runs, and that system is ordered `.after` the connection
-//!   system within one PreUpdate - but the bot's button/axis
-//!   events written in Update are processed in the NEXT frame's
-//!   PreUpdate (the same one-frame offset the keyboard/mouse bots
-//!   document). Connect at frame C, pad usable from C+1; the
-//!   twins pin exactly that.
+//!   system within one PreUpdate. The bot injects in PreUpdate
+//!   before `InputSystems`, so an event authored on frame C is
+//!   processed in that same frame's PreUpdate; the twins pin
+//!   that same-frame boundary.
 //!
 //! RED-then-GREEN doctrine: every twin in this file FAILED on the
 //! pre-implementation tree (the scenario fields do not parse -
@@ -95,9 +94,8 @@ struct PadProbe {
 }
 
 /// Polls AFTER the engine's PreUpdate processing pass, in Update:
-/// a raw event the bot writes in Update f is folded by PreUpdate of
-/// f+1 and is observable to this probe in Update f+1 - the same
-/// one-frame offset the report documents for keyboard/mouse. The
+/// a raw event the bot writes in PreUpdate of frame f is folded by
+/// InputSystems of that same frame and is observable in Update f. The
 /// update index is self-counted (the probe owns its tick counter);
 /// the driver performs exactly one `app.update()` per scenario tick.
 fn pad_probe(
@@ -169,9 +167,8 @@ fn gamepad_fixture_app() -> App {
 /// must materialize a real `Gamepad` component - through the
 /// engine's own `gamepad_connection_system`, driven by the bot's
 /// backend-parity connection event. Exactly one pad; present from
-/// the update AFTER the authored connect frame (the event written
-/// in Update C is consumed by PreUpdate C+1 - the twins pin the
-/// offset, not an inequality). With no gilrs backend the bot is
+/// the authored connect frame onward (injection precedes the same
+/// frame's InputSystems). With no gilrs backend the bot is
 /// the sole connect source: count == 1 proves attribution.
 #[test]
 fn scripted_gamepad_connect_materializes_engine_pad() {
@@ -189,14 +186,14 @@ fn scripted_gamepad_connect_materializes_engine_pad() {
     );
 
     let probe = app.world().resource::<PadProbe>();
-    // 120 ticks at 60 tps; the pad is observable from update 11
-    // onward (connect authored at 10, processed in PreUpdate 11).
+    // 120 ticks at 60 tps; the pad is observable from update 10
+    // onward (connect authored and processed in frame 10's PreUpdate).
     assert_eq!(
         probe.pad_present_updates,
-        120 - 11,
+        120 - 10,
         "scripted gamepad connect regression: pad was present in only {} \
-         updates of 120 - expected exactly 109 (connect at frame 10, \
-         processed by the engine in PreUpdate of frame 11; every \
+         updates of 120 - expected exactly 110 (connect at frame 10, \
+         processed by the engine in InputSystems of frame 10; every \
          subsequent update). The bot must spawn the pad entity and write \
          the GamepadConnectionEvent the engine's connection system \
          consumes (backend parity with bevy_gilrs).",
@@ -239,9 +236,9 @@ fn scripted_gamepad_button_drives_digital_state_and_events() {
     run_scenario(&mut app, &scenario).expect("run completes");
 
     let probe = app.world().resource::<PadProbe>();
-    // (a) Component digital state: pressed in updates 21..=25
-    // (press written Update 20, processed PreUpdate 21; release
-    // written Update 25, processed PreUpdate 26). Digital state
+    // (a) Component digital state: pressed in updates 20..=24
+    // (press written PreUpdate 20, processed same frame; release
+    // written PreUpdate 25, processed same frame). Digital state
     // persists across the hold window (ButtonInput semantics),
     // not per-frame repeats.
     assert_eq!(
@@ -264,9 +261,9 @@ fn scripted_gamepad_button_drives_digital_state_and_events() {
     // else (e.g. no spurious repeats).
     assert_eq!(
         probe.south_state_events,
-        vec![(21, true), (26, false)],
-        "expected exactly 2 South state events (Pressed at 21, Released \
-         at 26) - the derived GamepadButtonStateChangedEvent stream must \
+        vec![(20, true), (25, false)],
+        "expected exactly 2 South state events (Pressed at 20, Released \
+         at 25) - the derived GamepadButtonStateChangedEvent stream must \
          carry one transition per authored press/release, nothing more."
     );
 }
@@ -299,22 +296,22 @@ fn scripted_gamepad_axis_delivers_raw_values_through_filter() {
     run_scenario(&mut app, &scenario).expect("run completes");
 
     let probe = app.world().resource::<PadProbe>();
-    // Exactly five derived events, one per authored write, on the
-    // update after each authored frame, carrying the SCALED value
+    // Exactly five derived events, one per authored write, on each
+    // authored frame, carrying the SCALED value
     // (recomputed with the engine's own remapping expression; the
     // Low/Livezone arms saturate to -1.0, the Deadzone arm to 0.0).
     let high = |v: f32| (v - 0.05) / (1.0 - 0.05);
     let expect: Vec<(u64, GamepadAxis, f32)> = vec![
-        (31, GamepadAxis::LeftStickX, high(0.5)),
-        (41, GamepadAxis::LeftStickX, high(0.75)),
-        (51, GamepadAxis::LeftStickX, high(0.5)),
-        (61, GamepadAxis::LeftStickX, -1.0),
-        (71, GamepadAxis::LeftStickX, 0.0),
+        (30, GamepadAxis::LeftStickX, high(0.5)),
+        (40, GamepadAxis::LeftStickX, high(0.75)),
+        (50, GamepadAxis::LeftStickX, high(0.5)),
+        (60, GamepadAxis::LeftStickX, -1.0),
+        (70, GamepadAxis::LeftStickX, 0.0),
     ];
     assert_eq!(
         probe.axis_events, expect,
         "scripted gamepad axis regression: expected exactly 5 axis-change \
-         events (one per authored write, one update after each frame, \
+         events (one per authored write on its frame, \
          SCALED deadzone-remapped values), got {:?} - sub-threshold or \
          deadzone swallowing would drop entries (no authored step is: \
          every consecutive pair differs by >= 0.01 and no authored \

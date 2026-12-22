@@ -226,7 +226,7 @@
     ],
     "rows": [
       {
-        "count": 75,
+        "count": 76,
         "kind": "reflected_gameplay_types",
         "remediation": null,
         "status": "active"
@@ -373,211 +373,246 @@
       "code": "left",
       "frame": 14,
       "kind": "mouse_button",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 14
     },
     {
       "code": "left",
       "frame": 31,
       "kind": "mouse_button",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 31
     },
     {
       "code": "left",
       "frame": 48,
       "kind": "mouse_button",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 48
     },
     {
       "code": "left",
       "frame": 65,
       "kind": "mouse_button",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 65
     },
     {
       "code": "left",
       "frame": 82,
       "kind": "mouse_button",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 82
     },
     {
       "code": "left",
       "frame": 99,
       "kind": "mouse_button",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 99
     },
     {
       "code": "left",
       "frame": 116,
       "kind": "mouse_button",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 116
     },
     {
       "code": "left",
       "frame": 133,
       "kind": "mouse_button",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 133
     },
     {
       "code": "left",
       "frame": 150,
       "kind": "mouse_button",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 150
     },
     {
       "code": "left",
       "frame": 167,
       "kind": "mouse_button",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 167
     },
     {
       "code": "left",
       "frame": 184,
       "kind": "mouse_button",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 184
     },
     {
       "code": "left",
       "frame": 201,
       "kind": "mouse_button",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 201
     },
     {
       "code": "left",
       "frame": 218,
       "kind": "mouse_button",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 218
     },
     {
       "code": "left",
       "frame": 235,
       "kind": "mouse_button",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 235
     },
     {
       "code": "left",
       "frame": 252,
       "kind": "mouse_button",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 252
     },
     {
       "code": "left",
       "frame": 269,
       "kind": "mouse_button",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 269
     },
     {
       "code": "left",
       "frame": 286,
       "kind": "mouse_button",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 286
     },
     {
       "code": "left",
       "frame": 303,
       "kind": "mouse_button",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 303
     },
     {
       "code": "left",
       "frame": 320,
       "kind": "mouse_button",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 320
     },
     {
       "code": "left",
       "frame": 337,
       "kind": "mouse_button",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 337
     },
     {
       "code": "left",
       "frame": 354,
       "kind": "mouse_button",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 354
     },
     {
       "code": "left",
       "frame": 371,
       "kind": "mouse_button",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 371
     },
     {
       "code": "left",
       "frame": 388,
       "kind": "mouse_button",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 388
     },
     {
       "code": "left",
       "frame": 405,
       "kind": "mouse_button",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 405
     },
     {
       "code": "left",
       "frame": 422,
       "kind": "mouse_button",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 422
     },
     {
       "code": "left",
       "frame": 439,
       "kind": "mouse_button",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 439
     },
     {
       "code": "left",
       "frame": 456,
       "kind": "mouse_button",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 456
     },
     {
       "code": "left",
       "frame": 473,
       "kind": "mouse_button",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 473
     },
     {
       "code": "left",
       "frame": 490,
       "kind": "mouse_button",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 490
     },
     {
       "code": "left",
       "frame": 507,
       "kind": "mouse_button",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 507
     },
     {
       "code": "left",
       "frame": 524,
       "kind": "mouse_button",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 524
     },
     {
       "code": "left",
       "frame": 541,
       "kind": "mouse_button",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 541
     },
     {
       "code": "left",
       "frame": 558,
       "kind": "mouse_button",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 558
     },
     {
       "code": "left",
       "frame": 575,
       "kind": "mouse_button",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 575
     },
     {
       "code": "left",
       "frame": 592,
       "kind": "mouse_button",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 592
     }
   ],
   "log_bridge_available": true,

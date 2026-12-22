@@ -767,6 +767,7 @@ pub fn to_violation_entries(
                     meta: None,
                     phase: Some(phase),
                     issue: None,
+                    suppressed_by: None,
                 }
             },
         )

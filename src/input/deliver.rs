@@ -163,7 +163,7 @@ fn state(down: bool) -> ButtonState {
 /// The virtual gamepad, connecting it first if needed: a pad input
 /// before any `pad_connect` plugs the pad in on the same frame, as a
 /// player picking up a controller would. The engine processes the
-/// connection before the input in the next `PreUpdate`.
+/// connection before the input in `InputSystems`.
 /// Marks the gamepad entity [`deliver_actions_system`] plugs in, so
 /// the reaction detector can leave its spawn out of the game's.
 #[derive(Component, Debug, Default, Clone, Copy)]
@@ -208,7 +208,7 @@ fn connect_pad(
 mod tests {
     use super::*;
     use crate::input::adapter::{InputDeliveryLedger, KeyboardModifierState};
-    use bevy_app::{App, Update};
+    use bevy_app::App;
     use bevy_input::gamepad::{Gamepad, GamepadButton};
     use bevy_input::keyboard::KeyCode;
     use bevy_input::mouse::MouseButton;
@@ -222,7 +222,10 @@ mod tests {
         app.init_resource::<ActionQueue>();
         app.init_resource::<CursorInputResource>();
         app.init_resource::<RunState>();
-        app.add_systems(Update, deliver_actions_system);
+        app.add_systems(
+            bevy_app::prelude::PreUpdate,
+            deliver_actions_system.before(bevy_input::InputSystems),
+        );
         app
     }
 
@@ -234,8 +237,8 @@ mod tests {
         app.world().resource::<ButtonInput<KeyCode>>()
     }
 
-    // Delivery writes in Update; the engine translates in the next
-    // frame's PreUpdate, so a write on frame N is visible after N+1.
+    // Delivery writes in PreUpdate before InputSystems translation, so a
+    // write on frame N is visible to Update on frame N.
 
     #[test]
     fn a_chord_is_held_then_released() {
@@ -248,12 +251,11 @@ mod tests {
             },
         );
         app.update(); // frame 0: press
-        app.update();
         assert!(keys(&app).just_pressed(KeyCode::ControlLeft));
         assert!(keys(&app).just_pressed(KeyCode::KeyS));
-        app.update(); // frame 2: release
+        app.update(); // frame 1: still held
         assert!(keys(&app).pressed(KeyCode::KeyS));
-        app.update();
+        app.update(); // frame 2: release
         assert!(!keys(&app).pressed(KeyCode::KeyS));
         assert!(!keys(&app).pressed(KeyCode::ControlLeft));
         assert!(app.world().resource::<ActionQueue>().is_idle());
@@ -282,13 +284,13 @@ mod tests {
         );
         push(&mut app, Action::Wait { frames: 1 });
         // Click: hover frame 0, press 1, release 2, done after 3 frames.
-        for _ in 0..3 {
-            app.update();
-        }
+        app.update();
+        app.update();
         assert!(app
             .world()
             .resource::<ButtonInput<MouseButton>>()
             .just_pressed(MouseButton::Left));
+        app.update();
         app.update();
         let log = &app.world().resource::<ActionQueue>().log;
         assert_eq!(log.len(), 3);

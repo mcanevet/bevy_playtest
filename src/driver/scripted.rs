@@ -12,8 +12,8 @@ use bevy_math::Vec2;
 /// deltas, applied for `repeat_frames` frames starting at `frame`.
 /// Orthogonal to the bot type like `mouse_clicks`, and to clicks in
 /// the same scenario (clicks apply first within a frame — system
-/// order in the Update tuple; a same-frame click then moves FROM the
-/// click's position, the sequence a real user produces).
+/// order in the PreUpdate injection chain; a same-frame click then moves
+/// FROM the click's position, the sequence a real user produces).
 ///
 /// Semantics vs the first appearance: a motion script applies its
 /// first delta from the cursor's CURRENT position — the window-space
@@ -31,13 +31,11 @@ use bevy_math::Vec2;
 /// `MouseMotion` and `CursorMoved` pair per entry — real winit
 /// batches multiple device deltas per frame the same way.
 ///
-/// Timing nuance vs real winit: the bot writes `MouseMotion` during
-/// `Update`, and `accumulate_mouse_motion_system` (engine or
-/// fallback) drains it in `PreUpdate`, so a game reading
-/// `AccumulatedMouseMotion` sees a bot delta one frame LATER than
-/// under real winit (whose device events arrive before the frame's
-/// `PreUpdate`). Probe and control share the timing, so the
-/// differential is unaffected.
+/// Timing: the bot writes `MouseMotion` in `PreUpdate` before
+/// `InputSystems`, and `accumulate_mouse_motion_system` (engine or
+/// fallback, after injection) drains it before `Update`/`FixedUpdate`,
+/// so a game reading `AccumulatedMouseMotion` sees the bot delta in the
+/// same frame, matching winit's pre-update event arrival.
 pub(super) fn scripted_motion_system(
     mut state: ResMut<RunState>,
     scenario: Res<ScenarioResource>,
@@ -108,12 +106,10 @@ pub(super) fn scripted_motion_system(
 /// (real winit can batch multiple wheel notches into one frame the
 /// same way); each writes its own message pair in author order.
 ///
-/// Timing nuance shared with motion: the bot writes `MouseWheel`
-/// during `Update`, and `accumulate_mouse_scroll_system` (engine or
-/// fallback) drains it in `PreUpdate`, so a game reading
-/// `AccumulatedMouseScroll` sees a bot delta one frame LATER than
-/// under real winit. Probe and control share the timing, so the
-/// differential is unaffected.
+/// Timing shared with motion: the bot writes `MouseWheel` in
+/// `PreUpdate` before `InputSystems`, and `accumulate_mouse_scroll_system`
+/// (engine or fallback, after injection) drains it before `Update`, so
+/// the game sees the bot delta in the same frame.
 pub(super) fn scripted_scroll_system(
     mut state: ResMut<RunState>,
     scenario: Res<ScenarioResource>,
@@ -172,12 +168,12 @@ pub(super) fn scripted_scroll_system(
 /// backend-parity events against the FIRST declared pad.
 ///
 /// Frame discipline (validated at load, documented in the schema):
-/// the bot writes during `Update`, the engine's
-/// `gamepad_connection_system` inserts `Name`+`Gamepad` in
-/// `PreUpdate` of frame connect+1, and `gamepad_event_processing_
-/// system` (ordered `.after` it) folds button/axis events — so input
-/// frames must be STRICTLY AFTER the connect frame; an input at
-/// connect+1 is safe (the pad exists by that frame's PreUpdate).
+/// the bot writes in `PreUpdate` before `InputSystems`; the engine's
+/// `gamepad_connection_system` inserts `Name`+`Gamepad` in the same
+/// frame's `InputSystems`, and `gamepad_event_processing_system`
+/// (ordered `.after` it) folds button/axis events. Validation still
+/// requires input frames strictly after the connect frame for stable
+/// authored timelines.
 /// Holds mirror `mouse_clicks`/`key_presses`: a press writes the
 /// raw value at `frame`, the release at `frame + hold_frames` —
 /// the digital state PERSISTS between the two (ButtonInput

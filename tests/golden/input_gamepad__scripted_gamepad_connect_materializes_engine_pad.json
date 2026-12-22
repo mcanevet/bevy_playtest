@@ -4,7 +4,7 @@
     "notes": [],
     "rows": [
       {
-        "count": 75,
+        "count": 76,
         "kind": "reflected_gameplay_types",
         "remediation": null,
         "status": "active"
@@ -69,7 +69,8 @@
       "code": "KeyW",
       "frame": 20,
       "kind": "key",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 20
     }
   ],
   "log_bridge_available": true,
@@ -140,6 +141,7 @@
     "resource_changes": [
       {
         "change_frames": [
+          10,
           11,
           12,
           13,
@@ -202,11 +204,10 @@
           70,
           71,
           72,
-          73,
-          74
+          73
         ],
-        "first_frame": 11,
-        "frames_changed": 109,
+        "first_frame": 10,
+        "frames_changed": 110,
         "last_frame": 119,
         "name": "it::input_gamepad::PadProbe"
       }

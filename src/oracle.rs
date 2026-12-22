@@ -253,6 +253,7 @@ fn unconsumed_messages(app: &App, frame: u64) -> Vec<ViolationEntry> {
                 meta: None,
                 phase: None,
                 issue: None,
+                suppressed_by: None,
             });
         }
     } else {
@@ -273,6 +274,7 @@ fn unconsumed_messages(app: &App, frame: u64) -> Vec<ViolationEntry> {
                 meta: None,
                 phase: None,
                 issue: None,
+                suppressed_by: None,
             });
         }
     }

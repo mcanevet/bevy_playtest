@@ -204,6 +204,7 @@ fn undelivered_input_findings(
             meta: None,
             phase: None,
             issue: None,
+            suppressed_by: None,
         });
     }
     out
@@ -246,6 +247,7 @@ fn vacuity_findings(
             meta: None,
             phase: None,
             issue: None,
+            suppressed_by: None,
         });
     }
 
@@ -269,6 +271,7 @@ fn vacuity_findings(
                 meta: None,
                 phase: None,
                 issue: None,
+                suppressed_by: None,
             });
         }
     }

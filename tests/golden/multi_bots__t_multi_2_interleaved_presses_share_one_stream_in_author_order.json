@@ -4,7 +4,7 @@
     "notes": [],
     "rows": [
       {
-        "count": 75,
+        "count": 76,
         "kind": "reflected_gameplay_types",
         "remediation": null,
         "status": "active"
@@ -69,13 +69,15 @@
       "code": "KeyD",
       "frame": 10,
       "kind": "key",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 10
     },
     {
       "code": "ArrowRight",
       "frame": 10,
       "kind": "key",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 10
     },
     {
       "code": "KeyD",

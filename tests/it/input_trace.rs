@@ -200,10 +200,11 @@ fn scripted_click_traces_delivered() {
     );
 }
 
-/// Tail honesty: a press injected on the run's LAST frame never saw
-/// its check frame — `unresolved`, never a false `undelivered`.
+/// Same-frame boundary: injection and translation both complete before
+/// the post-update trace check, so a press injected on the run's LAST
+/// frame is delivered, not unresolved.
 #[test]
-fn last_frame_press_stays_unresolved_not_undelivered() {
+fn last_frame_press_is_delivered_same_frame() {
     let _slot = common::run_slot();
     // duration 0.1s @ 60tps = 6 ticks; press lands on frame 5, the
     // check frame (6) never runs.
@@ -222,21 +223,21 @@ fn last_frame_press_stays_unresolved_not_undelivered() {
     assert!(
         entries
             .iter()
-            .any(|t| t.status == InputDeliveryStatus::Unresolved),
-        "a tail press must resolve honestly: {entries:?}"
+            .any(|t| t.status == InputDeliveryStatus::Delivered),
+        "a final-frame press must resolve delivered on that frame: {entries:?}"
     );
     assert!(
         !entries
             .iter()
             .any(|t| t.status == InputDeliveryStatus::Undelivered),
-        "unresolved must never masquerade as undelivered: {entries:?}"
+        "delivered must never masquerade as undelivered: {entries:?}"
     );
     assert!(
         !report
             .violations
             .iter()
             .any(|v| v.rule == "input_undelivered"),
-        "an unresolved tail press carries no finding: {:?}",
+        "a delivered final-frame press carries no finding: {:?}",
         report.violations,
     );
 }

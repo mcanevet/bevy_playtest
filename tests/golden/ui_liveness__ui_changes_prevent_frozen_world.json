@@ -92,7 +92,7 @@
     "notes": [],
     "rows": [
       {
-        "count": 75,
+        "count": 76,
         "kind": "reflected_gameplay_types",
         "remediation": null,
         "status": "active"
@@ -219,79 +219,92 @@
       "code": "Escape",
       "frame": 13,
       "kind": "key",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 13
     },
     {
       "code": "Escape",
       "frame": 29,
       "kind": "key",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 29
     },
     {
       "code": "Escape",
       "frame": 74,
       "kind": "key",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 74
     },
     {
       "code": "Escape",
       "frame": 90,
       "kind": "key",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 90
     },
     {
       "code": "Escape",
       "frame": 106,
       "kind": "key",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 106
     },
     {
       "code": "Escape",
       "frame": 122,
       "kind": "key",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 122
     },
     {
       "code": "Escape",
       "frame": 138,
       "kind": "key",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 138
     },
     {
       "code": "Escape",
       "frame": 154,
       "kind": "key",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 154
     },
     {
       "code": "Escape",
       "frame": 170,
       "kind": "key",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 170
     },
     {
       "code": "Escape",
       "frame": 186,
       "kind": "key",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 186
     },
     {
       "code": "Escape",
       "frame": 202,
       "kind": "key",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 202
     },
     {
       "code": "Escape",
       "frame": 218,
       "kind": "key",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 218
     },
     {
       "code": "Escape",
       "frame": 234,
       "kind": "key",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 234
     }
   ],
   "log_bridge_available": true,

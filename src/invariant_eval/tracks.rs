@@ -777,6 +777,7 @@ pub(crate) fn audit_tracks(
                 meta: None,
                 phase: None,
                 issue: None,
+                suppressed_by: None,
             });
             continue;
         }
@@ -796,6 +797,7 @@ pub(crate) fn audit_tracks(
                 meta: None,
                 phase: None,
                 issue: None,
+                suppressed_by: None,
             });
             continue;
         }
@@ -821,6 +823,7 @@ pub(crate) fn audit_tracks(
                 meta: None,
                 phase: None,
                 issue: None,
+                suppressed_by: None,
             });
         }
     }

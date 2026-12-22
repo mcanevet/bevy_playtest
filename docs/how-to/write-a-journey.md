@@ -1,0 +1,143 @@
+# Write a required journey
+
+A required journey is a short, scripted path through real gameplay whose
+milestones the game itself witnesses with numeric state. It is the only
+required gate on a game; the exploratory bot stays a diagnostic.
+
+> **Synthetic fixture caveat.** The harness repository proves this contract
+> on a **synthetic, test-only extension of the `game_menu` showcase**
+> (`fixtures/game_menu/src/journey_extension.rs`, behind the fixture crate
+> feature `journey_actor`, off in the stock fixture). The extension spawns
+> a `JourneyActor` and drives a `PlaytestProgress` witness; it proves the
+> harness contract, not that stock `game_menu` is playable. A real game
+> must use its own entry and movement systems.
+
+## 1. Add the game-owned witness
+
+The harness never infers progress from button state or entity positions.
+Add one small reflected numeric resource in the game (or reuse an existing
+one that truly encodes the same facts):
+
+```rust
+#[derive(Resource, Reflect, Default)]
+#[reflect(Resource)]
+pub struct PlaytestProgress {
+    pub stage: u8,
+}
+```
+
+Register it in the game's plugin:
+
+```rust
+app.register_type::<PlaytestProgress>()
+   .init_resource::<PlaytestProgress>();
+```
+
+Update it only from the gameplay systems it describes:
+
+- `stage = 0` at boot.
+- `stage = 1` in the system that actually enters gameplay (for example
+  `OnEnter(GameState::Playing)` after the play world is spawned), never on
+  menu hover or on a state request.
+- `stage = 2` only when the movement system consumes a movement command
+  in that state, the player entity's position differs by more than an
+  epsilon from the position recorded at the **first consumed command**,
+  and `stage == 1` already.
+- `OnExit` despawns the actor and resets `stage = 0` so re-entry starts
+  cleanly.
+
+Advance only by `+1`, so `stage = 2` implies `stage = 1` happened first.
+Input injection runs in `PreUpdate` before Bevy's `InputSystems` (with
+the harness fallback translator after injection), so same-frame reads in
+`Update` and `FixedUpdate` see the press.
+
+## 2. Declare the journey invariants
+
+Use the existing `resource_check` eventual form:
+
+```json
+{
+  "name": "synthetic_journey",
+  "required": true,
+  "bot": {
+    "type": "scripted",
+    "key_presses": [
+      {"frame": 90, "key": "Enter", "hold_frames": 2},
+      {"frame": 120, "key": "KeyD", "hold_frames": 60}
+    ]
+  },
+  "tps": 60,
+  "duration_s": 7.0,
+  "end_when_all_witnessed": true,
+  "observation_window_s": 0.5,
+  "liveness": {"timeout_s": 9.0},
+  "invariants": [
+    {"name": "entered", "rule": "resource_check",
+     "resource": "PlaytestProgress", "path": "stage",
+     "check": "ge", "value": 1, "eventually_s": 3.0},
+    {"name": "moved", "rule": "resource_check",
+     "resource": "PlaytestProgress", "path": "stage",
+     "check": "ge", "value": 2, "eventually_s": 6.0}
+  ]
+}
+```
+
+`end_when_all_witnessed` may end a run early only after every declared
+invariant is witnessed, every scheduled scripted input (including hold
+and repeat tails) has been delivered, and `observation_window_s` has
+elapsed after both. Expected-failure runs never satisfy the witness
+condition and run to the last deadline. Leave the field off to always run
+the full `duration_s`.
+
+## 3. Build the quartet
+
+Every journey needs three controls plus the broken-movement twin. All four
+must be run; none of them may be an ambiguous outcome.
+
+| Scenario | Input | Accepted outcome |
+|---|---|---|
+| `journey` | scripted entry action, then movement key held about 1 s | `Pass` with `entered` and `moved` witnessed, no other gating finding, `capture_lost == 0` |
+| `journey_passive` | `"passive": true` with **all** scripted input lists removed | `GameFailure` whose first unmet expectation is `entered`, readiness/config/evidence valid |
+| `journey_wrongkey` | scripted, but the entry action is replaced by a known-ignored menu action | same as passive |
+| `journey_nomove` | same script as `journey`, against a build with only displacement disabled | `GameFailure` first on `moved`, with `entered` witnessed |
+
+The fixture quartet uses the `game_menu` synthetic extension:
+
+```sh
+cargo nextest run --manifest-path fixtures/Cargo.toml \
+  --package fixture_game_menu --features playtest,journey_actor \
+  --test playtest -E 'test(/synthetic_journey/)'
+
+cargo nextest run --manifest-path fixtures/Cargo.toml \
+  --package fixture_game_menu \
+  --features playtest,journey_actor,journey_nomove \
+  --test playtest -E 'test(/synthetic_journey/)'
+```
+
+For the `journey_nomove` build, only the displacement line is disabled;
+command consumption, baseline recording and witness observation stay
+intact.
+
+## 4. Control-validity rules
+
+- **Dependent misses.** When `entered` is missed, `moved` is necessarily
+  missed too. The harness reports the later miss with
+  `suppressed_by: "entered"` instead of treating it as a second
+  independent finding; only the root miss counts toward `first_unmet`
+  and the gating finding count.
+- **No unrelated gating findings.** Any ERROR log, panic, NaN, vacuity,
+  frozen-world crossing or other invariant finding fails the control even
+  if the expected miss is present. A fixture variant that logs an
+  unrelated ERROR must make the twin check fail.
+- **No ambiguous controls.** `Inconclusive`, `Crash`, `ConfigRejected`, a
+  missing report, missing readiness, or `capture_lost > 0` never count as
+  the expected failure. Check evidence availability (`capture_lost == 0`,
+  log capture available) and that the report is a `GameFailure`.
+- **Keep liveness quiet for menu-only controls.** A long static menu can
+  trip `frozen_world`; set `liveness.timeout_s` beyond the journey's
+  expected duration rather than accepting it as an unrelated finding.
+
+Read the report's `input_trace` to distinguish the emitted tick (`frame`),
+the translated tick (`translated_frame` on `ButtonInput`) and the
+game-side consumed witness (`PlaytestProgress.stage`), never inferring
+consumption from `ButtonInput` alone.

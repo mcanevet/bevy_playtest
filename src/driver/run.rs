@@ -29,7 +29,7 @@ use crate::scenario::{validate_scenario, Scenario, ScenarioError};
 use crate::settle::{Pass, PlaytestSettleReady, ReplayPass, SettlePreludeActive};
 use crate::sinks;
 use crate::state::PlaytestReport;
-use bevy_app::{App, PluginsState, Update};
+use bevy_app::{App, PluginsState, PreUpdate, Update};
 use bevy_ecs::prelude::*;
 use bevy_input::prelude::ButtonInput;
 use bevy_time::{Time, TimeUpdateStrategy};
@@ -60,8 +60,10 @@ fn resolve_input_deliveries(
             still_pending.push(p);
             continue;
         };
-        // The check frame is frame + 1; not reached yet.
-        if current_frame <= frame {
+        // Injection and translation both complete before the driver
+        // loop checks the world after `app.update()`; the check frame is
+        // the injection frame itself.
+        if current_frame < frame {
             still_pending.push(p);
             continue;
         }
@@ -95,6 +97,8 @@ fn resolve_input_deliveries(
             kind: p.kind.to_string(),
             code: p.code.clone(),
             status,
+            translated_frame: just_pressed.then_some(current_frame),
+            consumed_frame: None,
             detail: (!just_pressed).then(|| {
                 if pressed {
                     "pressed is still set but just_pressed was cleared \
@@ -130,6 +134,8 @@ fn finalize_input_deliveries(
             kind: p.kind.to_string(),
             code: p.code,
             status: crate::state::InputDeliveryStatus::Unresolved,
+            translated_frame: None,
+            consumed_frame: None,
             detail: Some(
                 "run ended before the check frame elapsed — delivery \
                  unknown, honestly"
@@ -137,6 +143,63 @@ fn finalize_input_deliveries(
             ),
         });
     }
+}
+
+/// Whether every declared invariant has been witnessed at least once.
+fn all_required_invariants_witnessed(world: &bevy_ecs::world::World, scenario: &Scenario) -> bool {
+    if scenario.invariants.is_empty() {
+        return false;
+    }
+    let resources = world.get_resource::<crate::invariant_eval::WatchedResources>();
+    let components = world.get_resource::<crate::invariant_eval::WatchedInvariants>();
+    scenario.invariants.iter().all(|inv| match inv.rule {
+        crate::enums::InvariantRule::ResourceCheck => {
+            resources.is_some_and(|w| w.first_held_frame.contains_key(&inv.name))
+        }
+        crate::enums::InvariantRule::ComponentCheck => {
+            components.is_some_and(|w| w.first_held_frame.contains_key(&inv.name))
+        }
+        _ => false,
+    })
+}
+
+/// Whether every scheduled scripted input (including hold/repeat tails)
+/// has been delivered by `frame`.
+fn scheduled_inputs_delivered(scenario: &Scenario, frame: u64) -> bool {
+    let mut last = 0u64;
+    let mut any = false;
+    let mut note = |at: u64| {
+        any = true;
+        last = last.max(at);
+    };
+    for bot in scenario.effective_bots() {
+        for kp in &bot.key_presses {
+            note(kp.frame.saturating_add(kp.hold_frames.max(1)));
+        }
+        for click in &bot.mouse_clicks {
+            note(click.frame.saturating_add(click.hold_frames.max(1)));
+        }
+        for motion in &bot.mouse_motion {
+            note(
+                motion
+                    .frame
+                    .saturating_add(motion.repeat_frames.saturating_sub(1)),
+            );
+        }
+        for scroll in &bot.mouse_scrolls {
+            note(scroll.frame);
+        }
+        for connect in &bot.gamepad_connects {
+            note(connect.frame);
+        }
+        for button in &bot.gamepad_buttons {
+            note(button.frame.saturating_add(button.hold_frames.max(1)));
+        }
+        for axis in &bot.gamepad_axes {
+            note(axis.frame);
+        }
+    }
+    !any || frame >= last
 }
 
 /// State resource tracking the current run.
@@ -895,8 +958,12 @@ pub(super) fn run_scenario_inner(
         app.insert_resource(crate::digest::StateDigestRecorder::default());
     }
 
+    // Input injection belongs in PreUpdate before Bevy's InputSystems
+    // translation (engine systems under InputPlugin, the fallback
+    // translators otherwise), so game systems in FixedUpdate and Update
+    // observe the same-frame state.
     app.add_systems(
-        Update,
+        PreUpdate,
         (
             // While an `ActionQueue` exists it owns the input devices:
             // the bots below stand down, so no two writers share a
@@ -908,6 +975,7 @@ pub(super) fn run_scenario_inner(
                 scripted_scroll_system,
                 scripted_gamepad_system,
             )
+                .chain()
                 .run_if(not(resource_exists::<crate::input::deliver::ActionQueue>))
                 // Settle prelude (issue #299): no inputs are emitted
                 // during the unrecorded pre-frame-0 settle updates.
@@ -924,19 +992,23 @@ pub(super) fn run_scenario_inner(
                 // Settle prelude (issue #299): no input delivery
                 // during the unrecorded pre-frame-0 settle updates.
                 .run_if(not(resource_exists::<SettlePreludeActive>)),
-            (
-                frame_timing_oracle_system,
-                frozen_world_oracle_system,
-                crate::invariant_eval::evaluate_invariants_system,
-                crate::oracles::nan_oracle_system,
-                crate::oracles::bounds_oracle_system,
-            )
-                .run_if(not(resource_exists::<ReplayPrefixActive>))
-                // Settle prelude (issue #299): no oracle observation
-                // or bookkeeping during the unrecorded pre-frame-0
-                // settle updates.
-                .run_if(not(resource_exists::<SettlePreludeActive>)),
-        ),
+        )
+            .before(bevy_input::InputSystems),
+    );
+    app.add_systems(
+        Update,
+        ((
+            frame_timing_oracle_system,
+            frozen_world_oracle_system,
+            crate::invariant_eval::evaluate_invariants_system,
+            crate::oracles::nan_oracle_system,
+            crate::oracles::bounds_oracle_system,
+        )
+            .run_if(not(resource_exists::<ReplayPrefixActive>))
+            // Settle prelude (issue #299): no oracle observation
+            // or bookkeeping during the unrecorded pre-frame-0
+            // settle updates.
+            .run_if(not(resource_exists::<SettlePreludeActive>)),),
     );
 
     // Per-frame RECORDERS (state digest) are NOT
@@ -1549,6 +1621,7 @@ pub(super) fn run_scenario_inner(
             run_phase.set("run");
             sinks::set_capture_phase(sinks::CapturePhase::Run);
             let total_ticks = if settle_abort { 0 } else { total_ticks };
+            let mut witness_complete_at: Option<u64> = None;
             for i in 0..total_ticks {
                 let frame = episode_start_frame + i;
                 // Defense against a foreign log::set_max_level(Off): the
@@ -1594,11 +1667,9 @@ pub(super) fn run_scenario_inner(
                         }
                     }
                 }
-                // Delivery trace (B1 cheap tier): resolve presses whose
-                // check frame (injection frame + 1) has elapsed. Runs
-                // after update so both translation placements (same-frame
-                // under InputPlugin, next-frame under the harness
-                // fallback) are observed.
+                // Delivery trace: resolve presses injected during this
+                // frame's PreUpdate after translation (same frame under
+                // InputPlugin and the harness fallback).
                 {
                     let mut ledger = std::mem::take(
                         &mut app
@@ -2290,6 +2361,20 @@ pub(super) fn run_scenario_inner(
                         row.absorb_into(&mut bei_run_stats);
                     }
                 }
+                if scenario.end_when_all_witnessed
+                    && all_required_invariants_witnessed(app.world(), &scenario)
+                    && scheduled_inputs_delivered(&scenario, frame)
+                {
+                    let complete_at = *witness_complete_at.get_or_insert(frame);
+                    let window_frames =
+                        (scenario.observation_window_s.unwrap_or(0.0) * tps as f32).ceil() as u64;
+                    if frame.saturating_sub(complete_at) >= window_frames {
+                        if let Some(mut state) = app.world_mut().get_resource_mut::<RunState>() {
+                            state.frame += 1;
+                        }
+                        break;
+                    }
+                }
                 if let Some(mut state) = app.world_mut().get_resource_mut::<RunState>() {
                     state.frame += 1;
                 }
@@ -2640,6 +2725,7 @@ pub(super) fn run_scenario_inner(
             meta: None,
             phase: None,
             issue: None,
+            suppressed_by: None,
         });
     }
 
@@ -2672,6 +2758,7 @@ pub(super) fn run_scenario_inner(
             meta: None,
             phase: None,
             issue: None,
+            suppressed_by: None,
         });
     }
 
