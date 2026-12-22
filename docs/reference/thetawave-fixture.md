@@ -1,20 +1,15 @@
 # Thetawave fixture (real-world port)
 
 Reference for `fixtures/thetawave/`: a real third-party game —
-Theta Wave — vendored into the fixture battery to prove the
-declared-tier machinery (Leafwing reader, intent-tap,
-reconciliation) against code nobody involved in bevy_playtest wrote.
-Where the [known-answer fixture](known-answer-fixture.md) checks the
-instrument against hand-derived truth, this fixture checks it against
-reality: RON-loaded `InputMap`s, multiple `Actionlike` types, real
-gameplay actions, and zero knowledge of the harness.
+Theta Wave — vendored into the fixture battery to exercise the
+harness against code nobody involved in bevy_playtest wrote: real
+gameplay actions and zero knowledge of the harness.
 
 It is deliberately not a known-answer oracle: there is no ground-truth
 file, no truth rows, and no accuracy claim. The battery proves the
-game boots headless under takeover and reacts to a real declared
-action; the demo-level assertions prove the reader enumerates the
-game's actual `InputMap`s and that a driven action reaches
-`manager_pipeline_ok`. Honest claims only.
+game boots headless under takeover and reacts to real input; the
+journey trio proves the real entry and movement systems are reachable
+and witnessed. Honest claims only.
 
 ## NOTICE — upstream attribution
 
@@ -86,14 +81,6 @@ surviving fetch regeneration):
   the world churning while no verifiable game state changes, so
   `stalled_progress` is pinned at frame 0 with exact count 1 — independent
   of where an explorer bot would go.
-- **Reader demo** — a deterministic `MENU_DRIVE_SCENARIO`
-  (Enter/arrows/WASD/Escape script) driving the real game binary,
-  asserting from report data only:
-  - the reader enumerates the game's actual RON-loaded
-    `InputMap<MenuAction>` as `Declared` entries;
-  - the intent-tap observes the driven action fire;
-  - reconcile grades at least one binding
-    `manager_pipeline_ok` when driven.
 - **Real-game journey trio (PR6 reference-game pilot)** — scripted
   scenarios read the numeric game-owned `PlaytestProgress.stage` via
   `resource_check` (`entered` = stage >= 1, `moved` = stage >= 2):
@@ -122,13 +109,8 @@ surviving fetch regeneration):
     [`docs/dev/pr6-pilot.md`](../dev/pr6-pilot.md). Owner-game rollout is
     not done here.
 
-Known honest limitation, asserted as fact rather than papered over:
-the reader snapshot freezes `lw_declared` at the first non-empty
-frame-0 read, so only the `MenuAction` map appears there —
-`PlayerAction` taps surface through the tap/reconcile evidence
-instead, not through the frozen declaration list. And because the
-game's background picker uses `rand::thread_rng`, the fixture makes
-no determinism or byte-stability assertions.
+Because the game's background picker uses `rand::thread_rng`, the
+fixture makes no determinism or byte-stability assertions.
 
 ## Running
 

@@ -68,8 +68,7 @@ pub struct SourceScanResult {
     pub hits: Vec<SourceScanHit>,
     // (source-scan chords: retired — the byte-level chord detector
     // produced candidate guesses with no recorded catch anywhere in
-    // the benchmark or evaluation baselines, and the declared
-    // binding readers still supply bound chords on their own.)
+    // the benchmark or evaluation baselines.)
     /// Every valid gamepad button name seen (canonicalized, from
     /// `GamepadButton::X` mentions), deduplicated, sorted.
     pub gamepad_buttons: Vec<String>,
@@ -345,10 +344,19 @@ fn scan_text(text: &str, rel_file: &str, result: &mut SourceScanResult) {
 }
 
 /// Canonical pad name for a Rust enum variant spelling
-/// (`LeftStickX`, `DPadUp`): delegates to the shared canonicalizer
-/// in [`super::declared_common`].
+/// (`LeftStickX`, `DPadUp`): the scenario's canonical names are
+/// snake_case, the source spelling is CamelCase, so the match
+/// ignores case and underscores both. `None` for anything outside the
+/// scriptable universe (`Other(3)`, vendor variants).
 fn canonical_pad_name<'a>(variant: &str, known: &'a [&'a str]) -> Option<&'a str> {
-    super::declared_common::canonical_pad_variant(variant, known)
+    let squeeze = |s: &str| -> String {
+        s.bytes()
+            .filter(|b| *b != b'_')
+            .map(|b| b.to_ascii_lowercase() as char)
+            .collect()
+    };
+    let squeezed = squeeze(variant);
+    known.iter().copied().find(|name| squeeze(name) == squeezed)
 }
 
 /// Walk the stripped text for `GamepadButton::X` and `GamepadAxis::X`

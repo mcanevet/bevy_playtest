@@ -142,19 +142,6 @@ fn census_corresponds_to_actual_world_content() {
         "rich world adds score_updater, must report game systems ACTIVE, got: {rich:#?}"
     );
 
-    // Neither world declares input maps, so this capability must
-    // read INACTIVE in BOTH — a hardcoded census that canned this
-    // cell "active" would fail here even if it guessed the rows
-    // above right.
-    assert!(
-        !minimal.is_active(CapabilityKind::DeclaredInputMaps),
-        "minimal world must report declared input maps INACTIVE, got: {minimal:#?}"
-    );
-    assert!(
-        !rich.is_active(CapabilityKind::DeclaredInputMaps),
-        "rich world declares no input maps, must report INACTIVE, got: {rich:#?}"
-    );
-
     // And the summaries must measurably differ — the belt to the
     // correspondence braces.
     assert_ne!(

@@ -49,8 +49,7 @@
 //!   declarations).
 //! - `Interaction`/`Button` (deprecated in 0.20, scheduled for
 //!   removal — new code should not build on it).
-//! - Third-party action-map crates (LWIM is served by the separate
-//!   `input-readers` declared tier; other ecosystems need their own
+//! - Third-party action-map crates (their ecosystems need their own
 //!   reflection-based readers).
 //! - Anything that comes into existence between the driver's
 //!   periodic recaptures: the driver re-enumerates roughly twice a
@@ -587,10 +586,9 @@ pub fn enumerate_ui_with(world: &World, learned: &LearnedArchetypes) -> UiSurfac
          games still on the legacy marker under-report here"
             .to_string(),
     );
-    result.notes.push(
-        "third-party action-map crates need their own readers (see the input-readers feature)"
-            .to_string(),
-    );
+    result
+        .notes
+        .push("third-party action-map crates need their own readers".to_string());
     result.notes.push(
         "periodic capture: the driver recaptures this surface on a fixed tick \
          interval; a surface alive for less than one interval may be missed"

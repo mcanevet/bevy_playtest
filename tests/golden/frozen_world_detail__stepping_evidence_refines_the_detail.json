@@ -17,18 +17,6 @@
       },
       {
         "count": 0,
-        "kind": "declared_input_maps",
-        "remediation": "no declared input maps found — this game drives via raw input reads, or uses an unmapped input abstraction",
-        "status": "inactive"
-      },
-      {
-        "count": 0,
-        "kind": "declared_bei_contexts",
-        "remediation": "no bevy_enhanced_input contexts found — the game drives via raw input reads or another input abstraction",
-        "status": "inactive"
-      },
-      {
-        "count": 0,
         "kind": "game_message_channels",
         "remediation": "no game-owned message channels found — open one with app.add_message::<T>() so writers/readers can meet",
         "status": "inactive"
@@ -93,31 +81,31 @@
       "channels": 3,
       "churn": true,
       "frame": 0,
-      "surface_hash": 13257347308741833543
+      "surface_hash": 2169838531694615615
     },
     {
       "channels": 3,
       "churn": false,
       "frame": 15,
-      "surface_hash": 13257347308741833543
+      "surface_hash": 2169838531694615615
     },
     {
       "channels": 3,
       "churn": false,
       "frame": 30,
-      "surface_hash": 13257347308741833543
+      "surface_hash": 2169838531694615615
     },
     {
       "channels": 3,
       "churn": false,
       "frame": 45,
-      "surface_hash": 13257347308741833543
+      "surface_hash": 2169838531694615615
     },
     {
       "channels": 3,
       "churn": false,
       "frame": 60,
-      "surface_hash": 13257347308741833543
+      "surface_hash": 2169838531694615615
     }
   ],
   "schema_version": 2,
@@ -125,291 +113,291 @@
   "state_digest": [
     {
       "frame": 0,
-      "hash": 15447796834216959035
+      "hash": 5357667596804625947
     },
     {
       "frame": 1,
-      "hash": 921194421219999740
+      "hash": 12288996018859965084
     },
     {
       "frame": 2,
-      "hash": 10279850993627236457
+      "hash": 11064397265451507977
     },
     {
       "frame": 3,
-      "hash": 5462176212313505152
+      "hash": 14827943223008109408
     },
     {
       "frame": 4,
-      "hash": 13465910187454511094
+      "hash": 13641293761779360918
     },
     {
       "frame": 5,
-      "hash": 13168292957613538331
+      "hash": 3916238424302185915
     },
     {
       "frame": 6,
-      "hash": 10581411248114098858
+      "hash": 12961892264545880074
     },
     {
       "frame": 7,
-      "hash": 15560159581744314473
+      "hash": 14645286438403741065
     },
     {
       "frame": 8,
-      "hash": 17688505508843882772
+      "hash": 2294240969234588596
     },
     {
       "frame": 9,
-      "hash": 4582102291373154682
+      "hash": 18345268521166374554
     },
     {
       "frame": 10,
-      "hash": 2823548886625725552
+      "hash": 4216192096348513680
     },
     {
       "frame": 11,
-      "hash": 12068179012656221542
+      "hash": 14184820193696452038
     },
     {
       "frame": 12,
-      "hash": 7014849818563559923
+      "hash": 10381038367565113747
     },
     {
       "frame": 13,
-      "hash": 81575632633038012
+      "hash": 3129198450900773596
     },
     {
       "frame": 14,
-      "hash": 13574102477899183599
+      "hash": 17465070118727436815
     },
     {
       "frame": 15,
-      "hash": 5195810747559355983
+      "hash": 1651307893595988399
     },
     {
       "frame": 16,
-      "hash": 16648774974526165164
+      "hash": 14975056752868289612
     },
     {
       "frame": 17,
-      "hash": 17080007889671834609
+      "hash": 12674269902012819921
     },
     {
       "frame": 18,
-      "hash": 15823217912630347782
+      "hash": 12376672739447803046
     },
     {
       "frame": 19,
-      "hash": 10747603267200950505
+      "hash": 296014305071649737
     },
     {
       "frame": 20,
-      "hash": 7166589836519549255
+      "hash": 579191976571028839
     },
     {
       "frame": 21,
-      "hash": 8868459953301513169
+      "hash": 7932711179960781873
     },
     {
       "frame": 22,
-      "hash": 2081072760426001510
+      "hash": 4288437193491039686
     },
     {
       "frame": 23,
-      "hash": 13901392042367844055
+      "hash": 7451514356714617527
     },
     {
       "frame": 24,
-      "hash": 3972134913901539921
+      "hash": 10279852173409957489
     },
     {
       "frame": 25,
-      "hash": 8636599931313206186
+      "hash": 11772047101686582410
     },
     {
       "frame": 26,
-      "hash": 6829158387946430242
+      "hash": 12469600433247632962
     },
     {
       "frame": 27,
-      "hash": 13805906968747315576
+      "hash": 17823987563452582168
     },
     {
       "frame": 28,
-      "hash": 13660549265065967924
+      "hash": 5952918677321398676
     },
     {
       "frame": 29,
-      "hash": 8401913062764035178
+      "hash": 12513347171550695242
     },
     {
       "frame": 30,
-      "hash": 4101462491275763793
+      "hash": 9374670645629491057
     },
     {
       "frame": 31,
-      "hash": 13400189779441919376
+      "hash": 8344489732944513008
     },
     {
       "frame": 32,
-      "hash": 506917347896840755
+      "hash": 4307869168446068051
     },
     {
       "frame": 33,
-      "hash": 2325751478196842416
+      "hash": 13084633851581263376
     },
     {
       "frame": 34,
-      "hash": 17843313671516240889
+      "hash": 13440120352370800025
     },
     {
       "frame": 35,
-      "hash": 17611537693862551559
+      "hash": 15973257198048459495
     },
     {
       "frame": 36,
-      "hash": 1165891472587279318
+      "hash": 2848699676599839990
     },
     {
       "frame": 37,
-      "hash": 4205579109693341269
+      "hash": 14080860708165847093
     },
     {
       "frame": 38,
-      "hash": 14329645379526849923
+      "hash": 9048661343595537187
     },
     {
       "frame": 39,
-      "hash": 15219778429060304685
+      "hash": 13101813273295353805
     },
     {
       "frame": 40,
-      "hash": 10390068936799365803
+      "hash": 11133135385936789451
     },
     {
       "frame": 41,
-      "hash": 1547906862168892561
+      "hash": 17980438354951365041
     },
     {
       "frame": 42,
-      "hash": 4687619112694759815
+      "hash": 2393518578305418663
     },
     {
       "frame": 43,
-      "hash": 4943285429198158410
+      "hash": 11112007992539581226
     },
     {
       "frame": 44,
-      "hash": 15469065449160008515
+      "hash": 5505561483081819811
     },
     {
       "frame": 45,
-      "hash": 957311421099677432
+      "hash": 1740108494563012120
     },
     {
       "frame": 46,
-      "hash": 15071180923738956549
+      "hash": 12904538314447196837
     },
     {
       "frame": 47,
-      "hash": 10383742825371862371
+      "hash": 12835340605748130371
     },
     {
       "frame": 48,
-      "hash": 5976725775685709333
+      "hash": 7322862408494086517
     },
     {
       "frame": 49,
-      "hash": 13138166066182915038
+      "hash": 15751803690124803262
     },
     {
       "frame": 50,
-      "hash": 13407741432741311378
+      "hash": 3308601537118784434
     },
     {
       "frame": 51,
-      "hash": 4779339730533290209
+      "hash": 3503451665814999745
     },
     {
       "frame": 52,
-      "hash": 11672188310566681912
+      "hash": 4533672065374241688
     },
     {
       "frame": 53,
-      "hash": 14698991514958505142
+      "hash": 14182639570375083094
     },
     {
       "frame": 54,
-      "hash": 6094017974511143209
+      "hash": 2738849946871024713
     },
     {
       "frame": 55,
-      "hash": 11676146708091422200
+      "hash": 13208252222613685464
     },
     {
       "frame": 56,
-      "hash": 8054386639918498227
+      "hash": 3012763598797398035
     },
     {
       "frame": 57,
-      "hash": 3665813827514021144
+      "hash": 10444734496423070776
     },
     {
       "frame": 58,
-      "hash": 5221541113629691359
+      "hash": 13101741841543431871
     },
     {
       "frame": 59,
-      "hash": 2343968955227164384
+      "hash": 10049953009915947968
     },
     {
       "frame": 60,
-      "hash": 6781058831191963810
+      "hash": 14302158991441831106
     },
     {
       "frame": 61,
-      "hash": 5854439028042387780
+      "hash": 565973660639254436
     },
     {
       "frame": 62,
-      "hash": 8152341530717138165
+      "hash": 13508395833576757973
     },
     {
       "frame": 63,
-      "hash": 17484600504838898234
+      "hash": 1354574885357564186
     },
     {
       "frame": 64,
-      "hash": 8762936142904037909
+      "hash": 12009965748962925109
     },
     {
       "frame": 65,
-      "hash": 12206537536949768469
+      "hash": 7345621446142768181
     },
     {
       "frame": 66,
-      "hash": 8118303041700495692
+      "hash": 1633562774548090476
     },
     {
       "frame": 67,
-      "hash": 11936333705365562446
+      "hash": 16610034411464320878
     },
     {
       "frame": 68,
-      "hash": 13775986519389309680
+      "hash": 6374623324658038480
     },
     {
       "frame": 69,
-      "hash": 998884533329271971
+      "hash": 7589800520101541315
     },
     {
       "frame": 70,
-      "hash": 607880608266246577
+      "hash": 2202242777576089169
     },
     {
       "frame": 71,
-      "hash": 623145096021739629
+      "hash": 3099133053780497805
     }
   ],
   "state_trace": {
@@ -501,7 +489,7 @@
     "notes": [
       "global and component-scoped pointer observers are omitted: their firing targets cannot be attributed honestly at scan time",
       "deprecated bevy_ui Interaction/Button widgets are excluded; games still on the legacy marker under-report here",
-      "third-party action-map crates need their own readers (see the input-readers feature)",
+      "third-party action-map crates need their own readers",
       "periodic capture: the driver recaptures this surface on a fixed tick interval; a surface alive for less than one interval may be missed",
       "recapture freshness: enumerated centers reflect the latest recapture, so surface changes are observed at the next recapture boundary"
     ]

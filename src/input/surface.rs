@@ -372,7 +372,7 @@ fn copy_suffix(candidate: &Candidate) -> String {
 pub(crate) struct KeyEvidence<'a> {
     /// Authored by the scenario (`raw_surface.keys`): declared.
     pub(crate) authored: &'a [String],
-    /// Bound in an input manager (Leafwing, enhanced input): declared.
+    /// Bound in an input manager: declared.
     pub(crate) bound: &'a [String],
     /// Named in the game's source: code.
     pub(crate) code: &'a [String],
@@ -390,8 +390,8 @@ pub(crate) struct KeyEvidence<'a> {
 /// and code (named in the game's source) tiers.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct PadEvidence<'a> {
-    /// Buttons and axes bound in an input manager (Leafwing,
-    /// enhanced input): declared. Canonical names (`south`,
+    /// Buttons and axes bound in an input manager: declared.
+    /// Canonical names (`south`,
     /// `left_stick_x`).
     pub(crate) bound: &'a [(String, PadInput)],
     /// Buttons and axes named in the game's source: code.
@@ -653,8 +653,7 @@ fn pad_candidates_from_names(pads: &PadNames, out: &mut Vec<Candidate>) {
 /// One chord candidate per chord, at the strongest evidence any
 /// source gives it. Unknown member names drop the whole chord (it
 /// could not compile), and so does a chord with fewer than two
-/// DISTINCT members. A DECLARED all-modifier chord (BEI `ShiftLeft +
-/// CONTROL`, LW `modified(Control, Shift)`) is tried — it compiles to
+/// DISTINCT members. A DECLARED all-modifier chord is tried — it compiles to
 /// `Action::Keys` fine — while the same shape from the CODE tier
 /// (a text-scan guess) is dropped: a bare modifier pile with nothing
 /// to pair it with is not evidence enough to guess. A chord competes
@@ -1496,7 +1495,7 @@ mod tests {
     }
 
     /// Review round 2, item 5: the same chord arrives from different
-    /// producers in different orders — a Leafwing binding keeps
+    /// producers in different orders — a binding reader keeps
     /// binding order ([KeyS, ControlLeft]), the source scan keeps
     /// source order ([ControlLeft, KeyS]). Every list is normalized
     /// to modifiers first before dedup, so the chord is ONE
@@ -1537,8 +1536,7 @@ mod tests {
         assert_eq!(out.len(), 1, "{out:?}");
     }
 
-    /// Review round 5, item 3: a DECLARED all-modifier chord (BEI
-    /// ShiftLeft + CONTROL, LW modified(Control, Shift)) compiles
+    /// Review round 5, item 3: a DECLARED all-modifier chord compiles
     /// to `Action::Keys` fine and is tried — while the same shape
     /// from the CODE tier, a text-scan guess, stays dropped.
     #[test]
