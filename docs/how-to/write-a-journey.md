@@ -46,6 +46,29 @@ Update it only from the gameplay systems it describes:
 - `OnExit` despawns the actor and resets `stage = 0` so re-entry starts
   cleanly.
 
+In the same movement system that consumes the command, also record the
+per-command consumed tick through the game-side witness resource. Insert
+it in your plugin (for example
+`app.init_resource::<bevy_playtest::report::InputConsumptionWitness>()`);
+the harness stamps the current frame onto the matching `input_trace`
+entry:
+
+```rust
+fn move_actor(
+    keys: Res<ButtonInput<KeyCode>>,
+    mut consumption: ResMut<bevy_playtest::report::InputConsumptionWitness>,
+    // ... actor, progress, motion
+) {
+    if keys.pressed(KeyCode::KeyD) {
+        consumption.consume("KeyD"); // inside the system that consumes it
+        // record baseline, apply displacement, advance stage 2
+    }
+}
+```
+
+The fixture extension does this under its `playtest` feature. Consumption
+is never inferred from `ButtonInput` alone.
+
 Advance only by `+1`, so `stage = 2` implies `stage = 1` happened first.
 Input injection runs in `PreUpdate` before Bevy's `InputSystems` (with
 the harness fallback translator after injection), so same-frame reads in
@@ -83,11 +106,13 @@ Use the existing `resource_check` eventual form:
 ```
 
 `end_when_all_witnessed` may end a run early only after every declared
-invariant is witnessed, every scheduled scripted input (including hold
-and repeat tails) has been delivered, and `observation_window_s` has
-elapsed after both. Expected-failure runs never satisfy the witness
-condition and run to the last deadline. Leave the field off to always run
-the full `duration_s`.
+`resource_check` / `component_check` invariant is witnessed, every
+scheduled scripted input (including hold and repeat tails) has been
+delivered, and `observation_window_s` has elapsed after both. Validation
+rejects other invariant kinds alongside this knob (for example
+`nodes_in_bounds`), because they cannot be witnessed for early completion.
+Expected-failure runs never satisfy the witness condition and run to the
+last deadline. Leave the field off to always run the full `duration_s`.
 
 ## 3. Build the quartet
 
@@ -139,5 +164,7 @@ intact.
 
 Read the report's `input_trace` to distinguish the emitted tick (`frame`),
 the translated tick (`translated_frame` on `ButtonInput`) and the
-game-side consumed witness (`PlaytestProgress.stage`), never inferring
-consumption from `ButtonInput` alone.
+game-side consumed witness tick (`consumed_frame`, from
+`InputConsumptionWitness`), never inferring consumption from
+`ButtonInput` alone. `PlaytestProgress.stage` remains the gameplay
+milestone witness; the two witnesses answer different questions.

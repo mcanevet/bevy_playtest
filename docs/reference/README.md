@@ -156,17 +156,18 @@ Public API surface for integrators.
 - **Input delivery trace** — every injected press (bot keys, scripted
   keys, mouse buttons) is checked against the engine channel
   (`ButtonInput<KeyCode>` / `ButtonInput<MouseButton>`, which the
-  harness seeds for `MinimalPlugins` apps) the frame AFTER injection,
-  via `just_pressed` — the fresh-press signal; `pressed` alone
-  survives a mid-frame `clear()`, so it is never counted as delivery
-  (the pressed-survivor shape gets its own detail). Undelivered
-  presses surface as one informational, never-gating
+  harness seeds for `MinimalPlugins` apps) after translation on the
+  injection frame, via `just_pressed` — the fresh-press signal;
+  `pressed` alone survives a mid-frame `clear()`, so it is never
+  counted as delivery (the pressed-survivor shape gets its own detail).
+  Undelivered presses surface as one informational, never-gating
   `input_undelivered` violation per code, plus the per-frame
   `input_trace` series in the report. The trace names a blind ENGINE
   channel, not game intent: a game reading only raw messages
   legitimately ignores it, and a reader disabled by the game's own
-  logic still shows `delivered` on the channel. Last-frame presses
-  resolve `unresolved` — delivery unknown, honestly.
+  logic still shows `delivered` on the channel. `consumed_frame` is
+  stamped separately from the game-side `InputConsumptionWitness`.
+  Final-frame presses resolve `delivered` on that frame like any other.
 - **Unconsumed messages** — informational, never gating,
   always-on: a game-owned `Message` channel the game WRITES but
   nothing READS — dead wiring between systems (the structural

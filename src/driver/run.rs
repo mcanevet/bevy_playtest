@@ -41,11 +41,9 @@ use std::sync::Arc;
 
 /// Resolves the pending-press ledger each frame, appending the
 /// settled trace entries. Called by the driver loop AFTER
-/// `app.update()`; the injection frame's own check happens on the
-/// NEXT loop iteration (message → `ButtonInput` translation runs in
-/// the next frame's `PreUpdate` under the harness fallback, and
-/// within the same frame under InputPlugin — checking next frame
-/// observes the state either way).
+/// `app.update()`: injection runs in `PreUpdate` before `InputSystems`,
+/// and translation (InputPlugin or the harness fallback) completes in
+/// the same frame, so the check observes the injection frame itself.
 fn resolve_input_deliveries(
     world: &mut bevy_ecs::world::World,
     pending: &mut Vec<PendingDelivery>,
@@ -54,8 +52,8 @@ fn resolve_input_deliveries(
 ) {
     let mut still_pending = Vec::with_capacity(pending.len());
     for p in pending.drain(..) {
-        // Unstamped = injected THIS tick (not yet one frame old):
-        // keep it pending for the next tick's check.
+        // Unstamped entries were injected during this tick; stamp them
+        // in the driver loop before resolving.
         let Some(frame) = p.frame else {
             still_pending.push(p);
             continue;
@@ -102,7 +100,7 @@ fn resolve_input_deliveries(
             detail: (!just_pressed).then(|| {
                 if pressed {
                     "pressed is still set but just_pressed was cleared \
-                     before the check frame — the channel is being wiped \
+                     before the same-frame check — the channel is being wiped \
                      between translation and the check (doubled \
                      InputPlugin, or a consumer calling clear()/\
                      just_pressed clear each frame)"
@@ -121,9 +119,10 @@ fn resolve_input_deliveries(
     *pending = still_pending;
 }
 
-/// Flush the never-resolved tail after the loop: presses injected on
-/// the LAST frames never saw their check frame, and honest
-/// `unresolved` beats a false `undelivered`.
+/// Flush any entries still unresolved when the loop ends (for example a
+/// press registered after its frame's check block): honest `unresolved`
+/// beats a false `undelivered`. Same-frame injection normally resolves
+/// even final-frame presses before this flush.
 fn finalize_input_deliveries(
     pending: Vec<PendingDelivery>,
     trace: &mut Vec<crate::state::InputTraceEntry>,
@@ -137,7 +136,7 @@ fn finalize_input_deliveries(
             translated_frame: None,
             consumed_frame: None,
             detail: Some(
-                "run ended before the check frame elapsed — delivery \
+                "run ended before this press could be resolved — delivery \
                  unknown, honestly"
                     .to_string(),
             ),
@@ -145,7 +144,9 @@ fn finalize_input_deliveries(
     }
 }
 
-/// Whether every declared invariant has been witnessed at least once.
+/// Whether every declared resource/component invariant has been witnessed
+/// at least once. Validation rejects other rule kinds when
+/// `end_when_all_witnessed` is enabled, so this list is exhaustive there.
 fn all_required_invariants_witnessed(world: &bevy_ecs::world::World, scenario: &Scenario) -> bool {
     if scenario.invariants.is_empty() {
         return false;
@@ -1692,6 +1693,21 @@ pub(super) fn run_scenario_inner(
                         .get_resource_mut::<InputDeliveryLedger>()
                         .expect("delivery ledger seeded before loop")
                         .pending = ledger;
+                }
+                // Game-side consumption witness: stamp the current frame
+                // onto the latest matching unconsumed press. Never
+                // inferred from ButtonInput alone.
+                let consumed = app
+                    .world_mut()
+                    .get_resource_mut::<crate::state::InputConsumptionWitness>()
+                    .map(|mut witness| witness.drain_consumed())
+                    .unwrap_or_default();
+                for code in consumed {
+                    if let Some(entry) = input_trace.iter_mut().rev().find(|entry| {
+                        entry.code == code && entry.consumed_frame.is_none() && entry.frame <= frame
+                    }) {
+                        entry.consumed_frame = Some(frame);
+                    }
                 }
                 let ran_states = state_trace
                     .borrow_mut()

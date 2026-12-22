@@ -100,6 +100,22 @@ pub fn lint_scenario(scenario: &Scenario) -> Vec<ScenarioError> {
 }
 
 fn validate_journey_completion(scenario: &Scenario, errors: &mut Vec<ScenarioError>) {
+    if scenario.end_when_all_witnessed {
+        for inv in &scenario.invariants {
+            if !matches!(
+                inv.rule,
+                crate::enums::InvariantRule::ResourceCheck
+                    | crate::enums::InvariantRule::ComponentCheck
+            ) {
+                errors.push(ScenarioError::Rejected(format!(
+                    "invariant '{}': end_when_all_witnessed supports only \
+                     resource_check/component_check invariants ({} cannot be \
+                     witnessed for early completion)",
+                    inv.name, inv.rule
+                )));
+            }
+        }
+    }
     if let Some(window) = scenario.observation_window_s {
         if !window.is_finite() || window < 0.0 {
             errors.push(ScenarioError::Rejected(format!(

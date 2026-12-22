@@ -168,11 +168,13 @@ pub struct Scenario {
     /// retain the issue-gate behavior).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub required: bool,
-    /// End a passing run as soon as every declared invariant has been
-    /// witnessed, every scheduled scripted input has been delivered, and
-    /// `observation_window_s` has elapsed after both. Expected-failure
-    /// runs never satisfy the witness condition and always run to the
-    /// last deadline. Default false (full `duration_s`).
+    /// End a passing run as soon as every declared resource_check /
+    /// component_check invariant has been witnessed, every scheduled
+    /// scripted input has been delivered, and `observation_window_s` has
+    /// elapsed after both. Validation rejects any other invariant rule
+    /// kind alongside this knob. Expected-failure runs never satisfy the
+    /// witness condition and always run to the last deadline. Default
+    /// false (full `duration_s`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub end_when_all_witnessed: bool,
     /// Observation window (seconds) that must elapse after all witnesses
@@ -722,10 +724,9 @@ fn default_scroll_unit() -> String {
 /// `GamepadConnectionEvent` the engine's `gamepad_connection_system`
 /// consumes (`gamepad.rs:1511` — it inserts `Name` + `Gamepad` on the
 /// referenced entity; `GamepadSettings` arrives via `Gamepad`'s
-/// `require`). The pad becomes observable to game systems the NEXT
-/// frame (the bot writes during `Update`, the engine consumes in
-/// `PreUpdate` F+1 — the same one-frame lag every bot input carries;
-/// see the schema page's gamepad section).
+/// `require`). The bot injects in `PreUpdate` before `InputSystems`, so
+/// the engine consumes the connection in that same frame and the pad is
+/// observable to `Update`/`FixedUpdate` immediately.
 #[derive(Deserialize, Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct GamepadConnectInput {
@@ -768,11 +769,10 @@ pub fn default_pad_name() -> String {
 #[serde(deny_unknown_fields)]
 pub struct GamepadButtonInput {
     /// Frame index the press fires at. Must be at least one frame
-    /// AFTER the first `gamepad_connects` frame (the engine's
-    /// processing pass for an `Update`-written event runs in
-    /// `PreUpdate` frame+1; an event on the connect frame itself
-    /// would race the component insert — validation rejects at
-    /// load, loud over silent).
+    /// AFTER the first `gamepad_connects` frame (injection runs in
+    /// `PreUpdate` before `InputSystems`; validation keeps the
+    /// stricter authored timeline so the connection frame cannot race
+    /// the component insert — rejected at load, loud over silent).
     pub frame: u64,
     /// Button name: "south", "east", "north", "west", "c", "z",
     /// "left_trigger", "left_trigger2", "right_trigger",

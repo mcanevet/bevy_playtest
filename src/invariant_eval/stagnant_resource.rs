@@ -422,26 +422,26 @@ fn apply_sr_outcome(
 /// complete per episode (fired episodes were reported during the
 /// run; episodes still under budget at run end simply never reached
 /// the bar — which is the property holding, not a miss).
-/// Whether `weaker` holding implies `stronger` holding for the same
-/// numeric leaf — used to identify a dependent deadline miss (a higher
-/// `ge` stage cannot hold when a lower `ge` stage never did).
-fn predicate_implies(weaker: &Invariant, stronger: &Invariant) -> bool {
-    let (Some(wc), Some(sc)) = (weaker.check, stronger.check) else {
+/// Whether `implied` necessarily holds whenever `implying` holds for the
+/// same numeric leaf — used to identify a dependent deadline miss (if a
+/// higher `ge` stage was missed, a lower `ge` stage cannot have held).
+fn predicate_implies(implied: &Invariant, implying: &Invariant) -> bool {
+    let (Some(ic), Some(sc)) = (implied.check, implying.check) else {
         return false;
     };
-    let (Some(wv), Some(sv)) = (
-        weaker.value.as_ref().and_then(|v| v.as_f64()),
-        stronger.value.as_ref().and_then(|v| v.as_f64()),
+    let (Some(iv), Some(sv)) = (
+        implied.value.as_ref().and_then(|v| v.as_f64()),
+        implying.value.as_ref().and_then(|v| v.as_f64()),
     ) else {
         return false;
     };
     use crate::enums::CheckOp::*;
-    match (wc, sc) {
-        (Ge, Ge) | (Gt, Gt) => wv <= sv,
-        (Gt, Ge) => wv <= sv,
-        (Le, Le) | (Lt, Lt) => wv >= sv,
-        (Lt, Le) => wv >= sv,
-        (Equals, Equals) => wv == sv,
+    match (ic, sc) {
+        (Ge, Ge) | (Gt, Gt) => iv <= sv,
+        (Gt, Ge) => iv <= sv,
+        (Le, Le) | (Lt, Lt) => iv >= sv,
+        (Lt, Le) => iv >= sv,
+        (Equals, Equals) => iv == sv,
         _ => false,
     }
 }

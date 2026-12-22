@@ -2,7 +2,8 @@
 # Fetch Bevy showcase games and prepare them as fixtures for bevy_playtest.
 #
 # FEATURE-GATED TRANSFORM (self-dev-dependency pattern): each fixture
-# is upstream source with two cfg-gated mechanical edits:
+# is upstream source with two cfg-gated mechanical edits (game_menu adds
+# a third wiring edit for its committed synthetic journey extension):
 #   1) `DefaultPlugins` rewritten to a call to `default_plugins()` —
 #      a helper pair that returns bevy_playtest::PlaytestDefaultPlugins
 #      under the `playtest` feature (drops WinitPlugin when a playtest
@@ -454,12 +455,37 @@ Under the fixture crate feature `journey_actor` (off in the stock
 fixture) this generated tree also compiles the committed
 `src/journey_extension.rs`: it adds a synthetic `JourneyActor` spawned on
 entering `GameState::Game`, a game-owned numeric `PlaytestProgress`
-witness (`stage` 0/1/2), keyboard menu entry and movement input. The
+witness (`stage` 0/1/2), game-side `InputConsumptionWitness` recording
+from the movement system, keyboard menu entry and movement input. The
 `journey_nomove` feature disables only the displacement line; the
 `journey_error` feature logs one unrelated ERROR. This extension proves
 the harness journey contract on a fixture and does not make the stock
 game_menu demo playable.
 EOF
+    fi
+    if [ "$name" = "game_menu" ]; then
+        python3 - "${target_dir}/README.md" << 'PYEOF'
+import sys
+path = sys.argv[1]
+s = open(path).read()
+s = s.replace(
+    "upstream + TWO mechanical edits (both feature-gated\n  via cfg'd helper pairs):",
+    "upstream + THREE mechanical edits (all feature-gated via\n  cfg'd helper pairs / modules):",
+)
+s = s.replace(
+    "  2. `.add_plugins(playtest_plugins())` inserted before the final\n     `.run()` — the PlaytestPlugin under the feature, an empty tuple\n     otherwise.",
+    "  2. `.add_plugins(playtest_plugins())` inserted before the final\n     `.run()` — the PlaytestPlugin under the feature, an empty tuple\n     otherwise.\n  3. `mod journey_extension;` and `.add_plugins(journey_extension::plugin)`\n     wire the committed synthetic extension source; its behavior is gated\n     behind `journey_actor` (off in the stock fixture).",
+)
+s = s.replace(
+    "- **tests/playtest.rs** — one generated test running the battery.",
+    "- **src/journey_extension.rs** — committed test-only synthetic journey\n  extension source (spawn/reset, `PlaytestProgress`, movement witness,\n  optional unrelated-ERROR regression). Preserved across regeneration.\n- **tests/playtest.rs** — committed battery test plus the synthetic\n  journey quartet/control tests (gated by the journey features).",
+)
+s = s.replace(
+    "- **Cargo.toml** — optional `bevy_playtest` dep + `playtest` feature +\n  self-dev-dependency (activates the feature only for test builds).",
+    "- **Cargo.toml** — optional `bevy_playtest` dep + `playtest` feature +\n  self-dev-dependency (activates the feature only for test builds), plus\n  `journey_actor` / `journey_nomove` / `journey_error` for the synthetic\n  journey extension.",
+)
+open(path, "w").write(s)
+PYEOF
     fi
     sed "s/NAME/${name}/g" "${target_dir}/README.md" > "${target_dir}/README.md.tmp"
     mv "${target_dir}/README.md.tmp" "${target_dir}/README.md"

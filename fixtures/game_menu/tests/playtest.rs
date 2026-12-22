@@ -219,6 +219,19 @@ mod synthetic_journey {
         assert!(witness_held(&report, "entered"), "{report:?}");
         assert!(witness_held(&report, "moved"), "{report:?}");
         assert_evidence_available(&report);
+        let moved_press = report
+            .input_trace
+            .iter()
+            .find(|t| t.code == "KeyD")
+            .expect("movement key press traced");
+        assert!(
+            moved_press.consumed_frame.is_some(),
+            "the synthetic mover must witness command consumption: {moved_press:?}"
+        );
+        assert!(
+            moved_press.consumed_frame >= moved_press.translated_frame,
+            "consumption cannot predate translation: {moved_press:?}"
+        );
         assert!(
             report.frame_count < 400,
             "early completion must stop well before the 7s duration: {}",

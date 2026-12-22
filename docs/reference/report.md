@@ -140,7 +140,7 @@
   inputs; `details` on a `key_press` entry names the canonical key the
   draw resolved to (the `action` value indexes the draw-time unheld-
   candidate list, which the report does not contain)
-- `input_trace`: `[{ frame, kind, code, status, translated_frame?, consumed_frame?, detail? }]` — `frame` is the emitted tick, `translated_frame` the tick the engine channel showed the translated press, and `consumed_frame` is reserved for a game-side witness (never inferred from `ButtonInput` alone). Each entry records the
+- `input_trace`: `[{ frame, kind, code, status, translated_frame?, consumed_frame?, detail? }]` — `frame` is the emitted tick, `translated_frame` the tick the engine channel showed the translated press, and `consumed_frame` is stamped from the game-side `InputConsumptionWitness` (never inferred from `ButtonInput` alone; absent when no game system recorded consumption). Each entry records the
   input-delivery trace: one entry per injected PRESS (keys and
   mouse buttons), checked against the engine channel
   (`ButtonInput<KeyCode>` / `ButtonInput<MouseButton>`) after

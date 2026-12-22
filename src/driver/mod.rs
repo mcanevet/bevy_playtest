@@ -193,7 +193,7 @@ fn undelivered_input_findings(
             count: hits.len() as u64,
             detail: format!(
                 "{} press(es) of '{}' injected but never registered on \
-                 ButtonInput (no just_pressed/pressed the frame after; \
+                 ButtonInput (no just_pressed/pressed after the injection \
                  kind/key per-frame in input_trace). Classic causes: a \
                  missing or doubled InputPlugin, or game code clearing \
                  the channel",

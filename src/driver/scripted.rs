@@ -240,10 +240,11 @@ pub(super) fn scripted_gamepad_system(
             continue;
         }
         // Backend role, gilrs parity: the backend spawns the entity
-        // and the connection event carries it. The engine's
-        // `gamepad_connection_system` consumes the event in the NEXT
-        // frame's PreUpdate and inserts Name + Gamepad (Gamepad's
-        // `require` pulls in GamepadSettings).
+        // and the connection event carries it. Injection runs in
+        // PreUpdate before InputSystems, so the engine's
+        // `gamepad_connection_system` consumes the event in the same
+        // frame and inserts Name + Gamepad (Gamepad's `require` pulls
+        // in GamepadSettings).
         let entity = commands.spawn_empty().id();
         if holds.driven_pad.is_none() {
             holds.driven_pad = Some(entity);

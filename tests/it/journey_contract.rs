@@ -8,13 +8,13 @@ use bevy_app::{App, Update};
 use bevy_ecs::prelude::*;
 use bevy_input::keyboard::KeyCode;
 use bevy_input::prelude::ButtonInput;
-use bevy_playtest::report::{PlaytestReport, PlaytestStatus};
+use bevy_playtest::report::{InputConsumptionWitness, PlaytestReport, PlaytestStatus};
 use bevy_playtest::run_scenario;
 use bevy_playtest::scenario::Scenario;
 use bevy_reflect::Reflect;
 
 #[derive(Resource, Reflect, Default, Debug)]
-#[reflect(Resource)]
+#[reflect(Resource, no_auto_register)]
 struct Progress {
     stage: u8,
 }
@@ -32,8 +32,10 @@ fn advance_on_key(
     keys: Res<ButtonInput<KeyCode>>,
     mut progress: ResMut<Progress>,
     mut err: ResMut<EmitError>,
+    mut consumption: ResMut<InputConsumptionWitness>,
 ) {
     if keys.pressed(KeyCode::KeyW) && progress.stage == 0 {
+        consumption.consume("KeyW");
         progress.stage = 1;
     }
     if !err.fired && err.frame == 0 {
@@ -53,6 +55,7 @@ fn tick_error_at_three(mut err: ResMut<EmitError>) {
 fn app_with(progress_stage: u8, emit_error_at: Option<u64>) -> App {
     bevy_playtest::report::__internal::ensure_global_subscriber();
     let mut app = App::new();
+    app.init_resource::<InputConsumptionWitness>();
     app.register_type::<Progress>();
     app.insert_resource(Progress {
         stage: progress_stage,
@@ -117,6 +120,86 @@ fn early_completion_waits_for_all_inputs_and_observation_window() {
         report.frame_count < 150,
         "early stop did not end the run early: {} frames",
         report.frame_count
+    );
+    let first_press = report
+        .input_trace
+        .iter()
+        .find(|t| t.code == "KeyW" && t.frame == 5)
+        .expect("first press traced");
+    assert_eq!(
+        first_press.consumed_frame,
+        Some(5),
+        "game-side witness must stamp consumed_frame"
+    );
+}
+
+#[test]
+fn button_input_without_game_witness_is_not_consumed() {
+    let _slot = common::run_slot();
+    let scenario = scenario(
+        r#"{
+          "name": "journey_contract_no_consume_witness",
+          "bot": {"type": "scripted", "key_presses": [
+            {"frame": 5, "key": "KeyW", "hold_frames": 1}
+          ]},
+          "tps": 60,
+          "duration_s": 0.3,
+          "liveness": {"timeout_s": 10.0},
+          "invariants": []
+        }"#,
+    );
+    bevy_playtest::report::__internal::ensure_global_subscriber();
+    let mut app = App::new();
+    app.world_mut()
+        .spawn((Actor, bevy_transform::prelude::Transform::default()));
+    app.add_systems(
+        Update,
+        |keys: Res<ButtonInput<KeyCode>>,
+         mut q: Query<&mut bevy_transform::prelude::Transform, With<Actor>>| {
+            if keys.just_pressed(KeyCode::KeyW) {
+                for mut t in q.iter_mut() {
+                    t.translation.x += 1.0;
+                }
+            }
+        },
+    );
+    let report = run_scenario(&mut app, &scenario).expect("run completes");
+    let entry = report
+        .input_trace
+        .iter()
+        .find(|t| t.code == "KeyW")
+        .expect("press traced");
+    assert_eq!(entry.translated_frame, Some(5));
+    assert_eq!(
+        entry.consumed_frame, None,
+        "ButtonInput alone must never mark a command consumed"
+    );
+}
+
+#[test]
+fn end_when_all_witnessed_rejects_unsupported_invariant_kind() {
+    let scenario: Scenario = serde_json::from_str(
+        r#"{
+          "name": "journey_contract_bad_kind",
+          "bot": {"type": "scripted", "key_presses": [
+            {"frame": 5, "key": "KeyW", "hold_frames": 1}
+          ]},
+          "tps": 60,
+          "duration_s": 0.5,
+          "end_when_all_witnessed": true,
+          "invariants": [
+            {"name": "bounds", "rule": "nodes_in_bounds",
+             "min_x": -1.0, "max_x": 1.0}
+          ]
+        }"#,
+    )
+    .expect("scenario parses");
+    let err = bevy_playtest::scenario::validate_scenario(&scenario)
+        .expect_err("unsupported invariant kind must reject");
+    let msg = err.to_string();
+    assert!(
+        msg.contains("end_when_all_witnessed") && msg.contains("bounds"),
+        "rejection must name the knob and invariant: {msg}"
     );
 }
 

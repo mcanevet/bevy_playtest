@@ -1,4 +1,4 @@
-//! Synthetic journey extension for the game_menu fixture.
+//! SYNTHETIC, TEST-ONLY journey extension for the game_menu fixture.
 //!
 //! This module is compiled unconditionally so the generated fixture keeps
 //! working after `scripts/fetch_bevy_examples.sh` regenerates `main.rs`;
@@ -20,7 +20,8 @@ mod journey_actor {
     use super::*;
     use crate::GameState;
 
-    /// Game-owned numeric witness for the journey contract.
+    /// Game-owned numeric gameplay witness for the synthetic fixture
+    /// journey contract (stage 0/1/2).
     #[derive(Resource, Reflect, Default, Debug)]
     #[reflect(Resource)]
     pub struct PlaytestProgress {
@@ -65,6 +66,8 @@ mod journey_actor {
             app.init_resource::<JourneyErrorState>();
             app.add_systems(Update, emit_unrelated_error);
         }
+        #[cfg(feature = "playtest")]
+        app.init_resource::<bevy_playtest::report::InputConsumptionWitness>();
     }
 
     fn enter_game_on_menu_key(
@@ -114,12 +117,21 @@ mod journey_actor {
         mut actors: Query<&mut Transform, With<JourneyActor>>,
         mut progress: ResMut<PlaytestProgress>,
         mut motion: ResMut<JourneyMotion>,
+        #[cfg(feature = "playtest")] mut consumption: Option<
+            ResMut<bevy_playtest::report::InputConsumptionWitness>,
+        >,
     ) {
         let Ok(mut transform) = actors.single_mut() else {
             return;
         };
         if !keys.pressed(KeyCode::KeyD) {
             return;
+        }
+        // Game-side witness: record the tick on which THIS system
+        // consumes the movement command (never inferred from ButtonInput).
+        #[cfg(feature = "playtest")]
+        if let Some(witness) = consumption.as_deref_mut() {
+            witness.consume("KeyD");
         }
         let baseline = *motion.baseline.get_or_insert(transform.translation);
         #[cfg(not(feature = "journey_nomove"))]

@@ -114,6 +114,10 @@ pub fn prepare_channels(app: &mut App) {
         // translators run after injection so Update and FixedUpdate see
         // the same-frame input state. Under InputPlugin its own systems
         // occupy `InputSystems` and translate the injected messages.
+        // Without InputPlugin nothing else schedules `InputSystems`, so
+        // configure the set explicitly: ordering relative to an
+        // unconfigured set is silently ignored by the scheduler.
+        app.configure_sets(bevy_app::prelude::PreUpdate, bevy_input::InputSystems);
         app.add_systems(
             bevy_app::prelude::PreUpdate,
             (
@@ -126,6 +130,61 @@ pub fn prepare_channels(app: &mut App) {
                     .after(bevy_input::gamepad::gamepad_connection_system),
             )
                 .after(bevy_input::InputSystems),
+        );
+    }
+}
+
+#[cfg(test)]
+mod fallback_ordering_tests {
+    use super::*;
+    use bevy_app::{App, Update};
+    use bevy_ecs::message::MessageWriter;
+    use bevy_ecs::prelude::*;
+    use bevy_input::keyboard::{KeyCode, KeyboardInput};
+    use bevy_input::ButtonState;
+
+    #[derive(Resource, Default)]
+    struct Seen(bool);
+
+    fn inject(mut writer: MessageWriter<KeyboardInput>) {
+        writer.write(KeyboardInput {
+            key_code: KeyCode::KeyW,
+            logical_key: bevy_input::keyboard::Key::Character("w".into()),
+            state: ButtonState::Pressed,
+            text: Some("w".into()),
+            repeat: false,
+            window: Entity::PLACEHOLDER,
+        });
+    }
+
+    /// Regression: the fallback translators were registered BEFORE this
+    /// injected writer (the run driver registers bots after
+    /// `prepare_channels`), so only the configured `InputSystems` edge
+    /// makes translation run after injection. Without configure_sets the
+    /// set ordering is ignored and insertion order would translate first,
+    /// leaving Update blind on frame 0.
+    #[test]
+    fn fallback_translator_runs_after_injected_writer_not_insertion_order() {
+        let mut app = App::new();
+        prepare_channels(&mut app);
+        // Injection writer is added AFTER the fallback translators.
+        app.add_systems(
+            bevy_app::prelude::PreUpdate,
+            inject.before(bevy_input::InputSystems),
+        );
+        app.insert_resource(Seen::default());
+        app.add_systems(
+            Update,
+            |keys: Res<ButtonInput<KeyCode>>, mut seen: ResMut<Seen>| {
+                if keys.just_pressed(KeyCode::KeyW) {
+                    seen.0 = true;
+                }
+            },
+        );
+        app.update();
+        assert!(
+            app.world().resource::<Seen>().0,
+            "fallback translator must run after PreUpdate injection, not first by insertion order"
         );
     }
 }
