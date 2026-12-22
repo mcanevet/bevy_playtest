@@ -1688,8 +1688,10 @@ Rules:
   rejects the same way — as does a battery run whose external
   `bot_overrides` flip the bot passive (re-linted after overrides
   act).
-- Requires the `screen` feature, like `captures` (the same
-  engine, the same load-time rejection without the feature).
+- Requires the quarantined, non-default, opt-in-only `screen` feature,
+  like `captures` (the same engine, the same load-time rejection
+  without the feature; scheduled opt-in job only, never in the battery
+  or required CI path).
 - Auto captures participate in the one-in-flight dispatch
   discipline and the black-capture tripwire (a black explore
   capture IS a real finding — the bot reached a place whose

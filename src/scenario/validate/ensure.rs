@@ -13,7 +13,10 @@ pub(crate) fn validate_ensure(scenario: &Scenario, errors: &mut Vec<ScenarioErro
     #[cfg(not(feature = "ensure"))]
     {
         errors.push(ScenarioError::Rejected(format!(
-            "scenario authors an ensure section with {} entry/entries, but this              bevy_playtest build lacks the `ensure` feature: world-state seeding              is quarantined (non-default) and compiled out; enable the feature              explicitly or remove the ensure section",
+            "scenario authors an ensure section with {} entry/entries, but this \
+             bevy_playtest build lacks the `ensure` feature: world-state seeding \
+             is quarantined (non-default) and compiled out; enable the feature \
+             explicitly or remove the ensure section",
             ensure.entries.len()
         )));
         return;

@@ -112,11 +112,21 @@ jobs:
           cargo check --locked --no-default-features --features in-process,minimize
           cargo check --locked --no-default-features --features takeover,screen
 
-      - name: Ensure opt-in tests
+      - name: Default-feature rejection tests (ensure/screen features off)
         run: |
           set -o pipefail
-          timeout 600 cargo nextest run --locked --features ensure,tooling --lib --tests \
-            -E 'test(/^ensure::/)' --profile scheduled | tee scheduled-ensure.log
+          timeout 300 cargo nextest run --locked --features tooling --lib --tests \
+            -E 'test(/^scenario_schema::(?:ensure_section_rejects_when_quarantined_feature_is_off|captures_reject_when_quarantined_screen_feature_is_off)$/)' \
+            --profile scheduled | tee scheduled-default-features.log
+
+      - name: Ensure opt-in tests (includes ensure-dependent settle/system_error tests)
+        # settle module is screen-gated, so the ensure-before-settle twin
+        # runs in this quarantined-features job with both opt-in features.
+        run: |
+          set -o pipefail
+          timeout 600 cargo nextest run --locked --features ensure,screen,tooling --lib --tests \
+            -E 'test(/^(?:ensure::|settle::ensure_applies_before_settle$|system_error::setup_panic_restores_handler_and_reports_setup_crash$)/)' \
+            --profile scheduled | tee scheduled-ensure.log
 
       - name: Minimize opt-in tests
         run: |
@@ -137,6 +147,7 @@ jobs:
           name: scheduled-quarantined-artifacts
           path: |
             target/bevy_playtest/
+            scheduled-default-features.log
             scheduled-ensure.log
             scheduled-minimize.log
             scheduled-captures.log

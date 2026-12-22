@@ -168,7 +168,7 @@ jobs:
           cargo nextest run --archive-file nextest-archive.tar.zst
           --extract-to . --extract-overwrite --workspace-remap .
           --partition count:${{ matrix.partition }}/2 --profile ci
-          -E 'not test(/^(?:(?:explorer|explorer_replay|explorer_scheduler|captures_attestation|captures_events|captures_runtime|captures_schema|ensure|minimize|entities_on_screen|ui_surface)::|benchmark::tests::|evaluation::tests::|sweep::tests::|input::surface::tests::on_screen_sprites_are_hittable_for_clicks_and_drags$)/)'
+          -E 'not test(/^(?:(?:explorer|explorer_replay|explorer_scheduler|captures_attestation|captures_events|captures_runtime|captures_schema|ensure|minimize|entities_on_screen|ui_surface)::|benchmark::tests::|evaluation::tests::|sweep::tests::|input::surface::tests::on_screen_sprites_are_hittable_for_clicks_and_drags$|settle::ensure_applies_before_settle$|system_error::setup_panic_restores_handler_and_reports_setup_crash$)/)'
 
   # Required consumer-facing contract: the synthetic journey quartet
   # on game_menu (two cached fixture builds) and release purity.
