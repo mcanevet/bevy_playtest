@@ -278,3 +278,8 @@ assertions are not among the oracles.
 Full documentation: [tutorial](docs/tutorial/) (step by step) ·
 [how-to guides](docs/how-to/) · [reference](docs/reference/) ·
 [explanation](docs/explanation/) (design rationale).
+
+CI is split into a fast required merge gate (fmt/clippy, core harness tests,
+release purity and the synthetic journey quartet) and non-required scheduled
+coverage (explorer, captures/GPU content, broad fixtures, benchmark and
+evaluation); see [CI workflows](docs/dev/ci.md).

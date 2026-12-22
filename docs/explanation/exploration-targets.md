@@ -44,8 +44,8 @@ because it never had such a yardstick.)
   ±50% on luck. PRs that touch the harness, targets or dependencies get
   a quick run automatically (2 seeds × 5,000 frames): its median frames
   compare with the baseline, its hit counts out of 2 do not (use the
-  full run for the hit-count criterion). It never gates a PR and has no
-  schedule; because results can also drift with the environment (see
+  full run for the hit-count criterion). It is never a required check and
+  has no schedule; because results can also drift with the environment (see
   "Determinism"), compare against a freshly measured baseline when it
   matters.
 - **Hit:** a target counts as reached when ≥ 80% of seeds reach it

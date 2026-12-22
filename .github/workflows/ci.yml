@@ -20,10 +20,13 @@ env:
   # none for dependencies). Do NOT set RUSTFLAGS debuginfo here: it
   # would override the per-package profile for every crate.
 
-# Jobs: lint, fixtures and test-build run in parallel; test (3
-# partitions) runs the archive test-build produces. `ci` aggregates
-# them so the branch-protection required check stays a single stable
-# name.
+# Required workflow: fast merge gate. Jobs: lint, test-build, required
+# core test partitions (2), and the fixture quartet + release purity.
+# `ci` aggregates them so the branch-protection required check stays a
+# single stable name. Scheduled/non-required coverage (explorer battery,
+# broad fixtures, GPU content/captures, UI surface, tooling
+# benchmark/evaluation/sweep tests) lives in scheduled.yml and never gates
+# this check.
 #
 # Caching (Swatinem/rust-cache): one cache per job, saved ONLY from
 # main. It keeps dependency artifacts and prunes this repo's own
@@ -36,6 +39,10 @@ env:
 # Tests run under cargo-nextest: one process per test, so the
 # process-global `run_scenario` exclusivity (tests/common::run_slot)
 # no longer forces subprocess-heavy suites to run one at a time.
+# Required tests have zero retries. The non-core suites (explorer,
+# captures/GPU content, UI surface, tooling benchmark/evaluation/sweep
+# tests, and the lavapipe-crash-prone surface lib test) are filtered out
+# here and run in scheduled.yml. Core input probes stay required.
 jobs:
   # fmt, clippy, rustdoc, feature-combination check. Check-only build
   # (rmeta), so it has its own small cache.
@@ -91,11 +98,11 @@ jobs:
       - name: Tooling check (all targets)
         run: cargo check --locked -p bevy_playtest_tooling --all-targets --all-features
 
-  # Unit + integration tests of the harness itself, including the
-  # fault-injection negative controls (tests/it/fault_injection.rs).
-  # Built ONCE here and archived; `test` runs the archive in
-  # partitions on parallel runners (the discovery suites alone are
-  # ~16 min of serialized subprocess work).
+  # Required core unit + integration tests of the harness itself,
+  # including the fault-injection negative controls
+  # (tests/it/fault_injection.rs). Built ONCE here and archived; `test`
+  # runs the required filter in two partitions on parallel runners.
+  # Non-core suites are built and run by scheduled.yml.
   test-build:
     runs-on: ubuntu-26.04
     timeout-minutes: 45
@@ -133,7 +140,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        partition: [1, 2, 3]
+        partition: [1, 2]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -156,17 +163,18 @@ jobs:
       # env!("CARGO_BIN_EXE_*"), an absolute path baked in at build
       # time. The archive's root is `target/`, and every job checks out
       # to the same path, so extracting here restores those paths.
-      - name: Workspace tests (nextest, partition ${{ matrix.partition }}/3)
+      - name: Required core tests (nextest, partition ${{ matrix.partition }}/2)
         run: >
           cargo nextest run --archive-file nextest-archive.tar.zst
           --extract-to . --extract-overwrite --workspace-remap .
-          --partition count:${{ matrix.partition }}/3 --profile ci
+          --partition count:${{ matrix.partition }}/2 --profile ci
+          -E 'not test(/^(?:(?:explorer|explorer_replay|explorer_scheduler|captures_attestation|captures_events|captures_runtime|captures_schema|entities_on_screen|ui_surface)::|benchmark::tests::|evaluation::tests::|sweep::tests::|input::surface::tests::on_screen_sprites_are_hittable_for_clicks_and_drags$)/)'
 
-  # The consumer-facing contract, exercised on real Bevy games
-  # generated from the pinned upstream revision.
+  # Required consumer-facing contract: the synthetic journey quartet
+  # on game_menu (two cached fixture builds) and release purity.
   fixtures:
     runs-on: ubuntu-26.04
-    timeout-minutes: 45
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -207,60 +215,27 @@ jobs:
           sed -i "/^name = \"bevy_playtest\"\$/{n;s/^version = \".*\"\$/version = \"$v\"/}" fixtures/Cargo.lock
           git diff --stat fixtures/Cargo.lock
 
-      # Prebuild everything the later steps run, including breakout's
-      # plain (flagless) test targets, so the UX pin's 300 s timeout
-      # bounds the run only, not compilation.
-      - name: Build fixtures
+      # Exactly two cached fixture builds for the quartet: clean/passive/
+      # wrong-key use journey_actor; the nomove control adds journey_nomove.
+      - name: Build synthetic journey fixture (two variants)
         run: |
-          cargo nextest run --locked --manifest-path fixtures/Cargo.toml --workspace --features playtest --test playtest --no-run
           cargo nextest run --locked --manifest-path fixtures/Cargo.toml --package fixture_game_menu --features playtest,journey_actor --test playtest --no-run
           cargo nextest run --locked --manifest-path fixtures/Cargo.toml --package fixture_game_menu --features playtest,journey_actor,journey_nomove --test playtest --no-run
-          cargo test --locked --manifest-path fixtures/breakout/Cargo.toml --no-run
-
-      # UX pin: plain `cargo test` on breakout must activate the
-      # playtest feature and run the battery (not ignore it). Stays on
-      # plain cargo on purpose: this is the command users type.
-      - name: UX pin (flagless breakout cargo test)
-        run: |
-          set -o pipefail
-          timeout 300 cargo test --locked --manifest-path fixtures/breakout/Cargo.toml \
-            | tee /tmp/breakout_flagless.log
-          ! grep -Eq "[1-9][0-9]* ignored" /tmp/breakout_flagless.log
-
-      # Battery tier for ALL fixtures (playtest feature). The
-      # self-dev-dependency pattern activates `playtest` only for test
-      # builds. nextest isolates each test in its own process, which
-      # satisfies run_scenario's one-run-per-process exclusivity
-      # without --test-threads=1. Capped at 2 concurrent games: each
-      # runs real game subprocesses on software Vulkan under wall-clock
-      # watchdogs, so saturating the 4 vCPUs invites timeout flakes.
-      - name: Battery tier (all fixtures, nextest)
-        run: |
-          timeout 600 cargo nextest run --locked --manifest-path fixtures/Cargo.toml --workspace --features playtest --test playtest --profile ci --config-file .config/nextest.toml --test-threads 2
 
       # Synthetic journey contract quartet on game_menu (labelled synthetic:
       # proves the harness journey contract, not stock game_menu playability).
-      # Two cached fixture builds: journey_actor, and journey_actor +
-      # journey_nomove, plus the unrelated-ERROR regression variant.
-      - name: Synthetic journey quartet (game_menu journey_actor)
+      - name: Synthetic journey clean, passive and wrong-key controls
         run: |
           timeout 300 cargo nextest run --locked --manifest-path fixtures/Cargo.toml \
             --package fixture_game_menu --features playtest,journey_actor \
             --test playtest -E 'test(/synthetic_journey/)' \
             --profile ci --config-file .config/nextest.toml --test-threads 1
 
-      - name: Synthetic journey nomove control (game_menu journey_nomove)
+      - name: Synthetic journey nomove control
         run: |
           timeout 300 cargo nextest run --locked --manifest-path fixtures/Cargo.toml \
             --package fixture_game_menu --features playtest,journey_actor,journey_nomove \
             --test playtest -E 'test(/synthetic_journey/)' \
-            --profile ci --config-file .config/nextest.toml --test-threads 1
-
-      - name: Synthetic journey unrelated-ERROR regression
-        run: |
-          timeout 300 cargo nextest run --locked --manifest-path fixtures/Cargo.toml \
-            --package fixture_game_menu --features playtest,journey_actor,journey_error \
-            --test playtest -E 'test(/synthetic_journey_unrelated_error/)' \
             --profile ci --config-file .config/nextest.toml --test-threads 1
 
       # Release-purity guard: plain bin builds must NOT resolve

@@ -44,10 +44,62 @@ RSS. The battery spawns game children under a watchdog; measure on a dedicated
 run (for example `/usr/bin/time -v` around one fixture battery invocation) and
 record the sample count there.
 
-## Notes for PR 8
+## Notes for PR 8 (CI split)
 
-- The required set is `lint`, `test-build`, `test (1..3)`, `fixtures`, and the
-  single aggregator `ci`.
-- After the split, `fixtures` should shrink to the journey/quartet work; the
-  full battery tier moves to the scheduled workflow. Re-measure the same
-  fields and compare with the table above.
+Pre-split required set: `lint`, `test-build`, `test (1..3)`, `fixtures`, and
+the single aggregator `ci`.
+
+Post-split required set (`.github/workflows/ci.yml`):
+- `lint` — unchanged.
+- `test-build` — unchanged archive build; test jobs now run the required
+  core filter only.
+- `test (1..2)` — two partitions of the required core suites (lib unit tests
+  except the known lavapipe-crash-prone
+  `input::surface::tests::on_screen_sprites_are_hittable_for_clicks_and_drags`
+  case; takeover/outcome/verdict; core input probes including
+  `input_delivery`, `input_gamepad`, `input_scroll` and `wrapped_keyboard`;
+  oracles; validation/lint; battery process contract; B-item regressions).
+  Explorer, captures/GPU/UI-surface suites, tooling
+  `benchmark`/`evaluation`/`sweep` unit tests, and that crash-prone surface
+  lib test moved out.
+- `fixtures` — no longer runs the broad battery tier, flagless breakout UX
+  pin, or a third fixture variant. It builds two cached `game_menu`
+  variants (`journey_actor`, `journey_actor,journey_nomove`), runs the
+  synthetic journey quartet, and keeps the release-purity guard.
+- `ci` — unchanged stable required check name; depends only on the required
+  jobs above.
+
+Moved to non-required workflows:
+- `.github/workflows/scheduled.yml` (nightly + dispatch): non-core test
+  suites (explorer, captures/GPU, UI surface, `entities_on_screen`,
+  tooling `benchmark`/`evaluation`/`sweep` unit tests, and
+  `input::surface::tests::on_screen_sprites_are_hittable_for_clicks_and_drags`)
+  and the broad fixture battery, flagless breakout UX pin, and
+  unrelated-ERROR regression variant; zero retries; successful-test output
+  and nextest logs capture explicit `skipping: ...` messages; uploaded
+  artifacts are `target/bevy_playtest/` reports/summaries plus logs.
+- `benchmark.yml` and `evaluate.yml` remain non-required with their
+  existing quick-PR/dispatch triggers and artifacts.
+
+### How to re-measure
+
+Use the same fields and sample shape as the table above (4 consecutive
+successful `main` push runs of the required `ci` workflow):
+- workflow wall (`createdAt` to `updatedAt`, median/range);
+- per-job wall times for `test-build`, `lint`, `fixtures`, both `test`
+  partitions;
+- commit-to-verdict (push trigger; note dispatch latency not visible in
+  the run record);
+- cold build with an empty cache or fresh cache key;
+- peak child memory on a dedicated fixture battery run (`/usr/bin/time -v`),
+  not guessed from the job API.
+
+Compare those numbers to the baseline table and record the sample count,
+revision, and date. Do not infer improved wall time from the workflow
+structure alone.
+
+### Measured after split
+
+Not yet measured: no post-split GitHub Actions run sample is available in
+this change. Fill this section from actual CI runs once the workflow has
+at least 4 successful `main` runs.

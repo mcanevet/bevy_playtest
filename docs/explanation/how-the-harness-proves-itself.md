@@ -167,6 +167,11 @@ Two guards around the battery:
 - Runs serialize per process (`--test-threads=1`) because `run_scenario` is
   exclusive per process (by design, see isolation).
 
+Required CI runs only the synthetic `game_menu` journey quartet, release
+purity and the core harness suites. The broad fixture battery, explorer
+coverage, captures/GPU content and crash-prone `DefaultPlugins` probes run
+in the non-required scheduled workflow; see [`docs/dev/ci.md`](../dev/ci.md).
+
 ## Non-test CI gates
 
 Three gates complement the suites:
