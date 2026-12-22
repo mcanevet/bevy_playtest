@@ -200,6 +200,17 @@
     ],
     "places_reached": 1
   },
+  "diagnostics": [
+    {
+      "count": 1,
+      "detail": "phantom transform writes for 150 frames — idle with 19 untried candidate(s) — waiting for input?",
+      "first_frame": 179,
+      "last_detail": "phantom transform writes for 150 frames — idle with 19 untried candidate(s) — waiting for input?",
+      "last_frame": 179,
+      "rule": "frozen_world_idle",
+      "target": "world"
+    }
+  ],
   "entities_on_screen": {
     "camera": null,
     "cameras_eligible": 0,
@@ -218,7 +229,7 @@
   "finding_summary": {
     "gating": 1,
     "near_misses": [],
-    "warn_only": 1
+    "warn_only": 0
   },
   "frame_count": 180,
   "game_build_profile": "debug",
@@ -315,73 +326,73 @@
       "channels": 3,
       "churn": true,
       "frame": 0,
-      "surface_hash": 16075093708559791407
+      "surface_hash": 12701624697899419463
     },
     {
       "channels": 3,
       "churn": true,
       "frame": 15,
-      "surface_hash": 16075093708559791407
+      "surface_hash": 12701624697899419463
     },
     {
       "channels": 3,
       "churn": true,
       "frame": 30,
-      "surface_hash": 16075093708559791407
+      "surface_hash": 12701624697899419463
     },
     {
       "channels": 3,
       "churn": true,
       "frame": 45,
-      "surface_hash": 16075093708559791407
+      "surface_hash": 12701624697899419463
     },
     {
       "channels": 3,
       "churn": true,
       "frame": 60,
-      "surface_hash": 16075093708559791407
+      "surface_hash": 12701624697899419463
     },
     {
       "channels": 3,
       "churn": true,
       "frame": 75,
-      "surface_hash": 16075093708559791407
+      "surface_hash": 12701624697899419463
     },
     {
       "channels": 3,
       "churn": true,
       "frame": 90,
-      "surface_hash": 16075093708559791407
+      "surface_hash": 12701624697899419463
     },
     {
       "channels": 3,
       "churn": true,
       "frame": 105,
-      "surface_hash": 16075093708559791407
+      "surface_hash": 12701624697899419463
     },
     {
       "channels": 3,
       "churn": true,
       "frame": 120,
-      "surface_hash": 16075093708559791407
+      "surface_hash": 12701624697899419463
     },
     {
       "channels": 3,
       "churn": true,
       "frame": 135,
-      "surface_hash": 16075093708559791407
+      "surface_hash": 12701624697899419463
     },
     {
       "channels": 3,
       "churn": true,
       "frame": 150,
-      "surface_hash": 16075093708559791407
+      "surface_hash": 12701624697899419463
     },
     {
       "channels": 3,
       "churn": true,
       "frame": 165,
-      "surface_hash": 16075093708559791407
+      "surface_hash": 12701624697899419463
     }
   ],
   "schema_version": 2,
@@ -415,15 +426,6 @@
     ]
   },
   "violations": [
-    {
-      "count": 1,
-      "detail": "phantom transform writes for 150 frames — idle with 19 untried candidate(s) — waiting for input?",
-      "first_frame": 179,
-      "last_detail": "phantom transform writes for 150 frames — idle with 19 untried candidate(s) — waiting for input?",
-      "last_frame": 179,
-      "rule": "frozen_world_idle",
-      "target": "world"
-    },
     {
       "count": 1,
       "detail": "authored intent missed its 2s deadline (~120 frames): the predicate never held. The check was authored as game intent and the game failed to fulfill it in time",

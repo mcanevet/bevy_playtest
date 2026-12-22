@@ -42,16 +42,20 @@ Public API surface for integrators.
 
 ## Oracles
 
-- **NaN/finite translations** — any non-finite `Transform.translation` →
-  Fail (rotation/scale are not checked)
-- **Runaway geometry** — with nothing declared, an entity outside a
-  global ±1000 box on x/y/z that keeps moving away for 0.5 s (e.g. a
-  projectile that is never despawned) → Fail; far-but-static level
-  geometry and objects coming in from afar are not flagged. Bounds
-  declared in an authored scenario are checked strictly, per axis
-- **Frozen world** — no movement of any entity (or UI change, under
-  `takeover`) over the liveness grace
-  window (default 2 s at 60 tps) → Fail (catches soft-locks). With
+- **NaN/finite transforms** — any non-finite value in any of the ten
+  local `Transform` floats (translation, rotation, scale) → Fail. Checked
+  on the settled final frame after every update, including the final one
+- **Runaway geometry (diagnostic only)** — with nothing declared, the
+  advisory heuristic reports an entity outside a global ±1000 box on
+  x/y/z that keeps moving away for 0.5 s (e.g. a projectile that is
+  never despawned) under `diagnostics`; it never gates. Far-but-static
+  level geometry and objects coming in from afar are not flagged.
+  Gating bounds come from a declared per-axis `nodes_in_bounds`
+  invariant on a selected actor set
+- **Frozen world (diagnostic only)** — no movement of any entity (or UI
+  change, under `takeover`) over the liveness grace window (default 2 s
+  at 60 tps) is reported under `diagnostics` as a possible soft-lock; it
+  never gates. With
   `record_digest: true`, a silent streak where the state digest kept
   changing reports "stepping but visually silent" (the sim is running
   while nothing visible moved — presenter layers must write

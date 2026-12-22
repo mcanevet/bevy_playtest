@@ -29,7 +29,9 @@ pub mod __internal {
     pub use crate::digest::{build_snapshot, compute_digest, resource_is_excluded, DigestSnapshot};
     // White-box tests register/observe the driver's live run state and
     // violation resource directly inside synthetic Apps.
-    pub use crate::driver::{is_violation_informational_public, RunState, RunViolations};
+    pub use crate::driver::{
+        is_violation_informational_public, RunDiagnostics, RunState, RunViolations,
+    };
     // White-box snapshot/entity tests assert harness-spawned entities are
     // excluded from game scans.
     pub use crate::injected::HarnessInjected;

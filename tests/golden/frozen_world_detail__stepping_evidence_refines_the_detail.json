@@ -41,6 +41,21 @@
       }
     ]
   },
+  "diagnostics": [
+    {
+      "_meta": {
+        "pairwise_episode": null,
+        "stepping": true
+      },
+      "count": 1,
+      "detail": "no Transform or UI change for 31 frames — stepping but visually silent: the state digest kept changing while nothing moved, so the sim is running; presenter layers must write Transform/UI every frame to be observable",
+      "first_frame": 31,
+      "last_detail": "no Transform or UI change for 31 frames — stepping but visually silent: the state digest kept changing while nothing moved, so the sim is running; presenter layers must write Transform/UI every frame to be observable",
+      "last_frame": 31,
+      "rule": "frozen_world",
+      "target": "world"
+    }
+  ],
   "entities_on_screen": {
     "camera": null,
     "cameras_eligible": 0,
@@ -57,7 +72,7 @@
     "strict_warnings": false
   },
   "finding_summary": {
-    "gating": 1,
+    "gating": 0,
     "near_misses": [],
     "warn_only": 0
   },
@@ -78,31 +93,31 @@
       "channels": 3,
       "churn": true,
       "frame": 0,
-      "surface_hash": 13257347308741833543
+      "surface_hash": 3859937036769810223
     },
     {
       "channels": 3,
       "churn": false,
       "frame": 15,
-      "surface_hash": 13257347308741833543
+      "surface_hash": 3859937036769810223
     },
     {
       "channels": 3,
       "churn": false,
       "frame": 30,
-      "surface_hash": 13257347308741833543
+      "surface_hash": 3859937036769810223
     },
     {
       "channels": 3,
       "churn": false,
       "frame": 45,
-      "surface_hash": 13257347308741833543
+      "surface_hash": 3859937036769810223
     },
     {
       "channels": 3,
       "churn": false,
       "frame": 60,
-      "surface_hash": 13257347308741833543
+      "surface_hash": 3859937036769810223
     }
   ],
   "schema_version": 2,
@@ -110,291 +125,291 @@
   "state_digest": [
     {
       "frame": 0,
-      "hash": 15447796834216959035
+      "hash": 15600130937153364503
     },
     {
       "frame": 1,
-      "hash": 921194421219999740
+      "hash": 7290037814427126072
     },
     {
       "frame": 2,
-      "hash": 10279850993627236457
+      "hash": 18176459239989998941
     },
     {
       "frame": 3,
-      "hash": 5462176212313505152
+      "hash": 17723569577131958428
     },
     {
       "frame": 4,
-      "hash": 13465910187454511094
+      "hash": 12596532546996722722
     },
     {
       "frame": 5,
-      "hash": 13168292957613538331
+      "hash": 5064774809914571607
     },
     {
       "frame": 6,
-      "hash": 10581411248114098858
+      "hash": 10995160729851922854
     },
     {
       "frame": 7,
-      "hash": 15560159581744314473
+      "hash": 4291234172950340509
     },
     {
       "frame": 8,
-      "hash": 17688505508843882772
+      "hash": 10344253604740718128
     },
     {
       "frame": 9,
-      "hash": 4582102291373154682
+      "hash": 1829868598555675678
     },
     {
       "frame": 10,
-      "hash": 2823548886625725552
+      "hash": 2082065828721561588
     },
     {
       "frame": 11,
-      "hash": 12068179012656221542
+      "hash": 4112452543484908418
     },
     {
       "frame": 12,
-      "hash": 7014849818563559923
+      "hash": 5384174020249153407
     },
     {
       "frame": 13,
-      "hash": 81575632633038012
+      "hash": 1075299248580679952
     },
     {
       "frame": 14,
-      "hash": 13574102477899183599
+      "hash": 12586187686441183203
     },
     {
       "frame": 15,
-      "hash": 5195810747559355983
+      "hash": 3862564666089988787
     },
     {
       "frame": 16,
-      "hash": 16648774974526165164
+      "hash": 11635307447706297576
     },
     {
       "frame": 17,
-      "hash": 17080007889671834609
+      "hash": 16599212313677110813
     },
     {
       "frame": 18,
-      "hash": 15823217912630347782
+      "hash": 960822091570088370
     },
     {
       "frame": 19,
-      "hash": 10747603267200950505
+      "hash": 8640214525941234221
     },
     {
       "frame": 20,
-      "hash": 7166589836519549255
+      "hash": 9036516249263218699
     },
     {
       "frame": 21,
-      "hash": 8868459953301513169
+      "hash": 6153929037367425909
     },
     {
       "frame": 22,
-      "hash": 2081072760426001510
+      "hash": 3633166547005402530
     },
     {
       "frame": 23,
-      "hash": 13901392042367844055
+      "hash": 15900181272877550787
     },
     {
       "frame": 24,
-      "hash": 3972134913901539921
+      "hash": 6028002068534043741
     },
     {
       "frame": 25,
-      "hash": 8636599931313206186
+      "hash": 15818740929875730278
     },
     {
       "frame": 26,
-      "hash": 6829158387946430242
+      "hash": 2827738674125385902
     },
     {
       "frame": 27,
-      "hash": 13805906968747315576
+      "hash": 12973415296271745580
     },
     {
       "frame": 28,
-      "hash": 13660549265065967924
+      "hash": 5052578840142895784
     },
     {
       "frame": 29,
-      "hash": 8401913062764035178
+      "hash": 7487824816772679686
     },
     {
       "frame": 30,
-      "hash": 4101462491275763793
+      "hash": 1667028609774249549
     },
     {
       "frame": 31,
-      "hash": 13400189779441919376
+      "hash": 5139615949287895100
     },
     {
       "frame": 32,
-      "hash": 506917347896840755
+      "hash": 17286067913564360887
     },
     {
       "frame": 33,
-      "hash": 2325751478196842416
+      "hash": 7410187429992156132
     },
     {
       "frame": 34,
-      "hash": 17843313671516240889
+      "hash": 15763057832442277533
     },
     {
       "frame": 35,
-      "hash": 17611537693862551559
+      "hash": 17924536417357490787
     },
     {
       "frame": 36,
-      "hash": 1165891472587279318
+      "hash": 6780860716369395850
     },
     {
       "frame": 37,
-      "hash": 4205579109693341269
+      "hash": 11127215462578913985
     },
     {
       "frame": 38,
-      "hash": 14329645379526849923
+      "hash": 3340174437228677951
     },
     {
       "frame": 39,
-      "hash": 15219778429060304685
+      "hash": 13963365765576753441
     },
     {
       "frame": 40,
-      "hash": 10390068936799365803
+      "hash": 18093896867809115687
     },
     {
       "frame": 41,
-      "hash": 1547906862168892561
+      "hash": 12165396622744232389
     },
     {
       "frame": 42,
-      "hash": 4687619112694759815
+      "hash": 6538472241896815827
     },
     {
       "frame": 43,
-      "hash": 4943285429198158410
+      "hash": 4420952945945680966
     },
     {
       "frame": 44,
-      "hash": 15469065449160008515
+      "hash": 7276450713855141239
     },
     {
       "frame": 45,
-      "hash": 957311421099677432
+      "hash": 2895435763365490996
     },
     {
       "frame": 46,
-      "hash": 15071180923738956549
+      "hash": 2527523653301333457
     },
     {
       "frame": 47,
-      "hash": 10383742825371862371
+      "hash": 2146068048244516295
     },
     {
       "frame": 48,
-      "hash": 5976725775685709333
+      "hash": 1550001312262704729
     },
     {
       "frame": 49,
-      "hash": 13138166066182915038
+      "hash": 2828170643777736794
     },
     {
       "frame": 50,
-      "hash": 13407741432741311378
+      "hash": 16765341340663897406
     },
     {
       "frame": 51,
-      "hash": 4779339730533290209
+      "hash": 918860288750604541
     },
     {
       "frame": 52,
-      "hash": 11672188310566681912
+      "hash": 8003645212473452108
     },
     {
       "frame": 53,
-      "hash": 14698991514958505142
+      "hash": 5598393832451741074
     },
     {
       "frame": 54,
-      "hash": 6094017974511143209
+      "hash": 17374085663744652093
     },
     {
       "frame": 55,
-      "hash": 11676146708091422200
+      "hash": 1482041648304747780
     },
     {
       "frame": 56,
-      "hash": 8054386639918498227
+      "hash": 14048258463152248743
     },
     {
       "frame": 57,
-      "hash": 3665813827514021144
+      "hash": 2741853789326198860
     },
     {
       "frame": 58,
-      "hash": 5221541113629691359
+      "hash": 3508610512636413123
     },
     {
       "frame": 59,
-      "hash": 2343968955227164384
+      "hash": 8883577287114435868
     },
     {
       "frame": 60,
-      "hash": 6781058831191963810
+      "hash": 11000167457376774086
     },
     {
       "frame": 61,
-      "hash": 5854439028042387780
+      "hash": 4464941815413884000
     },
     {
       "frame": 62,
-      "hash": 8152341530717138165
+      "hash": 3464845192720546193
     },
     {
       "frame": 63,
-      "hash": 17484600504838898234
+      "hash": 17375850070055078110
     },
     {
       "frame": 64,
-      "hash": 8762936142904037909
+      "hash": 3251517511061397281
     },
     {
       "frame": 65,
-      "hash": 12206537536949768469
+      "hash": 11608996952867088145
     },
     {
       "frame": 66,
-      "hash": 8118303041700495692
+      "hash": 14639365276151529104
     },
     {
       "frame": 67,
-      "hash": 11936333705365562446
+      "hash": 11525574834700695378
     },
     {
       "frame": 68,
-      "hash": 13775986519389309680
+      "hash": 10986778204335542316
     },
     {
       "frame": 69,
-      "hash": 998884533329271971
+      "hash": 9481069403971745799
     },
     {
       "frame": 70,
-      "hash": 607880608266246577
+      "hash": 7168479702554215573
     },
     {
       "frame": 71,
-      "hash": 623145096021739629
+      "hash": 2301496229973662849
     }
   ],
   "state_trace": {
@@ -478,14 +493,7 @@
     "schedules_never_run": [],
     "schedules_run": []
   },
-  "status": {
-    "game_failure": {
-      "first_unmet": "frozen_world @ world",
-      "last_input": null,
-      "observed": "no Transform or UI change for 31 frames — stepping but visually silent: the state digest kept changing while nothing moved, so the sim is running; presenter layers must write Transform/UI every frame to be observable",
-      "tick": 31
-    }
-  },
+  "status": "pass",
   "tps": 60,
   "ui_surface": {
     "complete": false,
@@ -498,20 +506,6 @@
       "recapture freshness: enumerated centers reflect the latest recapture, so surface changes are observed at the next recapture boundary"
     ]
   },
-  "violations": [
-    {
-      "_meta": {
-        "pairwise_episode": null,
-        "stepping": true
-      },
-      "count": 1,
-      "detail": "no Transform or UI change for 31 frames — stepping but visually silent: the state digest kept changing while nothing moved, so the sim is running; presenter layers must write Transform/UI every frame to be observable",
-      "first_frame": 31,
-      "last_detail": "no Transform or UI change for 31 frames — stepping but visually silent: the state digest kept changing while nothing moved, so the sim is running; presenter layers must write Transform/UI every frame to be observable",
-      "last_frame": 31,
-      "rule": "frozen_world",
-      "target": "world"
-    }
-  ],
+  "violations": [],
   "wall_time_s": "<masked>"
 }

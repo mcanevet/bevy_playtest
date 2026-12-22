@@ -63,9 +63,9 @@ fails the run), not informational.
 `fault_injection` plants a deliberate fault in a minimal app per test and
 asserts the run **reports the expected violation rule**:
 
-- NaN translation → `finite_transforms`
-- entity out of bounds → `nodes_in_bounds`
-- world stops updating → liveness/frozen-world oracle
+- NaN/infinite transform (translation, rotation or scale) → `finite_transforms`
+- entity out of declared per-axis bounds → `nodes_in_bounds` (selected actor set)
+- undeclared runaway / frozen world → advisory `diagnostics` only, never gating
 - panic in a system → captured and surfaced, not swallowed
 - ERROR/WARN logs → captured under the log oracle
 

@@ -86,8 +86,41 @@ fn detects_nan_transform() {
 fn detects_out_of_bounds() {
     let _slot = common::run_slot();
     let mut app = App::new();
-    // A runaway: flies off at 200 units/frame and is never despawned
-    // (leaves the ±1000 default box at frame 5, then keeps going).
+    // A runaway: flies off at 200 units/frame and is never despawned.
+    // Gating bounds come from a declared per-axis nodes_in_bounds
+    // invariant on the selected actor set.
+    app.add_systems(bevy_app::Update, |mut q: Query<&mut Transform>| {
+        for mut t in q.iter_mut() {
+            t.translation.x += 200.0;
+        }
+    });
+    app.world_mut().spawn(Transform::from_xyz(0.0, 0.0, 0.0));
+    let scenario: Scenario = serde_json::from_str(
+        r#"{
+            "name": "fault-injection-bounds",
+            "bot": { "type": "explorer", "seed": 42 },
+            "duration_s": 1.0,
+            "tps": 60,
+            "invariants": [
+                {"name": "play_area", "rule": "nodes_in_bounds", "max_x": 1000.0}
+            ]
+        }"#,
+    )
+    .expect("scenario parses");
+
+    let report = run_scenario(&mut app, &scenario).expect("run completes");
+    assert!(
+        violated_with(&report.status, &rule_names(&report), "nodes_in_bounds"),
+        "expected nodes_in_bounds violation, got {:?}: {:?}",
+        report.status,
+        report.violations
+    );
+}
+
+#[test]
+fn undeclared_runaway_is_advisory_diagnostic() {
+    let _slot = common::run_slot();
+    let mut app = App::new();
     app.add_systems(bevy_app::Update, |mut q: Query<&mut Transform>| {
         for mut t in q.iter_mut() {
             t.translation.x += 200.0;
@@ -96,12 +129,17 @@ fn detects_out_of_bounds() {
     app.world_mut().spawn(Transform::from_xyz(0.0, 0.0, 0.0));
 
     let report = run_scenario(&mut app, &short_scenario()).expect("run completes");
-    assert!(
-        violated_with(&report.status, &rule_names(&report), "nodes_in_bounds"),
-        "expected nodes_in_bounds violation, got {:?}: {:?}",
+    assert_eq!(
         report.status,
+        PlaytestStatus::Pass,
+        "{:?}",
         report.violations
     );
+    assert!(report.has_diagnostic("nodes_in_bounds", "0v0") || !report.diagnostics.is_empty());
+    assert!(report
+        .diagnostics
+        .iter()
+        .any(|d| d.rule == "nodes_in_bounds" && d.detail.contains("still moving away")));
 }
 
 /// Negative controls for the default bounds oracle: being far away is
@@ -142,11 +180,20 @@ fn detects_frozen_world() {
     app.world_mut().spawn(Transform::from_xyz(1.0, 2.0, 3.0));
 
     let report = run_scenario(&mut app, &long_scenario()).expect("run completes");
-    assert!(
-        violated_with(&report.status, &rule_names(&report), "frozen_world"),
-        "expected frozen_world violation, got {:?}: {:?}",
+    assert_eq!(
         report.status,
+        PlaytestStatus::Pass,
+        "{:?}",
         report.violations
+    );
+    assert!(
+        report.has_diagnostic("frozen_world", "world"),
+        "expected frozen_world advisory diagnostic, got {:?}",
+        report.diagnostics
+    );
+    assert!(
+        !report.violations.iter().any(|v| v.rule == "frozen_world"),
+        "frozen_world heuristic must never be a gating violation"
     );
 }
 

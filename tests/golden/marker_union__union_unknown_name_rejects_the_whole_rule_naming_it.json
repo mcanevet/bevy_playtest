@@ -220,6 +220,17 @@
     ],
     "places_reached": 1
   },
+  "diagnostics": [
+    {
+      "count": 1,
+      "detail": "no Transform or UI change for 121 frames — idle with 23 untried candidate(s) — waiting for input?",
+      "first_frame": 121,
+      "last_detail": "no Transform or UI change for 121 frames — idle with 23 untried candidate(s) — waiting for input?",
+      "last_frame": 121,
+      "rule": "frozen_world_idle",
+      "target": "world"
+    }
+  ],
   "entities_on_screen": {
     "camera": null,
     "cameras_eligible": 0,
@@ -238,7 +249,7 @@
   "finding_summary": {
     "gating": 1,
     "near_misses": [],
-    "warn_only": 1
+    "warn_only": 0
   },
   "frame_count": 240,
   "game_build_profile": "debug",
@@ -363,97 +374,97 @@
       "channels": 3,
       "churn": true,
       "frame": 0,
-      "surface_hash": 5517617259113334151
+      "surface_hash": 12883910874508485487
     },
     {
       "channels": 3,
       "churn": false,
       "frame": 15,
-      "surface_hash": 5517617259113334151
+      "surface_hash": 12883910874508485487
     },
     {
       "channels": 3,
       "churn": false,
       "frame": 30,
-      "surface_hash": 5517617259113334151
+      "surface_hash": 12883910874508485487
     },
     {
       "channels": 3,
       "churn": false,
       "frame": 45,
-      "surface_hash": 5517617259113334151
+      "surface_hash": 12883910874508485487
     },
     {
       "channels": 3,
       "churn": false,
       "frame": 60,
-      "surface_hash": 5517617259113334151
+      "surface_hash": 12883910874508485487
     },
     {
       "channels": 3,
       "churn": false,
       "frame": 75,
-      "surface_hash": 5517617259113334151
+      "surface_hash": 12883910874508485487
     },
     {
       "channels": 3,
       "churn": false,
       "frame": 90,
-      "surface_hash": 5517617259113334151
+      "surface_hash": 12883910874508485487
     },
     {
       "channels": 3,
       "churn": false,
       "frame": 105,
-      "surface_hash": 5517617259113334151
+      "surface_hash": 12883910874508485487
     },
     {
       "channels": 3,
       "churn": false,
       "frame": 120,
-      "surface_hash": 5517617259113334151
+      "surface_hash": 12883910874508485487
     },
     {
       "channels": 3,
       "churn": false,
       "frame": 135,
-      "surface_hash": 5517617259113334151
+      "surface_hash": 12883910874508485487
     },
     {
       "channels": 3,
       "churn": false,
       "frame": 150,
-      "surface_hash": 5517617259113334151
+      "surface_hash": 12883910874508485487
     },
     {
       "channels": 3,
       "churn": false,
       "frame": 165,
-      "surface_hash": 5517617259113334151
+      "surface_hash": 12883910874508485487
     },
     {
       "channels": 3,
       "churn": false,
       "frame": 180,
-      "surface_hash": 5517617259113334151
+      "surface_hash": 12883910874508485487
     },
     {
       "channels": 3,
       "churn": false,
       "frame": 195,
-      "surface_hash": 5517617259113334151
+      "surface_hash": 12883910874508485487
     },
     {
       "channels": 3,
       "churn": false,
       "frame": 210,
-      "surface_hash": 5517617259113334151
+      "surface_hash": 12883910874508485487
     },
     {
       "channels": 3,
       "churn": false,
       "frame": 225,
-      "surface_hash": 5517617259113334151
+      "surface_hash": 12883910874508485487
     }
   ],
   "schema_version": 2,
@@ -495,15 +506,6 @@
       "last_frame": 239,
       "rule": "oracle_error",
       "target": "typo_union"
-    },
-    {
-      "count": 1,
-      "detail": "no Transform or UI change for 121 frames — idle with 23 untried candidate(s) — waiting for input?",
-      "first_frame": 121,
-      "last_detail": "no Transform or UI change for 121 frames — idle with 23 untried candidate(s) — waiting for input?",
-      "last_frame": 121,
-      "rule": "frozen_world_idle",
-      "target": "world"
     }
   ],
   "wall_time_s": "<masked>"

@@ -86,49 +86,49 @@
       "channels": 2,
       "churn": true,
       "frame": 0,
-      "surface_hash": 15794287077648563502
+      "surface_hash": 3612661890366905338
     },
     {
       "channels": 2,
       "churn": true,
       "frame": 15,
-      "surface_hash": 3612661890366905338
+      "surface_hash": 14669301710275282526
     },
     {
       "channels": 2,
       "churn": true,
       "frame": 30,
-      "surface_hash": 3612661890366905338
+      "surface_hash": 14669301710275282526
     },
     {
       "channels": 2,
       "churn": true,
       "frame": 45,
-      "surface_hash": 3612661890366905338
+      "surface_hash": 14669301710275282526
     },
     {
       "channels": 2,
       "churn": true,
       "frame": 60,
-      "surface_hash": 3612661890366905338
+      "surface_hash": 14669301710275282526
     },
     {
       "channels": 2,
       "churn": true,
       "frame": 75,
-      "surface_hash": 3612661890366905338
+      "surface_hash": 14669301710275282526
     },
     {
       "channels": 2,
       "churn": true,
       "frame": 90,
-      "surface_hash": 3612661890366905338
+      "surface_hash": 14669301710275282526
     },
     {
       "channels": 2,
       "churn": true,
       "frame": 105,
-      "surface_hash": 3612661890366905338
+      "surface_hash": 14669301710275282526
     }
   ],
   "scenario_name": "pad-connect",

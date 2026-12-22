@@ -70,6 +70,7 @@ pub fn run_scenario_with_archive(
 
     let mut base = 0u64;
     let mut merged_violations = Violations::default();
+    let mut merged_diagnostics = Violations::default();
     let mut action_log = Vec::new();
     let mut input_trace = Vec::new();
     let mut input_count = 0u64;
@@ -163,6 +164,13 @@ pub fn run_scenario_with_archive(
         merged_violations.merge(&mut Violations {
             entries: report
                 .violations
+                .drain(..)
+                .map(|v| ((v.rule.name().to_string(), v.target.clone()), v))
+                .collect(),
+        });
+        merged_diagnostics.merge(&mut Violations {
+            entries: report
+                .diagnostics
                 .drain(..)
                 .map(|v| ((v.rule.name().to_string(), v.target.clone()), v))
                 .collect(),
@@ -393,6 +401,7 @@ pub fn run_scenario_with_archive(
     })?;
     final_report.capture_lost = capture_lost;
     final_report.violations = merged_violations.snapshot();
+    final_report.diagnostics = merged_diagnostics.snapshot();
     final_report.action_log = action_log;
     final_report.input_trace = input_trace;
     final_report.metrics.input_count = input_count;

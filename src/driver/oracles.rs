@@ -1,22 +1,12 @@
 use super::run::RunState;
-use super::RunViolations;
+use super::RunDiagnostics;
 use crate::rules::Rule;
 use bevy_ecs::prelude::*;
-use bevy_time::Time;
 use bevy_transform::prelude::Transform;
 
 // ---------------------------------------------------------------------------
-// Oracles (frame timing, frozen_world)
+// Oracles (frozen_world diagnostic)
 // ---------------------------------------------------------------------------
-
-/// Frame timing oracle: Welford running mean + anomaly detection.
-pub(super) fn frame_timing_oracle_system(mut state: ResMut<RunState>, time: Res<Time>) {
-    let delta_ms = time.delta_secs_f64() * 1000.0;
-    state.frame_timing.observe(delta_ms);
-    if state.frame_timing.is_anomalous(delta_ms) {
-        state.frame_timing.anomalies += 1;
-    }
-}
 
 /// Sorted-bits transform value hash (canonical: equal transform SETS
 /// hash equal regardless of entity/spawn order — mirrors the state
@@ -94,7 +84,7 @@ fn transform_value_hash<'a>(transforms: impl Iterator<Item = &'a Transform>) -> 
 #[allow(clippy::too_many_arguments)]
 fn classify_frozen_crossing(
     state: &mut RunState,
-    violations: &mut RunViolations,
+    violations: &mut RunDiagnostics,
     frame: u64,
     frozen_frames: u64,
     stepping: Option<bool>,
@@ -274,7 +264,7 @@ fn explorer_idle(signal: Option<(u64, bool, bool)>, probing_expired: bool) -> Op
 /// (and by the driver loop after publishing the final frame's signal).
 pub(super) fn resolve_pending_frozen_crossing(
     state: &mut RunState,
-    violations: &mut RunViolations,
+    violations: &mut RunDiagnostics,
 ) {
     if let Some(pending) = state.pending_frozen_crossing {
         if let Some(signal) = state
@@ -297,7 +287,7 @@ pub(super) fn resolve_pending_frozen_crossing(
 
 pub(super) fn frozen_world_oracle_system(
     mut state: ResMut<RunState>,
-    mut violations: ResMut<RunViolations>,
+    mut violations: ResMut<RunDiagnostics>,
     digest: Option<Res<crate::digest::StateDigestRecorder>>,
     // Probe hygiene: all three queries exclude harness-injected
     // entities (the screen-liveness rig's camera). Otherwise the
@@ -612,7 +602,7 @@ fn clear_phantom_streak(state: &mut RunState) {
 /// the explorer signal.
 fn start_phantom_streak(
     state: &mut RunState,
-    violations: &mut RunViolations,
+    violations: &mut RunDiagnostics,
     frames: u64,
     detail: String,
     idle_kind: &str,
@@ -630,7 +620,7 @@ fn start_phantom_streak(
 /// defer when it is not yet available.
 fn report_phantom_crossing(
     state: &mut RunState,
-    violations: &mut RunViolations,
+    violations: &mut RunDiagnostics,
     frames: u64,
     detail: String,
     idle_kind: &str,
@@ -679,7 +669,7 @@ fn report_phantom_crossing(
 #[allow(clippy::too_many_arguments)]
 fn emit_phantom_crossing(
     state: &mut RunState,
-    violations: &mut RunViolations,
+    violations: &mut RunDiagnostics,
     frame: u64,
     frames: u64,
     detail: String,
@@ -724,7 +714,7 @@ fn emit_phantom_crossing(
 /// Resolve a deferred phantom-write crossing with its frame's explorer signal.
 pub(super) fn resolve_pending_phantom_crossing(
     state: &mut RunState,
-    violations: &mut RunViolations,
+    violations: &mut RunDiagnostics,
 ) {
     let ready = state.pending_phantom_crossing.as_ref().and_then(|pending| {
         state
@@ -857,7 +847,7 @@ pub(super) fn ui_liveness_system(mut state: ResMut<RunState>, q: UiNodeQuery) {
 mod frozen_world_classification_tests {
     use super::*;
     use crate::driver::run::ExplorerSignal;
-    use crate::driver::RunViolations;
+    use crate::driver::RunDiagnostics;
     use crate::rules::Rule;
     use bevy_app::App;
 
@@ -871,13 +861,13 @@ mod frozen_world_classification_tests {
         });
     }
 
-    fn run_classified(untried: Option<u64>, recent_reaction: bool) -> RunViolations {
+    fn run_classified(untried: Option<u64>, recent_reaction: bool) -> RunDiagnostics {
         let mut app = App::new();
         app.world_mut().spawn(Transform::default());
         let mut state = RunState::default();
         state.frozen_grace_frames = 2;
         app.insert_resource(state);
-        app.init_resource::<RunViolations>();
+        app.init_resource::<RunDiagnostics>();
         app.add_systems(bevy_app::Update, frozen_world_oracle_system);
         for frame in 0..6 {
             app.update();
@@ -886,7 +876,7 @@ mod frozen_world_classification_tests {
             }
             app.world_mut().resource_mut::<RunState>().frame += 1;
         }
-        app.world_mut().remove_resource::<RunViolations>().unwrap()
+        app.world_mut().remove_resource::<RunDiagnostics>().unwrap()
     }
 
     #[test]
@@ -951,7 +941,7 @@ mod frozen_world_classification_tests {
         // Probing grace is 2 * grace = 8 frames; stay within it.
         state.frozen_grace_frames = 4;
         app.insert_resource(state);
-        app.init_resource::<RunViolations>();
+        app.init_resource::<RunDiagnostics>();
         app.add_systems(bevy_app::Update, frozen_world_oracle_system);
         for frame in 0..8 {
             app.update();
@@ -964,7 +954,7 @@ mod frozen_world_classification_tests {
             });
             app.world_mut().resource_mut::<RunState>().frame += 1;
         }
-        let violations = app.world_mut().remove_resource::<RunViolations>().unwrap();
+        let violations = app.world_mut().remove_resource::<RunDiagnostics>().unwrap();
         let entry = violations
             .0
             .entries
@@ -984,7 +974,7 @@ mod frozen_world_classification_tests {
         let mut state = RunState::default();
         state.frozen_grace_frames = 2;
         app.insert_resource(state);
-        app.init_resource::<RunViolations>();
+        app.init_resource::<RunDiagnostics>();
         app.add_systems(bevy_app::Update, frozen_world_oracle_system);
         // Probing grace is 2 * grace = 4 frames: the streak crosses at
         // 3 frames as advisory, then gates at 5 frames even though
@@ -1000,7 +990,7 @@ mod frozen_world_classification_tests {
             });
             app.world_mut().resource_mut::<RunState>().frame += 1;
         }
-        let violations = app.world_mut().remove_resource::<RunViolations>().unwrap();
+        let violations = app.world_mut().remove_resource::<RunDiagnostics>().unwrap();
         assert!(violations
             .0
             .entries
@@ -1023,13 +1013,13 @@ mod frozen_world_classification_tests {
         }
         assert!(app
             .world()
-            .resource::<RunViolations>()
+            .resource::<RunDiagnostics>()
             .0
             .entries
             .contains_key(&("frozen_world_idle".to_string(), "world".to_string())));
         assert!(!app
             .world()
-            .resource::<RunViolations>()
+            .resource::<RunDiagnostics>()
             .0
             .entries
             .contains_key(&("frozen_world".to_string(), "world".to_string())));
@@ -1037,7 +1027,7 @@ mod frozen_world_classification_tests {
         for _ in 0..4 {
             step_signal(&mut app, 0, false, false);
         }
-        let violations = app.world().resource::<RunViolations>();
+        let violations = app.world().resource::<RunDiagnostics>();
         let entry = violations
             .0
             .entries
@@ -1057,7 +1047,7 @@ mod frozen_world_classification_tests {
         let mut state = RunState::default();
         state.frozen_grace_frames = 2;
         app.insert_resource(state);
-        app.init_resource::<RunViolations>();
+        app.init_resource::<RunDiagnostics>();
         app.add_systems(bevy_app::Update, frozen_world_oracle_system);
         // Cross the grace window while still idle-advisory.
         for frame in 0..5 {
@@ -1067,7 +1057,7 @@ mod frozen_world_classification_tests {
         }
         assert!(
             app.world()
-                .resource::<RunViolations>()
+                .resource::<RunDiagnostics>()
                 .0
                 .entries
                 .contains_key(&("frozen_world_idle".to_string(), "world".to_string())),
@@ -1075,7 +1065,7 @@ mod frozen_world_classification_tests {
         );
         assert!(!app
             .world()
-            .resource::<RunViolations>()
+            .resource::<RunDiagnostics>()
             .0
             .entries
             .contains_key(&("frozen_world".to_string(), "world".to_string())));
@@ -1087,7 +1077,7 @@ mod frozen_world_classification_tests {
             publish_signal(&mut app, frame, 0, false);
             app.world_mut().resource_mut::<RunState>().frame += 1;
         }
-        let violations = app.world().resource::<RunViolations>();
+        let violations = app.world().resource::<RunDiagnostics>();
         let entry = violations
             .0
             .entries
@@ -1120,7 +1110,7 @@ mod frozen_world_classification_tests {
         let mut state = RunState::default();
         state.frozen_grace_frames = grace;
         app.insert_resource(state);
-        app.init_resource::<RunViolations>();
+        app.init_resource::<RunDiagnostics>();
         app.add_systems(bevy_app::Update, frozen_world_oracle_system);
         app
     }
@@ -1159,7 +1149,7 @@ mod frozen_world_classification_tests {
                                         // resolves with frame 2's signal at the start of the oracle run.
         app.world_mut().spawn(Transform::default());
         app.update();
-        let violations = app.world().resource::<RunViolations>();
+        let violations = app.world().resource::<RunDiagnostics>();
         let entry = violations
             .0
             .entries
@@ -1187,7 +1177,7 @@ mod frozen_world_classification_tests {
         let mut state = RunState::default();
         state.frozen_grace_frames = 3;
         app.insert_resource(state);
-        app.init_resource::<RunViolations>();
+        app.init_resource::<RunDiagnostics>();
         app.add_systems(
             bevy_app::Update,
             (
@@ -1214,7 +1204,7 @@ mod frozen_world_classification_tests {
             app.update();
             app.world_mut().resource_mut::<RunState>().frame += 1;
         }
-        let violations = app.world().resource::<RunViolations>();
+        let violations = app.world().resource::<RunDiagnostics>();
         assert!(
             !violations
                 .0
@@ -1240,7 +1230,7 @@ mod frozen_world_classification_tests {
         let mut state = RunState::default();
         state.frozen_grace_frames = 3;
         app.insert_resource(state);
-        app.init_resource::<RunViolations>();
+        app.init_resource::<RunDiagnostics>();
         app.add_systems(
             bevy_app::Update,
             (
@@ -1265,7 +1255,7 @@ mod frozen_world_classification_tests {
             app.update();
             app.world_mut().resource_mut::<RunState>().frame += 1;
         }
-        let violations = app.world().resource::<RunViolations>();
+        let violations = app.world().resource::<RunDiagnostics>();
         assert!(
             !violations
                 .0
@@ -1296,7 +1286,7 @@ mod frozen_world_classification_tests {
         let mut state = RunState::default();
         state.frozen_grace_frames = 3;
         app.insert_resource(state);
-        app.init_resource::<RunViolations>();
+        app.init_resource::<RunDiagnostics>();
         app.add_systems(
             bevy_app::Update,
             (
@@ -1329,7 +1319,7 @@ mod frozen_world_classification_tests {
         }
         assert!(
             !app.world()
-                .resource::<RunViolations>()
+                .resource::<RunDiagnostics>()
                 .0
                 .entries
                 .contains_key(&("frozen_world".to_string(), "world".to_string())),
@@ -1343,7 +1333,7 @@ mod frozen_world_classification_tests {
         let mut state = RunState::default();
         state.frozen_grace_frames = 3;
         app.insert_resource(state);
-        app.init_resource::<RunViolations>();
+        app.init_resource::<RunDiagnostics>();
         app.add_systems(
             bevy_app::Update,
             (
@@ -1364,7 +1354,7 @@ mod frozen_world_classification_tests {
         }
         assert!(
             app.world()
-                .resource::<RunViolations>()
+                .resource::<RunDiagnostics>()
                 .0
                 .entries
                 .contains_key(&("frozen_world".to_string(), "world".to_string())),
@@ -1382,7 +1372,7 @@ mod frozen_world_classification_tests {
         let mut state = RunState::default();
         state.frozen_grace_frames = 3;
         app.insert_resource(state);
-        app.init_resource::<RunViolations>();
+        app.init_resource::<RunDiagnostics>();
         app.add_systems(
             bevy_app::Update,
             (
@@ -1401,7 +1391,7 @@ mod frozen_world_classification_tests {
             app.update();
             app.world_mut().resource_mut::<RunState>().frame += 1;
         }
-        let violations = app.world().resource::<RunViolations>();
+        let violations = app.world().resource::<RunDiagnostics>();
         assert!(
             violations
                 .0
@@ -1427,7 +1417,7 @@ mod frozen_world_classification_tests {
         state.frozen_grace_frames = 2;
         state.phantom_grace_intervals = 0;
         app.insert_resource(state);
-        app.init_resource::<RunViolations>();
+        app.init_resource::<RunDiagnostics>();
         app.add_systems(
             bevy_app::Update,
             (
@@ -1463,7 +1453,7 @@ mod frozen_world_classification_tests {
             publish_signal(&mut app, frame, untried, recent);
             app.world_mut().resource_mut::<RunState>().frame += 1;
         }
-        let violations = app.world().resource::<RunViolations>();
+        let violations = app.world().resource::<RunDiagnostics>();
         assert!(
             !violations
                 .0
@@ -1488,7 +1478,7 @@ mod frozen_world_classification_tests {
         let mut state = RunState::default();
         state.frozen_grace_frames = 3;
         app.insert_resource(state);
-        app.init_resource::<RunViolations>();
+        app.init_resource::<RunDiagnostics>();
         app.add_systems(
             bevy_app::Update,
             (
@@ -1500,7 +1490,7 @@ mod frozen_world_classification_tests {
             app.update();
             app.world_mut().resource_mut::<RunState>().frame += 1;
         }
-        let violations = app.world().resource::<RunViolations>();
+        let violations = app.world().resource::<RunDiagnostics>();
         assert!(
             violations
                 .0
@@ -1525,7 +1515,7 @@ mod frozen_world_classification_tests {
         let mut state = RunState::default();
         state.frozen_grace_frames = 3;
         app.insert_resource(state);
-        app.init_resource::<RunViolations>();
+        app.init_resource::<RunDiagnostics>();
         app.add_systems(
             bevy_app::Update,
             (
@@ -1542,7 +1532,7 @@ mod frozen_world_classification_tests {
             app.update();
             app.world_mut().resource_mut::<RunState>().frame += 1;
         }
-        let violations = app.world().resource::<RunViolations>();
+        let violations = app.world().resource::<RunDiagnostics>();
         assert!(
             violations
                 .0
@@ -1561,7 +1551,7 @@ mod frozen_world_classification_tests {
         state.frozen_grace_frames = 2;
         state.phantom_grace_intervals = 0;
         app.insert_resource(state);
-        app.init_resource::<RunViolations>();
+        app.init_resource::<RunDiagnostics>();
         app.add_systems(
             bevy_app::Update,
             (
@@ -1580,7 +1570,7 @@ mod frozen_world_classification_tests {
             publish_signal(&mut app, frame, 2, false);
             app.world_mut().resource_mut::<RunState>().frame += 1;
         }
-        let violations = app.world().resource::<RunViolations>();
+        let violations = app.world().resource::<RunDiagnostics>();
         let idle = violations
             .0
             .entries
@@ -1615,7 +1605,7 @@ mod frozen_world_classification_tests {
             publish_signal(&mut app, frame, 0, false);
             app.world_mut().resource_mut::<RunState>().frame += 1;
         }
-        let violations = app.world().resource::<RunViolations>();
+        let violations = app.world().resource::<RunDiagnostics>();
         let entry = violations
             .0
             .entries
@@ -1648,14 +1638,14 @@ mod frozen_world_classification_tests {
 
     #[test]
     fn phantom_crossing_ignores_reactions_that_predate_the_streak() {
-        fn run(stale_reaction: bool) -> RunViolations {
+        fn run(stale_reaction: bool) -> RunDiagnostics {
             let mut app = App::new();
             app.world_mut().spawn(Transform::default());
             let mut state = RunState::default();
             state.frozen_grace_frames = 2;
             state.phantom_grace_intervals = 0;
             app.insert_resource(state);
-            app.init_resource::<RunViolations>();
+            app.init_resource::<RunDiagnostics>();
             app.add_systems(
                 bevy_app::Update,
                 (
@@ -1679,7 +1669,7 @@ mod frozen_world_classification_tests {
                 });
                 app.world_mut().resource_mut::<RunState>().frame += 1;
             }
-            app.world_mut().remove_resource::<RunViolations>().unwrap()
+            app.world_mut().remove_resource::<RunDiagnostics>().unwrap()
         }
 
         // A reaction just before the silent streak is not evidence that
@@ -1714,7 +1704,7 @@ mod frozen_world_classification_tests {
         state.frozen_grace_frames = 900;
         state.phantom_grace_intervals = 900 / RunState::PHANTOM_INTERVAL_FRAMES;
         app.insert_resource(state);
-        app.init_resource::<RunViolations>();
+        app.init_resource::<RunDiagnostics>();
         app.add_systems(
             bevy_app::Update,
             (
@@ -1746,7 +1736,7 @@ mod frozen_world_classification_tests {
                 last_reaction_frame: Some(0),
             });
             app.world_mut().resource_mut::<RunState>().frame += 1;
-            let violations = app.world().resource::<RunViolations>();
+            let violations = app.world().resource::<RunDiagnostics>();
             let has_gate = violations
                 .0
                 .entries
@@ -1777,7 +1767,7 @@ mod frozen_world_classification_tests {
             gating > 1800,
             "probe-active world must stay advisory through the 1800-frame grace, gated at {gating}"
         );
-        let violations = app.world().resource::<RunViolations>();
+        let violations = app.world().resource::<RunDiagnostics>();
         let entry = violations
             .0
             .entries
@@ -1806,7 +1796,7 @@ mod frozen_world_classification_tests {
             app.world_mut().resource_mut::<RunState>().frame += 1;
         }
         {
-            let violations = app.world().resource::<RunViolations>();
+            let violations = app.world().resource::<RunDiagnostics>();
             assert!(violations
                 .0
                 .entries
@@ -1834,7 +1824,7 @@ mod frozen_world_classification_tests {
             });
             app.world_mut().resource_mut::<RunState>().frame += 1;
         }
-        let violations = app.world().resource::<RunViolations>();
+        let violations = app.world().resource::<RunDiagnostics>();
         let entry = violations
             .0
             .entries
@@ -1851,14 +1841,14 @@ mod frozen_world_classification_tests {
 
     #[test]
     fn phantom_direct_late_escalation_uses_same_reaction_filter() {
-        fn run(last_reaction: Option<u64>) -> RunViolations {
+        fn run(last_reaction: Option<u64>) -> RunDiagnostics {
             let mut app = App::new();
             app.world_mut().spawn(Transform::default());
             let mut state = RunState::default();
             state.frozen_grace_frames = 2;
             state.phantom_grace_intervals = 0;
             app.insert_resource(state);
-            app.init_resource::<RunViolations>();
+            app.init_resource::<RunDiagnostics>();
             app.add_systems(bevy_app::Update, frozen_world_oracle_system);
             // Warm up so the spawn's Changed<Transform> is consumed.
             app.update();
@@ -1878,7 +1868,7 @@ mod frozen_world_classification_tests {
                 });
             }
             app.update();
-            app.world_mut().remove_resource::<RunViolations>().unwrap()
+            app.world_mut().remove_resource::<RunDiagnostics>().unwrap()
         }
 
         // Reaction at frame 0 predates the 60-frame streak ending at 100.
@@ -1908,7 +1898,7 @@ mod frozen_world_classification_tests {
         state.frozen_grace_frames = 2;
         state.phantom_grace_intervals = 0;
         app.insert_resource(state);
-        app.init_resource::<RunViolations>();
+        app.init_resource::<RunDiagnostics>();
         app.add_systems(
             bevy_app::Update,
             (
@@ -1932,7 +1922,7 @@ mod frozen_world_classification_tests {
             });
             app.world_mut().resource_mut::<RunState>().frame += 1;
         }
-        let violations = app.world().resource::<RunViolations>();
+        let violations = app.world().resource::<RunDiagnostics>();
         let entry = violations
             .0
             .entries
@@ -1959,7 +1949,7 @@ mod frozen_world_classification_tests {
         let mut state = RunState::default();
         state.frozen_grace_frames = 3;
         app.insert_resource(state);
-        app.init_resource::<RunViolations>();
+        app.init_resource::<RunDiagnostics>();
         app.add_systems(
             bevy_app::Update,
             (
@@ -1976,7 +1966,7 @@ mod frozen_world_classification_tests {
             app.update();
             app.world_mut().resource_mut::<RunState>().frame += 1;
         }
-        let violations = app.world().resource::<RunViolations>();
+        let violations = app.world().resource::<RunDiagnostics>();
         assert!(
             violations
                 .0
@@ -2000,7 +1990,7 @@ mod frozen_world_classification_tests {
         let mut state = RunState::default();
         state.frozen_grace_frames = 3;
         app.insert_resource(state);
-        app.init_resource::<RunViolations>();
+        app.init_resource::<RunDiagnostics>();
         app.add_systems(
             bevy_app::Update,
             (
@@ -2023,7 +2013,7 @@ mod frozen_world_classification_tests {
         }
         assert!(
             app.world()
-                .resource::<RunViolations>()
+                .resource::<RunDiagnostics>()
                 .0
                 .entries
                 .contains_key(&("frozen_world".to_string(), "world".to_string())),
@@ -2040,7 +2030,7 @@ mod frozen_world_classification_tests {
         let mut state = RunState::default();
         state.frozen_grace_frames = 3;
         app.insert_resource(state);
-        app.init_resource::<RunViolations>();
+        app.init_resource::<RunDiagnostics>();
         app.add_systems(
             bevy_app::Update,
             (
@@ -2063,7 +2053,7 @@ mod frozen_world_classification_tests {
         }
         assert!(
             !app.world()
-                .resource::<RunViolations>()
+                .resource::<RunDiagnostics>()
                 .0
                 .entries
                 .contains_key(&("frozen_world".to_string(), "world".to_string())),
@@ -2083,7 +2073,7 @@ mod frozen_world_classification_tests {
         step_frame(&mut app, 4, false); // frame 2 crossing: idle holds
                                         // Next frame resolves the deferred crossing.
         step_frame(&mut app, 4, false); // frame 3
-        let violations = app.world().resource::<RunViolations>();
+        let violations = app.world().resource::<RunDiagnostics>();
         let entry = violations
             .0
             .entries

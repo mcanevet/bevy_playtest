@@ -1,10 +1,10 @@
 //! In-process driver: runs a scenario against an already-built Bevy App.
 //!
 //! Panic/log hooks, single-threaded executor, scripted keyboard/mouse
-//! and explorer bots, frame-timing oracle, frozen-world (soft-lock)
-//! oracle with an optional UI-liveness watcher (`takeover`). The
-//! bounds/NaN transform oracles live in `oracles`; the full
-//! rule-name registry in [`crate::rules`].
+//! and explorer bots, frozen-world (soft-lock) diagnostic with an
+//! optional UI-liveness watcher (`takeover`). The bounds/NaN
+//! final-state oracle checks live in `oracles`; the full rule-name
+//! registry in [`crate::rules`].
 
 mod episodes;
 mod explorer;
@@ -37,6 +37,11 @@ struct ScenarioResource(Arc<Scenario>);
 /// Wrapper giving core's Bevy-free Violations Resource status in this crate.
 #[derive(Resource, Default)]
 pub struct RunViolations(pub crate::state::Violations);
+
+/// Advisory diagnostics collected during a run (world-scale heuristics).
+/// Kept separate from [`RunViolations`] so they can never gate a verdict.
+#[derive(Resource, Default)]
+pub struct RunDiagnostics(pub crate::state::Violations);
 
 // ---------------------------------------------------------------------------
 // Panic hook (global, one-time install via core's sinks)
@@ -136,15 +141,15 @@ pub fn is_violation_informational_public(
 }
 
 /// Whether a rule is informational (non-gating). When the scenario sets
-/// `strict_warnings`, log warnings and the frozen-world idle advisory
-/// escalate to gating failures (strict_warnings is the generic
-/// "everything you report, I mean it" knob). The demoted progress
+/// `strict_warnings`, log warnings escalate to gating failures
+/// (strict_warnings is the generic "everything you report, I mean it"
+/// knob). World-scale heuristics are diagnostics and never escalate. The demoted progress
 /// advisories (`stalled_progress_advisory`, `progress_surface_empty`)
 /// are deliberately ABSENT from the escalation list: after the rules
 /// audit they are opt-in (emitted only for scenarios that declare what
 /// progress means) and warn-only by construction — no knob gates them.
 fn is_informational(rule: &str, strict_warnings: bool) -> bool {
-    if strict_warnings && (rule == "log_warn" || rule == "frozen_world_idle") {
+    if strict_warnings && rule == "log_warn" {
         return false;
     }
     // Delegate to the registry-derived classification so the two cannot

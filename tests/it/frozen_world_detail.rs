@@ -40,10 +40,10 @@ fn frozen_scenario(record_digest: bool) -> Scenario {
 
 fn frozen_entry(report: &PlaytestReport) -> &bevy_playtest::report::ViolationEntry {
     report
-        .violations
+        .diagnostics
         .iter()
         .find(|v| v.rule == "frozen_world")
-        .expect("frozen_world must fire")
+        .expect("frozen_world diagnostic must fire")
 }
 
 /// The match-clock game: a STATIC transform plus a reflected resource
@@ -209,12 +209,12 @@ fn inert_probe_lull_under_bounded_window_stays_idle_advisory() {
     .expect("scenario parses");
     let report = run_scenario(&mut app, &scenario).expect("run completes");
     assert!(
-        !report.violations.iter().any(|v| v.rule == "frozen_world"),
-        "a lull under the bounded probing grace must not gate frozen_world: {:?}",
-        report.violations
+        !report.diagnostics.iter().any(|v| v.rule == "frozen_world"),
+        "a lull under the bounded probing grace must not report frozen_world: {:?}",
+        report.diagnostics
     );
     let idle = report
-        .violations
+        .diagnostics
         .iter()
         .find(|v| v.rule == "frozen_world_idle")
         .expect("exhausted surface with active probes reports frozen_world_idle");
@@ -244,10 +244,15 @@ fn static_world_with_explorer_gates_within_bounded_horizon() {
     .expect("scenario parses");
     let report = run_scenario(&mut app, &scenario).expect("run completes");
     let entry = report
-        .violations
+        .diagnostics
         .iter()
         .find(|v| v.rule == "frozen_world")
-        .expect("a permanently static world must gate frozen_world");
+        .expect("a permanently static world must report frozen_world diagnostic");
+    assert_eq!(
+        report.status,
+        bevy_playtest::report::PlaytestStatus::Pass,
+        "static world heuristic is advisory"
+    );
     assert!(
         entry.first_frame <= 60,
         "gating must arrive within the bounded horizon: {:?}",

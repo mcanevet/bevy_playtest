@@ -451,6 +451,12 @@ pub struct PlaytestReport {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub inconclusive_reason: Option<String>,
     pub violations: Vec<ViolationEntry>,
+    /// Advisory diagnostics: world-scale heuristics (runaway geometry,
+    /// frozen world) and explorer coverage notes. They never gate the
+    /// verdict and are kept separate from `violations` so a diagnostic
+    /// can never look like a failing gate. Absent when there are none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub diagnostics: Vec<ViolationEntry>,
     pub metrics: Metrics,
     pub frame_count: u64,
     pub tps: u64,
@@ -1087,6 +1093,7 @@ impl PlaytestReport {
             },
             inconclusive_reason: None,
             violations: vec![],
+            diagnostics: vec![],
             metrics: Default::default(),
             frame_count: 0,
             wall_time_s: 0.0,
@@ -1347,6 +1354,22 @@ impl PlaytestReport {
     /// exact `(rule, target)` pair.
     pub fn has_violation(&self, rule: &str, target: &str) -> bool {
         self.violations
+            .iter()
+            .any(|v| v.rule == rule && v.target == target)
+    }
+
+    /// Sorted, deduplicated list of diagnostic rule names.
+    pub fn diagnostic_rules(&self) -> Vec<&str> {
+        let mut rules: Vec<&str> = self.diagnostics.iter().map(|v| v.rule.as_str()).collect();
+        rules.sort_unstable();
+        rules.dedup();
+        rules
+    }
+
+    /// True if the report contains at least one diagnostic with this
+    /// exact `(rule, target)` pair.
+    pub fn has_diagnostic(&self, rule: &str, target: &str) -> bool {
+        self.diagnostics
             .iter()
             .any(|v| v.rule == rule && v.target == target)
     }

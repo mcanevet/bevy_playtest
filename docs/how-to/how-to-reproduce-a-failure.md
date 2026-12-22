@@ -13,11 +13,13 @@ but a same-seed rerun is an attempt, not a guarantee.
    inside the game crate, or run the failing test directly. The
    report lands next to the scenario at `<scenario>.report.json`.
 3. **Read the report before the code.** Each violation names its rule
-   (`finite_transforms`, `nodes_in_bounds`, `frozen_world`…), a target
-   (whose meaning depends on the rule — the invariant `name`, the entity
-   id, or `"world"` for frozen-world; see the
-   [report reference](../reference/report.md)), and the first/last frame it
-   was observed — start the debugger at `first_frame`, not at the end.
+   (`finite_transforms`, `nodes_in_bounds`, `log_error`…), a target
+   (whose meaning depends on the rule — the invariant `name` or the
+   entity id; see the [report reference](../reference/report.md)), and
+   the first/last frame it was observed — start the debugger at
+   `first_frame`, not at the end. World-scale heuristics (runaway
+   geometry, frozen world) are advisories under `diagnostics` and do not
+   fail the run by themselves.
 4. **If the failure does not reproduce with the same seed** — the cause may
    be unseeded state or different observations between runs; it is not yet
    established whether the game or something else differed. Turn on
@@ -27,9 +29,9 @@ but a same-seed rerun is an attempt, not a guarantee.
    tracking (rather than fixing right away), pin it with plain assertions
    instead of letting the test fail forever. Get the report with
    `battery::run(...)`, then:
-   `assert_eq!(report.violation_rules(), ["frozen_world"])` for rule-only,
-   or `assert_eq!(report.violation_pairs(), [("frozen_world", "world")])`
-   to pin both rule and target. The test passes while the known finding is
+   `assert_eq!(report.violation_rules(), ["finite_transforms"])` for
+   rule-only, or `assert_eq!(report.violation_pairs(),
+   [("nodes_in_bounds", "bounds")])` to pin both rule and target. The test passes while the known finding is
    present and fails when it changes (fixed → empty set, regression → a new
    rule/target appears).
 

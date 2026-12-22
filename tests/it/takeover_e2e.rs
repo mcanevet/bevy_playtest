@@ -848,8 +848,8 @@ fn empty_world_game_is_flagged_vacuous() {
         serde_json::from_slice(&std::fs::read(&report_path).unwrap()).unwrap();
     let rules = all_rules(&report);
     assert!(
-        rules.contains(&"vacuous_run") || rules.contains(&"frozen_world"),
-        "empty game must fail loudly (vacuous_run or frozen_world): {report}"
+        rules.contains(&"vacuous_run"),
+        "empty game must fail loudly (vacuous_run): {report}"
     );
     assert_ne!(report["status"], "pass", "{report}");
     assert_eq!(out.status.code(), Some(exit_code::FAIL));

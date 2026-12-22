@@ -46,17 +46,25 @@ fn playtest_battery() {
         }
     }
     let _cleanup = Cleanup(dir);
-    bevy_playtest::battery::run_and_expect_findings(
-        env!("CARGO_BIN_EXE_fixture_desk_toy"),
-        path.to_str().expect("temp scenario path is UTF-8"),
-        &[
-            (
-                "frozen_world",
-                "world",
-                "phantom writes: Changed<Transform> fired on every frame",
-            ),
-        ],
+    let report = bevy_playtest::battery::run_with_config(&bevy_playtest::battery::BatteryConfig {
+        seed_override: None,
+        params_override: None,
+        binary: env!("CARGO_BIN_EXE_fixture_desk_toy").to_string(),
+        scenario: path.to_str().expect("temp scenario path is UTF-8").to_string(),
+        timeout_secs: 300,
+    })
+    .expect("battery run reports");
+    assert!(
+        report
+            .diagnostics
+            .iter()
+            .any(|d| d.rule == "frozen_world"
+                && d.target == "world"
+                && d.detail.contains("phantom writes: Changed<Transform> fired on every frame")),
+        "phantom-write diagnostic missing: {:?}",
+        report.diagnostics
     );
+    assert!(report.violations.is_empty(), "{:?}", report.violations);
 }
 
 // `cargo package` strips `[dev-dependencies]`, so the self-dev-dependency

@@ -280,25 +280,25 @@
       "channels": 2,
       "churn": false,
       "frame": 0,
-      "surface_hash": 7934033508920632411
+      "surface_hash": 808875623340993009
     },
     {
       "channels": 2,
       "churn": false,
       "frame": 15,
-      "surface_hash": 7934033508920632411
+      "surface_hash": 808875623340993009
     },
     {
       "channels": 2,
       "churn": false,
       "frame": 30,
-      "surface_hash": 7934033508920632411
+      "surface_hash": 808875623340993009
     },
     {
       "channels": 2,
       "churn": false,
       "frame": 45,
-      "surface_hash": 7934033508920632411
+      "surface_hash": 808875623340993009
     }
   ],
   "schema_version": 2,

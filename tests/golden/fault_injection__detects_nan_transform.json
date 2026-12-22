@@ -219,25 +219,25 @@
       "channels": 2,
       "churn": true,
       "frame": 0,
-      "surface_hash": 16170867903218160852
+      "surface_hash": 15441706125542933356
     },
     {
       "channels": 2,
       "churn": true,
       "frame": 15,
-      "surface_hash": 16170867903218160852
+      "surface_hash": 15441706125542933356
     },
     {
       "channels": 2,
       "churn": true,
       "frame": 30,
-      "surface_hash": 16170867903218160852
+      "surface_hash": 15441706125542933356
     },
     {
       "channels": 2,
       "churn": true,
       "frame": 45,
-      "surface_hash": 16170867903218160852
+      "surface_hash": 15441706125542933356
     }
   ],
   "scenario_name": "fault-injection",
@@ -255,8 +255,8 @@
     "game_failure": {
       "first_unmet": "finite_transforms @ 8v0",
       "last_input": "bot key_press @ frame 45 (KeyS hold=1)",
-      "observed": "entity 8v0 has non-finite translation: Vec3(NaN, 0.0, 0.0)",
-      "tick": 1
+      "observed": "entity 8v0 has non-finite transform (translation.x)",
+      "tick": 0
     }
   },
   "tps": 60,
@@ -273,10 +273,10 @@
   },
   "violations": [
     {
-      "count": 59,
-      "detail": "entity 8v0 has non-finite translation: Vec3(NaN, 0.0, 0.0)",
-      "first_frame": 1,
-      "last_detail": "entity 8v0 has non-finite translation: Vec3(NaN, 0.0, 0.0)",
+      "count": 60,
+      "detail": "entity 8v0 has non-finite transform (translation.x)",
+      "first_frame": 0,
+      "last_detail": "entity 8v0 has non-finite transform (translation.x)",
       "last_frame": 59,
       "rule": "finite_transforms",
       "target": "8v0"

@@ -33,7 +33,7 @@ mod ui_tests {
 
     fn frozen_fired(report: &PlaytestReport) -> bool {
         report
-            .violations
+            .diagnostics
             .iter()
             .any(|v| v.rule.as_str().contains("frozen"))
     }
@@ -105,7 +105,12 @@ mod ui_tests {
 
         assert!(
             frozen_fired(&report),
-            "static UI world should trigger frozen_world but didn't: {report:?}"
+            "static UI world should report the frozen_world diagnostic but didn't: {report:?}"
+        );
+        assert_eq!(
+            report.status,
+            bevy_playtest::report::PlaytestStatus::Pass,
+            "frozen-world heuristic is advisory, not gating"
         );
         assert!(
             !vacuous_fired(&report),

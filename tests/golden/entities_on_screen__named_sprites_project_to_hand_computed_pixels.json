@@ -42,7 +42,7 @@
     ]
   },
   "entities_on_screen": {
-    "camera": 4294966855,
+    "camera": 4294966854,
     "cameras_eligible": 1,
     "complete": true,
     "entities": [
@@ -52,7 +52,7 @@
           310.0
         ],
         "class": "sprite",
-        "entity": 4294966858,
+        "entity": 4294966857,
         "name": "Player",
         "rect": {
           "max": [
@@ -71,7 +71,7 @@
           0.0
         ],
         "class": "sprite",
-        "entity": 4294966857,
+        "entity": 4294966856,
         "name": "Ghost",
         "rect": {
           "max": [
@@ -115,25 +115,25 @@
       "channels": 2,
       "churn": true,
       "frame": 0,
-      "surface_hash": 15284959712931208434
+      "surface_hash": 16333117911061366286
     },
     {
       "channels": 2,
       "churn": false,
       "frame": 15,
-      "surface_hash": 15284959712931208434
+      "surface_hash": 16333117911061366286
     },
     {
       "channels": 2,
       "churn": false,
       "frame": 30,
-      "surface_hash": 15284959712931208434
+      "surface_hash": 16333117911061366286
     },
     {
       "channels": 2,
       "churn": false,
       "frame": 45,
-      "surface_hash": 15284959712931208434
+      "surface_hash": 16333117911061366286
     }
   ],
   "schema_version": 2,

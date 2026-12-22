@@ -251,9 +251,8 @@ mod tests {
     #[test]
     fn gating_findings_fail_informational_ones_do_not() {
         assert!(run(&[finding(Rule::LogWarn)]).status.is_pass());
-        assert!(run(&[finding(Rule::LogWarn), finding(Rule::FrozenWorld)])
-            .status
-            .is_game_failure());
+        assert!(run(&[finding(Rule::LogError)]).status.is_game_failure());
+        assert!(run(&[finding(Rule::FrozenWorld)]).status.is_pass());
         let unknown = [ViolationEntry {
             rule: FindingRule::Unknown("rule_from_the_future".into()),
             ..Default::default()
@@ -290,7 +289,7 @@ mod tests {
 
     #[test]
     fn issue_gate_fails_new_findings_and_passes_known_ones() {
-        let frozen = finding(Rule::FrozenWorld);
+        let frozen = finding(Rule::LogError);
         let g = gate(1, 0);
         assert!(classify(
             &OutcomeInputs::default(),
@@ -309,21 +308,21 @@ mod tests {
         )
         .status
         .is_game_failure());
-        let frozen_open = [known(finding(Rule::FrozenWorld), IssueStatus::Open)];
+        let frozen_open = [known(finding(Rule::LogError), IssueStatus::Open)];
         let g = gate(0, 0);
         assert!(
             classify(&OutcomeInputs::default(), &frozen_open, PLAIN, Some(&g))
                 .status
                 .is_pass()
         );
-        let frozen_muted = [known(finding(Rule::FrozenWorld), IssueStatus::Muted)];
+        let frozen_muted = [known(finding(Rule::LogError), IssueStatus::Muted)];
         let g = gate(0, 0);
         assert!(
             classify(&OutcomeInputs::default(), &frozen_muted, PLAIN, Some(&g))
                 .status
                 .is_pass()
         );
-        let frozen_resolved = [known(finding(Rule::FrozenWorld), IssueStatus::Resolved)];
+        let frozen_resolved = [known(finding(Rule::LogError), IssueStatus::Resolved)];
         let g = gate(0, 0);
         assert!(
             classify(&OutcomeInputs::default(), &frozen_resolved, PLAIN, Some(&g))
@@ -362,7 +361,7 @@ mod tests {
         let v = classify(&inputs, &[finding(Rule::NodesInBounds)], PLAIN, None);
         assert!(v.status.is_inconclusive(), "{:?}", v.status);
         assert_eq!(v.inconclusive_reason.as_deref(), Some("missing readiness"));
-        let known = [known(finding(Rule::FrozenWorld), IssueStatus::Open)];
+        let known = [known(finding(Rule::LogError), IssueStatus::Open)];
         let g = gate(0, 0);
         let v = classify(&inputs, &known, PLAIN, Some(&g));
         assert!(
