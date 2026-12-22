@@ -829,9 +829,9 @@ member.
   each defaulting
   to ±1000 when unset. The invariant's `name` must not look like a
   bevy entity debug string (`3v1`) or the literal `entity` — the name
-  doubles as the finding's target, and such a name would collide
-  with the seed-sweep fingerprint of the global bounds oracle (which
-  canonicalizes per-entity targets). A `target_selector:
+  doubles as the gating finding's target, and such a name would collide
+  with the canonicalized entity target used by the advisory runaway
+  diagnostic (which is never a gating finding). A `target_selector:
   {"with_component": {"name": "..."}}` narrows the check to entities
   carrying that named registered component (full type path or an
   unambiguous short path — same resolution rules as

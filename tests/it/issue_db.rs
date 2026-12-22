@@ -468,7 +468,7 @@ fn t_issue_4_minimal_valid_file_is_parity_and_zero_byte_drops_loudly() {
     drop(_guard);
     assert!(
         no_file.status.is_game_failure(),
-        "T-ISSUE-4 precondition: the runaway gates today (no file)."
+        "T-ISSUE-4 precondition: the declared-bounds finding gates today (no file)."
     );
 
     // Leg 2: minimal VALID file (empty issue list).
@@ -582,7 +582,7 @@ fn t_issue_11a_wrong_schema_version_drops_whole_file_loudly() {
         run_scenario(&mut app, &runaway_scenario_named("issue-t11a")).expect("run completes");
 
     // Whole-file rejection: the entry was NOT loaded (no softening —
-    // the runaway finding still gates), and the drop note NAMES the
+    // the declared-bounds finding still gates), and the drop note NAMES the
     // offending version.
     assert!(
         report.status.is_game_failure(),
@@ -704,7 +704,7 @@ fn t_issue_5_mint_walk_from_discover_to_commit() {
     let dir = unique_dir("t5");
     let issues_path = dir.join("bevy_playtest.issues.json");
 
-    // Leg 1 -- mint: the runaway finding gates NEW today, and the
+    // Leg 1 -- mint: the declared-bounds finding gates NEW today, and the
     // mint run converts it into a stub. RunState-observe: mint is
     // refused for findings minted under in-flight transitions;
     // here the whole run completes so every matchable finding is
@@ -1735,15 +1735,15 @@ fn t_issue_13_next_to_scenario_file_resolution_arm_works_when_driven() {
 //
 //  constant          rule                 target             key          fourth                      lens (r/t/k/f)  digest (first/last 4 bytes)
 //  ----------------  -------------------  -----------------  -----------  --------------------------  -------------  --------------------------
-//  NIB_ISSUE_T1      "nodes_in_bounds"   "runaway_area"     "issue-t1"   ""                          15/12/8/0        615d..c453
-//  NIB_ISSUE_T2      "nodes_in_bounds"   "runaway_area"     "issue-t2"   ""                          15/12/8/0        a996..620a
+//  NIB_ISSUE_T1      "nodes_in_bounds"   "runaway_area"     "issue-t1"   ""                          15/12/8/0        2cc2..81d0
+//  NIB_ISSUE_T2      "nodes_in_bounds"   "runaway_area"     "issue-t2"   ""                          15/12/8/0        49ef..bc30
 //  LOG_ERROR_RIM_3A "log_error"         "my_game::physics" "issue-t3a" "faulted past the rim"      9/16/9/20      a1ca..379f
 //  VACUOUS_ALPHA     "vacuous_invariant" "health_positive"  "alpha"      ""                          17/15/5/0      18b7..291b
-//  NIB_ISSUE_T6      "nodes_in_bounds"   "runaway_area"     "issue-t6"   ""                          15/12/8/0        3a72..ce72
+//  NIB_ISSUE_T6      "nodes_in_bounds"   "runaway_area"     "issue-t6"   ""                          15/12/8/0        713f..e695
 //  LOG_WARN_FPS_T7   "log_warn"          "my_game::physics" "issue-t7" "fps dip below # fps"        8/16/8/19      f276..2c82
-//  VACUOUS_HEALTH_T8 "vacuous_invariant" "health_positive"  "issue-t8"  ""                          17/15/8/0      d4dc..bf8
-//  NIB_UNNAMED       "nodes_in_bounds"   "runaway_area"     "unnamed"   ""                          15/12/7/0        a80a..b84b
-//  NIB_ISSUE_T11B    "nodes_in_bounds"   "runaway_area"     "issue-t11b" ""                          15/12/10/0      0cb6..0d90
+//  VACUOUS_HEALTH_T8 "vacuous_invariant" "health_positive"  "issue-t8"  ""                          17/15/8/0      d4dc..5bf8
+//  NIB_UNNAMED       "nodes_in_bounds"   "runaway_area"     "unnamed"   ""                          15/12/7/0        d24e..ffca
+//  NIB_ISSUE_T11B    "nodes_in_bounds"   "runaway_area"     "issue-t11b" ""                          15/12/10/0      561d..ebd9
 //
 // The T-ISSUE-10a/10b/11a twins also plant hand-derived literals
 // inline (same recipe; scenario keys issue-crash-a / issue-crash-b

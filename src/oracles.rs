@@ -14,7 +14,7 @@
 use bevy_ecs::prelude::*;
 use bevy_transform::prelude::Transform;
 
-use crate::driver::{RunDiagnostics, RunState, RunViolations};
+use crate::driver::{RunState, RunViolations};
 use crate::rules::Rule;
 
 /// Default play-space half-extent (±1000 on all axes), used for the
@@ -102,9 +102,9 @@ pub fn report_runaway_bounds(world: &mut World) {
     if findings.is_empty() {
         return;
     }
-    if let Some(mut diagnostics) = world.get_resource_mut::<RunDiagnostics>() {
+    if let Some(mut diagnostics) = world.get_resource_mut::<RunViolations>() {
         for (entity, [x, y, z], needed) in findings {
-            diagnostics.0.report(
+            diagnostics.1.report(
                 Rule::NodesInBounds,
                 &format!("{entity:?}"),
                 format!(

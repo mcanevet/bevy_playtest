@@ -36,8 +36,8 @@ fn short_scenario() -> Scenario {
 
 /// Longer variant for the frozen-world test: the driver's grace period
 /// is 180 frames (3s at 60 TPS), so the run must comfortably exceed it.
-/// The scenario arms the liveness oracle (gating) with a 2s timeout,
-/// ensuring a static world fails the run.
+/// The scenario arms the liveness heuristic with a 2s timeout; a static
+/// world reports the frozen_world advisory diagnostic (never gating).
 fn long_scenario() -> Scenario {
     serde_json::from_str(
         r#"{
@@ -63,7 +63,7 @@ fn detects_nan_transform() {
     let mut app = App::new();
     app.init_resource::<bevy_playtest::report::__internal::RunViolations>();
     // A static NaN transform, mutated every frame (so it counts as
-    // "changed" and frozen_world does not fire first).
+    // "changed" and the frozen_world diagnostic does not fire first).
     app.add_systems(bevy_app::Update, |mut q: Query<&mut Transform>| {
         for mut t in q.iter_mut() {
             t.translation.x = f32::NAN;
@@ -135,7 +135,6 @@ fn undeclared_runaway_is_advisory_diagnostic() {
         "{:?}",
         report.violations
     );
-    assert!(report.has_diagnostic("nodes_in_bounds", "0v0") || !report.diagnostics.is_empty());
     assert!(report
         .diagnostics
         .iter()
@@ -166,9 +165,20 @@ fn far_but_static_or_inbound_entities_are_not_runaways() {
 
     let report = run_scenario(&mut app, &short_scenario()).expect("run completes");
     assert!(
-        !rule_names(&report).contains(&"nodes_in_bounds".to_string()),
-        "static or inbound far entities must not be flagged as runaways: {:?}",
+        !report
+            .violations
+            .iter()
+            .any(|v| v.rule == "nodes_in_bounds"),
+        "static or inbound far entities must not be gating bounds findings: {:?}",
         report.violations
+    );
+    assert!(
+        !report
+            .diagnostics
+            .iter()
+            .any(|d| d.rule == "nodes_in_bounds" || d.detail.contains("still moving away")),
+        "static or inbound far entities must not be flagged as runaway diagnostics: {:?}",
+        report.diagnostics
     );
 }
 

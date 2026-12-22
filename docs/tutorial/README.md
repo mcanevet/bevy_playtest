@@ -111,13 +111,13 @@ test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
 ```
 
 That `ok` is a verdict, not a formality: for the battery's duration a
-seeded bot pressed keys in your game while NaN checks, bounds checks,
-the liveness oracle, panic capture and log capture all watched — and
-none of them fired. Had something gone wrong, the test would print the
-violation list instead — non-finite transform, declared-bound failure,
-crash, or ERROR log, each with the tick and entities involved; advisory
-diagnostics (runaway geometry, frozen world) ride a separate
-`diagnostics` list and never fail the run.
+seeded bot pressed keys in your game while NaN checks, declared bounds
+checks, panic capture and log capture all watched — and no gate fired.
+Had something gone wrong, the test would print the violation list
+instead — non-finite transform, declared-bound failure, crash, or ERROR
+log, each with the tick and entities involved; advisory diagnostics
+(runaway geometry, frozen world) ride a separate `diagnostics` list and
+never fail the run.
 
 The battery gates out of the box:
 - **Non-finite transforms** — any non-finite value in any of the ten

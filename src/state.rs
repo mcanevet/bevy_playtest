@@ -836,8 +836,9 @@ const NEAR_MISS_ROW_CAP: usize = 8;
 
 /// The escalation context a run's verdict was computed under: the
 /// scenario's `strict_warnings` (generic "everything you report, I
-/// mean it" — escalates `log_warn` and `frozen_world_idle` from
-/// informational to gating) and `liveness.progress.require_surface`
+/// mean it" — escalates `log_warn` from informational to gating;
+/// world-scale heuristics live in `diagnostics` and never escalate) and
+/// `liveness.progress.require_surface`
 /// (progress-specific — opts a scenario into the progress oracle's
 /// findings). The demoted progress advisories
 /// (`stalled_progress_advisory`, `progress_surface_empty`) are
@@ -933,8 +934,7 @@ fn is_zero(n: &usize) -> bool {
 /// counts plus the near-miss aggregates over passing episode-tier
 /// invariants. Constant size. `warn_only` counts entries the run
 /// did NOT gate on under the SAME escalation context the verdict
-/// used (`strict_warnings` escalates
-/// `log_warn`/`frozen_world_idle` — see
+/// used (`strict_warnings` escalates `log_warn` — see
 /// [`crate::driver::is_violation_informational_public`]); they are
 /// DISTINCT from `gating` because a skim that merges them inflates
 /// confidence in exactly the wrong direction.
@@ -1243,8 +1243,7 @@ impl PlaytestReport {
     /// report's own rows and the scenario's escalation context —
     /// run once at report assembly. The counts join `violations`
     /// against the SAME contextual classifier the run verdict used
-    /// (`strict_warnings` escalates `log_warn` and
-    /// `frozen_world_idle` — see
+    /// (`strict_warnings` escalates `log_warn` — see
     /// [`crate::driver::is_violation_informational_public`]), so the
     /// summary's verdict-class split can never disagree with the
     /// status line. The near-miss rows join `held_invariants` for

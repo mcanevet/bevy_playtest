@@ -216,49 +216,49 @@
       "channels": 2,
       "churn": false,
       "frame": 0,
-      "surface_hash": 6355698085060850798
+      "surface_hash": 12757131488945897490
     },
     {
       "channels": 2,
       "churn": false,
       "frame": 15,
-      "surface_hash": 6355698085060850798
+      "surface_hash": 12757131488945897490
     },
     {
       "channels": 2,
       "churn": false,
       "frame": 30,
-      "surface_hash": 6355698085060850798
+      "surface_hash": 12757131488945897490
     },
     {
       "channels": 2,
       "churn": false,
       "frame": 45,
-      "surface_hash": 6355698085060850798
+      "surface_hash": 12757131488945897490
     },
     {
       "channels": 2,
       "churn": false,
       "frame": 60,
-      "surface_hash": 6355698085060850798
+      "surface_hash": 12757131488945897490
     },
     {
       "channels": 2,
       "churn": false,
       "frame": 75,
-      "surface_hash": 6355698085060850798
+      "surface_hash": 12757131488945897490
     },
     {
       "channels": 2,
       "churn": false,
       "frame": 90,
-      "surface_hash": 6355698085060850798
+      "surface_hash": 12757131488945897490
     },
     {
       "channels": 2,
       "churn": false,
       "frame": 105,
-      "surface_hash": 6355698085060850798
+      "surface_hash": 12757131488945897490
     }
   ],
   "scenario_name": "wrapped-keyboard",

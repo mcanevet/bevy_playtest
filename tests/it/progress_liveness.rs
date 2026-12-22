@@ -836,10 +836,11 @@ fn rotating_transform_is_genuine_change_not_phantom() {
     );
     let report = run_scenario(&mut app, &declared_auto_scenario()).unwrap();
     let rules: Vec<&str> = report.violations.iter().map(|v| v.rule.as_str()).collect();
+    let diagnostics: Vec<&str> = report.diagnostics.iter().map(|v| v.rule.as_str()).collect();
     assert!(
-        !rules.contains(&"frozen_world"),
+        !rules.contains(&"frozen_world") && !diagnostics.contains(&"frozen_world"),
         "rotating transforms are genuine change: phantom/frozen must stay \
-         silent, got {rules:?}"
+         silent, got violations={rules:?} diagnostics={diagnostics:?}"
     );
     // No game state evolves, though: the progress oracle still fires.
     assert!(rules.contains(&"stalled_progress"), "got {rules:?}");

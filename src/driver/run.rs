@@ -19,7 +19,7 @@ use super::scripted::{
 };
 use super::{
     apply_schedule_shuffle_seed, force_single_threaded, install_panic_hook, is_scripted_bot,
-    undelivered_input_findings, vacuity_findings, RunDiagnostics, RunViolations, ScenarioResource,
+    undelivered_input_findings, vacuity_findings, RunViolations, ScenarioResource,
 };
 use crate::discovery::source_scan;
 use crate::enums::{BotType, PlaytestStatus};
@@ -274,8 +274,8 @@ pub struct RunState {
     pub(super) phantom_streak_detail: Option<String>,
     /// Whether the active phantom streak already emitted gating
     /// `frozen_world` (report-once per streak; mirrors
-    /// `frozen_streak_gating_reported`).
-    pub(super) phantom_streak_gating_reported: bool,
+    /// `frozen_streak_reported`).
+    pub(super) phantom_streak_reported: bool,
     /// Explorer v2 surface coverage signal for `frozen_world`, tagged
     /// with the frame it was observed on; `None` for every other bot
     /// (the oracle keeps its legacy gating behavior there). Published
@@ -285,7 +285,7 @@ pub struct RunState {
     /// Whether the current frozen streak has already emitted the gating
     /// `frozen_world` finding (report-once per streak; an explorer
     /// streak that started idle-advisory may turn gating later).
-    pub(super) frozen_streak_gating_reported: bool,
+    pub(super) frozen_streak_reported: bool,
     /// A grace crossing whose classification awaits the explorer signal
     /// observed on the crossing frame (published one frame later).
     pub(super) pending_frozen_crossing: Option<PendingFrozenCrossing>,
@@ -395,9 +395,9 @@ impl Default for RunState {
             ui_value_hash: None,
             phantom_ui_activity_since_sample: false,
             phantom_streak_detail: None,
-            phantom_streak_gating_reported: false,
+            phantom_streak_reported: false,
             explorer_signal: None,
-            frozen_streak_gating_reported: false,
+            frozen_streak_reported: false,
             pending_frozen_crossing: None,
             pending_phantom_crossing: None,
             phantom_probe_start_frame: None,
@@ -858,7 +858,6 @@ pub(super) fn run_scenario_inner(
         ..Default::default()
     });
     app.insert_resource(RunViolations::default());
-    app.insert_resource(RunDiagnostics::default());
     // Delivery-trace ledger (B1 cheap tier): seeded like
     // RunViolations, drained by the driver loop.
     app.insert_resource(InputDeliveryLedger::default());
@@ -2078,19 +2077,19 @@ pub(super) fn run_scenario_inner(
                     // signal exists — matters when this is the run's last tick.
                     app.world_mut()
                         .resource_scope(|world, mut state: Mut<RunState>| {
-                            if let Some(mut diagnostics) =
-                                world.get_resource_mut::<RunDiagnostics>()
+                            if let Some(mut run_violations) =
+                                world.get_resource_mut::<RunViolations>()
                             {
                                 if state.pending_frozen_crossing.is_some() {
                                     super::oracles::resolve_pending_frozen_crossing(
                                         &mut state,
-                                        &mut diagnostics,
+                                        &mut run_violations,
                                     );
                                 }
                                 if state.pending_phantom_crossing.is_some() {
                                     super::oracles::resolve_pending_phantom_crossing(
                                         &mut state,
-                                        &mut diagnostics,
+                                        &mut run_violations,
                                     );
                                 }
                             }
@@ -2539,16 +2538,12 @@ pub(super) fn run_scenario_inner(
     }
     // Mutated only by the scenario-captures merge below.
     #[cfg_attr(not(feature = "screen"), allow(unused_mut))]
-    let mut violations = app
+    let run_violations = app
         .world_mut()
         .remove_resource::<RunViolations>()
-        .map(|v| v.0)
         .unwrap_or_default();
-    let diagnostics = app
-        .world_mut()
-        .remove_resource::<RunDiagnostics>()
-        .map(|v| v.0)
-        .unwrap_or_default();
+    let mut violations = run_violations.0;
+    let diagnostics = run_violations.1;
     let mut diagnostics_snap = diagnostics.snapshot();
     diagnostics_snap.sort_by(|a, b| {
         (a.first_frame, &a.rule, &a.target).cmp(&(b.first_frame, &b.rule, &b.target))

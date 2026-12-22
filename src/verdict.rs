@@ -16,7 +16,8 @@ use crate::state::ViolationEntry;
 /// The scenario knobs that turn informational rules into gating ones.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Escalation {
-    /// `strict_warnings`: `log_warn` and `frozen_world_idle` gate.
+    /// `strict_warnings`: `log_warn` gates. World-scale heuristics are
+    /// diagnostics and never escalate.
     pub strict_warnings: bool,
     /// `liveness.progress.require_surface`: opts a scenario into the
     /// progress oracle's findings (never escalates them to gating —

@@ -35,13 +35,11 @@ use std::sync::Arc;
 struct ScenarioResource(Arc<Scenario>);
 
 /// Wrapper giving core's Bevy-free Violations Resource status in this crate.
+/// `.0` carries gating/informational findings; `.1` carries advisory
+/// diagnostics (world-scale heuristics) in the same resource so no extra
+/// harness resource entity pollutes entity IDs or the progress surface.
 #[derive(Resource, Default)]
-pub struct RunViolations(pub crate::state::Violations);
-
-/// Advisory diagnostics collected during a run (world-scale heuristics).
-/// Kept separate from [`RunViolations`] so they can never gate a verdict.
-#[derive(Resource, Default)]
-pub struct RunDiagnostics(pub crate::state::Violations);
+pub struct RunViolations(pub crate::state::Violations, pub crate::state::Violations);
 
 // ---------------------------------------------------------------------------
 // Panic hook (global, one-time install via core's sinks)

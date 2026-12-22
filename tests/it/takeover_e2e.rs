@@ -824,9 +824,14 @@ fn transient_entities_are_not_vacuous() {
         !rules.contains(&"vacuous_run"),
         "entities observed during the run — must not be vacuous: {report}"
     );
+    let diagnostics = all_diagnostics(&report);
     assert!(
-        !rules.contains(&"frozen_world"),
+        !rules.contains(&"frozen_world") && !diagnostics.contains(&"frozen_world"),
         "entity moved while alive — frozen_world must not fire: {report}"
+    );
+    assert!(
+        !diagnostics.contains(&"nodes_in_bounds"),
+        "transient entity was never a runaway: {report}"
     );
 }
 
@@ -857,6 +862,17 @@ fn empty_world_game_is_flagged_vacuous() {
 
 fn all_rules(report: &serde_json::Value) -> Vec<&str> {
     report["violations"]
+        .as_array()
+        .map(|arr| {
+            arr.iter()
+                .map(|v| v["rule"].as_str().unwrap_or("?"))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn all_diagnostics(report: &serde_json::Value) -> Vec<&str> {
+    report["diagnostics"]
         .as_array()
         .map(|arr| {
             arr.iter()
