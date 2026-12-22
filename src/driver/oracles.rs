@@ -346,9 +346,9 @@ pub(super) fn frozen_world_oracle_system(
     // continues: once the input signals become "all candidates tried and
     // no recent reaction" it still reports frozen_world, once per
     // streak, anchored at the first frame the diagnostic condition held.
-    let crossed = state.frozen_frames == state.frozen_grace_frames + 1;
-    let late_report =
-        state.frozen_frames > state.frozen_grace_frames + 1 && !state.frozen_streak_reported;
+    let crossing = state.frozen_grace_frames.saturating_add(1);
+    let crossed = state.frozen_frames == crossing;
+    let late_report = state.frozen_frames > crossing && !state.frozen_streak_reported;
     if crossed || late_report {
         // Stepping evidence (tri-state): did the broadened state
         // digest keep changing across the JUST-ENDED streak? Frame
@@ -2089,5 +2089,23 @@ mod frozen_world_classification_tests {
             .1
             .entries
             .contains_key(&("frozen_world".to_string(), "world".to_string())));
+    }
+}
+
+#[cfg(test)]
+mod grace_overflow_tests {
+    use super::*;
+    use bevy_app::App;
+
+    #[test]
+    fn max_frozen_grace_does_not_overflow_crossing_arithmetic() {
+        let mut app = App::new();
+        app.world_mut().spawn(Transform::default());
+        let mut state = RunState::default();
+        state.frozen_grace_frames = u64::MAX;
+        app.insert_resource(state);
+        app.init_resource::<RunViolations>();
+        app.add_systems(bevy_app::Update, frozen_world_oracle_system);
+        app.update();
     }
 }

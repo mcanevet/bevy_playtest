@@ -48,7 +48,8 @@ pub(super) fn validate_captures(scenario: &Scenario, errors: &mut Vec<ScenarioEr
     #[cfg(feature = "screen")]
     {
         // Total tick budget, mirroring the run-length cap's arithmetic.
-        let total_ticks = (scenario.duration_s * scenario.tps as f32).ceil() as u64;
+        let total_ticks =
+            super::timing::seconds_to_ticks_ceil(scenario.duration_s, scenario.tps).unwrap_or(0);
         let mut seen_tags: std::collections::HashSet<&str> = std::collections::HashSet::new();
         // Effective (settled) frame per capture, for collision checks
         // (frame triggers only — event/transition captures fire when

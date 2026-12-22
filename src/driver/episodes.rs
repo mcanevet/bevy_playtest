@@ -63,8 +63,13 @@ pub fn run_scenario_with_archive(
     scenario: &Scenario,
 ) -> Result<PlaytestReport, ScenarioError> {
     crate::scenario::validate_scenario(scenario)?;
-    let tps = scenario.tps as u64;
-    let total_frames = (scenario.duration_s * tps as f32).ceil() as u64;
+    let total_frames = crate::scenario::seconds_to_ticks_ceil(scenario.duration_s, scenario.tps)
+        .ok_or_else(|| {
+            ScenarioError::Rejected(format!(
+                "duration_s {} cannot be represented as a tick count",
+                scenario.duration_s
+            ))
+        })?;
     let explorer = is_explorer_scenario(scenario);
     let mut archive: Option<Archive> = explorer.then(Archive::default);
 

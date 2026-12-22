@@ -112,7 +112,7 @@ fn rejects_liveness_off_loudly() {
     // The mode knob is not implemented; "off" must reject instead of
     // silently behaving like real_time (never a vacuous pass).
     let mut json = minimal_scenario("explorer");
-    json["liveness"] = serde_json::json!({ "mode": "off", "timeout_s": 2.0 });
+    json["liveness"] = serde_json::json!({ "mode": "off", "timeout_s": 0.5 });
     let s = parse(json);
     match validate_scenario(&s) {
         Err(ScenarioError::NotImplemented(msg)) => {
@@ -154,7 +154,7 @@ fn empty_oracles_list_rejects_like_any_selection() {
 #[test]
 fn accepts_real_time_liveness_mode() {
     let mut json = minimal_scenario("explorer");
-    json["liveness"] = serde_json::json!({ "mode": "real_time", "timeout_s": 3.0 });
+    json["liveness"] = serde_json::json!({ "mode": "real_time", "timeout_s": 0.5 });
     let s = parse(json);
     validate_scenario(&s).expect("real_time mode is valid");
 }
@@ -955,4 +955,53 @@ fn pairwise_frame_clock_window_must_fit_the_run() {
         serde_json::json!(10.0),
     ));
     assert!(errs.is_empty(), "window == duration is judgeable: {errs:?}");
+}
+
+#[test]
+fn rejects_liveness_timeout_beyond_duration_or_overflow() {
+    // Explicitly the 1e30 hazard: rejected before any seconds->ticks cast.
+    let mut s = parse(minimal_scenario("explorer"));
+    s.liveness.timeout_s = 1e30;
+    let err = validate_scenario(&s).unwrap_err().to_string();
+    assert!(
+        err.contains("liveness.timeout_s") || err.contains("duration_s"),
+        "1e30 timeout must reject: {err}"
+    );
+
+    // A finite timeout larger than duration_s is rejected.
+    let mut json = minimal_scenario("explorer");
+    json["duration_s"] = serde_json::json!(1.0);
+    json["liveness"] = serde_json::json!({ "timeout_s": 2.0 });
+    let s = parse(json);
+    let err = validate_scenario(&s).unwrap_err().to_string();
+    assert!(err.contains("exceeds duration_s"), "{err}");
+
+    // Overflow boundaries for checked seconds->ticks conversion.
+    for timeout in [f32::MAX, 1e30] {
+        let mut s = parse(minimal_scenario("explorer"));
+        s.duration_s = 3_600.0;
+        s.tps = 1_000;
+        s.liveness.timeout_s = timeout;
+        let err = validate_scenario(&s).unwrap_err().to_string();
+        assert!(
+            err.contains("liveness.timeout_s") || err.contains("ticks"),
+            "overflow boundary {timeout} must reject: {err}"
+        );
+    }
+}
+
+#[test]
+fn schedule_shuffle_seed_requires_single_threaded() {
+    let mut json = minimal_scenario("explorer");
+    json["single_threaded"] = serde_json::json!(false);
+    json["schedule_shuffle_seed"] = serde_json::json!(7);
+    let s = parse(json);
+    let err = validate_scenario(&s).unwrap_err().to_string();
+    assert!(err.contains("single_threaded"), "{err}");
+
+    // Default single_threaded: true accepts it.
+    let mut json = minimal_scenario("explorer");
+    json["schedule_shuffle_seed"] = serde_json::json!(7);
+    let s = parse(json);
+    validate_scenario(&s).expect("shuffle with single_threaded true is valid");
 }

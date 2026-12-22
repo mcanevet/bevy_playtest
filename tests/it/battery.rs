@@ -111,22 +111,46 @@ fn gpu_panic_gets_named_failure_with_remediation() {
 }
 
 #[test]
-fn setup_panic_text_reaches_battery_gpu_diagnosis() {
+fn setup_panic_child_reports_setup_crash() {
     let _slot = common::run_slot();
-    // A real panic during plugin finish (after the active run is
-    // acquired, before the caught loop) must still print its panic text:
-    // the battery's startup GPU-panic diagnosis depends on it.
-    let err = run_with_config(&BatteryConfig {
+    let report = run_with_config(&BatteryConfig {
         seed_override: None,
         binary: env!("CARGO_BIN_EXE_takeover_demo_setup_panic").to_string(),
         scenario: BUILTIN_BATTERY.to_string(),
         timeout_secs: 30,
         params_override: None,
     })
-    .expect_err("setup-panic child writes no report, so the run must fail");
+    .expect("setup panic is controlled by takeover and writes a report");
+    match &report.status {
+        bevy_playtest::report::PlaytestStatus::Crash { phase, message, .. } => {
+            assert_eq!(phase, "setup");
+            assert!(
+                message
+                    .as_deref()
+                    .is_some_and(|m| m.contains("setup finish bomb")),
+                "{message:?}"
+            );
+        }
+        other => panic!("expected setup Crash report, got {other:?}"),
+    }
+}
+
+#[test]
+fn build_panic_text_reaches_battery_gpu_diagnosis() {
+    let _slot = common::run_slot();
+    // A panic BEFORE takeover setup (plugin build) cannot write a report;
+    // its stderr text must still drive the battery's GPU diagnosis.
+    let err = run_with_config(&BatteryConfig {
+        seed_override: None,
+        binary: env!("CARGO_BIN_EXE_takeover_demo_build_panic").to_string(),
+        scenario: BUILTIN_BATTERY.to_string(),
+        timeout_secs: 30,
+        params_override: None,
+    })
+    .expect_err("pre-setup panic child writes no report, so the run must fail");
     match &err {
         BatteryError::GpuMissing { exit_code } => assert_eq!(exit_code, &Some(101)),
-        other => panic!("setup panic text must preserve the GPU diagnosis, got: {other:?}"),
+        other => panic!("pre-setup panic text must preserve the GPU diagnosis, got: {other:?}"),
     }
 }
 
@@ -134,7 +158,7 @@ fn setup_panic_text_reaches_battery_gpu_diagnosis() {
 fn generic_panic_keeps_plain_no_report_failure() {
     let _slot = common::run_slot();
     // Negative control: a generic panic (no GPU marker substring)
-    // with no report must keep the PLAIN NoReport verdict —
+    // with no report must keep the plain Crashed verdict —
     // detection must never mask or rewrite other failures.
     let err = run_with_config(&BatteryConfig {
         seed_override: None,
@@ -145,8 +169,11 @@ fn generic_panic_keeps_plain_no_report_failure() {
     })
     .expect_err("generic-panic child writes no report, so the run must fail");
     match &err {
-        BatteryError::NoReport { exit_code } => assert_eq!(exit_code, &Some(101)),
-        other => panic!("generic-panic child must yield plain NoReport, got: {other:?}"),
+        BatteryError::Crashed { exit_code, signal } => {
+            assert_eq!(exit_code, &Some(101));
+            assert_eq!(signal, &None);
+        }
+        other => panic!("generic-panic child must yield Crashed, got: {other:?}"),
     }
 }
 
@@ -160,7 +187,18 @@ fn bounded_drain_survives_a_held_pipe() {
     // on exactly this shape — turning the watchdog's bounded kill
     // into a whole-job hang. The drain must be BOUNDED: the run
     // returns the Timeout verdict within the timeout plus the drain
-    // grace, never hanging.
+    // grace, never hanging. The process-group kill must ALSO reap the
+    // parked grandchild.
+    let pid_file = std::env::temp_dir().join(format!(
+        "bevy_playtest_grandchild_pid_{}_{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos()
+    ));
+    let _ = std::fs::remove_file(&pid_file);
+    std::env::set_var("BATTERY_TEST_PID_FILE", &pid_file);
     let started = std::time::Instant::now();
     let err = run_with_config(&BatteryConfig {
         seed_override: None,
@@ -170,10 +208,30 @@ fn bounded_drain_survives_a_held_pipe() {
         params_override: None,
     })
     .expect_err("parking child writes no report, so the run must fail");
+    std::env::remove_var("BATTERY_TEST_PID_FILE");
     match &err {
         BatteryError::Timeout { timeout_secs } => assert_eq!(timeout_secs, &3),
         other => panic!("parking child must trip the watchdog, got: {other:?}"),
     }
+    #[cfg(unix)]
+    {
+        let pid_text = std::fs::read_to_string(&pid_file).expect("grandchild recorded its pid");
+        let pid: i32 = pid_text.trim().parse().expect("numeric pid");
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        loop {
+            // SAFETY: signal 0 checks liveness of the recorded grandchild pid.
+            let alive = unsafe { libc::kill(pid, 0) } == 0;
+            if !alive {
+                break;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "stalled grandchild {pid} must be reaped by the process-group kill"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    }
+    let _ = std::fs::remove_file(&pid_file);
     // The bound must FAIL against an unbounded (or absurdly
     // lenient) drain, not merely pass on a fast machine: the
     // expected run time is ~3s (watchdog) and a generous drain
@@ -198,7 +256,7 @@ fn held_pipe_does_not_block_exit_diagnosis() {
     // exits promptly (with 101, no report) while its parked
     // grandchild keeps the stderr pipe open — the tee never sees
     // EOF even though the direct child is reaped. The verdict must
-    // still arrive bounded, as plain NoReport (the child's stderr
+    // still arrive bounded, as plain Crashed (the child's stderr
     // carries no GPU marker), with the grandchild's pipe-holding
     // unable to stall it. Same 10s-bound rationale as the
     // timeout-path sibling above.
@@ -212,8 +270,8 @@ fn held_pipe_does_not_block_exit_diagnosis() {
     })
     .expect_err("grandchild-spawning child writes no report, so the run must fail");
     match &err {
-        BatteryError::NoReport { exit_code } => assert_eq!(exit_code, &Some(101)),
-        other => panic!("exit-101 child must yield plain NoReport, got: {other:?}"),
+        BatteryError::Crashed { exit_code, .. } => assert_eq!(exit_code, &Some(101)),
+        other => panic!("exit-101 child must yield Crashed, got: {other:?}"),
     }
     assert!(
         started.elapsed() < std::time::Duration::from_secs(10),
@@ -576,4 +634,57 @@ fn battery_knob_misconfigurations_fail_as_config_errors() {
     }
     let _ = std::fs::remove_dir_all(&dir);
     drop(restore);
+}
+
+#[test]
+fn stderr_capture_is_capped_to_tail() {
+    let _slot = common::run_slot();
+    // Child writes the GPU marker FIRST then >64KiB of stderr. The retained
+    // tail is capped, so the marker is evicted and classification stays a
+    // plain crash (never GpuMissing from unbounded head retention).
+    let err = run_with_config(&BatteryConfig {
+        seed_override: None,
+        binary: env!("CARGO_BIN_EXE_takeover_demo_output_spam").to_string(),
+        scenario: BUILTIN_BATTERY.to_string(),
+        timeout_secs: 30,
+        params_override: None,
+    })
+    .expect_err("spam child writes no report, so the run must fail");
+    match &err {
+        BatteryError::Crashed { exit_code, .. } => assert_eq!(exit_code, &Some(101)),
+        other => panic!("head marker must be evicted by capped tail capture, got: {other:?}"),
+    }
+}
+
+#[test]
+fn child_outcomes_distinguish_crash_report_from_no_report() {
+    let _slot = common::run_slot();
+    // A child whose panic is caught by the takeover writes a Crash report:
+    // returned as Ok(report), distinct from a no-report death below.
+    let report = run_with_config(&BatteryConfig {
+        seed_override: None,
+        binary: env!("CARGO_BIN_EXE_takeover_demo_crash").to_string(),
+        scenario: BUILTIN_BATTERY.to_string(),
+        timeout_secs: 30,
+        params_override: None,
+    })
+    .expect("crash-report child completes with a report");
+    assert!(
+        report.status.is_crash(),
+        "expected Crash report: {:?}",
+        report.status
+    );
+    // No-report clean exit stays NoReport (cwd_check exits 0).
+    let no_report = run_with_config(&BatteryConfig {
+        seed_override: None,
+        binary: env!("CARGO_BIN_EXE_takeover_demo_cwd_check").to_string(),
+        scenario: BUILTIN_BATTERY.to_string(),
+        timeout_secs: 30,
+        params_override: None,
+    })
+    .expect_err("clean no-report child is an infrastructure failure");
+    match &no_report {
+        BatteryError::NoReport { exit_code } => assert_eq!(exit_code, &Some(0)),
+        other => panic!("expected NoReport, got {other:?}"),
+    }
 }

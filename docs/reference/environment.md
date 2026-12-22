@@ -29,7 +29,11 @@ child's environment and then sets the child-side variables explicitly:
 `BEVY_PLAYTEST_SCENARIO`, `BEVY_PLAYTEST_REPORT`, the optional seed and
 params overrides, the forwarded `BEVY_PLAYTEST_SOURCE_ROOT` /
 `BEVY_PLAYTEST_SOURCE_SCAN_DISABLE` knobs, and the determinism-shim
-seed.
+seed. It also isolates the child in a fresh throwaway cwd with a fresh
+`HOME` and fresh XDG data/config/cache save directory, supervises it
+under one parent-owned deadline in its own Unix process group (killing
+the group so grandchildren are reaped), and retains only a capped tail
+of child stderr for diagnosis.
 
 Unknown `BEVY_PLAYTEST_*` variables abort the game process with exit
 code 3 — a typo'd setting must never be mistaken for a configured option.

@@ -66,16 +66,46 @@ for `cargo test` integration:
   (`seed_override` overrides the scenario's `bot.seed`; see the seed
   caveat in the README)
 - `BatteryError` — infrastructure failures only: `Spawn`, `Timeout`,
-  `NoReport` (game exited before reporting), `ReportParse`,
-  `ConfigRejected` (the takeover was rejected at config load — exit 3
-  with a rejection-skeleton report; the reason is read from the
-  artifact, and `Ok(report)` always means "the game ran"),
+  `NoReport` (child exited cleanly with no report), `Crashed` (child
+  died by nonzero exit or signal before writing a report),
+  `ReportParse`, `ConfigRejected` (the takeover was rejected at config
+  load — exit 3 with a rejection-skeleton report; the reason is read
+  from the artifact, and `Ok(report)` always means the game ran and
+  produced a report, including a `Crash`/`Crash{phase:"setup"}` report),
   `GpuMissing` (bevy_render found no GPU adapter — headless-CI
   hosts without a software rasterizer; see
   [the headless-CI how-to](../how-to/headless-ci-gpu.md)), and
   `Sweep` (sweep/regression-db orchestration failures). The enum is
   `#[non_exhaustive]`: new infrastructure failure modes may be
   added in any release, so match with a catch-all arm
+
+### Child supervision
+
+The battery parent owns the supervision boundary for every child:
+
+- **One parent-owned deadline** bounds both the child run and the
+  bounded stderr drain (the child itself has no independent kill timer).
+- **Unix process group:** the child is spawned as a process-group
+  leader (`setpgid`) and killed with `killpg` on timeout and after the
+  direct child exits, so grandchildren (launcher shims, asset
+  compilers, crash handlers) are reaped instead of holding pipes open
+  or outliving the test. Windows keeps the `taskkill /T` tree kill.
+- **Capped captured stderr:** child stderr is forwarded live while
+  only a bounded tail (64 KiB) is retained for no-report diagnosis;
+  output beyond the cap is counted/truncated rather than retained
+  unboundedly.
+- **Fresh save directory:** each child gets its own throwaway cwd,
+  `HOME`, and XDG data/config/cache directories (a fresh `save`
+  subdirectory) so auto-saves and user config never touch the host.
+- **Distinguished outcomes:** a controlled takeover run that crashes
+  returns `Ok(report)` with `status: crash` (including
+  `Crash{phase:"setup"}` for panics in plugin `finish`/`cleanup` or
+  setup); a clean exit with no report is `NoReport`; a nonzero/signal
+  death with no report is `Crashed` (or `GpuMissing` when the retained
+  stderr tail matches the GPU-adapter panic); harness/parse failures
+  stay `ReportParse`/`Spawn`/`Timeout`/`Sweep`. Panics that happen
+  before the takeover owns setup (for example in plugin `build`) cannot
+  write a report, so their stderr text is still preserved for diagnosis.
 
 ## Plugins
 
@@ -145,7 +175,7 @@ outcome:
 |---|---|---|
 | `Pass` | 0 | all gates accepted, all required evidence present |
 | `GameFailure` | 1 | a gate fired or a deadline was missed |
-| `Crash` | 2 | panic or abnormal child death |
+| `Crash` | 2 | panic in setup/prelude/run/finalize or abnormal child death |
 | `ConfigRejected` | 3 | scenario/env rejected; report written by the takeover |
 | `Inconclusive` | 4 | missing readiness (`settle_assets` deadline missed) or lost/unavailable evidence (`capture_lost > 0`, unavailable log subscriber/bridge) |
 

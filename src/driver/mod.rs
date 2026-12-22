@@ -26,6 +26,28 @@ use bevy_app::App;
 use bevy_ecs::prelude::*;
 use bevy_ecs::schedule::{Schedules, SingleThreadedExecutor};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+/// Wall-clock bound on the plugin readiness spin (`PluginsState::Adding`).
+pub(crate) const PLUGIN_READINESS_DEADLINE: Duration = Duration::from_secs(30);
+
+/// Finish plugin building exactly like `App::run` would, with a wall-clock
+/// deadline on the `Adding` readiness spin.
+pub(crate) fn finish_plugins_until(app: &mut App, deadline: Instant) -> Result<(), String> {
+    while matches!(app.plugins_state(), bevy_app::PluginsState::Adding) {
+        if Instant::now() >= deadline {
+            return Err(
+                "plugins did not become ready before the setup readiness deadline".to_string(),
+            );
+        }
+        bevy_tasks::tick_global_task_pools_on_main_thread();
+    }
+    if matches!(app.plugins_state(), bevy_app::PluginsState::Ready) {
+        app.finish();
+        app.cleanup();
+    }
+    Ok(())
+}
 
 // ---------------------------------------------------------------------------
 // Scenario resource

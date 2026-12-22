@@ -93,7 +93,7 @@ Use the existing `resource_check` eventual form:
   "duration_s": 7.0,
   "end_when_all_witnessed": true,
   "observation_window_s": 0.5,
-  "liveness": {"timeout_s": 9.0},
+  "liveness": {"timeout_s": 7.0},
   "invariants": [
     {"name": "entered", "rule": "resource_check",
      "resource": "PlaytestProgress", "path": "stage",
@@ -162,7 +162,7 @@ intact.
   log capture available) and that the report is a `GameFailure`.
 - **Liveness stays advisory.** A long static menu can emit the
   `frozen_world` diagnostic; it never gates the verdict. Setting
-  `liveness.timeout_s` beyond the journey's expected duration keeps the
+  `liveness.timeout_s` at (or just below) the journey's duration keeps the
   diagnostic list quiet too.
 
 Read the report's `input_trace` to distinguish the emitted tick (`frame`),

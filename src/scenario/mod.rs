@@ -819,17 +819,44 @@ pub struct GamepadAxisInput {
 }
 
 /// Liveness configuration.
-#[derive(Deserialize, Serialize, Clone, Debug)]
-#[serde(deny_unknown_fields)]
+#[derive(Serialize, Clone, Debug)]
 pub struct LivenessConfig {
-    #[serde(default)]
     pub mode: LivenessMode,
-    #[serde(default = "default_liveness_timeout")]
     pub timeout_s: f32,
     /// Progress-liveness oracle configuration (default: auto mode,
     /// 8.0s window, 0.25s samples). See [`ProgressConfig`].
     #[serde(default, skip_serializing_if = "progress_is_default")]
     pub progress: ProgressConfig,
+    /// Whether `timeout_s` was authored explicitly (used to apply the
+    /// `timeout_s <= duration_s` rejection only to explicit values while
+    /// preserving the historical default on short smoke runs).
+    #[serde(skip)]
+    pub timeout_explicit: bool,
+}
+
+impl<'de> Deserialize<'de> for LivenessConfig {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Raw {
+            #[serde(default)]
+            mode: LivenessMode,
+            #[serde(default)]
+            timeout_s: Option<f32>,
+            #[serde(default)]
+            progress: ProgressConfig,
+        }
+        let raw = Raw::deserialize(deserializer)?;
+        Ok(Self {
+            mode: raw.mode,
+            timeout_s: raw.timeout_s.unwrap_or_else(default_liveness_timeout),
+            timeout_explicit: raw.timeout_s.is_some(),
+            progress: raw.progress,
+        })
+    }
 }
 
 fn progress_is_default(p: &ProgressConfig) -> bool {
@@ -846,6 +873,7 @@ impl Default for LivenessConfig {
             mode: LivenessMode::default(),
             timeout_s: default_liveness_timeout_impl(),
             progress: ProgressConfig::default(),
+            timeout_explicit: false,
         }
     }
 }
@@ -1298,4 +1326,5 @@ pub use crate::settle::{
     Pass, PlaytestSettleReady, ReplayPass, DEFAULT_SETTLE_DEADLINE_S, MAX_SETTLE_DEADLINE_S,
 };
 pub use keys::*;
+pub(crate) use validate::seconds_to_ticks_ceil;
 pub use validate::*;

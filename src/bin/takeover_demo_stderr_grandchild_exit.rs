@@ -28,6 +28,9 @@
 //! mask a future removal of `required-features`).
 fn main() {
     if std::env::args().any(|a| a == "--park") {
+        if let Some(path) = std::env::var_os("BATTERY_TEST_PID_FILE") {
+            let _ = std::fs::write(path, std::process::id().to_string());
+        }
         // Grandchild: hold the inherited stderr pipe open by doing
         // nothing with it for a bounded interval, then exit. The
         // interval must DWARF the test's elapsed-time bound (10s)

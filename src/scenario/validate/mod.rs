@@ -23,6 +23,7 @@ mod oracles;
 use oracles::check_oracles;
 mod settle;
 use settle::validate_settle;
+pub(crate) use timing::seconds_to_ticks_ceil;
 use timing::{check_total_ticks, validate_timing_and_liveness};
 
 /// Errors rejecting a scenario before/at run start. Structured so callers

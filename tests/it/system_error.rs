@@ -280,7 +280,7 @@ fn early_return_restores_handler_resource_absence_or_value() {
 }
 
 #[test]
-fn setup_panic_restores_handler() {
+fn setup_panic_restores_handler_and_reports_setup_crash() {
     let _slot = common::run_slot();
     let mut app = observable_app();
     app.set_error_handler(recording_custom_handler);
@@ -296,15 +296,93 @@ fn setup_panic_restores_handler() {
     // Force the setup-time registry expect to panic after wrapper install.
     app.world_mut()
         .remove_resource::<bevy_ecs::reflect::AppTypeRegistry>();
-    let panicked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let _ = run_scenario(&mut app, &scenario);
-    }));
-    assert!(panicked.is_err(), "setup must panic");
+    let report = run_scenario(&mut app, &scenario).expect("setup panic becomes a report");
+    match &report.status {
+        PlaytestStatus::Crash {
+            phase,
+            message,
+            location,
+        } => {
+            assert_eq!(phase, "setup", "setup panic phase");
+            assert!(
+                message
+                    .as_deref()
+                    .is_some_and(|m| m.contains("AppTypeRegistry")),
+                "panic message preserved: {message:?}"
+            );
+            assert!(location.is_some());
+        }
+        other => panic!("expected Crash{{phase:setup}}, got {other:?}"),
+    }
+    assert!(
+        report
+            .violations
+            .iter()
+            .any(|v| v.rule == "panic" && v.phase.as_deref() == Some("setup")),
+        "captured setup panic must carry phase setup: {:?}",
+        report.violations
+    );
     let after = app.world().fallback_error_handler();
     assert!(
         std::ptr::fn_addr_eq(after, before),
         "setup unwind must restore the custom handler"
     );
+}
+
+struct FinishPanicPlugin;
+impl Plugin for FinishPanicPlugin {
+    fn build(&self, _app: &mut App) {}
+    fn finish(&self, _app: &mut App) {
+        panic!("finish bomb");
+    }
+}
+
+struct CleanupPanicPlugin;
+impl Plugin for CleanupPanicPlugin {
+    fn build(&self, _app: &mut App) {}
+    fn cleanup(&self, _app: &mut App) {
+        panic!("cleanup bomb");
+    }
+}
+
+#[test]
+fn finish_panic_becomes_setup_crash_report() {
+    let _slot = common::run_slot();
+    let mut app = observable_app();
+    app.add_plugins(FinishPanicPlugin);
+    let report = run_scenario(&mut app, &scenario()).expect("panic becomes a report");
+    match &report.status {
+        PlaytestStatus::Crash { phase, message, .. } => {
+            assert_eq!(phase, "setup");
+            assert!(
+                message
+                    .as_deref()
+                    .is_some_and(|m| m.contains("finish bomb")),
+                "{message:?}"
+            );
+        }
+        other => panic!("expected setup Crash, got {other:?}"),
+    }
+}
+
+#[test]
+fn cleanup_panic_becomes_setup_crash_report() {
+    let _slot = common::run_slot();
+    let mut app = observable_app();
+    app.add_plugins(CleanupPanicPlugin);
+    let report = run_scenario(&mut app, &scenario()).expect("panic becomes a report");
+    match &report.status {
+        PlaytestStatus::Crash { phase, message, .. } => {
+            assert_eq!(phase, "setup");
+            assert!(
+                message
+                    .as_deref()
+                    .is_some_and(|m| m.contains("cleanup bomb")),
+                "{message:?}"
+            );
+        }
+        other => panic!("expected setup Crash, got {other:?}"),
+    }
 }
 
 #[derive(bevy_app::AppLabel, Debug, Clone, Copy, PartialEq, Eq, Hash)]

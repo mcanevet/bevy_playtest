@@ -303,7 +303,7 @@ fn takeover_unwritable_report_emits_outcome_block_before_error() {
 }
 
 #[test]
-fn takeover_setup_panic_preserves_stderr_text_without_report() {
+fn takeover_setup_panic_writes_setup_crash_report() {
     let _slot = common::run_slot();
     let dir = unique_dir("setup-panic");
     let report_path = dir.join("setup.report.json");
@@ -316,15 +316,46 @@ fn takeover_setup_panic_preserves_stderr_text_without_report() {
     .env(ENV_REPORT, &report_path)
     .output()
     .unwrap();
+    assert_eq!(out.status.code(), Some(exit_code::CRASH));
+    let report: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&report_path).expect("setup crash report written"))
+            .unwrap();
+    assert_eq!(report["status"]["crash"]["phase"], "setup", "{report}");
+    assert!(
+        report["status"]["crash"]["message"]
+            .as_str()
+            .is_some_and(|m| m.contains("setup finish bomb")),
+        "{report}"
+    );
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    let block: String = stderr.lines().take(10).collect::<Vec<_>>().join("\n");
+    assert!(block.contains("outcome: crash"), "{block}");
+    assert!(block.contains("setup finish bomb"), "{block}");
+}
+
+#[test]
+fn takeover_build_panic_before_setup_preserves_stderr_text_without_report() {
+    let _slot = common::run_slot();
+    let dir = unique_dir("build-panic");
+    let report_path = dir.join("build.report.json");
+    let out = Command::new(PathBuf::from(env!(
+        "CARGO_BIN_EXE_takeover_demo_build_panic"
+    )))
+    .env_remove(ENV_SCENARIO)
+    .env_remove(ENV_REPORT)
+    .env(ENV_SCENARIO, "smoke")
+    .env(ENV_REPORT, &report_path)
+    .output()
+    .unwrap();
     assert_eq!(out.status.code(), Some(101));
     assert!(
         !report_path.exists(),
-        "setup panic unwinds before a report is written"
+        "panic before takeover cannot write a report"
     );
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(
-        stderr.contains("setup finish bomb"),
-        "setup-phase panic text must reach stderr: {stderr}"
+        stderr.contains("build bomb before takeover"),
+        "pre-setup panic text must reach stderr: {stderr}"
     );
 }
 

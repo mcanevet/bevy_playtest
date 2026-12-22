@@ -29,7 +29,7 @@ use crate::scenario::{validate_scenario, Scenario, ScenarioError};
 use crate::settle::{Pass, PlaytestSettleReady, ReplayPass, SettlePreludeActive};
 use crate::sinks;
 use crate::state::PlaytestReport;
-use bevy_app::{App, PluginsState, PreUpdate, Update};
+use bevy_app::{App, PreUpdate, Update};
 use bevy_ecs::prelude::*;
 use bevy_input::prelude::ButtonInput;
 use bevy_time::{Time, TimeUpdateStrategy};
@@ -718,7 +718,7 @@ pub(super) fn run_scenario_inner(
     #[cfg(feature = "snapshot")]
     let mut config = config;
     #[cfg(feature = "snapshot")]
-    let mut snapshot_to_restore = match &mut config.phase {
+    let snapshot_to_restore = match &mut config.phase {
         EpisodePhase::Replay { snapshot, .. } => snapshot.take(),
         EpisodePhase::Live { .. } | EpisodePhase::Confirm { .. } => None,
     };
@@ -812,20 +812,75 @@ pub(super) fn run_scenario_inner(
     let _suppression_guard = replay_phase.then(sinks::suppress_capture_guard);
     sinks::set_capture_phase(sinks::CapturePhase::Setup);
 
-    // Finish plugin building exactly like App::run would.
-    while matches!(app.plugins_state(), PluginsState::Adding) {
-        bevy_tasks::tick_global_task_pools_on_main_thread();
-    }
-    if matches!(app.plugins_state(), PluginsState::Ready) {
-        app.finish();
-        app.cleanup();
+    // Finish plugin building exactly like App::run would, bounded by a
+    // wall-clock deadline so a plugin that never becomes ready fails as a
+    // setup crash instead of spinning forever.
+    let finish_deadline = std::time::Instant::now() + crate::driver::PLUGIN_READINESS_DEADLINE;
+    let finish_result = {
+        let _panic_owner = sinks::own_panic_output();
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            crate::driver::finish_plugins_until(app, finish_deadline)
+        }))
+    };
+    let finish_error = match finish_result {
+        Ok(Ok(())) => None,
+        Ok(Err(msg)) => Some(msg),
+        Err(_) => Some("setup panicked during plugin finish/cleanup".to_string()),
+    };
+    if let Some(msg) = finish_error {
+        let drained = sinks::drain();
+        return Ok((
+            setup_crash_report(&scenario, drained, &msg),
+            EpisodeSignal::Completed,
+        ));
     }
 
     // Wrap the app's fallback error handler only after plugin build/finish so
-    // a handler installed during game setup is what gets wrapped. The guard
-    // restores originals on every `?`/early return/unwind at scope exit.
-    let _error_handler_guard = crate::system_error::install_guard(app);
+    // a handler installed during game setup is what gets wrapped. Restoration
+    // is explicit after the guarded scope below (no raw-pointer guard).
+    let restoration = crate::system_error::install(app);
+    let crash_scenario = scenario.clone();
+    let guarded_result = {
+        let _panic_owner = sinks::own_panic_output();
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            run_scenario_guarded(
+                app,
+                scenario,
+                config,
+                confirm_phase,
+                #[cfg(feature = "snapshot")]
+                snapshot_to_restore,
+                #[cfg(feature = "snapshot")]
+                snapshot_restore_mode,
+                archive_slot,
+                carry,
+            )
+        }))
+    };
+    crate::system_error::restore(app, restoration);
+    match guarded_result {
+        Ok(result) => result,
+        Err(_) => {
+            let drained = sinks::drain();
+            Ok((
+                setup_crash_report(&crash_scenario, drained, "setup panicked"),
+                EpisodeSignal::Completed,
+            ))
+        }
+    }
+}
 
+#[allow(clippy::too_many_arguments)]
+fn run_scenario_guarded(
+    app: &mut App,
+    scenario: Scenario,
+    #[allow(unused_mut)] mut config: EpisodeConfig,
+    confirm_phase: bool,
+    #[cfg(feature = "snapshot")] mut snapshot_to_restore: Option<crate::snapshot::WorldSnapshot>,
+    #[cfg(feature = "snapshot")] snapshot_restore_mode: bool,
+    archive_slot: &mut Option<crate::input::archive::Archive>,
+    carry: &mut EpisodeCarry,
+) -> Result<(PlaytestReport, EpisodeSignal), ScenarioError> {
     if let Some(seed) = scenario.schedule_shuffle_seed {
         apply_schedule_shuffle_seed(app, seed)?;
     }
@@ -835,8 +890,17 @@ pub(super) fn run_scenario_inner(
 
     let tps = scenario.tps as u64;
     // Frozen-world grace derives from the scenario's liveness timeout:
-    // one source of truth, honoring liveness.timeout_s.
-    let frozen_grace_frames = (scenario.liveness.timeout_s * scenario.tps as f32).max(1.0) as u64;
+    // one source of truth, honoring liveness.timeout_s. Checked conversion
+    // (validation already bounds timeout_s to duration_s).
+    let frozen_grace_frames =
+        crate::scenario::seconds_to_ticks_ceil(scenario.liveness.timeout_s, scenario.tps)
+            .ok_or_else(|| {
+                ScenarioError::Rejected(format!(
+                    "liveness.timeout_s {} cannot be represented as a tick count",
+                    scenario.liveness.timeout_s
+                ))
+            })?
+            .max(1);
     // Phantom-write grace: same one source of truth (liveness.timeout_s),
     // expressed in interval units — a phantom regime must persist as
     // long as a true freeze would before it is called out.
@@ -1007,7 +1071,13 @@ pub(super) fn run_scenario_inner(
     );
 
     let episode_start_frame = config.frame_base;
-    let duration_ticks = (scenario.duration_s * tps as f32).ceil() as u64;
+    let duration_ticks = crate::scenario::seconds_to_ticks_ceil(scenario.duration_s, scenario.tps)
+        .ok_or_else(|| {
+            ScenarioError::Rejected(format!(
+                "duration_s {} cannot be represented as a tick count",
+                scenario.duration_s
+            ))
+        })?;
     let mut total_ticks = duration_ticks
         .saturating_sub(episode_start_frame)
         .min(config.end_frame.saturating_sub(episode_start_frame));
@@ -2365,8 +2435,11 @@ pub(super) fn run_scenario_inner(
                     && scheduled_inputs_delivered(&scenario, frame)
                 {
                     let complete_at = *witness_complete_at.get_or_insert(frame);
-                    let window_frames =
-                        (scenario.observation_window_s.unwrap_or(0.0) * tps as f32).ceil() as u64;
+                    let window_frames = crate::scenario::seconds_to_ticks_ceil(
+                        scenario.observation_window_s.unwrap_or(0.0),
+                        scenario.tps,
+                    )
+                    .unwrap_or(0);
                     if frame.saturating_sub(complete_at) >= window_frames {
                         if let Some(mut state) = app.world_mut().get_resource_mut::<RunState>() {
                             state.frame += 1;
@@ -3077,6 +3150,53 @@ pub(super) fn run_scenario_inner(
     Ok((report, signal))
 }
 
+/// Build a Crash{phase:"setup"} report for a panic or readiness timeout in
+/// plugin finish/cleanup or post-install setup. Captured panic/log events are
+/// merged as violations so diagnostics survive.
+fn setup_crash_report(
+    scenario: &Scenario,
+    drained: Vec<crate::sinks::Captured>,
+    fallback_message: &str,
+) -> PlaytestReport {
+    let captured_panic = drained.iter().find_map(|event| match event {
+        crate::sinks::Captured::Panic {
+            message, location, ..
+        } => Some((message.clone(), location.clone())),
+        _ => None,
+    });
+    let message = captured_panic
+        .as_ref()
+        .map(|(message, _)| message.clone())
+        .unwrap_or_else(|| fallback_message.to_string());
+    let location = captured_panic.and_then(|(_, location)| location);
+    let mut report = PlaytestReport::crashed_empty();
+    report.status = crate::enums::PlaytestStatus::Crash {
+        phase: "setup".to_string(),
+        message: Some(message.clone()),
+        location,
+    };
+    report.error = Some(message);
+    let mut violations = crate::sinks::to_violation_entries(drained, scenario.strict_warnings);
+    violations.sort_by(|a, b| {
+        (a.first_frame, &a.rule, &a.target).cmp(&(b.first_frame, &b.rule, &b.target))
+    });
+    report.violations = violations;
+    report.metrics.crash_detected = true;
+    report.tps = scenario.tps as u64;
+    report.log_capture_available = Some(crate::sinks::subscriber_won());
+    report.log_bridge_available = Some(crate::sinks::bridge_won());
+    report.capture_lost = crate::sinks::capture_lost();
+    report.schedule_shuffle_seed = scenario.schedule_shuffle_seed;
+    report.scenario_name = scenario.name.clone();
+    report.required_journey = scenario.required;
+    report.compute_finding_summary_with_prelude_gate(
+        scenario.strict_warnings,
+        scenario.liveness.progress.require_surface,
+        scenario.prelude_errors_gate,
+    );
+    report
+}
+
 /// Required journeys run with the issue system off. A mint opt-in on a
 /// required journey is refused loudly rather than silently ignored:
 /// the report carries the refusal witness and stderr names it.
@@ -3396,5 +3516,29 @@ mod replay_target_rekey_tests {
         remapped.insert(old, new);
         update_replay_target(&mut prefix, &remapped);
         assert_eq!(prefix.target, new);
+    }
+}
+
+#[cfg(test)]
+mod readiness_deadline_tests {
+    use super::*;
+
+    struct NeverReady;
+
+    impl bevy_app::Plugin for NeverReady {
+        fn build(&self, _app: &mut App) {}
+        fn ready(&self, _app: &App) -> bool {
+            false
+        }
+    }
+
+    #[test]
+    fn plugin_readiness_spin_respects_wall_deadline() {
+        let mut app = App::new();
+        app.add_plugins(NeverReady);
+        let deadline = std::time::Instant::now();
+        let err = crate::driver::finish_plugins_until(&mut app, deadline)
+            .expect_err("never-ready plugin must hit the wall deadline");
+        assert!(err.contains("readiness deadline"), "{err}");
     }
 }

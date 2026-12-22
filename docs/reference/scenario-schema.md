@@ -114,7 +114,7 @@ scripted-input families, and every class of load-time rejection.
   },
   "record_digest": boolean,       // default false; record per-frame broadened state digest
   "snapshot_replay": boolean,     // default false; opt-in verified DynamicWorld snapshot replay (explorer archive path; unreflected/unsafe cases fall back to input replay; non-explorer is a no-op)
-  "schedule_shuffle_seed": 1,     // optional deterministic ScheduleBuildSettings::shuffle_seed for every schedule; needs single_threaded
+  "schedule_shuffle_seed": 1,     // optional deterministic ScheduleBuildSettings::shuffle_seed for every schedule; requires single_threaded: true
   "settle_assets": boolean,       // default false; opt-in replay-settle prelude (see
                                   // "Settle prelude" below): an unrecorded
                                   // pre-frame-0 phase of zero-delta updates until
@@ -188,7 +188,7 @@ scripted-input families, and every class of load-time rejection.
   "oracles": ["string"],          // rejected: oracle selection not implemented
   "liveness": {
     "mode": "real_time",          // "off" rejected: not implemented
-    "timeout_s": number,          // default 2.0; must span at least one frame
+    "timeout_s": number,          // default 2.0; must span at least one frame; explicit values must be <= duration_s
     "progress": {                 // progress-heartbeat liveness oracle
       "mode": "auto",             // "auto" | "markers" | "off" (default auto)
       "markers": ["string"],      // markers: named reflected resources (watched by hashed value)
@@ -725,7 +725,10 @@ Two distinct error classes, at different stages:
   total ticks (`duration_s × tps`) > 10,000,000; simulated-time frame
   duration > 0.250 s (i.e. `tps` < 5 — `Time<Virtual>`'s max_delta
   clamp would silently distort dt); `liveness.timeout_s` non-finite,
-  ≤ 0, or shorter than one frame at the scenario's `tps`; authored
+  ≤ 0, shorter than one frame at the scenario's `tps`, or an explicit
+  value greater than `duration_s`; seconds→ticks conversions are checked rather than
+  saturating (overflowing values such as `1e30` reject);
+  `schedule_shuffle_seed` with `single_threaded: false`; authored
   `liveness.progress` mis-sizing (window ≥ `duration_s`, sampling slower
   than one frame, sampling ≥ window, non-finite/negative values,
   `markers` mode with an empty marker list — the default progress

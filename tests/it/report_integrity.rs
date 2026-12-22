@@ -99,7 +99,7 @@ fn liveness_timeout_config_must_be_honored() {
     )
     .unwrap();
     let long: Scenario = serde_json::from_str(
-        r#"{"bot":{"type":"explorer","seed":7},"duration_s":0.5,"tps":60,"liveness":{"mode":"real_time","timeout_s":10.0}}"#,
+        r#"{"bot":{"type":"explorer","seed":7},"duration_s":0.5,"tps":60,"liveness":{"mode":"real_time","timeout_s":0.5}}"#,
     )
     .unwrap();
 
