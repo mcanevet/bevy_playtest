@@ -9,7 +9,7 @@
 //! EOF. The battery's stderr drain must be BOUNDED and detach on
 //! grace expiry instead of joining forever (see `StderrTee::drain`
 //! in src/battery.rs): the verdict must still arrive on time, as
-//! plain NoReport (the child's stderr carries no GPU marker).
+//! plain Crashed (the child's stderr carries no GPU marker).
 //!
 //! The grandchild re-invokes THIS binary with `--park` and sleeps a
 //! bounded interval (not forever), so no stray process meaningfully

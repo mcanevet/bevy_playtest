@@ -345,6 +345,9 @@ pub enum BatteryError {
     Spawn(String),
     /// The game did not finish within the timeout (soft-lock/loop).
     Timeout { timeout_secs: u64 },
+    /// The configured timeout cannot be represented as a deadline on this
+    /// platform (so the watchdog cannot be armed safely).
+    InvalidTimeout { timeout_secs: u64 },
     /// No report was written but the child exited cleanly (exit 0):
     /// distinct from a crash.
     NoReport { exit_code: Option<i32> },
@@ -388,6 +391,11 @@ impl std::fmt::Display for BatteryError {
             Self::Timeout { timeout_secs } => {
                 write!(f, "run timed out after {timeout_secs}s (hung game?)")
             }
+            Self::InvalidTimeout { timeout_secs } => write!(
+                f,
+                "battery timeout_secs {timeout_secs} is not representable as a deadline \
+                 on this platform — refusing to run without a watchdog"
+            ),
             Self::NoReport { exit_code } => write!(
                 f,
                 "game exited cleanly ({exit_code:?}) without writing a playtest \
@@ -620,9 +628,13 @@ pub(crate) fn run_with_duration(
     // A fresh save directory for per-user data/config/cache lookups (XDG),
     // separate from the read-through cwd symlink tree so a game using its
     // platform save location cannot write through a symlink into the host.
-    let child_save_dir = dir.join("save");
-    std::fs::create_dir_all(&child_save_dir)
-        .map_err(|e| BatteryError::Spawn(format!("cannot create battery save dir: {e}")))?;
+    let child_data_dir = dir.join("save").join("data");
+    let child_config_dir = dir.join("save").join("config");
+    let child_cache_dir = dir.join("save").join("cache");
+    for save_dir in [&child_data_dir, &child_config_dir, &child_cache_dir] {
+        std::fs::create_dir_all(save_dir)
+            .map_err(|e| BatteryError::Spawn(format!("cannot create battery save dir: {e}")))?;
+    }
 
     let mut scenario_arg = config.scenario.clone();
 
@@ -639,6 +651,9 @@ pub(crate) fn run_with_duration(
                 .map_err(|e| BatteryError::Spawn(format!("parse scenario {scenario_arg}: {e}")))?
         };
         scenario.duration_s = duration_s;
+        if duration_s.is_finite() && duration_s > 0.0 {
+            scenario.liveness.timeout_s = scenario.liveness.timeout_s.min(duration_s);
+        }
         let path = dir.join("scenario.duration.json");
         let json = serde_json::to_string_pretty(&scenario)
             .map_err(|e| BatteryError::Spawn(format!("serialize scenario variant: {e}")))?;
@@ -743,9 +758,9 @@ pub(crate) fn run_with_duration(
     // failure path (see `tee_child_stderr`).
     cmd.current_dir(&child_cwd)
         .env("HOME", &child_cwd)
-        .env("XDG_DATA_HOME", &child_save_dir)
-        .env("XDG_CONFIG_HOME", &child_save_dir)
-        .env("XDG_CACHE_HOME", &child_save_dir);
+        .env("XDG_DATA_HOME", &child_data_dir)
+        .env("XDG_CONFIG_HOME", &child_config_dir)
+        .env("XDG_CACHE_HOME", &child_cache_dir);
     cmd.stdout(std::process::Stdio::inherit());
     cmd.stderr(std::process::Stdio::piped());
     // Put the child in its own process group on Unix so the watchdog can
@@ -755,6 +770,12 @@ pub(crate) fn run_with_duration(
         use std::os::unix::process::CommandExt;
         cmd.process_group(0);
     }
+
+    let deadline = std::time::Instant::now()
+        .checked_add(std::time::Duration::from_secs(config.timeout_secs))
+        .ok_or(BatteryError::InvalidTimeout {
+            timeout_secs: config.timeout_secs,
+        })?;
 
     let mut child = cmd
         .spawn()
@@ -769,16 +790,14 @@ pub(crate) fn run_with_duration(
 
     // Wall-clock watchdog: the run is deterministic and bounded by its
     // duration_s, but a game that blocks forever must fail the test,
-    // not CI. One parent-owned deadline covers the child and the bounded
-    // stderr drain below.
-    let deadline =
-        std::time::Instant::now().checked_add(std::time::Duration::from_secs(config.timeout_secs));
+    // not CI. One parent-owned representable deadline covers the child and
+    // the bounded stderr drain below (overflow was rejected above).
     let status = loop {
         let Some(status) = child
             .try_wait()
             .map_err(|e| BatteryError::Spawn(e.to_string()))?
         else {
-            if deadline.is_some_and(|deadline| std::time::Instant::now() > deadline) {
+            if std::time::Instant::now() > deadline {
                 kill_process(&mut child);
                 // Deliberately NO tee drain here: the tail is
                 // unused on the timeout path (this early return
@@ -816,12 +835,13 @@ pub(crate) fn run_with_duration(
     // pipe's write end). On expiry the tee thread is leaked deliberately:
     // the tail it copied so far is still returned. (The timeout path above
     // drops the tee WITHOUT draining — its verdict does not need the tail.)
-    let stderr_tail = stderr_tee.map(|tee| tee.drain(deadline));
+    let stderr_tail = stderr_tee.map(|tee| tee.drain(Some(deadline)));
 
     // GPU-panic diagnosis: a no-report death whose stderr matches
     // bevy_render's adapter panic gets a NAMED failure with
     // remediation guidance; any other death keeps the generic
-    // NoReport message — detection must never mask other failures.
+    // NoReport (clean exit) / Crashed (nonzero or signal) message —
+    // detection must never mask other failures.
     let bytes = std::fs::read(&report_path).map_err(|_| {
         if stderr_tail.as_deref().is_some_and(stderr_reports_gpu_panic) {
             BatteryError::GpuMissing {

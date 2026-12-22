@@ -72,26 +72,29 @@ pub(super) fn validate_timing_and_liveness(scenario: &Scenario, errors: &mut Vec
     // Liveness timeout must fit inside the run: a timeout beyond the
     // duration can never trigger and also catches absurdly large values
     // like 1e30 before any tick conversion.
-    if scenario.liveness.timeout_explicit && scenario.liveness.timeout_s > scenario.duration_s {
+    if scenario.liveness.timeout_s > scenario.duration_s {
         errors.push(ScenarioError::Rejected(format!(
             "liveness.timeout_s {} exceeds duration_s {} — the timeout \
              can never elapse within the run",
             scenario.liveness.timeout_s, scenario.duration_s
         )));
     }
-    match seconds_to_ticks_ceil(scenario.liveness.timeout_s, scenario.tps) {
-        None => errors.push(ScenarioError::Rejected(format!(
-            "liveness.timeout_s {} cannot be represented as a tick count at tps {}",
-            scenario.liveness.timeout_s, scenario.tps
-        ))),
-        // A timeout SMALLER than one frame gives timeout_frames 0 (cast
-        // truncates) — frozen_world silently disabled. Reject up front.
-        Some(0) => errors.push(ScenarioError::Rejected(format!(
+    // A timeout SMALLER than one frame gives timeout_frames 0 (cast
+    // truncates) — frozen_world silently disabled. Reject up front;
+    // this is separate from the ceil-based overflow conversion below.
+    let timeout_frames_float = scenario.liveness.timeout_s * scenario.tps as f32;
+    if timeout_frames_float.is_finite() && timeout_frames_float < 1.0 {
+        errors.push(ScenarioError::Rejected(format!(
             "liveness.timeout_s {} is shorter than one frame at tps {} \
              (frozen-world detection would be silently disabled)",
             scenario.liveness.timeout_s, scenario.tps
-        ))),
-        Some(_) => {}
+        )));
+    }
+    if seconds_to_ticks_ceil(scenario.liveness.timeout_s, scenario.tps).is_none() {
+        errors.push(ScenarioError::Rejected(format!(
+            "liveness.timeout_s {} cannot be represented as a tick count at tps {}",
+            scenario.liveness.timeout_s, scenario.tps
+        )));
     }
     if scenario.schedule_shuffle_seed.is_some() && !scenario.single_threaded {
         errors.push(ScenarioError::Rejected(

@@ -66,6 +66,8 @@ for `cargo test` integration:
   (`seed_override` overrides the scenario's `bot.seed`; see the seed
   caveat in the README)
 - `BatteryError` — infrastructure failures only: `Spawn`, `Timeout`,
+  `InvalidTimeout` (unrepresentable watchdog timeout — fails closed
+  instead of disabling the watchdog),
   `NoReport` (child exited cleanly with no report), `Crashed` (child
   died by nonzero exit or signal before writing a report),
   `ReportParse`, `ConfigRejected` (the takeover was rejected at config
@@ -85,6 +87,8 @@ The battery parent owns the supervision boundary for every child:
 
 - **One parent-owned deadline** bounds both the child run and the
   bounded stderr drain (the child itself has no independent kill timer).
+  An unrepresentable `timeout_secs` is rejected as `InvalidTimeout`
+  rather than silently disabling the watchdog.
 - **Unix process group:** the child is spawned as a process-group
   leader (`setpgid`) and killed with `killpg` on timeout and after the
   direct child exits, so grandchildren (launcher shims, asset

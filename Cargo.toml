@@ -276,7 +276,7 @@ required-features = ["takeover"]
 
 # Negative-control crash child for the battery's diagnosis
 # regression: a GENERIC panic (no GPU marker substring) must keep
-# the plain NoReport verdict — detection must never mask other
+# the plain Crashed verdict — detection must never mask other
 # failures. See tests/it/battery.rs:
 # generic_panic_keeps_plain_no_report_failure.
 [[bin]]

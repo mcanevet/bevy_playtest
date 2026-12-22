@@ -830,7 +830,7 @@ pub(super) fn run_scenario_inner(
     if let Some(msg) = finish_error {
         let drained = sinks::drain();
         return Ok((
-            setup_crash_report(&scenario, drained, &msg),
+            setup_crash_report(&scenario, drained, &msg, "setup"),
             EpisodeSignal::Completed,
         ));
     }
@@ -840,6 +840,12 @@ pub(super) fn run_scenario_inner(
     // is explicit after the guarded scope below (no raw-pointer guard).
     let restoration = crate::system_error::install(app);
     let crash_scenario = scenario.clone();
+    // Crash phase label: setup until the settle prelude or recorded loop
+    // actually starts, prelude during zero-delta settle updates, run once
+    // the recorded tick loop begins, finalize during post-loop report
+    // assembly. Shared with the outer catch so status and violation phase
+    // agree.
+    let run_phase = std::cell::Cell::new("setup");
     let guarded_result = {
         let _panic_owner = sinks::own_panic_output();
         std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -854,6 +860,7 @@ pub(super) fn run_scenario_inner(
                 snapshot_restore_mode,
                 archive_slot,
                 carry,
+                &run_phase,
             )
         }))
     };
@@ -862,8 +869,14 @@ pub(super) fn run_scenario_inner(
         Ok(result) => result,
         Err(_) => {
             let drained = sinks::drain();
+            let phase = run_phase.get();
             Ok((
-                setup_crash_report(&crash_scenario, drained, "setup panicked"),
+                setup_crash_report(
+                    &crash_scenario,
+                    drained,
+                    &format!("{phase} panicked"),
+                    phase,
+                ),
                 EpisodeSignal::Completed,
             ))
         }
@@ -880,6 +893,7 @@ fn run_scenario_guarded(
     #[cfg(feature = "snapshot")] snapshot_restore_mode: bool,
     archive_slot: &mut Option<crate::input::archive::Archive>,
     carry: &mut EpisodeCarry,
+    run_phase: &std::cell::Cell<&'static str>,
 ) -> Result<(PlaytestReport, EpisodeSignal), ScenarioError> {
     if let Some(seed) = scenario.schedule_shuffle_seed {
         apply_schedule_shuffle_seed(app, seed)?;
@@ -1348,10 +1362,6 @@ fn run_scenario_guarded(
     // closure (r1 BLOCKER 3: the issued count must survive shots
     // that never landed — no row exists for them).
     let issued_explore_captures = std::cell::Cell::new(0u32);
-    // Crash phase label: setup until the settle prelude or recorded loop
-    // actually starts, prelude during zero-delta settle updates, run once
-    // the recorded tick loop begins.
-    let run_phase = std::cell::Cell::new("setup");
     let loop_result = {
         let _panic_owner = sinks::own_panic_output();
         std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -2478,6 +2488,7 @@ fn run_scenario_guarded(
     let coverage_summary = coverage_summary.into_inner();
     let learned_summary = learned_summary.into_inner();
     let crash_detected = loop_result.is_err();
+    run_phase.set("finalize");
     sinks::set_capture_phase(sinks::CapturePhase::Finalize);
     app.world_mut().remove_resource::<ReplayPrefixActive>();
     sinks::suppress_capture(false);
@@ -3150,28 +3161,40 @@ fn run_scenario_guarded(
     Ok((report, signal))
 }
 
-/// Build a Crash{phase:"setup"} report for a panic or readiness timeout in
-/// plugin finish/cleanup or post-install setup. Captured panic/log events are
-/// merged as violations so diagnostics survive.
+/// Build a Crash report for a panic or readiness/startup failure outside the
+/// inner loop catch. The phase is derived from the captured panic event when
+/// present, otherwise from the caller's current phase (setup/prelude/run/
+/// finalize). Captured panic/log events merge as violations so diagnostics
+/// survive and status/violation phases agree.
 fn setup_crash_report(
     scenario: &Scenario,
     drained: Vec<crate::sinks::Captured>,
     fallback_message: &str,
+    fallback_phase: &str,
 ) -> PlaytestReport {
     let captured_panic = drained.iter().find_map(|event| match event {
         crate::sinks::Captured::Panic {
-            message, location, ..
-        } => Some((message.clone(), location.clone())),
+            message,
+            location,
+            phase,
+            ..
+        } => Some((message.clone(), location.clone(), *phase)),
         _ => None,
     });
     let message = captured_panic
         .as_ref()
-        .map(|(message, _)| message.clone())
+        .map(|(message, _, _)| message.clone())
         .unwrap_or_else(|| fallback_message.to_string());
-    let location = captured_panic.and_then(|(_, location)| location);
+    let location = captured_panic
+        .as_ref()
+        .and_then(|(_, location, _)| location.clone());
+    let phase = captured_panic
+        .as_ref()
+        .map(|(_, _, phase)| phase.to_string())
+        .unwrap_or_else(|| fallback_phase.to_string());
     let mut report = PlaytestReport::crashed_empty();
     report.status = crate::enums::PlaytestStatus::Crash {
-        phase: "setup".to_string(),
+        phase,
         message: Some(message.clone()),
         location,
     };
@@ -3540,5 +3563,40 @@ mod readiness_deadline_tests {
         let err = crate::driver::finish_plugins_until(&mut app, deadline)
             .expect_err("never-ready plugin must hit the wall deadline");
         assert!(err.contains("readiness deadline"), "{err}");
+    }
+}
+
+#[cfg(test)]
+mod crash_report_phase_tests {
+    use super::*;
+
+    #[test]
+    fn captured_panic_phase_drives_crash_status_phase() {
+        let mut scenario: Scenario = serde_json::from_str(
+            r#"{"bot":{"type":"scripted","passive":true},"duration_s":1.0,"tps":60}"#,
+        )
+        .unwrap();
+        scenario.liveness.timeout_s = 1.0;
+        let drained = vec![crate::sinks::Captured::Panic {
+            message: "post-loop boom".to_string(),
+            location: Some("game.rs:1".to_string()),
+            frame: 0,
+            phase: "finalize",
+        }];
+        let report = setup_crash_report(&scenario, drained, "fallback", "run");
+        match &report.status {
+            crate::enums::PlaytestStatus::Crash { phase, .. } => {
+                assert_eq!(phase, "finalize");
+            }
+            other => panic!("expected Crash, got {other:?}"),
+        }
+        assert!(
+            report
+                .violations
+                .iter()
+                .any(|v| v.rule == "panic" && v.phase.as_deref() == Some("finalize")),
+            "violation phase must agree with status: {:?}",
+            report.violations
+        );
     }
 }

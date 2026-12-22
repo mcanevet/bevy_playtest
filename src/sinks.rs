@@ -159,8 +159,7 @@ pub fn with_active_run_mutex_locked_for_test<R>(f: impl FnOnce() -> R) -> R {
 /// takeover outcome. Panics outside this window (before the takeover owns
 /// setup, or anything unwinding out of `run_scenario`) chain to the previous
 /// panic hook so their text still reaches stderr/diagnosis.
-static PANIC_OUTCOME_OWNED: std::sync::atomic::AtomicBool =
-    std::sync::atomic::AtomicBool::new(false);
+static PANIC_OUTCOME_OWNED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
 /// RAII marker claiming panic hook output suppression for a caught
 /// run-loop or lint-probe section.
@@ -168,7 +167,7 @@ pub(crate) struct PanicOutputOwned;
 
 impl Drop for PanicOutputOwned {
     fn drop(&mut self) {
-        PANIC_OUTCOME_OWNED.store(false, std::sync::atomic::Ordering::Release);
+        PANIC_OUTCOME_OWNED.fetch_sub(1, std::sync::atomic::Ordering::Release);
     }
 }
 
@@ -176,7 +175,7 @@ impl Drop for PanicOutputOwned {
 /// call this around a `catch_unwind` that converts the panic into a
 /// report/outcome.
 pub(crate) fn own_panic_output() -> PanicOutputOwned {
-    PANIC_OUTCOME_OWNED.store(true, std::sync::atomic::Ordering::Release);
+    PANIC_OUTCOME_OWNED.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
     PanicOutputOwned
 }
 
@@ -642,7 +641,7 @@ pub fn install_panic_hook() {
             // there is no honest owner to attribute it to. (The run
             // loop unwinds into catch_unwind which reports the crash
             // regardless, so a main-loop panic is never lost.)
-            let owned = PANIC_OUTCOME_OWNED.load(std::sync::atomic::Ordering::Acquire);
+            let owned = PANIC_OUTCOME_OWNED.load(std::sync::atomic::Ordering::Acquire) > 0;
             let mut captured = false;
             if let Ok(mut guard) = ACTIVE_RUN.try_lock() {
                 if let Some(run) = guard.as_mut() {
@@ -845,5 +844,28 @@ mod tests {
         );
         assert_eq!(entries[0].rule, "log_error");
         assert_eq!(entries[0].target, "my_game::physics");
+    }
+}
+
+#[cfg(test)]
+mod panic_output_ownership_tests {
+    use super::*;
+
+    #[test]
+    fn nested_panic_output_ownership_keeps_outer_scope_owned() {
+        let outer = own_panic_output();
+        {
+            let _inner = own_panic_output();
+            assert!(PANIC_OUTCOME_OWNED.load(std::sync::atomic::Ordering::Acquire) > 0);
+        }
+        assert!(
+            PANIC_OUTCOME_OWNED.load(std::sync::atomic::Ordering::Acquire) > 0,
+            "dropping inner owner must not clear outer ownership"
+        );
+        drop(outer);
+        assert_eq!(
+            PANIC_OUTCOME_OWNED.load(std::sync::atomic::Ordering::Acquire),
+            0
+        );
     }
 }

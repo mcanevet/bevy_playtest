@@ -188,7 +188,7 @@ scripted-input families, and every class of load-time rejection.
   "oracles": ["string"],          // rejected: oracle selection not implemented
   "liveness": {
     "mode": "real_time",          // "off" rejected: not implemented
-    "timeout_s": number,          // default 2.0; must span at least one frame; explicit values must be <= duration_s
+    "timeout_s": number,          // default 2.0 (capped to duration_s when omitted on shorter runs); must span at least one frame and be <= duration_s
     "progress": {                 // progress-heartbeat liveness oracle
       "mode": "auto",             // "auto" | "markers" | "off" (default auto)
       "markers": ["string"],      // markers: named reflected resources (watched by hashed value)
@@ -725,8 +725,11 @@ Two distinct error classes, at different stages:
   total ticks (`duration_s × tps`) > 10,000,000; simulated-time frame
   duration > 0.250 s (i.e. `tps` < 5 — `Time<Virtual>`'s max_delta
   clamp would silently distort dt); `liveness.timeout_s` non-finite,
-  ≤ 0, shorter than one frame at the scenario's `tps`, or an explicit
-  value greater than `duration_s`; seconds→ticks conversions are checked rather than
+  ≤ 0, shorter than one frame at the scenario's `tps`, or greater than
+  `duration_s` (unconditional on the effective value; an omitted
+  default is normalized to `min(2.0, duration_s)` and battery duration
+  overrides clamp the timeout alongside `duration_s`); seconds→ticks
+  conversions are checked rather than
   saturating (overflowing values such as `1e30` reject);
   `schedule_shuffle_seed` with `single_threaded: false`; authored
   `liveness.progress` mis-sizing (window ≥ `duration_s`, sampling slower

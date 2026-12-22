@@ -688,3 +688,20 @@ fn child_outcomes_distinguish_crash_report_from_no_report() {
         other => panic!("expected NoReport, got {other:?}"),
     }
 }
+
+#[test]
+fn unrepresentable_battery_timeout_is_rejected_not_disabled() {
+    let _slot = common::run_slot();
+    let err = run_with_config(&BatteryConfig {
+        seed_override: None,
+        binary: "does-not-matter".to_string(),
+        scenario: BUILTIN_BATTERY.to_string(),
+        timeout_secs: u64::MAX,
+        params_override: None,
+    })
+    .expect_err("unrepresentable watchdog timeout must fail closed");
+    match &err {
+        BatteryError::InvalidTimeout { timeout_secs } => assert_eq!(timeout_secs, &u64::MAX),
+        other => panic!("expected InvalidTimeout, got {other:?}"),
+    }
+}

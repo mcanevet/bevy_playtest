@@ -1005,3 +1005,47 @@ fn schedule_shuffle_seed_requires_single_threaded() {
     let s = parse(json);
     validate_scenario(&s).expect("shuffle with single_threaded true is valid");
 }
+
+#[test]
+fn rejects_subframe_liveness_timeout() {
+    let mut json = minimal_scenario("explorer");
+    json["duration_s"] = serde_json::json!(1.0);
+    json["tps"] = serde_json::json!(60);
+    json["liveness"] = serde_json::json!({ "timeout_s": 0.001 });
+    let s = parse(json);
+    let err = validate_scenario(&s).unwrap_err().to_string();
+    assert!(
+        err.contains("shorter than one frame"),
+        "sub-frame timeout must reject: {err}"
+    );
+}
+
+#[test]
+fn timeout_bound_applies_unconditionally_and_roundtrips() {
+    // Programmatic field assignment must be rejected even after parsing.
+    let s = parse(minimal_scenario("explorer"));
+    assert!(validate_scenario(&s).is_ok());
+    let mut mutated = s;
+    mutated.liveness.timeout_s = 10.0;
+    let err = validate_scenario(&mutated).unwrap_err().to_string();
+    assert!(err.contains("exceeds duration_s"), "{err}");
+
+    // Default timeout is normalized to the run duration when omitted, so
+    // serialization round-trips remain valid and effective <= duration.
+    let mut json = minimal_scenario("explorer");
+    json["duration_s"] = serde_json::json!(0.2);
+    let s = parse(json);
+    assert!(s.liveness.timeout_s <= s.duration_s);
+    validate_scenario(&s).expect("normalized default valid");
+    let wire = serde_json::to_string(&s).unwrap();
+    let round: Scenario = serde_json::from_str(&wire).unwrap();
+    assert_eq!(round.liveness.timeout_s, s.liveness.timeout_s);
+    validate_scenario(&round).expect("round-trip valid");
+
+    // Lengthening duration keeps the historical 2.0 default.
+    let mut json = minimal_scenario("explorer");
+    json["duration_s"] = serde_json::json!(5.0);
+    let s = parse(json);
+    assert_eq!(s.liveness.timeout_s, 2.0);
+    validate_scenario(&s).expect("default valid on long run");
+}
