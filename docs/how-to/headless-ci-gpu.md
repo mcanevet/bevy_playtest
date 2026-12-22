@@ -32,7 +32,7 @@ For extra information, see: https://github.com/bevyengine/bevy/blob/latest/docs/
 
 `mesa-vulkan-drivers` provides `lavapipe`, a CPU-based Vulkan adapter
 that satisfies the adapter request. It is what bevy_playtest's own
-fixture battery installs in `.github/workflows/ci.yml`:
+fixture battery and scheduled GPU content install via `.github/actions/setup/action.yml`:
 
 ```yaml
 - name: Install GPU-less rendering prerequisites

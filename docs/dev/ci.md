@@ -1,0 +1,84 @@
+# CI workflows: required vs scheduled
+
+The harness repository splits CI into a fast **required** workflow
+(`.github/workflows/ci.yml`) and non-required coverage. Branch protection
+requires the single `ci` aggregator check from `ci.yml`; no required job
+waits on any scheduled or exploratory workflow.
+
+## Required: `.github/workflows/ci.yml`
+
+Triggers: `push` to `main`, `pull_request` targeting `main`.
+Concurrency cancels stale PR runs. Retries: **zero** (`profile.ci` in
+`.config/nextest.toml`). First-attempt failures are the verdict.
+
+Jobs (all must pass for the `ci` aggregator):
+
+- `lint` — `cargo fmt --all --check`, clippy with `-D warnings`, feature
+  combination checks, rustdoc `-D warnings`, tooling compile check.
+- `test-build` — builds and archives the root workspace test binaries once.
+- `test` — two `cargo-nextest` partitions running the required core set:
+  lib unit tests (except the known lavapipe-crash-prone
+  `input::surface::tests::on_screen_sprites_are_hittable_for_clicks_and_drags`
+  case), takeover/outcome/verdict suites, core input probes
+  (`input_boundary`, `input_trace`, `input_delivery`, `input_gamepad`,
+  `input_scroll`, `cursor_teleport`, `multi_bots`, `wrapped_keyboard`,
+  `motion_compile`, `bei_reader`), oracles, validation/lint, battery process
+  contract, and the B-item regressions. Explorer, capture/GPU/UI-surface
+  suites, tooling `benchmark`/`evaluation`/`sweep` unit tests, and that
+  crash-prone surface lib test are excluded by the nextest filter and run in
+  `scheduled.yml`.
+- `fixtures` — generates fixtures from the pinned Bevy revision, builds
+  exactly two cached fixture variants (`journey_actor` and
+  `journey_actor,journey_nomove`), runs the synthetic `game_menu` journey
+  quartet (clean journey, passive, wrong-key, nomove), and runs the
+  release-purity `cargo tree` guard on the plain breakout binary.
+- `ci` — stable required status check; fails if any dependency job did not
+  succeed.
+
+## Scheduled / non-required: `.github/workflows/scheduled.yml`
+
+Triggers: nightly schedule (`03:00 UTC`) and `workflow_dispatch`.
+Non-required; reports first-attempt failures and explicit skips, with no
+retries (`profile.scheduled`). Successful-test output is printed
+(`success-output = "final"`) and the nextest invocations are teed into logs,
+so `skipping: ...` messages from GPU/capture tests appear in logs and
+artifacts. Artifacts uploaded even on failure: `target/bevy_playtest/`
+reports/summaries, scheduled nextest logs, and the flagless breakout log.
+Capture pixel dumps/temp files are not uploaded; only reports/summaries and
+logs are retained.
+
+- `non-core-tests` — explorer suites, capture/GPU content, UI surface,
+  `entities_on_screen`, tooling `benchmark`/`evaluation`/`sweep` unit tests,
+  and `input::surface::tests::on_screen_sprites_are_hittable_for_clicks_and_drags`.
+- `broad-fixtures` — full fixture battery tier (all generated showcase
+  fixtures, capped at two concurrent games), the flagless breakout UX pin,
+  and the synthetic-journey unrelated-ERROR regression variant.
+
+The dedicated non-required workflows keep their existing triggers and
+artifacts:
+
+- `.github/workflows/evaluate.yml` — exploration evaluation on
+  `workflow_dispatch` (full) and path-filtered PRs (quick, non-required);
+  JSON artifacts and run summary. Never gates `ci`.
+- `.github/workflows/benchmark.yml` — oracle benchmark on
+  `workflow_dispatch` (full) and path-filtered PRs (quick, non-required);
+  JSON artifacts and run summary. Never gates `ci`.
+
+## Retry and skip expectations
+
+- Required jobs use zero nextest retries and no flake masking.
+- Scheduled jobs also report first attempts without retries.
+- GPU/capture tests that need an adapter unavailable on a runner skip
+  explicitly with a `skipping: ...` message (or move to a hardware job).
+  Scheduled runs print and upload that output so skips are observable;
+  silent skips are not acceptable.
+- The runner setup action installs Mesa's software Vulkan driver for
+  headless GPU content; see
+  [headless CI GPU hosts](../how-to/headless-ci-gpu.md).
+
+## Budget and measurement
+
+The pre-split baseline and comparison method live in
+[`ci-baseline.md`](ci-baseline.md). The post-split measurement section is
+filled from actual GitHub Actions run data; no wall-time numbers are
+estimated from workflow structure alone.

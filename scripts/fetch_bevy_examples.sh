@@ -56,7 +56,7 @@ echo "Fetching Bevy ${BEVY_REV} showcase games..."
 
 # The fixture set. Enumerated explicitly (not globbed from a local
 # checkout) so the script works identically on CI, where no Bevy repo
-# exists. Keep in sync with .github/workflows/fixtures.yml matrix.
+# exists. Keep in sync with the broad fixture battery in .github/workflows/scheduled.yml.
 SHOWCASE_GAMES=(
     alien_cake_addict
     breakout

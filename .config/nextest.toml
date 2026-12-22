@@ -8,21 +8,21 @@
 # capture state is per-process (see tests/common/mod.rs).
 
 [profile.ci]
-# Report every failure in one run instead of stopping at the first.
+# Required CI profile: zero retries so a first-attempt failure is the
+# verdict. Report every failure in one run instead of stopping at the
+# first. Flag hangs early; kill a test after 10 minutes (10 x 60 s).
 fail-fast = false
-# Flag hangs early; kill a test after 10 minutes (10 x 60 s).
 slow-timeout = { period = "60s", terminate-after = 10 }
 failure-output = "immediate-final"
 
-# Tests that start Bevy's full plugin set run a real renderer, which on
-# CI is the software Vulkan driver (lavapipe). It occasionally segfaults
-# inside the driver (seen in wrapped_keyboard and
-# captures_attestation, different tests each time). Retry those tests
-# only, and only in CI: nextest then reports a crash followed by a pass
-# as FLAKY instead of failing the run, so the problem stays visible.
-# Keep this list in sync with the test modules that use DefaultPlugins.
-# Lib unit tests are listed with their full crate path (no leading
-# module anchor), e.g. input::surface::tests::*; add them explicitly.
-[[profile.ci.overrides]]
-filter = 'test(/^a11y_tree::/) | test(/^captures_attestation::/) | test(/^captures_events::/) | test(/^captures_runtime::/) | test(/^entities_on_screen::/) | test(/^explorer::/) | test(/^input_delivery::/) | test(/^input_gamepad::/) | test(/^input_scroll::/) | test(/^render_liveness::/) | test(/^takeover_e2e::/) | test(/^ui_surface::/) | test(/^wrapped_keyboard::/) | test(/input::surface::tests::on_screen_sprites_are_hittable_for_clicks_and_drags/)'
-retries = 2
+# Non-required scheduled profile. Same bounds, still zero retries:
+# crash-prone DefaultPlugins/GPU suites live here and their first-attempt
+# failures are recorded rather than masked as flaky passes.
+[profile.scheduled]
+fail-fast = false
+slow-timeout = { period = "60s", terminate-after = 10 }
+failure-output = "immediate-final"
+# GPU/capture tests self-skip on CPU adapters with an eprintln message.
+# Print successful-test output too so those skips are visible in logs and
+# the uploaded scheduled workflow logs.
+success-output = "final"
