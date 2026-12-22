@@ -80,8 +80,6 @@ pub enum Captured {
 struct ActiveRun {
     events: Vec<Captured>,
     frame: u64,
-    /// While true, captured logs are dropped (replay prefix).
-    suppressed: bool,
     phase: CapturePhase,
 }
 
@@ -90,7 +88,6 @@ impl Default for ActiveRun {
         Self {
             events: Vec::new(),
             frame: 0,
-            suppressed: false,
             phase: CapturePhase::Setup,
         }
     }
@@ -201,13 +198,6 @@ static RUN_SERIAL: Mutex<()> = Mutex::new(());
 /// everything afterwards (setup included) is then attributable to
 /// this run.
 pub fn try_acquire_run() -> Result<RunGuard, String> {
-    try_acquire_run_suppressed(false)
-}
-
-/// Acquire the active run with capture suppression set from the start, so
-/// setup-phase events (replay App construction) are dropped. Used by the
-/// episode driver for replay episodes.
-pub(crate) fn try_acquire_run_suppressed(suppressed: bool) -> Result<RunGuard, String> {
     // Non-blocking: rejection over serialization. Poison recovery is
     // REQUIRED here, not optional: a setup-phase panic unwinds through
     // RunGuard, which drops the MutexGuard mid-panic and poisons
@@ -232,10 +222,7 @@ pub(crate) fn try_acquire_run_suppressed(suppressed: bool) -> Result<RunGuard, S
     // run arrived before this acquisition — impossible by ordering;
     // drop them defensively anyway.
     CAPTURE_LOST.store(0, std::sync::atomic::Ordering::SeqCst);
-    *guard = Some(ActiveRun {
-        suppressed,
-        ..ActiveRun::default()
-    });
+    *guard = Some(ActiveRun::default());
     drop(guard);
     Ok(RunGuard(Some(serial)))
 }
@@ -268,10 +255,6 @@ fn lock_active_run() -> std::sync::MutexGuard<'static, Option<ActiveRun>> {
 /// thread.
 fn push_event(event: Captured) {
     if let Some(run) = lock_active_run().as_mut() {
-        if run.suppressed {
-            record_capture_loss();
-            return;
-        }
         let cap = CAPTURE_BUFFER_CAP.load(std::sync::atomic::Ordering::Acquire);
         if run.events.len() >= cap {
             record_capture_loss();
@@ -279,31 +262,6 @@ fn push_event(event: Captured) {
         }
         run.events.push(event);
     }
-}
-
-/// Suppress (true) or resume (false) capture of panic/log events for the
-/// active run. Used by the episode driver to keep the replay prefix free
-/// of findings.
-pub(crate) fn suppress_capture(suppressed: bool) {
-    if let Some(run) = lock_active_run().as_mut() {
-        run.suppressed = suppressed;
-    }
-}
-
-/// RAII handle: capture is suppressed from creation until dropped, when
-/// it is restored. Ensures every early return / panic clears suppression.
-pub(crate) struct SuppressionGuard;
-
-impl Drop for SuppressionGuard {
-    fn drop(&mut self) {
-        suppress_capture(false);
-    }
-}
-
-/// Start suppressing capture and return a guard that restores it on drop.
-pub(crate) fn suppress_capture_guard() -> SuppressionGuard {
-    suppress_capture(true);
-    SuppressionGuard
 }
 
 /// Set the current frame stamp (called by the driver each tick).
@@ -314,8 +272,7 @@ pub fn set_current_frame(frame: u64) {
 }
 
 /// Record a Bevy ECS system error surfaced through the wrapped error handler.
-/// The active run's suppression flag applies (replay-prefix events are
-/// dropped), and the current frame is stamped here on the calling thread.
+/// The current frame is stamped here on the calling thread.
 pub(crate) fn record_system_error(system: String, severity: String, message: String) {
     let (frame, phase) = {
         let guard = lock_active_run();

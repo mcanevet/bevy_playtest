@@ -133,18 +133,6 @@ pub(crate) const STATUS_CAPTURED: &str = "captured";
 /// silent.
 pub(crate) const STATUS_CAPTURE_FAILED: &str = "capture_failed";
 
-/// Whether a capture row with `status` fulfills its tag: absent status is
-/// the pre-attestation `captured` convention; a `capture_failed` row
-/// landed but its evidence did not persist and never fulfills.
-pub(crate) fn row_fulfills(status: Option<&str>) -> bool {
-    status.is_none_or(|s| s != STATUS_CAPTURE_FAILED)
-}
-
-/// Whether this row attests a landed-but-unpersisted capture.
-pub(crate) fn row_failed(status: Option<&str>) -> bool {
-    status == Some(STATUS_CAPTURE_FAILED)
-}
-
 /// Whether a capture tag belongs to an AUTO explore capture
 /// (issued by `request_place_capture`, never authored). The auto
 /// grammar is EXACT: `explore_` followed by zero-padded digits
@@ -158,22 +146,6 @@ pub(crate) fn is_auto_explore_tag(tag: &str) -> bool {
     tag.len() > "explore_".len()
         && tag.starts_with("explore_")
         && tag["explore_".len()..].bytes().all(|b| b.is_ascii_digit())
-}
-
-#[cfg(test)]
-mod fulfillment_tests {
-    use super::*;
-
-    #[test]
-    fn capture_failed_row_never_fulfills_its_tag() {
-        assert!(!row_fulfills(Some(STATUS_CAPTURE_FAILED)));
-        assert!(row_failed(Some(STATUS_CAPTURE_FAILED)));
-        assert!(row_fulfills(Some(STATUS_CAPTURED)));
-        assert!(!row_failed(Some(STATUS_CAPTURED)));
-        // Absent status is the historical `captured` convention.
-        assert!(row_fulfills(None));
-        assert!(!row_failed(None));
-    }
 }
 
 /// `digest_absent_reason` for a `captured` row whose readback

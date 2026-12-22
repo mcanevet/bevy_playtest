@@ -178,7 +178,7 @@ Trivial, bundle with any Tier-A PR.
 `entities_on_screen.rs` (projection/steering), `state_trace.rs`,
 `census.rs`, `unconsumed_messages.rs`, `nodes_in_bounds` machinery,
 `resource_check.rs` shared reflection helpers, learned evidence tier and
-click-reactive archetypes, place archive (KEPT per bp-2cn).
+click-reactive archetypes, visited explorer milestones.
 
 ### Budget vs the −40% aspiration
 

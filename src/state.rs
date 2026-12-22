@@ -375,23 +375,6 @@ pub struct CoverageSummary {
     /// emitted, in stable report order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub input_kinds_never_exercised: Vec<String>,
-    /// Key/chord reaction credits whose fresh-App replay confirmed the
-    /// key was necessary (archive episode driver only).
-    #[serde(default, skip_serializing_if = "is_zero_count")]
-    pub key_reactions_confirmed: usize,
-    /// Key/chord reaction credits rejected because the target place was
-    /// reached without the reacting action (timed transition).
-    #[serde(default, skip_serializing_if = "is_zero_count")]
-    pub key_reactions_rejected: usize,
-    /// Key/chord reaction credits left unconfirmed (cap, snapshot
-    /// restore, replay failure/crash, or reconstruction mismatch); their
-    /// credit is kept and disclosed here.
-    #[serde(default, skip_serializing_if = "is_zero_count")]
-    pub key_reactions_unconfirmed: usize,
-}
-
-fn is_zero_count(n: &usize) -> bool {
-    *n == 0
 }
 
 fn is_zero_u32(n: &u32) -> bool {
@@ -660,11 +643,6 @@ pub struct PlaytestReport {
     /// path.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub battery_report_path: Option<String>,
-    /// Place archive summary (`BotType::Explorer` runs only): coarse place
-    /// signatures seen and how many have a first-reaching action sequence
-    /// archived. `None` for non-explorer runs.
-    #[serde(skip_serializing_if = "Option::is_none", default)]
-    pub archive: Option<ArchiveSummary>,
     /// Explorer v2 per-run input coverage: places reached and the
     /// candidates seen/tried/reacted/never-tried, broken down by
     /// evidence tier. `None` for non-explorer runs (additive field,
@@ -880,48 +858,6 @@ impl Default for EscalationContext {
     }
 }
 
-/// Summary of the explorer v2 place archive: coarse place signatures
-/// observed during the run and how many were archived with their
-/// first-reaching action sequence.
-#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
-pub struct ArchiveSummary {
-    /// Distinct place signatures observed.
-    pub places_seen: usize,
-    /// Places whose first-reaching action sequence was archived.
-    pub places_archived: usize,
-    /// Places not archived because their sequence exceeded the cap.
-    pub dropped_too_long: usize,
-    /// Places explored from at least once (an action was emitted while
-    /// standing there).
-    #[serde(default)]
-    pub places_explored: usize,
-    /// Replay episodes started (landed + abandoned).
-    #[serde(default)]
-    pub replays_attempted: usize,
-    /// Replay episodes whose place signature matched and which resumed
-    /// live exploration from there.
-    #[serde(default)]
-    pub replays_landed: usize,
-    /// Replay episodes abandoned on timeout; never retried.
-    #[serde(default)]
-    pub replays_abandoned: usize,
-    /// Replay episodes that landed via DynamicWorld snapshot restore
-    /// (opt-in `snapshot_replay`; provenance distinct from input replay).
-    #[cfg(feature = "snapshot")]
-    #[serde(default, skip_serializing_if = "is_zero")]
-    pub replays_snapshot_used: usize,
-    /// Opt-in snapshot replays that fell back to input replay because the
-    /// world was not reflect-complete or restore verification failed.
-    #[cfg(feature = "snapshot")]
-    #[serde(default, skip_serializing_if = "is_zero")]
-    pub replays_snapshot_fallback: usize,
-}
-
-#[cfg(feature = "snapshot")]
-fn is_zero(n: &usize) -> bool {
-    *n == 0
-}
-
 /// The top-level finding-summary block: per-verdict-class entry
 /// counts plus the near-miss aggregates over passing episode-tier
 /// invariants. Constant size. `warn_only` counts entries the run
@@ -1128,7 +1064,6 @@ impl PlaytestReport {
             randomness: None,
             effective_seeds: vec![],
             battery_report_path: None,
-            archive: None,
             coverage: None,
             // Crash stub: the run never reached the census attach
             // point, so no census exists.

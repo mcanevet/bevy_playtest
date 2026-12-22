@@ -1456,7 +1456,7 @@ fn unlanded_explore_shots_are_never_gating_findings() {
     // FORCED unlanding (r1 NIT 6 fold — no race luck allowed):
     // total tick budget = ceil(0.02s x 60tps) = 2 frames (0 and 1).
     // The explorer's first place observation is at frame 0 (the
-    // empty archive makes the first recorded place NEW by
+    // empty visited-milestones set makes the first recorded place NEW by
     // construction), so the shot is ISSUED with fire_at = 0 + 2
     // (settle) = 2 — a frame the run never reaches. The shot
     // cannot land no matter the readback speed; a neutered audit

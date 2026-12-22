@@ -341,12 +341,6 @@ fn render_places(out: &mut String, report: &PlaytestReport) {
     if let Some(cov) = &report.coverage {
         lines.push(format!("screens reached: {}", cov.places_reached));
     }
-    if let Some(arc) = &report.archive {
-        lines.push(format!(
-            "places reached: {} seen, {} explored, {} archived, {} dropped as too long",
-            arc.places_seen, arc.places_explored, arc.places_archived, arc.dropped_too_long,
-        ));
-    }
     if lines.is_empty() {
         out.push_str("  screens/places reached: not recorded (not an explorer run)\n");
     } else {
@@ -870,7 +864,6 @@ mod tests {
             never_tried: vec!["KeyK".into(), "Space".into()],
             input_kinds_exercised: vec!["key_press".into(), "text".into()],
             input_kinds_never_exercised: vec!["scroll".into()],
-            ..Default::default()
         });
         let text = render_summary(&report, "battery", None);
         assert!(

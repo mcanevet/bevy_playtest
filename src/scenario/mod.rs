@@ -255,15 +255,6 @@ pub struct Scenario {
     /// not certify determinism.
     #[serde(default)]
     pub record_digest: bool,
-    /// Opt-in DynamicWorld snapshot replay (explorer archive replay path).
-    /// When true, reflect-complete archived places are snapshotted during
-    /// live exploration and restored (verified against state/content digests)
-    /// in replay episodes; any unreflected state, capture refusal, or
-    /// verification mismatch falls back to the existing input replay. Default
-    /// false: default behavior and reports are byte-identical. Non-explorer or
-    /// non-applicable runs are a no-op.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub snapshot_replay: bool,
     /// Low-level deterministic schedule-order knob: when set, every
     /// Bevy schedule is built with
     /// `ScheduleBuildSettings::shuffle_seed = Some(seed)`, shuffling
@@ -277,16 +268,14 @@ pub struct Scenario {
     /// Opt-in replay-settle prelude (issue #299): when true, the driver
     /// runs an UNRECORDED pre-frame-0 phase before the recorded tick
     /// loop — the first (Startup) `app.update()` with zero simulated
-    /// delta, the T1 `ensure` application, the replay snapshot restore,
-    /// then further zero-delta updates until the game marks
+    /// delta, the T1 `ensure` application, then further zero-delta updates until the game marks
     /// `PlaytestSettleReady` (a gating deadline hard-fails a game that
     /// never marks). Recorded frame 0 is then the first post-settle
     /// tick with full oracle/capture observation. Requires
     /// `simulated_time` (the zero-delta prelude is meaningless against
     /// a wall-clock soak); incompatible with `schedule_shuffle_seed`
     /// (its digest comparison spans the settle window); combinable
-    /// with `ensure`, `captures`,
-    /// `record_digest`, snapshots and normal bots. Absent = off
+    /// with `ensure`, `captures`, `record_digest` and normal bots. Absent = off
     /// (byte-identical default).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub settle_assets: bool,
@@ -363,8 +352,6 @@ struct ScenarioRaw {
     #[serde(default)]
     record_digest: bool,
     #[serde(default)]
-    snapshot_replay: bool,
-    #[serde(default)]
     schedule_shuffle_seed: Option<u64>,
     #[serde(default)]
     settle_assets: bool,
@@ -421,7 +408,6 @@ impl<'de> Deserialize<'de> for Scenario {
             ensure: raw.ensure,
             explore_captures: raw.explore_captures,
             record_digest: raw.record_digest,
-            snapshot_replay: raw.snapshot_replay,
             schedule_shuffle_seed: raw.schedule_shuffle_seed,
             settle_assets: raw.settle_assets,
             settle_deadline_s: raw.settle_deadline_s,

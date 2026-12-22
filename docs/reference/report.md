@@ -399,36 +399,9 @@ recorded key substituted at least one token; unused keys reject at load), and
   and how or why not. Interception is reported only when the shim's
   marker file proves it was actually called; the shim is opt-in
   (off by default)
-- `archive` (explorer runs only): place archive summary with
-  `places_seen`, `places_archived` (first-reaching action sequence
-  recorded, capped at 256 actions), `dropped_too_long`, and replay
-  bookkeeping: `places_explored` (places explored from at least once),
-  `replays_attempted` (every replay episode that started, including one
-  still in progress when the shared budget ended), `replays_landed`
-  (replay matched the place and live exploration resumed from there),
-  and `replays_abandoned` (replay timed out without matching; never
-  retried). When `snapshot_replay: true` (opt-in), additive fields omit
-  when zero: `replays_snapshot_used` (replays that landed via verified
-  DynamicWorld snapshot restore) and `replays_snapshot_fallback` (opt-in
-  snapshot attempts that fell back to input replay because the world was
-  not reflect-complete or restore verification failed). Absent on
-  non-explorer runs. The episode driver `driver::run_scenario_with_archive` runs live
-  exploration, and when it stalls for 180 driver frames without a new
-  archived place, replays the under-explored archive entry with the
-  shortest action sequence (ties: fewest visits, then lowest place key)
-  in a fresh App, matching the place over 2 consecutive frames with a
-  120-frame timeout; findings from the replay prefix are suppressed (each
-  suppressed drop increments `capture_lost`) and each episode resets
-  detector/scheduler state while carrying the
-  archive, aggregate violations, global frame numbering and positive
-  oracle observations (matched entities, first-held frames, open episode
-  folders, progress samples, input-reader taps, held-evidence totals) forward
-  so the run-end audit sees the complete run. A capture that lands in any
-  episode satisfies its requirement; `capture_unfulfilled` is only reported
-  for tags that never landed. `wall_time_s` sums the episodes
 - `coverage` (explorer runs only, `bot.type: "explorer"`): per-run
   input coverage — `places_reached` (distinct `ActionSurface::screen`
-  keys seen; the archive place signature is not merged on this branch),
+  milestone keys seen),
   `candidates_seen` / `candidates_tried` / `candidates_reacted` /
   `candidates_never_tried`, `by_evidence` rows in fixed tier order
   (`declared`, `code`, `learned`, `hittable`, `blind`) with
@@ -446,32 +419,8 @@ recorded key substituted at least one token; unused keys reject at load), and
   alter the bot's actions or reaction results. Absent (`None`) on
   non-explorer runs. Turns tried and reacted are tracked run-long; a
   candidate first seen with one evidence tier keeps its strongest tier
-  in `seen`. In the episode driver (`run_scenario_with_archive`), a
-  key or chord reaction credit whose window newly changed the place is
-  probed by replaying the episode's action prefix without the reacting
-  action in a fresh App: if the NEW target place is reached anyway (a
-  timed transition), that claim is rejected and drops the candidate's
-  credit only when no other claim for that candidate was confirmed or
-  left unconfirmed. Claims are per credit and scoped to the final
-  episode's coverage; a key/chord reaction that left the place
-  unchanged is never claim-confirmed. Confirmation is bounded (at most
-  8 probes per run; the remainder stay unconfirmed and keep their
-  credit), requires a fresh App that reconstructs the same world, is
-  skipped for snapshot-restored episodes (their input prefix is
-  incomplete), and treats replay errors, crashes, failed pre-place
-  reconstruction, or short budgets as unconfirmed rather than confirmed
-  or rejected. Confirmation work runs after the shared frame budget
-  (its wall time is included in `wall_time_s`). Coverage reports
-  `key_reactions_confirmed`, `key_reactions_rejected` and
-  `key_reactions_unconfirmed` (omitted when zero). A confirmed claim
-  records only that the recorded action prefix without the reacting
-  action did not reach the new target place within the confirmation
-  timeout in a reconstructible fresh App; it is not a proof that the key
-  was necessary unconditionally (a non-reconstructible world or a longer
-  timed transition stays unconfirmed/confirmed respectively). Single-App
-  explorer runs report followed-by reactions (no fresh App is available
-  to replay), so `reacted` is a bounded, reconstruction-dependent
-  confirmation.
+  in `seen`. Explorer runs report followed-by reactions, so `reacted`
+  is a bounded, reconstruction-dependent confirmation.
 - `frozen_world` classification (diagnostic only — reported under
   top-level `diagnostics`, never gating): a visually-silent streak reports
   the `frozen_world` diagnostic ("soft-lock?") once the grace window is

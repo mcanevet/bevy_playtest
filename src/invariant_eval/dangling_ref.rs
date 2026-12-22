@@ -111,18 +111,6 @@ pub(crate) struct DanglingRefSweep {
 }
 
 impl DanglingRefSweep {
-    /// Start a fresh-App episode: findings and workload counters are
-    /// episode-local (the driver sums held evidence across episodes and
-    /// fresh Apps reuse entity ids, so old identities must not suppress
-    /// this episode's findings).
-    pub fn begin_episode(&mut self) {
-        self.reported.clear();
-        self.swept_instances.clear();
-        self.swept_types.clear();
-        self.frames_judged.clear();
-        self.first_judged.clear();
-    }
-
     /// Whether this run declared ANY dangling_entity_ref rule —
     /// the driver loop consults this before sweeping (a declared
     /// rule rides the belt; an undeclared one costs nothing).

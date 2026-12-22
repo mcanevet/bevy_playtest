@@ -120,7 +120,7 @@ Two measures per target, both compared against the committed baseline
 - **Honesty**, on every fixture: nothing reported as reached that the
   state trace does not confirm; the report's coverage block states
   candidates seen/tried/reacted/never-tried (including never-tried
-  inputs) and the place archive states what was archived.
+  inputs) and places reached states the visited milestone screens.
 - **Cost:** the per-PR smoke adds ≤ 5 minutes to CI.
 
 T2 (thetawave in-game) and K4 (chord/debounce plants) are stretch
@@ -145,10 +145,10 @@ on more than its seed:
   On CI's software renderer that spans more frames (median 144 vs 91
   locally), so frame-based timings shift with machine speed.
 
-Both had to be addressed before replay-based exploration can work. The
-first is done for Linux (the `getrandom()` shim); the second remains: a
-settle step that does not advance frames while assets or pipelines are
-still loading.
+Both had to be addressed before replay-based exploration could work.
+The first is done for Linux when the opt-in `getrandom()` shim is
+enabled; the second is the settle step that does not advance frames
+while assets or pipelines are still loading.
 
 ## Caveats
 

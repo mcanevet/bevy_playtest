@@ -111,7 +111,6 @@ scripted-input families, and every class of load-time rejection.
     ]
   },
   "record_digest": boolean,       // default false; record per-frame broadened state digest
-  "snapshot_replay": boolean,     // default false; opt-in verified DynamicWorld snapshot replay (explorer archive path; unreflected/unsafe cases fall back to input replay; non-explorer is a no-op)
   "schedule_shuffle_seed": 1,     // optional deterministic ScheduleBuildSettings::shuffle_seed for every schedule; requires single_threaded: true
   "settle_assets": boolean,       // default false; opt-in replay-settle prelude (see
                                   // "Settle prelude" below): an unrecorded
@@ -494,8 +493,7 @@ and picks what to try next on the current screen:
   hittable targets).
 - **Report:** the run carries a `coverage` block (places reached,
   candidates seen/tried/reacted/never-tried overall and per evidence
-  tier, and a bounded sorted never-tried key sample) and an `archive`
-  block (place signatures seen/archived). `frozen_world` is a diagnostic-only
+  tier, and a bounded sorted never-tried key sample). `frozen_world` is a diagnostic-only
   world-scale heuristic (reported under `diagnostics`, never gating) and
   becomes honest about idle menus: while the explorer still has untried
   candidates on the current surface, its input produced a reaction within
@@ -1664,7 +1662,7 @@ Rules:
 - Requires an explorer bot: the field promises NEW-PLACE moments
   and only the explorer first-reaches places; any other bot set
   rejects at lint with a message saying exactly that. A PASSIVE
-  explorer is equally vacuous (passive bots archive nothing) and
+  explorer is equally vacuous (passive bots reach no places) and
   rejects the same way — as does a battery run whose external
   `bot_overrides` flip the bot passive (re-linted after overrides
   act).
@@ -1709,7 +1707,7 @@ recording until the GAME asserts readiness:
 - `"settle_assets": true` — the driver runs an UNRECORDED pre-frame-0
   phase before the recorded tick loop: the first (Startup)
   `app.update()` with zero simulated-time delta, the T1 `ensure`
-  application, the replay snapshot restore, then further zero-delta
+  application, then further zero-delta
   updates until the game marks the readiness hook
   (`bevy_playtest::PlaytestSettleReady::mark_ready(&mut World)`; a
   game that knows loading failed calls `fail(world, reason)` instead).
@@ -1725,7 +1723,7 @@ recording until the GAME asserts readiness:
   (default 30 when settle_assets is true). Checked COOPERATIVELY
   between settle updates: an infinite hang inside one `app.update()`
   is not preemptible by it (as with any normal-run hang). The deadline
-  timer starts AFTER the first (Startup) update and the ensure/snapshot
+  timer starts AFTER the first (Startup) update and the ensure
   work, so slow startup does not consume deadline budget (the report's
   `updates` count still includes that first update). Note the corollary
   for metrics: `wall_time_s` measures the RECORDED run only — the
@@ -1747,7 +1745,7 @@ Hard rejects (each has a lint twin):
   comparison spans the settle window.
 
 Combinable with `settle_assets: true`: `ensure`, `captures`,
-`record_digest`, snapshots, and normal bots. `verify_replay: true` is
+`record_digest` and normal bots. `verify_replay: true` is
 rejected (withdrawn).
 
 How the game marks readiness:
@@ -1768,19 +1766,15 @@ fn mark_ready_when_constituted(
 Games should mark ready when the CURRENT world is constituted, and
 keep pre-ready update behavior idempotent/convergent (or gate gameplay
 on their own readiness state): zero-delta settle updates repeat
-arbitrarily many times. Hook persistence is per-EPISODE scope: each
-replay episode builds a fresh App, so a fresh episode starts with a
-fresh Pending hook and the game re-marks readiness there; only a
-snapshot RESTORE within the same episode can carry an already-ready
-hook over (insert-if-absent keeps it ready).
+arbitrarily many times. The hook starts Pending and is insert-if-absent, so a game that
+re-marks readiness keeps a ready hook.
 
 Document-only limitations (allowed, no rejection):
 - Zero-delta freezes Bevy `Time` only — NOT the number of updates or
   wall-clock state (`Instant::now`, audio-device clocks). Game systems
   still execute during the settle window and can observe a partially
   loaded world; the readiness hook is the game's assertion that this
-  is safe. Settle update counts may legitimately differ between replay
-  passes and are never a determinism signal.
+  is safe. Settle update counts are never a determinism signal.
 - `on_event`/`on_transition` capture occurrences that happen ONLY
   during the settle window are never photographed (the window is
   unrecorded) and never reported `capture_unfulfilled`; authored

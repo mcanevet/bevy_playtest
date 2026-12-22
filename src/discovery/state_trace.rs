@@ -424,48 +424,6 @@ fn install_state_transition_sampler(
     }
 }
 
-/// Merge per-episode reflected state coverage into an accumulator.
-pub(crate) fn merge_state_coverage(
-    acc: &mut Option<crate::state::StateCoverage>,
-    new: crate::state::StateCoverage,
-) {
-    let Some(acc) = acc.as_mut() else {
-        *acc = Some(new);
-        return;
-    };
-    for row in new.by_state {
-        if let Some(existing) = acc
-            .by_state
-            .iter_mut()
-            .find(|r| r.state_type == row.state_type)
-        {
-            for v in row.declared_variants {
-                if !existing.declared_variants.contains(&v) {
-                    existing.declared_variants.push(v);
-                }
-            }
-            let mut entered: std::collections::BTreeSet<String> =
-                existing.entered_variants.iter().cloned().collect();
-            entered.extend(row.entered_variants);
-            existing.entered_variants = entered.into_iter().collect();
-            existing.never_entered = existing
-                .declared_variants
-                .iter()
-                .filter(|v| !existing.entered_variants.contains(v))
-                .cloned()
-                .collect();
-        } else {
-            acc.by_state.push(row);
-        }
-    }
-    acc.by_state.sort_by(|a, b| a.state_type.cmp(&b.state_type));
-    for note in new.notes {
-        if !acc.notes.contains(&note) {
-            acc.notes.push(note);
-        }
-    }
-}
-
 /// Discover reflected `State<S>` resources and their enum variants.
 ///
 /// A state enum is enumerable through reflection only when the game

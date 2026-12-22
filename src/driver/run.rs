@@ -22,7 +22,7 @@ use super::{
     undelivered_input_findings, vacuity_findings, RunViolations, ScenarioResource,
 };
 use crate::discovery::source_scan;
-use crate::enums::{BotType, PlaytestStatus};
+use crate::enums::BotType;
 use crate::input::adapter::*;
 use crate::rules::Rule;
 use crate::scenario::{validate_scenario, Scenario, ScenarioError};
@@ -500,17 +500,10 @@ fn lw_fresh_read_wins(kept: usize, fresh: &[crate::discovery::lw::LwDeclaration]
     lw_should_capture(fresh) || lw_read_replaces(kept, fresh.len())
 }
 
-/// Explorer v2 replay: driver frames without a new archived place before
-/// live exploration is considered stalled (3 s at 60 tps).
-pub(super) const STALL_WINDOW_FRAMES: u64 = 180;
-
 /// Explore auto-captures: frames between the bot's first reach of
-/// a new place and the shot firing. The 2-frame default mirrors
-/// [`MATCH_SETTLE_FRAMES`]: two frames for transient visuals
-/// (flashes, wipes, the move's own landing shake) to drain before
-/// the PNG freezes the moment, while staying inside the replay
-/// liveness window so a stall-driven hand-back cannot orphan a
-/// queued shot late in the run.
+/// a new milestone and the shot firing. The 2-frame default gives
+/// transient visuals (flashes, wipes, the move's own landing shake)
+/// time to drain before the PNG freezes the moment.
 /// Wire sharing (r1 NIT 7, accepted residual): auto shots ride the
 /// SAME one-in-flight readback wire as authored captures; when a
 /// DUE authored capture appears during an in-flight auto readback
@@ -523,129 +516,6 @@ pub(super) const STALL_WINDOW_FRAMES: u64 = 180;
 /// the last N frames was judged not worth the added scheduler
 /// state at this ceiling.
 pub(super) const EXPLORE_CAPTURE_SETTLE_FRAMES: u64 = 2;
-/// Explorer v2 replay: consecutive observed frames the target place key
-/// must match before a replay counts as landed.
-pub(super) const MATCH_SETTLE_FRAMES: u32 = 2;
-/// Explorer v2 replay: frames after the replay prefix finishes within
-/// which the target place must match; otherwise the entry is abandoned.
-pub(super) const MATCH_TIMEOUT_FRAMES: u64 = 120;
-
-/// Marker resource present while a replay episode is replaying its prefix
-/// (before the target place matched). Scheduled oracles stand down while
-/// it exists.
-#[derive(Resource)]
-pub(super) struct ReplayPrefixActive;
-
-/// How one episode starts.
-pub(super) enum EpisodePhase {
-    /// Normal live exploration from the episode's first frame.
-    Live { trigger_stall: bool },
-    /// Replay `actions`, wait for `target`, then explore live.
-    Replay {
-        target: crate::input::archive::PlaceKey,
-        actions: Vec<crate::input::action::Action>,
-        /// Optional reflected-world snapshot for the opt-in restore path.
-        #[cfg(feature = "snapshot")]
-        snapshot: Option<crate::snapshot::WorldSnapshot>,
-    },
-    /// Confirmation probe: replay `actions` (the prefix without a
-    /// reacted key/chord), wait for `target`, and stop. No live
-    /// exploration, report or budget accounting.
-    Confirm {
-        target: crate::input::archive::PlaceKey,
-        pre: crate::input::archive::PlaceKey,
-        actions: Vec<crate::input::action::Action>,
-    },
-}
-
-/// Per-episode driver configuration handed by the episode orchestrator.
-pub(super) struct EpisodeConfig {
-    /// Global driver frame at which this episode starts.
-    pub frame_base: u64,
-    /// Exclusive global frame budget end.
-    pub end_frame: u64,
-    /// Monotonic episode epoch (fresh-App namespace for entity keys).
-    pub epoch: u64,
-    /// Episode start phase.
-    pub phase: EpisodePhase,
-    /// Whether this run finalizes the report verdict/summary/issue gate
-    /// (true for a standalone run; false for intermediate episodes whose
-    /// reports are merged and finalized once by the episode driver).
-    pub finalize: bool,
-}
-
-/// Per-episode carry state that must survive the fresh App boundary.
-/// Oracle bookkeeping accumulates positive observations (matched
-/// entities, first-held frames, open episode folders) so the final
-/// run-end audit sees the whole run instead of only its last episode.
-#[derive(Default)]
-pub(super) struct EpisodeCarry {
-    pub(super) oracle_books: Option<crate::held::HeldBooks>,
-    pub(super) dangling: Option<crate::invariant_eval::DanglingRefSweep>,
-    pub(super) progress: Option<crate::progress::ProgressRecorder>,
-    pub(super) entities_observable: bool,
-    /// Key/chord reaction claims awaiting replay confirmation.
-    pub(super) reaction_claims: Vec<ReactionClaim>,
-    /// Inputs backing the last explorer episode's coverage summary.
-    pub(super) coverage_inputs: Option<CoverageInputs>,
-}
-
-/// One key/chord reaction credit awaiting confirmation: replay the
-/// action prefix without the reacting action and see whether the new
-/// target place is reached anyway (a timed transition, not the key).
-pub(super) struct ReactionClaim {
-    pub(super) candidate_key: String,
-    /// Episode epoch that owns both the credit and the coverage it
-    /// belongs to.
-    pub(super) epoch: u64,
-    pub(super) pre_place: crate::input::archive::PlaceKey,
-    pub(super) target: crate::input::archive::PlaceKey,
-    pub(super) prefix: Vec<crate::input::action::Action>,
-    /// False for snapshot-restored episodes (the action prefix is
-    /// incomplete, so a fresh-App input replay would probe another
-    /// world); such claims stay unconfirmed and keep their credit.
-    pub(super) confirmable: bool,
-}
-
-/// Inputs behind one episode's explorer coverage summary, retained so
-/// the episode driver can rebuild it after replay confirmation.
-pub(super) struct CoverageInputs {
-    pub(super) epoch: u64,
-    pub(super) places: usize,
-    pub(super) seen: std::collections::BTreeMap<String, crate::input::surface::Evidence>,
-    pub(super) tried: std::collections::BTreeSet<String>,
-    pub(super) reacted: std::collections::BTreeSet<String>,
-    pub(super) tried_kinds: std::collections::BTreeSet<&'static str>,
-}
-
-/// Per-emitted-action reaction bookkeeping: the state place before the
-/// action and the first NEW state place observed while its window is
-/// open (state/screen/digest, without action-scoped resource changes).
-struct PendingActionContext {
-    pre_place: crate::input::archive::PlaceKey,
-    target_place: Option<crate::input::archive::PlaceKey>,
-}
-
-/// What ended an episode early.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum EpisodeSignal {
-    /// Budget spent (or episode ran to its end).
-    Completed,
-    /// Confirmation probe finished: whether the target place and the
-    /// pre-action place were reached without the removed action.
-    ConfirmFinished {
-        reached_target: bool,
-        reached_pre: bool,
-    },
-    /// Live exploration stalled and a replay frontier is available.
-    Stalled,
-    /// A replay prefix timed out without matching.
-    ReplayAbandoned,
-    /// Opt-in snapshot restore failed verification: retry the same target
-    /// with the ordinary input-replay path in a fresh App.
-    #[cfg(feature = "snapshot")]
-    SnapshotFallback,
-}
 
 /// Run one scenario against an already-built `App`.
 ///
@@ -671,19 +541,7 @@ pub(super) const FROZEN_RECENT_REACTION_FRAMES: u64 = 300;
 pub(super) const EMIT_WARMUP_FRAMES: u64 = 12;
 
 pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport, ScenarioError> {
-    let mut archive = None;
-    let config = EpisodeConfig {
-        frame_base: 0,
-        end_frame: u64::MAX,
-        epoch: 0,
-        phase: EpisodePhase::Live {
-            trigger_stall: false,
-        },
-        finalize: true,
-    };
-    let mut carry = EpisodeCarry::default();
-    let (report, _signal) = run_scenario_inner(app, scenario, config, &mut archive, &mut carry)?;
-    Ok(report)
+    run_scenario_inner(app, scenario)
 }
 
 /// Apply the resolved ensure plan at T1. Shared by the plain loop's
@@ -707,24 +565,8 @@ fn apply_ensure_plan(
         .map_err(|e| ScenarioError::Rejected(format!("ensure application failed: {e}")))
 }
 
-pub(super) fn run_scenario_inner(
-    app: &mut App,
-    scenario: &Scenario,
-    config: EpisodeConfig,
-    archive_slot: &mut Option<crate::input::archive::Archive>,
-    carry: &mut EpisodeCarry,
-) -> Result<(PlaytestReport, EpisodeSignal), ScenarioError> {
+fn run_scenario_inner(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport, ScenarioError> {
     validate_scenario(scenario)?;
-    let confirm_phase = matches!(&config.phase, EpisodePhase::Confirm { .. });
-    #[cfg(feature = "snapshot")]
-    let mut config = config;
-    #[cfg(feature = "snapshot")]
-    let snapshot_to_restore = match &mut config.phase {
-        EpisodePhase::Replay { snapshot, .. } => snapshot.take(),
-        EpisodePhase::Live { .. } | EpisodePhase::Confirm { .. } => None,
-    };
-    #[cfg(feature = "snapshot")]
-    let snapshot_restore_mode = snapshot_to_restore.is_some();
 
     // Settle runs insert the pass-labelled resource before the first
     // update (before Startup). Non-settle plain runs deliberately do
@@ -735,12 +577,8 @@ pub(super) fn run_scenario_inner(
         app.insert_resource(ReplayPass(Pass::A));
     }
     // Readiness hook (issue #299): harness-installed, Pending, BEFORE
-    // the first update of settle-enabled runs. WITHIN one episode the
-    // hook is insert-if-absent, so a snapshot restore that carries an
-    // already-ready hook keeps it ready and the settle phase exits
-    // quiet with zero additional updates. Each replay EPISODE builds a
-    // fresh App (episodes.rs), so a fresh episode starts with a fresh
-    // Pending hook — the game re-marks readiness there. Inert in
+    // the first update of settle-enabled runs. Insert-if-absent, so a
+    // game that re-marks readiness keeps a ready hook. Inert in
     // non-settle runs (the driver never reads it; game calls insert
     // on demand).
     if scenario.settle_assets {
@@ -800,17 +638,7 @@ pub(super) fn run_scenario_inner(
     // very app would deadlock the loop waiting for that worker. The
     // guard must outlive the catch_unwind so the unwinding loop's own
     // panic is captured before the run ends.
-    let replay_phase = matches!(
-        config.phase,
-        EpisodePhase::Replay { .. } | EpisodePhase::Confirm { .. }
-    );
-    // Replay episodes suppress panic/log capture from BEFORE acquisition
-    // so nothing emitted during App finish/cleanup, oracle installation
-    // or the replay prefix (before the target place matches) can become a
-    // finding. Live episodes keep the historical capture-on behavior.
-    let _run_guard =
-        sinks::try_acquire_run_suppressed(replay_phase).map_err(ScenarioError::Rejected)?;
-    let _suppression_guard = replay_phase.then(sinks::suppress_capture_guard);
+    let _run_guard = sinks::try_acquire_run().map_err(ScenarioError::Rejected)?;
     sinks::set_capture_phase(sinks::CapturePhase::Setup);
 
     // Finish plugin building exactly like App::run would, bounded by a
@@ -830,10 +658,7 @@ pub(super) fn run_scenario_inner(
     };
     if let Some(msg) = finish_error {
         let drained = sinks::drain();
-        return Ok((
-            setup_crash_report(&scenario, drained, &msg, "setup"),
-            EpisodeSignal::Completed,
-        ));
+        return Ok(setup_crash_report(&scenario, drained, &msg, "setup"));
     }
 
     // Wrap the app's fallback error handler only after plugin build/finish so
@@ -850,19 +675,7 @@ pub(super) fn run_scenario_inner(
     let guarded_result = {
         let _panic_owner = sinks::own_panic_output();
         std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            run_scenario_guarded(
-                app,
-                scenario,
-                config,
-                confirm_phase,
-                #[cfg(feature = "snapshot")]
-                snapshot_to_restore,
-                #[cfg(feature = "snapshot")]
-                snapshot_restore_mode,
-                archive_slot,
-                carry,
-                &run_phase,
-            )
+            run_scenario_guarded(app, scenario, &run_phase)
         }))
     };
     crate::system_error::restore(app, restoration);
@@ -871,45 +684,22 @@ pub(super) fn run_scenario_inner(
         Err(_) => {
             let drained = sinks::drain();
             let phase = run_phase.get();
-            Ok((
-                setup_crash_report(
-                    &crash_scenario,
-                    drained,
-                    &format!("{phase} panicked"),
-                    phase,
-                ),
-                EpisodeSignal::Completed,
+            Ok(setup_crash_report(
+                &crash_scenario,
+                drained,
+                &format!("{phase} panicked"),
+                phase,
             ))
         }
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 fn run_scenario_guarded(
     app: &mut App,
     scenario: Scenario,
-    config: EpisodeConfig,
-    confirm_phase: bool,
-    #[cfg(feature = "snapshot")] snapshot_to_restore: Option<crate::snapshot::WorldSnapshot>,
-    #[cfg(feature = "snapshot")] snapshot_restore_mode: bool,
-    archive_slot: &mut Option<crate::input::archive::Archive>,
-    carry: &mut EpisodeCarry,
     run_phase: &std::cell::Cell<&'static str>,
-) -> Result<(PlaytestReport, EpisodeSignal), ScenarioError> {
-    let ctx = RunCtx::setup(
-        app,
-        scenario,
-        config,
-        confirm_phase,
-        #[cfg(feature = "snapshot")]
-        snapshot_to_restore,
-        #[cfg(feature = "snapshot")]
-        snapshot_restore_mode,
-        archive_slot,
-        carry,
-        run_phase,
-    )?;
-    let mut ctx = ctx;
+) -> Result<PlaytestReport, ScenarioError> {
+    let mut ctx = RunCtx::setup(app, scenario, run_phase)?;
     ctx.drive(app);
     ctx.finalize(app)
 }
@@ -920,18 +710,11 @@ struct LoopState {
     explorer_bot: bool,
     reaction_detector: crate::input::reaction::ReactionDetector,
     scheduler: crate::input::scheduler::Scheduler,
-    place_tracker: crate::input::archive::PlaceTracker,
     ingested: usize,
     explorer_seen: std::collections::BTreeMap<String, crate::input::surface::Evidence>,
-    explorer_places: std::collections::BTreeSet<u64>,
+    visited_milestones: std::collections::BTreeSet<u64>,
     explorer_last_reaction_frame: Option<u64>,
     explorer_last_probe_frame: Option<u64>,
-    action_contexts: std::collections::VecDeque<PendingActionContext>,
-    last_new_place_frame: u64,
-    replay_prefix: Option<ReplayPrefix>,
-    replay_landed_frame: Option<u64>,
-    config_phase_target: Option<crate::input::archive::PlaceKey>,
-    allow_stall: bool,
     explorer_learned: std::collections::BTreeSet<Vec<usize>>,
     tiers: super::explorer::ExplorerTiers,
     code_chords_pads: super::explorer::ExplorerChordsPads,
@@ -960,21 +743,12 @@ enum StepOutcome<T> {
 /// across a single enclosing `catch_unwind`.
 struct RunCtx<'a> {
     scenario: Scenario,
-    config: EpisodeConfig,
-    confirm_phase: bool,
-    #[cfg(feature = "snapshot")]
-    snapshot_to_restore: Option<crate::snapshot::WorldSnapshot>,
-    #[cfg(feature = "snapshot")]
-    snapshot_restore_mode: bool,
-    archive_slot: &'a mut Option<crate::input::archive::Archive>,
-    carry: &'a mut EpisodeCarry,
     run_phase: &'a std::cell::Cell<&'static str>,
     tps: u64,
     capability_census: crate::discovery::census::CapabilityCensus,
     oracles: Vec<Box<dyn crate::oracle::Oracle>>,
     record_digest: bool,
     input_trace: Vec<crate::state::InputTraceEntry>,
-    episode_start_frame: u64,
     total_ticks: u64,
     start: std::time::Instant,
     settle_outcome: Option<crate::state::SettleOutcome>,
@@ -1005,14 +779,7 @@ struct RunCtx<'a> {
     ensured_echo: Option<crate::state::EnsuredBlock>,
     #[cfg(feature = "ensure")]
     ensure_apply_error: Option<ScenarioError>,
-    explorer_archive: Option<crate::input::archive::Archive>,
     coverage_summary: Option<crate::state::CoverageSummary>,
-    replay_phase: bool,
-    snapshot_restored: bool,
-    trigger_stall: bool,
-    episode_signal: EpisodeSignal,
-    stalled_at_budget_end: bool,
-    replay_abandoned_at_budget_end: bool,
     issued_explore_captures: u32,
     crash_detected: bool,
 }
@@ -1026,16 +793,9 @@ fn catch_update(app: &mut App) -> bool {
 }
 
 impl<'a> RunCtx<'a> {
-    #[allow(clippy::too_many_arguments)]
     fn setup(
         app: &mut App,
         scenario: Scenario,
-        config: EpisodeConfig,
-        confirm_phase: bool,
-        #[cfg(feature = "snapshot")] snapshot_to_restore: Option<crate::snapshot::WorldSnapshot>,
-        #[cfg(feature = "snapshot")] snapshot_restore_mode: bool,
-        archive_slot: &'a mut Option<crate::input::archive::Archive>,
-        carry: &'a mut EpisodeCarry,
         run_phase: &'a std::cell::Cell<&'static str>,
     ) -> Result<RunCtx<'a>, ScenarioError> {
         if let Some(seed) = scenario.schedule_shuffle_seed {
@@ -1069,8 +829,8 @@ impl<'a> RunCtx<'a> {
         let [runaway_x, runaway_y, runaway_z] = RunState::runaway_bounds_extents(&scenario);
         app.insert_resource(ScenarioResource(Arc::new(scenario.clone())));
         app.insert_resource(RunState {
-            frame: config.frame_base,
-            epoch: config.epoch,
+            frame: 0,
+            epoch: 0,
             tps,
             frozen_grace_frames,
             phantom_grace_intervals,
@@ -1106,9 +866,7 @@ impl<'a> RunCtx<'a> {
         // already excludes. Structurally neutral (pinned in
         // tests/it/census.rs); the one-line summary goes to stderr, full
         // rows ride in the report artifact.
-        let capability_census = if confirm_phase {
-            crate::discovery::census::CapabilityCensus::default()
-        } else {
+        let capability_census = {
             let census = crate::discovery::census::run_capability_census(app);
             eprintln!("{}", census.summary_line());
             census
@@ -1133,21 +891,6 @@ impl<'a> RunCtx<'a> {
         let mut oracles = crate::oracle::oracles(&scenario);
         for oracle in &mut oracles {
             oracle.install(app, &scenario);
-        }
-        if let Some(books) = carry.oracle_books.take() {
-            books.restore(app.world_mut());
-        }
-        if let Some(mut sweep) = carry.dangling.take() {
-            sweep.begin_episode();
-            for oracle in &mut oracles {
-                if oracle.dangling_sweep().is_some() {
-                    oracle.put_dangling_sweep(sweep);
-                    break;
-                }
-            }
-        }
-        if let Some(recorder) = carry.progress.take() {
-            app.insert_resource(recorder);
         }
         if scenario.record_digest {
             // Opt-in per-frame state digest recording. Cheap when present
@@ -1196,7 +939,6 @@ impl<'a> RunCtx<'a> {
         app.add_systems(
             Update,
             (frozen_world_oracle_system,)
-                .run_if(not(resource_exists::<ReplayPrefixActive>))
                 // Settle prelude (issue #299): no oracle observation
                 // or bookkeeping during the unrecorded pre-frame-0
                 // settle updates.
@@ -1228,7 +970,6 @@ impl<'a> RunCtx<'a> {
                 .run_if(not(resource_exists::<SettlePreludeActive>)),
         );
 
-        let episode_start_frame = config.frame_base;
         let duration_ticks =
             crate::scenario::seconds_to_ticks_ceil(scenario.duration_s, scenario.tps).ok_or_else(
                 || {
@@ -1238,15 +979,7 @@ impl<'a> RunCtx<'a> {
                     ))
                 },
             )?;
-        let mut total_ticks = duration_ticks
-            .saturating_sub(episode_start_frame)
-            .min(config.end_frame.saturating_sub(episode_start_frame));
-        if confirm_phase {
-            // Confirmation probes wait out the full match timeout so a
-            // non-matching prefix ends as an explicit timeout, not the
-            // short scenario budget's Completed.
-            total_ticks = MATCH_TIMEOUT_FRAMES + 4;
-        }
+        let total_ticks = duration_ticks;
         // Wall-clock run budget/`wall_time_s` origin. The settle prelude
         // re-bases it after the prelude: settle time must not inflate
         // `wall_time_s` or any wall-budget consumption (r1 D2), and a
@@ -1342,8 +1075,7 @@ impl<'a> RunCtx<'a> {
         // re-attempts every tick until served; adjacency queues, never
         // drops.
         #[cfg(feature = "screen")]
-    let capture_engine = (!confirm_phase
-        && (!scenario.captures.is_empty() || scenario.explore_captures.is_some()))
+    let capture_engine = (!scenario.captures.is_empty() || scenario.explore_captures.is_some())
     .then(
         || -> Result<crate::discovery::captures::CaptureEngine, crate::scenario::ScenarioError> {
             // on_event load resolution (memo-locked, M1-GENERIC): the
@@ -1452,65 +1184,21 @@ impl<'a> RunCtx<'a> {
         let ensured_echo: Option<crate::state::EnsuredBlock> = None;
         #[cfg(feature = "ensure")]
         let ensure_apply_error: Option<ScenarioError> = None;
-        // Explorer v2 place archive (recorder doctrine: driver-side state
-        // beside the loop, present only for explorer bot runs).
-        let explorer_archive = archive_slot.take().map(Some).unwrap_or_else(|| {
-            scenario
-                .bot
-                .as_ref()
-                .is_some_and(|b| b.bot_type == BotType::Explorer && !b.passive)
-                .then(crate::input::archive::Archive::default)
-        });
         // Kept on the run context so a panicking explorer run still
         // reports the coverage accrued before the crash.
         let coverage_summary: Option<crate::state::CoverageSummary> = None;
-        let replay_phase = matches!(
-            config.phase,
-            EpisodePhase::Replay { .. } | EpisodePhase::Confirm { .. }
-        );
-        let snapshot_restored = {
-            #[cfg(feature = "snapshot")]
-            {
-                snapshot_restore_mode
-            }
-            #[cfg(not(feature = "snapshot"))]
-            {
-                false
-            }
-        };
-        let trigger_stall = matches!(
-            config.phase,
-            EpisodePhase::Live {
-                trigger_stall: true
-            }
-        );
-        if replay_phase {
-            app.insert_resource(ReplayPrefixActive);
-        }
-        let episode_signal = EpisodeSignal::Completed;
-        let stalled_at_budget_end = false;
-        let replay_abandoned_at_budget_end = false;
         // Explore auto-captures ISSUED this run are kept beside the loop so
         // the report can read the count even for shots that never landed —
         // no row exists for them.
         let issued_explore_captures = 0u32;
         Ok(RunCtx {
             scenario,
-            config,
-            confirm_phase,
-            #[cfg(feature = "snapshot")]
-            snapshot_to_restore,
-            #[cfg(feature = "snapshot")]
-            snapshot_restore_mode,
-            archive_slot,
-            carry,
             run_phase,
             tps,
             capability_census,
             oracles,
             record_digest,
             input_trace,
-            episode_start_frame,
             total_ticks,
             start,
             settle_outcome,
@@ -1541,14 +1229,7 @@ impl<'a> RunCtx<'a> {
             ensured_echo,
             #[cfg(feature = "ensure")]
             ensure_apply_error,
-            explorer_archive,
             coverage_summary,
-            replay_phase,
-            snapshot_restored,
-            trigger_stall,
-            episode_signal,
-            stalled_at_budget_end,
-            replay_abandoned_at_budget_end,
             issued_explore_captures,
             crash_detected: false,
         })
@@ -1571,20 +1252,10 @@ impl<'a> RunCtx<'a> {
     fn init_loop_state(&mut self, app: &mut App) -> LoopState {
         let Self {
             scenario,
-            config,
-            #[cfg(feature = "snapshot")]
-            snapshot_restore_mode,
-            episode_start_frame,
-            explorer_archive,
-            trigger_stall,
             #[cfg(feature = "ensure")]
             ensure_plan,
             ..
         } = self;
-        let episode_start_frame = *episode_start_frame;
-        #[cfg(feature = "snapshot")]
-        let snapshot_restore_mode = *snapshot_restore_mode;
-        let trigger_stall = *trigger_stall;
         // Explorer v2 (the scheduler bot): driver-side state, no ECS.
         // The reaction detector and the scheduler sit beside the loop
         // (the recorder doctrine: frame numbers match the driver's),
@@ -1598,66 +1269,14 @@ impl<'a> RunCtx<'a> {
             .is_some_and(|b| b.bot_type == BotType::Explorer && !b.passive);
         let reaction_detector = crate::input::reaction::ReactionDetector::default();
         let scheduler = crate::input::scheduler::Scheduler::default();
-        let mut place_tracker = crate::input::archive::PlaceTracker::default();
         let ingested = 0usize;
         // Explorer v2 coverage bookkeeping (harness-only; never feeds
         // back into the bot's actions or the reaction detector).
         let explorer_seen: std::collections::BTreeMap<String, crate::input::surface::Evidence> =
             std::collections::BTreeMap::new();
-        let explorer_places: std::collections::BTreeSet<u64> = std::collections::BTreeSet::new();
+        let visited_milestones: std::collections::BTreeSet<u64> = std::collections::BTreeSet::new();
         let explorer_last_reaction_frame: Option<u64> = None;
         let explorer_last_probe_frame: Option<u64> = None;
-        let action_contexts: std::collections::VecDeque<PendingActionContext> =
-            std::collections::VecDeque::new();
-        // Explorer v2 replay bookkeeping: last frame a new place was
-        // archived (stall detection), and the replay prefix state (None
-        // outside a replay prefix).
-        let last_new_place_frame = episode_start_frame;
-        let replay_prefix: Option<ReplayPrefix> = match &config.phase {
-            EpisodePhase::Replay {
-                target, actions, ..
-            } => Some(ReplayPrefix {
-                target: *target,
-                pre_place: None,
-                pre_seen: false,
-                #[cfg(feature = "snapshot")]
-                actions: if snapshot_restore_mode {
-                    std::collections::VecDeque::new()
-                } else {
-                    std::collections::VecDeque::from(actions.clone())
-                },
-                #[cfg(not(feature = "snapshot"))]
-                actions: std::collections::VecDeque::from(actions.clone()),
-                match_streak: 0,
-                delivered_frame: None,
-                prefix_done_frame: None,
-                finished: false,
-            }),
-            EpisodePhase::Confirm {
-                target,
-                pre,
-                actions,
-            } => Some(ReplayPrefix {
-                target: *target,
-                pre_place: Some(*pre),
-                pre_seen: false,
-                actions: std::collections::VecDeque::from(actions.clone()),
-                match_streak: 0,
-                delivered_frame: None,
-                prefix_done_frame: None,
-                finished: false,
-            }),
-            EpisodePhase::Live { .. } => None,
-        };
-        let replay_landed_frame: Option<u64> = None;
-        let config_phase_target: Option<crate::input::archive::PlaceKey> = match &config.phase {
-            EpisodePhase::Replay { target, .. } | EpisodePhase::Confirm { target, .. } => {
-                Some(*target)
-            }
-            EpisodePhase::Live { .. } => None,
-        };
-        let allow_stall = trigger_stall
-            || matches!(config.phase, EpisodePhase::Replay { .. }) && config_phase_target.is_some();
         // Archetypes whose clicks reacted, for the surface's Learned
         // tier, fed by the scheduler's reaction records.
         let explorer_learned: std::collections::BTreeSet<Vec<usize>> =
@@ -1688,35 +1307,19 @@ impl<'a> RunCtx<'a> {
             .map(explorer_code_chords_pads)
             .unwrap_or_default();
         if explorer_bot {
-            let mut queue = crate::input::deliver::ActionQueue::default();
-            queue.set_frame_base(episode_start_frame);
+            let queue = crate::input::deliver::ActionQueue::default();
             app.insert_resource(queue);
-            if explorer_archive.is_none() {
-                *explorer_archive = Some(crate::input::archive::Archive::default());
-            }
-            let known_autonomous = explorer_archive
-                .as_ref()
-                .map(|archive| archive.autonomous_resources().clone())
-                .unwrap_or_default();
-            place_tracker = crate::input::archive::PlaceTracker::with_autonomous(known_autonomous);
         }
 
         LoopState {
             explorer_bot,
             reaction_detector,
             scheduler,
-            place_tracker,
             ingested,
             explorer_seen,
-            explorer_places,
+            visited_milestones,
             explorer_last_reaction_frame,
             explorer_last_probe_frame,
-            action_contexts,
-            last_new_place_frame,
-            replay_prefix,
-            replay_landed_frame,
-            config_phase_target,
-            allow_stall,
             explorer_learned,
             tiers,
             code_chords_pads,
@@ -1736,11 +1339,8 @@ impl<'a> RunCtx<'a> {
     fn run_prelude(&mut self, app: &mut App, loop_state: &mut LoopState) -> bool {
         let Self {
             scenario,
-            #[cfg(feature = "snapshot")]
-            snapshot_to_restore,
             run_phase,
             tps,
-            episode_start_frame,
             start,
             settle_outcome,
             state_trace,
@@ -1752,8 +1352,6 @@ impl<'a> RunCtx<'a> {
             ensured_echo,
             #[cfg(feature = "ensure")]
             ensure_apply_error,
-            replay_phase,
-            episode_signal,
             crash_detected,
             ..
         } = self;
@@ -1764,11 +1362,9 @@ impl<'a> RunCtx<'a> {
             ..
         } = loop_state;
         let tps = *tps;
-        let episode_start_frame = *episode_start_frame;
-        let replay_phase = *replay_phase;
         // ---- Settle prelude (issue #299, settle_assets only) ----
         // The UNRECORDED pre-frame-0 phase: first (Startup) zero-delta
-        // update, T1 ensure, replay snapshot restore, then zero-delta
+        // update, T1 ensure, then zero-delta
         // settle updates until the game marks PlaytestSettleReady —
         // or the wall-clock deadline expires (GATING violation, never
         // a silent pass). Non-settle scenarios skip ALL of this
@@ -1785,7 +1381,7 @@ impl<'a> RunCtx<'a> {
         });
         if scenario.settle_assets {
             sinks::assert_log_bridge_level();
-            sinks::set_current_frame(episode_start_frame);
+            sinks::set_current_frame(0);
             // Scheduled harness systems (oracles, bots, delivery,
             // UI liveness) stand down for every prelude update.
             app.insert_resource(SettlePreludeActive);
@@ -1827,19 +1423,6 @@ impl<'a> RunCtx<'a> {
                     }
                 }
             }
-            // Replay snapshot restore: same point as the plain loop's
-            // `i == 0` block (after the first update, before settle).
-            // A restore failure hands back to the episode driver
-            // (ordinary input-replay fallback) WITHOUT a settle phase:
-            // the fallback re-runs and settles there.
-            #[cfg(feature = "snapshot")]
-            if !*settle_abort {
-                let snapshot = snapshot_to_restore.take();
-                if snapshot.is_some_and(|s| s.restore_verified(app.world_mut()).is_err()) {
-                    *episode_signal = EpisodeSignal::SnapshotFallback;
-                    *settle_abort = true;
-                }
-            }
             if !*settle_abort {
                 // The settle loop: hook check, deadline check, another
                 // zero-delta update — in that order, every iteration.
@@ -1859,9 +1442,9 @@ impl<'a> RunCtx<'a> {
                         .get_resource::<PlaytestSettleReady>()
                         .and_then(|h| h.failure_reason().map(str::to_string));
                     if hook_ready {
-                        // Ready: pre-settle exit. Hook state is per-episode
-                        // (a fresh App starts Pending); only a same-episode
-                        // snapshot restore can carry `ready` over.
+                        // Ready: pre-settle exit. Hook state starts Pending
+                        // and is insert-if-absent, so a game that re-marks
+                        // readiness keeps a ready hook.
                         break (crate::state::SettleResult::Quiet, true, false);
                     }
                     if let Some(reason) = hook_failure {
@@ -1870,7 +1453,7 @@ impl<'a> RunCtx<'a> {
                                 Rule::SettleFailed,
                                 "settle",
                                 format!("the game marked the settle phase failed: {reason}"),
-                                episode_start_frame,
+                                0,
                             );
                         }
                         break (crate::state::SettleResult::Failed, true, true);
@@ -1888,7 +1471,7 @@ impl<'a> RunCtx<'a> {
                                      cooperative wall-clock guard checked between \
                                      settle updates"
                                 ),
-                                episode_start_frame,
+                                0,
                             );
                         }
                         break (crate::state::SettleResult::Timeout, false, true);
@@ -1913,17 +1496,13 @@ impl<'a> RunCtx<'a> {
                 });
                 *settle_abort |= failed_now;
             }
-            // Disarm: restore the simulated-time strategy, stand the
-            // scheduled systems back up, resume log capture (unless a
-            // replay episode holds its own longer-lived suppression).
+            // Disarm: restore the simulated-time strategy and stand the
+            // scheduled systems back up.
             app.world_mut()
                 .insert_resource(TimeUpdateStrategy::ManualDuration(
                     std::time::Duration::from_secs_f64(1.0 / tps as f64),
                 ));
             app.world_mut().remove_resource::<SettlePreludeActive>();
-            if !replay_phase {
-                sinks::suppress_capture(false);
-            }
             // Settle time must not inflate `wall_time_s` or any
             // wall-budget consumption (r1 D2): re-base the origin.
             *start = std::time::Instant::now();
@@ -1945,8 +1524,6 @@ impl<'a> RunCtx<'a> {
         loop_state: &mut LoopState,
     ) -> StepOutcome<Vec<String>> {
         let Self {
-            #[cfg(feature = "snapshot")]
-            snapshot_to_restore,
             input_trace,
             state_trace,
             #[cfg(feature = "ensure")]
@@ -1955,7 +1532,6 @@ impl<'a> RunCtx<'a> {
             ensured_echo,
             #[cfg(feature = "ensure")]
             ensure_apply_error,
-            episode_signal,
             crash_detected,
             ..
         } = self;
@@ -2006,15 +1582,6 @@ impl<'a> RunCtx<'a> {
                 Ok(echoes) => *ensured_echo = Some(echoes),
                 Err(e) => {
                     *ensure_apply_error = Some(e);
-                    return StepOutcome::Break;
-                }
-            }
-        }
-        #[cfg(feature = "snapshot")]
-        if i == 0 {
-            if let Some(snapshot) = snapshot_to_restore.as_ref() {
-                if snapshot.restore_verified(app.world_mut()).is_err() {
-                    *episode_signal = EpisodeSignal::SnapshotFallback;
                     return StepOutcome::Break;
                 }
             }
@@ -2077,16 +1644,9 @@ impl<'a> RunCtx<'a> {
     ) -> StepOutcome<()> {
         let Self {
             scenario,
-            config,
-            confirm_phase,
-            #[cfg(feature = "snapshot")]
-            snapshot_restore_mode,
-            carry,
             tps,
             oracles,
             record_digest,
-            episode_start_frame,
-            total_ticks,
             #[cfg(feature = "input-readers")]
             lw_declared,
             #[cfg(feature = "input-readers")]
@@ -2107,12 +1667,7 @@ impl<'a> RunCtx<'a> {
             capture_rig,
             #[cfg(feature = "screen")]
             capture_engine,
-            explorer_archive,
             coverage_summary,
-            snapshot_restored,
-            episode_signal,
-            stalled_at_budget_end,
-            replay_abandoned_at_budget_end,
             #[cfg(feature = "screen")]
             issued_explore_captures,
             ..
@@ -2121,18 +1676,11 @@ impl<'a> RunCtx<'a> {
             explorer_bot,
             reaction_detector,
             scheduler,
-            place_tracker,
             ingested,
             explorer_seen,
-            explorer_places,
+            visited_milestones,
             explorer_last_reaction_frame,
             explorer_last_probe_frame,
-            action_contexts,
-            last_new_place_frame,
-            replay_prefix,
-            replay_landed_frame,
-            config_phase_target,
-            allow_stall,
             explorer_learned,
             tiers,
             code_chords_pads,
@@ -2146,58 +1694,30 @@ impl<'a> RunCtx<'a> {
             ..
         } = loop_state;
         let explorer_bot = *explorer_bot;
-        let allow_stall = *allow_stall;
-        let confirm_phase = *confirm_phase;
         let tps = *tps;
-        let episode_start_frame = *episode_start_frame;
-        let snapshot_restored = *snapshot_restored;
         let record_digest = *record_digest;
-        let total_ticks = *total_ticks;
         #[cfg(feature = "takeover")]
         let ui_recapture_interval = *ui_recapture_interval;
         #[cfg(feature = "screen")]
         let capture_rig_attached = *capture_rig_attached;
-        #[cfg(feature = "snapshot")]
-        let snapshot_restore_mode = *snapshot_restore_mode;
         // Explorer v2: observe the settled frame, then feed the
         // scheduler — closed reaction records first (learning),
         // then planning and emission when the devices are free.
         if explorer_bot {
-            let mut queue_idle = app
+            let queue_idle = app
                 .world()
                 .get_resource::<crate::input::deliver::ActionQueue>()
                 .is_some_and(|q| q.is_idle());
-            // Replay prefix: push the next concrete archived action as
-            // the queue drains (replay actions bypass the scheduler).
-            let mut replay_action_pushed = false;
-            if let Some(prefix) = replay_prefix.as_mut() {
-                if queue_idle && !place_tracker.action_response_pending() {
-                    if let Some(action) = prefix.actions.pop_front() {
-                        if let Some(mut queue) = app
-                            .world_mut()
-                            .get_resource_mut::<crate::input::deliver::ActionQueue>()
-                        {
-                            queue.push(action);
-                        }
-                        queue_idle = false;
-                        replay_action_pushed = true;
-                    }
-                }
-            }
             let idle_gap_ok = reaction_detector
                 .last_closed_frame()
                 .is_none_or(|closed| frame >= closed + EMIT_IDLE_GAP);
             // No emit before the idle warm-up — startup layout and
             // idle animation would otherwise be charged to the first
             // action.
-            let warmed = frame >= episode_start_frame + EMIT_WARMUP_FRAMES;
+            let warmed = frame >= EMIT_WARMUP_FRAMES;
             // The scheduler plans whenever the queue is idle and the
             // detector is ready, on this frame's fresh surface.
-            let want_plan = warmed
-                && queue_idle
-                && replay_prefix.is_none()
-                && reaction_detector.is_idle()
-                && idle_gap_ok;
+            let want_plan = warmed && queue_idle && reaction_detector.is_idle() && idle_gap_ok;
             // Declared chords and pads, re-read every frame: the
             // readers' declarations may land mid-run.
             #[cfg(feature = "input-readers")]
@@ -2219,144 +1739,20 @@ impl<'a> RunCtx<'a> {
                     )
                 },
             );
-            // Place archive: track the state configuration, compute the
-            // quantized content digest, and record the place with the
-            // delivered action log. Recording does not feed back into
-            // the bot's decisions or the reaction detector.
-            let place = crate::input::archive::compute_place_key(
-                app.world_mut(),
-                &mut *place_tracker,
-                &ran_states,
-                surface.screen,
-            );
-            let place_key = place.key;
-            let place_state_key = place.state_key();
-            if let Some(context) = action_contexts.front_mut() {
-                if context.target_place.is_none() && place_state_key != context.pre_place {
-                    context.target_place = Some(place_state_key);
-                }
-            }
-            if replay_action_pushed {
-                place_tracker.mark_action();
-            }
-            let remapped_targets = if !confirm_phase {
-                if let Some(archive) = explorer_archive.as_mut() {
-                    archive.note_autonomous_resources(place_tracker.autonomous_resources())
-                } else {
-                    std::collections::BTreeMap::new()
-                }
-            } else {
-                std::collections::BTreeMap::new()
-            };
-            if let Some(prefix) = replay_prefix.as_mut() {
-                update_replay_target(prefix, &remapped_targets);
-            }
-            if let Some(prefix) = replay_prefix.as_mut() {
-                // The replay timeout clock starts once the concrete
-                // prefix has finished delivering (queue drained and
-                // nothing left to push). It must NOT wait for the
-                // post-action response window: that window is part of
-                // settling, not of delivering, and delaying the clock
-                // would let a dead replay outlive its timeout (and the
-                // shared budget).
-                if queue_idle && prefix.actions.is_empty() && prefix.delivered_frame.is_none() {
-                    prefix.delivered_frame = Some(frame);
-                }
-                // Match waiting starts once the last action's response
-                // window is over too, so delayed writes are already
-                // attributed before the target place is compared.
-                if queue_idle
-                    && !place_tracker.action_response_pending()
-                    && prefix.prefix_done_frame.is_none()
-                {
-                    prefix.prefix_done_frame = Some(frame);
-                }
-                let compare_key = if confirm_phase {
-                    place_state_key
-                } else {
-                    place_key
-                };
-                if prefix.prefix_done_frame.is_some() {
-                    if let Some(pre) = prefix.pre_place {
-                        if compare_key == pre {
-                            prefix.pre_seen = true;
-                        }
-                    }
-                    if queue_idle {
-                        if compare_key == prefix.target {
-                            prefix.match_streak += 1;
-                            if prefix.match_streak >= MATCH_SETTLE_FRAMES {
-                                *replay_landed_frame = Some(frame);
-                                prefix.finished = true;
-                            }
-                        } else {
-                            prefix.match_streak = 0;
-                        }
-                    } else {
-                        prefix.match_streak = 0;
-                    }
-                    if replay_landed_frame.is_none()
-                        && prefix.delivered_frame.is_some_and(|delivered| {
-                            frame.saturating_sub(delivered) >= MATCH_TIMEOUT_FRAMES
-                        })
-                    {
-                        prefix.finished = true;
-                    }
-                }
-            }
-            if replay_prefix.is_none() {
-                if let Some(archive) = explorer_archive.as_mut() {
-                    #[cfg(feature = "snapshot")]
-                    let is_new_place = if scenario.snapshot_replay {
-                        let log_owned: Vec<_> = app
-                            .world()
-                            .get_resource::<crate::input::deliver::ActionQueue>()
-                            .map(|q| q.log.clone())
-                            .unwrap_or_default();
-                        archive.record_identity_with_snapshot(place, frame, &log_owned, || {
-                            crate::snapshot::capture(app.world_mut()).ok()
-                        })
-                    } else {
-                        let empty: &[crate::input::deliver::ActionRecord] = &[];
-                        let log = app
-                            .world()
-                            .get_resource::<crate::input::deliver::ActionQueue>()
-                            .map_or(empty, |q| &q.log);
-                        archive.record_identity(place, frame, log)
-                    };
-                    #[cfg(not(feature = "snapshot"))]
-                    let is_new_place = {
-                        let empty: &[crate::input::deliver::ActionRecord] = &[];
-                        let log = app
-                            .world()
-                            .get_resource::<crate::input::deliver::ActionQueue>()
-                            .map_or(empty, |q| &q.log);
-                        archive.record_identity(place, frame, log)
-                    };
-                    if is_new_place {
-                        *last_new_place_frame = frame;
-                        // Free-walkthrough auto-captures: the
-                        // explorer's first reach of a new
-                        // place is exactly the "see what the
-                        // bot saw" moment; enqueue a shot up
-                        // to the authored cap (N). Counting
-                        // only NEW places means revisits cost
-                        // nothing and the cap bounds the
-                        // run's screenshots by exploration
-                        // novelty, not visitation.
-                        #[cfg(feature = "screen")]
-                        if let Some(cap_n) = scenario.explore_captures {
-                            if (*issued_explore_captures as usize) < cap_n {
-                                *issued_explore_captures += 1;
-                                let ordinal = *issued_explore_captures as usize;
-                                if let Some(engine) = capture_engine.as_mut() {
-                                    engine.request_place_capture(
-                                        ordinal,
-                                        frame,
-                                        EXPLORE_CAPTURE_SETTLE_FRAMES,
-                                    );
-                                }
-                            }
+            // Visited-milestones novelty: a fresh screen key is the
+            // "see what the bot saw" moment for auto-captures.
+            if visited_milestones.insert(surface.screen) {
+                #[cfg(feature = "screen")]
+                if let Some(cap_n) = scenario.explore_captures {
+                    if (*issued_explore_captures as usize) < cap_n {
+                        *issued_explore_captures += 1;
+                        let ordinal = *issued_explore_captures as usize;
+                        if let Some(engine) = capture_engine.as_mut() {
+                            engine.request_place_capture(
+                                ordinal,
+                                frame,
+                                EXPLORE_CAPTURE_SETTLE_FRAMES,
+                            );
                         }
                     }
                 }
@@ -2373,46 +1769,6 @@ impl<'a> RunCtx<'a> {
                         explorer_learned.insert(archetype.clone());
                     }
                 }
-                let action_context = action_contexts.pop_front();
-                if let Some(candidate_key) = scheduler.take_key_reaction() {
-                    if !confirm_phase {
-                        if let Some(context) = action_context {
-                            if let Some(target) = context.target_place {
-                                if target != context.pre_place {
-                                    let log: Vec<crate::input::deliver::ActionRecord> = app
-                                        .world()
-                                        .get_resource::<crate::input::deliver::ActionQueue>()
-                                        .map(|q| q.log.clone())
-                                        .unwrap_or_default();
-                                    let reacting_action = record.action.clone();
-                                    let pos = log.iter().rposition(|r| {
-                                        r.error.is_none() && r.action == reacting_action
-                                    });
-                                    let prefix: Vec<_> = match pos {
-                                        Some(pos) => log[..pos]
-                                            .iter()
-                                            .filter(|r| r.error.is_none())
-                                            .map(|r| r.action.clone())
-                                            .collect(),
-                                        None => log
-                                            .iter()
-                                            .filter(|r| r.error.is_none())
-                                            .map(|r| r.action.clone())
-                                            .collect(),
-                                    };
-                                    carry.reaction_claims.push(ReactionClaim {
-                                        candidate_key,
-                                        epoch: config.epoch,
-                                        pre_place: context.pre_place,
-                                        target,
-                                        prefix,
-                                        confirmable: !snapshot_restored,
-                                    });
-                                }
-                            }
-                        }
-                    }
-                }
             }
             *ingested += records.len();
             // Coverage bookkeeping from this frame's fresh surface:
@@ -2427,7 +1783,6 @@ impl<'a> RunCtx<'a> {
                     })
                     .or_insert(candidate.evidence);
             }
-            explorer_places.insert(surface.screen);
             if records.iter().any(|r| r.reacted()) {
                 *explorer_last_reaction_frame = Some(i);
             }
@@ -2446,18 +1801,6 @@ impl<'a> RunCtx<'a> {
                         .get_resource_mut::<crate::input::deliver::ActionQueue>()
                     {
                         queue.push(work.action);
-                    }
-                    place_tracker.mark_action();
-                    if !confirm_phase {
-                        action_contexts.push_back(PendingActionContext {
-                            pre_place: place_state_key,
-                            target_place: None,
-                        });
-                    }
-                    if replay_prefix.is_none() {
-                        if let Some(archive) = explorer_archive.as_mut() {
-                            archive.mark_explored(place_key);
-                        }
                     }
                 }
             }
@@ -2504,79 +1847,12 @@ impl<'a> RunCtx<'a> {
             // Publish partial coverage every frame so a mid-run panic
             // still carries the coverage accrued so far.
             *coverage_summary = Some(explorer_coverage(
-                explorer_places.len(),
+                visited_milestones.len(),
                 explorer_seen,
                 scheduler.tried_keys(),
                 scheduler.reacted_keys(),
                 scheduler.tried_kinds(),
-                (0, 0, 0),
             ));
-        }
-        // Replay prefix outcome: on a landed place, reset the
-        // exploration state fresh and resume live exploration in this
-        // same App; on timeout, end the episode as abandoned.
-        if replay_prefix.as_ref().is_some_and(|p| p.finished) {
-            let landed = replay_landed_frame.is_some();
-            let reached_pre = replay_prefix.as_ref().is_some_and(|p| p.pre_seen);
-            *replay_prefix = None;
-            if confirm_phase {
-                if let Some(mut state) = app.world_mut().get_resource_mut::<RunState>() {
-                    state.frame += 1;
-                }
-                *episode_signal = EpisodeSignal::ConfirmFinished {
-                    reached_target: landed,
-                    reached_pre,
-                };
-                return StepOutcome::Break;
-            }
-            if landed {
-                if let Some(archive) = explorer_archive.as_mut() {
-                    if let Some(prefix) = &config_phase_target {
-                        archive.mark_replay_landed(*prefix);
-                        #[cfg(feature = "snapshot")]
-                        if snapshot_restore_mode {
-                            archive.mark_snapshot_used(*prefix);
-                        }
-                    }
-                }
-                app.world_mut().remove_resource::<ReplayPrefixActive>();
-                sinks::suppress_capture(false);
-                *reaction_detector = crate::input::reaction::ReactionDetector::default();
-                *scheduler = crate::input::scheduler::Scheduler::default();
-                explorer_learned.clear();
-                *ingested = 0;
-                *last_new_place_frame = frame;
-            } else {
-                if let Some(mut state) = app.world_mut().get_resource_mut::<RunState>() {
-                    state.frame += 1;
-                }
-                *replay_abandoned_at_budget_end = i + 1 >= total_ticks;
-                #[cfg(feature = "snapshot")]
-                let signal = if snapshot_restore_mode {
-                    EpisodeSignal::SnapshotFallback
-                } else {
-                    EpisodeSignal::ReplayAbandoned
-                };
-                #[cfg(not(feature = "snapshot"))]
-                let signal = EpisodeSignal::ReplayAbandoned;
-                *episode_signal = signal;
-                return StepOutcome::Break;
-            }
-        }
-        // Live stall: no new place for STALL_WINDOW_FRAMES and an
-        // under-explored frontier exists -> hand back to the episode
-        // driver for replay.
-        if replay_prefix.is_none()
-            && allow_stall
-            && frame.saturating_sub(*last_new_place_frame) >= STALL_WINDOW_FRAMES
-            && explorer_archive.as_ref().is_some_and(|a| a.has_frontier())
-        {
-            if let Some(mut state) = app.world_mut().get_resource_mut::<RunState>() {
-                state.frame += 1;
-            }
-            *stalled_at_budget_end = i + 1 >= total_ticks;
-            *episode_signal = EpisodeSignal::Stalled;
-            return StepOutcome::Break;
         }
         // Detection half of the defense: a level still lowered
         // after app.update() means a game system re-blinds every
@@ -2685,14 +1961,12 @@ impl<'a> RunCtx<'a> {
         // systems; only post-update observation sees the whole
         // frame, including the final one). See `crate::oracle`
         // and the invariant_eval module docs.
-        if replay_prefix.is_none() {
-            crate::oracles::check_finite_transforms(app.world_mut());
-            crate::oracles::report_runaway_bounds(app.world_mut());
-            crate::invariant_eval::evaluate_invariants(app.world_mut());
-            let ctx = crate::oracle::FrameCtx { frame, tps };
-            for oracle in oracles.iter_mut() {
-                oracle.record(app, &ctx);
-            }
+        crate::oracles::check_finite_transforms(app.world_mut());
+        crate::oracles::report_runaway_bounds(app.world_mut());
+        crate::invariant_eval::evaluate_invariants(app.world_mut());
+        let ctx = crate::oracle::FrameCtx { frame, tps };
+        for oracle in oracles.iter_mut() {
+            oracle.record(app, &ctx);
         }
         #[cfg(feature = "input-readers")]
         {
@@ -2772,39 +2046,23 @@ impl<'a> RunCtx<'a> {
 
     fn finish_loop(&mut self, loop_state: LoopState) {
         let Self {
-            config,
-            confirm_phase,
-            carry,
-            coverage_summary,
-            ..
+            coverage_summary, ..
         } = self;
-        let confirm_phase = *confirm_phase;
         let LoopState {
             explorer_bot,
             scheduler,
             explorer_seen,
-            explorer_places,
+            visited_milestones,
             ..
         } = loop_state;
         if explorer_bot {
             *coverage_summary = Some(explorer_coverage(
-                explorer_places.len(),
+                visited_milestones.len(),
                 &explorer_seen,
                 scheduler.tried_keys(),
                 scheduler.reacted_keys(),
                 scheduler.tried_kinds(),
-                (0, 0, 0),
             ));
-            if !confirm_phase {
-                carry.coverage_inputs = Some(CoverageInputs {
-                    epoch: config.epoch,
-                    places: explorer_places.len(),
-                    seen: explorer_seen.clone(),
-                    tried: scheduler.tried_keys().clone(),
-                    reacted: scheduler.reacted_keys().clone(),
-                    tried_kinds: scheduler.tried_kinds().clone(),
-                });
-            }
         }
     }
 
@@ -2824,7 +2082,7 @@ impl<'a> RunCtx<'a> {
             self.total_ticks
         };
         for i in 0..total_ticks {
-            let frame = self.episode_start_frame + i;
+            let frame = i;
             let ran_states = match self.step(app, i, frame, &mut loop_state) {
                 StepOutcome::Continue(states) => states,
                 StepOutcome::Break => break,
@@ -2839,14 +2097,10 @@ impl<'a> RunCtx<'a> {
         self.finish_loop(loop_state);
     }
 
-    fn finalize(self, app: &mut App) -> Result<(PlaytestReport, EpisodeSignal), ScenarioError> {
+    fn finalize(self, app: &mut App) -> Result<PlaytestReport, ScenarioError> {
         let Self {
             scenario,
-            config,
-            confirm_phase,
             tps,
-            archive_slot,
-            carry,
             capability_census,
             mut oracles,
             mut input_trace,
@@ -2875,11 +2129,7 @@ impl<'a> RunCtx<'a> {
             ensured_echo,
             #[cfg(feature = "ensure")]
             mut ensure_apply_error,
-            explorer_archive,
             coverage_summary,
-            episode_signal,
-            stalled_at_budget_end,
-            replay_abandoned_at_budget_end,
             issued_explore_captures,
             crash_detected,
             run_phase,
@@ -2891,43 +2141,6 @@ impl<'a> RunCtx<'a> {
             run_phase.set("finalize");
         }
         sinks::set_capture_phase(sinks::CapturePhase::Finalize);
-        app.world_mut().remove_resource::<ReplayPrefixActive>();
-        sinks::suppress_capture(false);
-        let signal = episode_signal;
-        // Run-end audits fire ONLY at the true end of the run: the final
-        // episode. Intermediate episodes (a stalled live episode that will be
-        // followed by a replay, an abandoned replay, or any episode followed
-        // by another) are discarded spans; auditing them with the scenario's
-        // full duration would emit false deadline/vacuity misses. Records from
-        // intermediate episodes still reach the archive and the merged report,
-        // but deadline-style audits are run-scoped judgments over the final
-        // episode's span.
-        let final_episode = !confirm_phase
-            && (crash_detected
-                || match signal {
-                    EpisodeSignal::Completed => true,
-                    EpisodeSignal::ConfirmFinished { .. } => false,
-                    EpisodeSignal::Stalled => {
-                        stalled_at_budget_end
-                            || !explorer_archive.as_ref().is_some_and(|a| a.has_frontier())
-                    }
-                    EpisodeSignal::ReplayAbandoned => replay_abandoned_at_budget_end,
-                    #[cfg(feature = "snapshot")]
-                    EpisodeSignal::SnapshotFallback => replay_abandoned_at_budget_end,
-                });
-        if !final_episode {
-            if let Some(recorder) = app
-                .world_mut()
-                .remove_resource::<crate::progress::ProgressRecorder>()
-            {
-                let mut carried = carry.progress.take().unwrap_or_else(|| {
-                    crate::progress::ProgressRecorder::new(scenario.liveness.progress.clone(), tps)
-                });
-                let mut recorder = recorder;
-                carried.merge_from(&mut recorder);
-                carry.progress = Some(carried);
-            }
-        }
         // The apply-time ensure abort (gate 3, zero-select): the run
         // rejects WITHOUT an ensured block — the echo was never
         // populated. This is the union-or-nothing half that lint can
@@ -2997,26 +2210,13 @@ impl<'a> RunCtx<'a> {
         // last frame are judged on the span they accrued, and run-end
         // misses fire. They report into RunViolations, so they run before
         // it is removed below.
-        if final_episode {
-            let run_end = crate::oracle::RunEnd {
-                invariants: &scenario.invariants,
-                last_frame: state.frame,
-                tps,
-            };
-            for oracle in &mut oracles {
-                oracle.close(app, &run_end);
-            }
-        } else {
-            // Intermediate episodes still judge any episode still open at
-            // this episode's end, so its evidence is not lost. Run-end
-            // audits (deadlines, vacuity, drains) stay final-episode-only.
-            let world = app.world_mut();
-            crate::invariant_eval::close_pairwise_episodes(world);
-            crate::invariant_eval::close_tracks_episodes(world);
-            // Judge the temporal operators' still-open stretches on this
-            // episode's own driver span; the fresh App's machine state is
-            // reset in HeldBooks::restore so spans never merge across Apps.
-            crate::invariant_eval::close_temporal_episodes(world);
+        let run_end = crate::oracle::RunEnd {
+            invariants: &scenario.invariants,
+            last_frame: state.frame,
+            tps,
+        };
+        for oracle in &mut oracles {
+            oracle.close(app, &run_end);
         }
         // Mutated only by the scenario-captures merge below.
         #[cfg_attr(not(feature = "screen"), allow(unused_mut))]
@@ -3039,25 +2239,6 @@ impl<'a> RunCtx<'a> {
         // count, finding summary) — no separate wiring.
         #[cfg(feature = "screen")]
         if let Some(mut capture_violations) = capture_engine_handle {
-            // Capture unfulfilled findings are run-scoped: a capture that
-            // lands in any episode satisfies the authored requirement, so
-            // an intermediate fresh App must not report the captures it did
-            // not reach. The episode driver filters the final episode's
-            // unfulfilled findings against the merged landed rows too.
-            if !final_episode {
-                // Fresh Apps cannot see captures authored for later episodes:
-                // suppress misses that never landed here. A capture that DID
-                // land but could not persist is a real finding and stays.
-                let failed_tags: std::collections::HashSet<&str> = capture_rows
-                    .iter()
-                    .filter(|c| crate::discovery::captures::row_failed(c.status.as_deref()))
-                    .map(|c| c.tag.as_str())
-                    .collect();
-                let unfulfilled = Rule::CaptureUnfulfilled.name().to_string();
-                capture_violations.entries.retain(|(rule, target), _| {
-                    *rule != unfulfilled || failed_tags.contains(target.as_str())
-                });
-            }
             violations.merge(&mut capture_violations);
         }
 
@@ -3103,22 +2284,19 @@ impl<'a> RunCtx<'a> {
         metrics.worst_frame_ms = state.frame_timing.worst_ms;
 
         let entities_observable = state.saw_transform_entity || state.saw_ui_entity;
-        carry.entities_observable |= entities_observable;
 
         // Run-end audits, oracle by oracle: judgments that need the whole
         // run (vacuity, deadlines known only at the end). Like the guards
         // above they may demote a Pass. An audit finding is dropped when a
         // guard above already named the same (rule, target).
-        if final_episode {
-            vacuity_findings(
-                &mut snap,
-                carry.entities_observable,
-                crash_detected,
-                &scenario,
-                state.frame,
-            );
-        }
-        if final_episode {
+        vacuity_findings(
+            &mut snap,
+            entities_observable,
+            crash_detected,
+            &scenario,
+            state.frame,
+        );
+        {
             let run_end = crate::oracle::RunEnd {
                 invariants: &scenario.invariants,
                 last_frame: state.frame,
@@ -3355,9 +2533,6 @@ impl<'a> RunCtx<'a> {
             ..Default::default()
         };
         let verdict = crate::verdict::classify(&outcome_inputs, &snap, escalation, None);
-        let archive = explorer_archive;
-        let archive_summary = archive.as_ref().map(|a| a.summary());
-        *archive_slot = archive;
         let mut report = PlaytestReport {
             schema_version: 2,
             status: verdict.status,
@@ -3418,7 +2593,6 @@ impl<'a> RunCtx<'a> {
             randomness: None,
             effective_seeds: Vec::new(),
             battery_report_path: None,
-            archive: archive_summary,
             coverage: coverage_summary,
             capability_census: Some(capability_census),
             #[cfg(feature = "takeover")]
@@ -3454,7 +2628,7 @@ impl<'a> RunCtx<'a> {
         // summarizes (violations, held_invariants) is final. Uses the
         // SAME escalation context the verdict used, so the counts can
         // never disagree with the status line.
-        if config.finalize {
+        {
             report.compute_finding_summary_with_prelude_gate(
                 scenario.strict_warnings,
                 scenario.liveness.progress.require_surface,
@@ -3549,16 +2723,7 @@ impl<'a> RunCtx<'a> {
                 refuse_mint_on_required_journey(&mut report);
             }
         }
-        if !final_episode {
-            carry.oracle_books = Some(books);
-            for oracle in &mut oracles {
-                if let Some(sweep) = oracle.take_dangling_sweep() {
-                    carry.dangling = Some(sweep);
-                    break;
-                }
-            }
-        }
-        Ok((report, signal))
+        Ok(report)
     }
 }
 
@@ -3640,170 +2805,6 @@ fn refuse_mint_on_required_journey(report: &mut PlaytestReport) {
     }
 }
 
-/// Finalize a merged report against the complete combined violations:
-/// recompute the finding summary, load the issue DB, run the gate, and
-/// mint when opted in. Mirrors `run_scenario_inner`'s tail so a
-/// standalone run and the episode driver share one behavior.
-pub(super) fn finalize_merged_report(
-    report: &mut PlaytestReport,
-    scenario: &Scenario,
-    crash_detected: bool,
-) -> Result<(), ScenarioError> {
-    let escalation = crate::verdict::Escalation::of(scenario);
-    report.issue_gate = None;
-    report.minted_issues = None;
-    for v in report.violations.iter_mut() {
-        v.issue = None;
-    }
-    report.required_journey = scenario.required;
-    let evidence_lost = report.capture_lost > 0
-        || report.log_capture_available == Some(false)
-        || report.log_bridge_available == Some(false);
-    let existing_inconclusive = report
-        .inconclusive_reason
-        .clone()
-        .or_else(|| match &report.status {
-            PlaytestStatus::Inconclusive { reason } => Some(reason.clone()),
-            _ => None,
-        })
-        .or_else(|| evidence_lost.then(|| "evidence lost".to_string()));
-    let (crash_phase, crash_message, crash_location) = match &report.status {
-        PlaytestStatus::Crash {
-            phase,
-            message,
-            location,
-        } if crash_detected => (Some(phase.clone()), message.clone(), location.clone()),
-        _ if crash_detected => (
-            Some("run".to_string()),
-            report
-                .error
-                .clone()
-                .or_else(|| Some("run loop panicked".to_string())),
-            None,
-        ),
-        _ => (None, None, None),
-    };
-    let existing_last_input = match &report.status {
-        PlaytestStatus::GameFailure {
-            last_input: Some(last_input),
-            ..
-        } => Some(last_input.clone()),
-        _ => None,
-    };
-    let inputs = crate::verdict::OutcomeInputs {
-        crashed: crash_detected,
-        crash_phase,
-        crash_message,
-        crash_location,
-        inconclusive: existing_inconclusive,
-        tick: report.frame_count,
-        last_input: report.last_input_text().or(existing_last_input),
-        ..Default::default()
-    };
-    let verdict = crate::verdict::classify(&inputs, &report.violations, escalation, None);
-    report.status = verdict.status;
-    report.inconclusive_reason = verdict.inconclusive_reason;
-    report.compute_finding_summary_with_prelude_gate(
-        scenario.strict_warnings,
-        scenario.liveness.progress.require_surface,
-        scenario.prelude_errors_gate,
-    );
-    let mut issues_load = if scenario.required {
-        None
-    } else {
-        Some(
-            crate::issues::LoadOutcome::resolve(None, scenario.name.as_deref())
-                .map_err(ScenarioError::Rejected)?,
-        )
-    };
-    if let Some(issues_load) = issues_load.as_mut() {
-        if !issues_load.by_fingerprint.is_empty()
-            || !issues_load.dropped_notes.is_empty()
-            || !issues_load.entry_drop_notes.is_empty()
-        {
-            let key = crate::issues::scenario_key(scenario.name.as_deref());
-            let gate = crate::issues::adjudicate(
-                &report.violations,
-                issues_load,
-                &key,
-                scenario.strict_warnings,
-                scenario.liveness.progress.require_surface,
-                scenario.prelude_errors_gate,
-            );
-            for (v, m) in report.violations.iter_mut().zip(gate.matches.iter()) {
-                v.issue = m.clone();
-            }
-            let reopened =
-                crate::verdict::classify(&inputs, &report.violations, escalation, Some(&gate));
-            report.status = reopened.status;
-            report.inconclusive_reason = reopened.inconclusive_reason;
-            report.issue_gate = Some(gate);
-        }
-    }
-    if let Some(issues_load) = issues_load.as_ref() {
-        if !report.status.is_crash()
-            && std::env::var_os(crate::issues::ENV_UPDATE_ISSUES).is_some_and(|v| !v.is_empty())
-        {
-            if let Some(path) = issues_load.path.as_deref() {
-                let key = crate::issues::scenario_key(scenario.name.as_deref());
-                match crate::issues::mint(
-                    path,
-                    &report.violations,
-                    &key,
-                    scenario.strict_warnings,
-                    scenario.liveness.progress.require_surface,
-                    scenario.prelude_errors_gate,
-                    "in_process",
-                ) {
-                    Ok(m) => report.minted_issues = Some(m),
-                    Err(note) => {
-                        report.minted_issues = Some(crate::issues::MintedIssues {
-                            minted: vec![],
-                            updated: vec![],
-                            refused: vec![note],
-                        });
-                    }
-                }
-            } else {
-                report.minted_issues = Some(crate::issues::MintedIssues {
-                    minted: vec![],
-                    updated: vec![],
-                    refused: vec![format!(
-                        "mint refused: no issues file resolvable ({0} not set)",
-                        crate::issues::ENV_ISSUES_FILE
-                    )],
-                });
-            }
-        }
-    }
-    if scenario.required {
-        refuse_mint_on_required_journey(report);
-    }
-    Ok(())
-}
-
-struct ReplayPrefix {
-    target: crate::input::archive::PlaceKey,
-    pre_place: Option<crate::input::archive::PlaceKey>,
-    pre_seen: bool,
-    actions: std::collections::VecDeque<crate::input::action::Action>,
-    match_streak: u32,
-    delivered_frame: Option<u64>,
-    prefix_done_frame: Option<u64>,
-    finished: bool,
-}
-
-fn update_replay_target(
-    prefix: &mut ReplayPrefix,
-    remapped: &std::collections::BTreeMap<
-        crate::input::archive::PlaceKey,
-        crate::input::archive::PlaceKey,
-    >,
-) {
-    if let Some(new_key) = remapped.get(&prefix.target) {
-        prefix.target = *new_key;
-    }
-}
 /// The Leafwing declared-tier LATCH rule (`input-readers`): the
 /// driver captures once and stops re-reading, so it may latch only
 /// on a read worth keeping — one with a NON-PAD row. A pad-only
@@ -3914,32 +2915,6 @@ mod lw_latch_tests {
             super::lw_fresh_read_wins(0, &[]),
             "nothing kept, nothing fresh: a store is a no-op either way"
         );
-    }
-}
-
-#[cfg(test)]
-mod replay_target_rekey_tests {
-    use super::*;
-    use crate::input::archive::PlaceKey;
-
-    #[test]
-    fn active_replay_target_is_updated_by_rekey_mapping() {
-        let old = PlaceKey::new(1, 2, 3);
-        let new = PlaceKey::new(4, 5, 6);
-        let mut prefix = ReplayPrefix {
-            target: old,
-            pre_place: None,
-            pre_seen: false,
-            actions: std::collections::VecDeque::new(),
-            match_streak: 0,
-            delivered_frame: None,
-            prefix_done_frame: None,
-            finished: false,
-        };
-        let mut remapped = std::collections::BTreeMap::new();
-        remapped.insert(old, new);
-        update_replay_target(&mut prefix, &remapped);
-        assert_eq!(prefix.target, new);
     }
 }
 

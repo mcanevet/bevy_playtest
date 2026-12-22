@@ -277,17 +277,6 @@ fn explorer_reaches_the_second_screens_button_and_demotes_the_decoy() {
     let _slot = common::run_slot();
     let mut app = game();
     let _report = run_scenario(&mut app, &scenario()).expect("run completes");
-    let archive = _report
-        .archive
-        .expect("explorer v2 runs carry an archive summary");
-    assert!(
-        archive.places_seen > 0,
-        "explorer must observe at least one place: {archive:?}"
-    );
-    assert!(
-        archive.places_archived > 0,
-        "explorer must archive at least one place: {archive:?}"
-    );
     let coverage = _report.coverage.expect("explorer runs carry coverage");
     assert!(coverage.places_reached >= 2, "{coverage:?}");
     assert!(coverage.candidates_seen >= 2, "{coverage:?}");
