@@ -1,6 +1,11 @@
 # Reference
 
-Public API surface for integrators.
+Public API surface for integrators. The documented supported facade is the
+plugin/battery entry points (`PlaytestPlugin`, `PlaytestDefaultPlugins`,
+`battery::{run, run_and_expect_clean, BatteryConfig}`) plus
+`scenario::Scenario`, root `run_scenario`, `report::PlaytestReport`, root
+`exit_code`, and root `PlaytestSettleReady`; the other public modules are
+advanced or opt-in (see [Architecture](../ARCHITECTURE.md)).
 
 - [Scenario (JSON schema)](scenario-schema.md) — the full grammar:
   bot types, liveness, invariants, scripted input behavior,

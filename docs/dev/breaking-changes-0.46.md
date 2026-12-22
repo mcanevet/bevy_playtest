@@ -15,9 +15,12 @@ The published crate's documented public surface is now:
 - `discovery` (narrowed to report-facing types)
 - `minimize`
 
-Root convenience re-exports `run_scenario`,
-`BatteryConfig`, `PlaytestPlugin`, `PlaytestDefaultPlugins`, `exit_code`, and the
-settle prelude types are unchanged.
+The documented supported facade is `PlaytestPlugin`,
+`PlaytestDefaultPlugins`, `battery::{run, run_and_expect_clean, BatteryConfig}`,
+`scenario::Scenario`, root `run_scenario`, `report::PlaytestReport`, root
+`exit_code`, and root `PlaytestSettleReady` (`Scenario` and `PlaytestReport`
+are not root re-exports). The historical `Pass`/`ReplayPass` labels stay
+reachable under `scenario` but are no longer root re-exports.
 
 ## Migrations
 
@@ -33,12 +36,12 @@ settle prelude types are unchanged.
 | `bevy_playtest::junit::*` | Use `bevy_playtest::report::{xml_escape, reports_to_junit}`. |
 | `bevy_playtest::issues::*` | Removed with the issue DB / mint / flock subsystem. |
 | `bevy_playtest::params::*` | Use `bevy_playtest::scenario::*` (the scenario loader re-exports the params surface). |
-| `bevy_playtest::settle::*` | Use `bevy_playtest::scenario::*` or the existing root re-exports `bevy_playtest::{Pass, PlaytestSettleReady, ReplayPass}`. |
+| `bevy_playtest::settle::*` | Use `bevy_playtest::scenario::*` for `Pass`/`ReplayPass`; `PlaytestSettleReady` remains a root re-export. |
 | `bevy_playtest::motion_compile::*` | Use `bevy_playtest::scenario::compile_into_deltas`. |
 | `bevy_playtest::driver::*` | Module is private; use root `bevy_playtest::run_scenario`. |
-| `bevy_playtest::held::*`, `digest::*`, `injected::*`, `sinks::*`, `summary::*`, `replay::*` | Modules are private; report-facing data remains under `bevy_playtest::report::*`. |
+| `bevy_playtest::held::*`, `digest::*`, `injected::*`, `sinks::*`, `summary::*`, `replay::*` | Modules are private; report-facing data remains under `bevy_playtest::report::*`. The withdrawn replay certifier's `compare`/`Divergence`/`FrameFingerprint` helpers are no longer re-exported; `StateDigest` remains for `record_digest`. |
 | `bevy_playtest::ensure::*`, `episode::*`, `invariant_eval::*` | Implementation detail; no public replacement. |
-| `bevy_playtest::discovery` internal submodules (`bei`, `lw`, `source_scan`, `capture_rig`, `provenance`, `unconsumed_messages`, `captures`) | Implementation detail; report-facing discovery types remain under `bevy_playtest::discovery` (and report fields under `bevy_playtest::report`). |
+| `bevy_playtest::discovery` internal submodules (`bei`, `lw`, `source_scan`, `capture_rig`, `provenance`, `unconsumed_messages`, `captures`) | Implementation detail; report-facing discovery types remain under `bevy_playtest::discovery` (`report` fields are typed through them but `report` does not re-export them). |
 
 ## Scheduling
 
