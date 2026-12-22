@@ -2488,7 +2488,11 @@ fn run_scenario_guarded(
     let coverage_summary = coverage_summary.into_inner();
     let learned_summary = learned_summary.into_inner();
     let crash_detected = loop_result.is_err();
-    run_phase.set("finalize");
+    // A caught loop/settle panic keeps the phase that was active when it
+    // fired (setup/prelude/run); only a completed loop enters finalize.
+    if !crash_detected {
+        run_phase.set("finalize");
+    }
     sinks::set_capture_phase(sinks::CapturePhase::Finalize);
     app.world_mut().remove_resource::<ReplayPrefixActive>();
     sinks::suppress_capture(false);
