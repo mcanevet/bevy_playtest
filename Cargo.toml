@@ -31,11 +31,6 @@ exclude = ["fixtures", "fuzz"]
 # only unifies bevy_ecs/app/transform/input into the consumer's graph.
 bevy_app = { version = "0.20.1", default-features = false, features = ["std"] }
 bevy_reflect = { version = "0.20.1", default-features = false, features = ["std"] }
-# DynamicWorld snapshots for reflect-complete game worlds (the `snapshot`
-# feature, src/snapshot.rs). Optional so the narrow in-process graph is
-# unchanged unless the feature is opted into; under `takeover` the full
-# `bevy` meta-crate already brings the same pinned crate.
-bevy_world_serialization = { version = "0.20.1", default-features = false, optional = true }
 # bevy_ecs gets an explicit "bevy_reflect": the always-compiled state-digest
 # module uses `bevy_ecs::reflect` (AppTypeRegistry, ReflectComponent).
 # Today the feature is also enabled transitively via bevy_input/bevy_reflect,
@@ -391,7 +386,6 @@ takeover = [
     "bevy_ui/bevy_picking",
     "bevy_ecs/serialize",
     "bevy_math/serialize",
-    "snapshot",
 ]
 
 # QUARANTINED (non-default, opt-in only): captures/screen/render are
@@ -434,12 +428,6 @@ screen = [
 # Chains `bevy_ecs/serialize`: BEI's declared rows carry raw `Entity`
 # ids, which only serialize under that flag.
 input-readers = ["in-process", "bevy_ecs/serialize"]
-
-# Opt-in DynamicWorld snapshot/restore for reflect-complete game worlds.
-# `bevy_world_serialization` is the pinned Bevy 0.20.1 API; nonzero dependency
-# only for consumers who explicitly enable this feature (takeover already
-# unifies it through the bevy meta-crate).
-snapshot = ["dep:bevy_world_serialization", "bevy_ecs/serialize"]
 
 
 # QUARANTINED (non-default, opt-in only): world-state seeding (`ensure`).

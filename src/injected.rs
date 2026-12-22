@@ -16,9 +16,8 @@
 //!   cameras or game content — the rig tags everything it spawns.
 //!
 //! The fix is one marker, [`HarnessInjected`], attached to every
-//! entity the driver spawns into the game world mid-run, plus
-//! [`is_injected`] (per-entity test) and the enumeration-side
-//! helpers below. The marker module is
+//! entity the driver spawns into the game world mid-run, plus the
+//! enumeration-side helpers below. The marker module is
 //! ALWAYS compiled (the enumerations are), so the exclusion holds
 //! even in builds without the `screen` feature: no entity
 //! carries the marker there, the predicate answers `false` for all,
@@ -38,12 +37,6 @@ use bevy_ecs::prelude::*;
 /// bookkeeping out of every game-state enumeration.
 #[derive(Component, Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct HarnessInjected;
-
-/// Whether `entity` is harness-injected (and therefore must not
-/// count as game state in any enumeration).
-pub fn is_injected(entity: Entity, world: &World) -> bool {
-    world.get::<HarnessInjected>(entity).is_some()
-}
 
 /// How many entities in `world` carry [`HarnessInjected`] — useful
 /// for asserting probe hygiene in tests (and a building block for
@@ -105,9 +98,8 @@ mod tests {
         let mut world = World::new();
         let game = world.spawn(Transform::default()).id();
         let probe = world.spawn((Transform::default(), HarnessInjected)).id();
-        assert!(!is_injected(game, &world));
-        assert!(is_injected(probe, &world));
         assert_eq!(injected_count(&world), 1);
+        let _ = (game, probe);
     }
 
     #[test]

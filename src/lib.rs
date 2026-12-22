@@ -37,15 +37,13 @@ mod rules;
 pub mod scenario;
 mod settle;
 mod sinks;
-#[cfg(feature = "snapshot")]
-pub mod snapshot;
 mod state;
 mod summary;
 mod system_error;
 pub(crate) mod verdict;
 
 /// Convenience re-export: run a scenario, get a report.
-pub use driver::{run_scenario, run_scenario_with_archive};
+pub use driver::run_scenario;
 
 #[cfg(feature = "takeover")]
 pub use battery::BatteryConfig;

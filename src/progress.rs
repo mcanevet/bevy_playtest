@@ -171,45 +171,6 @@ pub struct ProgressRecorder {
 }
 
 impl ProgressRecorder {
-    /// Merge another episode's raw samples into this recorder. Used
-    /// by the episode driver so the merged series is audited once at
-    /// the true run end: earlier-episode stalls still produce findings
-    /// and the exported samples/finding stay consistent. The channels
-    /// are canonicalized to the receiver's order (all episodes run the
-    /// same game and resolve the same surface), remapping each donor
-    /// sample's value vector by channel identity.
-    pub(crate) fn merge_from(&mut self, other: &mut ProgressRecorder) {
-        for unresolved in &other.unresolved {
-            if !self.unresolved.contains(unresolved) {
-                self.unresolved.push(unresolved.clone());
-            }
-        }
-        if !self.initialized && other.initialized {
-            self.channels = other.channels.clone();
-            self.initialized = true;
-        }
-        for channel in &other.channels {
-            if !self.channels.contains(channel) {
-                self.channels.push(channel.clone());
-            }
-        }
-        let remap: Vec<Option<usize>> = other
-            .channels
-            .iter()
-            .map(|c| self.channels.iter().position(|x| x == c))
-            .collect();
-        for sample in other.samples.drain(..) {
-            let mut values = vec![ABSENT_RESOURCE_HASH; self.channels.len()];
-            for (old_idx, value) in sample.values.into_iter().enumerate() {
-                if let Some(new_idx) = remap.get(old_idx).copied().flatten() {
-                    values[new_idx] = value;
-                }
-            }
-            self.samples.push(RawSample { values, ..sample });
-        }
-        self.samples.sort_by_key(|sample| sample.frame);
-    }
-
     /// Quantize the authored periods onto ONE coherent frame grid:
     /// `sample_interval = round(sample_s · tps)` (≥1), then
     /// `window_frames = round(window_s · tps / sample_interval) ·

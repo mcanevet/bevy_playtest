@@ -26,12 +26,9 @@ use super::*;
 // anywhere in the validation campaigns. This module keeps the shared
 // recorder machinery alive for `response` alone.
 //
-// Episode boundaries (explorer v2 fresh Apps) are continuity breaks
-// like gaps: the episode driver closes the episode's open temporal
-// stretches before the next App starts, and HeldBooks::restore clears
-// the carried machines/gaps/worst-sample trace so the fresh App's
-// first observations seed fresh state. Vacuity facts and existence
-// evidence stay carried across the run.
+// A single-App run closes still-open temporal stretches at run end via
+// `close_temporal_episodes`, judging the span that accrued before the
+// run-end audit; there are no cross-App carry/reset boundaries.
 // ---------------------------------------------------------------------------
 
 /// One frame's temporal-operator observation for one invariant
@@ -103,22 +100,6 @@ pub(crate) struct T4Machine {
     last_frame: u64,
     /// The operator phase.
     phase: T4Phase,
-}
-
-#[cfg(test)]
-impl T4Machine {
-    /// Test fixture: an armed response machine carried across a boundary.
-    pub(crate) fn for_test_response_armed() -> Self {
-        Self {
-            last: Some((4.0, 1.0)),
-            last_frame: 60,
-            phase: T4Phase::ResponseArmed {
-                armed_value: 4.0,
-                origin_driver: 1.0,
-                best_fall: 0.0,
-            },
-        }
-    }
 }
 
 /// The operator phasing.

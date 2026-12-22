@@ -89,12 +89,11 @@ pub mod replay;
 pub mod rules;
 pub mod scenario;
 pub mod sinks;
-pub mod snapshot;       #[cfg(feature = "snapshot")]
 pub mod state;
 pub mod summary;
 pub mod sweep;          #[cfg(feature = "takeover")]
 
-pub use driver::{run_scenario, run_scenario_with_archive};
+pub use driver::run_scenario;
 pub use battery::BatteryConfig;                 #[cfg(feature = "takeover")]
 pub use plugin::PlaytestDefaultPlugins;         #[cfg(feature = "takeover")]
 pub use plugin::{exit_code, PlaytestPlugin};    #[cfg(feature = "takeover")]
@@ -117,7 +116,7 @@ to tooling).
 |---|---|---|---|
 | `battery` (`takeover`) | `BUILTIN_BATTERY`, `DEFAULT_TIMEOUT_SECS`, `run`, `run_with_config`, `BatteryConfig`, `BatteryError`, `BatteryOutcome`, `ENV_EXPLORE_CAPTURES`, `ENV_DETRNG_DISABLE`, `ExpectFinding`, `run_and_expect_clean`, `run_and_expect_findings`, `run_and_expect_scoped_findings` | **KEEP** | `battery` |
 | `scenario` | `Scenario`, `BotOverrides`, `BotConfig`, `CaptureSpec`, `CaptureTransition`, `EnsureSpec`, `EnsureEntry`, `EnsureOp`, `MouseClickInput`, `MotionInput`, `TurnToProgram`, `AimAtPointProgram`, `ScrollInput`, `GamepadConnectInput`, `default_pad_name`, `GamepadButtonInput`, `GamepadAxisInput`, `LivenessConfig`, `LivenessMode`, `ProgressMode`, `ProgressConfig`, `RawSurface`, `BACKBONE_KEYS`, `KeyPressInput`, `Invariant`; re-exports from `keys`: `KNOWN_KEY_NAMES`, `normalize_key_name`, `CHORD_MODIFIERS`, `is_chord_modifier`, `normalize_chord_members`; from `validate`: `ScenarioError`, `validate_scenario`, `lint_scenario`, `suggest_similar`, `normalize_mouse_button_name`, `scroll_unit_from_authored`, `KNOWN_MOUSE_BUTTONS`, `KNOWN_GAMEPAD_BUTTONS`, `KNOWN_GAMEPAD_AXES`, `normalize_gamepad_button_name`, `normalize_gamepad_axis_name`, `unknown_gamepad_button_error`, `unknown_gamepad_axis_error`, `unknown_mouse_button_error`, `unknown_key_error` | **KEEP** | `scenario` (move `params` and `motion_compile` entry points under it) |
-| `state` | `PlaytestReport`, `Violations`, `ViolationEntry`, `Metrics`, `ActionEntry`, `InputDeliveryStatus`, `InputTraceEntry`, `CoverageSummary`, `EvidenceCoverage`, `COVERAGE_NEVER_TRIED_CAP`, `StateCoverage`, `StateTypeCoverage`, `EnsuredBlock`, `EnsuredEntryEcho`, `EnsuredEntityRef`, `EscalationContext`, `ArchiveSummary`, `FindingSummary`, `NearMissRow`, `ReportCapture`, `ProgressSample` (re-export), `canonical_target`, `HARNESS_MODE_LINT` | **KEEP semantics, NARROW name** | new `report` façade; `state` becomes private implementation |
+| `state` | `PlaytestReport`, `Violations`, `ViolationEntry`, `Metrics`, `ActionEntry`, `InputDeliveryStatus`, `InputTraceEntry`, `CoverageSummary`, `EvidenceCoverage`, `COVERAGE_NEVER_TRIED_CAP`, `StateCoverage`, `StateTypeCoverage`, `EnsuredBlock`, `EnsuredEntryEcho`, `EnsuredEntityRef`, `EscalationContext`, `FindingSummary`, `NearMissRow`, `ReportCapture`, `ProgressSample` (re-export), `canonical_target`, `HARNESS_MODE_LINT` | **KEEP semantics, NARROW name** | new `report` façade; `state` becomes private implementation |
 | `plugin` (`takeover`) | `PlaytestPlugin`, `PlaytestDefaultPlugins`, `Takeover`, `TakeoverConfig`, `exit_code::{PASS,FAIL,CRASH,CONFIG_ERROR}`, `ENV_SCENARIO`, `ENV_REPORT`, `ENV_HEADLESS`, `ENV_SEED`, `ENV_LINT`, `ENV_ALLOW_MISSING_LOG_CAPTURE`, `ENV_DETRNG_SEED`, `ENV_DETRNG_DISABLE`, `SMOKE_LITERAL`, `HARNESS_MODE_LINT`, `BATTERY_LITERAL`, `smoke_scenario`, `battery_scenario`, `battery_scenario_with_params` | **KEEP** | `plugin` (trim `TakeoverConfig` internals if not needed by users; keep env/plugin contract) |
 | `discovery` | 13 public submodules at analysis time: `a11y_tree`, `bei`, `capture_rig`, `census`, `entities_on_screen`, `lw`, `provenance`, `render_liveness`, `source_scan`, `state_trace`, `surface`, `ui_surface`, `unconsumed_messages`. After the discovery-shrink: `a11y_tree` and `render_liveness` are retired (tests and report fields removed; `render` is now the `capture_rig` render-sub-app presence gate; source-scan chord detector removed; golden count 31, census 76). Items include: bei `BeiBinding`, `BeiDeclaration`, `BeiTapStats`, `BeiRunStat`, `declared_key_pool`, `pressed_keys_this_frame`, `read_declared`, `tap_manager_pipeline`, `reconcile`, `BeiFinding`; capture `phash_4b`; census `CapabilityKind`, `CapabilityStatus`, `CapabilityRow`, `CapabilityCensus`, `run_capability_census`; entities `MAX_ENTITIES_ON_SCREEN`, `EntityOnScreen`, `EntitiesOnScreenDump`, `dump_entities_on_screen`; lw `LwDeclaration`, `LwTapStats`, `read_declared`, `is_pad_row`, `tap_manager_pipeline`, `pressed_keys_this_frame`, `held_inputs_this_frame`, `LwRunEvidence`, `ReconciledLw`, `aggregate_lw_evidence`, `reconcile`, `reconcile_without_liveness`; provenance `TAP_STAGE_MANAGER_PIPELINE`, `ProvenanceGrade`; source_scan env/consts + `SourceScanHit`, `SourceScanResult`, `SourceScanChord`, `ranked_scan_keys`, `scan_root_from_env`, `scan_disabled`, `scan_from_root`; state_trace `ScheduleRun`, `ResourceChange`, `MAX_CHANGE_FRAMES`, `StateTrace`, `StateTraceRecorder`; surface `BuildProfile`, `ContextWitness`, `Evidence`, `SurfaceEntry`, `DiscoveryFindingKind`, `DiscoveryFinding`, `ViolationMeta`, `PairwiseEpisodeMeta`, `PairwiseRosterEntry`, `TracksEpisodeMeta`, `TracksRosterEntry`; ui_surface `InteractableKind`, `WidgetRole`, `Interactable`, `Rect`, `UiSurfaceResult`, `enumerate_ui`, `ArchetypeKey`, `LearnedArchetypes`, `archetype_key`, `enumerate_ui_with`; unconsumed_messages (no pub items itself; feeds report) | **NARROW** | single `discovery` module flattening report-visible types (`surface::*`, `state_trace::*`, `ui_surface::*`, `entities_on_screen::*`, `census::*`, `provenance::{ProvenanceGrade, TAP_STAGE_MANAGER_PIPELINE}`, plus report-field `lw`/`bei` types); implementation modules (`bei`, `lw`, `source_scan`, `capture_rig`, `provenance`, `unconsumed_messages`, `captures`) private. **After the discovery-shrink: `a11y_tree` and `render_liveness` removed.** |
 | `rules` | `FindingRule` enum | **NARROW** | `report::FindingRule`; module private |
@@ -127,9 +126,9 @@ to tooling).
 | `summary` | `ENV_SUMMARY`, `ARTIFACT_DIR`, `requested`, `emit`, `render_summary`, `render_summary_with` | **INTERNAL** | battery-internal rendering; no public module |
 | `params` | `TOKEN_PREFIX`, `TOKEN_SUFFIX`, `ENV_PARAMS`, `ParamSource`, `EffectiveParams`, `Preset`, `builtin_presets`, `register_preset`, `clear_registered_presets`, `find_preset`, `known_presets`, `ScenarioOverrides`, `parse_env_params`, `DocumentParams`, `extract_document_params`, `Prepared`, `prepare`, `apply_bot_overrides`, `scenario_from_document` | **NARROW** | scenario-loader entry points on `scenario`; implementation private |
 | `minimize` | `DEFAULT_MAX_REPLAYS`, `FailureSignature`, `ddmin_minimize`, `ddmin_minimize_with_budget`, `ReplayInputs`, `replay_scenario`, `replay_scenario_with_inputs`, `MinimizeError`, `MinimizeOutcome`, `minimize_failure`, `minimize_failure_with_budget` | **KEEP (narrow)** | keep `minimize` public (documented user workflow); hide pure ddmin/ReplayInputs internals not needed by callers |
-| `snapshot` (`snapshot`) | `SnapshotError`, `WorldSnapshot`, `capture`, `check_reflect_complete` | **KEEP (opt-in)** | keep `snapshot` public (documented feature) |
+| `snapshot` (`snapshot`) | `SnapshotError`, `WorldSnapshot`, `capture`, `check_reflect_complete` | **DELETE** | removed with archive replay |
 | `replay` | `FrameFingerprint`, `Divergence`, `fingerprint_frame`, `compare`, `run_scenario_verified`, `ReplaySeries`, `fingerprint_system` | **NARROW** | `run_scenario_verified`/`ReplaySeries` re-exported through `report`/`scenario` if retained; encoder internals private |
-| `driver` | re-exports `run_scenario`, `run_scenario_with_archive`, `CursorInputResource`, `FrameTimingStats`, `RunState`, plus `RunViolations` (and root `run_scenario*`); internals already private submodules | **NARROW** | module private; root `run_scenario*` stays; result-facing types re-exported via `report` |
+| `driver` | re-exports `run_scenario`, `CursorInputResource`, `FrameTimingStats`, `RunState`, plus `RunViolations` (and root `run_scenario*`); internals already private submodules | **NARROW** | module private; root `run_scenario*` stays; result-facing types re-exported via `report` |
 | `digest` | `StateDigest`, `StateDigestRecorder`, `DigestSnapshot`, `compute_digest`, `resource_is_excluded`, `build_snapshot`, `record_digest_system` | **INTERNAL** | private; needed by tests via unit-test relocation |
 | `ensure` | (public functions only inside private validate module? module exposes no other `pub` items at top level; used via `scenario`/driver) | **INTERNAL** | private |
 | `held` | `HeldInvariant`, `EpisodeHeldStats`, `HeldBookkeeping`, `HeldSources` | **INTERNAL** | private; report carries serialized held data |
@@ -161,9 +160,8 @@ Already-private modules (`oracle`, `oracles`, `progress`, `radio_group`, `system
 5. **`discovery`** — narrowed to the report-visible discovery types only; mechanics
    private. Contents reconciled with the merged discovery shrink.
 6. **`minimize`** — documented failure-shrinking workflow (narrowed).
-7. **`snapshot`** — feature-gated snapshot/restore API (narrowed).
 
-Root re-exports `run_scenario`, `run_scenario_with_archive`, `BatteryConfig`,
+Root re-exports `run_scenario`, `BatteryConfig`,
 `PlaytestPlugin`, `PlaytestDefaultPlugins`, `exit_code` stay as convenience items.
 
 Everything else becomes private (or moves out). Counting deleted tooling modules
@@ -360,7 +358,7 @@ Exact removed/renamed items and one-line migration notes:
 | `bevy_playtest::evaluation::*` | Moved to `bevy_playtest_tooling::evaluation`; use `bevy_playtest_tooling` bin `bevy_playtest_eval`. |
 | `bevy_playtest::sweep::*` (`SweepConfig`, `SweepReport`, `SweepVerdict`, `SweepMember`, `SweepFinding`, `DEFAULT_SWEEP_SEEDS`, `MAX_PARALLEL`, `run_sweep`, `run_sweep_and_gate`) | Moved to unpublished tooling crate; the documented sweep how-to no longer compiles from the published crate. |
 | `bevy_playtest::fuzz::*` and Cargo feature `fuzz` | Removed from published crate; fuzz support lives in tooling/fuzz workspace and `fuzz/Cargo.toml` stops depending on the `fuzz` feature. |
-| `bevy_playtest::state::*` | Use `bevy_playtest::report::*` (`PlaytestReport`, `Violations`, `ViolationEntry`, `Metrics`, `FindingSummary`, `NearMissRow`, `ReportCapture`, `ArchiveSummary`, `Ensured*`, `Coverage*`, `canonical_target`, serialized enums). |
+| `bevy_playtest::state::*` | Use `bevy_playtest::report::*` (`PlaytestReport`, `Violations`, `ViolationEntry`, `Metrics`, `FindingSummary`, `NearMissRow`, `ReportCapture`, `Ensured*`, `Coverage*`, `canonical_target`, serialized enums). |
 | `bevy_playtest::enums::*` | Grammar enums (`BotType`, `InvariantRule`, `CheckOp`, `TargetSelector`, `SpatialFrame`) via `scenario`; result/status enums (`PlaytestStatus`, etc.) via `report`. |
 | `bevy_playtest::rules::FindingRule` | `bevy_playtest::report::FindingRule`. |
 | `bevy_playtest::junit::{xml_escape, reports_to_junit}` | `bevy_playtest::report::{xml_escape, reports_to_junit}`. |
@@ -368,7 +366,7 @@ Exact removed/renamed items and one-line migration notes:
 | `bevy_playtest::summary::*` | Internal; battery still emits summary automatically (`ENV_SUMMARY` documented in `report`/environment docs). |
 | `bevy_playtest::params::*` | Loader helpers re-exported through `scenario` (e.g. `scenario::params` or `scenario::{prepare, scenario_from_document, ScenarioOverrides}`); env token constants via `scenario`. |
 | `bevy_playtest::replay::*` | `run_scenario_verified` / replay report types re-exported via `report`/`scenario`; fingerprint/encoder internals private. |
-| `bevy_playtest::driver::*` | Module private; root `bevy_playtest::{run_scenario, run_scenario_with_archive}` remain; `FrameTimingStats`/`RunState`/`RunViolations`/`CursorInputResource` via `report` if kept in public signatures, otherwise internal. |
+| `bevy_playtest::driver::*` | Module private; root `bevy_playtest::run_scenario` remains; `FrameTimingStats`/`RunState`/`RunViolations`/`CursorInputResource` via `report` if kept in public signatures, otherwise internal. |
 | `bevy_playtest::digest::*`, `::ensure::*`, `::held::*`, `::injected::*`, `::invariant_eval::*`, `::sinks::*`, `::episode::*`, `::motion_compile::*` | Implementation detail; no public replacement. Serialized report fields remain under `report`. |
 | `bevy_playtest::input::action::Action` (was `fuzz`-gated) | No longer public; fuzz tooling owns its action encoding. |
 | `bevy_playtest::discovery::{bei, lw, source_scan, capture_rig, provenance, unconsumed_messages, captures}` | Implementation detail (hidden); report-facing discovery types remain under `discovery`/`report`. |
@@ -381,8 +379,6 @@ Exact removed/renamed items and one-line migration notes:
 - `minimize`: keep `FailureSignature`, `MinimizeError`, `MinimizeOutcome`,
   `minimize_failure*`, `DEFAULT_MAX_REPLAYS`; hide `ddmin_minimize*` and
   `ReplayInputs`/`replay_scenario*` unless a documented caller needs them.
-- `snapshot`: keep `SnapshotError`, `WorldSnapshot`, `capture`,
-  `check_reflect_complete`.
 - `plugin`: keep plugin/env/exit-code contract; any `TakeoverConfig` fields not
   needed by plugin users can be hidden in a follow-up, not part of this breaking
   wave unless required.
@@ -475,7 +471,7 @@ is the Bevy/wgpu ecosystem and ~35 s is a dependency floor.
 | `CARGO_BIN_EXE_*` breaks if demo bins move | ~10 integration suites fail to compile | Keep demo bins in root package in Step A; consolidate only with an explicit test-helper binary-path indirection (symlink/argv[0]) and verify all 18 `CARGO_BIN_EXE_*` names. |
 | Workspace expansion accidentally pulls tooling into CI/package/release | Adds CI minutes; publishes unpublished crate; fixtures lockfile drift | `publish = false`, `exclude = ["fixtures","fuzz"]`, verify `cargo metadata --no-deps` and `cargo package --list`; adjust root `include`; keep tooling out of required lint/nextest archive or measure ≤0 delta. |
 | Release-plz changes version/classification or strips manual breaking note | Breaking-change note lost, wrong bump | Run `release-plz` in dry-run/PR flow; inspect `release-plz.toml` `semver_check`; schedule explicit `0.46.0` release PR with manual `### Breaking changes` and a checked-in `docs/dev/breaking-changes-0.46.md` fallback. |
-| Feature-combination guards break (`in-process`, `input-readers`, `--all-features`) | CI lint guard fails | After moving `fuzz` feature/modules, run `cargo check --locked --no-default-features --features in-process`, `--no-default-features --features input-readers`, `--all-features`; ensure `snapshot`/`takeover` chain unchanged. |
+| Feature-combination guards break (`in-process`, `input-readers`, `--all-features`) | CI lint guard fails | After moving `fuzz` feature/modules, run `cargo check --locked --no-default-features --features in-process`, `--no-default-features --features input-readers`, `--all-features`; ensure the `takeover` feature chain is unchanged. |
 | Removing `pub mod`s breaks `tests/it` external-crate imports | Compile errors across ~30 test files | Inventory in §3: update tests to new façade or relocate white-box tests into `src` unit tests stepwise; `cargo check --all-targets --all-features` after each module batch. |
 | `unnameable_types` / rustdoc warning after narrowing | `cargo doc -D warnings` or clippy fails | Every public field/function type must be reachable through `report`/`scenario`/`discovery`; verify `cargo doc --locked --no-deps --all-features` with `RUSTDOCFLAGS=-D warnings`. |
 | Bin consolidation changes test timing/races via argv[0] dispatch | Flaky subprocess tests | Measure candidate separately; prefer unique symlink paths per test, preserve `current_exe` names; fallback is keep bins and accept only tooling-bin savings. |
@@ -533,7 +529,7 @@ impact can be measured and rolled back independently.
    `junit`, `issues`, `enums`, `params`, `replay`, `driver`, `digest`, `ensure`,
    `held`, `injected`, `invariant_eval`, `sinks`, `episode`, `motion_compile`,
    `summary` → private; re-export needed entry points on `scenario`/`battery`/
-   `report`/`plugin`. Narrow `discovery` per the merged discovery-shrink result and `minimize`/`snapshot`
+   `report`/`plugin`. Narrow `discovery` per the merged discovery-shrink result and `minimize`
    internals.
 3. Update `tests/it` imports to façade-or-internal relocation; update
    `fixtures/known_answer/tests/{measure,mutation}.rs` if `discovery::surface` path

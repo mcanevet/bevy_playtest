@@ -5,8 +5,7 @@
 //! The mechanism in one breath: when the scenario sets
 //! `settle_assets: true`, the driver runs a PRE-frame-0 prelude —
 //! the first (Startup) `app.update()` with zero simulated-time delta,
-//! the T1 `ensure` application, the replay snapshot restore, then
-//! zero-delta updates until the game marks [`PlaytestSettleReady`]
+//! the T1 `ensure` application, then zero-delta updates until the game marks [`PlaytestSettleReady`]
 //! (or a hard wall-clock deadline expires, which is a GATING
 //! violation, never a silent pass) — and only then starts the
 //! recorded tick loop, so recorded frame 0 is the first post-settle

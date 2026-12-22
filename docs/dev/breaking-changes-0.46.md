@@ -14,9 +14,8 @@ The published crate's documented public surface is now:
 - `plugin` (with the `takeover` feature)
 - `discovery` (narrowed to report-facing types)
 - `minimize`
-- `snapshot` (with the `snapshot` feature)
 
-Root convenience re-exports `run_scenario`, `run_scenario_with_archive`,
+Root convenience re-exports `run_scenario`,
 `BatteryConfig`, `PlaytestPlugin`, `PlaytestDefaultPlugins`, `exit_code`, and the
 settle prelude types are unchanged.
 
@@ -28,7 +27,7 @@ settle prelude types are unchanged.
 | `bevy_playtest::evaluation::*` | Moved to the unpublished workspace crate `bevy_playtest_tooling::evaluation`; run `cargo run -p bevy_playtest_tooling --bin bevy_playtest_eval`. |
 | `bevy_playtest::sweep::*` | Moved to the unpublished workspace crate `bevy_playtest_tooling::sweep`; no published-crate replacement. |
 | `bevy_playtest::fuzz::*` and the `fuzz` Cargo feature | Removed from the published crate; fuzz support lives in the unpublished tooling crate and the `fuzz/` package. |
-| `bevy_playtest::state::*` | Use `bevy_playtest::report::*` (`PlaytestReport`, `Violations`, `ViolationEntry`, `Metrics`, `FindingSummary`, `NearMissRow`, `ReportCapture`, `ArchiveSummary`, `Ensured*`, `Coverage*`, serialized enums, `canonical_target`). |
+| `bevy_playtest::state::*` | Use `bevy_playtest::report::*` (`PlaytestReport`, `Violations`, `ViolationEntry`, `Metrics`, `FindingSummary`, `NearMissRow`, `ReportCapture`, `Ensured*`, `Coverage*`, serialized enums, `canonical_target`). |
 | `bevy_playtest::enums::*` | Types are re-exported from `bevy_playtest::report::*`; scenario grammar types are also available through `bevy_playtest::scenario::*`. |
 | `bevy_playtest::rules::*` | Use `bevy_playtest::report::{Rule, FindingRule}`. |
 | `bevy_playtest::junit::*` | Use `bevy_playtest::report::{xml_escape, reports_to_junit}`. |
@@ -36,7 +35,7 @@ settle prelude types are unchanged.
 | `bevy_playtest::params::*` | Use `bevy_playtest::scenario::*` (the scenario loader re-exports the params surface). |
 | `bevy_playtest::settle::*` | Use `bevy_playtest::scenario::*` or the existing root re-exports `bevy_playtest::{Pass, PlaytestSettleReady, ReplayPass}`. |
 | `bevy_playtest::motion_compile::*` | Use `bevy_playtest::scenario::compile_into_deltas`. |
-| `bevy_playtest::driver::*` | Module is private; use root `bevy_playtest::{run_scenario, run_scenario_with_archive}`. |
+| `bevy_playtest::driver::*` | Module is private; use root `bevy_playtest::run_scenario`. |
 | `bevy_playtest::held::*`, `digest::*`, `injected::*`, `sinks::*`, `summary::*`, `replay::*` | Modules are private; report-facing data remains under `bevy_playtest::report::*`. |
 | `bevy_playtest::ensure::*`, `episode::*`, `invariant_eval::*` | Implementation detail; no public replacement. |
 | `bevy_playtest::discovery` internal submodules (`bei`, `lw`, `source_scan`, `capture_rig`, `provenance`, `unconsumed_messages`, `captures`) | Implementation detail; report-facing discovery types remain under `bevy_playtest::discovery` (and report fields under `bevy_playtest::report`). |

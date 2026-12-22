@@ -50,13 +50,10 @@ mod cursor_teleport;
 mod dangling_ref;
 mod doc_examples;
 mod driver_smoke;
-#[cfg(feature = "snapshot")]
-mod dynamic_world_snapshots;
 mod engine_clock_drivers;
 #[cfg(feature = "ensure")]
 mod ensure;
 mod explorer;
-mod explorer_replay;
 mod explorer_scheduler;
 mod fault_injection;
 mod finding_summary;

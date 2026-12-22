@@ -198,7 +198,7 @@ pub(super) fn validate_explore_captures(scenario: &Scenario, errors: &mut Vec<Sc
     // Authoring honesty: the field promises NEW-PLACE auto-captures.
     // Only an ACTIVE explorer bot first-reaches places; any other
     // bot set — and equally a PASSIVE explorer (the driver's
-    // archive machinery runs only for non-passive explorers) —
+    // milestone tracking runs only for non-passive explorers) —
     // makes the promise vacuous. Reject loudly (loud-early
     // doctrine) rather than parsing into a silent no-op (the
     // component-names lesson): a configured-on knob that
@@ -211,7 +211,7 @@ pub(super) fn validate_explore_captures(scenario: &Scenario, errors: &mut Vec<Sc
         errors.push(ScenarioError::Rejected(
             "explore_captures is set but the scenario has no ACTIVE explorer \
              bot — only a non-passive explorer first-reaches new places \
-             (a passive explorer archives nothing), so the promise \
+             (a passive explorer reaches no places), so the promise \
              is vacuous; add a \"type\": \"explorer\" bot without \
              \"passive\": true, or remove the field"
                 .into(),

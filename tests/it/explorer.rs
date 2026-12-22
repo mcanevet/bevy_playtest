@@ -112,8 +112,6 @@ fn explorer_reaches_every_screen_and_reports_it() {
     );
     let coverage = report.coverage.expect("explorer runs carry coverage");
     assert!(coverage.places_reached >= 3, "{coverage:?}");
-    let archive = report.archive.expect("explorer runs carry an archive");
-    assert!(archive.places_seen >= 3, "{archive:?}");
 }
 
 #[test]
@@ -126,7 +124,6 @@ fn non_explorer_runs_carry_no_explorer_summaries() {
     .expect("scenario parses");
     let report = run_scenario(&mut app, &scenario).expect("run completes");
     assert!(report.coverage.is_none());
-    assert!(report.archive.is_none());
 }
 
 #[derive(States, Default, Debug, Clone, PartialEq, Eq, Hash)]

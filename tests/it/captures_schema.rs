@@ -462,7 +462,7 @@ fn explore_captures_typo_key_rejects_at_parse() {
 }
 
 /// r1 BLOCKER 1 fold: a PASSIVE explorer is as vacuous as no
-/// explorer — passive bots archive nothing, so the knob would
+/// explorer — passive bots reach no places, so the knob would
 /// configure itself on and produce zero evidence, zero findings,
 /// zero summary lines: the believed-it-ran failure mode at its
 /// purest. Must reject at lint naming the passivity.

@@ -60,8 +60,8 @@ impl ActionQueue {
         self.pending.push_back(action);
     }
 
-    /// Start the queue's frame clock at `base`, so delivery log frames
-    /// use the run's global frame numbering across episodes.
+    /// Tooling-only seam: start the queue's frame clock at `base` so
+    /// delivery log frames use the caller's frame numbering.
     pub fn set_frame_base(&mut self, base: u64) {
         self.frame = base;
     }

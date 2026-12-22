@@ -403,58 +403,6 @@ impl HeldBooks {
         }
     }
 
-    /// Put carried bookkeeping back into a fresh episode world.
-    /// Only replaces resources the fresh world already has (oracle
-    /// installation inserts them for declared rules), so an
-    /// undeclared family cannot add a resource entity to the world.
-    pub(crate) fn restore(mut self, world: &mut bevy_ecs::world::World) {
-        fn put<B: bevy_ecs::resource::Resource>(world: &mut bevy_ecs::world::World, book: B) {
-            if world.contains_resource::<B>() {
-                world.insert_resource(book);
-            }
-        }
-        // Descriptive episode statistics are folded into the report by
-        // the episode driver from each episode's own report; carrying
-        // them here too would double-count them in the final report.
-        // The verdict bookkeeping (matched sets, open folders, watched
-        // state) is the part the run-end audit must see across episodes.
-        self.pw_book.episode_stats.clear();
-        self.tk_book.episode_stats.clear();
-        // Per-episode held counters are folded into each episode's
-        // report and summed by the episode driver. Reset them here so a
-        // carried book reports only this episode's delta (never a
-        // cumulative total that merge_held would double-count). Verdict
-        // state (matched sets, records, obligation scopes, folders,
-        // facts) stays carried.
-        self.t4_book.frames_matched.clear();
-        self.t4_book.driver_total_advance.clear();
-        // The fresh-App boundary is a continuity break for the L4
-        // temporal machines, like a gap: the previous episode's open
-        // stretches were already closed at its end (the driver's
-        // intermediate-episode cleanup), and the new App's initial
-        // observations must seed fresh machines rather than continue
-        // the old ones (no false stays escape, no stale armed response
-        // firing or being serviced by fresh-App frames, no spans
-        // accruing across the reset). Vacuity facts and existence
-        // verdict state (facts, matched, config_errored,
-        // oracle_error_seen) still stay carried.
-        self.t4_book.machines.clear();
-        self.t4_book.gaps.clear();
-        self.t4_book.worst_sample.clear();
-        // Close carried episode folders before the new App starts: an
-        // open episode from episode N must be judged as its own stretch,
-        // never welded to episode N+1 frames (even at contiguous global
-        // frames). The verdict-relevant folders stay carried for the
-        // run-end audit; only their open stretch is closed.
-        self.pw_book.folders.clear();
-        self.tk_book.folders.clear();
-        put(world, self.watched_inv);
-        put(world, self.watched);
-        put(world, self.pw_book);
-        put(world, self.tk_book);
-        put(world, self.t4_book);
-    }
-
     /// Lend the bookkeeping, plus the dangling-reference sweep (which
     /// lives outside the world), to the collector.
     pub(crate) fn sources<'a>(
@@ -1205,57 +1153,5 @@ fn leaf_target(inv: &Invariant) -> String {
         (Some(res), None) => res.clone(),
         (None, Some(path)) => path.clone(),
         (None, None) => "?".to_string(),
-    }
-}
-
-#[cfg(test)]
-mod restore_tests {
-    use super::*;
-    use bevy_ecs::prelude::World;
-
-    /// A carried held book must report only the new episode's delta:
-    /// per-episode held counters reset on restore while verdict state
-    /// (matched sets, records) survives for run-end audits.
-    #[test]
-    fn restore_resets_per_episode_held_counters_but_keeps_verdict_state() {
-        let mut world = World::new();
-        world.insert_resource(crate::invariant_eval::TemporalBookkeeping::default());
-        let mut books = HeldBooks::default();
-        books.t4_book.matched.insert("t".into());
-        books.t4_book.frames_matched.insert("t".into(), 100);
-        books.t4_book.driver_total_advance.insert("t".into(), 5.0);
-
-        books.restore(&mut world);
-
-        let t4 = world.resource::<crate::invariant_eval::TemporalBookkeeping>();
-        assert!(t4.matched.contains("t"), "verdict matched set survives");
-        assert!(t4.frames_matched.is_empty(), "episode frame counter reset");
-        assert!(t4.driver_total_advance.is_empty());
-    }
-
-    /// The fresh-App boundary resets the temporal state machines like
-    /// a gap while keeping the verdict facts the run-end audit needs.
-    #[test]
-    fn restore_resets_temporal_machines_and_keeps_vacuity_facts() {
-        let mut world = World::new();
-        world.insert_resource(crate::invariant_eval::TemporalBookkeeping::default());
-        let mut books = HeldBooks::default();
-        books.t4_book.matched.insert("t".into());
-        books.t4_book.config_errored.insert("bad".into());
-        books.t4_book.gaps.insert("t".into());
-        books.t4_book.worst_sample.insert("t".into(), (3.0, 5));
-        books.t4_book.machines.insert(
-            "t".into(),
-            crate::invariant_eval::T4Machine::for_test_response_armed(),
-        );
-
-        books.restore(&mut world);
-
-        let t4 = world.resource::<crate::invariant_eval::TemporalBookkeeping>();
-        assert!(t4.matched.contains("t"), "existence evidence survives");
-        assert!(t4.config_errored.contains("bad"), "config error survives");
-        assert!(t4.machines.is_empty(), "machines reset at the App boundary");
-        assert!(t4.gaps.is_empty(), "old gaps cannot leak into new App");
-        assert!(t4.worst_sample.is_empty(), "per-episode trace reset");
     }
 }

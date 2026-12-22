@@ -11,7 +11,6 @@
 
 pub(crate) mod action;
 pub(crate) mod adapter;
-pub(crate) mod archive;
 pub(crate) mod deliver;
 #[cfg_attr(
     not(test),

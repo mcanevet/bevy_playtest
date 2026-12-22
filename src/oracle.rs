@@ -68,14 +68,6 @@ pub(crate) trait Oracle {
     fn dangling_sweep(&self) -> Option<&crate::invariant_eval::DanglingRefSweep> {
         None
     }
-
-    /// Take the dangling-reference sweep out for cross-episode carry.
-    fn take_dangling_sweep(&mut self) -> Option<crate::invariant_eval::DanglingRefSweep> {
-        None
-    }
-
-    /// Put a carried dangling-reference sweep back into a fresh episode.
-    fn put_dangling_sweep(&mut self, _sweep: crate::invariant_eval::DanglingRefSweep) {}
 }
 
 /// A rule family whose bookkeeping is the resource `B`: plain functions
@@ -149,14 +141,6 @@ impl Oracle for Dangling {
 
     fn dangling_sweep(&self) -> Option<&crate::invariant_eval::DanglingRefSweep> {
         self.sweep.as_ref()
-    }
-
-    fn take_dangling_sweep(&mut self) -> Option<crate::invariant_eval::DanglingRefSweep> {
-        self.sweep.take()
-    }
-
-    fn put_dangling_sweep(&mut self, sweep: crate::invariant_eval::DanglingRefSweep) {
-        self.sweep = Some(sweep);
     }
 }
 

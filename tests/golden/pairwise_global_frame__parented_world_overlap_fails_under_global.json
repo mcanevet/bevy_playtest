@@ -91,15 +91,6 @@
       "source": "bot"
     }
   ],
-  "archive": {
-    "dropped_too_long": 0,
-    "places_archived": 2,
-    "places_explored": 2,
-    "places_seen": 2,
-    "replays_abandoned": 0,
-    "replays_attempted": 0,
-    "replays_landed": 0
-  },
   "capability_census": {
     "notes": [],
     "rows": [

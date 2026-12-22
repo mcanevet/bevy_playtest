@@ -6,7 +6,6 @@
 //! final-state oracle checks live in `oracles`; the full rule-name
 //! registry in [`crate::rules`].
 
-mod episodes;
 mod explorer;
 mod mouse;
 mod oracles;
@@ -14,7 +13,6 @@ mod run;
 mod scheduled;
 mod scripted;
 
-pub use self::episodes::run_scenario_with_archive;
 pub use self::mouse::CursorInputResource;
 pub use self::run::{run_scenario, RunState};
 

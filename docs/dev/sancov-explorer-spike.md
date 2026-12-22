@@ -24,13 +24,13 @@ computed in-process with no instrumentation:
   gamepad state. A change counts as a reaction only when that part is not
   already self-changing (autonomous timers/animation are learned as a
   baseline), and records are attributed to action windows.
-- **Place archive** (`src/input/archive.rs`): place key = state-config hash +
+- **Place archive** (since removed): place key = state-config hash +
   `ActionSurface::screen` + content digest quantized to a 32-unit grid + the
   non-engine resources written in the post-action observation window. The
   resource-change component captures plain `#[derive(Resource)]` writes that
   are invisible to the reflected digest, and autonomously changing resources
-  are filtered out. Unvisited archived places form the replay frontier
-  (`src/driver/episodes.rs`) when live exploration stalls.
+  are filtered out. The archive/replay frontier machinery was later removed;
+  the explorer keeps only a visited-milestones set for coverage.
 - **Scheduler** (`src/input/scheduler.rs`): evidence-tiered first pass
   per screen, one bounded search for non-reacting candidates, revisits and
   chords for reacted keys, pad promotion, cold demotion, and idle refill
@@ -130,7 +130,7 @@ Probed locally with the pinned toolchain (`rustc 1.100.1`):
 - **Process and episode lifecycle work against online feedback.** Takeover
   runs the game as a child process, and source-based coverage writes a
   `.profraw` at process exit (or via runtime file API), not per frame.
-  Explorer place/replay episodes in `run_scenario_with_archive` reuse one
+  Explorer place/replay episodes (since removed) reused one
   process with a fresh `App`; counters are cumulative and there is no stable
   reset API. Per-action/per-frame deltas would require continuous in-process
   counter access (the ELF hack above) plus a baseline/filter mechanism to
@@ -214,7 +214,7 @@ Reopen this decision only if all of these become true:
 
 - A fixture or held-out game exhibits a **measured state-cell collision**:
   the explorer stops reaching a target because two internally distinct paths
-  share the same archive/reaction fingerprint and the bot chooses wrong, with
+  share the same place/reaction fingerprint and the bot chooses wrong, with
   evidence that the alternate path is reachable by the existing input
   vocabulary.
 - Coverage is used **offline** first (post-run `.profraw` from a single

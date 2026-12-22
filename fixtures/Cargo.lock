@@ -1530,7 +1530,7 @@ dependencies = [
 
 [[package]]
 name = "bevy_playtest"
-version = "0.40.0"
+version = "0.51.0"
 dependencies = [
  "accesskit",
  "bevy",
@@ -1553,7 +1553,6 @@ dependencies = [
  "bevy_ui_widgets",
  "bevy_window",
  "bevy_winit",
- "bevy_world_serialization",
  "libc",
  "serde",
  "serde_json",

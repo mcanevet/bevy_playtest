@@ -31,15 +31,6 @@
       "source": "bot"
     }
   ],
-  "archive": {
-    "dropped_too_long": 0,
-    "places_archived": 1,
-    "places_explored": 1,
-    "places_seen": 1,
-    "replays_abandoned": 0,
-    "replays_attempted": 0,
-    "replays_landed": 0
-  },
   "capability_census": {
     "notes": [],
     "rows": [
