@@ -108,13 +108,33 @@ pub(super) fn check(scenario: &Scenario, rule: &Invariant, errors: &mut Vec<Scen
             )));
         }
     }
-    // The resource-rule vocabulary extends the reserved surface:
-    // accepted here, an author would believe a component_check
-    // predicates a game-wide resource.
+    // The resource-rule vocabulary (resource, window_s,
+    // driver_resource/driver_path) extends the reserved
+    // surface: accepted here, an author would believe a
+    // component_check predicates a game-wide resource or
+    // expires after window_s — it silently does neither.
     if rule.resource.is_some() {
         errors.push(ScenarioError::Rejected(format!(
             "invariant '{}': component_check selects entities via \
-                 target_selector — 'resource' belongs to resource_check",
+                 target_selector — 'resource' belongs to resource_check / \
+                 stagnant_resource",
+            rule.name
+        )));
+    }
+    if rule.window_s.is_some() {
+        errors.push(ScenarioError::Rejected(format!(
+            "invariant '{}': component_check has no window — its \
+                 predicate must hold every matched frame (or eventually \
+                 within 'eventually_s'); 'window_s' belongs to \
+                 stagnant_resource or pairwise_separation",
+            rule.name
+        )));
+    }
+    if rule.driver_resource.is_some() || rule.driver_path.is_some() {
+        errors.push(ScenarioError::Rejected(format!(
+            "invariant '{}': component_check does not use \
+                 driver_resource/driver_path — those belong to \
+                 stagnant_resource",
             rule.name
         )));
     }

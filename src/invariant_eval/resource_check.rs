@@ -1,7 +1,7 @@
 use super::*;
 
 // ---------------------------------------------------------------------------
-// Reflected-resource access (resource_check)
+// Reflected-resource access (resource_check / stagnant_resource)
 // ---------------------------------------------------------------------------
 
 /// Resolve a reflected resource by registered type name and return a
@@ -88,7 +88,7 @@ pub(crate) fn reflect_resource<'a>(
     }
 }
 
-/// Bookkeeping for `resource_check` invariants
+/// Bookkeeping for `resource_check` / `stagnant_resource` invariants
 /// across frames (same doctrine as [`WatchedInvariants`]: post-run
 /// audits need any-frame observability and full-series history).
 #[derive(Resource, Default)]
@@ -100,6 +100,35 @@ pub(crate) struct WatchedResources {
     /// resource_check: name → first frame the predicate held (drives
     /// `eventually_s` satisfaction; the earliest frame wins).
     pub first_held_frame: std::collections::HashMap<String, u64>,
+    /// stagnant_resource: name → last observed (watched value, driver
+    /// value) pair. Updated every observed frame; the delta of the
+    /// driver column feeds the window budget.
+    pub last_values: std::collections::HashMap<String, (f64, f64)>,
+    /// stagnant_resource: name → driver-leaf advance accumulated
+    /// since the watched leaf last changed (the budget consumed by
+    /// the current stagnation episode).
+    pub driver_elapsed: std::collections::HashMap<String, f64>,
+    /// stagnant_resource: name → TOTAL driver-leaf advance observed
+    /// over the WHOLE run — a running SUM of every consumed forward
+    /// delta, deliberately not last-minus-first (gap re-seeding
+    /// resets episodes, so endpoint subtraction undercounts). Drives
+    /// the post-run elision audit (`window_unelapsed`): a window the
+    /// driver never passed was unjudgeable for this run.
+    pub driver_total_advance: std::collections::HashMap<String, f64>,
+    /// stagnant_resource: name → the current stagnation episode has
+    /// already been reported (cleared when the watched leaf changes;
+    /// one finding per episode, never per frame).
+    pub fired: std::collections::HashSet<String>,
+    /// stagnant_resource: name → the watched leaf resolved at least
+    /// once even though a full (watched, driver) pair never did (the
+    /// driver resource never arrived). Distinguishes "driver never
+    /// observed" from "nothing was observed" in the vacuity audit.
+    pub watched_resolved: std::collections::HashSet<String>,
+    /// stagnant_resource: name → the last frame was not fully
+    /// observed (watched and/or driver resource absent). The window
+    /// math cannot span the gap: the next fully-observed frame must
+    /// re-seed (fresh window) instead of folding a cross-gap delta.
+    pub driver_gaps: std::collections::HashSet<String>,
     /// Invariant name → a resolution/config failure was seen during
     /// the run (already reported as `oracle_error`); the audit must
     /// not also emit vacuous/deadline entries for it (N-B/N-C
@@ -608,9 +637,10 @@ fn eval_one(world: &World, registry: &TypeRegistry, inv: &Invariant) -> CcOutcom
                     // poison value (min/max frozen for the frame)
                     // or, worse, one that survives into the held
                     // map and freezes the whole run's arc. Finite
-                    // samples only — a non-finite leaf is the oracle's /
+                    // samples only — the observe_closest_approach
+                    // doctrine (a non-finite leaf is the oracle's /
                     // violation channel's finding, never held-side
-                    // evidence. A `ne` predicate can hold a NaN
+                    // evidence). A `ne` predicate can hold a NaN
                     // value, so a PASSING run can legitimately mix
                     // a NaN sample with finite ones — the NaN is
                     // discarded here, keeping the finite
@@ -689,8 +719,8 @@ fn eval_one(world: &World, registry: &TypeRegistry, inv: &Invariant) -> CcOutcom
 ///
 /// `noun` names WHAT the author was resolving — "component" for
 /// per-entity selectors (component_check / nodes_in_bounds),
-/// "resource" for reflected resources (resource_check). The author
-/// of a typo'd resource name must
+/// "resource" for reflected resources (resource_check /
+/// stagnant_resource). The author of a typo'd resource name must
 /// not be told to register a component; the caller owns the noun
 /// for the same reason `reflect_numeric_path` takes one.
 pub(crate) fn resolve_registration<'a>(
@@ -830,7 +860,7 @@ pub(crate) fn resolve_registration<'a>(
 /// `noun` names WHAT the path resolves against in the error message —
 /// "component" for per-entity component roots (component_check and
 /// the with_component bounds recorder), "resource" for reflected
-/// resources (resource_check). Dogfood finding:
+/// resources (resource_check / stagnant_resource). Dogfood finding:
 /// resource_check errors used to say "does not resolve on this
 /// component" — true for two of the three call sites, misleading for
 /// the resource ones. The caller owns the noun; there is no
@@ -850,8 +880,8 @@ pub(crate) fn no_atr_message(tier: &str) -> String {
 }
 
 /// The message for a type that IS registered but lacks component
-/// reflection data. Shared by the component oracle and lint's
-/// registry probe so the wording cannot drift.
+/// reflection data. Shared by the component oracle, the stagnation
+/// walker and lint's registry probe so the wording cannot drift.
 pub(crate) fn not_a_reflected_component_message(name: &str) -> String {
     format!(
         "type '{name}' is registered in the game's TypeRegistry but is not a \
@@ -859,9 +889,215 @@ pub(crate) fn not_a_reflected_component_message(name: &str) -> String {
          #[reflect(Component)] alongside #[derive(Reflect)], then \
          App::register_type. The value-reading rule (component_check) \
          needs this attribute; the marker-membership rules \
-         (nodes_in_bounds) accept the \
+         (pairwise_separation, nodes_in_bounds) accept the \
          registration alone)"
     )
+}
+
+/// Static probe for a tracks leaf path: walk the dotted path
+/// against a component's reflect TYPE INFO without a live
+/// instance, supporting BOTH named-field descent (structs,
+/// struct variants) and NUMERIC INDEX descent (tuple structs
+/// — the `0.translation.x` shape on GlobalTransform, the pile
+/// form's native leaf). The tracks-side sibling of the retired
+/// probe machinery: same registry machinery, same definite-
+/// error-only doctrine (a typo here would otherwise
+/// masquerade as "never agreed" for a whole run), widened for
+/// index segments because the follower leaf's canonical home
+/// is a tuple-struct field.
+pub(crate) fn probe_tracks_leaf_path(
+    registry: &TypeRegistry,
+    component: &str,
+    path: &str,
+) -> Result<(), String> {
+    use bevy_reflect::TypeInfo;
+    let registration = resolve_registration(registry, component, "component")?;
+    let mut ty: &TypeInfo = registration.type_info();
+    let segments: Vec<&str> = path.split('.').filter(|s| !s.is_empty()).collect();
+    if segments.is_empty() {
+        return Err(format!(
+            "tracks leaf path '{path}' is empty — a blank path \
+             resolves the component root, never a watchable leaf"
+        ));
+    }
+    let mut i = 0;
+    while i < segments.len() {
+        let segment = segments[i];
+        // Numeric index: tuple-struct (or tuple) field descent.
+        if let Ok(index) = segment.parse::<usize>() {
+            match ty {
+                TypeInfo::TupleStruct(info) => {
+                    let Some(field) = info.field_at(index) else {
+                        return Err(format!(
+                            "tracks leaf path '{path}' does not resolve on \
+                             component '{component}': tuple struct has no \
+                             field at index {index} (arity: {})",
+                            info.field_len()
+                        ));
+                    };
+                    let Some(next) = field.type_info() else {
+                        return Err(format!(
+                            "tracks leaf path '{path}': field '{index}' on \
+                             component '{component}' carries no static type \
+                             information — its leaf cannot be resolved at \
+                             probe time"
+                        ));
+                    };
+                    ty = next;
+                    i += 1;
+                }
+                other => {
+                    return Err(format!(
+                        "tracks leaf path '{path}' does not resolve on \
+                         component '{component}': index segment '{segment}' \
+                         descends into a {}, which carries no indexed fields \
+                         — use a named field",
+                        match other {
+                            TypeInfo::Struct(_) => "struct",
+                            TypeInfo::Enum(_) => "enum",
+                            TypeInfo::Tuple(_) =>
+                                "tuple (not yet probed: \
+                             tuples appear only on unregistered local values)",
+                            _ => "non-composite value",
+                        }
+                    ));
+                }
+            }
+            continue;
+        }
+        match ty {
+            TypeInfo::Struct(info) => {
+                let Some(field) = info.field(segment) else {
+                    return Err(format!(
+                        "tracks leaf path '{path}' does not resolve on \
+                         component '{component}': struct has no field named \
+                         '{segment}' (fields: {})",
+                        info.field_names().join(", ")
+                    ));
+                };
+                let Some(next) = field.type_info() else {
+                    return Err(format!(
+                        "tracks leaf path '{path}': field '{segment}' on \
+                         component '{component}' carries no static type \
+                         information — its leaf cannot be resolved at probe time"
+                    ));
+                };
+                ty = next;
+                i += 1;
+            }
+            TypeInfo::TupleStruct(info) => {
+                return Err(format!(
+                    "tracks leaf path '{path}' does not resolve on \
+                     component '{component}': segment '{segment}' names a \
+                     field on a tuple struct, which carries unnamed fields — \
+                     address it by index (0..{})",
+                    info.field_len()
+                ));
+            }
+            TypeInfo::Enum(info) => {
+                let Some(variant) = info.variant(segment) else {
+                    return Err(format!(
+                        "tracks leaf path '{path}' does not resolve on \
+                         component '{component}': enum '{}' has no variant \
+                         named '{segment}' (variants: {})",
+                        ty.type_path(),
+                        info.iter()
+                            .map(|v| v.name().to_string())
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    ));
+                };
+                if i + 1 == segments.len() {
+                    return Ok(());
+                }
+                let struct_variant = variant.as_struct_variant().map_err(|_| {
+                    format!(
+                        "tracks leaf path '{path}' resolves into variant \
+                         '{segment}', which is not a struct variant — only \
+                         struct variants carry named fields to continue the \
+                         path"
+                    )
+                })?;
+                let next_segment = segments[i + 1];
+                let Some(field) = struct_variant.field(next_segment) else {
+                    return Err(format!(
+                        "tracks leaf path '{path}' does not resolve on \
+                         component '{component}': variant '{segment}' has \
+                         no field named '{next_segment}' (fields: {})",
+                        struct_variant.field_names().join(", ")
+                    ));
+                };
+                let Some(next) = field.type_info() else {
+                    return Err(format!(
+                        "tracks leaf path '{path}': field '{next_segment}' \
+                         inside variant '{segment}' carries no static type \
+                         information — its leaf cannot be resolved at probe \
+                         time"
+                    ));
+                };
+                ty = next;
+                i += 2;
+            }
+            other => {
+                return Err(format!(
+                    "tracks leaf path '{path}' does not resolve on \
+                     component '{component}': segment '{segment}' descends \
+                     into a {}, which carries no named fields or variants — \
+                     the path cannot continue",
+                    match other {
+                        TypeInfo::Tuple(_) => "tuple",
+                        TypeInfo::List(_) => "list",
+                        TypeInfo::Array(_) => "array",
+                        TypeInfo::Map(_) => "map",
+                        TypeInfo::Set(_) => "set",
+                        TypeInfo::Opaque(_) => "leaf value",
+                        TypeInfo::Struct(_) | TypeInfo::Enum(_) | TypeInfo::TupleStruct(_) => {
+                            unreachable!()
+                        }
+                    }
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Fallback-aware wrapper: probe a tracks leaf path against the
+/// SELECTOR COMPONENT first, falling back to Transform — the
+/// exact resolution doctrine `resolve_entity_numeric_path`
+/// enforces at run time, mirrored at probe time. A path that
+/// fails on BOTH roots is a definite authoring error naming
+/// both attempted roots (the shared-message doctrine); a path
+/// that fails on the component but resolves on Transform is
+/// the LEGAL fallback form (e.g. leader_path "translation.x"
+/// with a marker component that carries no such field).
+pub(crate) fn probe_tracks_leaf_with_fallback(
+    registry: &TypeRegistry,
+    component: &str,
+    path: &str,
+) -> Result<(), String> {
+    match probe_tracks_leaf_path(registry, component, path) {
+        Ok(()) => Ok(()),
+        Err(component_err) => match probe_tracks_leaf_path(registry, "Transform", path) {
+            Ok(()) => Ok(()),
+            Err(tf_err) => match probe_tracks_leaf_path(registry, "GlobalTransform", path) {
+                // Third tier (tracks-only): the composed axis —
+                // the locked pile authoring names the sprite
+                // marker on both sides, so the composed leaf
+                // (`0.translation.x`) reaches only through the
+                // entity's GlobalTransform. Order-preserving:
+                // only paths that failed BOTH prior tiers reach
+                // this arm; the two-tier error strings stand.
+                Ok(()) => Ok(()),
+                Err(gt_err) => Err(format!(
+                    "path '{path}' resolves on neither the selector \
+                     component ({component_err}), nor the entity's \
+                     Transform ({tf_err}), nor the entity's \
+                     GlobalTransform ({gt_err})"
+                )),
+            },
+        },
+    }
 }
 
 /// Resolve a numeric path on a matched entity: selector component
@@ -1023,130 +1259,4 @@ fn vacuous_entry(name: &str, last_frame: u64) -> crate::state::ViolationEntry {
         phase: None,
         suppressed_by: None,
     }
-}
-
-/// Post-run audit for `resource_check` invariants (mirrors
-/// [`audit_component_checks`]): full-run-history judgments the
-/// per-frame recorders cannot make.
-///
-/// - An invariant whose resource/leaf never resolved across the
-///   whole run is vacuous (reported as `vacuous_invariant`, per
-///   invariant name).
-/// - A `resource_check` with `eventually_s` that never held within
-///   the deadline: `resource_check` violation, deadline-miss shape
-///   (same message doctrine as component_check).
-fn predicate_implies(implied: &Invariant, implying: &Invariant) -> bool {
-    let (Some(ic), Some(sc)) = (implied.check, implying.check) else {
-        return false;
-    };
-    let (Some(iv), Some(sv)) = (
-        implied.value.as_ref().and_then(|v| v.as_f64()),
-        implying.value.as_ref().and_then(|v| v.as_f64()),
-    ) else {
-        return false;
-    };
-    use crate::enums::CheckOp::*;
-    match (ic, sc) {
-        (Ge, Ge) | (Gt, Gt) => iv <= sv,
-        (Gt, Ge) => iv <= sv,
-        (Le, Le) | (Lt, Lt) => iv >= sv,
-        (Lt, Le) => iv >= sv,
-        (Equals, Equals) => iv == sv,
-        _ => false,
-    }
-}
-
-pub(crate) fn audit_resource_checks(
-    invariants: &[Invariant],
-    watched: &WatchedResources,
-    tps: u64,
-    last_frame: u64,
-) -> Vec<crate::state::ViolationEntry> {
-    // Deadline misses first, so dependent misses can name the earlier
-    // invariant that explains them (e.g. a later stage threshold missed
-    // because the earlier entry threshold was never witnessed).
-    let deadline_missed: std::collections::HashMap<&str, f64> = invariants
-        .iter()
-        .filter(|inv| inv.rule == InvariantRule::ResourceCheck)
-        .filter_map(|inv| {
-            let deadline_s = inv.eventually_s?;
-            if watched.config_errored.contains(&inv.name) {
-                return None;
-            }
-            let deadline_frames = (deadline_s * tps as f32).ceil() as u64;
-            let held_in_time = watched
-                .first_held_frame
-                .get(&inv.name)
-                .is_some_and(|frame| *frame <= deadline_frames);
-            (!held_in_time).then_some((inv.name.as_str(), deadline_s as f64))
-        })
-        .collect();
-    let mut entries = Vec::new();
-    for inv in invariants
-        .iter()
-        .filter(|i| i.rule == InvariantRule::ResourceCheck)
-    {
-        // Config errors were already reported during the run; emitting
-        // vacuous/deadline entries on top would blame the game for an
-        // author-side/evaluability problem.
-        if watched.config_errored.contains(&inv.name) {
-            continue;
-        }
-        if !watched.matched.contains(&inv.name) {
-            entries.push(vacuous_resource_entry(&inv.name, last_frame));
-            continue;
-        }
-        if let Some(deadline_s) = inv.eventually_s {
-            let deadline_frames = (deadline_s * tps as f32).ceil() as u64;
-            let held_in_time = watched
-                .first_held_frame
-                .get(&inv.name)
-                .is_some_and(|frame| *frame <= deadline_frames);
-            if !held_in_time {
-                let held_note = match watched.first_held_frame.get(&inv.name) {
-                    Some(frame) => format!(
-                        "the predicate first held only at frame {frame}, past the \
-                         ~{deadline_frames}-frame deadline"
-                    ),
-                    None => "the predicate never held".to_string(),
-                };
-                let suppressed_by = invariants
-                    .iter()
-                    .filter(|other| {
-                        other.name != inv.name
-                            && other.rule == InvariantRule::ResourceCheck
-                            && other.resource == inv.resource
-                            && other.path == inv.path
-                            && deadline_missed
-                                .get(other.name.as_str())
-                                .is_some_and(|other_deadline| *other_deadline <= deadline_s as f64)
-                            && predicate_implies(other, inv)
-                    })
-                    .min_by(|a, b| {
-                        deadline_missed[a.name.as_str()]
-                            .total_cmp(&deadline_missed[b.name.as_str()])
-                            .then_with(|| a.name.cmp(&b.name))
-                    })
-                    .map(|other| other.name.clone());
-                entries.push(crate::state::ViolationEntry {
-                    rule: crate::rules::Rule::ResourceCheck.into(),
-                    target: inv.name.clone(),
-                    first_frame: 0,
-                    last_frame: deadline_frames.min(last_frame),
-                    count: 1,
-                    detail: format!(
-                        "authored intent missed its {deadline_s}s deadline \
-                         (~{deadline_frames} frames): {held_note}. The check was \
-                         authored as game intent and the game failed to fulfill it \
-                         in time"
-                    ),
-                    last_detail: format!("{held_note} within the {deadline_s}s deadline"),
-                    meta: None,
-                    phase: None,
-                    suppressed_by,
-                });
-            }
-        }
-    }
-    entries
 }

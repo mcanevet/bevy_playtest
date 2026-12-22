@@ -1,0 +1,17 @@
+{
+  "name": "aura-tracks-beat",
+  "bot": { "type": "scripted", "passive": true },
+  "tps": 60,
+  "duration_s": 12.0,
+  "liveness": { "progress": { "mode": "off" } },
+  "invariants": [{
+    "name": "aura_tracks_beat",
+    "rule": "tracks",
+    "leader_selector": { "with_component": { "name": "Beat" } },
+    "follower_selector": { "with_component": { "name": "Aura" } },
+    "leader_path": "value",
+    "follower_path": "translation.y",
+    "tolerance": 0.05,
+    "window_s": 3.0
+  }]
+}

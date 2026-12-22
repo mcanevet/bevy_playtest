@@ -1,20 +1,32 @@
 //! Invariant evaluation: read scenario invariants, run checks, report violations.
 //!
-//! Three rules are wired:
+//! Two rules are wired:
 //! - `nodes_in_bounds` (scheduled system): AABB check on every entity
 //!   with a Transform.
 //! - `component_check` (driver-loop RECORDER, not a scheduled system):
 //!   a numeric comparison on a reflected component field across the
 //!   entities selected by registered type name — the authored-intent
 //!   oracle ("holding KeyW must drive the camera forward"). It runs
-//!   after `app.update()` in the driver loop: `&World` cannot be combined
-//!   with `ResMut<RunViolations>` in one system, and no schedule placement
+//!   after `app.update()` in the driver loop (same doctrine as the
+//!   replay/digest recorders): `&World` cannot be combined with
+//!   `ResMut<RunViolations>` in one system, and no schedule placement
 //!   can guarantee ordering after all of the game's own systems.
 //! - `resource_check` (driver-loop RECORDER): the resource sibling
 //!   of `component_check` — the same predicate vocabulary, applied to
 //!   a numeric leaf of a named reflected RESOURCE. Resources are
 //!   game-wide singletons (scores, economies, clocks), so there is
 //!   exactly one value per frame, never a per-entity sweep.
+//! - `stagnant_resource` (driver-loop RECORDER): the rate-form
+//!   liveness invariant — a watched leaf on a reflected resource must
+//!   change at least once per `window_s` DRIVER-LEAF units while the
+//!   driver leaf strictly advances. A scoreboard frozen on a running
+//!   match clock is a livelock (a 0–0 scoreboard), and no
+//!   change/state oracle can see it: the world churns, the clock
+//!   advances, only the VALUE under judgment stands still. The window
+//!   is measured in the DRIVER LEAF'S OWN UNITS (a match clock in
+//!   seconds makes `window_s` literal seconds of game time) — the
+//!   harness never converts through `tps`, so FixedUpdate-heavy or
+//!   time-scale-warped games measure honestly in their own clock.
 //!
 //! Vacuity is NOT checked here: like the run-level `vacuous_run` rule,
 //! it must be judged with any-frame observability (a game whose
@@ -191,6 +203,15 @@ fn evaluate_bounds(
 #[derive(Resource)]
 pub(crate) struct ScenarioInvariants(pub Vec<Invariant>);
 
+/// Current episode epoch: fresh Apps in the same run allocate entity
+/// indices from zero again, so entity-keyed carried bookkeeping tags
+/// every key with this monotonic namespace. Zero outside the driver.
+pub(crate) fn current_epoch(world: &World) -> u64 {
+    world
+        .get_resource::<crate::driver::RunState>()
+        .map_or(0, |state| state.epoch)
+}
+
 /// Bookkeeping for `component_check` invariants across frames, kept
 /// as a resource so the driver's post-run audit can judge vacuity
 /// and deadlines with any-frame observability:
@@ -257,6 +278,8 @@ struct CcOutcome {
     /// extrema describe the OBSERVED series (the module's
     /// resolved-never-conflated-with-held doctrine), so a passing
     /// eventually_s run can disclose a pre-crossing dip below the
+    /// threshold — the same honesty the pairwise
+    /// closest_approach field practices.
     sample_min: Option<f64>,
     /// The high half of `sample_min`'s pair.
     sample_max: Option<f64>,
@@ -472,6 +495,37 @@ fn bounds_of(inv: &Invariant) -> [[f32; 3]; 2] {
     ]
 }
 
+// Cross-family driver-leaf sampling helpers (pairwise, tracks,
+// response all sample a driver leaf for soak windows).
+
+/// The default driver: the frame clock, in seconds.
+pub(crate) fn frame_clock(frame: u64, tps: u64) -> Option<f64> {
+    Some(frame as f64 / tps as f64)
+}
+
+/// Resolve and read the declared driver leaf. `Ok(None)` = the
+/// resource is absent this frame (a gap, not an error — late
+/// arrival, mid-run removal, teardown); `Err` = a resolution
+/// failure (a config error). Non-finite samples become `None` — a
+/// gap — so the fold closes the episode rather than crediting a
+/// bogus budget.
+pub(crate) fn sample_declared_driver(
+    world: &World,
+    registry: &TypeRegistry,
+    resource_name: &str,
+    path: &str,
+) -> Result<Option<f64>, String> {
+    let resource = match reflect_resource(world, registry, resource_name) {
+        Ok(ResourceView::Value(r)) => r,
+        Ok(ResourceView::Absent) => return Ok(None),
+        Err(why) => return Err(why),
+    };
+    match reflect_numeric_path(resource, path, "resource") {
+        Ok(v) => Ok(v.is_finite().then_some(v)),
+        Err(why) => Err(why),
+    }
+}
+
 /// Vacuity entry for a resource invariant whose leaf never resolved.
 pub(crate) fn vacuous_resource_entry(name: &str, last_frame: u64) -> crate::state::ViolationEntry {
     crate::state::ViolationEntry {
@@ -498,6 +552,16 @@ pub(crate) fn vacuous_resource_entry(name: &str, last_frame: u64) -> crate::stat
 // (`crate::invariant_eval::X`) keeps resolving unchanged.
 // ---------------------------------------------------------------------------
 
+mod dangling_ref;
+mod pairwise;
 mod resource_check;
+mod stagnant_resource;
+mod temporal;
+mod tracks;
 
+pub(crate) use dangling_ref::*;
+pub(crate) use pairwise::*;
 pub(crate) use resource_check::*;
+pub(crate) use stagnant_resource::*;
+pub(crate) use temporal::*;
+pub(crate) use tracks::*;

@@ -55,11 +55,13 @@ walk through solid enemies.
 
 (The union-selector variant of the same trick: when several distinct
 marker types name the SAME interesting bodies — players AND enemies —
-a `with_component_any` selector picks the combined set in one rule; see
+a `with_component_any` selector picks the combined set in one rule
+instead of one pairwise rule per pairing; see
 [union selectors](../reference/scenario-schema.md#union-selectors-with_component_any).)
 
-1. **PROVE.** An authored invariant scenario fired on the unfixed tree
-   with verbatim evidence committed: the check held for 363 violating
+1. **PROVE.** A `pairwise_separation` scenario fired on the unfixed tree
+   with verbatim evidence committed: the closest pair among the selected
+   bodies within 0.940 of each other (minimum 1.15), 363 violating
    frames, 6.033s sustained. Numbers, not adjectives — a pin that says
    "sometimes overlaps" can't be re-checked; a pin that says 363
    frames can.
@@ -67,8 +69,10 @@ a `with_component_any` selector picks the combined set in one rule; see
    pillar resolver. Smallest change that plausibly flips the pin; no
    drive-by reformatting (noise dilutes the diff the flip is judged on).
 3. **VERIFY THE FLIP.** The *same scenario, byte-identical*: finding
-   gone, 1500/1500 frames matched, zero violations — the authored
-   check now holds across the whole run.
+   gone, 1500/1500 frames matched, 31,500 pair judgments, zero
+   violations — the new closest approach 1.127, the resolver's floor:
+   a never-sustained transient below the 1.15 requirement that the
+   episode soak correctly discards.
 4. **GUARD.** The RED fixture now asserts the finding's *absence* with
    its held trace — 1500/1500 frames matched prove the pin watched
    enough of the run to be trusted; the harness gates a selector that
@@ -137,10 +141,11 @@ Lessons from five games' worth of this loop, each earned the hard way:
 - **Replay certification is withdrawn.** `verify_replay` is rejected;
   do not build pins on a replay attestation. Use explicit invariants
   and `record_digest: true` as an observation only.
-- **Measure the witness timing before choosing the rule form.** Choose
-  a check whose predicate and duration actually catch the defect; form
-  selection is part of pin correctness, so cite the measurement in the
-  pin.
+- **Measure episode duration before choosing the rule form.** A real
+  0.117s clip episode is *shorter* than the 0.25s soak its sibling pin
+  uses — the soak form discards it as a transient fly-by and stays
+  green while the bullet clips. Form selection is part of pin
+  correctness; cite the measurement in the pin.
 - **Manufacture reachability instead of hoping for it.** If the defect
   needs a world state ordinary exploration never reliably reaches (four guests
   seated at a bench), pre-load it deterministically. Traffic luck is not

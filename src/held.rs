@@ -13,7 +13,7 @@
 //! The accumulators live in their own `HeldBookkeeping` ECS
 //! resource, deliberately SEPARATE from
 //! [`crate::invariant_eval::WatchedResources`]/[`crate::invariant_eval::WatchedInvariants`]:
-//! the existing watched state encodes verdict logic (deadline firing,
+//! the existing watched state encodes verdict logic (episode firing,
 //! budget resets, earliest-held doctrine), while this module owns
 //! only additive, per-invariant descriptive statistics. Keeping them
 //! in a self-contained resource means the two concerns can later be
@@ -35,7 +35,9 @@
 //!   numeric arc (min/max across frames AND entities), folded on
 //!   every judged frame regardless of hold-state, so a passing
 //!   eventually_s run can disclose a pre-crossing dip below the
-//!   threshold (the resolved-never-conflated-with-held doctrine).
+//!   threshold (the resolved-never-conflated-with-held doctrine;
+//!   the same honesty the pairwise `closest_approach` field
+//!   practices).
 //! - `worst_frame`: the frame of the extremum CLOSEST TO VIOLATING
 //!   (the margin frame). For `lt`/`le` that is the max sample; for
 //!   `gt`/`ge` the min sample; earliest frame wins ties. Omitted for
@@ -44,8 +46,19 @@
 //!   ways) — the extrema already carry the distance information.
 //!   Applies to `resource_check` AND `component_check` (same
 //!   direction rule over that tier's cross-entity extrema).
+//! - `driver_advanced`: run-total driver-leaf advance — the sum of
+//!   POSITIVE driver deltas across fully-observed frames. Distinct
+//!   from the per-episode `driver_elapsed` budget, which resets
+//!   every episode: the run-total answers "how much time did the
+//!   clock actually spend moving this run". A parallel run-total
+//!   accumulator may appear in a future window-semantics rework
+//!   inside the watched state; integration will reconcile the two,
+//!   which is exactly why this lives in its own module.
 //! - `met_at_frame`/`deadline_frame`: eventually-mode only, mirroring
 //!   the audited deadline formula `(eventually_s * tps).ceil()`.
+//! - `episodes_observed`/`worst_episode_span`: episode-fold rules
+//!   only (see [`EpisodeHeldStats`]) — a passing run's episodes are
+//!   precisely the sub-soak near-misses the soak judgment discarded.
 //!
 //! Cost: O(1) per invariant per frame (a few map lookups and float
 //! compares), constant report size — one object per invariant, ~10
@@ -65,7 +78,7 @@ use crate::scenario::Invariant;
 pub struct HeldInvariant {
     /// Author's invariant name (same key violations use as target).
     pub name: String,
-    /// Rule kind (`resource_check`, `component_check`, ...) — the
+    /// Rule kind (`resource_check`, `stagnant_resource`, ...) — the
     /// same identifier a violation entry's `rule` field uses.
     pub rule: String,
     /// What was judged, human-readable: the reflect target path
@@ -101,18 +114,41 @@ pub struct HeldInvariant {
     /// same formula the post-run deadline audit uses.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub deadline_frame: Option<u64>,
+    /// Stagnant-mode only: stagnation episodes that fired this run
+    /// (0 on a passing run — a fired stagnation episode means the
+    /// run FAILED).
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub episodes_fired: Option<u64>,
+    /// Stagnant-mode only: run-total driver advance — the sum of
+    /// positive driver deltas across fully-observed frames.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub driver_advanced: Option<f64>,
+    /// Stagnant-mode only: the driver leaf's reflect path
+    /// (`DriverResource.driver_path`).
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub driver: Option<String>,
     /// Eventually-mode parameter, when authored.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub eventually_s: Option<f32>,
-    /// Component tier (component_check / nodes_in_bounds):
-    /// total entity-judgments — the
+    /// Window parameter (`stagnant_resource` and the episode rules'
+    /// soak), when authored.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub window_s: Option<f32>,
+    /// Component tier (component_check / nodes_in_bounds) and
+    /// `derived_transform_consistency`: total entity-judgments — the
     /// sum of per-frame matched-entity counts over observed frames.
     /// A workload figure ("N entity-judgments were made"), not a
     /// census: entities surviving many frames are counted once per
-    /// observed frame.
+    /// observed frame. Pairwise counts PAIRS in its own
+    /// `pair_judgments` field, so it never carries this one.
+    /// `spawn_safety` reuses the field for its own workload figure:
+    /// run-total ENTRIES judged (once per entry, not per frame —
+    /// the transition-frame-only doctrine).
+    /// `dangling_entity_ref` reuses it as its sweep-scope witness:
+    /// peak reflected component instances judged in a frame.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub entity_judgments: Option<u64>,
-    /// Component tier only: peak per-frame entity count the judge
+    /// Component-tier only: peak per-frame entity count the judge
     /// worked over — the largest scope any single frame presented.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub peak_entities: Option<u64>,
@@ -131,11 +167,165 @@ pub struct HeldInvariant {
     /// earliest frame winning ties. Absent with its margin.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub nearest_margin_frame: Option<u64>,
+    /// Episode-fold rules only (pairwise_separation /
+    /// derived_transform_consistency): total episodes observed this
+    /// run, INCLUDING sub-soak episodes the soak judgment discarded
+    /// as transients — a passing run's episodes are precisely those
+    /// near-misses, and counting them is the coverage story ("the
+    /// rule was exercised; its worst transient got this close to
+    /// soaking").
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub episodes_observed: Option<u64>,
+    /// Episode-fold rules only: the WORST sub-soak episode's span
+    /// (the maximum `driver_span` over every episode observed this
+    /// run) and the frame it STARTED at — the "how close did it get
+    /// to soaking" witness. The span is in the driver leaf's OWN
+    /// unit (unsuffixed on the wire: seconds only for the
+    /// frame-clock default, matching the violation detail's unit
+    /// doctrine for declared drivers). A run with zero episodes
+    /// carries no span. The soak judgment discards strictly-sub-
+    /// window spans only (`span < window_s` fails to discard), so
+    /// a held record's span is always STRICTLY below the rule's
+    /// `window_s` — an at-window episode soaks, fails the run, and
+    /// earns no entry.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub worst_episode_span: Option<f64>,
+    /// Episode-fold rules only: the first frame of the worst-span
+    /// episode (earliest episode wins ties). Absent with its span.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub worst_episode_frame: Option<u64>,
+    /// pairwise_separation only: run-total candidate pair-judgments —
+    /// the sum of `n·(n−1)/2` over frames where the selector resolved
+    /// and ≥2 checkable entities co-existed (all enumerated pairs,
+    /// before `cross_population_only` filtering). The component tier's
+    /// `entity_judgments` doctrine verbatim (a workload figure, not a
+    /// census: pairs re-enumerated every frame are re-counted; an
+    /// exact distinct-pair census would cost O(n²) memory on
+    /// pathological crowds, the blowup the episode engine's roster
+    /// cap exists to prevent).
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub pair_judgments: Option<u64>,
+    /// `pairwise_separation` only: the smallest pair distance seen
+    /// over the whole run and the frame of that sample — the
+    /// HEADROOM story, predicate-independent: how close the
+    /// closest pair came to `min_distance`, including distances
+    /// below it (transients the episode fold handled as sub-soak
+    /// near-misses). Compare against the entry's predicate. A
+    /// passing run can legally carry a value below
+    /// `min_distance` — that is precisely the disclosed near-miss.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub closest_approach: Option<f64>,
+    /// `pairwise_separation` only: the frame of the
+    /// closest-approach sample, earliest frame winning ties.
+    /// Absent with its distance.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub closest_approach_frame: Option<u64>,
 }
 
 /// An observed leaf extremum: the value and the FIRST frame it was
 /// seen at.
 type Extremum = (f64, u64);
+
+/// Per-invariant episode-tier held statistics for the
+/// episode-fold rules (`pairwise_separation`). Lives in the
+/// RULE'S OWN bookkeeping (`PairwiseBookkeeping`),
+/// not here: the fold sites (per-frame `apply_*_outcome` and the
+/// run-end drains) already own those books, so routing through
+/// `HeldBookkeeping` would nest resource scopes without buying
+/// anything — and those books survive to the collector as driver
+/// locals anyway.
+///
+/// The pass-side story for an episode rule is the near-miss trace:
+/// every episode a passing run saw was sub-soak (a soaked episode
+/// fails the run), so the record names how many transient episodes
+/// occurred and how close the worst one got to outlasting the
+/// window. Plus the workload figures (frames judged, pairs or
+/// entities checked). All folds are O(1) per invariant per frame;
+/// the record stays constant-size (no rosters, no key sets).
+#[derive(Clone, Debug, Default)]
+pub struct EpisodeHeldStats {
+    /// Frames the recorder actually judged this invariant — frames
+    /// where the rule had something to judge (pairwise: the
+    /// selector resolved and ≥2 checkable entities co-existed; DTC:
+    /// a post-grace frame where ≥1 checkable parented entity was
+    /// observed). Mirrors the flat tiers' `frames_matched`/"judged
+    /// something" semantics.
+    pub frames_judged: u64,
+    /// Total episodes observed this run, sub-soak and soaked
+    /// alike (a held record only exists when every one proved
+    /// sub-soak).
+    pub episodes_observed: u64,
+    /// The worst (largest) `driver_span` over observed episodes
+    /// and the frame that episode STARTED at; the earlier episode
+    /// wins ties (the extrema doctrine). No episodes ⇒ `None`.
+    pub worst_span: Option<(f64, u64)>,
+    /// Run-total pair-judgments (pairwise only):
+    /// Σ n·(n−1)/2 over judged frames — the `entity_judgments`
+    /// workload doctrine (a workload figure, not a census: pairs
+    /// re-enumerated each frame are re-counted).
+    pub pair_judgments: u64,
+    /// Run-total entity-judgments (DTC only): Σ checkable parented
+    /// entities over judged frames — the component tier's
+    /// `entity_judgments` doctrine verbatim.
+    pub entity_judgments: u64,
+    /// Pairwise only: the smallest pair distance seen over every
+    /// judged frame, and the frame of that sample — the run's
+    /// true "how close did it get" story (headroom), independent
+    /// of episode formation: a distance below `min_distance` here
+    /// names a sub-soak transient the soak judgment discarded.
+    /// Strictly smaller replaces; ties keep the earlier frame
+    /// (the extrema doctrine). Finite distances only.
+    pub closest_approach: Option<(f64, u64)>,
+}
+
+impl EpisodeHeldStats {
+    /// Fold one judged frame. Pairwise passes `pair_count =
+    /// Some(n·(n−1)/2)` for n checkable entities; DTC passes
+    /// `entity_count = Some(k)` for k checkable parented entities.
+    /// The other rule's slot stays `None` so a misuse cannot fake
+    /// evidence for a field that never ships for that rule.
+    pub fn observe_frame(&mut self, pair_count: Option<u64>, entity_count: Option<u64>) {
+        self.frames_judged += 1;
+        if let Some(pairs) = pair_count {
+            self.pair_judgments += pairs;
+        }
+        if let Some(entities) = entity_count {
+            self.entity_judgments += entities;
+        }
+    }
+
+    /// Fold one judged frame's pairwise extremum: the smallest
+    /// pair distance seen this frame. Pairwise only — a misuse for
+    /// another rule cannot fake headroom evidence (the field never
+    /// ships for it). Finite distances only (NaN is the
+    /// finite_transforms oracle's finding, never folded here).
+    /// Strictly smaller replaces; ties keep the earlier frame
+    /// (the extrema doctrine).
+    pub fn observe_closest_approach(&mut self, distance: f64, frame: u64) {
+        if !distance.is_finite() {
+            return;
+        }
+        match self.closest_approach {
+            Some((best, _)) if distance >= best => {}
+            _ => self.closest_approach = Some((distance, frame)),
+        }
+    }
+
+    /// Fold one closed episode, BEFORE the soak judgment discards
+    /// it as transient — counting the discards is the held trace's
+    /// whole point (they are the run's near-misses). Fields only,
+    /// not the `ClosedEpisode` itself: the key types differ per
+    /// rule and this accumulator is deliberately key-agnostic.
+    /// Strictly larger spans replace; ties keep the earlier
+    /// episode's frame (the extrema doctrine).
+    pub fn observe_episode_span(&mut self, driver_span: f64, start_frame: u64) {
+        self.episodes_observed += 1;
+        match self.worst_span {
+            Some((best, _)) if driver_span <= best => {}
+            _ => self.worst_span = Some((driver_span, start_frame)),
+        }
+    }
+}
 
 /// Per-invariant accumulators feeding the `held_invariants` report
 /// section. One entry per invariant NAME (scenario validation
@@ -160,6 +350,8 @@ pub(crate) struct HeldBookkeeping {
     /// Invariant name → leaf extrema with the frame each extremum
     /// was FIRST seen at: ((min, min_frame), (max, max_frame)).
     pub extrema: std::collections::HashMap<String, (Extremum, Extremum)>,
+    /// Invariant name → run-total positive driver advance.
+    pub driver_advanced: std::collections::HashMap<String, f64>,
     /// component_check/nodes_in_bounds: invariant name → total
     /// entity-matches summed over observed frames. A per-frame
     /// entity count double-counts spawned/despawned entities across
@@ -189,6 +381,9 @@ pub(crate) struct HeldBookkeeping {
 pub(crate) struct HeldBooks {
     pub watched: crate::invariant_eval::WatchedResources,
     pub watched_inv: crate::invariant_eval::WatchedInvariants,
+    pw_book: crate::invariant_eval::PairwiseBookkeeping,
+    tk_book: crate::invariant_eval::TracksBookkeeping,
+    t4_book: crate::invariant_eval::TemporalBookkeeping,
 }
 
 impl HeldBooks {
@@ -203,14 +398,25 @@ impl HeldBooks {
         Self {
             watched_inv: take(world),
             watched: take(world),
+            pw_book: take(world),
+            tk_book: take(world),
+            t4_book: take(world),
         }
     }
 
-    /// Lend the bookkeeping to the collector.
-    pub(crate) fn sources(&self) -> HeldSources<'_> {
+    /// Lend the bookkeeping, plus the dangling-reference sweep (which
+    /// lives outside the world), to the collector.
+    pub(crate) fn sources<'a>(
+        &'a self,
+        dr_sweep: Option<&'a crate::invariant_eval::DanglingRefSweep>,
+    ) -> HeldSources<'a> {
         HeldSources {
             watched: &self.watched,
             watched_inv: &self.watched_inv,
+            pw_book: &self.pw_book,
+            tk_book: &self.tk_book,
+            t4_book: &self.t4_book,
+            dr_sweep,
         }
     }
 }
@@ -222,6 +428,18 @@ pub(crate) struct HeldSources<'a> {
     pub watched: &'a crate::invariant_eval::WatchedResources,
     /// Component-tier bookkeeping (`WatchedInvariants`).
     pub watched_inv: &'a crate::invariant_eval::WatchedInvariants,
+    /// Pairwise episode-fold bookkeeping.
+    pub pw_book: &'a crate::invariant_eval::PairwiseBookkeeping,
+    /// Tracks episode-fold bookkeeping (differential leaf
+    /// agreement; the containment doctrine keyed by follower).
+    pub tk_book: &'a crate::invariant_eval::TracksBookkeeping,
+    /// The L4 temporal operator's bookkeeping (episode-fold:
+    /// per-invariant machines, run-total soaks and workload).
+    pub t4_book: &'a crate::invariant_eval::TemporalBookkeeping,
+    /// Dangling-entity-ref sweep ledger (driver-loop-local; None
+    /// when the run declared no such rule — the collector then
+    /// emits no entry for it).
+    pub dr_sweep: Option<&'a crate::invariant_eval::DanglingRefSweep>,
 }
 
 impl HeldBookkeeping {
@@ -244,6 +462,24 @@ impl HeldBookkeeping {
             }
             std::collections::hash_map::Entry::Vacant(e) => {
                 e.insert(((value, frame), (value, frame)));
+            }
+        }
+    }
+
+    /// Fold one fully-observed frame of a `stagnant_resource`
+    /// invariant: bump the resolution count (both leaves read) and
+    /// accumulate the run-total driver advance. `driver_delta` is
+    /// this frame's signed driver-leaf delta versus the previous
+    /// observed frame — `None` on frames with no attributable delta
+    /// (first observed frame, gap-resume re-seed: continuity is
+    /// broken, so advance across it cannot be credited). Only
+    /// POSITIVE deltas advance the total (rewinds are not time
+    /// flowing; a zero delta is a paused clock).
+    pub fn observe_stagnant_frame(&mut self, name: &str, driver_delta: Option<f64>) {
+        *self.frames_matched.entry(name.to_string()).or_insert(0) += 1;
+        if let Some(delta) = driver_delta {
+            if delta > 0.0 {
+                *self.driver_advanced.entry(name.to_string()).or_insert(0.0) += delta;
             }
         }
     }
@@ -314,11 +550,13 @@ impl HeldBookkeeping {
     /// the extrema describe the OBSERVED series (the module's
     /// resolved-never-conflated-with-held doctrine), so a passing
     /// eventually_s run can disclose a pre-crossing dip below the
-    /// threshold. Called only when
+    /// threshold — the same honesty the pairwise
+    /// `closest_approach` field practices. Called only when
     /// `sample_min`/`sample_max` are `Some` (the judge resolved
     /// ≥1 entity's numeric leaf this frame).
     ///
-    /// Finite samples only: a non-finite
+    /// Finite samples only (the `EpisodeHeldStats::
+    /// observe_closest_approach` doctrine verbatim): a non-finite
     /// leaf is the `finite_transforms` oracle's finding (or a
     /// game-side data defect the violation channel discloses via
     /// the ordered predicates), never held-side evidence — and a
@@ -387,13 +625,37 @@ impl HeldBookkeeping {
     /// invariant, in scenario order. `failed` is the caller's test
     /// for "this invariant produced a violation entry" (checked
     /// against the post-audit violation snapshot; entry rule varies
-    /// — resource_check, component_check, vacuous_invariant, ... —
+    /// — resource_check, stagnant_resource, vacuous_invariant, ... —
     /// so the caller judges by TARGET name, the invariant's unique
     /// key).
     ///
     /// `sources` bundles the tiers' bookkeeping
-    /// (`WatchedResources`, `WatchedInvariants`); each tier's exclusion
-    /// evidence lives in its respective bookkeeping.
+    /// (`WatchedResources`, `WatchedInvariants`, the episode rules'
+    /// `PairwiseBookkeeping`); each tier's exclusion evidence
+    /// lives in its respective bookkeeping.
+    ///
+    /// Exclusions, each deliberate:
+    /// - `failed(name)` — a violated invariant belongs in the
+    ///   violations section, not here;
+    /// - config-errored invariants — the run already failed with an
+    ///   `oracle_error`; a held entry would be evidence for a check
+    ///   that never judged anything;
+    /// - vacuous invariants (resource tier: `!watched.matched`;
+    ///   component tier: `!watched_inv.matched` — except the
+    ///   all-selector `nodes_in_bounds`, which no recorder audits
+    ///   into `matched`, so zero judged frames is its sole vacuity
+    ///   test) — vacuity carries a `vacuous_invariant` finding for
+    ///   the audited shapes (which fails the run); an all-selector
+    ///   bounds scope that judged nothing simply proves nothing
+    ///   and gets no entry;
+    /// - episode tier — `!pw_book.matched` (pairwise: never had a
+    ///   pair) fails the run as vacuous anyway; DTC's
+    ///   `hierarchy_absent`/`unjudgeable_parent` audits are
+    ///   informational (a flat or partially-unreadable world can
+    ///   still PASS), so the collector adds its own zero-judged-
+    ///   frames guard: a rule that judged nothing was never
+    ///   exercised, and a held entry would claim evidence it
+    ///   does not have.
     ///
     /// Entries are built from the SCENARIO invariants (authoritative
     /// names, rule, authored fields) cross-referenced with the
@@ -408,14 +670,23 @@ impl HeldBookkeeping {
         let HeldSources {
             watched,
             watched_inv,
+            pw_book,
+            tk_book,
+            t4_book,
+            dr_sweep,
         } = sources;
         let mut out = Vec::new();
         for inv in invariants.iter().filter(|i| {
             matches!(
                 i.rule,
                 InvariantRule::ResourceCheck
+                    | InvariantRule::StagnantResource
                     | InvariantRule::ComponentCheck
                     | InvariantRule::NodesInBounds
+                    | InvariantRule::PairwiseSeparation
+                    | InvariantRule::Tracks
+                    | InvariantRule::Response
+                    | InvariantRule::DanglingEntityRef
             )
         }) {
             if failed(&inv.name) {
@@ -425,9 +696,26 @@ impl HeldBookkeeping {
                 inv.rule,
                 InvariantRule::ComponentCheck | InvariantRule::NodesInBounds
             );
+            let is_episode_tier = matches!(
+                inv.rule,
+                InvariantRule::PairwiseSeparation | InvariantRule::Tracks
+            );
+            let is_dangling_ref = inv.rule == InvariantRule::DanglingEntityRef;
+            let is_response = inv.rule == InvariantRule::Response;
+            // Tier-appropriate exclusion evidence. The component tier
+            // additionally treats zero judged frames as vacuous: a
+            // held record for a scope that never judged anything
+            // would be evidence for nothing.
+            //
             // The all-selector `nodes_in_bounds` path never touches
-            // `WatchedInvariants`, so for that shape `frames_judged > 0`
-            // is the sole vacuity test.
+            // `WatchedInvariants` (the scheduled system has no
+            // access to it; only the driver-loop recorders insert
+            // into `matched`), so for that shape — and ONLY that
+            // shape — `frames_judged > 0` is the sole vacuity test:
+            // no frames judged ⇒ no run-level audit fires (the
+            // run-level guard reports vacuity only when NOTHING
+            // was ever observable), so the collector must not emit
+            // an entry a passing-but-empty run never earned.
             let all_selector_bounds = inv.rule == InvariantRule::NodesInBounds
                 && !inv
                     .target_selector
@@ -446,16 +734,133 @@ impl HeldBookkeeping {
                 {
                     continue;
                 }
-            } else if watched.config_errored.contains(&inv.name)
-                || !watched.matched.contains(&inv.name)
+            } else if !is_episode_tier
+                && !is_response
+                && !is_dangling_ref
+                && (watched.config_errored.contains(&inv.name)
+                    || !watched.matched.contains(&inv.name))
             {
                 continue;
             }
+            // Episode-tier exclusions. Both books' `config_errored`
+            // suppress (the oracle_error already failed the run).
+            // Pairwise vacuity (`!matched` — never a pair to check)
+            // already failed the run as `vacuous_invariant`, but
+            // the guard stays for the manually-driven-App path
+            // where the audit never ran. DTC is the mirror of the
+            // all-selector bounds doctrine: `hierarchy_absent` is
+            // informational (a flat world can still PASS), so the
+            // collector adds its own guard — zero judged frames
+            // means the rule was never exercised, and no held
+            // entry may claim otherwise.
+            if is_episode_tier {
+                let (config_errored, matched, stats) =
+                    if inv.rule == InvariantRule::PairwiseSeparation {
+                        (
+                            pw_book.config_errored.contains(&inv.name),
+                            pw_book.matched.contains(&inv.name),
+                            pw_book.episode_stats.get(&inv.name),
+                        )
+                    } else if inv.rule == InvariantRule::Tracks {
+                        // Follower matched AND leader matched AND
+                        // at least one pair judged: the same
+                        // three-way doctrine transposed — a held
+                        // tracks entry claims a workload that had
+                        // a selectable follower, a live leader,
+                        // and actually compared the two.
+                        (
+                            tk_book.config_errored.contains(&inv.name),
+                            tk_book.follower_matched.contains(&inv.name)
+                                && tk_book.leader_matched.contains(&inv.name)
+                                && tk_book.pair_judged.contains(&inv.name),
+                            tk_book.episode_stats.get(&inv.name),
+                        )
+                    } else {
+                        unreachable!("episode tier filtered to pairwise/tracks");
+                    };
+                if config_errored {
+                    continue;
+                }
+                if !matched
+                    || stats.is_none_or(|s| s.frames_judged == 0 && s.episodes_observed == 0)
+                {
+                    continue;
+                }
+            }
+            // The L4 temporal operator's exclusions, the
+            // same doctrine: config-errored already failed the
+            // run (oracle_error), and a never-matched resource
+            // carries a `vacuous_invariant` finding (the audit
+            // ran before the collector; the guard stays for the
+            // manually-driven-App path). Zero observed frames
+            // means the machines judged nothing — no held entry
+            // may claim evidence they did not earn.
+            if is_response {
+                if t4_book.config_errored.contains(&inv.name) {
+                    continue;
+                }
+                if !t4_book.matched.contains(&inv.name)
+                    || t4_book
+                        .frames_matched
+                        .get(&inv.name)
+                        .is_none_or(|&f| f == 0)
+                {
+                    continue;
+                }
+            }
+            // dangling_entity_ref exclusions, the same doctrine:
+            // config-errored already failed the run (oracle_error),
+            // and a sweep that never judged a reflected component
+            // instance carries a `vacuous_invariant` finding (the
+            // audit ran before the collector) — no held entry may
+            // claim evidence for a check that judged nothing.
+            // An undeclared sweep (None) also skips: the filter
+            // above admits the rule only when the run declared it.
+            if is_dangling_ref {
+                let Some(dr) = dr_sweep else {
+                    continue;
+                };
+                if dr.config_errored.contains(&inv.name) {
+                    continue;
+                }
+                if dr.frames_judged.get(&inv.name).is_none_or(|&f| f == 0) {
+                    continue;
+                }
+            }
+            // `frames_matched`: frames the check resolved and judged
+            // something — for the resource tier the resource/leaf
+            // resolved; for the component tier the selector matched
+            // ≥1 entity (the fold only runs on such frames); for the
+            // episode tier the rule had something to judge
+            // (pairwise: ≥2 checkable entities co-existed; DTC: ≥1
+            // checkable parented entity, post-grace).
             let frames_matched = if is_component_tier {
                 self.frames_judged.get(&inv.name).copied().unwrap_or(0)
+            } else if is_response {
+                // Fully observed frames (resource AND driver both
+                // resolved): the frames the machines judged on —
+                // the temporal workload figure.
+                t4_book.frames_matched.get(&inv.name).copied().unwrap_or(0)
+            } else if is_dangling_ref {
+                // Swept frames (at least one reflected component
+                // instance judged): the sweep's workload figure.
+                dr_sweep
+                    .and_then(|dr| dr.frames_judged.get(&inv.name).copied())
+                    .unwrap_or(0)
+            } else if is_episode_tier {
+                episode_tier_stats(sources, inv)
+                    .map(|s| s.frames_judged)
+                    .unwrap_or(0)
             } else {
                 self.frames_matched.get(&inv.name).copied().unwrap_or(0)
             };
+            // Extrema and the margin frame, tracked for
+            // resource_check (single leaf per frame) and
+            // component_check (min/max across frames x entities,
+            // frame-stamped — the TRINC dogfood gap: the walk
+            // proof's numeric arc). Stagnant invariants judge
+            // RATE, not value margins — their watched-leaf extrema
+            // carry no margin meaning, so they stay excluded.
             let (observed_min, observed_max, worst_frame) = if inv.rule
                 == InvariantRule::ResourceCheck
                 || inv.rule == InvariantRule::ComponentCheck
@@ -466,20 +871,62 @@ impl HeldBookkeeping {
             } else {
                 (None, None, None)
             };
-            let predicate = inv.check.map(|op| {
-                let wire = match op {
-                    CheckOp::Lt => "lt",
-                    CheckOp::Le => "le",
-                    CheckOp::Gt => "gt",
-                    CheckOp::Ge => "ge",
-                    CheckOp::Equals => "equals",
-                    CheckOp::Ne => "ne",
-                };
-                let threshold = crate::invariant_eval::cc_threshold(inv)
-                    .map(|t| t.to_string())
-                    .unwrap_or_else(|| "?".to_string());
-                format!("{wire} {threshold}")
-            });
+            let predicate = if is_response {
+                // The L4 temporal operator's predicate echoes
+                // its authoring thresholds in wire syntax — the
+                // same doctrine as the episode tier's field-based
+                // predicates: operator + threshold(s).
+                inv.drop_amount.map(|d| match inv.window_s {
+                    Some(w) => format!("fall ge {d} within {w} driver units of arming"),
+                    None => format!("fall ge {d} of arming"),
+                })
+            } else if is_episode_tier || is_dangling_ref {
+                // Episode rules' predicates live in their rule-specific
+                // threshold fields, not `check`/`value`: pairwise
+                // holds distance ≥ min_distance (a lower bound);
+                // DTC holds deviation ≤ tolerance (an upper bound,
+                // defaulted when the author omitted it). Wire syntax
+                // mirrors the resource tier so the field means one
+                // thing everywhere: operator + threshold.
+                // spawn_safety is pairwise-shaped: an entry holds
+                // at distance ≥ min_distance.
+                match inv.rule {
+                    InvariantRule::PairwiseSeparation => {
+                        inv.min_distance.map(|d| format!("ge {d}"))
+                    }
+                    InvariantRule::DanglingEntityRef => {
+                        // The lifecycle predicate: every Entity leaf
+                        // in every swept component resolves in the
+                        // live entity table — name-only authoring,
+                        // no threshold to echo.
+                        Some("references resolve".to_string())
+                    }
+                    // tracks: the agreement band, echoed as the
+                    // upper-bound wire form (the composed identity's
+                    // tolerance doctrine inherited).
+                    _ => inv.tolerance.map(|t| format!("le {t}")),
+                }
+            } else {
+                inv.check.map(|op| {
+                    // Wire-name syntax ("ge 0"), matching scenario
+                    // authoring, not the symbol form (">=").
+                    let wire = match op {
+                        CheckOp::Lt => "lt",
+                        CheckOp::Le => "le",
+                        CheckOp::Gt => "gt",
+                        CheckOp::Ge => "ge",
+                        CheckOp::Equals => "equals",
+                        CheckOp::Ne => "ne",
+                    };
+                    let threshold = crate::invariant_eval::cc_threshold(inv)
+                        .map(|t| t.to_string())
+                        .unwrap_or_else(|| "?".to_string());
+                    format!("{wire} {threshold}")
+                })
+            };
+            // Component tiers: `first_held_frame` lives in the
+            // component-tier bookkeeping; eventual-mode deadlines use
+            // the same formula either way.
             let first_held = if is_component_tier {
                 watched_inv.first_held_frame.get(&inv.name).copied()
             } else {
@@ -487,11 +934,49 @@ impl HeldBookkeeping {
             };
             let (met_at_frame, deadline_frame) = match inv.eventually_s {
                 Some(secs) => {
+                    // Same formula as the post-run deadline audit.
                     let deadline = (secs * tps as f32).ceil() as u64;
                     (first_held, Some(deadline))
                 }
                 None => (None, None),
             };
+            let (episodes_fired, driver_advanced, driver) =
+                if inv.rule == InvariantRule::StagnantResource {
+                    let fired = watched.fired.contains(&inv.name) as u64;
+                    let advanced = self.driver_advanced.get(&inv.name).copied().unwrap_or(0.0);
+                    let driver = inv
+                        .driver_resource
+                        .clone()
+                        .unwrap_or_else(|| inv.resource.clone().unwrap_or_default());
+                    let driver_path = inv.driver_path.clone().unwrap_or_default();
+                    (
+                        Some(fired),
+                        Some(advanced),
+                        Some(format!("{driver}.{driver_path}")),
+                    )
+                } else if is_response {
+                    // The L4 temporal operator ships the same
+                    // driver evidence: run-total positive advance
+                    // (the same attribution the machines use) and
+                    // the driver leaf's reflect path — the proof
+                    // the run COULD elapse obligations.
+                    let advanced = t4_book
+                        .driver_total_advance
+                        .get(&inv.name)
+                        .copied()
+                        .unwrap_or(0.0);
+                    (
+                        None,
+                        Some(advanced),
+                        Some(crate::invariant_eval::t4_driver_label(inv)),
+                    )
+                } else {
+                    (None, None, None)
+                };
+            // Component-tier workload and margin evidence: the
+            // "naming what was judged" story. Margins ride
+            // component_check only — bounds judge containment, not a
+            // thresholded leaf.
             let (entity_judgments, peak_entities, peak_entities_frame, nearest, nearest_frame) =
                 if is_component_tier {
                     let judgments = self.entity_judgments.get(&inv.name).copied().unwrap_or(0);
@@ -515,9 +1000,53 @@ impl HeldBookkeeping {
                         nearest,
                         nearest_frame,
                     )
+                } else if is_episode_tier {
+                    // Pairwise counts PAIRS in its own
+                    // `pair_judgments` wire field; tracks' workload
+                    // lives in its episode stats.
+                    (None, None, None, None, None)
+                } else if is_dangling_ref {
+                    // Sweep-tier workload: run-total reflected
+                    // component instances judged (peak-per-frame
+                    // semantics — the sweep enumerates the same
+                    // settle population each frame; the max is
+                    // the sweep-scope witness).
+                    let instances =
+                        dr_sweep.and_then(|dr| dr.swept_instances.get(&inv.name).copied());
+                    (instances, None, None, None, None)
                 } else {
                     (None, None, None, None, None)
                 };
+            // Episode-tier near-miss evidence: the sub-soak trace.
+            // `worst_episode_span`'s unit is the driver leaf's own
+            // (seconds only for the frame-clock default) — compare
+            // against the shipped `window_s`, whose doc shares the
+            // same caveat.
+            let (
+                episodes_observed,
+                worst_episode_span,
+                worst_episode_frame,
+                pair_judgments,
+                closest_approach,
+                closest_approach_frame,
+            ) = if is_episode_tier {
+                let stats = episode_tier_stats(sources, inv);
+                let episodes = stats.map(|s| s.episodes_observed);
+                let (span, span_frame) = stats.and_then(|s| s.worst_span).unzip();
+                let pairs = (inv.rule == InvariantRule::PairwiseSeparation)
+                    .then(|| stats.map(|s| s.pair_judgments).unwrap_or(0));
+                // Predicate-independent peak/margin extremums,
+                // per-rule slots only — a misuse for another rule
+                // cannot fake evidence (the fields never ship for
+                // it; see the HeldInvariant field docs).
+                let (ca, ca_frame) = (inv.rule == InvariantRule::PairwiseSeparation)
+                    .then(|| stats.and_then(|s| s.closest_approach))
+                    .flatten()
+                    .unzip();
+                (episodes, span, span_frame, pairs, ca, ca_frame)
+            } else {
+                (None, None, None, None, None, None)
+            };
             out.push(HeldInvariant {
                 name: inv.name.clone(),
                 rule: inv.rule.to_string(),
@@ -529,15 +1058,42 @@ impl HeldBookkeeping {
                 worst_frame,
                 met_at_frame,
                 deadline_frame,
+                episodes_fired,
+                driver_advanced,
+                driver,
                 eventually_s: inv.eventually_s,
+                window_s: inv.window_s,
                 entity_judgments,
                 peak_entities,
                 peak_entities_frame,
                 nearest_margin: nearest,
                 nearest_margin_frame: nearest_frame,
+                episodes_observed,
+                worst_episode_span,
+                worst_episode_frame,
+                pair_judgments,
+                closest_approach,
+                closest_approach_frame,
             });
         }
         out
+    }
+}
+
+/// The episode-tier held statistics for `inv`, from whichever
+/// book owns its rule. `None` when the rule never folded anything
+/// (the record's absence is itself the exclusion evidence).
+fn episode_tier_stats<'a>(
+    sources: &'a HeldSources<'a>,
+    inv: &Invariant,
+) -> Option<&'a EpisodeHeldStats> {
+    let HeldSources {
+        pw_book, tk_book, ..
+    } = sources;
+    if inv.rule == InvariantRule::PairwiseSeparation {
+        pw_book.episode_stats.get(&inv.name)
+    } else {
+        tk_book.episode_stats.get(&inv.name)
     }
 }
 
@@ -545,8 +1101,21 @@ impl HeldBookkeeping {
 /// `Resource.path`. Component tier: `Component.path` for
 /// `component_check` (the selector names the entity, the path the
 /// judged leaf); for `nodes_in_bounds` the selector component or
-/// `all` (containment in the authored box, no leaf).
+/// `all` (containment in the authored box, no leaf). Episode tier:
+/// the selector component for pairwise (the `all` selector is
+/// rejected at load for it); the selector component, or `all` for
+/// the whole hierarchy, for DTC.
 fn leaf_target(inv: &Invariant) -> String {
+    if inv.rule == InvariantRule::Tracks {
+        // The follower side names the judged WHO (the wide form's
+        // `all` reads as the whole-Transform world); the leaf
+        // paths ride in the finding detail and the episode meta.
+        return inv
+            .follower_selector
+            .as_ref()
+            .map(|sel| sel.render())
+            .unwrap_or_else(|| "all".to_string());
+    }
     if inv.rule == InvariantRule::NodesInBounds {
         return inv
             .target_selector
@@ -564,6 +1133,21 @@ fn leaf_target(inv: &Invariant) -> String {
             Some(path) => format!("{name}.{path}"),
             None => name,
         };
+    }
+    if inv.rule == InvariantRule::PairwiseSeparation || inv.rule == InvariantRule::DanglingEntityRef
+    {
+        if inv.rule == InvariantRule::DanglingEntityRef {
+            // The swept WHAT: the registry is the selection —
+            // every registered game component with reflect data
+            // is in scope; there is no authored selector to
+            // render.
+            return "all registered reflected components".to_string();
+        }
+        return inv
+            .target_selector
+            .as_ref()
+            .map(|sel| sel.render())
+            .unwrap_or_else(|| "all".to_string());
     }
     match (&inv.resource, &inv.path) {
         (Some(res), Some(path)) => format!("{res}.{path}"),

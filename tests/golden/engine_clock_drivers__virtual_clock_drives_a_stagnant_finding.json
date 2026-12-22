@@ -1,0 +1,480 @@
+{
+  "action_log": [
+    {
+      "action": "key_press",
+      "details": "KeyW hold=1",
+      "frame": 13,
+      "source": "bot"
+    },
+    {
+      "action": "key_press",
+      "details": "KeyA hold=1",
+      "frame": 29,
+      "source": "bot"
+    },
+    {
+      "action": "key_press",
+      "details": "KeyS hold=1",
+      "frame": 45,
+      "source": "bot"
+    },
+    {
+      "action": "key_press",
+      "details": "KeyD hold=1",
+      "frame": 61,
+      "source": "bot"
+    },
+    {
+      "action": "key_press",
+      "details": "ArrowUp hold=1",
+      "frame": 77,
+      "source": "bot"
+    },
+    {
+      "action": "key_press",
+      "details": "ArrowDown hold=1",
+      "frame": 93,
+      "source": "bot"
+    },
+    {
+      "action": "key_press",
+      "details": "ArrowLeft hold=1",
+      "frame": 109,
+      "source": "bot"
+    },
+    {
+      "action": "key_press",
+      "details": "ArrowRight hold=1",
+      "frame": 125,
+      "source": "bot"
+    },
+    {
+      "action": "key_press",
+      "details": "Digit0 hold=1",
+      "frame": 141,
+      "source": "bot"
+    },
+    {
+      "action": "key_press",
+      "details": "Digit1 hold=1",
+      "frame": 157,
+      "source": "bot"
+    },
+    {
+      "action": "key_press",
+      "details": "Digit2 hold=1",
+      "frame": 173,
+      "source": "bot"
+    },
+    {
+      "action": "key_press",
+      "details": "Digit3 hold=1",
+      "frame": 189,
+      "source": "bot"
+    },
+    {
+      "action": "key_press",
+      "details": "Digit4 hold=1",
+      "frame": 205,
+      "source": "bot"
+    },
+    {
+      "action": "key_press",
+      "details": "Digit5 hold=1",
+      "frame": 221,
+      "source": "bot"
+    },
+    {
+      "action": "key_press",
+      "details": "Digit6 hold=1",
+      "frame": 237,
+      "source": "bot"
+    }
+  ],
+  "capability_census": {
+    "notes": [],
+    "rows": [
+      {
+        "count": 75,
+        "kind": "reflected_gameplay_types",
+        "remediation": null,
+        "status": "active"
+      },
+      {
+        "count": 0,
+        "kind": "named_entities",
+        "remediation": "no named entities found — spawn entities with bevy_ecs::name::Name to make findings easier to attribute",
+        "status": "inactive"
+      },
+      {
+        "count": 0,
+        "kind": "game_message_channels",
+        "remediation": "no game-owned message channels found — open one with app.add_message::<T>() so writers/readers can meet",
+        "status": "inactive"
+      },
+      {
+        "count": 1,
+        "kind": "game_systems",
+        "remediation": null,
+        "status": "active"
+      }
+    ]
+  },
+  "coverage": {
+    "by_evidence": [
+      {
+        "evidence": "declared",
+        "never_tried": 0,
+        "reacted": 0,
+        "seen": 0,
+        "tried": 0
+      },
+      {
+        "evidence": "code",
+        "never_tried": 0,
+        "reacted": 0,
+        "seen": 0,
+        "tried": 0
+      },
+      {
+        "evidence": "learned",
+        "never_tried": 0,
+        "reacted": 0,
+        "seen": 0,
+        "tried": 0
+      },
+      {
+        "evidence": "hittable",
+        "never_tried": 0,
+        "reacted": 0,
+        "seen": 0,
+        "tried": 0
+      },
+      {
+        "evidence": "blind",
+        "never_tried": 15,
+        "reacted": 0,
+        "seen": 30,
+        "tried": 15
+      }
+    ],
+    "candidates_never_tried": 15,
+    "candidates_reacted": 0,
+    "candidates_seen": 30,
+    "candidates_tried": 15,
+    "input_kinds_exercised": [
+      "key_press"
+    ],
+    "input_kinds_never_exercised": [
+      "chord",
+      "click",
+      "double_click",
+      "drag",
+      "shift_click",
+      "ctrl_drag",
+      "hover",
+      "scroll",
+      "pad_connect",
+      "pad_button",
+      "pad_axis",
+      "text",
+      "wait"
+    ],
+    "never_tried": [
+      "click:Left|anywhere:Left|",
+      "click:Middle|anywhere:Middle|",
+      "click:Right|anywhere:Right|",
+      "key:AltLeft|key:AltLeft|",
+      "key:Backspace|key:Backspace|",
+      "key:ControlLeft|key:ControlLeft|",
+      "key:Digit7|key:Digit|",
+      "key:Digit8|key:Digit|",
+      "key:Digit9|key:Digit|",
+      "key:Enter|key:Enter|",
+      "key:KeyE|key:KeyE|",
+      "key:KeyF|key:KeyF|",
+      "key:KeyR|key:KeyR|",
+      "key:ShiftLeft|key:ShiftLeft|",
+      "key:Space|key:Space|"
+    ],
+    "places_reached": 1
+  },
+  "entities_on_screen": {
+    "camera": null,
+    "cameras_eligible": 0,
+    "complete": true,
+    "entities": [],
+    "notes": [
+      "no camera: no active camera with a resolvable viewport existed at capture, so every entity's geometry is null (positions were not measured, not zero)"
+    ],
+    "truncated": 0
+  },
+  "error": null,
+  "escalation_context": {
+    "require_surface": false,
+    "strict_warnings": false
+  },
+  "finding_summary": {
+    "gating": 1,
+    "near_misses": [],
+    "warn_only": 0
+  },
+  "frame_count": 240,
+  "game_build_profile": "debug",
+  "harness_mode": "in_process",
+  "input_trace": [
+    {
+      "code": "KeyW",
+      "frame": 13,
+      "kind": "key",
+      "status": "delivered",
+      "translated_frame": 13
+    },
+    {
+      "code": "KeyA",
+      "frame": 29,
+      "kind": "key",
+      "status": "delivered",
+      "translated_frame": 29
+    },
+    {
+      "code": "KeyS",
+      "frame": 45,
+      "kind": "key",
+      "status": "delivered",
+      "translated_frame": 45
+    },
+    {
+      "code": "KeyD",
+      "frame": 61,
+      "kind": "key",
+      "status": "delivered",
+      "translated_frame": 61
+    },
+    {
+      "code": "ArrowUp",
+      "frame": 77,
+      "kind": "key",
+      "status": "delivered",
+      "translated_frame": 77
+    },
+    {
+      "code": "ArrowDown",
+      "frame": 93,
+      "kind": "key",
+      "status": "delivered",
+      "translated_frame": 93
+    },
+    {
+      "code": "ArrowLeft",
+      "frame": 109,
+      "kind": "key",
+      "status": "delivered",
+      "translated_frame": 109
+    },
+    {
+      "code": "ArrowRight",
+      "frame": 125,
+      "kind": "key",
+      "status": "delivered",
+      "translated_frame": 125
+    },
+    {
+      "code": "Digit0",
+      "frame": 141,
+      "kind": "key",
+      "status": "delivered",
+      "translated_frame": 141
+    },
+    {
+      "code": "Digit1",
+      "frame": 157,
+      "kind": "key",
+      "status": "delivered",
+      "translated_frame": 157
+    },
+    {
+      "code": "Digit2",
+      "frame": 173,
+      "kind": "key",
+      "status": "delivered",
+      "translated_frame": 173
+    },
+    {
+      "code": "Digit3",
+      "frame": 189,
+      "kind": "key",
+      "status": "delivered",
+      "translated_frame": 189
+    },
+    {
+      "code": "Digit4",
+      "frame": 205,
+      "kind": "key",
+      "status": "delivered",
+      "translated_frame": 205
+    },
+    {
+      "code": "Digit5",
+      "frame": 221,
+      "kind": "key",
+      "status": "delivered",
+      "translated_frame": 221
+    },
+    {
+      "code": "Digit6",
+      "frame": 237,
+      "kind": "key",
+      "status": "delivered",
+      "translated_frame": 237
+    }
+  ],
+  "log_bridge_available": true,
+  "log_capture_available": true,
+  "metrics": {
+    "crash_detected": false,
+    "frame_count": 240,
+    "input_count": 30,
+    "worst_frame_ms": "<masked>"
+  },
+  "progress_samples": [
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 0,
+      "surface_hash": 17678972866430813490
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 15,
+      "surface_hash": 17678972866430813490
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 30,
+      "surface_hash": 17678972866430813490
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 45,
+      "surface_hash": 17678972866430813490
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 60,
+      "surface_hash": 17678972866430813490
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 75,
+      "surface_hash": 17678972866430813490
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 90,
+      "surface_hash": 17678972866430813490
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 105,
+      "surface_hash": 17678972866430813490
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 120,
+      "surface_hash": 17678972866430813490
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 135,
+      "surface_hash": 17678972866430813490
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 150,
+      "surface_hash": 17678972866430813490
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 165,
+      "surface_hash": 17678972866430813490
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 180,
+      "surface_hash": 17678972866430813490
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 195,
+      "surface_hash": 17678972866430813490
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 210,
+      "surface_hash": 17678972866430813490
+    },
+    {
+      "channels": 3,
+      "churn": true,
+      "frame": 225,
+      "surface_hash": 17678972866430813490
+    }
+  ],
+  "schema_version": 2,
+  "simulated_duration_s": 4.0,
+  "state_trace": {
+    "notes": [
+      "no OnEnter/OnExit/OnTransition schedules found: the game has no bevy_state states with enter/exit systems, so state progress is only visible through resource changes"
+    ],
+    "resource_changes": [],
+    "schedules_never_run": [],
+    "schedules_run": []
+  },
+  "status": {
+    "game_failure": {
+      "first_unmet": "stagnant_resource @ score_moves_on_virtual_clock",
+      "last_input": "bot key_press @ frame 237 (Digit6 hold=1)",
+      "observed": "EcScoreboard.home stayed 0.000 for 1.000 of driver advance on bevy_time::time::Time<bevy_time::virt::Virtual>.elapsed_secs_f64",
+      "tick": 60
+    }
+  },
+  "tps": 60,
+  "ui_surface": {
+    "complete": false,
+    "interactables": [],
+    "notes": [
+      "global and component-scoped pointer observers are omitted: their firing targets cannot be attributed honestly at scan time",
+      "deprecated bevy_ui Interaction/Button widgets are excluded; games still on the legacy marker under-report here",
+      "third-party action-map crates need their own readers",
+      "periodic capture: the driver recaptures this surface on a fixed tick interval; a surface alive for less than one interval may be missed",
+      "recapture freshness: enumerated centers reflect the latest recapture, so surface changes are observed at the next recapture boundary"
+    ]
+  },
+  "violations": [
+    {
+      "count": 1,
+      "detail": "EcScoreboard.home stayed 0.000 for 1.000 of driver advance on bevy_time::time::Time<bevy_time::virt::Virtual>.elapsed_secs_f64",
+      "first_frame": 60,
+      "last_detail": "EcScoreboard.home stayed 0.000 for 1.000 of driver advance on bevy_time::time::Time<bevy_time::virt::Virtual>.elapsed_secs_f64",
+      "last_frame": 60,
+      "rule": "stagnant_resource",
+      "target": "score_moves_on_virtual_clock"
+    }
+  ],
+  "wall_time_s": "<masked>"
+}

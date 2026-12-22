@@ -139,8 +139,9 @@ What watches a run, split into **gates** (they can fail the run) and
   local `Transform` floats (translation, rotation, scale) fails, checked
   on the settled final frame after every update.
 - **Declared milestones and invariants** — authored `resource_check`,
-  `component_check`, and `nodes_in_bounds` checks. Bounds gate per
-  axis through a declared `nodes_in_bounds`
+  `component_check`, `nodes_in_bounds`, `stagnant_resource`,
+  `pairwise_separation`, `response`, `tracks` and `dangling_entity_ref`
+  checks. Bounds gate per axis through a declared `nodes_in_bounds`
   invariant on the selected actor set (`min_x`/`max_x`/`min_y`/`max_y`/
   `min_z`/`max_z`), not through a global heuristic.
 - **Progress heartbeat** — a world that churns without any
@@ -172,10 +173,13 @@ Authored scenarios can add gameplay-semantic rules — respawns
 inside the danger zone, bodies stacked on one point, guests queuing
 forever, combos wiped at the buzzer — declared in a small JSON
 grammar, read by reflection over the types your game already
-registers: `component_check`, `resource_check`, and
-`nodes_in_bounds`. Any component-selecting side can take a union:
+registers: `component_check`, `resource_check`,
+`stagnant_resource`, `response`, `nodes_in_bounds`,
+`pairwise_separation`, `tracks`, and `dangling_entity_ref`. Any
+component-selecting side can take a union:
 `with_component_any` names several marker components and judges
-the combined set. Full semantics — and each
+the combined set — including `cross_population_only` for
+pairwise rider-vs-props worlds. Full semantics — and each
 rule's honest boundaries — in
 [the invariants reference](docs/reference/scenario-schema.md#invariants).
 For the union grammar see
