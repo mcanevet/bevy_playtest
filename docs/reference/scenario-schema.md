@@ -100,7 +100,7 @@ scripted-input families, and every class of load-time rejection.
   "prelude_errors_gate": boolean, // default true; when false, prelude-phase
                                   // ERROR logs are reported with phase "prelude"
                                   // but are informational rather than gating
-  "required": boolean,            // default false; required journey: issue gate off
+  "required": boolean,            // default false
   "end_when_all_witnessed": boolean, // default false; early completion after resource/component witnesses, inputs and window
   "observation_window_s": number, // optional seconds after all witnesses+inputs before early end (requires end_when_all_witnessed)
   "duration_s": number,           // default 15.0; max 3600
@@ -649,13 +649,8 @@ single-bot scenario.
 
 ## Required journeys
 
-`"required": true` marks the scenario as a required journey. Required
-journeys run with the issue gate disabled from day one: the issues file
-is not consulted and open or muted issues can never convert a failing
-journey into a pass. `BEVY_PLAYTEST_UPDATE_ISSUES` is refused loudly on
-a required journey (the report carries a `minted_issues` refusal
-witness); nothing is minted. Ordinary scenarios (`"required": false`,
-the default) retain the issue-gate behavior.
+`"required": true` marks the scenario as a required journey. The report
+carries `required_journey: true`.
 
 ## Rejection at load
 

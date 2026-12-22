@@ -585,26 +585,6 @@ fn run_scenario_inner(app: &mut App, scenario: &Scenario) -> Result<PlaytestRepo
         PlaytestSettleReady::insert_marked(app.world_mut());
     }
 
-    // Issue-DB resolution (memo §2.1/2.5): the env-override +
-    // UNNAMED-scenario combination is refused LOUDLY, before any
-    // run cost is paid — identical digests from unnamed siblings
-    // are indistinguishable after the fact, so prevention is the
-    // only tool. A refusal is Rejected (config-error-shaped),
-    // pointing at naming the scenario. The file itself loads
-    // after the run (the gate needs the FINAL violation snapshot);
-    // this pre-pass only refuses impossible combinations early.
-    if !scenario.required {
-        let explicit = std::env::var_os(crate::issues::ENV_ISSUES_FILE);
-        if explicit.is_some() && scenario.name.is_none() {
-            return Err(ScenarioError::Rejected(format!(
-                "scenario must have a name before {} can be used: an \
-                 unnamed scenario sharing one issues file collides at the \
-                 fingerprint level. Add \"name\": \"...\" to the scenario",
-                crate::issues::ENV_ISSUES_FILE
-            )));
-        }
-    }
-
     // Own a drivable copy and compile the steering forms
     // (turn_to/aim_at_point) to raw deltas here, once: every
     // downstream consumer (the motion system, the cursor stream,
@@ -2390,7 +2370,6 @@ impl<'a> RunCtx<'a> {
                 last_detail: "log capture OFF".to_string(),
                 meta: None,
                 phase: None,
-                issue: None,
                 suppressed_by: None,
             });
         }
@@ -2423,7 +2402,6 @@ impl<'a> RunCtx<'a> {
                 last_detail: "log bridge OFF".to_string(),
                 meta: None,
                 phase: None,
-                issue: None,
                 suppressed_by: None,
             });
         }
@@ -2532,7 +2510,7 @@ impl<'a> RunCtx<'a> {
             last_input,
             ..Default::default()
         };
-        let verdict = crate::verdict::classify(&outcome_inputs, &snap, escalation, None);
+        let verdict = crate::verdict::classify(&outcome_inputs, &snap, escalation);
         let mut report = PlaytestReport {
             schema_version: 2,
             status: verdict.status,
@@ -2608,11 +2586,6 @@ impl<'a> RunCtx<'a> {
             escalation_context: Default::default(),
             scenario_name: scenario.name.clone(),
             required_journey: scenario.required,
-            // Issue-DB surfaces: stamped by the gate below (after every
-            // row is final); None until then — parity with pre-gate
-            // reports when no issues file was consulted.
-            issue_gate: None,
-            minted_issues: None,
             // The seeded-run echo lands ONLY when the scenario carried
             // an ensure section AND every entry applied (an aborted
             // apply produces no report with this key — T-ENSURE-3).
@@ -2634,94 +2607,6 @@ impl<'a> RunCtx<'a> {
                 scenario.liveness.progress.require_surface,
                 scenario.prelude_errors_gate,
             );
-            // NewOrRegressed gate (memo §2): issue-file load + adjudication
-            // computed on the FINAL violation snapshot, at the same choke
-            // point as the summary so the gate's classification and the
-            // summary's can never disagree. Unmatched/known-open/muted
-            // matchables carry on as today; NEW and REOPENED-findings flip
-            // the status to Fail; vacuity/panic/infrastructure never look
-            // the file up. Every matchable gate-relevant finding stays in
-            // the report (presence pin) with its `issue` block attached.
-            // Runs WITHOUT an issues file never enter this branch at all —
-            // report bytes identical to today (parity doctrine).
-            if !scenario.required {
-                let mut issues_load =
-                    crate::issues::LoadOutcome::resolve(None, scenario.name.as_deref())
-                        .map_err(ScenarioError::Rejected)?;
-                if !issues_load.by_fingerprint.is_empty()
-                    || !issues_load.dropped_notes.is_empty()
-                    || !issues_load.entry_drop_notes.is_empty()
-                {
-                    let key = crate::issues::scenario_key(scenario.name.as_deref());
-                    let gate = crate::issues::adjudicate(
-                        &report.violations,
-                        &mut issues_load,
-                        &key,
-                        scenario.strict_warnings,
-                        scenario.liveness.progress.require_surface,
-                        scenario.prelude_errors_gate,
-                    );
-                    for (v, m) in report.violations.iter_mut().zip(gate.matches.iter()) {
-                        v.issue = m.clone();
-                    }
-                    let reopened = crate::verdict::classify(
-                        &outcome_inputs,
-                        &report.violations,
-                        escalation,
-                        Some(&gate),
-                    );
-                    report.status = reopened.status;
-                    report.inconclusive_reason = reopened.inconclusive_reason;
-                    report.issue_gate = Some(gate);
-                }
-                // Mint (memo §2.4): only when the opt-in env var is set — the
-                // discover->mint->commit flow. Always leaves the loud witness
-                // block, even when it minted/refused nothing. Lint mode refuses
-                // (plugin-side); a crash never reaches this tail by construction
-                // (review round-1 B2 fold: the mint block below is now GATED on
-                // the run not having crashed, making the `crashing runs never
-                // reach here` doc in issues.rs empirically true — a crash run
-                // mints nothing, updates nothing, refuses nothing).
-                if !report.status.is_crash()
-                    && std::env::var_os(crate::issues::ENV_UPDATE_ISSUES)
-                        .is_some_and(|v| !v.is_empty())
-                {
-                    if let Some(path) = issues_load.path.as_deref() {
-                        let key = crate::issues::scenario_key(scenario.name.as_deref());
-                        match crate::issues::mint(
-                            path,
-                            &report.violations,
-                            &key,
-                            scenario.strict_warnings,
-                            scenario.liveness.progress.require_surface,
-                            scenario.prelude_errors_gate,
-                            "in_process",
-                        ) {
-                            Ok(m) => report.minted_issues = Some(m),
-                            Err(note) => {
-                                // Loud, never silent: a failed mint surfaces on
-                                // the report it was meant to witness.
-                                report.minted_issues = Some(crate::issues::MintedIssues {
-                                    minted: vec![],
-                                    updated: vec![],
-                                    refused: vec![note],
-                                });
-                            }
-                        }
-                    } else {
-                        report.minted_issues = Some(crate::issues::MintedIssues {
-                            minted: vec![],
-                            updated: vec![],
-                            refused: vec![format!(
-                                "mint refused: no issues file resolvable ({} not set)",
-                                crate::issues::ENV_ISSUES_FILE
-                            )],
-                        });
-                    }
-                }
-            } else {
-                refuse_mint_on_required_journey(&mut report);
-            }
         }
         Ok(report)
     }
@@ -2784,25 +2669,6 @@ fn setup_crash_report(
         scenario.prelude_errors_gate,
     );
     report
-}
-
-/// Required journeys run with the issue system off. A mint opt-in on a
-/// required journey is refused loudly rather than silently ignored:
-/// the report carries the refusal witness and stderr names it.
-fn refuse_mint_on_required_journey(report: &mut PlaytestReport) {
-    if std::env::var_os(crate::issues::ENV_UPDATE_ISSUES).is_some_and(|v| !v.is_empty()) {
-        let refusal = format!(
-            "mint refused: {} is incompatible with required journeys — \
-             required journeys run with the issue gate off",
-            crate::issues::ENV_UPDATE_ISSUES
-        );
-        eprintln!("bevy_playtest: {refusal}");
-        report.minted_issues = Some(crate::issues::MintedIssues {
-            minted: vec![],
-            updated: vec![],
-            refused: vec![refusal],
-        });
-    }
 }
 
 /// The Leafwing declared-tier LATCH rule (`input-readers`): the

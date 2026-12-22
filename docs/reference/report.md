@@ -40,7 +40,7 @@
   `Inconclusive` 4. The takeover's first 10 stderr lines show the
   outcome, first unmet expectation (if any), observed value, tick, last
   input, and one exact rerun command where available.
-- `violations`: `[{ rule, target, first_frame, last_frame, count, detail, last_detail, meta?, phase?, issue?, suppressed_by? }]` — `suppressed_by` names an earlier missed invariant that makes this dependent miss non-independent (it stays in the report for evidence but does not select `first_unmet` or add a second gating finding). Generally aggregated by `(rule, target)`;
+- `violations`: `[{ rule, target, first_frame, last_frame, count, detail, last_detail, meta?, phase?, suppressed_by? }]` — `suppressed_by` names an earlier missed invariant that makes this dependent miss non-independent (it stays in the report for evidence but does not select `first_unmet` or add a second gating finding). Generally aggregated by `(rule, target)`;
   sink-captured findings (`log_error`, `log_warn`, `panic`,
   `system_error`) also carry `phase` ∈ `setup | prelude | run | finalize`
   and group by phase as well as `(rule, target, digit-normalized message)`.
@@ -85,7 +85,7 @@
   `RadioButton` after the frame settles, `target` `"radio_group"`.
   Promotion requires benchmark validation on clean fixtures and
   planted bugs before any promotion to gating.
-- `diagnostics`: `[{ rule, target, first_frame, last_frame, count, detail, last_detail, meta?, phase?, issue?, suppressed_by? }]` — advisory world-scale heuristics in the same entry shape as `violations`, kept in a separate list so they can never gate the verdict. Currently the runaway-geometry heuristic (`nodes_in_bounds` detail "out of bounds and still moving away"), `frozen_world` (soft-lock heuristic), and `frozen_world_idle` ride here. Absent when there are none. Gating bounds come only from declared per-axis `nodes_in_bounds` invariants on the selected actor set, which remain in `violations`.
+- `diagnostics`: `[{ rule, target, first_frame, last_frame, count, detail, last_detail, meta?, phase?, suppressed_by? }]` — advisory world-scale heuristics in the same entry shape as `violations`, kept in a separate list so they can never gate the verdict. Currently the runaway-geometry heuristic (`nodes_in_bounds` detail "out of bounds and still moving away"), `frozen_world` (soft-lock heuristic), and `frozen_world_idle` ride here. Absent when there are none. Gating bounds come only from declared per-axis `nodes_in_bounds` invariants on the selected actor set, which remain in `violations`.
 - `finding_summary`: top-level skim-guard block (absent on crash
   stubs and pre-field reports; additive). `gating` /
   `warn_only` split the `violations` rows by verdict class under
@@ -125,9 +125,7 @@
   a drifted approximation. A `log_error` with `phase: "prelude"` is
   informational only when this flag is `false`.
 - `scenario_name`: the scenario's `name` as the run loaded it, after
-  parameter substitution (absent for an unnamed scenario). It is the
-  scenario key of the issue fingerprints; the seed sweep reads it to
-  key findings exactly as the child would
+  parameter substitution (absent for an unnamed scenario)
 - `schema_version`, `frame_count`, `tps`, `simulated_duration_s`,
   `wall_time_s` (the recorded run's wall-clock time; on a
   `settle_assets: true` scenario it measures RECORDED-run time only —
@@ -329,10 +327,7 @@
   section). A report is written on every exit path the takeover
   controls; a child that dies without one is classified by the parent
 - `required_journey`: `true` when the scenario declared `"required":
-  true` (a required journey). For such runs the issue gate is off: an
-  open or muted issue can never turn a failure into a pass,
-  `issue_gate` / per-violation `issue` blocks are absent, and
-  `BEVY_PLAYTEST_UPDATE_ISSUES` is refused loudly in `minted_issues`
+  true` (a required journey)
 - `scenario_source`: `"file"`, `"builtin_smoke"`, or `"builtin_battery"`
 - `effective_params` (absent when not applicable; present only when a
 parameterization feature was actually involved — a preset named, document

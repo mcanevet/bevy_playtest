@@ -184,9 +184,9 @@ bugs found in smoke** (two seeds, 25 s each).
 ## TODO
 
 - [ ] Full 20-seed evaluation (default sweep seed set, full battery duration)
-      via `run_sweep_and_gate`, adjudicating anything the explorer trips over
-      in drag interactions (the untried candidate pool is large), and
-      collecting the verbatim findings into an issues file.
+      via `run_sweep_and_gate`, collecting the verbatim findings from
+      anything the explorer trips over in drag interactions (the untried
+      candidate pool is large).
 - [ ] Decide an environment policy for the `xdg-open` side effect before the
       sweep (stub `BROWSER`, or run in a profile).
 - [ ] 2 planted bugs in a scratch fork (game logic untouched in this tree).

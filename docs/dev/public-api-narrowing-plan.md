@@ -56,8 +56,7 @@ percentage target is invented — targets are deltas against the measured anchor
   tooling seam enabled. This shrinks `fuzz/Cargo.lock` from ~6.6k to ~1.5k lines.
 - `report::__internal` is narrowed to explicit, documented white-box test/tooling
   helpers; public-facade equivalents (`report::run_scenario_verified`,
-  `report::ReplaySeries`, `discovery::*` types, `battery::ENV_ISSUES_FILE`) are
-  used by tests. `battery::run_with_duration` stays `pub(crate)` behind the
+  `report::ReplaySeries`, `discovery::*` types) are used by tests. `battery::run_with_duration` stays `pub(crate)` behind the
   `battery::__tooling` seam.
 
 ## 1. Public surface census (current `src/lib.rs`)
@@ -79,7 +78,6 @@ pub mod held;
 pub mod injected;
 pub mod input;          #[cfg(feature = "fuzz")] (otherwise private `mod input`)
 pub mod invariant_eval;
-pub mod issues;
 pub mod junit;
 pub mod minimize;
 pub mod motion_compile;
@@ -121,7 +119,6 @@ to tooling).
 | `discovery` | 13 public submodules at analysis time: `a11y_tree`, `bei`, `capture_rig`, `census`, `entities_on_screen`, `lw`, `provenance`, `render_liveness`, `source_scan`, `state_trace`, `surface`, `ui_surface`, `unconsumed_messages`. After the discovery-shrink: `a11y_tree` and `render_liveness` are retired (tests and report fields removed; `render` is now the `capture_rig` render-sub-app presence gate; source-scan chord detector removed; golden count 31, census 76). Items include: bei `BeiBinding`, `BeiDeclaration`, `BeiTapStats`, `BeiRunStat`, `declared_key_pool`, `pressed_keys_this_frame`, `read_declared`, `tap_manager_pipeline`, `reconcile`, `BeiFinding`; capture `phash_4b`; census `CapabilityKind`, `CapabilityStatus`, `CapabilityRow`, `CapabilityCensus`, `run_capability_census`; entities `MAX_ENTITIES_ON_SCREEN`, `EntityOnScreen`, `EntitiesOnScreenDump`, `dump_entities_on_screen`; lw `LwDeclaration`, `LwTapStats`, `read_declared`, `is_pad_row`, `tap_manager_pipeline`, `pressed_keys_this_frame`, `held_inputs_this_frame`, `LwRunEvidence`, `ReconciledLw`, `aggregate_lw_evidence`, `reconcile`, `reconcile_without_liveness`; provenance `TAP_STAGE_MANAGER_PIPELINE`, `ProvenanceGrade`; source_scan env/consts + `SourceScanHit`, `SourceScanResult`, `SourceScanChord`, `ranked_scan_keys`, `scan_root_from_env`, `scan_disabled`, `scan_from_root`; state_trace `ScheduleRun`, `ResourceChange`, `MAX_CHANGE_FRAMES`, `StateTrace`, `StateTraceRecorder`; surface `BuildProfile`, `ContextWitness`, `Evidence`, `SurfaceEntry`, `DiscoveryFindingKind`, `DiscoveryFinding`, `ViolationMeta`, `PairwiseEpisodeMeta`, `PairwiseRosterEntry`, `TracksEpisodeMeta`, `TracksRosterEntry`; ui_surface `InteractableKind`, `WidgetRole`, `Interactable`, `Rect`, `UiSurfaceResult`, `enumerate_ui`, `ArchetypeKey`, `LearnedArchetypes`, `archetype_key`, `enumerate_ui_with`; unconsumed_messages (no pub items itself; feeds report) | **NARROW** | single `discovery` module flattening report-visible types (`surface::*`, `state_trace::*`, `ui_surface::*`, `entities_on_screen::*`, `census::*`, `provenance::{ProvenanceGrade, TAP_STAGE_MANAGER_PIPELINE}`, plus report-field `lw`/`bei` types); implementation modules (`bei`, `lw`, `source_scan`, `capture_rig`, `provenance`, `unconsumed_messages`, `captures`) private. **After the discovery-shrink: `a11y_tree` and `render_liveness` removed.** |
 | `rules` | `FindingRule` enum | **NARROW** | `report::FindingRule`; module private |
 | `enums` | `BotType`, `InvariantRule`, `CheckOp`, `PlaytestStatus`, `TargetSelector`, `SpatialFrame` | **NARROW** | grammar enums under `scenario`; result enums (`PlaytestStatus`, `CheckOp`, `TargetSelector`, `SpatialFrame`) under `report` (or shared re-export) |
-| `issues` | `ENV_ISSUES_FILE`, `ENV_UPDATE_ISSUES`, `ISSUES_FILE_NAME`, `ISSUES_SCHEMA_VERSION`, `IssueEntry`, `IssueStatus`, `IssueFile`, `LoadOutcome`, `FindingAdjudication`, `IssueMatch`, `IssueGateCounts`, `MintedIssues`, `GateOutcome`, `is_universe_excluded`, `normalize_template`, `sha256`, `fingerprint_hex`, `scenario_key`, `fingerprint_of`, `status_name`, `is_matchable`, `adjudicate`, `mint` | **NARROW** | types appearing in `PlaytestReport` re-exported via `report`; env constants via `battery`; internals private |
 | `junit` | `xml_escape`, `reports_to_junit` | **NARROW** | `report::{reports_to_junit, xml_escape}` (or `report::junit`) |
 | `summary` | `ENV_SUMMARY`, `ARTIFACT_DIR`, `requested`, `emit`, `render_summary`, `render_summary_with` | **INTERNAL** | battery-internal rendering; no public module |
 | `params` | `TOKEN_PREFIX`, `TOKEN_SUFFIX`, `ENV_PARAMS`, `ParamSource`, `EffectiveParams`, `Preset`, `builtin_presets`, `register_preset`, `clear_registered_presets`, `find_preset`, `known_presets`, `ScenarioOverrides`, `parse_env_params`, `DocumentParams`, `extract_document_params`, `Prepared`, `prepare`, `apply_bot_overrides`, `scenario_from_document` | **NARROW** | scenario-loader entry points on `scenario`; implementation private |
@@ -148,11 +145,11 @@ Already-private modules (`oracle`, `oracles`, `progress`, `radio_group`, `system
 
 ### 1.2 Proposed target public structure (7 top-level `pub mod`s, ≤10)
 
-1. **`battery`** — battery runner, config, expectations, issue-gate env knobs (KEEP).
+1. **`battery`** — battery runner, config, expectations (KEEP).
 2. **`scenario`** — scenario grammar, validation, params loader surface (KEEP + absorb
    `enums` grammar types, `params` loader, `motion_compile` entry).
 3. **`report`** — new façade replacing `state` (and absorbing report-facing `rules`,
-   `junit`, `issues`, `replay`/`driver` result types): `PlaytestReport`, violations,
+   `junit`, `replay`/`driver` result types): `PlaytestReport`, violations,
    metrics, finding summary, `FindingRule`, `PlaytestStatus`, `reports_to_junit`,
    discovery report structures, etc.
 4. **`plugin`** — `PlaytestPlugin`, `PlaytestDefaultPlugins`, takeover/env/exit-code
@@ -166,7 +163,7 @@ Root re-exports `run_scenario`, `BatteryConfig`,
 
 Everything else becomes private (or moves out). Counting deleted tooling modules
 (`benchmark`, `evaluation`, `sweep`, `fuzz`) and folded modules (`state`, `enums`,
-`rules`, `issues`, `junit`, `params`, `digest`, `driver`, `ensure`, `held`,
+`rules`, `junit`, `params`, `digest`, `driver`, `ensure`, `held`,
 `injected`, `input`, `invariant_eval`, `sinks`, `episode`, `motion_compile`,
 `summary`, `replay`), the public module count drops from **28 at analysis time (29 after settle) → 7 top-level modules**.
 
@@ -226,7 +223,7 @@ Phase 2 must verify that moved modules only use the narrowed public API. Expecte
 edge cases:
 
 - `benchmark` / `evaluation` / `sweep` use `battery::{run_with_config, BatteryConfig}`,
-  `scenario`, `report` (including state-trace readout), and `issues` types. Ensure
+  `scenario` and `report` (including state-trace readout). Ensure
   those types are in the `report`/`battery` public façade, or keep a feature-gated
   `#[doc(hidden)]` internal view.
 - `sweep` uses `plugin::{ENV_SCENARIO, ENV_SEED}` and `battery::BatteryError` — keep
@@ -294,7 +291,7 @@ ported):
 
 | File | Tests | Why it dies |
 |---|---|---|
-| `tests/it/sweep.rs` (406 LOC) | 5 `#[test]`s: `sweep_gates_on_new_findings_then_accepts_them_once_known`, `crashed_member_gates_the_sweep_even_without_an_issues_file`, plus 3 contract tests (issues minting/healing, crash member, seed parsing) | Exercises only the moved `bevy_playtest::sweep` tooling and its demo children; `sweep` leaves the published crate. Remove `mod sweep;` from `tests/it/main.rs`. Keep any still-public `issues` behavior coverage that belongs to battery/driver in existing `tests/it/issue_db.rs`. |
+| `tests/it/sweep.rs` (406 LOC) | 5 sweep subprocess `#[test]`s | Exercises only the moved `bevy_playtest::sweep` tooling and its demo children; `sweep` leaves the published crate. Remove `mod sweep;` from `tests/it/main.rs`. |
 
 Unit tests that travel with moved source:
 `benchmark::tests`, `evaluation::tests`, `sweep::tests`, `fuzz::tests` (51
@@ -317,8 +314,8 @@ after a documented white-box helper behind `report::__internal` — **not** dele
   `tests/it/verification_depth.rs` (`replay`/`enums`/`sinks`),
   `tests/it/golden.rs`/`golden_verdict_informational.rs` (`state`),
   `tests/it/explorer*.rs` (`driver`), `tests/it/report_integrity.rs` (`sinks`),
-  `tests/it/minimize.rs` (`minimize` stays public), `tests/it/issue_db.rs`
-  (`issues` types via `report`), `tests/it/params.rs` (`params` via `scenario` or
+  `tests/it/minimize.rs` (`minimize` stays public),
+  `tests/it/params.rs` (`params` via `scenario` or
   `battery`), `tests/it/motion_compile.rs` (scenario grammar).
 - These are white-box integration tests because they live outside `src/`. When a
   module becomes private, the test must either use the new façade or be moved into
@@ -362,7 +359,7 @@ Exact removed/renamed items and one-line migration notes:
 | `bevy_playtest::enums::*` | Grammar enums (`BotType`, `InvariantRule`, `CheckOp`, `TargetSelector`, `SpatialFrame`) via `scenario`; result/status enums (`PlaytestStatus`, etc.) via `report`. |
 | `bevy_playtest::rules::FindingRule` | `bevy_playtest::report::FindingRule`. |
 | `bevy_playtest::junit::{xml_escape, reports_to_junit}` | `bevy_playtest::report::{xml_escape, reports_to_junit}`. |
-| `bevy_playtest::issues::*` | Report-facing types (`IssueEntry`, `IssueStatus`, `IssueMatch`, `GateOutcome`, `MintedIssues`, …) via `report`; env constants `ENV_ISSUES_FILE`, `ENV_UPDATE_ISSUES` via `battery`; helper functions (`fingerprint_hex`, `adjudicate`, `mint`, etc.) internal. |
+| `bevy_playtest::issues::*` | Removed with the issue DB / mint / flock subsystem. |
 | `bevy_playtest::summary::*` | Internal; battery still emits summary automatically (`ENV_SUMMARY` documented in `report`/environment docs). |
 | `bevy_playtest::params::*` | Loader helpers re-exported through `scenario` (e.g. `scenario::params` or `scenario::{prepare, scenario_from_document, ScenarioOverrides}`); env token constants via `scenario`. |
 | `bevy_playtest::replay::*` | `run_scenario_verified` / replay report types re-exported via `report`/`scenario`; fingerprint/encoder internals private. |
@@ -467,7 +464,7 @@ is the Bevy/wgpu ecosystem and ~35 s is a dependency floor.
 | Risk | Impact | Mitigation |
 |---|---|---|
 | Discovery-shrink change overlapped `src/discovery` + docs | Merge conflicts in `src/lib.rs`, discovery façade, docs | Rebased Phase 2 onto the merged discovery shrink, preserving its retired a11y/render-liveness probes, feature docs, golden count (31), and census (76); re-ran the discovery public-item census before finalizing the façade. |
-| Tooling crate needs crate-internal APIs (`issues`, `state_trace`, `input::action`, delivery) | Either leaks surface back into public API or tooling fails to compile | Audit imports first in Phase 2 (`cargo check -p bevy_playtest_tooling`); route report-facing types through `report`, keep only env constants in `battery`/`plugin`; for fuzz use a tooling-owned encoder or a feature-gated `#[doc(hidden)]` internal seam, not default public modules. |
+| Tooling crate needs crate-internal APIs (`state_trace`, `input::action`, delivery) | Either leaks surface back into public API or tooling fails to compile | Audit imports first in Phase 2 (`cargo check -p bevy_playtest_tooling`); route report-facing types through `report`; for fuzz use a tooling-owned encoder or a feature-gated `#[doc(hidden)]` internal seam, not default public modules. |
 | `CARGO_BIN_EXE_*` breaks if demo bins move | ~10 integration suites fail to compile | Keep demo bins in root package in Step A; consolidate only with an explicit test-helper binary-path indirection (symlink/argv[0]) and verify all 18 `CARGO_BIN_EXE_*` names. |
 | Workspace expansion accidentally pulls tooling into CI/package/release | Adds CI minutes; publishes unpublished crate; fixtures lockfile drift | `publish = false`, `exclude = ["fixtures","fuzz"]`, verify `cargo metadata --no-deps` and `cargo package --list`; adjust root `include`; keep tooling out of required lint/nextest archive or measure ≤0 delta. |
 | Release-plz changes version/classification or strips manual breaking note | Breaking-change note lost, wrong bump | Run `release-plz` in dry-run/PR flow; inspect `release-plz.toml` `semver_check`; schedule explicit `0.46.0` release PR with manual `### Breaking changes` and a checked-in `docs/dev/breaking-changes-0.46.md` fallback. |
@@ -523,10 +520,10 @@ impact can be measured and rolled back independently.
 
 ### Step 3 — Public façade narrowing (in small batches, starting with `report`)
 1. Add `src/report.rs` (or `report/mod.rs`) re-exporting `state` report types,
-   `rules::FindingRule`, `junit`, report-facing `issues`/`enums`/`replay`/`driver`
+   `rules::FindingRule`, `junit`, `enums`/`replay`/`driver`
    result types, and selected `discovery` types. Keep internal modules private.
 2. Flip root modules to `mod` (private) batch by batch: `state` → `report`; `rules`,
-   `junit`, `issues`, `enums`, `params`, `replay`, `driver`, `digest`, `ensure`,
+   `junit`, `enums`, `params`, `replay`, `driver`, `digest`, `ensure`,
    `held`, `injected`, `invariant_eval`, `sinks`, `episode`, `motion_compile`,
    `summary` → private; re-export needed entry points on `scenario`/`battery`/
    `report`/`plugin`. Narrow `discovery` per the merged discovery-shrink result and `minimize`

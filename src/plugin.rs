@@ -109,7 +109,7 @@ pub const ENV_DETRNG_DISABLE: &str = "BEVY_PLAYTEST_DETRNG_DISABLE";
 /// was actually loaded and called (not merely preloaded).
 pub const ENV_DETRNG_MARKER: &str = "BEVY_PLAYTEST_DETRNG_MARKER";
 
-const KNOWN_ENV_VARS: [&str; 16] = [
+const KNOWN_ENV_VARS: [&str; 14] = [
     ENV_SCENARIO,
     ENV_REPORT,
     ENV_HEADLESS,
@@ -126,9 +126,6 @@ const KNOWN_ENV_VARS: [&str; 16] = [
     ENV_SEED,
     // Lint mode; inert without ENV_SCENARIO.
     ENV_LINT,
-    // Issue-DB file override + mint opt-in (issues module).
-    crate::issues::ENV_ISSUES_FILE,
-    crate::issues::ENV_UPDATE_ISSUES,
     // External parameter layer for parameterized scenarios
     // (params/preset/bot_overrides; see the params module).
     crate::params::ENV_PARAMS,
@@ -305,8 +302,6 @@ fn rerun_command(scenario_path: Option<&str>, report_path: Option<&str>) -> Opti
         ENV_DETRNG_ENABLE,
         ENV_DETRNG_DISABLE,
         "BEVY_PLAYTEST_FIXTURE",
-        crate::issues::ENV_ISSUES_FILE,
-        crate::issues::ENV_UPDATE_ISSUES,
         crate::params::ENV_PARAMS,
         crate::discovery::source_scan::ENV_SOURCE_ROOT,
         crate::discovery::source_scan::ENV_SOURCE_SCAN_DISABLE,
@@ -853,7 +848,6 @@ fn run_lint(
             last_detail: err.to_string(),
             meta: None,
             phase: None,
-            issue: None,
             suppressed_by: None,
         })
         .collect();
@@ -863,27 +857,6 @@ fn run_lint(
     // false/false is the accurate context here; a lint run has no
     // held trace, so no near-miss rows).
     report.compute_finding_summary(false, false);
-    // Mint + lint is an incompatible pairing (issues.rs refuses
-    // the same combination from the other side): lint findings are
-    // authoring errors, never game bugs — minting them would write
-    // candidate issues from a report that never ran a frame. Refuse
-    // LOUDLY (stderr + the report's minted_issues witness block,
-    // never a silent ignore; the twin is lint::
-    // lint_e2e_mint_opt_in_is_refused_loudly_in_lint_mode).
-    let mut mint_refusal = None;
-    if std::env::var_os(crate::issues::ENV_UPDATE_ISSUES).is_some_and(|v| !v.is_empty()) {
-        let refusal = format!(
-            "mint refused: {} is incompatible with lint mode — \
-             lint findings are authoring errors, never game bugs",
-            crate::issues::ENV_UPDATE_ISSUES
-        );
-        report.minted_issues = Some(crate::issues::MintedIssues {
-            minted: vec![],
-            updated: vec![],
-            refused: vec![refusal.clone()],
-        });
-        mint_refusal = Some(refusal);
-    }
     // Outcome block first (first-10-lines contract), then the verbose
     // finding/probe/refusal lines, then any report-write error.
     let rerun = rerun_command(Some(scenario_path), Some(report_path));
@@ -897,9 +870,6 @@ fn run_lint(
              this is a game boot crash, not a lint finding; the scenario was \
              not probed"
         );
-    }
-    if let Some(refusal) = mint_refusal {
-        eprintln!("bevy_playtest: {refusal}");
     }
     if let Err(err) = write_report(report_path, &report) {
         eprintln!("bevy_playtest: {err}");
@@ -1377,12 +1347,10 @@ fn probe_component_check(
 /// Case-sensitive magic literal for the built-in smoke scenario.
 pub const SMOKE_LITERAL: &str = "smoke";
 
-/// `harness_mode` marker for lint-mode reports. Relocated to the
+/// `harness_mode` marker for lint-mode reports, defined in the
 /// always-compiled `state` module as
-/// [`crate::state::HARNESS_MODE_LINT`] (one definition — the core
-/// `issues` module compares against it in every feature
-/// combination); re-exported here so existing importers are
-/// unchanged.
+/// [`crate::state::HARNESS_MODE_LINT`]; re-exported here so existing
+/// importers are unchanged.
 pub use crate::state::HARNESS_MODE_LINT;
 
 /// Case-sensitive magic literal for the built-in default battery:

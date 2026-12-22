@@ -53,7 +53,6 @@ use crate::state::PlaytestReport;
 use std::io::{Read, Write};
 use std::sync::{Arc, Mutex};
 
-pub use crate::issues::{ENV_ISSUES_FILE, ENV_UPDATE_ISSUES};
 /// Scenario selector for [`run`]: the built-in default battery
 /// (zero-config battery run — explorer bot, all oracles, generous
 /// liveness timeout). Pass a scenario file path instead to run an
@@ -379,8 +378,7 @@ pub enum BatteryError {
         exit_code: Option<i32>,
     },
     /// The seed sweep failed on infrastructure (a member run that
-    /// errored before producing a report, or a scenario the issues
-    /// gate cannot key on), not on a game finding.
+    /// errored before producing a report), not on a game finding.
     Sweep(String),
 }
 
@@ -1712,7 +1710,6 @@ mod tests {
             last_detail: "no Transform or UI change for N frames — soft-lock?".to_string(),
             meta: None,
             phase: None,
-            issue: None,
             suppressed_by: None,
         }
     }
@@ -1958,10 +1955,6 @@ mod tests {
 #[doc(hidden)]
 pub mod __tooling {
     pub use crate::driver::{is_progress_informational_public, is_violation_informational_public};
-    pub use crate::issues::{
-        adjudicate, fingerprint_hex, fingerprint_of, is_matchable, mint, scenario_key, status_name,
-        ENV_ISSUES_FILE, ENV_UPDATE_ISSUES,
-    };
 
     /// Tooling-only duration override over the crate-internal runner.
     pub fn run_with_duration(

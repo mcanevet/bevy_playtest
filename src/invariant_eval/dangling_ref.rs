@@ -526,7 +526,6 @@ pub(crate) fn audit_dangling_entity_ref(
                 ),
                 meta: None,
                 phase: None,
-                issue: None,
                 suppressed_by: None,
             });
         }

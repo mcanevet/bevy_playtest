@@ -3,14 +3,12 @@
 //! A report's status used to be set in several places as findings were
 //! added. It is now a pure function of the run's outcome: whether the
 //! config was rejected, the game crashed, required evidence was lost,
-//! the findings, how the scenario escalates informational rules, and
-//! (when an issues file was consulted) the issue gate's classification.
+//! the findings, how the scenario escalates informational rules.
 //! Precedence is
 //! `ConfigRejected > Crash > Inconclusive > GameFailure > Pass`:
 //! no lower signal can turn a higher one into a green outcome.
 
 use crate::enums::PlaytestStatus;
-use crate::issues::{GateOutcome, IssueStatus};
 use crate::state::ViolationEntry;
 
 /// The scenario knobs that turn informational rules into gating ones.
@@ -93,7 +91,6 @@ pub fn classify(
     inputs: &OutcomeInputs,
     findings: &[ViolationEntry],
     escalation: Escalation,
-    gate: Option<&GateOutcome>,
 ) -> Verdict {
     let inconclusive_reason = inputs.inconclusive.clone();
     if !inputs.config_rejected.is_empty() {
@@ -134,25 +131,7 @@ pub fn classify(
         .iter()
         .filter(|f| escalation.gates(f) && f.suppressed_by.is_none())
         .collect();
-    let mut fail = !gating.is_empty();
-    if let Some(gate) = gate {
-        if gate
-            .counts
-            .as_ref()
-            .is_some_and(|c| c.new > 0 || c.reopened > 0)
-        {
-            fail = true;
-        } else {
-            let all_known = gating.iter().all(|f| {
-                f.issue.as_ref().is_some_and(|m| {
-                    m.status == IssueStatus::Open || m.status == IssueStatus::Muted
-                })
-            });
-            if fail && all_known {
-                fail = false;
-            }
-        }
-    }
+    let fail = !gating.is_empty();
     if !fail {
         return Verdict {
             status: PlaytestStatus::Pass,
@@ -187,7 +166,6 @@ pub fn classify(
 mod tests {
     use super::*;
     use crate::enums::PlaytestStatus;
-    use crate::issues::{IssueGateCounts, IssueMatch};
     use crate::rules::{FindingRule, Rule};
 
     fn finding(rule: Rule) -> ViolationEntry {
@@ -200,27 +178,6 @@ mod tests {
         }
     }
 
-    fn known(mut f: ViolationEntry, status: IssueStatus) -> ViolationEntry {
-        f.issue = Some(IssueMatch {
-            id: "i-1".into(),
-            status,
-            muted_reason: None,
-        });
-        f
-    }
-
-    fn gate(new: u64, reopened: u64) -> GateOutcome {
-        GateOutcome {
-            counts: Some(IssueGateCounts {
-                new,
-                reopened,
-                known_open: 0,
-                known_muted: 0,
-            }),
-            ..Default::default()
-        }
-    }
-
     const PLAIN: Escalation = Escalation {
         strict_warnings: false,
         require_surface: false,
@@ -228,7 +185,7 @@ mod tests {
     };
 
     fn run(findings: &[ViolationEntry]) -> Verdict {
-        classify(&OutcomeInputs::default(), findings, PLAIN, None)
+        classify(&OutcomeInputs::default(), findings, PLAIN)
     }
 
     #[test]
@@ -268,7 +225,7 @@ mod tests {
             strict_warnings: true,
             ..PLAIN
         };
-        assert!(classify(&OutcomeInputs::default(), &warn, strict, None)
+        assert!(classify(&OutcomeInputs::default(), &warn, strict)
             .status
             .is_game_failure());
         let empty_surface = [finding(Rule::ProgressSurfaceEmpty)];
@@ -277,59 +234,13 @@ mod tests {
             require_surface: true,
             ..PLAIN
         };
-        assert!(
-            classify(&OutcomeInputs::default(), &empty_surface, require, None)
-                .status
-                .is_pass()
-        );
-        let advisory = [finding(Rule::StalledProgressAdvisory)];
-        assert!(classify(&OutcomeInputs::default(), &advisory, strict, None)
+        assert!(classify(&OutcomeInputs::default(), &empty_surface, require)
             .status
             .is_pass());
-    }
-
-    #[test]
-    fn issue_gate_fails_new_findings_and_passes_known_ones() {
-        let frozen = finding(Rule::LogError);
-        let g = gate(1, 0);
-        assert!(classify(
-            &OutcomeInputs::default(),
-            std::slice::from_ref(&frozen),
-            PLAIN,
-            Some(&g)
-        )
-        .status
-        .is_game_failure());
-        let g = gate(0, 0);
-        assert!(classify(
-            &OutcomeInputs::default(),
-            std::slice::from_ref(&frozen),
-            PLAIN,
-            Some(&g)
-        )
-        .status
-        .is_game_failure());
-        let frozen_open = [known(finding(Rule::LogError), IssueStatus::Open)];
-        let g = gate(0, 0);
-        assert!(
-            classify(&OutcomeInputs::default(), &frozen_open, PLAIN, Some(&g))
-                .status
-                .is_pass()
-        );
-        let frozen_muted = [known(finding(Rule::LogError), IssueStatus::Muted)];
-        let g = gate(0, 0);
-        assert!(
-            classify(&OutcomeInputs::default(), &frozen_muted, PLAIN, Some(&g))
-                .status
-                .is_pass()
-        );
-        let frozen_resolved = [known(finding(Rule::LogError), IssueStatus::Resolved)];
-        let g = gate(0, 0);
-        assert!(
-            classify(&OutcomeInputs::default(), &frozen_resolved, PLAIN, Some(&g))
-                .status
-                .is_game_failure()
-        );
+        let advisory = [finding(Rule::StalledProgressAdvisory)];
+        assert!(classify(&OutcomeInputs::default(), &advisory, strict)
+            .status
+            .is_pass());
     }
 
     #[test]
@@ -341,7 +252,7 @@ mod tests {
             inconclusive: Some("evidence lost".into()),
             ..Default::default()
         };
-        let v = classify(&inputs, &[finding(Rule::NodesInBounds)], PLAIN, None);
+        let v = classify(&inputs, &[finding(Rule::NodesInBounds)], PLAIN);
         assert!(v.status.is_config_rejected(), "{:?}", v.status);
         assert_eq!(v.inconclusive_reason.as_deref(), Some("evidence lost"));
 
@@ -351,7 +262,7 @@ mod tests {
             inconclusive: Some("evidence lost".into()),
             ..Default::default()
         };
-        let v = classify(&inputs, &[finding(Rule::NodesInBounds)], PLAIN, None);
+        let v = classify(&inputs, &[finding(Rule::NodesInBounds)], PLAIN);
         assert!(v.status.is_crash(), "{:?}", v.status);
         assert_eq!(v.inconclusive_reason.as_deref(), Some("evidence lost"));
 
@@ -359,24 +270,16 @@ mod tests {
             inconclusive: Some("missing readiness".into()),
             ..Default::default()
         };
-        let v = classify(&inputs, &[finding(Rule::NodesInBounds)], PLAIN, None);
+        let v = classify(&inputs, &[finding(Rule::NodesInBounds)], PLAIN);
         assert!(v.status.is_inconclusive(), "{:?}", v.status);
         assert_eq!(v.inconclusive_reason.as_deref(), Some("missing readiness"));
-        let known = [known(finding(Rule::LogError), IssueStatus::Open)];
-        let g = gate(0, 0);
-        let v = classify(&inputs, &known, PLAIN, Some(&g));
-        assert!(
-            v.status.is_inconclusive(),
-            "gate cannot green loss: {:?}",
-            v.status
-        );
 
         let inputs = OutcomeInputs {
             last_input: Some("scripted key W @ frame 3".into()),
             tick: 9,
             ..Default::default()
         };
-        let v = classify(&inputs, &[finding(Rule::NodesInBounds)], PLAIN, None);
+        let v = classify(&inputs, &[finding(Rule::NodesInBounds)], PLAIN);
         assert!(v.status.is_game_failure(), "{:?}", v.status);
         match v.status {
             PlaytestStatus::GameFailure {
@@ -387,6 +290,6 @@ mod tests {
             }
             _ => unreachable!(),
         }
-        assert!(classify(&inputs, &[], PLAIN, None).status.is_pass());
+        assert!(classify(&inputs, &[], PLAIN).status.is_pass());
     }
 }

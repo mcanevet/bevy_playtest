@@ -776,7 +776,6 @@ pub(crate) fn audit_tracks(
                 ),
                 meta: None,
                 phase: None,
-                issue: None,
                 suppressed_by: None,
             });
             continue;
@@ -796,7 +795,6 @@ pub(crate) fn audit_tracks(
                 last_detail: format!("invariant '{}' never observed a leader entity", inv.name),
                 meta: None,
                 phase: None,
-                issue: None,
                 suppressed_by: None,
             });
             continue;
@@ -822,7 +820,6 @@ pub(crate) fn audit_tracks(
                 ),
                 meta: None,
                 phase: None,
-                issue: None,
                 suppressed_by: None,
             });
         }

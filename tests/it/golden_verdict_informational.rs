@@ -8,16 +8,14 @@
 //! `violations[]` entries on exactly the scenarios downstream users
 //! pin (scripted clicks in pinned suites). Informational entries
 //! structurally cannot gate run status (driver.rs filters them from
-//! every status flip) and are skipped by sweep fingerprints
-//! (sweep.rs `of_blocking`), but the battery's golden-verdict APIs
+//! every status flip), but the battery's golden-verdict APIs
 //! enforced set-equality over ALL entries — so a pinned finding
 //! "staying alone" was broken by REPORT NOISE, not by any verdict
 //! change. Failure shape is one-sided: the pinned finding is
 //! untouched, run status unchanged, detection intact — pure
 //! false-regression CI churn on a public API.
 //!
-//! The fix (same precedent as the informational-fingerprint skip):
-//! the UNEXPECTED/"stay alone" loop exempts entries the run's OWN
+//! The fix: the UNEXPECTED/"stay alone" loop exempts entries the run's OWN
 //! verdict classified as non-gating, under the SAME escalation
 //! context the verdict used (`strict_warnings` escalates
 //! `log_warn`/`frozen_world_idle` — stamped on the report so the

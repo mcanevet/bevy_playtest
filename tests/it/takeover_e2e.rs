@@ -392,6 +392,14 @@ fn takeover_config_errors() {
     );
     assert_eq!(out.status.code(), Some(exit_code::CONFIG_ERROR));
     assert_stderr_contains(&out, "BEVY_PLAYTEST_TURBO");
+
+    // Removed issue-DB knobs are rejected as unknown, never silently
+    // ignored.
+    for removed in ["BEVY_PLAYTEST_ISSUES_FILE", "BEVY_PLAYTEST_UPDATE_ISSUES"] {
+        let out = spawn_game(Some("/nonexistent/scenario.json"), None, &[(removed, "1")]);
+        assert_eq!(out.status.code(), Some(exit_code::CONFIG_ERROR));
+        assert_stderr_contains(&out, removed);
+    }
 }
 
 /// B3 (roundtable v0.25): the report-always contract holds on the

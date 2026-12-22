@@ -77,7 +77,7 @@ for `cargo test` integration:
   `GpuMissing` (bevy_render found no GPU adapter — headless-CI
   hosts without a software rasterizer; see
   [the headless-CI how-to](../how-to/headless-ci-gpu.md)), and
-  `Sweep` (sweep/regression-db orchestration failures). The enum is
+  `Sweep` (seed-sweep orchestration failures). The enum is
   `#[non_exhaustive]`: new infrastructure failure modes may be
   added in any release, so match with a catch-all arm
 

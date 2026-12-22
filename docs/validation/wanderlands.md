@@ -205,7 +205,7 @@ stalled_progress_advisory run | f 0 n 1
 ## TODO
 
 - [ ] Full 20-seed evaluation (default sweep seed set, full battery duration)
-      via `run_sweep_and_gate`, collecting verbatim findings into an issues file.
+      via `run_sweep_and_gate`, collecting verbatim findings.
 - [x] 2 planted bugs — **done, see
       [planted-bugs.md](planted-bugs.md)**: `ground_collision_eaten_on_move_axis`
       caught 2/2 at frame 1114 via `nodes_in_bounds`;

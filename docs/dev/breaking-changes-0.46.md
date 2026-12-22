@@ -31,7 +31,7 @@ settle prelude types are unchanged.
 | `bevy_playtest::enums::*` | Types are re-exported from `bevy_playtest::report::*`; scenario grammar types are also available through `bevy_playtest::scenario::*`. |
 | `bevy_playtest::rules::*` | Use `bevy_playtest::report::{Rule, FindingRule}`. |
 | `bevy_playtest::junit::*` | Use `bevy_playtest::report::{xml_escape, reports_to_junit}`. |
-| `bevy_playtest::issues::*` | Report-facing types and helpers are re-exported from `bevy_playtest::report::*`. |
+| `bevy_playtest::issues::*` | Removed with the issue DB / mint / flock subsystem. |
 | `bevy_playtest::params::*` | Use `bevy_playtest::scenario::*` (the scenario loader re-exports the params surface). |
 | `bevy_playtest::settle::*` | Use `bevy_playtest::scenario::*` or the existing root re-exports `bevy_playtest::{Pass, PlaytestSettleReady, ReplayPass}`. |
 | `bevy_playtest::motion_compile::*` | Use `bevy_playtest::scenario::compile_into_deltas`. |

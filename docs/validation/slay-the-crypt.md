@@ -207,8 +207,7 @@ ambient animation** turns any healthy wait-for-valid-input into a
 `frozen_world` whenever the explorer cycles through its unbound-key phase —
 the mirror image of the chess fixture's ambient-motion camouflage. Sweep
 remedy is a declared progress surface (reflect `Guide::page`,
-`RunState`, `Conductor::song_time`) or a muted issue with this evidence —
-not a game change.
+`RunState`, `Conductor::song_time`) — not a game change.
 
 **No true-positive candidates in smoke**: zero WARN/ERROR log lines, no
 crash, no non-finite/bounds violations.
@@ -271,8 +270,8 @@ reached and remains the open risk).
 ## TODO
 
 - [ ] Full 20-seed evaluation (default sweep seed set, full battery duration)
-      via `run_sweep_and_gate`, adjudicating the per-seed `frozen_world`
-      fires with the false-alarm evidence above or muting the issue with it.
+      via `run_sweep_and_gate`, collecting the per-seed `frozen_world`
+      fires with the false-alarm evidence above.
 - [ ] Author a scripted scenario that deliberately reaches `AppState::Run`
       (guide-skip via Escape or Enter-through-pages, then Start) so the
       beat-timed combat actually executes under the harness, and adjudicate

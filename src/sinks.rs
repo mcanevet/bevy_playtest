@@ -722,7 +722,6 @@ pub fn to_violation_entries(
                     last_detail: message,
                     meta: None,
                     phase: Some(phase),
-                    issue: None,
                     suppressed_by: None,
                 }
             },

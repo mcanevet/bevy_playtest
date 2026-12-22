@@ -32,7 +32,6 @@ const VOLATILE: &[&str] = &[
     "/metrics/worst_frame_ms",
     // Temp paths: per-process counters and process ids.
     "/captures/*/outdir",
-    "/issue_gate/path",
 ];
 
 /// Environment variable that switches [`check`] from comparing to writing.

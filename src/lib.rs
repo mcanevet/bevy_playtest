@@ -18,7 +18,6 @@ mod held;
 mod injected;
 mod input;
 mod invariant_eval;
-mod issues;
 mod junit;
 #[cfg(feature = "minimize")]
 pub mod minimize;

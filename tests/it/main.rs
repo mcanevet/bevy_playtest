@@ -67,7 +67,6 @@ mod input_gamepad;
 mod input_scroll;
 mod input_trace;
 mod isolation;
-mod issue_db;
 mod journey_contract;
 mod lint;
 mod marker_union;

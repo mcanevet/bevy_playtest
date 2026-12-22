@@ -235,9 +235,9 @@ bugs found in smoke** (two seeds, 25 s each).
 ## TODO
 
 - [ ] Full 20-seed evaluation (default sweep seed set, full battery duration)
-      via `run_sweep_and_gate`, adjudicating anything the explorer trips over
-      in drag interactions (the untried candidate pool includes all drag
-      gestures), and collecting the verbatim findings into an issues file.
+      via `run_sweep_and_gate`, collecting the verbatim findings from
+      anything the explorer trips over in drag interactions (the untried
+      candidate pool includes all drag gestures).
 - [ ] Sandbox the sweep with a scratch `HOME` before running (player-prefs /
       match-record side effect above), and decide policy for the game's own
       `ConfigPlugin` reads/writes.
