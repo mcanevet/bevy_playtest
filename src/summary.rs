@@ -366,6 +366,7 @@ const CORE_FAMILIES: &[Family] = &[
             "stalled_progress",
             "stalled_progress_advisory",
             "progress_surface_empty",
+            "window_unelapsed",
         ],
     },
     Family {
@@ -415,18 +416,23 @@ const CORE_FAMILIES: &[Family] = &[
 
 const INVARIANT_RULES: &[&str] = &[
     "resource_check",
+    "stagnant_resource",
     "component_check",
+    "pairwise_separation",
     "derived_transform_consistency",
     "forbidden_region",
     "entity_stagnation",
     "eventually_enters",
     "eventually_enters_advisory",
     "entity_containment",
+    "tracks",
     "growing_since",
+    "response",
     "stays",
     "declared_reset",
     "action_effect",
     "spawn_safety",
+    "dangling_entity_ref",
     "structure_clearance",
 ];
 

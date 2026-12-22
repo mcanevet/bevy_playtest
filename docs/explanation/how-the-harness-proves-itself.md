@@ -143,14 +143,17 @@ fetched wholesale from a pinned commit of our fork — see
 [the thetawave fixture reference](../reference/thetawave-fixture.md));
 plus two committed hand-maintained fixtures:
 `known_answer` (planted ground truth for measurement grading) and
-`demon_stack` (a deterministic arena fixture used by the benchmark
-and evaluation sets — see
-[the demon-stack fixture reference](../reference/judgement-litmus-fixture.md)).
+`demon_stack` (a planted spatial defect proving `pairwise_separation`
+can go RED — see
+[the judgement-litmus fixture reference](../reference/judgement-litmus-fixture.md)).
 
 Each fixture runs a playtest battery **against its own unmodified
 game binary** via a self-dev-dependency that activates the
 `playtest` feature. The committed `tests/playtest.rs` runs the
-built-in battery (`BUILTIN_BATTERY`) and asserts per-game known findings
+built-in battery (`BUILTIN_BATTERY`) — every fixture except
+`demon_stack`, whose golden-verdict tests instead run two authored
+litmus scenarios (the pile and the fly-by control) through
+`battery::run_with_config` — and asserts per-game known findings
 (e.g. `mines` and `game_menu` are pointer-driven and now run
 clean — the synthetic-pointer bot delivers wrapped `WindowEvent`s and
 the UI liveness watcher sees `Changed<UiTransform>`, so the run is

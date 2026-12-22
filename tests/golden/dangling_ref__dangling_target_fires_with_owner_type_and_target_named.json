@@ -1,0 +1,638 @@
+{
+  "action_log": [],
+  "capability_census": {
+    "notes": [],
+    "rows": [
+      {
+        "count": 75,
+        "kind": "reflected_gameplay_types",
+        "remediation": null,
+        "status": "active"
+      },
+      {
+        "count": 0,
+        "kind": "named_entities",
+        "remediation": "no named entities found — spawn entities with bevy_ecs::name::Name to make findings easier to attribute",
+        "status": "inactive"
+      },
+      {
+        "count": 0,
+        "kind": "game_message_channels",
+        "remediation": "no game-owned message channels found — open one with app.add_message::<T>() so writers/readers can meet",
+        "status": "inactive"
+      },
+      {
+        "count": 2,
+        "kind": "game_systems",
+        "remediation": null,
+        "status": "active"
+      }
+    ]
+  },
+  "entities_on_screen": {
+    "camera": null,
+    "cameras_eligible": 0,
+    "complete": true,
+    "entities": [],
+    "notes": [
+      "no camera: no active camera with a resolvable viewport existed at capture, so every entity's geometry is null (positions were not measured, not zero)"
+    ],
+    "truncated": 0
+  },
+  "error": null,
+  "escalation_context": {
+    "require_surface": false,
+    "strict_warnings": false
+  },
+  "finding_summary": {
+    "gating": 1,
+    "near_misses": [],
+    "warn_only": 0
+  },
+  "frame_count": 120,
+  "game_build_profile": "debug",
+  "harness_mode": "in_process",
+  "input_trace": [],
+  "log_bridge_available": true,
+  "log_capture_available": true,
+  "metrics": {
+    "crash_detected": false,
+    "frame_count": 120,
+    "input_count": 0,
+    "worst_frame_ms": "<masked>"
+  },
+  "progress_samples": [
+    {
+      "channels": 4,
+      "churn": true,
+      "frame": 0,
+      "surface_hash": 3547010134577676600
+    },
+    {
+      "channels": 4,
+      "churn": true,
+      "frame": 15,
+      "surface_hash": 18035499448466027042
+    },
+    {
+      "channels": 4,
+      "churn": true,
+      "frame": 30,
+      "surface_hash": 18035499448466027042
+    },
+    {
+      "channels": 4,
+      "churn": true,
+      "frame": 45,
+      "surface_hash": 18035499448466027042
+    },
+    {
+      "channels": 4,
+      "churn": true,
+      "frame": 60,
+      "surface_hash": 18035499448466027042
+    },
+    {
+      "channels": 4,
+      "churn": true,
+      "frame": 75,
+      "surface_hash": 18035499448466027042
+    },
+    {
+      "channels": 4,
+      "churn": true,
+      "frame": 90,
+      "surface_hash": 18035499448466027042
+    },
+    {
+      "channels": 4,
+      "churn": true,
+      "frame": 105,
+      "surface_hash": 18035499448466027042
+    }
+  ],
+  "schema_version": 2,
+  "simulated_duration_s": 2.0,
+  "state_digest": [
+    {
+      "frame": 0,
+      "hash": 5604221795505251254
+    },
+    {
+      "frame": 1,
+      "hash": 13139010695089628544
+    },
+    {
+      "frame": 2,
+      "hash": 10433460528672742069
+    },
+    {
+      "frame": 3,
+      "hash": 1491118661455831986
+    },
+    {
+      "frame": 4,
+      "hash": 6815087966680660338
+    },
+    {
+      "frame": 5,
+      "hash": 7243111143949187619
+    },
+    {
+      "frame": 6,
+      "hash": 9885575782980370907
+    },
+    {
+      "frame": 7,
+      "hash": 846084156569233681
+    },
+    {
+      "frame": 8,
+      "hash": 10121038825072090290
+    },
+    {
+      "frame": 9,
+      "hash": 11724941338468465882
+    },
+    {
+      "frame": 10,
+      "hash": 17502042174553552647
+    },
+    {
+      "frame": 11,
+      "hash": 7429989589352524070
+    },
+    {
+      "frame": 12,
+      "hash": 13866502297580454658
+    },
+    {
+      "frame": 13,
+      "hash": 6344926513189611594
+    },
+    {
+      "frame": 14,
+      "hash": 17697365129922463087
+    },
+    {
+      "frame": 15,
+      "hash": 15998102062409710054
+    },
+    {
+      "frame": 16,
+      "hash": 10730618076587100182
+    },
+    {
+      "frame": 17,
+      "hash": 13467004021480043123
+    },
+    {
+      "frame": 18,
+      "hash": 977230691422454830
+    },
+    {
+      "frame": 19,
+      "hash": 11702847900665262390
+    },
+    {
+      "frame": 20,
+      "hash": 334192394225357269
+    },
+    {
+      "frame": 21,
+      "hash": 11295791566257713902
+    },
+    {
+      "frame": 22,
+      "hash": 8968059835597965318
+    },
+    {
+      "frame": 23,
+      "hash": 14837191682387614646
+    },
+    {
+      "frame": 24,
+      "hash": 15865825440988775853
+    },
+    {
+      "frame": 25,
+      "hash": 5778770943404646910
+    },
+    {
+      "frame": 26,
+      "hash": 17003147595850815217
+    },
+    {
+      "frame": 27,
+      "hash": 6701040937042136403
+    },
+    {
+      "frame": 28,
+      "hash": 3251524171583372108
+    },
+    {
+      "frame": 29,
+      "hash": 5499807020345245607
+    },
+    {
+      "frame": 30,
+      "hash": 8277713929217524807
+    },
+    {
+      "frame": 31,
+      "hash": 17590448597562804720
+    },
+    {
+      "frame": 32,
+      "hash": 12391350760603263892
+    },
+    {
+      "frame": 33,
+      "hash": 13533064828022229010
+    },
+    {
+      "frame": 34,
+      "hash": 5952900674789923477
+    },
+    {
+      "frame": 35,
+      "hash": 10173556514100317797
+    },
+    {
+      "frame": 36,
+      "hash": 3535216553650867992
+    },
+    {
+      "frame": 37,
+      "hash": 18099710461778825764
+    },
+    {
+      "frame": 38,
+      "hash": 12070791379370894866
+    },
+    {
+      "frame": 39,
+      "hash": 7230957860089181595
+    },
+    {
+      "frame": 40,
+      "hash": 1789360147671327104
+    },
+    {
+      "frame": 41,
+      "hash": 2082196025125995429
+    },
+    {
+      "frame": 42,
+      "hash": 16211228496540395977
+    },
+    {
+      "frame": 43,
+      "hash": 613702179154190731
+    },
+    {
+      "frame": 44,
+      "hash": 15870802667095740760
+    },
+    {
+      "frame": 45,
+      "hash": 9722063424397320968
+    },
+    {
+      "frame": 46,
+      "hash": 17827084633428921108
+    },
+    {
+      "frame": 47,
+      "hash": 4889205573842161887
+    },
+    {
+      "frame": 48,
+      "hash": 17537566299581409940
+    },
+    {
+      "frame": 49,
+      "hash": 9659199547365571688
+    },
+    {
+      "frame": 50,
+      "hash": 1924177450372350111
+    },
+    {
+      "frame": 51,
+      "hash": 9393824208828183488
+    },
+    {
+      "frame": 52,
+      "hash": 17536699726801515992
+    },
+    {
+      "frame": 53,
+      "hash": 13013828223358350051
+    },
+    {
+      "frame": 54,
+      "hash": 3652432230749758979
+    },
+    {
+      "frame": 55,
+      "hash": 1702198116534541925
+    },
+    {
+      "frame": 56,
+      "hash": 10210612776716871678
+    },
+    {
+      "frame": 57,
+      "hash": 8034454561632176157
+    },
+    {
+      "frame": 58,
+      "hash": 12779758844851398916
+    },
+    {
+      "frame": 59,
+      "hash": 7622108251772626575
+    },
+    {
+      "frame": 60,
+      "hash": 5026188932097031347
+    },
+    {
+      "frame": 61,
+      "hash": 15406077776223736692
+    },
+    {
+      "frame": 62,
+      "hash": 11008619088798147122
+    },
+    {
+      "frame": 63,
+      "hash": 17864312639685514734
+    },
+    {
+      "frame": 64,
+      "hash": 13925623722705140273
+    },
+    {
+      "frame": 65,
+      "hash": 5877825015025151419
+    },
+    {
+      "frame": 66,
+      "hash": 6162952273859244365
+    },
+    {
+      "frame": 67,
+      "hash": 9159321465943423796
+    },
+    {
+      "frame": 68,
+      "hash": 3260221635178410788
+    },
+    {
+      "frame": 69,
+      "hash": 3038322829385335397
+    },
+    {
+      "frame": 70,
+      "hash": 11333577743197276356
+    },
+    {
+      "frame": 71,
+      "hash": 15990505694883783747
+    },
+    {
+      "frame": 72,
+      "hash": 4449021575667781531
+    },
+    {
+      "frame": 73,
+      "hash": 12410700040547780386
+    },
+    {
+      "frame": 74,
+      "hash": 6403717566698626338
+    },
+    {
+      "frame": 75,
+      "hash": 15568333362071808835
+    },
+    {
+      "frame": 76,
+      "hash": 4359941831576698885
+    },
+    {
+      "frame": 77,
+      "hash": 4168269475617398863
+    },
+    {
+      "frame": 78,
+      "hash": 4256072155303641216
+    },
+    {
+      "frame": 79,
+      "hash": 11370756189654429646
+    },
+    {
+      "frame": 80,
+      "hash": 6575833984205159885
+    },
+    {
+      "frame": 81,
+      "hash": 13945525088669495841
+    },
+    {
+      "frame": 82,
+      "hash": 1665259112868815052
+    },
+    {
+      "frame": 83,
+      "hash": 6341504586864587594
+    },
+    {
+      "frame": 84,
+      "hash": 13980093525734100969
+    },
+    {
+      "frame": 85,
+      "hash": 911451643699909674
+    },
+    {
+      "frame": 86,
+      "hash": 7742290845171677897
+    },
+    {
+      "frame": 87,
+      "hash": 11200523937824198654
+    },
+    {
+      "frame": 88,
+      "hash": 7059517654653850442
+    },
+    {
+      "frame": 89,
+      "hash": 7472968810618568683
+    },
+    {
+      "frame": 90,
+      "hash": 1208214713419772937
+    },
+    {
+      "frame": 91,
+      "hash": 5938093970670738440
+    },
+    {
+      "frame": 92,
+      "hash": 13921950651060067576
+    },
+    {
+      "frame": 93,
+      "hash": 13444831911182646255
+    },
+    {
+      "frame": 94,
+      "hash": 4379174818938606947
+    },
+    {
+      "frame": 95,
+      "hash": 11995254824591788298
+    },
+    {
+      "frame": 96,
+      "hash": 14971170525112266760
+    },
+    {
+      "frame": 97,
+      "hash": 1177006847960504521
+    },
+    {
+      "frame": 98,
+      "hash": 5938259409912509460
+    },
+    {
+      "frame": 99,
+      "hash": 14325539482490174486
+    },
+    {
+      "frame": 100,
+      "hash": 7346595855715061452
+    },
+    {
+      "frame": 101,
+      "hash": 7854245630769138219
+    },
+    {
+      "frame": 102,
+      "hash": 3612662025504102157
+    },
+    {
+      "frame": 103,
+      "hash": 6523569493713064108
+    },
+    {
+      "frame": 104,
+      "hash": 8790565116047932485
+    },
+    {
+      "frame": 105,
+      "hash": 16575943213551480345
+    },
+    {
+      "frame": 106,
+      "hash": 12136347605047187551
+    },
+    {
+      "frame": 107,
+      "hash": 13018576052260695503
+    },
+    {
+      "frame": 108,
+      "hash": 7378351580257757823
+    },
+    {
+      "frame": 109,
+      "hash": 9891941354194595086
+    },
+    {
+      "frame": 110,
+      "hash": 6890754796230985604
+    },
+    {
+      "frame": 111,
+      "hash": 15087437625803846988
+    },
+    {
+      "frame": 112,
+      "hash": 8337439148971389075
+    },
+    {
+      "frame": 113,
+      "hash": 6831674733853332701
+    },
+    {
+      "frame": 114,
+      "hash": 6109950900936173719
+    },
+    {
+      "frame": 115,
+      "hash": 8914644468448892470
+    },
+    {
+      "frame": 116,
+      "hash": 5507867306908113042
+    },
+    {
+      "frame": 117,
+      "hash": 16403506203758916038
+    },
+    {
+      "frame": 118,
+      "hash": 14172964468867883496
+    },
+    {
+      "frame": 119,
+      "hash": 10803940127759471250
+    }
+  ],
+  "state_trace": {
+    "notes": [
+      "no OnEnter/OnExit/OnTransition schedules found: the game has no bevy_state states with enter/exit systems, so state progress is only visible through resource changes"
+    ],
+    "resource_changes": [],
+    "schedules_never_run": [],
+    "schedules_run": []
+  },
+  "status": {
+    "game_failure": {
+      "first_unmet": "dangling_entity_ref @ refs_stay_live",
+      "last_input": null,
+      "observed": "component 'it::dangling_ref::CarryingRef' on entity 11v0 holds a reference to despawned entity 10v0; a game-owned component pointing at a vanished entity is a state bug the moment it exists",
+      "tick": 1
+    }
+  },
+  "tps": 60,
+  "ui_surface": {
+    "complete": false,
+    "interactables": [],
+    "notes": [
+      "global and component-scoped pointer observers are omitted: their firing targets cannot be attributed honestly at scan time",
+      "deprecated bevy_ui Interaction/Button widgets are excluded; games still on the legacy marker under-report here",
+      "third-party action-map crates need their own readers",
+      "periodic capture: the driver recaptures this surface on a fixed tick interval; a surface alive for less than one interval may be missed",
+      "recapture freshness: enumerated centers reflect the latest recapture, so surface changes are observed at the next recapture boundary"
+    ]
+  },
+  "violations": [
+    {
+      "count": 1,
+      "detail": "component 'it::dangling_ref::CarryingRef' on entity 11v0 holds a reference to despawned entity 10v0; a game-owned component pointing at a vanished entity is a state bug the moment it exists",
+      "first_frame": 1,
+      "last_detail": "component 'it::dangling_ref::CarryingRef' on entity 11v0 holds a reference to despawned entity 10v0; a game-owned component pointing at a vanished entity is a state bug the moment it exists",
+      "last_frame": 1,
+      "rule": "dangling_entity_ref",
+      "target": "refs_stay_live"
+    }
+  ],
+  "wall_time_s": "<masked>"
+}

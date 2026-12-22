@@ -1,7 +1,10 @@
 # Hand-authored demon-stack fixture — committed wholesale (source
-# AND tests), NOT managed by scripts/fetch_bevy_examples.sh. A
-# deterministic arena used by the benchmark and evaluation fixture
-# sets.
+# AND tests), NOT managed by scripts/fetch_bevy_examples.sh. The
+# contact-spiral plant below is the pairwise_separation rule's
+# fixture-tier litmus: one sustained coincidence episode the rule
+# must catch through the full battery subprocess path (episode
+# folding, worst pair, roster _meta, fly-by discard). See
+# docs/reference/judgement-litmus-fixture.md for the plant catalog.
 [package]
 name = "fixture_demon_stack"
 version = "0.1.0"

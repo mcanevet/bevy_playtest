@@ -1,0 +1,11 @@
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -141,7 +141,7 @@
+ /// planted benchmark patch inverts this constant — the chess
+ /// inverted_motion bug class (blend eases to 0, motion never engages,
+ /// the follower settles still).
+-const MOTION_BLEND_TARGET: f32 = 1.0;
++const MOTION_BLEND_TARGET: f32 = 0.0;
+ 
+ /// Frames between a solve coming due (ledger armed) and the record
+ /// step draining it. The planted benchmark patch pushes this past

@@ -39,6 +39,10 @@ mod captures_schema;
 mod census;
 mod component_check;
 mod cursor_teleport;
+// Dangling-entity-reference twins (RED-first): the
+// dangling_entity_ref invariant rule — game-owned components
+// holding Entity values that point at despawned entities.
+mod dangling_ref;
 mod doc_examples;
 mod driver_smoke;
 mod engine_clock_drivers;
@@ -69,11 +73,13 @@ mod motion_compile;
 mod entities_on_screen;
 mod negative_validation;
 mod oracles_final_state;
+mod pairwise_global_frame;
+mod pairwise_separation;
 mod progress_liveness;
 mod radio_group;
 // Drives the bevy_camera/bevy_render-typed API surface, which only
 // exists under the feature; gated so plain `cargo test` stays green.
-///  Behavioral battery for the component-check oracle.
+///  Behavioral battery for the pairwise-with-variable-margins oracle.
 // Drives the capture rig and, for its GPU-positive cases, the real
 // renderer; both only exist under the feature.
 #[cfg(feature = "minimize")]
@@ -88,6 +94,8 @@ mod state_trace;
 mod suggestion_distance;
 mod system_error;
 mod takeover_e2e;
+mod temporal_operators;
+mod tracks;
 mod ui_liveness;
 mod ui_surface;
 mod unconsumed_messages;

@@ -26,6 +26,7 @@ use crate::state::ViolationEntry;
 /// What a recorder needs to know about the frame it observes.
 pub(crate) struct FrameCtx {
     pub frame: u64,
+    pub tps: u64,
 }
 
 /// What an audit needs to know about the run that ended.
@@ -62,6 +63,11 @@ pub(crate) trait Oracle {
 
     /// Add the oracle's own sections to the finished report.
     fn contribute(&mut self, _report: &mut crate::state::PlaytestReport) {}
+
+    /// The dangling-reference sweep, for the held-invariant evidence.
+    fn dangling_sweep(&self) -> Option<&crate::invariant_eval::DanglingRefSweep> {
+        None
+    }
 }
 
 /// A rule family whose bookkeeping is the resource `B`: plain functions
@@ -105,6 +111,36 @@ impl<B: Resource + Default> Oracle for Family<B> {
             Some(book) => audit(run, book),
             None => audit(run, &B::default()),
         }
+    }
+}
+
+/// `dangling_entity_ref`: its sweep stays outside the world (a resource
+/// is an entity in Bevy 0.20 and would shift entity counts and digests),
+/// so the oracle owns it.
+struct Dangling {
+    sweep: Option<crate::invariant_eval::DanglingRefSweep>,
+}
+
+impl Oracle for Dangling {
+    fn record(&mut self, app: &mut App, ctx: &FrameCtx) {
+        if let Some(sweep) = self.sweep.as_mut() {
+            crate::invariant_eval::record_dangling_entity_ref(app.world_mut(), ctx.frame, sweep);
+        }
+    }
+
+    fn audit(&mut self, _app: &mut App, run: &RunEnd) -> Vec<ViolationEntry> {
+        match self.sweep.as_ref() {
+            Some(sweep) => crate::invariant_eval::audit_dangling_entity_ref(
+                run.invariants,
+                sweep,
+                run.last_frame,
+            ),
+            None => Vec::new(),
+        }
+    }
+
+    fn dangling_sweep(&self) -> Option<&crate::invariant_eval::DanglingRefSweep> {
+        self.sweep.as_ref()
     }
 }
 
@@ -273,7 +309,7 @@ impl Oracle for Progress {
 }
 
 /// The oracles for `scenario`, in the order their hooks run.
-pub(crate) fn oracles() -> Vec<Box<dyn Oracle>> {
+pub(crate) fn oracles(scenario: &Scenario) -> Vec<Box<dyn Oracle>> {
     use crate::invariant_eval as ie;
     let mut list: Vec<Box<dyn Oracle>> = vec![
         Box::new(Family::<ie::WatchedInvariants> {
@@ -310,6 +346,7 @@ pub(crate) fn oracles() -> Vec<Box<dyn Oracle>> {
                     s,
                     &[
                         InvariantRule::ResourceCheck,
+                        InvariantRule::StagnantResource,
                         InvariantRule::ComponentCheck,
                         InvariantRule::NodesInBounds,
                     ],
@@ -321,11 +358,38 @@ pub(crate) fn oracles() -> Vec<Box<dyn Oracle>> {
                     w.init_resource::<crate::held::HeldBookkeeping>();
                 }
             }),
-            record: |w, c| ie::record_resource_checks(w, c.frame),
+            record: |w, c| {
+                ie::record_resource_checks(w, c.frame);
+                ie::record_stagnant_resources(w, c.frame);
+            },
             close: None,
             audit: Some(|r, b| ie::audit_resource_checks(r.invariants, b, r.tps, r.last_frame)),
         }),
+        Box::new(Family::<ie::PairwiseBookkeeping> {
+            rules: &[InvariantRule::PairwiseSeparation],
+            install: None,
+            record: |w, c| ie::record_pairwise_separation(w, c.frame, c.tps),
+            close: Some(|w, _| ie::close_pairwise_episodes(w)),
+            audit: Some(|r, b| ie::audit_pairwise_separation(r.invariants, b, r.last_frame)),
+        }),
+        Box::new(Family::<ie::TracksBookkeeping> {
+            rules: &[InvariantRule::Tracks],
+            install: None,
+            record: |w, c| ie::record_tracks(w, c.frame, c.tps),
+            close: Some(|w, _| ie::close_tracks_episodes(w)),
+            audit: Some(|r, b| ie::audit_tracks(r.invariants, b, r.last_frame)),
+        }),
+        Box::new(Family::<ie::TemporalBookkeeping> {
+            rules: &[InvariantRule::Response],
+            install: None,
+            record: |w, c| ie::record_temporal_operators(w, c.frame, c.tps),
+            close: Some(|w, _| ie::close_temporal_episodes(w)),
+            audit: Some(|r, b| ie::audit_temporal_operators(r.invariants, b, r.last_frame)),
+        }),
     ];
+    list.push(Box::new(Dangling {
+        sweep: ie::DanglingRefSweep::wanted(scenario).then(ie::DanglingRefSweep::default),
+    }));
     list.push(Box::new(UnconsumedMessages));
     list.push(Box::new(RadioGroupSelection));
     list.push(Box::new(Progress::default()));

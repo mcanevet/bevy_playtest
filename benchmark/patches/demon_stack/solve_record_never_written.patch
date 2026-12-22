@@ -1,0 +1,12 @@
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -294,9 +294,6 @@
+     if mutation.0 == Mutation::SolveRecordDropped {
+         return;
+     }
+-    if ledger.pending > 0.0 && frame.0 % WAVE_PERIOD_FRAMES == SOLVE_RECORD_LAG_FRAMES {
+-        ledger.pending -= 1.0;
+-    }
+ }
+ 
+ fn tick_frame(mut frame: ResMut<Frame>) {

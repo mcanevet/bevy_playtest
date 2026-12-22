@@ -201,6 +201,7 @@ fn scheduled_inputs_delivered(scenario: &Scenario, frame: u64) -> bool {
 #[derive(Resource)]
 pub struct RunState {
     pub frame: u64,
+    pub(crate) epoch: u64,
     pub(crate) tps: u64,
     pub(super) metrics: crate::state::Metrics,
     pub(super) frame_timing: FrameTimingStats,
@@ -366,6 +367,7 @@ impl Default for RunState {
     fn default() -> Self {
         Self {
             frame: 0,
+            epoch: 0,
             tps: 60,
             metrics: Default::default(),
             frame_timing: Default::default(),
@@ -749,6 +751,7 @@ impl<'a> RunCtx<'a> {
         app.insert_resource(ScenarioResource(Arc::new(scenario.clone())));
         app.insert_resource(RunState {
             frame: 0,
+            epoch: 0,
             tps,
             frozen_grace_frames,
             phantom_grace_intervals,
@@ -803,7 +806,7 @@ impl<'a> RunCtx<'a> {
         ));
         // The oracles judged around each frame, in the order their hooks
         // run (see `crate::oracle`); each sets up its own bookkeeping.
-        let mut oracles = crate::oracle::oracles();
+        let mut oracles = crate::oracle::oracles(&scenario);
         for oracle in &mut oracles {
             oracle.install(app, &scenario);
         }
@@ -1525,6 +1528,7 @@ impl<'a> RunCtx<'a> {
     ) -> StepOutcome<()> {
         let Self {
             scenario,
+            tps,
             oracles,
             record_digest,
             #[cfg(feature = "takeover")]
@@ -1562,6 +1566,7 @@ impl<'a> RunCtx<'a> {
             ..
         } = loop_state;
         let explorer_bot = *explorer_bot;
+        let tps = *tps;
         let record_digest = *record_digest;
         #[cfg(feature = "takeover")]
         let ui_recapture_interval = *ui_recapture_interval;
@@ -1817,7 +1822,7 @@ impl<'a> RunCtx<'a> {
         crate::oracles::check_finite_transforms(app.world_mut());
         crate::oracles::report_runaway_bounds(app.world_mut());
         crate::invariant_eval::evaluate_invariants(app.world_mut());
-        let ctx = crate::oracle::FrameCtx { frame };
+        let ctx = crate::oracle::FrameCtx { frame, tps };
         for oracle in oracles.iter_mut() {
             oracle.record(app, &ctx);
         }
@@ -2227,10 +2232,12 @@ impl<'a> RunCtx<'a> {
             .world_mut()
             .remove_resource::<crate::held::HeldBookkeeping>()
             .unwrap_or_default();
-        let held_invariants =
-            held_bookkeeping.collect(&scenario.invariants, &books.sources(), tps, &|name| {
-                snap.iter().any(|v| v.target == name)
-            });
+        let held_invariants = held_bookkeeping.collect(
+            &scenario.invariants,
+            &books.sources(oracles.iter().find_map(|o| o.dangling_sweep())),
+            tps,
+            &|name| snap.iter().any(|v| v.target == name),
+        );
         let last_input = action_log
             .last()
             .map(|a| {

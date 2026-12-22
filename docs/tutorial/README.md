@@ -198,9 +198,9 @@ in three dimensions), not a single box. Beyond bounds, two authored-intent
 rules check reflected resources — game-wide singletons like scores,
 economies and cooldowns: `resource_check` asserts a predicate on a
 numeric field (always, or `eventually_s` within a deadline), and
-`component_check` checks the same authored predicates over entities. Both
-support `eventually_s` when the predicate only needs to hold within a
-deadline.
+`stagnant_resource` catches livelocks — a watched field that stops
+changing for more than `window_s` of a driving clock's advance (think: a
+scoreboard frozen at 0-0 while the match clock keeps ticking).
 
 Reference it from the same helper:
 

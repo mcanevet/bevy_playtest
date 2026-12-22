@@ -13,6 +13,7 @@ mod driver;
 mod ensure;
 mod enums;
 #[allow(dead_code)]
+mod episode;
 mod held;
 mod injected;
 mod input;

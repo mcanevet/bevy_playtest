@@ -2,8 +2,8 @@
 //! documented in the scenario-schema reference ("Engine clock
 //! drivers") spell definition modules, not the crate-root
 //! re-exports, and the reference's cookbook table leans on them. These
-//! fixtures prove each documented row resolves in a real registry as
-//! authored `resource_check` leaves.
+//! fixtures prove each documented row resolves in a real registry and
+//! (for Virtual) that a stagnant watch actually fires on it.
 //!
 //! The apps here run `TimePlugin` on a bare `App` (not the bare apps
 //! of the sibling suites — `time_system` lives in `First` and the
@@ -58,8 +58,69 @@ fn engine_clock_app() -> App {
     app
 }
 
+fn scenario_with_invariants(invariants: &str, duration_s: f32) -> Scenario {
+    let json = format!(
+        r#"{{"bot":{{"type":"explorer","seed":42}},"duration_s":{duration_s},"tps":60,
+            "invariants":[{{{invariants}}}]}}"#
+    );
+    serde_json::from_str(&json).unwrap()
+}
+
+const VIRTUAL_PATH: &str = "bevy_time::time::Time<bevy_time::virt::Virtual>";
 const REAL_PATH: &str = "bevy_time::time::Time<bevy_time::real::Real>";
 const FIXED_PATH: &str = "bevy_time::time::Time<bevy_time::fixed::Fixed>";
+
+/// The reference's canonical engine driver: driving on
+/// `Time<Virtual>.elapsed_secs_f64` must (a) resolve under the
+/// documented definition-module path and (b) actually FIRE on a
+/// frozen scoreboard — the driver leaf must strictly advance under
+/// the harness's ManualDuration strategy, or the whole row is
+/// documentation wishful thinking.
+#[test]
+fn virtual_clock_drives_a_stagnant_finding() {
+    let _slot = common::run_slot();
+    let mut app = engine_clock_app();
+    let inv = format!(
+        r#"
+    "name": "score_moves_on_virtual_clock",
+    "rule": "stagnant_resource",
+    "resource": "EcScoreboard",
+    "path": "home",
+    "driver_resource": "{VIRTUAL_PATH}",
+    "driver_path": "elapsed_secs_f64",
+    "window_s": 1.0"#
+    );
+    let report = run_scenario(&mut app, &scenario_with_invariants(&inv, 4.0)).unwrap();
+    crate::golden::check(
+        "engine_clock_drivers__virtual_clock_drives_a_stagnant_finding",
+        &report,
+    );
+    assert!(report.status.is_game_failure());
+    let entry = report
+        .violations
+        .iter()
+        .find(|v| v.rule == "stagnant_resource")
+        .expect("stagnant_resource violation on the virtual-clock driver");
+    assert!(
+        entry.detail.contains("EcScoreboard.home"),
+        "{}",
+        entry.detail
+    );
+    assert!(
+        entry
+            .detail
+            .contains(&format!("{VIRTUAL_PATH}.elapsed_secs_f64")),
+        "finding must name the documented registered path: {}",
+        entry.detail
+    );
+    // 1.0 window in seconds of virtual time: with dt = 1/60 s the
+    // budget elapses at frame 60 — inside a 240-frame run.
+    assert!(
+        entry.detail.contains("stayed 0.000 for 1.000"),
+        "{}",
+        entry.detail
+    );
+}
 
 /// The other two documented rows (Real, Fixed) must resolve and read
 /// as authored `resource_check` leaves — an unknown path would come

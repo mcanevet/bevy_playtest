@@ -7,9 +7,9 @@
 //! from doom's roundtable position, ported in-repo:
 //!
 //! 1. **Steering works end-to-end (flight signature):** an
-//!    aim-compiled scenario drives a yaw-integrating actor forward
-//!    into the aim line — the authored check, not the compiler, is
-//!    the acceptance witness.
+//!    aim-compiled scenario drives a yaw-integrating actor INTO a
+//!    `pairwise_separation` ε zone around a pillar — the spatial
+//!    oracle, not the compiler, is the acceptance witness.
 //! 2. **Wrong-angle control (mutation-RED):** the same form aimed
 //!    0.4 rad OFF target walks the actor PAST the region — the
 //!    primitive steers, it does not decorate.
@@ -51,7 +51,7 @@ use serde_json::json;
 /// Minimal yaw-integrating controller: integrates accumulated
 /// mouse dx each frame with a declared sensitivity, exactly the
 /// standard look-control shape the compile forms model.
-/// The pillar marker.
+/// The pillar marker: the pairwise oracle's second population.
 #[derive(Component, Reflect, Default)]
 #[reflect(Component)]
 struct AimPillar;
@@ -87,9 +87,10 @@ fn walk_forward(mut transforms: Query<(&mut Transform, &AimActor)>, time: Res<Ti
 
 /// The pillared-walk App: actor spawns at origin facing +Z
 /// (yaw_zero = 0 heading +Z), a target pillar at (0, -16), and a
-/// authored `component_check` requires forward travel toward the
-/// target and bounds lateral drift while it walks; any wrong aim
-/// leaves the line and never-steering never advances.
+/// `pairwise_separation` oracle between actor and pillar (union +
+/// cross-population-only: the single (actor, pillar) pair).
+/// Walking straight from the origin ENTERS the ε zone; any wrong
+/// aim crosses past it.
 fn aim_app() -> App {
     let mut app = App::new();
     // Bare engine-minimal app (the house pattern: TaskPoolPlugin +
@@ -134,21 +135,12 @@ fn aim_scenario(body: serde_json::Value) -> serde_json::Value {
         "duration_s": 5.0,
         "invariants": [
             {
-                "name": "travels_toward_target",
-                "rule": "component_check",
-                "target_selector": {"with_component": {"name": "AimActor"}},
-                "path": "translation.z",
-                "check": "le",
-                "value": -4.0,
-                "eventually_s": 4.5,
-            },
-            {
-                "name": "stays_on_aim_line",
-                "rule": "component_check",
-                "target_selector": {"with_component": {"name": "AimActor"}},
-                "path": "translation.x",
-                "check": "le",
-                "value": 4.0,
+                "name": "avoid_pillar",
+                "rule": "pairwise_separation",
+                "target_selector": {"with_component_any": {"names": ["AimActor", "AimPillar"]}},
+                "cross_population_only": true,
+                "min_distance": 2.0,
+                "window_s": 0.5,
             },
         ],
     })
@@ -161,7 +153,7 @@ fn aim_scenario(body: serde_json::Value) -> serde_json::Value {
 /// Part 1 — steering works: aim at the pillar straight ahead
 /// (atan2(0, -16) = pi heading; yaw_zero = 0 faces +Z, so target
 /// yaw = pi). The actor must end INSIDE the pillar's ε zone —
-/// the authored check stays green.
+/// the pairwise oracle fires with episode evidence.
 #[test]
 fn aim_at_point_enters_region_it_aims_at() {
     let _slot = common::run_slot();
@@ -182,15 +174,14 @@ fn aim_at_point_enters_region_it_aims_at() {
         "motion_compile__aim_at_point_enters_region_it_aims_at",
         &report,
     );
-    assert_eq!(
-        report.status,
-        bevy_playtest::report::PlaytestStatus::Pass,
-        "aimed actor stays on the aim line (flight signature); violations: {:?}",
-        report
-            .violations
-            .iter()
-            .map(|v| (v.rule.clone(), v.target.clone()))
-            .collect::<Vec<_>>()
+    assert!(
+        report.status.is_game_failure(),
+        "aimed actor must walk into the pillar region (flight signature)"
+    );
+    let rules: Vec<&str> = report.violations.iter().map(|v| v.rule.as_str()).collect();
+    assert!(
+        rules.contains(&"pairwise_separation"),
+        "the pairwise oracle must carry the finding (got {rules:?})"
     );
 }
 
@@ -217,14 +208,10 @@ fn wrong_angle_control_misses_region() {
     })))
     .unwrap();
     let report = run_scenario(&mut app, &scenario).unwrap();
-    assert!(
-        report.status.is_game_failure(),
-        "wrong-angle control must leave the aim line (mutation-RED twin)"
-    );
-    let rules: Vec<&str> = report.violations.iter().map(|v| v.rule.as_str()).collect();
-    assert!(
-        rules.contains(&"component_check"),
-        "the authored check must carry the wrong-angle finding (got {rules:?})"
+    assert_eq!(
+        report.status,
+        bevy_playtest::report::PlaytestStatus::Pass,
+        "wrong-angle control must MISS the region (mutation-RED twin)"
     );
 }
 

@@ -1,19 +1,33 @@
 //! Behavioral battery for the `with_component_any` marker-union
-//! selector: `TargetSelector::WithComponentAny { names }` scopes an
-//! oracle to the UNION of the named components' entity sets.
+//! selector (the marker-union build): `TargetSelector::
+//! WithComponentAny { names }` scopes an oracle to the UNION of
+//! the named components' entity sets — the form four dogfood
+//! seats demanded with seven concrete rules (scope poll
+//! consolidation, marker-union memo).
 //!
 //! Doctrine pinned by the twins:
 //! - union-or-nothing: an empty list, an unresolvable name, or
-//!   an ambiguous short name rejects the WHOLE scenario naming the
-//!   offender — never a silently narrowed set;
+//!   an ambiguous short name rejects the WHOLE scenario at load
+//!   naming the offender — never a silently narrowed set;
 //! - a registered-but-never-instantiated name contributes zero
 //!   entities (not vacuity when another name matched);
 //! - dual-marker entities (in several named sets) are judged
 //!   once — a set union, never a multiset sum;
+//! - `cross_population_only` (pairwise only) judges pairs whose
+//!   masks share no named marker bit; same-population pairs are
+//!   skipped, and dual-marker (intersection) entities belong to
+//!   every population they match, crossing only with disjoint
+//!   membership;
 //! - the union reaches every selector slot grammar-wide, and the
-//!   silent lifecycle (nodes_in_bounds watcher init, recorder
+//!   SILENT lifecycle (nodes_in_bounds watcher init, recorder
 //!   filter, vacuity audit) treats it exactly like the single
-//!   name form.
+//!   name form (review round-1 G1 — the twins pin the wiring).
+//!
+//! Twins are RED-first per the litmus doctrine: every passing
+//! twin asserts the union fires where it must, every negative
+//! control asserts it stays silent where it must not, and the
+//! mutation sweep (M1–M7, run manually per the memo) must flip
+//! at least one twin in each family.
 
 use crate::common;
 
@@ -36,12 +50,31 @@ struct MuA(f32);
 #[reflect(Component)]
 struct MuB(f32);
 
+#[derive(Component, Reflect, Clone)]
+#[reflect(Component)]
+struct MuC(f32);
+
 /// A registered component never instantiated in any fixture —
 /// the zero-contribution name (registered-but-absent names are
 /// NOT errors, and NOT vacuity when a sibling name matched).
 #[derive(Component, Reflect, Clone)]
 #[reflect(Component)]
 struct MuAbsent(f32);
+
+/// Scaffold members for the stagnation twin: distinct marker
+/// types SHARING a watched leaf (`pulse`) — the decision-10(a)
+/// shape where every named component carries the watch path.
+#[derive(Component, Reflect, Clone)]
+#[reflect(Component)]
+struct MuWall {
+    pulse: f32,
+}
+
+#[derive(Component, Reflect, Clone)]
+#[reflect(Component)]
+struct MuCrane {
+    pulse: f32,
+}
 
 /// A background body kept moving in static fixtures — the house
 /// pattern: a world with no Transform change trips frozen_world,
@@ -71,11 +104,6 @@ fn scenario_with_invariant(inv: &str) -> bevy_playtest::scenario::Scenario {
     serde_json::from_str(&json).unwrap()
 }
 
-const UNION_BOUNDS: &str = r#"
-        "min_x": -10.0, "max_x": 10.0,
-        "min_y": -10.0, "max_y": 10.0,
-        "min_z": -10.0, "max_z": 10.0"#;
-
 // ---------------------------------------------------------------------------
 // Honest-failure twins: load-time rejections
 // ---------------------------------------------------------------------------
@@ -84,14 +112,13 @@ const UNION_BOUNDS: &str = r#"
 /// whole scenario (never a silently vacuous rule).
 #[test]
 fn union_empty_list_rejects_at_load() {
-    let inv = format!(
-        r#"
+    let inv = r#"
         "name": "empty_union",
-        "rule": "nodes_in_bounds",
-        "target_selector": {{"with_component_any": {{"names": []}}}},
-        {UNION_BOUNDS}"#
-    );
-    let s = scenario_with_invariant(&inv);
+        "rule": "pairwise_separation",
+        "target_selector": {"with_component_any": {"names": []}},
+        "min_distance": 1.0,
+        "window_s": 1.0"#;
+    let s = scenario_with_invariant(inv);
     let err = validate_scenario(&s).expect_err("an empty union list must reject");
     assert!(
         matches!(err, ScenarioError::Rejected(_)),
@@ -112,14 +139,13 @@ fn union_unknown_name_rejects_the_whole_rule_naming_it() {
     app.register_type::<Transform>();
     app.world_mut()
         .spawn((MuA(0.0), Transform::from_xyz(0.0, 0.0, 0.0)));
-    let inv = format!(
-        r#"
+    let inv = r#"
         "name": "typo_union",
-        "rule": "nodes_in_bounds",
-        "target_selector": {{"with_component_any": {{"names": ["MuA", "NoSuchThing"]}}}},
-        {UNION_BOUNDS}"#
-    );
-    let report = run_scenario(&mut app, &scenario_with_invariant(&inv)).unwrap();
+        "rule": "pairwise_separation",
+        "target_selector": {"with_component_any": {"names": ["MuA", "NoSuchThing"]}},
+        "min_distance": 1.0,
+        "window_s": 1.0"#;
+    let report = run_scenario(&mut app, &scenario_with_invariant(inv)).unwrap();
     crate::golden::check(
         "marker_union__union_unknown_name_rejects_the_whole_rule_naming_it",
         &report,
@@ -141,9 +167,120 @@ fn union_unknown_name_rejects_the_whole_rule_naming_it() {
         !report
             .violations
             .iter()
-            .any(|v| v.rule == "nodes_in_bounds" && !v.detail.contains("NoSuchThing")),
+            .any(|v| v.rule == "pairwise_separation" && !v.detail.contains("NoSuchThing")),
         "no narrowed-union findings: the whole rule rejected"
     );
+}
+
+// ---------------------------------------------------------------------------
+// Pairwise twins: union membership + cross_population_only
+// ---------------------------------------------------------------------------
+
+/// Three markers, two populations: A/B pair too close (union
+/// judges), and the cross-only negative control (an A-A same-
+/// population pair that violates MUST stay silent under
+/// cross_population_only, while the A-B violation still fires).
+fn union_pairwise_app(aabb: bool) -> App {
+    let mut app = App::new();
+    app.register_type::<MuA>();
+    app.register_type::<MuB>();
+    app.register_type::<MuAbsent>();
+    app.register_type::<Transform>();
+    // A1/A2 far from B — no cross violation.
+    app.world_mut()
+        .spawn((MuA(1.0), Transform::from_xyz(-3.0, 0.0, 0.0)));
+    app.world_mut()
+        .spawn((MuA(1.0), Transform::from_xyz(-3.2, 0.0, 0.0)));
+    // B, close to A1 (0.2 apart) — the union-visible violation.
+    app.world_mut()
+        .spawn((MuB(1.0), Transform::from_xyz(-2.8, 0.0, 0.0)));
+    let _ = aabb;
+    app
+}
+
+#[test]
+fn union_pairwise_fires_on_cross_marker_overlap() {
+    let _slot = common::run_slot();
+    let mut app = union_pairwise_app(true);
+    let inv = r#"
+        "name": "no_union_overlap",
+        "rule": "pairwise_separation",
+        "target_selector": {"with_component_any": {"names": ["MuA", "MuB"]}},
+        "min_distance": 1.0,
+        "window_s": 1.0"#;
+    let report = run_scenario(&mut app, &scenario_with_invariant(inv)).unwrap();
+    assert!(report.status.is_game_failure());
+    assert!(
+        report
+            .violations
+            .iter()
+            .any(|v| v.rule == "pairwise_separation"),
+        "union pairwise must judge the A/B overlap"
+    );
+}
+
+#[test]
+fn union_pairwise_fires_on_same_marker_overlap() {
+    let _slot = common::run_slot();
+    let mut app = union_pairwise_app(true);
+    let inv = r#"
+        "name": "no_same_pop_overlap",
+        "rule": "pairwise_separation",
+        "target_selector": {"with_component_any": {"names": ["MuA", "MuB"]}},
+        "min_distance": 1.0,
+        "window_s": 1.0"#;
+    // The ALL-PAIRS default must fire on the same-marker (A/A)
+    // overlaps TOO (A1-A2 are 0.2 apart, under min 1.0).
+    let report = run_scenario(&mut app, &scenario_with_invariant(inv)).unwrap();
+    assert!(report.status.is_game_failure());
+    assert!(
+        report
+            .violations
+            .iter()
+            .any(|v| v.rule == "pairwise_separation"),
+        "all-pairs default judges same-population pairs (chair pair-form ruling)"
+    );
+}
+
+/// CROSS-POPULATION-ONLY: the A/A overlap (a mutual marker
+/// means same population) MUST be silent, while A/B still
+/// fires — kickflip's rider-vs-props shape: prop-prop pairs are
+/// pure noise.
+#[test]
+fn cross_population_only_skips_same_population_pairs() {
+    let _slot = common::run_slot();
+    let mut app = union_pairwise_app(true);
+    let inv = r#"
+        "name": "rider_vs_props",
+        "rule": "pairwise_separation",
+        "target_selector": {"with_component_any": {"names": ["MuA", "MuB"]}},
+        "cross_population_only": true,
+        "min_distance": 1.0,
+        "window_s": 1.0"#;
+    let report = run_scenario(&mut app, &scenario_with_invariant(inv)).unwrap();
+    // Expected: A1/B is 0.2 → fires; A1/A2 is 0.2 → SKIPPED
+    // (same population). Exactly the cross violation remains.
+    assert!(report.status.is_game_failure());
+    let pw = report
+        .violations
+        .iter()
+        .filter(|v| v.rule == "pairwise_separation")
+        .count();
+    assert_eq!(pw, 1, "only the cross-population violation fires: {pw}");
+}
+
+#[test]
+fn cross_population_only_without_union_rejects_at_load() {
+    let inv = r#"
+        "name": "bad_cross_only",
+        "rule": "pairwise_separation",
+        "target_selector": {"with_component": {"name": "MuA"}},
+        "cross_population_only": true,
+        "min_distance": 1.0,
+        "window_s": 1.0"#;
+    let s = scenario_with_invariant(inv);
+    let err = validate_scenario(&s).expect_err("cross_population_only without a union must reject");
+    assert!(matches!(err, ScenarioError::Rejected(_)), "got {err:?}");
 }
 
 /// A union member registered in the game but never spawned
@@ -157,34 +294,36 @@ fn never_instantiated_union_member_contributes_nothing() {
     app.register_type::<MuAbsent>();
     app.register_type::<Transform>();
     app.world_mut()
-        .spawn((MuA(0.0), Transform::from_xyz(50.0, 0.0, 0.0)));
-    let inv = format!(
-        r#"
+        .spawn((MuA(0.0), Transform::from_xyz(5.0, 0.0, 0.0)));
+    app.world_mut()
+        .spawn((MuA(0.0), Transform::from_xyz(5.2, 0.0, 0.0)));
+    let inv = r#"
         "name": "active_members_only",
-        "rule": "nodes_in_bounds",
-        "target_selector": {{"with_component_any": {{"names": ["MuA", "MuAbsent"]}}}},
-        {UNION_BOUNDS}"#
-    );
-    let report = run_scenario(&mut app, &scenario_with_invariant(&inv)).unwrap();
+        "rule": "pairwise_separation",
+        "target_selector": {"with_component_any": {"names": ["MuA", "MuAbsent"]}},
+        "min_distance": 1.0,
+        "window_s": 1.0"#;
+    let report = run_scenario(&mut app, &scenario_with_invariant(inv)).unwrap();
     assert!(report.status.is_game_failure());
     assert!(
         report
             .violations
             .iter()
-            .any(|v| v.rule == "nodes_in_bounds"),
+            .any(|v| v.rule == "pairwise_separation"),
         "the instantiated name still judges"
     );
 }
 
 // ---------------------------------------------------------------------------
-// nodes_in_bounds twins: the silent lifecycle
+// nodes_in_bounds twins: the SILENT LIFECYCLE (review G1)
 // ---------------------------------------------------------------------------
 
-/// A union-selected nodes_in_bounds rule must actually RECORD — the
-/// watcher-init gate, recorder filter, and vacuity audit all treat
-/// the union form as component-scoped. The union violation fires;
-/// the negative control (everything in bounds) stays green and not
-/// vacuous.
+/// THE G1 lifecycle pin: a union-selected nodes_in_bounds rule
+/// must actually RECORD — the watcher-init gate, the recorder
+/// filter, and the vacuity audit all treat the union form as
+/// component-scoped. The union violation fires; the NEGATIVE
+/// control (everything in bounds) stays GREEN and NOT VACUOUS
+/// (the audit must see judged frames).
 #[test]
 fn union_nodes_in_bounds_fires_and_audit_stays_quiet() {
     let _slot = common::run_slot();
@@ -196,14 +335,14 @@ fn union_nodes_in_bounds_fires_and_audit_stays_quiet() {
         .spawn((MuA(0.0), Transform::from_xyz(0.0, 0.0, 0.0)));
     app.world_mut()
         .spawn((MuB(0.0), Transform::from_xyz(50.0, 0.0, 0.0)));
-    let inv = format!(
-        r#"
+    let inv = r#"
         "name": "union_bounds",
         "rule": "nodes_in_bounds",
-        "target_selector": {{"with_component_any": {{"names": ["MuA", "MuB"]}}}},
-        {UNION_BOUNDS}"#
-    );
-    let report = run_scenario(&mut app, &scenario_with_invariant(&inv)).unwrap();
+        "target_selector": {"with_component_any": {"names": ["MuA", "MuB"]}},
+        "min_x": -10.0, "max_x": 10.0,
+        "min_y": -10.0, "max_y": 10.0,
+        "min_z": -10.0, "max_z": 10.0"#;
+    let report = run_scenario(&mut app, &scenario_with_invariant(inv)).unwrap();
     assert!(report.status.is_game_failure());
     assert!(
         report
@@ -213,7 +352,6 @@ fn union_nodes_in_bounds_fires_and_audit_stays_quiet() {
         "union nodes_in_bounds must judge the out-of-bounds MuB entity"
     );
 }
-
 #[test]
 fn union_nodes_in_bounds_green_is_not_vacuous() {
     let _slot = common::run_slot();
@@ -226,14 +364,14 @@ fn union_nodes_in_bounds_green_is_not_vacuous() {
     app.world_mut()
         .spawn((MuB(0.0), Transform::from_xyz(1.0, 0.0, 0.0)));
     add_moving_background(&mut app);
-    let inv = format!(
-        r#"
+    let inv = r#"
         "name": "union_bounds_ok",
         "rule": "nodes_in_bounds",
-        "target_selector": {{"with_component_any": {{"names": ["MuA", "MuB"]}}}},
-        {UNION_BOUNDS}"#
-    );
-    let report = run_scenario(&mut app, &scenario_with_invariant(&inv)).unwrap();
+        "target_selector": {"with_component_any": {"names": ["MuA", "MuB"]}},
+        "min_x": -10.0, "max_x": 10.0,
+        "min_y": -10.0, "max_y": 10.0,
+        "min_z": -10.0, "max_z": 10.0"#;
+    let report = run_scenario(&mut app, &scenario_with_invariant(inv)).unwrap();
     assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Pass);
     assert!(
         !report
@@ -256,14 +394,13 @@ fn findings_render_the_union_not_all() {
     app.world_mut()
         .spawn((MuB(0.0), Transform::from_xyz(3.0, 0.0, 0.0)));
     add_moving_background(&mut app);
-    let inv = format!(
-        r#"
+    let inv = r#"
         "name": "rendered_union",
-        "rule": "nodes_in_bounds",
-        "target_selector": {{"with_component_any": {{"names": ["MuA", "MuB"]}}}},
-        {UNION_BOUNDS}"#
-    );
-    let report = run_scenario(&mut app, &scenario_with_invariant(&inv)).unwrap();
+        "rule": "pairwise_separation",
+        "target_selector": {"with_component_any": {"names": ["MuA", "MuB"]}},
+        "min_distance": 1.0,
+        "window_s": 1.0"#;
+    let report = run_scenario(&mut app, &scenario_with_invariant(inv)).unwrap();
     assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Pass);
     let held = report
         .held_invariants
@@ -276,6 +413,14 @@ fn findings_render_the_union_not_all() {
     );
 }
 
+// ---------------------------------------------------------------------------
+// Eventually-enters twin: union TARGETS + union ORDER selector
+// ---------------------------------------------------------------------------
+
+/// Union target + union order selector: couriers of any trade
+/// (union target) are obligated when carrying any of the named
+/// task markers (union order selector names the OBLIGATED
+/// subset) — membership resolves on ANY named member.
 #[test]
 fn partially_instantiated_union_is_not_vacuous() {
     let _slot = common::run_slot();
@@ -283,19 +428,19 @@ fn partially_instantiated_union_is_not_vacuous() {
     app.register_type::<MuA>();
     app.register_type::<MuAbsent>();
     app.register_type::<Transform>();
+    // Two MuA bodies, far apart: the rule holds cleanly.
     app.world_mut()
         .spawn((MuA(0.0), Transform::from_xyz(-3.0, 0.0, 0.0)));
     app.world_mut()
         .spawn((MuA(0.0), Transform::from_xyz(3.0, 0.0, 0.0)));
     add_moving_background(&mut app);
-    let inv = format!(
-        r#"
+    let inv = r#"
         "name": "alive_but_sparse_union",
-        "rule": "nodes_in_bounds",
-        "target_selector": {{"with_component_any": {{"names": ["MuA", "MuAbsent"]}}}},
-        {UNION_BOUNDS}"#
-    );
-    let report = run_scenario(&mut app, &scenario_with_invariant(&inv)).unwrap();
+        "rule": "pairwise_separation",
+        "target_selector": {"with_component_any": {"names": ["MuA", "MuAbsent"]}},
+        "min_distance": 1.0,
+        "window_s": 1.0"#;
+    let report = run_scenario(&mut app, &scenario_with_invariant(inv)).unwrap();
     assert_eq!(
         report.status,
         bevy_playtest::report::PlaytestStatus::Pass,
@@ -311,10 +456,19 @@ fn partially_instantiated_union_is_not_vacuous() {
             .violations
             .iter()
             .any(|v| v.rule == "vacuous_invariant"),
-        "a union with one matching name judged entities — it is not vacuous"
+        "a union with one matching name judged pairs — it is not vacuous"
     );
 }
 
+// ---------------------------------------------------------------------------
+// Duplicate-name twin (M4): clean acceptance, never a panic
+// ---------------------------------------------------------------------------
+
+/// A duplicate name in a union list is redundant, not broken:
+/// the set union is idempotent (["MuA", "MuA"] selects the same
+/// set as ["MuA"]) and dual-marker dedup already collapses the
+/// walk. The twin pins CLEAN behavior - pass or graceful reject,
+/// never a panic - under a fuzz-ish duplicate input.
 #[test]
 fn duplicate_union_names_stay_clean() {
     let _slot = common::run_slot();
@@ -326,14 +480,14 @@ fn duplicate_union_names_stay_clean() {
     app.world_mut()
         .spawn((MuA(0.0), Transform::from_xyz(3.0, 0.0, 0.0)));
     add_moving_background(&mut app);
-    let inv = format!(
-        r#"
+    let inv = r#"
         "name": "idempotent_union",
-        "rule": "nodes_in_bounds",
-        "target_selector": {{"with_component_any": {{"names": ["MuA", "MuA"]}}}},
-        {UNION_BOUNDS}"#
-    );
-    let report = run_scenario(&mut app, &scenario_with_invariant(&inv)).unwrap();
+        "rule": "pairwise_separation",
+        "target_selector": {"with_component_any": {"names": ["MuA", "MuA"]}},
+        "min_distance": 1.0,
+        "window_s": 1.0"#;
+    let report = run_scenario(&mut app, &scenario_with_invariant(inv)).unwrap();
+    // Same set as ["MuA"]: holds cleanly, judged (not vacuous).
     assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Pass);
     assert!(
         !report
@@ -344,24 +498,84 @@ fn duplicate_union_names_stay_clean() {
     );
 }
 
+/// A whitespace-only name rejects cleanly (the guard), while a
+/// duplicate pair holds the same semantics as its deduplicated
+/// form - the discriminator between "reject" and "collapse".
 #[test]
 fn whitespace_union_name_rejects_cleanly() {
-    let inv = format!(
-        r#"
+    let inv = r#"
         "name": "blank_union_member",
-        "rule": "nodes_in_bounds",
-        "target_selector": {{"with_component_any": {{"names": ["MuA", "   "]}}}},
-        {UNION_BOUNDS}"#
-    );
-    let s = scenario_with_invariant(&inv);
+        "rule": "pairwise_separation",
+        "target_selector": {"with_component_any": {"names": ["MuA", "   "]}},
+        "min_distance": 1.0,
+        "window_s": 1.0"#;
+    let s = scenario_with_invariant(inv);
     let err = validate_scenario(&s).expect_err("a blank union member must reject");
     assert!(matches!(err, ScenarioError::Rejected(_)), "got {err:?}");
 }
 
 // ---------------------------------------------------------------------------
-// component_check per-tier dedup order
+// Cross-only NEGATIVE CONTROL (M6): same-population-only
 // ---------------------------------------------------------------------------
 
+/// THE M6 discriminator: a scenario where ONLY same-population
+/// pairs violate (two MuA bodies stacked, no MuB anywhere near)
+/// must PASS CLEAN under cross_population_only — prop-prop
+/// overlap is pure noise. The all-pairs behavior (the M6
+/// mutant: cross-only plumbed but ignored) would FAIL this
+/// run — that is the flip.
+#[test]
+fn cross_population_only_passes_clean_when_only_same_population_overlaps() {
+    let _slot = common::run_slot();
+    let mut app = App::new();
+    app.register_type::<MuA>();
+    app.register_type::<MuB>();
+    app.register_type::<Transform>();
+    // Two MuA bodies stacked (same population, violating min 1.0)
+    // and one MuB far away (clean of everything).
+    app.world_mut()
+        .spawn((MuA(0.0), Transform::from_xyz(0.0, 0.0, 0.0)));
+    app.world_mut()
+        .spawn((MuA(0.0), Transform::from_xyz(0.2, 0.0, 0.0)));
+    app.world_mut()
+        .spawn((MuB(0.0), Transform::from_xyz(9.0, 0.0, 0.0)));
+    add_moving_background(&mut app);
+    let inv = r#"
+        "name": "props_never_noise",
+        "rule": "pairwise_separation",
+        "target_selector": {"with_component_any": {"names": ["MuA", "MuB"]}},
+        "cross_population_only": true,
+        "min_distance": 1.0,
+        "window_s": 1.0"#;
+    let report = run_scenario(&mut app, &scenario_with_invariant(inv)).unwrap();
+    assert_eq!(
+        report.status,
+        bevy_playtest::report::PlaytestStatus::Pass,
+        "violations: {:?}",
+        report
+            .violations
+            .iter()
+            .map(|v| (v.rule.clone(), v.target.clone()))
+            .collect::<Vec<_>>()
+    );
+    assert!(
+        !report
+            .violations
+            .iter()
+            .any(|v| v.rule == "pairwise_separation"),
+        "same-population overlap under cross-only is noise, not a finding"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// G1/G2 round-1 review twins: the tracks union leader
+// and the component_check per-tier dedup order.
+// ---------------------------------------------------------------------------
+
+/// Named-field health fixture: the component_check union twin's
+/// first member (a `hp`-bearing marker, the SECOND member's twin
+/// `MuShieldHp` below shares the leaf name so one authored path
+/// serves both tiers).
 #[derive(Component, Reflect, Clone)]
 #[reflect(Component)]
 struct MuHpBody {
@@ -374,9 +588,13 @@ struct MuShieldHp {
     hp: f32,
 }
 
-/// A component_check union where the second member's entity violates:
-/// judgement must follow membership, and both authored name orders
-/// must see the violation.
+/// G2 RED twin (review round 1): a component_check union where
+/// the SECOND member's entity violates. The buggy per-tier walk
+/// inserted every world entity into the dedup set on tier 1
+/// BEFORE checking that tier's membership, so no later tier ever
+/// judged anything — the shield's negative hp was invisible and
+/// the run passed green. Judgement must follow MEMBERSHIP, and
+/// both authored name ORDERS must see the violation.
 #[test]
 fn component_check_union_second_member_violates_both_orders() {
     for names in [
@@ -388,6 +606,8 @@ fn component_check_union_second_member_violates_both_orders() {
         app.register_type::<MuHpBody>();
         app.register_type::<MuShieldHp>();
         app.register_type::<Transform>();
+        // The healthy first-population body and the violating
+        // second-population shield (hp = -5, below the 0 floor).
         app.world_mut()
             .spawn((MuHpBody { hp: 10.0 }, Transform::from_xyz(0.0, 0.0, 0.0)));
         app.world_mut()
@@ -415,4 +635,99 @@ fn component_check_union_second_member_violates_both_orders() {
             "orders {names}: a component_check finding must exist"
         );
     }
+}
+
+/// G1 RED twin (review round 1): a tracks rule with a UNION
+/// leader selector. The unconverted runtime gate demanded the
+/// single-name WithComponent form and oracle_errored on a union
+/// — despite validation accepting it and the stage-2 probe
+/// iterating it per name. The twin exercises the union-leader
+/// shape (two leaders, one follower): with both leaders in the
+/// pool, closest-leader pooling finds the agreed one and the
+/// run must PASS with no config error.
+#[test]
+fn tracks_union_leader_selects_its_members() {
+    let _slot = common::run_slot();
+    let mut app = App::new();
+    app.add_plugins((
+        bevy_app::TaskPoolPlugin::default(),
+        bevy_transform::prelude::TransformPlugin,
+    ));
+    app.register_type::<MuA>();
+    app.register_type::<MuB>();
+    app.register_type::<MuC>();
+    app.register_type::<Transform>();
+    app.register_type::<bevy_transform::prelude::GlobalTransform>();
+    app.add_systems(
+        Update,
+        |mut q: Query<&mut Transform>, mut frame: bevy_ecs::system::Local<u32>| {
+            // Frame-varying micro-wiggle (the house pattern): keeps
+            // frozen_world quiet in GREEN fixtures without moving x.
+            *frame += 1;
+            for (i, mut t) in q.iter_mut().enumerate() {
+                t.translation.z = (*frame as f32 * 0.01 + i as f32).sin() * 0.01;
+            }
+        },
+    );
+    // Two leaders (MuA at 0, MuB far away at 100 — the pooling
+    // discriminator) and one MuC follower agreeing with MuA.
+    app.world_mut()
+        .spawn((MuA(0.0), Transform::from_xyz(0.0, 0.0, 0.0)));
+    app.world_mut()
+        .spawn((MuB(0.0), Transform::from_xyz(100.0, 0.0, 0.0)));
+    app.world_mut()
+        .spawn((MuC(0.0), Transform::from_xyz(0.1, 0.0, 0.0)));
+    let inv = r#"
+        "name": "follows_either_union",
+        "rule": "tracks",
+        "leader_selector": {"with_component_any": {"names": ["MuA", "MuB"]}},
+        "follower_selector": {"with_component": {"name": "MuC"}},
+        "leader_path": "translation.x",
+        "follower_path": "translation.x",
+        "tolerance": 0.25,
+        "window_s": 1.0"#;
+    let report = run_scenario(&mut app, &scenario_with_invariant(inv)).unwrap();
+    assert_eq!(
+        report.status,
+        bevy_playtest::report::PlaytestStatus::Pass,
+        "violations: {:?}",
+        report
+            .violations
+            .iter()
+            .map(|v| (v.rule.clone(), v.target.clone()))
+            .collect::<Vec<_>>()
+    );
+    assert!(
+        report
+            .held_invariants
+            .iter()
+            .any(|h| h.name == "follows_either_union"),
+        "the union-leader tracks rule must be judged and held"
+    );
+}
+
+/// NG-2 twin (review round 1): the pairwise membership mask is
+/// one u32 bit per named population. A union longer than 32
+/// members would overflow the shift (panic in debug, silent
+/// population aliasing in release) — it rejects LOUDLY at load
+/// instead, naming the cap and its reason.
+#[test]
+fn pairwise_union_longer_than_32_members_rejects_at_load() {
+    let names: Vec<String> = (0..33).map(|i| format!("MuOver{i}")).collect();
+    let names_json = serde_json::to_string(&names).unwrap();
+    let inv = format!(
+        r#"
+        "name": "oversized_union",
+        "rule": "pairwise_separation",
+        "target_selector": {{"with_component_any": {{"names": {names_json}}}}},
+        "min_distance": 1.0,
+        "window_s": 1.0"#
+    );
+    let s = scenario_with_invariant(&inv);
+    let err = validate_scenario(&s).expect_err("a 33-member union must reject at load");
+    assert!(matches!(err, ScenarioError::Rejected(_)), "got {err:?}");
+    assert!(
+        format!("{err:?}").contains("at most 32 members"),
+        "the error must name the cap: {err:?}"
+    );
 }

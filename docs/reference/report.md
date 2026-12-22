@@ -97,7 +97,21 @@
   emitted only for scenarios that declare what progress means —
   the summary can never disagree with
   the status line. `warn_only` covers informational notes plus
-  `log_warn` on runs that escalated it.
+  `log_warn` on runs that escalated it. `near_misses` rows
+  carry the pass-side near-miss story for passing episode-tier
+  invariants that discarded at least one sub-soak episode:
+  `invariant`, `rule`, `discarded_subsoak_episodes`, the worst
+  discarded episode's `worst_span` / `worst_span_frame` against
+  its authored `soak` (`window_s`, same driver units), and
+  `span_vs_soak` — how close this pass came to failing (instant-form
+  `span_vs_soak` — how close this pass came to failing (instant-form
+  `tracks` invariants never appear here: window_s omitted means every
+  closed episode fired, so a passing run discarded nothing). Worst
+  first, capped at 8 rows; the per-invariant detail stays in
+  `held_invariants`. Guidance: pair any soak-family finding on a
+  failing run with the passing side's `discarded_subsoak_episodes`
+  check — episodes that ALMOST soaked are the calibration signal,
+  never noise
 - `metrics`: `{ input_count, frame_count, worst_frame_ms, crash_detected }` — `worst_frame_ms` is non-gating wall time per update (observed around `app.update()` in the driver loop; the old simulated-delta timing metric was removed).
 - `escalation_context`: `{ strict_warnings, require_surface,
   prelude_errors_gate? }` (additive; absent on pre-field reports,
@@ -173,7 +187,10 @@
   `liveness.progress.mode` is not `"off"`.
 - `held_invariants` (absent when no invariant passed):
   the pass-side evidence trace — one compact object per PASSING
-  `resource_check` / `component_check` / `nodes_in_bounds` invariant,
+  `resource_check` / `stagnant_resource` / `component_check` /
+  `nodes_in_bounds` / `pairwise_separation` / `response` / `tracks` /
+  `dangling_entity_ref`
+  invariant,
   the mirror of the
   violations list for invariants that held. A passing run previously
   carried zero per-invariant evidence (a deadline met at frame 299 of
@@ -181,7 +198,14 @@
   - `name`, `rule`, `target` — the invariant's identity, the rule
     kind, and the reflect target (`Resource.leaf` for the resource
     tier; `Component.leaf` for `component_check`, the selector
-    component for `nodes_in_bounds`, `all` for the all-selector). A `with_component_any` union selector
+    component for `nodes_in_bounds`, `all` for the all-selector;
+    for the episode rules the selector component (pairwise);
+    for `response` `Resource.leaf` — the resource tier's
+    `watched leaf`; for `tracks` the FOLLOWER selector component
+    (the judged side), or `all` when the follower selector went
+    wide; for `dangling_entity_ref` `all registered
+    reflected components` — the registry is the selection,
+    there is no authored selector to render). A `with_component_any` union selector
     renders everywhere as `Name1|Name2` — pipe-joined in
     authored order — so a narrowed or widened union is
     visible in every selector surface it reaches
@@ -189,10 +213,27 @@
     judged something (existence evidence; `frames_matched: 0` plus a
     `vacuous_invariant` finding is the wrong-path signal, since
     vacuous invariants get no entry; for the component tier, the
-    frames the selector matched ≥1 entity)
+    frames the selector matched ≥1 entity; for the episode rules,
+    the frames the rule had something to judge — pairwise: ≥2
+    checkable entities co-existed; `tracks`: ≥1 frame BOTH sides
+    resolved (≥1 checkable follower AND ≥1 live leader — the pair
+    had something to compare); for `response`,
+    the frames the recorder resolved BOTH leaves (watched +
+    driver — the sample the machine folded), so the count is
+    existence evidence for the machine's workload, never a
+    verdict claim; for `dangling_entity_ref`, the frames the
+    sweep judged ≥1 reflected component instance — the
+    registry population is stable, so the figure doubles as
+    the scope witness)
   - `predicate` (`resource_check` and `component_check`: the
-    authored predicate in wire syntax, e.g. `ge 0`; absent on
-    `nodes_in_bounds`, which has no threshold)
+    authored predicate in wire syntax, e.g. `ge 0`; episode rules:
+    the rule's threshold rendered the same way — `ge <min_distance>`
+    for pairwise; `tracks` renders
+    `le <tolerance>` (the agreement band — required, no default);
+    `response` renders `fall ge <drop> within <window_s> driver
+    units of arming`; `dangling_entity_ref` renders `references
+    resolve` (the fixed lifecycle predicate — name-only authoring,
+    no threshold to echo)
   - `observed_min` / `observed_max` (`resource_check`, and
     `component_check` — the component tier's extrema span every
     (frame × entity) sample: min/max across the selector population
@@ -208,9 +249,24 @@
   - `met_at_frame` / `deadline_frame` (eventually-mode only) — the
     first frame the predicate held and the audited deadline
     (`eventually_s × tps`, ceiled)
-  - `eventually_s` — the authored deadline parameter, when present
+  - `episodes_fired` / `driver_advanced` / `driver`
+    (`stagnant_resource` only) — stagnation episodes that fired (0 on
+    a passing run) and the run-total driver-leaf advance (sum of
+    positive deltas across fully-observed frames; gaps and rewinds
+    are never credited), plus the driver reflect path. `response`
+    reuses `driver_advanced`/`driver` for the same evidence (its
+    `episodes_fired` stays 0 on passing runs — an episode that
+    fired IS the violation)
+  - `eventually_s` / `window_s` — the authored parameters, when
+    present; `window_s` rides the episode rules' entries too (the
+    soak the worst-span witness is compared against)
   - `entity_judgments` (component tier: `component_check` /
-    `nodes_in_bounds`) — run-total entity-judgments: the sum of
+    `dangling_entity_ref` reuses
+    the field as its sweep-scope witness: PEAK reflected
+    component instances judged in a frame — the registry
+    population is stable, so the max is the scope story)
+    —
+    run-total entity-judgments: the sum of
     per-frame matched-entity counts over observed frames. A
     workload figure ("N entity-judgments were made"), not a census —
     an entity surviving many frames is counted once per observed
@@ -224,7 +280,48 @@
     and the frame of that sample: the component tier's "how close did
     it get" evidence. Bounds judge containment, not a thresholded
     leaf, so `nodes_in_bounds` carries workload fields only
-  All fields are wire-stable names
+  - `episodes_observed` (episode rules: `pairwise_separation`,
+    `tracks`) — total
+    episodes observed this
+    run INCLUDING the sub-soak ones the soak judgment discarded as
+    transients: a passing run's episodes are precisely its
+    near-misses, so this is the rule's exercise story
+  - `worst_episode_span` / `worst_episode_frame` (episode rules) —
+    the worst sub-soak episode's driver span (the largest over every
+    episode this run) and the frame it started at: the "how close did
+    it get to soaking" witness. Compare against the entry's
+    `window_s`. The span is in the driver leaf's own unit — seconds
+    only for the frame-clock default (a declared game clock's unit,
+    never converted through tps). The soak judgment discards
+    strictly-sub-window spans only, so a held record's span is
+    always strictly below `window_s`; an at-window episode fails
+    the run and earns no entry
+  - `pair_judgments` (`pairwise_separation`) — run-total
+    candidate pair-judgments: `n·(n−1)/2` per frame where the
+    selector resolved and ≥2 checkable entities co-existed, summed
+    over the run (the exhaustive O(n²) enumeration cost, including
+    pairs `cross_population_only` later filters out before distance
+    math). A workload figure, not a census (pairs re-enumerated each
+    frame are re-counted)
+  - `closest_approach` / `closest_approach_frame`
+    (`pairwise_separation`) — the
+    smallest pair distance seen
+    over the whole run and the frame of that sample: the
+    HEADROOM story, predicate-independent. How close the closest
+    pair came — including distances BELOW `min_distance` (a
+    transient the episode fold handled as a sub-soak near-miss
+    while the run still passed). Compare against the entry's
+    predicate; a passing run can legally carry a value below it,
+    and that is precisely the disclosed near-miss. Only frames
+    where the selector resolved and ≥2 checkable entities
+    co-existed contribute, and finite distances only — a judged
+    frame whose every pair distance came back non-finite
+    contributes nothing, so an entry can carry
+    `frames_matched > 0` with both fields absent. The earliest
+    frame wins ties.
+  `stepping` (step-capture
+  runs) predates the
+  episode blocks. All fields are wire-stable names
 - `harness_mode`: `"in_process"` for a real run, `"lint"` for a
   lint-mode artifact (see below), or `"takeover_config"` for a
   `ConfigRejected` report — the exit-3 artifact preserving the
