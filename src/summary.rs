@@ -440,7 +440,6 @@ fn run_completed_evidence(report: &PlaytestReport) -> bool {
     report.state_trace.is_some()
         || report.capability_census.is_some()
         || report.finding_summary.is_some()
-        || report.issue_gate.is_some()
 }
 
 /// Explore auto-captures: one compact presence line when the run

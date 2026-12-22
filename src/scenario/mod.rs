@@ -154,10 +154,7 @@ pub struct Scenario {
     /// `phase: "prelude"` but are informational.
     #[serde(default = "default_true", skip_serializing_if = "is_true_bool")]
     pub prelude_errors_gate: bool,
-    /// Mark this scenario as a required journey. Required journeys run
-    /// with the issue gate disabled: open/muted issues can never turn a
-    /// failing journey into a pass. Default false (ordinary scenarios
-    /// retain the issue-gate behavior).
+    /// Mark this scenario as a required journey. Default false.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub required: bool,
     /// End a passing run as soon as every declared resource_check /

@@ -593,7 +593,6 @@ pub(crate) fn audit_pairwise_separation(
                 last_detail: format!("invariant '{}' never had a pair to check", inv.name),
                 meta: None,
                 phase: None,
-                issue: None,
                 suppressed_by: None,
             });
         }

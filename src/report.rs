@@ -7,10 +7,6 @@
 pub use crate::digest::StateDigest;
 pub use crate::enums::*;
 pub use crate::held::HeldInvariant;
-pub use crate::issues::{
-    FindingAdjudication, GateOutcome, IssueEntry, IssueFile, IssueGateCounts, IssueMatch,
-    IssueStatus, LoadOutcome, MintedIssues,
-};
 pub use crate::junit::{reports_to_junit, xml_escape};
 pub use crate::replay::{compare, Divergence, FrameFingerprint};
 pub use crate::rules::{FindingRule, Rule};
@@ -53,8 +49,8 @@ pub mod __internal {
     pub use crate::discovery::capture_rig::phash_4b;
     #[cfg(feature = "input-readers")]
     pub use crate::discovery::lw::reconcile as lw_reconcile;
-    // Tooling-only seam for the unpublished fuzz/tooling crate and the
-    // issue-DB white-box tests; never part of the documented API.
+    // Tooling-only seam for the unpublished fuzz/tooling crate; never
+    // part of the documented API.
     #[cfg(feature = "tooling")]
     pub use crate::driver::CursorInputResource;
     #[cfg(feature = "tooling")]
@@ -68,6 +64,4 @@ pub mod __internal {
     pub use crate::input::deliver::{deliver_actions_system, ActionQueue};
     #[cfg(feature = "tooling")]
     pub use crate::input::prepare_channels;
-    #[cfg(feature = "tooling")]
-    pub use crate::issues::fingerprint_hex;
 }

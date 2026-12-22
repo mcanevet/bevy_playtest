@@ -208,28 +208,6 @@ fn handler_set_during_plugin_finish_is_wrapped() {
     );
 }
 
-struct EnvGuard {
-    key: &'static str,
-    prev: Option<String>,
-}
-
-impl EnvGuard {
-    fn set(key: &'static str, value: &str) -> Self {
-        let prev = std::env::var(key).ok();
-        std::env::set_var(key, value);
-        Self { key, prev }
-    }
-}
-
-impl Drop for EnvGuard {
-    fn drop(&mut self) {
-        match &self.prev {
-            Some(v) => std::env::set_var(self.key, v),
-            None => std::env::remove_var(self.key),
-        }
-    }
-}
-
 #[test]
 fn early_return_restores_handler_resource_absence_or_value() {
     let _slot = common::run_slot();
@@ -248,24 +226,14 @@ fn early_return_restores_handler_resource_absence_or_value() {
         "absent handler resource must be absent again after early return"
     );
 
-    // Present originally: named scenario + explicitly-set empty issues path
-    // reaches the gate-tail `LoadOutcome::resolve` error (after install).
+    // Present originally: the same post-install setup error must
+    // restore a caller-supplied handler unchanged.
     let mut app = observable_app();
     app.set_error_handler(recording_custom_handler);
     let before = app.world().fallback_error_handler();
-    let named: Scenario = serde_json::from_str(
-        r#"{"name":"early_return_restores",
-            "bot":{"type":"scripted","seed":42,"passive":true},
-            "duration_s":0.2,"tps":60}"#,
-    )
-    .expect("scenario parses");
-    let _env = EnvGuard::set(bevy_playtest::battery::ENV_ISSUES_FILE, "");
-    let err = run_scenario(&mut app, &named).unwrap_err();
-    assert!(
-        err.to_string()
-            .contains("BEVY_PLAYTEST_ISSUES_FILE is empty"),
-        "{err}"
-    );
+    app.world_mut().remove_resource::<Schedules>();
+    let err = run_scenario(&mut app, &single).unwrap_err();
+    assert!(err.to_string().contains("Schedules"), "{err}");
     let after = app.world().fallback_error_handler();
     assert!(
         std::ptr::fn_addr_eq(after, before),

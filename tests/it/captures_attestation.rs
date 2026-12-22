@@ -4,7 +4,7 @@
 //! and the per-run `captures.json` manifest becomes
 //! byte-comparable across two runs of the same seeded scenario.
 //!
-//! RED status (litmus-first, the a11y-tree/issue_db precedent):
+//! RED status (litmus-first, the a11y-tree precedent):
 //! the new report fields and manifest fields do not exist yet, so
 //! the twins below that read them fail with the missing-key /
 //! missing-struct-field reason. The GREEN commit turns them; they
@@ -60,8 +60,7 @@
 //!   none of the new fields present) still deserializes into
 //!   ReportCapture — the additive-only proof
 //!   inside schema_version 2. Expectations are hand-derived
-//!   constants, not implementation-printed (the issue-db
-//!   twin-integrity lesson).
+//!   constants, not implementation-printed.
 //! - T-ATT-8 (state-weld pin): with `record_digest: true`, a
 //!   captured row's `state_digest_at_frame` equals the run's
 //!   state-digest series entry AT the requested frame (cross-
@@ -80,7 +79,7 @@
 //!   50: requested_frame, never landed_frame/dispatched_at.
 //!
 //! MUTANT SWEEP (run 2026-12-10 on the GREEN tree, the
-//! marker-union/issue-db evidence precedent — every mutant below
+//! marker-union evidence precedent — every mutant below
 //! was applied to src/discovery/captures.rs, run, and REVERTED):
 //! - digest-ELISION mutant (`let digest = None;` in finish()):
 //!   T-ATT-1 and T-ATT-2 both fail (Some(0) expected, None

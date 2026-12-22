@@ -226,7 +226,6 @@ fn undelivered_input_findings(
             last_detail: format!("{} undelivered press(es) of '{}'", hits.len(), code),
             meta: None,
             phase: None,
-            issue: None,
             suppressed_by: None,
         });
     }
@@ -269,7 +268,6 @@ fn vacuity_findings(
             last_detail: "no entities to observe — the run is vacuous".to_string(),
             meta: None,
             phase: None,
-            issue: None,
             suppressed_by: None,
         });
     }
@@ -293,7 +291,6 @@ fn vacuity_findings(
                 last_detail: format!("invariant '{}' matched zero entities", inv.name),
                 meta: None,
                 phase: None,
-                issue: None,
                 suppressed_by: None,
             });
         }

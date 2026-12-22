@@ -13,24 +13,18 @@ pub use crate::progress::ProgressSample;
 // Violations — dedup by (rule, target), ordered by first_frame
 // ---------------------------------------------------------------------------
 
-/// Canonicalize a violation target for FINGERPRINTING purposes
-/// (the sweep's known-bugs DB and the issue DB share this).
-/// Relocated from `sweep.rs` (always-compiled home): both the
-/// take over-gated sweep and the core `issues` module call it,
-/// so it must exist in every feature combination (B1 fold:
-/// `cargo check --no-default-features --features in-process`
-/// had the issues module reaching into a takeover-gated module).
-/// Behavior is byte-for-byte the pre-relocation sweep function.
+/// Canonicalize a violation target for the seed sweep's rule+target
+/// grouping.
 ///
 /// Collapses Bevy's per-ENTITY debug targets (`"3v1"` —
 /// `{index}v{generation}`) of the two GLOBAL entity oracles
 /// (`nodes_in_bounds` / `finite_transforms`) to the literal
 /// `"entity"` (indices/generations vary across seeds — the RAW
-/// target would fragment one bug into N fingerprints); every
+/// target would fragment one bug into N grouped findings); every
 /// other rule keeps its trimmed target verbatim (authored
 /// invariants NAME a rule but choose free-form targets).
 /// Extend conservatively: a wrong collapse merges two different
-/// findings, which breaks every fingerprint gate's core promise.
+/// findings under one sweep group.
 pub fn canonical_target(rule: &str, target: &str) -> String {
     let trimmed = target.trim();
     // Restrict the collapse to the two GLOBAL oracles that report
@@ -64,11 +58,7 @@ pub fn canonical_target(rule: &str, target: &str) -> String {
     }
 }
 
-/// `harness_mode` marker for lint-mode reports. Relocated from
-/// `plugin.rs` (always-compiled home): the issues module's mint
-/// refuses lint mode by comparing against this constant, and the
-/// issues module is core in every feature combination (B1 fold —
-/// same seam as [`canonical_target`]). Distinct from
+/// `harness_mode` marker for lint-mode reports. Distinct from
 /// `"takeover"` (a real driven run) and `"in_process"` (library
 /// API): a lint report is a config-coherence artifact about a
 /// scenario — a crash-marked lint report means the GAME crashed
@@ -99,14 +89,6 @@ pub struct ViolationEntry {
     /// produced by the driver oracles.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub phase: Option<String>,
-    /// The issue-DB adjudication block (`{id, status}`, additive:
-    /// present only when this finding matched a fingerprint in the
-    /// run's issues file — open/muted => reported-but-not-gating;
-    /// resolved => REOPENED, gating). NEVER suppresses the
-    /// finding — annotate-only (memo §2.5). Absent on pre-field
-    /// reports and never-matched findings.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub issue: Option<crate::issues::IssueMatch>,
     /// Name of an earlier invariant whose missed deadline makes this
     /// miss a dependent consequence rather than an independent finding.
     /// Suppressed entries stay in the report for evidence but do not
@@ -119,25 +101,6 @@ pub struct ViolationEntry {
 #[derive(Clone, Debug, Default)]
 pub struct Violations {
     pub entries: BTreeMap<(String, String), ViolationEntry>,
-}
-
-impl ViolationEntry {
-    /// The issue-DB adjudication block the gate attached to this
-    /// violation, if any: `matches("<id>", "<status>")` mirrors
-    /// the twins' assertion seam. `None` = no issue matched.
-    pub fn issue_matches(&self, id: &str, status: &str) -> bool {
-        self.issue
-            .as_ref()
-            .is_some_and(|m| m.id == id && crate::issues::status_name(&m.status) == status)
-    }
-
-    /// Whether this violation's matched issue was a RESOLVED
-    /// issue re-sighting (REOPENED — the regression alarm; gates).
-    pub fn status_is_reopened(&self) -> bool {
-        self.issue
-            .as_ref()
-            .is_some_and(|m| m.status == crate::issues::IssueStatus::Resolved)
-    }
 }
 
 impl Violations {
@@ -180,7 +143,6 @@ impl Violations {
             last_detail: prefixed.clone(),
             meta: None,
             phase: None,
-            issue: None,
             suppressed_by: None,
         });
         entry.count += 1;
@@ -717,31 +679,12 @@ pub struct PlaytestReport {
     #[serde(default)]
     pub escalation_context: EscalationContext,
     /// The scenario's `name` as the run loaded it (after parameter
-    /// substitution, game presets included): the scenario key of the
-    /// issue fingerprints, so parent-side consumers (the seed sweep)
-    /// key findings exactly as the child would.
+    /// substitution, game presets included).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scenario_name: Option<String>,
-    /// Whether the scenario declared itself a required journey. Required
-    /// journeys bypass the issue gate entirely (open/muted issues can
-    /// never turn a failure into a pass).
+    /// Whether the scenario declared itself a required journey.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub required_journey: bool,
-    /// Issue-DB adjudication block (memo `.local/design-issue-db.md`
-    /// v3.1): per-violation issue matches (`NewOrRegressed` gate),
-    /// the issue_gate counts, hygiene notes (orphans, load
-    /// drops), the mint witness, and the issues-file path the
-    /// gate resolved. Absent when the run had no issues file and
-    /// minted nothing — parity with today, byte-for-byte (the
-    /// additive-field doctrine within schema_version 2).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub issue_gate: Option<crate::issues::GateOutcome>,
-    /// Mint witness — present on EVERY run with the mint env var
-    /// set (even all-zero: an inherited `BEVY_PLAYTEST_UPDATE_ISSUES`
-    /// can never mint invisibly), carrying minted/updated/refused
-    /// counts. `None` on non-mint runs.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub minted_issues: Option<crate::issues::MintedIssues>,
     /// The world-state seeding echo (design memo sec. 13.3): present
     /// on seeded runs ONLY (the additive-field doctrine — an unseeded
     /// report is byte-identical to pre-ensure reports minus this
@@ -1082,52 +1025,8 @@ impl PlaytestReport {
             escalation_context: EscalationContext::default(),
             scenario_name: None,
             required_journey: false,
-            // Crash stub: no issues file was consulted, nothing
-            // was minted (a crash run mints nothing, by design).
-            issue_gate: None,
-            minted_issues: None,
             ensured: None,
         }
-    }
-
-    /// The issue-DB adjudication block the gate attached to the
-    /// run's violations (machine-readable report face of the
-    /// NewOrRegressed gate). Counts: (new, reopened, known_open,
-    /// known_muted); `None` when the run never consulted an issue
-    /// file (parity with pre-gate reports).
-    pub fn issue_gate_counts(&self) -> Option<(u64, u64, u64, u64)> {
-        self.issue_gate.as_ref().and_then(|g| {
-            g.counts
-                .as_ref()
-                .map(|c| (c.new, c.reopened, c.known_open, c.known_muted))
-        })
-    }
-
-    /// Whether the run surfaced issue-DB hygiene notes (orphan
-    /// entries, load drops) — the twins' assertion seam.
-    pub fn hygiene_notes_orphans(&self) -> bool {
-        self.issue_gate
-            .as_ref()
-            .is_some_and(|g| !g.notes.is_empty())
-    }
-
-    /// Whether an issues file was present but DROPPED loudly
-    /// (unreadable/invalid) — the safe failure direction:
-    /// everything gates NEW, the report says why.
-    pub fn issues_file_dropped_loudly(&self) -> bool {
-        self.issue_gate
-            .as_ref()
-            .is_some_and(|g| g.notes.iter().any(|n| n.to_lowercase().contains("dropped")))
-    }
-
-    /// The mint witness block, serialized on the report of every
-    /// mint run (present even when nothing was minted — an
-    /// inherited env var can never mint invisibly). `None` on
-    /// non-mint runs.
-    pub fn minted_issues_block(&self) -> Option<serde_json::Value> {
-        self.minted_issues
-            .as_ref()
-            .and_then(|m| serde_json::to_value(m).ok())
     }
 
     /// Human-readable last input observed in the report's own logs:
@@ -1312,10 +1211,6 @@ impl PlaytestReport {
             last_detail: msg.to_string(),
             meta: None,
             phase: None,
-            // The gate never consulted an issue file here (this is
-            // the pre-run rejection path — there is no finding to
-            // adjudicate yet).
-            issue: None,
             suppressed_by: None,
         }];
         // A scenario_error IS the gating finding of its report; the
@@ -1402,7 +1297,6 @@ mod tests {
                 last_detail: String::new(),
                 meta: None,
                 phase: None,
-                issue: None,
                 suppressed_by: None,
             })
             .collect();

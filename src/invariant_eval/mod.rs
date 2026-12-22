@@ -541,7 +541,6 @@ pub(crate) fn vacuous_resource_entry(name: &str, last_frame: u64) -> crate::stat
         last_detail: format!("invariant '{name}' never resolved its resource/leaf"),
         meta: None,
         phase: None,
-        issue: None,
         suppressed_by: None,
     }
 }

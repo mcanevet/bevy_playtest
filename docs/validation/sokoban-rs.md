@@ -202,8 +202,8 @@ bounds findings are attributed to the game.
 ## TODO
 
 - [ ] Full 20-seed evaluation (default sweep seed set, full battery duration)
-      via `run_sweep_and_gate`, adjudicating the nodes_in_bounds cluster and
-      collecting the verbatim findings into an issues file.
+      via `run_sweep_and_gate`, collecting the verbatim findings,
+      including the nodes_in_bounds cluster.
 - [x] 2 planted bugs — **done, see
       [planted-bugs.md](planted-bugs.md)**: `spawn_board_skips_despawn`
       caught at frame 1 by panic+`system_error` on both seeds;

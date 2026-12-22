@@ -656,7 +656,6 @@ pub fn audit_progress(recorder: ProgressRecorder) -> ProgressAudit {
             last_detail: format!("surface entry unresolved: {problem}"),
             meta: None,
             phase: None,
-            issue: None,
             suppressed_by: None,
         });
     }
@@ -700,7 +699,6 @@ pub fn audit_progress(recorder: ProgressRecorder) -> ProgressAudit {
                 last_detail: "progress surface empty — progress not verifiable".to_string(),
                 meta: None,
                 phase: None,
-                issue: None,
                 suppressed_by: None,
             });
         }
@@ -831,7 +829,6 @@ pub fn audit_progress(recorder: ProgressRecorder) -> ProgressAudit {
                 ),
                 meta: None,
                 phase: None,
-                issue: None,
                 suppressed_by: None,
             });
         }

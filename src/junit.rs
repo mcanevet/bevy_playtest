@@ -197,7 +197,6 @@ mod tests {
             last_detail: "out of bounds (10012.0)".into(),
             meta: None,
             phase: None,
-            issue: None,
             suppressed_by: None,
         });
         r
