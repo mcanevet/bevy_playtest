@@ -1,10 +1,8 @@
 //! Known-answer fixture tests — BATTERY TIER (plain
 //! `cargo test --features playtest`): the standard battery run plus
 //! the ground-truth integrity tests (round-trip + PLANT-marker
-//! cross-check). The discovery-measurement tests live separately
-//! in `tests/measure.rs` / `tests/mutation.rs`, gated behind the
-//! `measure` feature (they need exclusive probe-pool access and are
-//! slow — the plain battery must not pay for them).
+//! cross-check). The measurement tests live separately in
+//! `tests/measure.rs`, gated behind the `measure` feature.
 
 mod support;
 
@@ -132,7 +130,7 @@ fn plant_markers_match_ground_truth() {
 }
 
 /// `findings_expected` must agree with the per-key commitments the
-/// measure/mutation harnesses hardcode — the JSON is committed
+/// measurement harness hardcodes — the JSON is committed
 /// prose otherwise and could drift from the asserted sets
 /// invisibly (an asymmetry with the marker↔row cross-check above,
 /// which this closes).
@@ -158,15 +156,10 @@ fn findings_expected_agree_with_hardcoded_sets() {
     }
 
     // Sweep expected misses: exactly the boot_live-but-not-probe-
-    // visible rows (the chord/debounce plants). L-marker rows are
-    // declared-tier commitments graded by the LW lens (measure.rs),
-    // not sweep-lens misses — L4 (KeyP) is boot-live and NOT
-    // probe-visible, but for a reader-side reason, never a sweep
-    // limitation; leaving it here would misfile L4 as a sweep miss.
+    // visible rows (the chord/debounce plants).
     let committed_misses: BTreeSet<&str> = gt
         .entries
         .iter()
-        .filter(|r| !r.plant_marker.starts_with('L'))
         .filter(|r| match &r.expected_grade {
             ExpectedGrade::Methods(m) => m.boot_live && !m.probe_visible,
             ExpectedGrade::Negative(_) => false,
@@ -180,14 +173,10 @@ fn findings_expected_agree_with_hardcoded_sets() {
          not-probe-visible rows (measure.rs asserts exactly this set)"
     );
 
-    // Context-gated not-discovered: the boot_dead rows. L-marker rows
-    // are excluded for the same reason as the misses derivation:
-    // L1/L2/L3's boot-deadness is a declared-tier fact (reader/tap/
-    // reconcile own it), not a sweep context limitation.
+    // Context-gated not-discovered: the boot_dead rows.
     let committed_gated: BTreeSet<&str> = gt
         .entries
         .iter()
-        .filter(|r| !r.plant_marker.starts_with('L'))
         .filter(|r| match &r.expected_grade {
             ExpectedGrade::Methods(m) => !m.boot_live,
             ExpectedGrade::Negative(_) => false,

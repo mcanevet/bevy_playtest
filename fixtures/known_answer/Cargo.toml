@@ -15,40 +15,21 @@ playtest = [
     "dep:bevy_playtest",
     "bevy_playtest/takeover",
     "bevy_playtest/render",
-    # Declared-tier discovery: the Leafwing and BEI reader/tap/reconcile
-    # machinery compiled into the harness the fixture drives.
-    "bevy_playtest/input-readers",
 ]
-# Measurement/mutation harness opt-in (tests/measure.rs,
-# tests/mutation.rs): needs exclusive probe-pool access and is SLOW,
-# so it is deliberately NOT part of the plain battery tier. Explicit
-# command: cargo test --features playtest,measure -- --test-threads=1
+# Measurement harness opt-in (tests/measure.rs): needs exclusive
+# probe-pool access and is SLOW, so it is deliberately NOT part of the
+# plain battery tier. Explicit command:
+# cargo test --features playtest,measure -- --test-threads=1
 measure = []
 
 [dependencies]
 bevy = { version = "0.20.1" }
 bevy_playtest = { path = "../..", optional = true }
-# D1-d declared-tier plant: real Leafwing InputManager 0.22
-# (lockstep with our Bevy ^0.20 pin — see docs/reference/discovery-compat).
-leafwing-input-manager = "0.22"
-# `Actionlike` enums must be serde-serializable (Leafwing's InputMap
-# derives Serialize/Deserialize, propagating the bound onto A) and one
-# map is loaded from a RON asset string at startup.
-serde = { version = "1.0.230", features = ["derive"] }
-ron = "0.12.3"
-# Bei-reader declared-tier plant: real bevy_enhanced_input 0.27
-# (lockstep with our Bevy ^0.20 pin — same compat note as Leafwing
-# above). The declared surface is planted in src/main.rs (a BEI
-# context + actions + bindings) and pinned by
-# tests/bei_reflection_contracts.rs.
-bevy_enhanced_input = "0.27.2"
 
 [dev-dependencies]
 # Self-dependency: activates OUR OWN `playtest` feature only for
 # test/example/bench builds. Normal & release builds stay clean.
 fixture_known_answer = { path = ".", features = ["playtest"] }
-# Ground-truth loader (tests/): serde is also a real game
-# dependency now (Leafwing needs it), so tests just reuse it.
+# Ground-truth loader (tests/).
+serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
-# Scratch dump test: RON round-trip of a Leafwing InputMap (D1-d).
-ron = "0.12.3"

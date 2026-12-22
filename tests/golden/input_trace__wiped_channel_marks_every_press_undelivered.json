@@ -17,18 +17,6 @@
       },
       {
         "count": 0,
-        "kind": "declared_input_maps",
-        "remediation": "no declared input maps found — this game drives via raw input reads, or uses an unmapped input abstraction",
-        "status": "inactive"
-      },
-      {
-        "count": 0,
-        "kind": "declared_bei_contexts",
-        "remediation": "no bevy_enhanced_input contexts found — the game drives via raw input reads or another input abstraction",
-        "status": "inactive"
-      },
-      {
-        "count": 0,
         "kind": "game_message_channels",
         "remediation": "no game-owned message channels found — open one with app.add_message::<T>() so writers/readers can meet",
         "status": "inactive"
@@ -93,7 +81,7 @@
       "channels": 2,
       "churn": true,
       "frame": 0,
-      "surface_hash": 12524216738397473156
+      "surface_hash": 6503433587985871036
     }
   ],
   "schema_version": 2,
@@ -114,7 +102,7 @@
     "notes": [
       "global and component-scoped pointer observers are omitted: their firing targets cannot be attributed honestly at scan time",
       "deprecated bevy_ui Interaction/Button widgets are excluded; games still on the legacy marker under-report here",
-      "third-party action-map crates need their own readers (see the input-readers feature)",
+      "third-party action-map crates need their own readers",
       "periodic capture: the driver recaptures this surface on a fixed tick interval; a surface alive for less than one interval may be missed",
       "recapture freshness: enumerated centers reflect the latest recapture, so surface changes are observed at the next recapture boundary"
     ]

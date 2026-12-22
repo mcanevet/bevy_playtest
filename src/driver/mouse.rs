@@ -70,20 +70,3 @@ impl CursorInputResource {
         self.position
     }
 }
-
-/// The BEI-declared KEY surface (`input-readers`), captured post-
-/// update by the driver loop from `discovery::bei::read_declared`
-/// for the explorer's declared-surface seeding. The bot's
-/// in-schedule code cannot reach driver-loop locals, and seeding
-/// the explorer pool from the game's real intent surface (memo
-/// §3.4) is exactly this kind of one-way, one-writer channel.
-/// Holds KEY-ELIGIBLE canonical names only (bare Keyboard /
-/// MouseButton with empty mod_keys — memo N4; motion/wheel/gamepad/
-/// AnyKey/Custom/None never seed a key-press pool).
-#[cfg(feature = "input-readers")]
-#[derive(Resource, Default)]
-pub(crate) struct BeiKeySurface {
-    /// Canonical key names, deterministically ordered (reader row
-    /// order — context entity, action entity, binding entity).
-    pub(crate) keys: Vec<String>,
-}

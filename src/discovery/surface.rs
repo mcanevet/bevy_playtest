@@ -1,13 +1,8 @@
-//! Report-facing IR shared by the declared tier and the oracles:
-//! `SurfaceEntry`, `ContextWitness`, `Evidence`, `DiscoveryFinding`
-//! (used by the Leafwing reconcile, reported as `lw_reconciled`),
-//! `BuildProfile` (stamped on every report), and `ViolationMeta`
-//! (structured `_meta` evidence next to a violation's verbatim
-//! detail, never inside it).
+//! Report-facing IR shared by the oracles: `BuildProfile` (stamped on
+//! every report) and `ViolationMeta` (structured `_meta` evidence next
+//! to a violation's verbatim detail, never inside it).
 
 use serde::{Deserialize, Serialize};
-
-use super::provenance::ProvenanceGrade;
 
 /// Build profile a surface was learned under. `cfg`-gated keys
 /// (e.g. `#[cfg(debug_assertions)]` debug trackers) make dev-profile
@@ -35,142 +30,6 @@ impl BuildProfile {
             BuildProfile::Release
         }
     }
-}
-
-/// The context an entry was observed (or declared) in, as a
-/// POSITIVE-ONLY witness predicate: it records when an entry IS live,
-/// and never encodes "dead when not". Only `Boot` has a producer; a
-/// method that can characterize context more finely adds its variant
-/// with it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-pub enum ContextWitness {
-    /// Entry observed at boot context, WITHOUT a recorded
-    /// fingerprint (what the Leafwing reconcile emits). The context is genuinely
-    /// uncharacterized beyond "the game's ordinary startup state";
-    /// `describe` says so rather than guessing.
-    Boot,
-}
-
-impl ContextWitness {
-    /// Human-facing rendering for reports (refusal-over-silence:
-    /// reports say WHICH context an entry was seen in, or say
-    /// "uncharacterized" — never blank).
-    pub fn describe(&self) -> String {
-        match self {
-            ContextWitness::Boot => "boot context (unfingerprinted)".to_string(),
-        }
-    }
-}
-
-/// Structured, extensible evidence: how an entry earned its
-/// [`ProvenanceGrade`]. An entry's evidence list is the grade's
-/// backing; [`SurfaceEntry::grade_is_consistent`] checks the pairing.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-pub enum Evidence {
-    /// Intent-tap observed at `stage` (stage names come from the
-    /// `crate::discovery::provenance` constants, starting with
-    /// [`TAP_STAGE_MANAGER_PIPELINE`](crate::discovery::provenance::TAP_STAGE_MANAGER_PIPELINE);
-    /// more arrive with their producers).
-    TapObserved { stage: String },
-    /// Declared in a binding source of this kind (e.g.
-    /// `"leafwing_input_map"`, `"bespoke_resource:<Name>"`).
-    DeclaredIn { source_kind: String },
-}
-
-/// The canonical IR unit (roadmap §6): one input, the context it
-/// was observed in, the declared intent it maps to (if any), the
-/// evidence that earned its grade, and the qualifiers that alarm
-/// semantics depend on.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct SurfaceEntry {
-    /// Normalized input name — the scenario schema's key spelling
-    /// (e.g. `KeyJ`).
-    pub input: String,
-    /// Grade this entry earned. Backing evidence lives in
-    /// `evidence`; see [`Self::grade_is_consistent`].
-    pub grade: ProvenanceGrade,
-    /// Declared intent name when known (Leafwing action name,
-    /// bespoke field name); `None` for raw discoveries.
-    pub action_label: Option<String>,
-    /// Context the entry was observed or declared in
-    /// (positive-only witness predicate).
-    pub context: ContextWitness,
-    /// The evidence that earned `grade`.
-    pub evidence: Vec<Evidence>,
-    /// `true` when the declared source is runtime-mutable (rebind
-    /// menus): a mutable binding's probe-vs-snapshot divergence is
-    /// PROVENANCE, not necessarily drift. Producers cannot detect
-    /// this yet; the field exists because alarm semantics depend
-    /// on it. Default `false`.
-    pub mutable: bool,
-    /// Build profile that produced this entry (`cfg`-gated keys
-    /// make dev surfaces larger than release ones).
-    pub profile: Option<BuildProfile>,
-    /// Scan-caveat style qualifiers.
-    pub notes: Vec<String>,
-}
-
-impl SurfaceEntry {
-    /// Is `grade` backed by the evidence it claims? A grade whose
-    /// evidence is missing is a lying report — e.g. `Declared` with
-    /// no [`Evidence::DeclaredIn`] source, or `ManagerPipelineOk`
-    /// with no [`Evidence::TapObserved`] observation. Pure function,
-    /// no I/O.
-    ///
-    /// Deliberately a MINIMUM-consistency check, not a full proof:
-    /// `true` means the grade's REQUIRED evidence shape is present,
-    /// never that the evidence is truthful (that is the mutation
-    /// harness's job).
-    pub fn grade_is_consistent(&self) -> bool {
-        match self.grade {
-            ProvenanceGrade::Declared => self
-                .evidence
-                .iter()
-                .any(|e| matches!(e, Evidence::DeclaredIn { .. })),
-            ProvenanceGrade::ManagerPipelineOk => self
-                .evidence
-                .iter()
-                .any(|e| matches!(e, Evidence::TapObserved { .. })),
-        }
-    }
-}
-
-/// Kind of discovery finding — the disagreement channel between
-/// methods. Findings live in a separate list (e.g.
-/// `ReconciledLw::findings`); they annotate, they never mutate the
-/// entries they discuss.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum DiscoveryFindingKind {
-    /// ALARM GRADE: the input is declared (Leafwing map, bespoke
-    /// resource) but no live evidence exists at the characterized
-    /// context. The one alarm-grade finding; the mutation harness
-    /// negative-controls it (flip a plant binding to dead code,
-    /// assert this fires).
-    DeclaredButDead,
-    /// Declared and tap-ok but never verified OUTSIDE the boot
-    /// context: the honest coverage grade for context-gated
-    /// actions — a context-gated action cannot false-alarm the
-    /// frozen-world oracle, and the report must say which claims
-    /// carry this reduced coverage rather than silently calling
-    /// them `verified`.
-    ContextUnverified,
-}
-
-/// One discovery finding: a method disagreement worth reporting.
-/// `{ kind, input, detail }`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct DiscoveryFinding {
-    /// Which disagreement this is.
-    pub kind: DiscoveryFindingKind,
-    /// The input the finding is about (same normalized name space
-    /// as [`SurfaceEntry::input`]).
-    pub input: String,
-    /// Human-oriented one-liner (scan-caveat tone; the structured
-    /// facts live in the kind + the entry it discusses).
-    pub detail: String,
 }
 
 /// Machine-readable annotation block attached to a violation

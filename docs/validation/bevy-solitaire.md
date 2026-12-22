@@ -14,8 +14,8 @@ integrator side and no game-code changes beyond the documented entry points.
 - **Bevy version**: 0.20 (game uses `bevy = "0.20.0"`, resolving to 0.20.1;
   harness release 0.42.0, also Bevy 0.20 — versions match, no override needed).
 - **Input stack**: plain Bevy UI + picking (`Interaction`, `MouseButton`,
-  `KeyCode` over `bevy::prelude`) — no Leafwing, no enhanced-input; exercises
-  the built-in UI/picking reader path the vendor fixtures don't cover.
+  `KeyCode` over `bevy::prelude`) — no third-party input manager; exercises
+  the built-in UI/picking path the vendor fixtures don't cover.
 - **Game surface**: main menu, per-game tables (Klondike, FreeCell, Spider,
   TriPeaks, Pyramid, Golf, Rows), settings screen, stats, donation/repo link
   buttons; drag-or-click card moves.
