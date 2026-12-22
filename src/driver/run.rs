@@ -921,13 +921,6 @@ struct LoopState {
     reaction_detector: crate::input::reaction::ReactionDetector,
     scheduler: crate::input::scheduler::Scheduler,
     place_tracker: crate::input::archive::PlaceTracker,
-    explorer_seed: u64,
-    learned_policy: Option<crate::input::learned::LearnedPolicy>,
-    pending_learned: Option<(
-        crate::input::learned::PolicyStateKey,
-        String,
-        crate::input::surface::Evidence,
-    )>,
     ingested: usize,
     explorer_seen: std::collections::BTreeMap<String, crate::input::surface::Evidence>,
     explorer_places: std::collections::BTreeSet<u64>,
@@ -1014,7 +1007,6 @@ struct RunCtx<'a> {
     ensure_apply_error: Option<ScenarioError>,
     explorer_archive: Option<crate::input::archive::Archive>,
     coverage_summary: Option<crate::state::CoverageSummary>,
-    learned_summary: Option<crate::state::LearnedSummary>,
     replay_phase: bool,
     snapshot_restored: bool,
     trigger_stall: bool,
@@ -1472,7 +1464,6 @@ impl<'a> RunCtx<'a> {
         // Kept on the run context so a panicking explorer run still
         // reports the coverage accrued before the crash.
         let coverage_summary: Option<crate::state::CoverageSummary> = None;
-        let learned_summary: Option<crate::state::LearnedSummary> = None;
         let replay_phase = matches!(
             config.phase,
             EpisodePhase::Replay { .. } | EpisodePhase::Confirm { .. }
@@ -1552,7 +1543,6 @@ impl<'a> RunCtx<'a> {
             ensure_apply_error,
             explorer_archive,
             coverage_summary,
-            learned_summary,
             replay_phase,
             snapshot_restored,
             trigger_stall,
@@ -1609,19 +1599,6 @@ impl<'a> RunCtx<'a> {
         let reaction_detector = crate::input::reaction::ReactionDetector::default();
         let scheduler = crate::input::scheduler::Scheduler::default();
         let mut place_tracker = crate::input::archive::PlaceTracker::default();
-        let policy = scenario
-            .bot
-            .as_ref()
-            .map(|b| b.policy)
-            .unwrap_or(crate::scenario::BotPolicy::Scheduler);
-        let explorer_seed = scenario.bot.as_ref().map(|b| b.seed).unwrap_or_default();
-        let learned_policy = (explorer_bot && policy == crate::scenario::BotPolicy::Learned)
-            .then(|| crate::input::learned::LearnedPolicy::new(explorer_seed));
-        let pending_learned: Option<(
-            crate::input::learned::PolicyStateKey,
-            String,
-            crate::input::surface::Evidence,
-        )> = None;
         let ingested = 0usize;
         // Explorer v2 coverage bookkeeping (harness-only; never feeds
         // back into the bot's actions or the reaction detector).
@@ -1729,9 +1706,6 @@ impl<'a> RunCtx<'a> {
             reaction_detector,
             scheduler,
             place_tracker,
-            explorer_seed,
-            learned_policy,
-            pending_learned,
             ingested,
             explorer_seen,
             explorer_places,
@@ -2135,7 +2109,6 @@ impl<'a> RunCtx<'a> {
             capture_engine,
             explorer_archive,
             coverage_summary,
-            learned_summary,
             snapshot_restored,
             episode_signal,
             stalled_at_budget_end,
@@ -2149,9 +2122,6 @@ impl<'a> RunCtx<'a> {
             reaction_detector,
             scheduler,
             place_tracker,
-            explorer_seed,
-            learned_policy,
-            pending_learned,
             ingested,
             explorer_seen,
             explorer_places,
@@ -2176,7 +2146,6 @@ impl<'a> RunCtx<'a> {
             ..
         } = loop_state;
         let explorer_bot = *explorer_bot;
-        let explorer_seed = *explorer_seed;
         let allow_stall = *allow_stall;
         let confirm_phase = *confirm_phase;
         let tps = *tps;
@@ -2265,19 +2234,6 @@ impl<'a> RunCtx<'a> {
             if let Some(context) = action_contexts.front_mut() {
                 if context.target_place.is_none() && place_state_key != context.pre_place {
                     context.target_place = Some(place_state_key);
-                }
-            }
-            let policy_state = learned_policy.as_ref().map(|_| {
-                crate::input::learned::policy_state_key(
-                    app.world_mut(),
-                    &mut *place_tracker,
-                    &ran_states,
-                    surface.screen,
-                )
-            });
-            if let (Some(policy), Some(state)) = (learned_policy.as_mut(), policy_state) {
-                if replay_prefix.is_none() {
-                    policy.observe_state(state);
                 }
             }
             if replay_action_pushed {
@@ -2457,20 +2413,6 @@ impl<'a> RunCtx<'a> {
                         }
                     }
                 }
-                if let Some((state, key, evidence)) = pending_learned.take() {
-                    if let (Some(policy), Some(result_state)) =
-                        (learned_policy.as_mut(), policy_state)
-                    {
-                        policy.observe_outcome(
-                            state,
-                            &key,
-                            evidence,
-                            record.reacted(),
-                            result_state,
-                            record.end_frame,
-                        );
-                    }
-                }
             }
             *ingested += records.len();
             // Coverage bookkeeping from this frame's fresh surface:
@@ -2495,32 +2437,8 @@ impl<'a> RunCtx<'a> {
             // gets its quiet frames between actions.
             if want_plan {
                 scheduler.plan(surface);
-                let work = match (learned_policy.as_ref(), policy_state) {
-                    (Some(policy), Some(state)) => {
-                        let preferences = policy.rank_candidates(
-                            state,
-                            surface
-                                .keyed()
-                                .map(|(key, candidate)| (key, candidate.evidence)),
-                        );
-                        scheduler.emit_with_preference(surface, &preferences)
-                    }
-                    _ => scheduler.emit(surface),
-                };
-                if let Some(work) = work {
+                if let Some(work) = scheduler.emit(surface) {
                     *explorer_last_probe_frame = Some(i);
-                    if let Some(policy) = learned_policy.as_mut() {
-                        if let (Some(key), Some(state)) = (&work.key, policy_state) {
-                            let evidence = surface
-                                .by_key(key)
-                                .map(|candidate| candidate.evidence)
-                                .unwrap_or(crate::input::surface::Evidence::Blind);
-                            policy.record_selected(state, key, evidence);
-                            *pending_learned = Some((state, key.clone(), evidence));
-                        } else {
-                            *pending_learned = None;
-                        }
-                    }
                     let action_frame = frame + 1;
                     reaction_detector.begin_action(action_frame, work.action.clone(), None);
                     if let Some(mut queue) = app
@@ -2593,7 +2511,6 @@ impl<'a> RunCtx<'a> {
                 scheduler.tried_kinds(),
                 (0, 0, 0),
             ));
-            *learned_summary = learned_policy.as_ref().map(|policy| policy.summary());
         }
         // Replay prefix outcome: on a landed place, reset the
         // exploration state fresh and resume live exploration in this
@@ -2626,10 +2543,6 @@ impl<'a> RunCtx<'a> {
                 sinks::suppress_capture(false);
                 *reaction_detector = crate::input::reaction::ReactionDetector::default();
                 *scheduler = crate::input::scheduler::Scheduler::default();
-                if let Some(policy) = learned_policy.as_mut() {
-                    *policy = crate::input::learned::LearnedPolicy::new(explorer_seed);
-                    *pending_learned = None;
-                }
                 explorer_learned.clear();
                 *ingested = 0;
                 *last_new_place_frame = frame;
@@ -2863,14 +2776,12 @@ impl<'a> RunCtx<'a> {
             confirm_phase,
             carry,
             coverage_summary,
-            learned_summary,
             ..
         } = self;
         let confirm_phase = *confirm_phase;
         let LoopState {
             explorer_bot,
             scheduler,
-            learned_policy,
             explorer_seen,
             explorer_places,
             ..
@@ -2884,7 +2795,6 @@ impl<'a> RunCtx<'a> {
                 scheduler.tried_kinds(),
                 (0, 0, 0),
             ));
-            *learned_summary = learned_policy.as_ref().map(|policy| policy.summary());
             if !confirm_phase {
                 carry.coverage_inputs = Some(CoverageInputs {
                     epoch: config.epoch,
@@ -2967,7 +2877,6 @@ impl<'a> RunCtx<'a> {
             mut ensure_apply_error,
             explorer_archive,
             coverage_summary,
-            learned_summary,
             episode_signal,
             stalled_at_budget_end,
             replay_abandoned_at_budget_end,
@@ -3511,7 +3420,6 @@ impl<'a> RunCtx<'a> {
             battery_report_path: None,
             archive: archive_summary,
             coverage: coverage_summary,
-            learned: learned_summary,
             capability_census: Some(capability_census),
             #[cfg(feature = "takeover")]
             ui_surface: ui_surface_tracker.into_result(),

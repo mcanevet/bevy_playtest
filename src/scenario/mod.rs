@@ -59,10 +59,6 @@ pub struct BotOverrides {
     /// exactly this lever from outside the scenario file.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub passive: Option<bool>,
-    /// Explorer action-selection policy override: `scheduler` (default)
-    /// or `learned`. Applied by the external layer like the other arms.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub policy: Option<BotPolicy>,
     /// Removed legacy switch from the deleted exploration bot. Parsed
     /// only so an external parameter layer carrying it can be rejected
     /// with the same migration message as `bot.explore` (pointing at
@@ -82,9 +78,6 @@ impl BotOverrides {
         }
         if let Some(passive) = self.passive {
             bot.passive = passive;
-        }
-        if let Some(policy) = self.policy {
-            bot.policy = policy;
         }
     }
 
@@ -577,52 +570,6 @@ pub enum EnsureOp {
     },
 }
 
-/// Explorer action-selection policy. `Scheduler` is the default and
-/// preserves the existing scheduler byte-for-byte; `Learned` opts into
-/// the tabular novelty policy. Validated as an explorer-only knob.
-#[derive(Deserialize, Serialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum BotPolicy {
-    /// The fixed evidence-ranked scheduler (default).
-    #[default]
-    Scheduler,
-    /// The deterministic count-based learned novelty policy.
-    Learned,
-}
-
-impl BotPolicy {
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Scheduler => "scheduler",
-            Self::Learned => "learned",
-        }
-    }
-
-    fn is_scheduler(&self) -> bool {
-        *self == Self::Scheduler
-    }
-}
-
-impl std::fmt::Display for BotPolicy {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(self.name())
-    }
-}
-
-impl std::str::FromStr for BotPolicy {
-    type Err = String;
-
-    fn from_str(value: &str) -> Result<Self, Self::Err> {
-        match value {
-            "scheduler" => Ok(Self::Scheduler),
-            "learned" => Ok(Self::Learned),
-            other => Err(format!(
-                "unknown bot policy '{other}' (expected 'scheduler' or 'learned')"
-            )),
-        }
-    }
-}
-
 /// Bot configuration.
 #[derive(Deserialize, Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -671,10 +618,6 @@ pub struct BotConfig {
     /// Input surface for the explorer bot: which keys/buttons/pads it may try.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub raw_surface: Option<RawSurface>,
-    /// Explorer action-selection policy (default `scheduler`). An
-    /// explicit non-default policy is rejected on non-explorer bots.
-    #[serde(default, skip_serializing_if = "BotPolicy::is_scheduler")]
-    pub policy: BotPolicy,
     /// Removed legacy switch from the deleted exploration bot. Parsed
     /// only so validation can reject it with a message pointing at
     /// `"type": "explorer"` instead of a bare serde unknown-field error.

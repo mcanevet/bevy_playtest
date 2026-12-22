@@ -67,8 +67,6 @@ pub mod __internal {
     #[cfg(feature = "tooling")]
     pub use crate::input::deliver::{deliver_actions_system, ActionQueue};
     #[cfg(feature = "tooling")]
-    pub use crate::input::learned::test_summary as learned_test_summary;
-    #[cfg(feature = "tooling")]
     pub use crate::input::prepare_channels;
     #[cfg(feature = "tooling")]
     pub use crate::issues::fingerprint_hex;

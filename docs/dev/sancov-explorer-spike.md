@@ -31,14 +31,10 @@ computed in-process with no instrumentation:
   are invisible to the reflected digest, and autonomously changing resources
   are filtered out. Unvisited archived places form the replay frontier
   (`src/driver/episodes.rs`) when live exploration stalls.
-- **Default scheduler** (`src/input/scheduler.rs`): evidence-tiered first pass
+- **Scheduler** (`src/input/scheduler.rs`): evidence-tiered first pass
   per screen, one bounded search for non-reacting candidates, revisits and
   chords for reacted keys, pad promotion, cold demotion, and idle refill
   rotation.
-- **Opt-in learned policy** (`src/input/learned.rs`, `bot.policy = "learned"`):
-  tabular UCB/Q over `(policy place key, candidate key)` with deterministic
-  fixed-point decayed-visit reward. Its policy state key is the archive key
-  minus the action-scoped resource set.
 
 In other words, the explorer already reacts to much more than "visual
 change": state transitions, resources without `Reflect`, entity counts, UI
