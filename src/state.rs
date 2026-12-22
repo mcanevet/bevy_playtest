@@ -3,7 +3,6 @@
 use crate::rules::Rule;
 use serde::{Deserialize, Serialize};
 
-pub use crate::input::learned::LearnedSummary;
 use std::collections::BTreeMap;
 
 /// The type of [`PlaytestReport::progress_samples`], public here
@@ -672,13 +671,6 @@ pub struct PlaytestReport {
     /// skipped when absent so other reports stay byte-identical).
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub coverage: Option<CoverageSummary>,
-    /// Learned novelty policy statistics (`bot.policy = "learned"`
-    /// explorer runs only): distinct policy states seen/visited, updates,
-    /// candidates tried, table size and eviction count. `None` for the
-    /// default scheduler policy and non-explorer runs (additive field,
-    /// skipped when absent so scheduler reports stay byte-identical).
-    #[serde(skip_serializing_if = "Option::is_none", default)]
-    pub learned: Option<crate::input::learned::LearnedSummary>,
     /// Load-time capability census rows captured during
     /// `run_scenario` startup, before bot/oracle registration
     /// (present whenever
@@ -1138,7 +1130,6 @@ impl PlaytestReport {
             battery_report_path: None,
             archive: None,
             coverage: None,
-            learned: None,
             // Crash stub: the run never reached the census attach
             // point, so no census exists.
             capability_census: None,

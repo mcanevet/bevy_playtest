@@ -113,7 +113,7 @@ held-out evaluation depends on them).
 - **Risk: medium.** Both tiers stamp into every report; the reconciled
   semantics differ subtly per backend.
 - **Ablation**: paired-seed bench on input-driven fixtures (breakout,
-  mines, desk_toy) × both policies (scheduler + learned); report
+  mines, desk_toy); report
   equivalence check (`lw_reconciled` / bei stamps identical pre/post on
   identical seeds); target-reach parity; ≥2 held-out games keep exploring
   WITHOUT a declaration (bp-2cn's hard rule for the fallback tier).
@@ -177,9 +177,8 @@ Trivial, bundle with any Tier-A PR.
 `capture_rig.rs`, `captures.rs`, `ui_surface.rs` (aiming),
 `entities_on_screen.rs` (projection/steering), `state_trace.rs`,
 `census.rs`, `unconsumed_messages.rs`, `nodes_in_bounds` machinery,
-`resource_check.rs` shared reflection helpers, `input/learned.rs`
-evidence tiers and click-reactive archetypes (KEPT per bp-2cn; no
-learned-policy development either way).
+`resource_check.rs` shared reflection helpers, learned evidence tier and
+click-reactive archetypes, place archive (KEPT per bp-2cn).
 
 ### Budget vs the −40% aspiration
 
@@ -198,7 +197,7 @@ keep-list with new audit evidence.
 ## 4. Ablation protocol (per candidate, paired seeds)
 
 Tooling: `src/bin/bevy_playtest_bench.rs` (`--variant clean|BUG_ID --seeds
-N --frames F --policy scheduler|learned --json-out FILE`),
+N --frames F --json-out FILE`),
 `benchmark/bugs/*.json` (`expected_rules`, `reach`), `eval/targets/*.json`
 reach checks, golden fixtures, capability census (currently 76 kinds).
 
@@ -206,9 +205,7 @@ For each candidate, on a branch changing exactly that candidate:
 
 1. **Baseline capture** (before the edit, quiet load — the bp-2cn
    methodology caveat): full bench, 20 paired seeds (list `1..=20`),
-   default frames, `--policy scheduler` mandatory; `--policy learned`
-   additionally for C1 (explorer aiming/timing) and C2 (evidence-tier
-   seeding).
+   default frames.
 2. **Apply the candidate**, rebuild, re-run the identical seed list.
 3. **Score**:
    - *Catches*: every variant's rule findings, seed-consistency threshold

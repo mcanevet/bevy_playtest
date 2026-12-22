@@ -140,19 +140,6 @@ impl PlaceIdentity {
     }
 }
 
-#[cfg(test)]
-impl PlaceIdentity {
-    /// Test-only view of the policy-state ingredients (archive
-    /// signature minus the action-scoped resource set).
-    pub(crate) fn policy_state_parts_for_test(&self) -> (u64, u64, u64) {
-        (
-            self.parts.state_config_hash,
-            self.parts.screen,
-            self.parts.content_digest,
-        )
-    }
-}
-
 /// Tracks the current state configuration from the driver's `ran_states`
 /// schedule labels.
 #[derive(Default)]
@@ -392,8 +379,7 @@ impl PlaceTracker {
 }
 
 /// Settled state-configuration hash: reflected `State<S>` resources,
-/// falling back to schedule labels. Shared by the archive place key and
-/// the learned policy state adapter so both see the same state notion.
+/// falling back to schedule labels.
 pub(crate) fn state_config_hash(
     world: &mut bevy_ecs::world::World,
     tracker: &mut PlaceTracker,

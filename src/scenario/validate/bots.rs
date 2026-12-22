@@ -62,22 +62,6 @@ pub(super) fn check_bots(scenario: &Scenario, errors: &mut Vec<ScenarioError>) {
                 ));
             }
         }
-        // Policy is an explorer-only knob: a non-default policy on any
-        // other bot would be silently ignored, so reject it loudly per
-        // the schema's "no silent no-op" convention.
-        if bot.bot_type != BotType::Explorer && bot.policy != crate::scenario::BotPolicy::Scheduler
-        {
-            let msg = format!(
-                "bot.policy = \"{}\" is only supported on explorer bots \
-                 (this bot is {}); remove policy or use \"type\": \"explorer\"",
-                bot.policy, bot.bot_type
-            );
-            if multi {
-                errors.push(ScenarioError::Rejected(format!("bots entry {idx}: {msg}")));
-            } else {
-                errors.push(ScenarioError::Rejected(msg));
-            }
-        }
         // The old chaos exploration switch was removed: reject it loudly
         // and point at the explorer bot instead of silently ignoring it.
         if let Some(explore) = bot.explore {

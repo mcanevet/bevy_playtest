@@ -419,7 +419,7 @@ recorded key substituted at least one token; unused keys reject at load), and
   in a fresh App, matching the place over 2 consecutive frames with a
   120-frame timeout; findings from the replay prefix are suppressed (each
   suppressed drop increments `capture_lost`) and each episode resets
-  detector/scheduler/learned state while carrying the
+  detector/scheduler state while carrying the
   archive, aggregate violations, global frame numbering and positive
   oracle observations (matched entities, first-held frames, open episode
   folders, progress samples, input-reader taps, held-evidence totals) forward
@@ -472,23 +472,6 @@ recorded key substituted at least one token; unused keys reject at load), and
   explorer runs report followed-by reactions (no fresh App is available
   to replay), so `reacted` is a bounded, reconstruction-dependent
   confirmation.
-- `learned` (explorer runs with `bot.policy: "learned"` only; absent
-  on scheduler and non-explorer runs so default reports stay
-  byte-identical): learned novelty policy statistics and constants —
-  `policy` (`"learned"`), `place_quantization_cell` (32.0),
-  `decay_frames` (300), `ucb_c` (0.5), `states_seen` (distinct policy
-  place signatures observed), `states_visited` (distinct resulting
-  places of attributed reactions), `states_repeated` (attributed
-  transitions landing on an already-visited place), `actions_selected`,
-  `candidates_tried` (distinct candidate keys selected),
-  `updates` (Q updates, including zero-reward non-reactions),
-  `attributed_reactions` (ReactionDetector-attributed reactions),
-  `table_entries`, and `evictions` (least-visited bounded-table
-  evictions). Episode runs union the distinct state/candidate identity
-  sets and sum the additive counters across episodes so `states_seen`,
-  `states_visited`, and `candidates_tried` are true run-wide totals.
-  The same block is threaded into evaluation `RunSummary` and benchmark
-  `SeedRun` artifacts when present.
 - `frozen_world` classification (diagnostic only — reported under
   top-level `diagnostics`, never gating): a visually-silent streak reports
   the `frozen_world` diagnostic ("soft-lock?") once the grace window is

@@ -509,55 +509,25 @@ fn rejects_empty_oracles_list() {
 }
 
 // ---------------------------------------------------------------------------
-// Explorer policy config
+// Removed explorer policy knob
 // ---------------------------------------------------------------------------
 
 #[test]
-fn explorer_policy_learned_is_accepted_and_non_explorer_rejects_it() {
-    let mut explorer = minimal_scenario("explorer");
-    explorer["bot"]["policy"] = serde_json::json!("learned");
-    let explorer = parse(explorer);
-    validate_scenario(&explorer).expect("explorer learned policy is valid");
-
-    let mut scheduler = minimal_scenario("explorer");
-    scheduler["bot"]["policy"] = serde_json::json!("scheduler");
-    validate_scenario(&parse(scheduler)).expect("explicit scheduler is valid");
-
-    let mut scripted = minimal_scenario("scripted");
-    scripted["bot"]["policy"] = serde_json::json!("learned");
-    let scripted = parse(scripted);
-    let err = validate_scenario(&scripted).expect_err("scripted + learned must reject");
-    assert!(
-        err.to_string().contains("policy") && err.to_string().contains("explorer"),
-        "{err}"
-    );
-
-    let mut unknown = minimal_scenario("explorer");
-    unknown["bot"]["policy"] = serde_json::json!("omniscient");
-    let err = serde_json::from_value::<Scenario>(unknown)
-        .expect_err("unknown policy must fail strict deserialization");
-    assert!(
-        err.to_string().contains("omniscient")
-            || err.to_string().contains("scheduler")
-            || err.to_string().contains("learned"),
-        "{err}"
-    );
+fn removed_bot_policy_rejects_as_unknown_field() {
+    for bot in ["scripted", "explorer"] {
+        let mut scenario = minimal_scenario(bot);
+        scenario["bot"]["policy"] = serde_json::json!("learned");
+        let err = serde_json::from_value::<Scenario>(scenario)
+            .expect_err("removed policy knob must fail strict deserialization");
+        assert!(err.to_string().contains("policy"), "{err}");
+    }
 }
 
 #[test]
-fn bot_overrides_policy_applies_and_validates_on_non_explorer() {
-    let overrides: bevy_playtest::scenario::ScenarioOverrides =
-        serde_json::from_str(r#"{"bot_overrides":{"policy":"learned"}}"#).unwrap();
-    let mut scripted = parse(minimal_scenario("scripted"));
-    bevy_playtest::scenario::apply_bot_overrides(&mut scripted, overrides.bot_overrides.as_ref());
-    assert_eq!(
-        scripted.single_bot().policy,
-        bevy_playtest::scenario::BotPolicy::Learned
-    );
-    let err = validate_scenario(&scripted).expect_err("override must be validated too");
-    assert!(err.to_string().contains("explorer"), "{err}");
-
-    let mut explorer = parse(minimal_scenario("explorer"));
-    bevy_playtest::scenario::apply_bot_overrides(&mut explorer, overrides.bot_overrides.as_ref());
-    validate_scenario(&explorer).expect("explorer override valid");
+fn removed_bot_overrides_policy_rejects_as_unknown_field() {
+    let err = serde_json::from_str::<bevy_playtest::scenario::ScenarioOverrides>(
+        r#"{"bot_overrides":{"policy":"learned"}}"#,
+    )
+    .expect_err("removed policy override must fail strict deserialization");
+    assert!(err.to_string().contains("policy"), "{err}");
 }
