@@ -126,9 +126,9 @@ const KNOWN_ENV_VARS: [&str; 14] = [
     ENV_SEED,
     // Lint mode; inert without ENV_SCENARIO.
     ENV_LINT,
-    // External parameter layer for parameterized scenarios
-    // (params/preset/bot_overrides; see the params module).
-    crate::params::ENV_PARAMS,
+    // Explorer auto-captures on the built-in battery literal
+    // (forwarded by the battery parent; also accepted directly).
+    crate::battery::ENV_EXPLORE_CAPTURES,
     // Explorer source-scan knobs: read by the driver in the process
     // that runs the explorer (forwarded by the battery parent).
     crate::discovery::source_scan::ENV_SOURCE_ROOT,
@@ -302,7 +302,7 @@ fn rerun_command(scenario_path: Option<&str>, report_path: Option<&str>) -> Opti
         ENV_DETRNG_ENABLE,
         ENV_DETRNG_DISABLE,
         "BEVY_PLAYTEST_FIXTURE",
-        crate::params::ENV_PARAMS,
+        crate::battery::ENV_EXPLORE_CAPTURES,
         crate::discovery::source_scan::ENV_SOURCE_ROOT,
         crate::discovery::source_scan::ENV_SOURCE_SCAN_DISABLE,
         "LD_PRELOAD",
@@ -329,9 +329,6 @@ fn emit_stderr_summary(report: &crate::state::PlaytestReport, rerun: Option<&str
 }
 
 /// Env-derived takeover decision.
-/// `Eq` dropped: `Takeover::Run` now carries the parsed external
-/// parameter layer (serde_json values are ordered-but-not-Eq);
-/// PartialEq keeps the test comparisons intact.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Takeover {
     /// No env vars set: the plugin does nothing.
@@ -349,10 +346,6 @@ pub enum Takeover {
 pub struct TakeoverConfig {
     pub scenario_path: String,
     pub report_path: String,
-    /// Parsed external parameter layer (`BEVY_PLAYTEST_PARAMS`),
-    /// default-empty; consulted by the file-scenario loader and
-    /// stamped on the report when it contributes anything.
-    pub params: crate::params::ScenarioOverrides,
 }
 
 fn read_env_config() -> Result<Takeover, String> {
@@ -388,19 +381,9 @@ fn read_env_config() -> Result<Takeover, String> {
                 format!("{scenario_path}.report.json")
             }
         });
-    // External parameter layer (BEVY_PLAYTEST_PARAMS): parsed here,
-    // strictly — a malformed value is a config error before any
-    // scenario is touched, matching the seed contract (a typo'd
-    // parameter set believed to have run is the worst repro failure
-    // mode there is).
-    let params = match std::env::var_os(crate::params::ENV_PARAMS) {
-        None => crate::params::ScenarioOverrides::default(),
-        Some(raw) => crate::params::parse_env_params(&raw.to_string_lossy())?,
-    };
     Ok(Takeover::Run(TakeoverConfig {
         scenario_path,
         report_path,
-        params,
     }))
 }
 
@@ -475,49 +458,62 @@ fn run_takeover(app: &mut App, config: &TakeoverConfig) -> ! {
         }
         std::process::exit(exit_code::CONFIG_REJECTED);
     }
-    // Parameterization provenance: stamped on the report below when
-    // the loaded document (or the external layer) parameterized the
-    // run; `None` for builtin literals and plain scenarios —
-    // absence means "not parameterized", never "empty params".
-    let mut effective_params: Option<crate::params::EffectiveParams> = None;
-    // Validate the external bot_overrides BEFORE the scenario
-    // literal/file dispatch so the legacy-explore migration rejection
-    // applies to builtin smoke/battery runs too, not only files.
-    if let Some(bot_overrides) = &config.params.bot_overrides {
-        if let Err(err) = bot_overrides.validate() {
-            reject(config, &err.to_string());
-        }
-    }
     let mut scenario = if config.scenario_path == SMOKE_LITERAL {
+        if let Some(value) = std::env::var_os(crate::battery::ENV_EXPLORE_CAPTURES) {
+            reject(
+                config,
+                &format!(
+                    "{} is only supported on the built-in battery literal, got smoke ('{}')",
+                    crate::battery::ENV_EXPLORE_CAPTURES,
+                    value.to_string_lossy()
+                ),
+            );
+        }
         match smoke_scenario() {
             Ok(s) => s,
             Err(err) => reject(config, &err),
         }
     } else if config.scenario_path == BATTERY_LITERAL {
-        match battery_scenario_with_params(&config.params) {
-            Ok((s, provenance)) => {
-                // Stamp provenance only when the external layer
-                // ACTED (the builder returns it exactly when it
-                // applied a knob) — a run with explore-captures
-                // on is reproducible from its own report (the
-                // same disclosure doctrine as params_override on
-                // files).
-                if provenance.is_some() {
-                    effective_params = provenance;
-                }
-                s
-            }
+        let mut scenario = match battery_scenario() {
+            Ok(s) => s,
             Err(err) => reject(config, &err),
-        }
-    } else {
-        match load_scenario(&config.scenario_path, &config.params) {
-            Ok(LoadedScenario::File {
-                scenario,
-                effective,
-            }) => {
-                effective_params = effective;
-                scenario
+        };
+        match std::env::var_os(crate::battery::ENV_EXPLORE_CAPTURES) {
+            None => {}
+            Some(raw) => {
+                let text = raw.to_string_lossy();
+                match text.parse::<usize>() {
+                    Ok(n) if (1..=512).contains(&n) => {
+                        scenario.explore_captures = Some(n);
+                        if let Err(err) = crate::scenario::validate_scenario(&scenario) {
+                            reject(config, &err.to_string());
+                        }
+                    }
+                    _ => reject(
+                        config,
+                        &format!(
+                            "{} must be an integer in 1..=512, got '{text}'",
+                            crate::battery::ENV_EXPLORE_CAPTURES
+                        ),
+                    ),
+                }
             }
+        }
+        scenario
+    } else {
+        if std::env::var_os(crate::battery::ENV_EXPLORE_CAPTURES).is_some() {
+            reject(
+                config,
+                &format!(
+                    "{} only applies to the built-in battery literal ('{}'), got '{}'",
+                    crate::battery::ENV_EXPLORE_CAPTURES,
+                    BATTERY_LITERAL,
+                    config.scenario_path
+                ),
+            );
+        }
+        match load_scenario(&config.scenario_path) {
+            Ok(scenario) => scenario,
             Err(err) => reject(config, &err),
         }
     };
@@ -528,50 +524,6 @@ fn run_takeover(app: &mut App, config: &TakeoverConfig) -> ! {
     } else {
         "file"
     };
-    // The external layer's bot_overrides apply AFTER loading to EVERY
-    // scenario — file scenarios and builtin smoke/battery literals alike
-    // (typed, arm-level): an external caller flips the bot passive or
-    // changes its seed without the scenario's cooperation.
-    crate::params::apply_bot_overrides(&mut scenario, config.params.bot_overrides.as_ref());
-    // Builtin-literal honesty re-lint (r1 BLOCKER 1 fold): the
-    // battery knob's own re-lint ran on the UNTOUCHED literal,
-    // BEFORE overrides flip the bot (e.g. passive). An overridden
-    // bot can invalidate a promise the literal made — re-lint the
-    // EFFECTIVE scenario so a configured-on knob can never ride a
-    // run that silently cannot deliver it. First-error-only: the
-    // strict env contract wants the rejection to name the offense.
-    // Skipped when no overrides acted (the load-time lint already
-    // covered the untouched scenario; no new information could
-    // exist).
-    if config.params.bot_overrides.is_some() {
-        if let Err(err) = crate::scenario::validate_scenario(&scenario) {
-            reject(config, &err.to_string());
-        }
-    }
-    // Builtin literals have no document parameter tokens, but an
-    // external bot_overrides layer DID act on them: stamp that
-    // provenance so the run is reproducible from its own report.
-    // MERGE, never clobber (r1 BLOCKER 2 fold): when the battery
-    // knob also stamped a provenance (explore-captures applied),
-    // the overrides join the SAME EffectiveParams — a member with
-    // BOTH a seed override and captures on stays reproducible from
-    // its own report (the fallback branch survives for the no-knob
-    // case exactly as before).
-    if let Some(overrides) = config.params.bot_overrides.clone() {
-        match &mut effective_params {
-            Some(effective) => {
-                effective.bot_overrides = Some(overrides);
-            }
-            None => {
-                effective_params = Some(crate::params::EffectiveParams {
-                    preset: None,
-                    params: std::collections::BTreeMap::new(),
-                    sources: std::collections::BTreeMap::new(),
-                    bot_overrides: Some(overrides),
-                });
-            }
-        }
-    }
     // Seed override: applied AFTER scenario loading and BEFORE the
     // run dispatch so it covers every branch the takeover can take —
     // builtin literals, file scenarios and duration variants alike.
@@ -585,9 +537,7 @@ fn run_takeover(app: &mut App, config: &TakeoverConfig) -> ! {
     if let Some(value) = std::env::var_os(ENV_SEED) {
         match value.to_string_lossy().parse::<u64>() {
             Ok(seed) => {
-                // Fleet lever (R1): the seed stamps every effective
-                // bot, matching the battery's override precedence.
-                for bot in scenario.bots.iter_mut().chain(scenario.bot.as_mut()) {
+                if let Some(bot) = scenario.bot.as_mut() {
                     bot.seed = seed;
                 }
             }
@@ -646,17 +596,6 @@ fn run_takeover(app: &mut App, config: &TakeoverConfig) -> ! {
         }
     };
     report.scenario_source = Some(source.to_string());
-    // Parameterization stamp: the run's effective merged
-    // parameters, preset name, and applied bot overrides —
-    // recorded so a parameterized run's report is reproducible
-    // from its own contents. Absent when no parameterization was
-    // involved (builtin literals, plain scenarios); absence means
-    // "not parameterized", never "empty parameters". Lint reports
-    // never reach here and never carry it (the author already
-    // knows the invocation's provenance; a lint report claiming
-    // params it never ran with would be the exact
-    // false-provenance risk this stamp exists to prevent).
-    report.effective_params = effective_params;
     match write_report(&config.report_path, &report) {
         Ok(()) => {}
         Err(err) => reject(config, &err),
@@ -1399,116 +1338,14 @@ pub fn battery_scenario() -> Result<crate::scenario::Scenario, String> {
     Ok(scenario)
 }
 
-/// The built-in battery scenario WITH the external explore-captures
-/// override applied (see [`crate::params::ENV_PARAMS`] payloads like
-/// `{"params":{"battery_explore_captures":8}}`). The override acts
-/// the same way a document field would — parsed by the strict scenario
-/// schema and linted — so a typo in the value rejects loudly before
-/// the first tick, and the provenance is stamped on the report via
-/// `effective_params` (a run with captures on is reproducible from
-/// its own report). Keys other than `battery_explore_captures` reject:
-/// the battery literal declares no tokens, so an external param could
-/// never substitute anywhere and would otherwise silently do nothing
-/// (the unused-param guard's rationale, applied to the builtin path).
-pub fn battery_scenario_with_params(
-    external: &crate::params::ScenarioOverrides,
-) -> Result<
-    (
-        crate::scenario::Scenario,
-        Option<crate::params::EffectiveParams>,
-    ),
-    String,
-> {
-    let mut scenario = battery_scenario()?;
-    let mut sources = std::collections::BTreeMap::new();
-    // Preset parity (r1 NIT 4 fold): the battery literal exposes NO
-    // parameter tokens, so an external preset (like an unknown
-    // parameter) could substitute nowhere. Same honesty rule,
-    // same rejection: "could substitute nowhere" rejects, not
-    // silently drops — a caller who PREPARED a preset for the
-    // battery would otherwise believe it acted.
-    if external.preset.is_some() {
-        return Err("the builtin battery scenario accepts no preset — its \
-             literal has no parameter tokens for a preset to substitute \
-             into; remove the preset or target a file scenario"
-            .to_string());
-    }
-    for (key, value) in &external.params {
-        if key != "battery_explore_captures" {
-            return Err(format!(
-                "unknown battery parameter '{key}' — the builtin battery \
-                 scenario accepts only battery_explore_captures (a number \
-                 of explore auto-captures); other parameters would never \
-                 substitute anywhere in the builtin literal"
-            ));
-        }
-        let Some(n) = value.as_u64().filter(|n| *n <= 512) else {
-            return Err(format!(
-                "battery_explore_captures must be an integer in 1..=512, \
-                 got {value}"
-            ));
-        };
-        if n == 0 {
-            return Err("battery_explore_captures 0 is a no-op masquerading as \
-                 configuration — omit the key (off) or set >= 1"
-                .into());
-        }
-        scenario.explore_captures = Some(n as usize);
-        sources.insert(key.clone(), crate::params::ParamSource::External);
-    }
-    if scenario.explore_captures.is_some() {
-        // Re-lint with the field set so every honesty rule runs
-        // (explorer present, screen feature present) against the
-        // ACTUAL effective scenario, not the untouched literal.
-        crate::scenario::validate_scenario(&scenario)
-            .map_err(|err| format!("built-in battery scenario failed validation: {err}"))?;
-    }
-    let provenance = scenario
-        .explore_captures
-        .map(|_| crate::params::EffectiveParams {
-            preset: None,
-            params: external.params.clone(),
-            sources,
-            bot_overrides: None,
-        });
-    Ok((scenario, provenance))
-}
-
-enum LoadedScenario {
-    File {
-        scenario: crate::scenario::Scenario,
-        /// Parameterization provenance stamped on the report when
-        /// the document (or the external layer) parameterized the
-        /// run; `None` for a plain scenario — absence on the report
-        /// means "not parameterized", never "empty params".
-        effective: Option<crate::params::EffectiveParams>,
-    },
-}
-
-/// Load a FILE scenario through the parameterization seam: parse
-/// the raw JSON, strip + merge + substitute the parameter layers
-/// (document `preset`/`params`, then the external
-/// [`crate::params::ENV_PARAMS`] layer), and only THEN hand the
-/// post-substitution tree to the strict schema. Substitution
-/// therefore cannot widen the accepted-document boundary: every
-/// strict rejection (deny_unknown_fields, validation, lint) sees
-/// exactly what the author would have written by hand. Builtin
-/// literals (smoke/battery) are typed Rust, not documents, and
-/// bypass the seam — no parameterization axis there until asked.
-fn load_scenario(
-    path: &str,
-    external: &crate::params::ScenarioOverrides,
-) -> Result<LoadedScenario, String> {
+/// Load a FILE scenario through the strict schema. Unknown fields
+/// (including removed `preset`, `params`, `bots` and `bot_overrides`)
+/// reject at deserialization.
+fn load_scenario(path: &str) -> Result<crate::scenario::Scenario, String> {
     let bytes =
         std::fs::read(path).map_err(|err| format!("cannot read scenario '{path}': {err}"))?;
-    let doc = serde_json::from_slice::<serde_json::Value>(&bytes)
-        .map_err(|err| format!("invalid scenario '{path}' (not valid JSON): {err}"))?;
-    let (scenario, effective) = crate::params::scenario_from_document(doc, external)
-        .map_err(|err| format!("invalid scenario '{path}': {err}"))?;
-    Ok(LoadedScenario::File {
-        scenario,
-        effective,
-    })
+    serde_json::from_slice::<crate::scenario::Scenario>(&bytes)
+        .map_err(|err| format!("invalid scenario '{path}': {err}"))
 }
 
 fn write_report(path: &str, report: &crate::state::PlaytestReport) -> Result<(), String> {
@@ -1627,7 +1464,6 @@ mod tests {
                 Takeover::Run(TakeoverConfig {
                     scenario_path: BATTERY_LITERAL.to_string(),
                     report_path: "bevy_playtest-battery.report.json".to_string(),
-                    params: Default::default(),
                 })
             );
         });
@@ -1746,21 +1582,7 @@ mod tests {
         )
         .unwrap();
         std::fs::write(&path, serde_json::to_vec(&scenario).unwrap()).unwrap();
-        let loaded = match load_scenario(
-            path.to_str().unwrap(),
-            &crate::params::ScenarioOverrides::default(),
-        )
-        .unwrap()
-        {
-            LoadedScenario::File {
-                scenario,
-                effective,
-            } => {
-                // Plain scenario: no parameterization involved.
-                assert!(effective.is_none());
-                scenario
-            }
-        };
+        let loaded = load_scenario(path.to_str().unwrap()).unwrap();
         assert_eq!(
             serde_json::to_value(&loaded).unwrap(),
             serde_json::to_value(&scenario).unwrap()

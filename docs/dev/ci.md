@@ -21,7 +21,7 @@ Jobs (all must pass for the `ci` aggregator):
   `input::surface::tests::on_screen_sprites_are_hittable_for_clicks_and_drags`
   case), takeover/outcome/verdict suites, core input probes
   (`input_boundary`, `input_trace`, `input_delivery`, `input_gamepad`,
-  `input_scroll`, `cursor_teleport`, `multi_bots`, `wrapped_keyboard`,
+  `input_scroll`, `cursor_teleport`, `wrapped_keyboard`,
   `motion_compile`, `bei_reader`), oracles, validation/lint, battery process
   contract, and the B-item regressions. Explorer, capture/GPU/UI-surface
   suites, tooling `benchmark`/`evaluation`/`sweep` unit tests, and that

@@ -426,15 +426,6 @@ pub struct PlaytestReport {
     /// report stubs that never executed a sourced scenario.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub scenario_source: Option<String>,
-    /// Effective parameterization of a parameterized run (preset
-    /// name, merged params with per-key layer provenance, applied
-    /// bot overrides). Present ONLY when parameterization was
-    /// actually involved — absence means "not parameterized",
-    /// never "empty parameters" (this field remains additive, though
-    /// the overall report schema is version 2 after the structured
-    /// outcome-model change).
-    #[serde(skip_serializing_if = "Option::is_none", default)]
-    pub effective_params: Option<crate::params::EffectiveParams>,
     /// Whether log capture was active for the producing process.
     /// `Some(false)` = another tracing subscriber won the write-once
     /// global default (typically DefaultPlugins' LogPlugin), so
@@ -594,8 +585,8 @@ pub struct PlaytestReport {
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub randomness: Option<String>,
     /// Effective bot seed(s) for this battery run after applying the
-    /// documented precedence (seed_override > external
-    /// bot_overrides.seed > scenario/builtin seed). Stamped by the
+    /// documented precedence (seed_override > scenario/builtin seed).
+    /// Stamped by the
     /// battery parent; omitted on in-process/pre-field reports.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub effective_seeds: Vec<u64>,
@@ -678,8 +669,7 @@ pub struct PlaytestReport {
     /// escalation.
     #[serde(default)]
     pub escalation_context: EscalationContext,
-    /// The scenario's `name` as the run loaded it (after parameter
-    /// substitution, game presets included).
+    /// The scenario's `name` as the run loaded it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scenario_name: Option<String>,
     /// Whether the scenario declared itself a required journey.
@@ -975,7 +965,6 @@ impl PlaytestReport {
             input_trace: vec![],
             harness_mode: "in_process".to_string(),
             scenario_source: None,
-            effective_params: None,
             log_capture_available: None,
             log_bridge_available: None,
             capture_lost: 0,

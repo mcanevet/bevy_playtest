@@ -395,7 +395,11 @@ fn takeover_config_errors() {
 
     // Removed issue-DB knobs are rejected as unknown, never silently
     // ignored.
-    for removed in ["BEVY_PLAYTEST_ISSUES_FILE", "BEVY_PLAYTEST_UPDATE_ISSUES"] {
+    for removed in [
+        "BEVY_PLAYTEST_ISSUES_FILE",
+        "BEVY_PLAYTEST_UPDATE_ISSUES",
+        "BEVY_PLAYTEST_PARAMS",
+    ] {
         let out = spawn_game(Some("/nonexistent/scenario.json"), None, &[(removed, "1")]);
         assert_eq!(out.status.code(), Some(exit_code::CONFIG_ERROR));
         assert_stderr_contains(&out, removed);
@@ -919,66 +923,4 @@ fn all_diagnostics(report: &serde_json::Value) -> Vec<&str> {
                 .collect()
         })
         .unwrap_or_default()
-}
-
-/// r2 NIT 2 fold: the takeover re-lint-after-bot_overrides, pinned
-/// END-TO-END through the real process — not just the pure seam.
-/// The battery knob (`battery_explore_captures`) validates against
-/// the UNTOUCHED literal (an active explorer), but the external
-/// `bot_overrides` layer flips the bot passive afterwards; without
-/// the post-override re-lint the run would proceed and silently
-/// produce zero captures (the r1 BLOCKER 1 battery reach). The
-/// takeover must reject at config load: exit 3 with a config_error
-/// naming the ACTIVE-explorer requirement.
-#[test]
-fn takeover_rejects_knob_passivized_after_override_application() {
-    let _slot = common::run_slot();
-    let dir = unique_dir("knob-passive");
-    let report_path = dir.join("report.json");
-    let out = spawn_game(
-        Some("battery"),
-        Some(report_path.to_str().unwrap()),
-        &[(
-            "BEVY_PLAYTEST_PARAMS",
-            r#"{"bot_overrides":{"passive":true},"params":{"battery_explore_captures":8}}"#,
-        )],
-    );
-    assert_eq!(
-        out.status.code(),
-        Some(exit_code::CONFIG_ERROR),
-        "the passivizing override must invalidate the knob at config load"
-    );
-    let text = std::fs::read_to_string(&report_path)
-        .unwrap_or_else(|_| panic!("no rejection skeleton at {report_path:?}"));
-    let report: serde_json::Value = serde_json::from_str(&text).unwrap();
-    let details: Vec<String> = report["status"]["config_rejected"]["errors"]
-        .as_array()
-        .map(|arr| {
-            arr.iter()
-                .filter_map(|v| v.as_str().map(str::to_string))
-                .collect()
-        })
-        .unwrap_or_default();
-    assert!(
-        details.iter().any(|d| d.contains("ACTIVE")),
-        "the rejection must name the active-explorer requirement: {details:?}"
-    );
-    // Control: the SAME override layer WITHOUT the knob is legal
-    // (a passive battery run is a designed capability, untouched
-    // by this feature) — proves the re-lint fires on the knob's
-    // vacuity, not on passivity itself.
-    let control_path = dir.join("control.json");
-    let out = spawn_game(
-        Some("battery"),
-        Some(control_path.to_str().unwrap()),
-        &[(
-            "BEVY_PLAYTEST_PARAMS",
-            r#"{"bot_overrides":{"passive":true}}"#,
-        )],
-    );
-    assert_eq!(
-        out.status.code(),
-        Some(0),
-        "passivity without the knob must stay a legal run"
-    );
 }

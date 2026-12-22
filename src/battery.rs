@@ -249,7 +249,6 @@ pub fn run(binary: &str, scenario: &str) -> Result<PlaytestReport, BatteryError>
         scenario: scenario.to_string(),
         timeout_secs: DEFAULT_TIMEOUT_SECS,
         seed_override: None,
-        params_override: None,
     })
 }
 
@@ -281,29 +280,17 @@ pub struct BatteryConfig {
     /// `BEVY_PLAYTEST_SCENARIO=battery BEVY_PLAYTEST_SEED=<seed> cargo run --features playtest --bin <game>`
     /// approximates it without the deterministic OS randomness.
     pub seed_override: Option<u64>,
-    /// External parameter layer for parameterized scenarios:
-    /// preset/params/bot_overrides serialized to
-    /// [`crate::params::ENV_PARAMS`] in the child, topping the
-    /// scenario document's own declarations per key. `None` =
-    /// honor the document. Mirrors `seed_override`'s layering
-    /// doctrine: applied by the takeover AFTER scenario loading,
-    /// so it composes with any scenario the child actually loads —
-    /// and stamped on the report via `effective_params`, so a
-    /// parameterized sweep member is reproducible from its own
-    /// report without the parent's invocation.
-    pub params_override: Option<crate::params::ScenarioOverrides>,
 }
 
-/// Parent-side env knob for the free walkthrough:
+/// Env knob for the free walkthrough:
 /// `BEVY_PLAYTEST_EXPLORE_CAPTURES=8 cargo test --features playtest`
 /// turns on up to 8 explore auto-captures for the battery run. Read
-/// by the battery PARENT only (like [`crate::summary::ENV_SUMMARY`]);
-/// it travels to the child as a `battery_explore_captures` param
-/// inside the existing [`crate::params::ENV_PARAMS`] payload, so the
-/// child's strict env contract gains no new variable. A non-integer
-/// or out-of-range value fails the run as a config error — a typo'd
-/// knob believed to have run is the worst repro failure mode there
-/// is (the seed contract's rationale, same shape).
+/// by the battery parent (like [`crate::summary::ENV_SUMMARY`]) and
+/// forwarded to the child, where the takeover applies it to the
+/// built-in battery scenario. A non-integer or out-of-range value
+/// fails the run as a config error — a typo'd knob believed to have
+/// run is the worst repro failure mode there is (the seed contract's
+/// rationale, same shape).
 pub const ENV_EXPLORE_CAPTURES: &str = "BEVY_PLAYTEST_EXPLORE_CAPTURES";
 
 impl BatteryConfig {
@@ -321,7 +308,6 @@ impl BatteryConfig {
             scenario: BUILTIN_BATTERY.to_string(),
             timeout_secs: DEFAULT_TIMEOUT_SECS,
             seed_override: None,
-            params_override: None,
         }
     }
 }
@@ -475,79 +461,37 @@ pub fn run_with_config(config: &BatteryConfig) -> Result<PlaytestReport, Battery
 /// [`run_with_config`] with the run's duration replaced (seconds of
 /// game time), for the evaluation's fixed frame budget. `None`
 /// changes nothing.
-/// Resolve the effective external-parameter layer for a run:
-/// the caller's `params_override`, merged with the explore-captures
-/// env knob ([`ENV_EXPLORE_CAPTURES`]) expressed as a
-/// `battery_explore_captures` param. The knob travels to the child
-/// INSIDE the existing [`crate::params::ENV_PARAMS`] payload, so the
-/// child's strict env contract is untouched. `None` when the run
-/// carries no parameterization at all (byte-identical child
-/// invocation).
-fn effective_overrides(
-    config: &BatteryConfig,
-    scenario_arg: &str,
-) -> Result<Option<crate::params::ScenarioOverrides>, String> {
-    let from_env = match std::env::var_os(ENV_EXPLORE_CAPTURES) {
-        None => None,
-        Some(raw) => {
-            let text = raw.to_string_lossy();
-            match text.parse::<usize>() {
-                Ok(n) if (1..=512).contains(&n) => Some(n),
-                _ => {
-                    return Err(format!(
-                        "{ENV_EXPLORE_CAPTURES} must be an integer in 1..=512, \
-                         got '{text}' — a typo'd knob believed to have run is \
-                         the worst repro failure mode there is"
-                    ))
-                }
-            }
+/// Validate the explore-captures env knob for a run. The knob only
+/// applies to the built-in battery literal: on any other path — a
+/// file scenario, INCLUDING the duration-variant battery (the literal
+/// is materialized to a variant file the child loads as a plain
+/// document) — it fails as a config error.
+fn explore_captures_from_env(scenario_arg: &str) -> Result<Option<usize>, String> {
+    let Some(raw) = std::env::var_os(ENV_EXPLORE_CAPTURES) else {
+        return Ok(None);
+    };
+    let text = raw.to_string_lossy();
+    let n = match text.parse::<usize>() {
+        Ok(n) if (1..=512).contains(&n) => n,
+        _ => {
+            return Err(format!(
+                "{ENV_EXPLORE_CAPTURES} must be an integer in 1..=512, \
+                 got '{text}' — a typo'd knob believed to have run is \
+                 the worst repro failure mode there is"
+            ))
         }
     };
-    // Route by the EFFECTIVE scenario (r1 NIT 5 fold): the knob's
-    // child-side landing zone (`battery_explore_captures` inside
-    // ENV_PARAMS) is honored ONLY on the builtin battery literal
-    // path. On any OTHER path — a file scenario, INCLUDING the
-    // duration-variant battery (the literal is materialized to a
-    // variant file the child loads as a plain document) — the key
-    // substitutes nowhere: silently forwarding it there would be
-    // the believed-it-ran failure mode (an External-source key
-    // stamped into effective_params for something the run never
-    // used). Loud config error instead — the strict env contract's
-    // shape.
-    if let Some(n) = from_env {
-        if scenario_arg != BUILTIN_BATTERY {
-            return Err(format!(
-                "explore_captures ({n}) is set via {ENV_EXPLORE_CAPTURES} but \
-                 the scenario is not the builtin battery literal \
-                 ('{scenario_arg}') — the knob only applies to the built-in \
-                 battery; drop the knob or change the scenario, and note a \
-                 duration-specified battery run materializes a variant file \
-                 the knob cannot target"
-            ));
-        }
+    if scenario_arg != BUILTIN_BATTERY {
+        return Err(format!(
+            "explore_captures ({n}) is set via {ENV_EXPLORE_CAPTURES} but \
+             the scenario is not the builtin battery literal \
+             ('{scenario_arg}') — the knob only applies to the built-in \
+             battery; drop the knob or change the scenario, and note a \
+             duration-specified battery run materializes a variant file \
+             the knob cannot target"
+        ));
     }
-    Ok(match from_env {
-        None => config.params_override.clone(),
-        Some(n) => {
-            let mut merged = config.params_override.clone().unwrap_or_default();
-            // Collision disclosure: an explicitly coded
-            // `battery_explore_captures` inside `params_override`
-            // and the env knob are TWO owners for one key. A
-            // collision is a CONFIG ERROR: the operator gets to
-            // resolve it, not discover the loser after the run.
-            if merged.params.contains_key("battery_explore_captures") {
-                return Err(format!(
-                    "battery_explore_captures is set both via \
-                     {ENV_EXPLORE_CAPTURES} and in params_override — the two \
-                     compete for the same key; remove one of them"
-                ));
-            }
-            merged
-                .params
-                .insert("battery_explore_captures".to_string(), serde_json::json!(n));
-            Some(merged)
-        }
-    })
+    Ok(Some(n))
 }
 
 pub(crate) fn run_with_duration(
@@ -665,8 +609,9 @@ pub(crate) fn run_with_duration(
     // REJECTS unknown BEVY_PLAYTEST_* variables (strict env contract),
     // so strip every playtest-related variable wholesale. Everything
     // the child is allowed to see is set AFTER the strip: the
-    // scenario/report pair, the optional seed/params overrides, the
-    // forwarded source-scan knobs, and the deterministic-randomness
+    // scenario/report pair, the optional seed override and
+    // explore-captures knob, the forwarded source-scan knobs, and the
+    // deterministic-randomness
     // seed.
     for (key, _) in std::env::vars_os() {
         if let Some(k) = key.to_str() {
@@ -692,31 +637,14 @@ pub(crate) fn run_with_duration(
     if let Some(seed) = config.seed_override {
         cmd.env(crate::plugin::ENV_SEED, seed.to_string());
     }
-    // External parameter layer (#13): preset/params/bot_overrides
-    // as one strict JSON payload. Same layering doctrine as the
-    // seed override — consumed by the takeover after scenario
-    // loading, disclosed on the report via effective_params.
-    // Serialization of a fully-deserialized overrides struct
-    // cannot fail in practice (no unbounded recursion in a
-    // shallow bundle); if it ever does, the run fails loud as an
-    // infra error rather than silently dropping the layer.
-    let overrides = effective_overrides(config, &scenario_arg).map_err(|reason| {
+    let explore_captures = explore_captures_from_env(&scenario_arg).map_err(|reason| {
         BatteryError::ConfigRejected {
             reason,
             exit_code: None,
         }
     })?;
-    if let Some(overrides) = overrides {
-        match serde_json::to_string(&overrides) {
-            Ok(payload) => {
-                cmd.env(crate::params::ENV_PARAMS, payload);
-            }
-            Err(err) => {
-                return Err(BatteryError::Sweep(format!(
-                    "cannot serialize params_override: {err}"
-                )))
-            }
-        }
+    if let Some(n) = explore_captures {
+        cmd.env(ENV_EXPLORE_CAPTURES, n.to_string());
     }
 
     // Deterministic OS randomness (Linux): preload the shim so the
@@ -871,7 +799,7 @@ pub(crate) fn run_with_duration(
     // any run — the game never executed, so returning `Ok(report)`
     // would hand the caller a "verdict" with zero frames: a rejected
     // scenario BELIEVED TO HAVE RUN is
-    // the worst repro failure mode (the params doctrine). Surface
+    // the worst repro failure mode. Surface
     // it as a distinct infrastructure error carrying the
     // skeleton's own reason, read from the artifact — the battery
     // says exactly why no run happened without parsing stderr.
@@ -926,53 +854,22 @@ pub(crate) fn run_with_duration(
 
 /// Effective bot seed(s) for the summary verdict line, following the
 /// child's documented precedence: `seed_override` (ENV_SEED) >
-/// external `params_override.bot_overrides.seed` > scenario/builtin
-/// declared bot seed(s).
+/// scenario/builtin declared bot seed.
 fn effective_seeds(config: &BatteryConfig) -> Vec<u64> {
-    let default_overrides = crate::params::ScenarioOverrides {
-        preset: None,
-        params: std::collections::BTreeMap::new(),
-        bot_overrides: None,
-    };
-    let external = config
-        .params_override
-        .as_ref()
-        .unwrap_or(&default_overrides);
-    let mut scenario = if config.scenario == BUILTIN_BATTERY {
+    let scenario = if config.scenario == BUILTIN_BATTERY {
         crate::plugin::battery_scenario().ok()
     } else if config.scenario == crate::plugin::SMOKE_LITERAL {
         crate::plugin::smoke_scenario().ok()
     } else {
         std::fs::read_to_string(&config.scenario)
             .ok()
-            .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
-            .and_then(|doc| crate::params::scenario_from_document(doc, external).ok())
-            .map(|(scenario, _)| scenario)
+            .and_then(|text| serde_json::from_str::<crate::scenario::Scenario>(&text).ok())
     };
-    if let Some(scenario) = scenario.as_mut() {
-        crate::params::apply_bot_overrides(scenario, external.bot_overrides.as_ref());
-    }
     let mut seeds: Vec<u64> = scenario
         .as_ref()
-        .map(|scenario| {
-            if !scenario.bots.is_empty() {
-                scenario.bots.iter().map(|bot| bot.seed).collect()
-            } else {
-                scenario.bot.iter().map(|bot| bot.seed).collect()
-            }
-        })
+        .and_then(|scenario| scenario.bot.as_ref())
+        .map(|bot| vec![bot.seed])
         .unwrap_or_default();
-    let params_seed = external
-        .bot_overrides
-        .as_ref()
-        .and_then(|overrides| overrides.seed);
-    if let Some(seed) = params_seed {
-        if seeds.is_empty() {
-            seeds.push(seed);
-        } else {
-            seeds.fill(seed);
-        }
-    }
     if let Some(seed) = config.seed_override {
         if seeds.is_empty() {
             seeds.push(seed);
@@ -1790,19 +1687,14 @@ mod tests {
     }
 
     #[test]
-    fn effective_seeds_follow_seed_override_params_and_scenario_precedence() {
-        let overrides: crate::params::ScenarioOverrides =
-            serde_json::from_str(r#"{"bot_overrides":{"seed":7}}"#).unwrap();
+    fn effective_seeds_follow_seed_override_and_scenario_precedence() {
         let mut config = BatteryConfig {
             binary: "unused".into(),
             scenario: BUILTIN_BATTERY.into(),
             timeout_secs: 1,
             seed_override: None,
-            params_override: None,
         };
         assert_eq!(effective_seeds(&config), vec![42], "builtin default");
-        config.params_override = Some(overrides);
-        assert_eq!(effective_seeds(&config), vec![7], "params override seed");
         config.seed_override = Some(9);
         assert_eq!(effective_seeds(&config), vec![9], "seed override wins");
 
@@ -1818,33 +1710,9 @@ mod tests {
             scenario: path.to_string_lossy().into_owned(),
             timeout_secs: 1,
             seed_override: None,
-            params_override: None,
         };
         assert_eq!(effective_seeds(&file_config), vec![5], "scenario seed");
         let _ = std::fs::remove_file(&path);
-
-        let param_path = std::env::temp_dir().join(format!(
-            "bevy_pt_seed_parameterized_{}.json",
-            std::process::id()
-        ));
-        std::fs::write(
-            &param_path,
-            r#"{"preset":"spatial_bracket","params":{"member_seed":13},"bot":{"type":"explorer","seed":"{{member_seed}}"},"duration_s":0.2,"tps":60}"#,
-        )
-        .unwrap();
-        let param_config = BatteryConfig {
-            binary: "unused".into(),
-            scenario: param_path.to_string_lossy().into_owned(),
-            timeout_secs: 1,
-            seed_override: None,
-            params_override: None,
-        };
-        assert_eq!(
-            effective_seeds(&param_config),
-            vec![13],
-            "preset/params files must use the loader's strip/substitute seam"
-        );
-        let _ = std::fs::remove_file(&param_path);
     }
 
     #[test]

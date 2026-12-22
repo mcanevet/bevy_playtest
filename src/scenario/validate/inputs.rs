@@ -206,19 +206,8 @@ pub fn unknown_key_error(key: &str, at: Option<u64>) -> String {
 /// lists — every entry is checked for a real name and a frame it can
 /// actually fire on.
 pub(super) fn check_inputs(scenario: &Scenario, total_ticks: u64, errors: &mut Vec<ScenarioError>) {
-    // The single-owner fields below (scripted mouse clicks/motion
-    // validation, explorer surface validation) run on the SINGULAR
-    // bot only: rule 7 already rejected any bots entry carrying
-    // mouse inputs, and rule 6 rejected non-keyboard entries, so
-    // a validated multi-bot scenario has nothing for these loops
-    // to find. The singular bot keeps every existing lint
-    // byte-identically (rule 1).
-    //
-    // NO early return here: the run-level checks AFTER this block
-    // (invariant-name/duplicate validation and friends) apply to
-    // multi-bot scenarios exactly as to single-bot ones — a
-    // `bots:`-authored scenario with a duplicate invariant name
-    // must reject identically.
+    // Scripted mouse clicks/motion, explorer surface and bot input
+    // validation run on the scenario's bot.
     if let Some(single_bot) = scenario.bot.as_ref() {
         // Scripted mouse clicks: every button must be a real button the
         // harness can inject (an unknown name would silently no-op).

@@ -120,12 +120,10 @@ fn force_single_threaded(app: &mut App) -> Result<(), ScenarioError> {
     Ok(())
 }
 fn is_scripted_bot(scenario: Option<Res<ScenarioResource>>) -> bool {
-    // Fleet-aware: ANY scripted effective bot schedules the keyboard
-    // system. In v1 that means the singular bot, or every entry of a
-    // bots-list fleet (rule 6 restricts entries to scripted bots).
     scenario.is_some_and(|s| {
-        s.0.effective_bots()
-            .any(|bot| bot.bot_type == BotType::Scripted)
+        s.0.bot
+            .as_ref()
+            .is_some_and(|bot| bot.bot_type == BotType::Scripted)
     })
 }
 

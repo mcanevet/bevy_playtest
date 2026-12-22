@@ -34,71 +34,6 @@ fn default_liveness_timeout() -> f32 {
     2.0
 }
 
-/// Typed, arm-level bot overrides — the `bot_overrides` clause
-/// (roadmap item #13). Applied AFTER scenario deserialization, so
-/// it adjusts an otherwise-complete `BotConfig` without the
-/// scenario's cooperation: external callers (the battery parent,
-/// a sweep, `BEVY_PLAYTEST_PARAMS`) flip the bot passive or change
-/// its seed for one member of a fleet. Every field is optional; `None` means "leave the
-/// scenario's value" — an absent arm is never a change, and an
-/// empty override is a no-op that still rejects unknown fields.
-///
-/// Precedence (highest first): [`crate::plugin::ENV_SEED`] (the
-/// takeover-level repro knob, applied after loading), an
-/// EXTERNAL `bot_overrides` ([`crate::params::ENV_PARAMS`] /
-/// [`crate::battery::BatteryConfig`]), then the scenario's own
-/// `bot.bot` fields. All three stamp the report when they act.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
-#[serde(deny_unknown_fields)]
-pub struct BotOverrides {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub seed: Option<u64>,
-    /// Flip the bot passive: an input-free, purely observational
-    /// run regardless of what the scenario scripted. The passive
-    /// class of bugs (stalls invisible under active input) needs
-    /// exactly this lever from outside the scenario file.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub passive: Option<bool>,
-    /// Removed legacy switch from the deleted exploration bot. Parsed
-    /// only so an external parameter layer carrying it can be rejected
-    /// with the same migration message as `bot.explore` (pointing at
-    /// `"type": "explorer"`) instead of a bare serde unknown-field
-    /// error.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub explore: Option<bool>,
-}
-
-impl BotOverrides {
-    /// Apply onto a `BotConfig`, arm by arm. `None` arms leave the
-    /// config untouched. Serialization-safe (all default), so an
-    /// applied override round-trips in the report verbatim.
-    pub fn apply(&self, bot: &mut BotConfig) {
-        if let Some(seed) = self.seed {
-            bot.seed = seed;
-        }
-        if let Some(passive) = self.passive {
-            bot.passive = passive;
-        }
-    }
-
-    /// Validate a legacy `bot_overrides.explore` payload loudly, with
-    /// the same migration message as a scenario-level `bot.explore`.
-    pub fn validate(&self) -> Result<(), crate::scenario::ScenarioError> {
-        if let Some(explore) = self.explore {
-            let msg = if explore {
-                "bot_overrides.explore was removed — use \"type\": \"explorer\" \
-                 for the exploring bot"
-            } else {
-                "bot_overrides.explore was removed — the chaos bot is always \
-                 uniformly random; remove the field (use \"type\": \"explorer\" \
-                 for the exploring bot)"
-            };
-            return Err(crate::scenario::ScenarioError::Rejected(msg.to_string()));
-        }
-        Ok(())
-    }
-}
-
 /// A playtest scenario.
 #[derive(Serialize, Clone, Debug)]
 pub struct Scenario {
@@ -106,30 +41,14 @@ pub struct Scenario {
     /// a report needs to be attributable to a named case.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
-    /// The scenario's single bot. SINGULAR, DEPRECATED in the schema
-    /// prose (retained for byte-compatibility with every existing
-    /// scenario): prefer `bots`. Mutually exclusive with a non-empty
-    /// `bots` (validated at load — declaring both rejects). Absent
-    /// plus empty/absent `bots` rejects ("declare a bot or a bots");
-    /// absent with a non-empty `bots` is the multi-bot run.
+    /// The scenario's bot.
     ///
     /// `Option` (not a defaulted `BotConfig`) is the only honest
     /// presence carrier: `BotConfig`'s own serde defaults would
     /// make an authored bot indistinguishable from a minted
-    /// default, breaking the mutual-exclusion contract in the
-    /// silent-rule direction the house forbids.
+    /// default, and a missing bot must reject at load.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bot: Option<BotConfig>,
-    /// The scenario's bots — the co-op form: each entry is one
-    /// scripted player, with its OWN keyboard timeline
-    /// (independent frame indices, no cross-bot arbitration).
-    /// v1 restricts entries to `scripted` bots with
-    /// keyboard-only input (no `mouse_clicks`/`mouse_motion`),
-    /// validated at load naming the entry index. Non-empty AND a
-    /// singular `bot` rejects; the singular form stays valid
-    /// alone (byte-identical behavior, pinned by twins).
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub bots: Vec<BotConfig>,
     /// Simulation ticks per second. Each `app.update()` advances simulated
     /// time by exactly 1/tps when `simulated_time` is true.
     #[serde(default = "default_tps")]
@@ -239,9 +158,8 @@ pub struct Scenario {
     /// failure (the bot DID reach the place; the shutter ran out of
     /// runway). Absent = off, byte-identical behavior (additive-
     /// field doctrine). Non-explorer scenarios that set it reject
-    /// at lint. The built-in battery scenario carries a two-phase
-    /// token so the battery parent can enable it without any
-    /// scenario file (see `params`).
+    /// at lint. The battery parent can enable it on the built-in
+    /// battery through `BEVY_PLAYTEST_EXPLORE_CAPTURES`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub explore_captures: Option<usize>,
     /// Broadened state digest recording: when true, record a u64
@@ -272,7 +190,7 @@ pub struct Scenario {
     /// `simulated_time` (the zero-delta prelude is meaningless against
     /// a wall-clock soak); incompatible with `schedule_shuffle_seed`
     /// (its digest comparison spans the settle window); combinable
-    /// with `ensure`, `captures`, `record_digest` and normal bots. Absent = off
+    /// with `ensure`, `captures`, `record_digest` and the normal bot. Absent = off
     /// (byte-identical default).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub settle_assets: bool,
@@ -308,8 +226,6 @@ struct ScenarioRaw {
     name: Option<String>,
     #[serde(default)]
     bot: Option<BotConfig>,
-    #[serde(default)]
-    bots: Vec<BotConfig>,
     #[serde(default = "default_tps")]
     tps: u32,
     #[serde(default = "default_true")]
@@ -385,7 +301,6 @@ impl<'de> Deserialize<'de> for Scenario {
         Ok(Self {
             name: raw.name,
             bot: raw.bot,
-            bots: raw.bots,
             tps: raw.tps,
             simulated_time: raw.simulated_time,
             single_threaded: raw.single_threaded,
@@ -1281,65 +1196,13 @@ pub struct Invariant {
 }
 
 impl Scenario {
-    /// The scenario's EFFECTIVE bot set — the ONE accessor every
-    /// consumer funnels through (the `component_names()` lesson:
-    /// no consumer re-derives the effective set). Yields `bots`
-    /// when non-empty, else the singular `bot` as a one-item
-    /// (possibly empty) iterator. A scenario reaching the driver
-    /// is guaranteed non-empty by validation (rule 4: neither
-    /// present rejects), so consumers may treat empty as
-    /// unreachable defense.
-    pub fn effective_bots(&self) -> impl Iterator<Item = &BotConfig> {
-        if !self.bots.is_empty() {
-            Either::Left(self.bots.iter())
-        } else {
-            Either::Right(self.bot.as_ref().into_iter())
-        }
-    }
-
-    /// Whether the run is multi-bot (a non-empty `bots` list). The
-    /// singular `bot` is exactly today's behavior, so this is the
-    /// flag for surfaces that need the v1 multi-bot restrictions
-    /// (e.g. minimize's loud REJECT).
-    pub fn is_multi_bot(&self) -> bool {
-        !self.bots.is_empty()
-    }
-
-    /// The SINGULAR bot, for the single-owner systems (scripted
-    /// mouse, scripted motion). Validation guarantees a scenario
-    /// reaching the driver has at least one effective bot (lint
-    /// rule 4), and every mouse-armed bot is singular in v1 (lint
-    /// rules 6/7 reject multi-bot mouse inputs), so a validated
-    /// scenario never hits the
-    /// `expect` here. Loud panic over silent no-op (the
+    /// The scenario's bot. Validation guarantees a scenario reaching
+    /// the driver declares one; loud panic over silent no-op (the
     /// component-names lesson: silent holes are the enemy).
-    /// Multi-bot consumers must NOT use this — they iterate
-    /// [`Scenario::effective_bots`].
     pub fn single_bot(&self) -> &BotConfig {
         self.bot
             .as_ref()
-            .expect("validated scenarios carry a singular bot for single-owner systems")
-    }
-}
-
-/// The two-iterator `Either` the accessor needs (avoids boxing);
-/// private to the scenario module.
-enum Either<L, R> {
-    Left(L),
-    Right(R),
-}
-
-impl<L, R> Iterator for Either<L, R>
-where
-    L: Iterator,
-    R: Iterator<Item = L::Item>,
-{
-    type Item = L::Item;
-    fn next(&mut self) -> Option<Self::Item> {
-        match self {
-            Either::Left(l) => l.next(),
-            Either::Right(r) => r.next(),
-        }
+            .expect("validated scenarios declare a bot")
     }
 }
 
@@ -1353,7 +1216,6 @@ mod keys;
 mod validate;
 
 pub use crate::motion_compile::compile_into_deltas;
-pub use crate::params::*;
 pub use crate::settle::{
     Pass, PlaytestSettleReady, ReplayPass, DEFAULT_SETTLE_DEADLINE_S, MAX_SETTLE_DEADLINE_S,
 };

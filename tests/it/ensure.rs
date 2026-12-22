@@ -558,8 +558,7 @@ fn t_ensure_2_lint_aggregates_every_ensure_error() {
 
 /// Byte-diff doctrine: an UNSEEDED run's report differs from a
 /// pre-ensure-era report ONLY by the absent `ensured` key — the
-/// additive-field doctrine (effective_params precedent, state.rs
-/// :462-471). This twin parses TODAY (no ensure key in the
+/// additive-field doctrine. This twin parses TODAY (no ensure key in the
 /// scenario) and asserts the unseeded report JSON carries NO
 /// `ensured` key, the negative-control arm that must STAY green
 /// across the GREEN commit (an echo present on an unseeded run —

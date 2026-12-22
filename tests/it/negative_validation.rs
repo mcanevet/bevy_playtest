@@ -524,10 +524,15 @@ fn removed_bot_policy_rejects_as_unknown_field() {
 }
 
 #[test]
-fn removed_bot_overrides_policy_rejects_as_unknown_field() {
-    let err = serde_json::from_str::<bevy_playtest::scenario::ScenarioOverrides>(
-        r#"{"bot_overrides":{"policy":"learned"}}"#,
-    )
-    .expect_err("removed policy override must fail strict deserialization");
-    assert!(err.to_string().contains("policy"), "{err}");
+fn removed_fleet_and_parameterization_fields_reject_as_unknown_fields() {
+    for field in ["bots", "preset", "params", "bot_overrides"] {
+        let mut scenario = minimal_scenario("explorer");
+        scenario[field] = serde_json::json!({});
+        let err = serde_json::from_value::<Scenario>(scenario)
+            .expect_err("removed fleet/parameterization field must fail strict deserialization");
+        assert!(
+            err.to_string().contains(field),
+            "serde error must name the removed field '{field}': {err}"
+        );
+    }
 }
