@@ -53,6 +53,11 @@ logs are retained.
 - `broad-fixtures` — full fixture battery tier (all generated showcase
   fixtures, capped at two concurrent games), the flagless breakout UX pin,
   and the synthetic-journey unrelated-ERROR regression variant.
+- `quarantined-features` — builds the default/core configuration to
+  confirm it excludes quarantined features, builds the explicit opt-in
+  combinations (`ensure`, `minimize`, `takeover,screen`), and runs the
+  targeted ensure, minimize, and captures/GPU suites. Non-required and
+  scheduled only; never part of `ci`.
 
 The dedicated non-required workflows keep their existing triggers and
 artifacts:

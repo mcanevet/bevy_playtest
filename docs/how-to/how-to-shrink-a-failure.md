@@ -1,5 +1,11 @@
 # How-to: shrink a failure to a minimal reproducer
 
+> **Quarantined, opt-in feature.** The minimizer is behind the
+> non-default `minimize` feature and is not part of the battery or
+> required CI path. Its signature matching has a known warning/first-
+> violation limitation (see the [reference](../reference/minimize.md));
+> use it as a diagnostic, not a certification.
+
 A playtest failed and you want the smallest script that still trips
 it — small enough to paste into the issue, stable enough to check in
 as a regression scenario.

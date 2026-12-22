@@ -396,7 +396,9 @@ recorded key substituted at least one token; unused keys reject at load), and
   behind the committed exploration targets
 - `randomness` (stamped by the battery parent): whether the
   deterministic-randomness shim intercepted OS-seeded randomness,
-  and how or why not
+  and how or why not. Interception is reported only when the shim's
+  marker file proves it was actually called; the shim is opt-in
+  (off by default)
 - `archive` (explorer runs only): place archive summary with
   `places_seen`, `places_archived` (first-reaching action sequence
   recorded, capped at 256 actions), `dropped_too_long`, and replay
@@ -555,8 +557,8 @@ recorded key substituted at least one token; unused keys reject at load), and
   with no camera dumps entries with null geometry and a
   disclosure note - absence never means "empty world", and no
   verdict derives from it (informational only)
-- `captures` (present only with the `screen` feature and
-  a scenario that authors captures; empty when nothing landed):
+- `captures` (present only with the quarantined, non-default `screen`
+  feature and a scenario that authors captures; empty when nothing landed):
   one ATTESTED row per capture that landed, ordered by the
   requested (settled) frame. Each row carries `tag`,
   `requested_frame`, `landed_frame`, and the attestation fields
@@ -592,8 +594,9 @@ carries the machine-readable truth. Acknowledging the loss silences
 the warning/violation only; it does not waive fail-closed
 `Inconclusive` when capture is unavailable.
 
-- `ensured` (present only on a scenario that authors an `ensure`
-  section; the additive-field doctrine — an unseeded run's report
+- `ensured` (present only with the quarantined, non-default `ensure`
+  feature on a scenario that authors an `ensure` section; the
+  additive-field doctrine — an unseeded run's report
   is byte-identical to the pre-ensure era minus exactly this key):
   the disclosure of world-state seeding, applied at T1 (after the
   first update, before the second). Carries:

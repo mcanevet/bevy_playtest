@@ -53,6 +53,7 @@ mod driver_smoke;
 #[cfg(feature = "snapshot")]
 mod dynamic_world_snapshots;
 mod engine_clock_drivers;
+#[cfg(feature = "ensure")]
 mod ensure;
 mod explorer;
 mod explorer_replay;
@@ -95,6 +96,7 @@ mod radio_group;
 ///  Behavioral battery for the pairwise-with-variable-margins oracle.
 // Drives the capture rig and, for its GPU-positive cases, the real
 // renderer; both only exist under the feature.
+#[cfg(feature = "minimize")]
 mod minimize;
 mod report_integrity;
 mod resource_check;

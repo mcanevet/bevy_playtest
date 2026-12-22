@@ -17,7 +17,8 @@ it to the deterministic OS-randomness shim (`getrandom()` interception)
 on Linux. `BEVY_PLAYTEST_SEED` overrides the declared seed for a single
 run, and the report's reproduction line carries the effective seed. The
 default scheduler makes no seed-based choices given the same observed
-state and history. The Linux shim (currently on by default in battery
-runs) can vary calls to the intercepted `getrandom` symbol. A game can
+state and history. The Linux shim is opt-in (off by default; enable with
+`BEVY_PLAYTEST_DETRNG_ENABLE=1`) and can vary calls to the
+intercepted `getrandom` symbol. A game can
 still be nondeterministic if it uses an uncovered entropy source or
 wall-clock reads.

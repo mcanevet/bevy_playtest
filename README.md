@@ -117,7 +117,8 @@ enumerates clickable widgets as they appear, the `input-readers`
 feature reads Leafwing Input Manager `InputMap` bindings (and enhanced
 input bindings) by reflection, and archetypes that react to clicks are
 learned as targets. The scripted bot (`bot.type: "scripted"`) remains
-for explicit authored input in targeted scenarios and failure minimization.
+for explicit authored input in targeted scenarios and (with the
+opt-in `minimize` feature) failure minimization.
 Details in the
 [report reference](docs/reference/report.md) and
 [declare your actions with Leafwing Input
@@ -215,16 +216,18 @@ than hidden.
   [prove a bug before fixing
   it](docs/how-to/how-to-prove-then-fix-a-real-bug.md) — the
   RED → fix → flip loop.
-- **Shrink a reproducer to its essentials** when a fat failure log
-  buries the actual inputs: the
+- **Shrink a reproducer to its essentials** (quarantined, opt-in):
+  enable the non-default `minimize` feature, then the
   [failure minimizer](docs/how-to/how-to-shrink-a-failure.md)
   delta-debugs the recorded stream down to a minimal, replayable
   key list — or refuses loudly when the failure is not
-  input-reproducible.
-- **Seed world state** before the harness takes over — plant
+  input-reproducible. Its signature matching has known limitations;
+  see the reference.
+- **Seed world state** before the harness takes over (quarantined,
+  opt-in): enable the non-default `ensure` feature to plant
   resources, spawn entities, patch `Name`-selected targets with
   [ensure](docs/how-to/how-to-seed-world-state.md); the report
-  discloses every planted entry.
+  discloses every planted entry. No required journey uses it.
 
 ## How in-process takeover works
 
@@ -256,9 +259,17 @@ assertions are not among the oracles.
 ## Caveats
 
 - **Seeds:** the default scheduler makes no seed-based choices given
-  the same observed state and history. The Linux shim (currently on by
-  default in battery runs) can vary calls to the intercepted
-  `getrandom` symbol.
+  the same observed state and history. On Linux the deterministic
+  `getrandom` shim is **opt-in** (off by default; enable with
+  `BEVY_PLAYTEST_DETRNG_ENABLE=1`); when enabled it can vary calls to
+  the intercepted `getrandom` symbol, and a marker file verifies the
+  shim was actually called.
+- **Quarantined features:** `ensure`, `minimize`, and
+  `captures`/`screen`/`render` are non-default opt-in features. They
+  are never in the battery or required CI path; scheduled opt-in jobs
+  cover them. Captures add a cloned camera and GPU-readback
+  machinery, so treat them as separate evidence, not part of the core
+  verdict.
 - **Time:** simulation time is stepped by 1/tps per update (the first
   update of a fresh clock may observe zero delta); OS wall clock,
   async tasks and the render thread are not controlled.

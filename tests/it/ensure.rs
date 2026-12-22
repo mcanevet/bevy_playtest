@@ -58,6 +58,7 @@ use crate::common;
 
 use bevy_app::App;
 use bevy_ecs::prelude::*;
+#[cfg(feature = "minimize")]
 use bevy_playtest::minimize::replay_scenario;
 use bevy_playtest::report::PlaytestReport;
 use bevy_playtest::run_scenario;
@@ -651,6 +652,7 @@ fn t_ensure_3_seeded_report_echoes_the_full_block() {
 /// regression scenario's ensure section is byte-verbatim the
 /// original's. The ddmin mutant (constructing the regression by
 /// field-listing, dropping ensure) flips this twin RED.
+#[cfg(feature = "minimize")]
 #[test]
 fn t_ensure_4_replay_scenario_keeps_ensure_verbatim() {
     let scenario = ensure_scenario();
@@ -678,6 +680,7 @@ fn t_ensure_4_replay_scenario_keeps_ensure_verbatim() {
 /// failure — which requires the seed (the failure is
 /// seed-dependent). RED at the parse today; the minimize call
 /// would otherwise surface the drop as NotReproducible.
+#[cfg(feature = "minimize")]
 #[test]
 fn t_ensure_4_minimized_regression_reproduces_via_the_seed() {
     let _slot = common::run_slot();

@@ -282,11 +282,13 @@ fn held_pipe_does_not_block_exit_diagnosis() {
     );
 }
 
-/// Deterministic OS randomness (Linux): the battery preloads a shim so
-/// the game's `getrandom()` is seeded from the scenario seed. Two runs
-/// of a game that places an entity from OS randomness must then build
-/// the same world (same digests); with the shim disabled they must not
-/// (the value is drawn from 997 positions, so a chance match is ~0.1%).
+/// Deterministic OS randomness (Linux): the battery shim is OPT-IN
+/// (default off). When enabled it preloads a shim so the game's
+/// `getrandom()` is seeded from the scenario seed; two runs of a game
+/// that places an entity from OS randomness then build the same world
+/// (same digests). Without opt-in (or with disable set) runs must not
+/// match (the value is drawn from 997 positions, so a chance match is
+/// ~0.1%).
 #[cfg(target_os = "linux")]
 #[test]
 fn os_randomness_is_deterministic_per_seed() {
@@ -317,6 +319,39 @@ fn os_randomness_is_deterministic_per_seed() {
             .expect("digest recorded")
     };
 
+    // Restore the process env even if an assertion panics, so later
+    // tests see the default (shim off).
+    struct Restore;
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            // SAFETY: test env mutation, serialized by the run slot.
+            unsafe {
+                std::env::remove_var(bevy_playtest::battery::ENV_DETRNG_ENABLE);
+                std::env::remove_var(bevy_playtest::battery::ENV_DETRNG_DISABLE);
+            }
+        }
+    }
+    let _restore = Restore;
+    // SAFETY: test env mutation, serialized by the run slot.
+    unsafe {
+        std::env::remove_var(bevy_playtest::battery::ENV_DETRNG_ENABLE);
+        std::env::remove_var(bevy_playtest::battery::ENV_DETRNG_DISABLE);
+    }
+
+    // Default: opt-in off, no shim, no interception claim.
+    let default_run = run();
+    assert!(
+        default_run
+            .randomness
+            .as_deref()
+            .unwrap_or("")
+            .starts_with("not intercepted: opt-in disabled"),
+        "default must be opt-in off: {:?}",
+        default_run.randomness
+    );
+
+    // SAFETY: test env mutation, serialized by the run slot.
+    unsafe { std::env::set_var(bevy_playtest::battery::ENV_DETRNG_ENABLE, "1") };
     let (a, b) = (run(), run());
     assert_eq!(
         a.randomness.as_deref(),
@@ -339,20 +374,10 @@ fn os_randomness_is_deterministic_per_seed() {
         "seed 6 must build a different world"
     );
 
-    // Unset even if a run panics, so later tests in this process keep
-    // the shim.
-    struct Restore;
-    impl Drop for Restore {
-        fn drop(&mut self) {
-            // SAFETY: test env mutation, serialized by the run slot.
-            unsafe { std::env::remove_var(bevy_playtest::battery::ENV_DETRNG_DISABLE) };
-        }
-    }
+    // Disable wins over enable.
     // SAFETY: test env mutation, serialized by the run slot.
     unsafe { std::env::set_var(bevy_playtest::battery::ENV_DETRNG_DISABLE, "1") };
-    let restore = Restore;
     let (c, d) = (run(), run());
-    drop(restore);
     assert!(
         c.randomness
             .as_deref()

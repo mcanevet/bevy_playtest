@@ -64,7 +64,7 @@ jobs:
           cargo nextest run --archive-file nextest-archive.tar.zst \
             --extract-to . --extract-overwrite --workspace-remap . \
             --partition count:${{ matrix.partition }}/2 --profile scheduled \
-            -E 'test(/^(?:(?:explorer|explorer_replay|explorer_scheduler|captures_attestation|captures_events|captures_runtime|captures_schema|entities_on_screen|ui_surface)::|benchmark::tests::|evaluation::tests::|sweep::tests::|input::surface::tests::on_screen_sprites_are_hittable_for_clicks_and_drags$)/)' \
+            -E 'test(/^(?:(?:explorer|explorer_replay|explorer_scheduler|captures_attestation|captures_events|captures_runtime|captures_schema|ensure|minimize|entities_on_screen|ui_surface)::|benchmark::tests::|evaluation::tests::|sweep::tests::|input::surface::tests::on_screen_sprites_are_hittable_for_clicks_and_drags$)/)' \
             | tee "scheduled-tests-${{ matrix.partition }}.log"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -74,6 +74,83 @@ jobs:
           path: |
             target/bevy_playtest/
             scheduled-tests-${{ matrix.partition }}.log
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # Quarantined opt-in features: ensure, minimize, and captures/screen/render.
+  # None are in the default build or required CI path; this scheduled job
+  # builds the explicit feature combinations and runs their targeted suites.
+  # Captures GPU content uses the software Vulkan driver installed by setup;
+  # content checks self-skip on CPU adapters and print their skip message.
+  quarantined-features:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup
+
+      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
+        with:
+          tool: cargo-nextest@0.9.154
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: test
+          save-if: "false"
+
+      - name: Default build excludes quarantined features
+        run: |
+          cargo check --locked --no-default-features --features in-process
+          cargo check --locked
+
+      - name: Explicit opt-in feature builds
+        run: |
+          cargo check --locked --no-default-features --features in-process,ensure
+          cargo check --locked --no-default-features --features in-process,minimize
+          cargo check --locked --no-default-features --features takeover,screen
+
+      - name: Default-feature rejection tests (ensure/screen features off)
+        run: |
+          set -o pipefail
+          timeout 300 cargo nextest run --locked --features tooling --lib --tests \
+            -E 'test(/^scenario_schema::(?:ensure_section_rejects_when_quarantined_feature_is_off|captures_reject_when_quarantined_screen_feature_is_off)$/)' \
+            --profile scheduled | tee scheduled-default-features.log
+
+      - name: Ensure opt-in tests (includes ensure-dependent settle/system_error tests)
+        # settle module is screen-gated, so the ensure-before-settle twin
+        # runs in this quarantined-features job with both opt-in features.
+        run: |
+          set -o pipefail
+          timeout 600 cargo nextest run --locked --features ensure,screen,tooling --lib --tests \
+            -E 'test(/^(?:ensure::|settle::ensure_applies_before_settle$|system_error::setup_panic_restores_handler_and_reports_setup_crash$)/)' \
+            --profile scheduled | tee scheduled-ensure.log
+
+      - name: Minimize opt-in tests
+        run: |
+          set -o pipefail
+          timeout 600 cargo nextest run --locked --features minimize,tooling --lib --tests \
+            -E 'test(/^minimize::/)' --profile scheduled | tee scheduled-minimize.log
+
+      - name: Captures/screen opt-in GPU tests
+        run: |
+          set -o pipefail
+          timeout 900 cargo nextest run --locked --features screen,tooling --lib --tests \
+            -E 'test(/^(captures_attestation|captures_events|captures_runtime|captures_schema)::/)' \
+            --profile scheduled | tee scheduled-captures.log
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: scheduled-quarantined-artifacts
+          path: |
+            target/bevy_playtest/
+            scheduled-default-features.log
+            scheduled-ensure.log
+            scheduled-minimize.log
+            scheduled-captures.log
           if-no-files-found: ignore
           retention-days: 14
 

@@ -1,5 +1,15 @@
 # Reference: failure minimizer (`bevy_playtest::minimize`)
 
+**Quarantined (non-default, opt-in `minimize` feature).** Enable
+`bevy_playtest = { ..., features = ["minimize"] }` to use this module;
+the default build does not compile it. It is not part of the battery or
+required CI path.
+
+Known limitation: signature matching can select `Crash` or the first
+violation including an informational warning, so a warning before the
+failure can let ddmin drop causal input. Fixing this is deferred until
+the minimizer is promoted; do not rely on it for certification.
+
 Shrinks a failing run's recorded input stream to a minimal reproducer
 using delta debugging (ddmin, per Zeller & Hildebrandt, 2002), and
 returns a ready-to-check-in regression scenario.

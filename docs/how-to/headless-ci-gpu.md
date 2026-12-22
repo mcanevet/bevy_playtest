@@ -72,8 +72,10 @@ GPU-reading machinery, and judges nothing structurally about the
 game's cameras. Structural liveness cannot see pixels anyway: a
 camera can be present, enabled, and writing — and still produce a
 black image (bad clear color, broken pipeline, empty scene). The
-remaining pixel-level machinery is the `screen` capture rig: with
-that feature the harness captures its own `Camera2d`'s frames for
+remaining pixel-level machinery is the quarantined, opt-in `screen`
+capture rig (non-default; scheduled GPU/captures job only, never in the
+battery or required path): with that feature the harness captures its
+own `Camera2d`'s frames for
 authored walkthrough captures (see
 [captures](../reference/report.md#captures)) — treat the
 pixels with the adapter's fidelity in mind: on the

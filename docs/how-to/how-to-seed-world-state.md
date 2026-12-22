@@ -1,5 +1,10 @@
 # Seed world state before the harness takes over
 
+> **Quarantined, opt-in feature.** `ensure` is behind the non-default
+> `ensure` feature and is not used by any required journey or the
+> battery. A build without the feature rejects any scenario carrying
+> `ensure` at load. Enable it explicitly only when you need seeding.
+
 You need the game to run FROM a state the game itself can never
 reach on its own: a resource at the edge of its range, a world
 that already contains the entity the invariant judges, a

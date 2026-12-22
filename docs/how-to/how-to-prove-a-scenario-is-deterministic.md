@@ -49,7 +49,8 @@ Limits and semantics:
 - Seeded bots and single-threaded execution pin bot RNG and engine thread
   scheduling. Game-owned OS randomness (`rand::rng()`, `getrandom`) and
   direct wall-clock/`SystemTime` reads are NOT universally intercepted;
-  the battery preloads a deterministic OS-randomness shim on Linux, but
+  the battery can preload an opt-in deterministic OS-randomness shim on Linux
+  (off by default), but
   in-process and plain takeover runs do not.
 - Its report records the applied seed in `schedule_shuffle_seed`; absent
   means canonical order.
