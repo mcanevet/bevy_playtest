@@ -92,18 +92,34 @@ pub use crate::sinks::ENV_ALLOW_MISSING_LOG_CAPTURE;
 /// (`detrng/shim.rs`), never by the takeover itself.
 pub const ENV_DETRNG_SEED: &str = "BEVY_PLAYTEST_DETRNG_SEED";
 
+/// Opt-in for the deterministic-randomness shim, read by the battery
+/// parent. The shim is OFF by default; set this (any non-empty value)
+/// to preload it on Linux. Listed as known so the child env contract
+/// accepts it if present.
+pub const ENV_DETRNG_ENABLE: &str = "BEVY_PLAYTEST_DETRNG_ENABLE";
+
 /// Opt-out for the deterministic-randomness shim, read by the battery
-/// parent. Listed as known so an inherited value is never rejected.
+/// parent (overrides the opt-in). Kept for explicit disabling and
+/// backwards compatibility; listed as known so an inherited value is
+/// never rejected.
 pub const ENV_DETRNG_DISABLE: &str = "BEVY_PLAYTEST_DETRNG_DISABLE";
 
-const KNOWN_ENV_VARS: [&str; 14] = [
+/// Internal marker path passed to the shim by the battery parent. The
+/// shim creates this file on its first `getrandom()` call, proving it
+/// was actually loaded and called (not merely preloaded).
+pub const ENV_DETRNG_MARKER: &str = "BEVY_PLAYTEST_DETRNG_MARKER";
+
+const KNOWN_ENV_VARS: [&str; 16] = [
     ENV_SCENARIO,
     ENV_REPORT,
     ENV_HEADLESS,
     ENV_ALLOW_MISSING_LOG_CAPTURE,
     ENV_DETRNG_SEED,
-    // Battery-parent opt-out for the shim; harmless if inherited.
+    // Battery-parent opt-in and opt-out for the shim; harmless if inherited.
+    ENV_DETRNG_ENABLE,
     ENV_DETRNG_DISABLE,
+    // Battery-parent shim-called marker path; harmless if inherited.
+    ENV_DETRNG_MARKER,
     // Test-selection var (set by the acceptance suite / CI matrix to
     // pick one fixture); inherited by the game process harmlessly.
     "BEVY_PLAYTEST_FIXTURE",
@@ -286,6 +302,7 @@ fn rerun_command(scenario_path: Option<&str>, report_path: Option<&str>) -> Opti
         ENV_SEED,
         ENV_LINT,
         ENV_DETRNG_SEED,
+        ENV_DETRNG_ENABLE,
         ENV_DETRNG_DISABLE,
         "BEVY_PLAYTEST_FIXTURE",
         crate::issues::ENV_ISSUES_FILE,
@@ -752,7 +769,9 @@ fn run_lint(
     // together). Belt-and-braces only up to run-start, which
     // re-resolves against the boot registry and stays authoritative
     // (R1-3/R1-8).
+    #[cfg(feature = "ensure")]
     let mut ensure_crashed = false;
+    #[cfg(feature = "ensure")]
     if scenario.ensure.is_some() {
         crate::driver::install_panic_hook();
         let guard = crate::sinks::try_acquire_run().ok();
@@ -779,7 +798,10 @@ fn run_lint(
             Err(_) => ensure_crashed = true,
         }
     }
+    #[cfg(feature = "ensure")]
     let probe_crashed = probe_crashed || ensure_crashed;
+    #[cfg(not(feature = "ensure"))]
+    let probe_crashed = probe_crashed;
     let mut report = crate::state::PlaytestReport::crashed_empty();
     // Lint mode is not a run: its status is the lint verdict (a boot
     // crash, no lint finding, or lint findings), not crate::verdict.
@@ -996,6 +1018,7 @@ fn progress_surface_probe_wanted(scenario: &crate::scenario::Scenario) -> bool {
 /// messages are the run's own (shared `resolve_entry`), so lint
 /// and run-start wording cannot drift; run-start re-resolves at
 /// boot and stays authoritative (R1-3/R1-8).
+#[cfg(feature = "ensure")]
 fn ensure_lint_probe(
     app: &mut App,
     scenario: &crate::scenario::Scenario,

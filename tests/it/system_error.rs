@@ -279,6 +279,7 @@ fn early_return_restores_handler_resource_absence_or_value() {
     );
 }
 
+#[cfg(feature = "ensure")]
 #[test]
 fn setup_panic_restores_handler_and_reports_setup_crash() {
     let _slot = common::run_slot();

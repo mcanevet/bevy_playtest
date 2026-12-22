@@ -394,6 +394,11 @@ takeover = [
     "snapshot",
 ]
 
+# QUARANTINED (non-default, opt-in only): captures/screen/render are
+# uncertain-value machinery, never part of the battery or required CI
+# path. They stay available behind explicit feature flags for the
+# scheduled opt-in GPU/captures jobs and the promotion gate.
+#
 # `render`: the render-sub-app presence gate GPU-reading consumers
 # attach on (`capture_rig::render_sub_app_present` — authored
 # captures under `screen` treat "no render pipeline" as "not
@@ -401,7 +406,8 @@ takeover = [
 # sub-apps and adds nothing to the game's world.
 render = ["dep:bevy_camera", "dep:bevy_render"]
 
-# Pixel evidence, which DOES add to the game's world:
+# QUARANTINED (non-default, opt-in only; scheduled GPU/captures job):
+# pixel evidence, which DOES add to the game's world:
 # - the capture rig (`capture_rig`): a global `ScreenshotCaptured`
 #   observer/sink wire routing landed frames to the authored-capture
 #   engine, plus the perceptual-hash helper the capture clear-trap
@@ -435,6 +441,17 @@ input-readers = ["in-process", "bevy_ecs/serialize"]
 # unifies it through the bevy meta-crate).
 snapshot = ["dep:bevy_world_serialization", "bevy_ecs/serialize"]
 
+
+# QUARANTINED (non-default, opt-in only): world-state seeding (`ensure`).
+# Kept because it may be useful, but no required journey uses it; the
+# scenario schema still parses `ensure` and rejects it loudly when this
+# feature is off. Promotion requires a journey that uses it.
+ensure = []
+
+# QUARANTINED (non-default, opt-in only): failure minimizer. Its
+# signature matching is known to be unreliable; fix it only if it is
+# promoted (see the minimizer reference and the promotion gate).
+minimize = []
 
 # Internal seam for the unpublished tooling workspace crate (benchmark,
 # evaluation, sweep, fuzz). Not part of the documented public API.

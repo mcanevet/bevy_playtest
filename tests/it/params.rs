@@ -100,6 +100,17 @@ fn battery_bot_overrides_stamp_the_report() {
 #[test]
 fn builtin_scenario_applies_external_bot_overrides_seed_in_child_and_summary() {
     let _slot = common::run_slot();
+    struct RestoreDetrng;
+    impl Drop for RestoreDetrng {
+        fn drop(&mut self) {
+            // SAFETY: test env mutation, serialized by the run slot.
+            unsafe { std::env::remove_var(bevy_playtest::battery::ENV_DETRNG_ENABLE) };
+        }
+    }
+    let _restore_detrng = RestoreDetrng;
+    // The determinism shim is opt-in; enable it for this seed-stamping pin.
+    // SAFETY: test env mutation, serialized by the run slot.
+    unsafe { std::env::set_var(bevy_playtest::battery::ENV_DETRNG_ENABLE, "1") };
     let overrides = parse_env_params(r#"{"bot_overrides":{"seed":77}}"#).unwrap();
     let report = run_with_config(&BatteryConfig {
         binary: env!("CARGO_BIN_EXE_takeover_demo").to_string(),

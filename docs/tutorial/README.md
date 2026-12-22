@@ -163,9 +163,10 @@ Bot input itself is deterministic by construction (authored scripted
 timelines or the explorer scheduler), while game-side randomness and
 wall-clock reads are not controlled by the bot seed. The default
 scheduler makes no seed-based choices given the same observed state and
-history. The Linux shim (currently on by default in battery runs) can
-vary calls to the intercepted `getrandom` symbol, so an unchanged game
-can still produce a different verdict. The harness does not currently
+history. The Linux shim is opt-in (off by default; enable with
+`BEVY_PLAYTEST_DETRNG_ENABLE=1`) and when enabled can vary calls to
+the intercepted `getrandom` symbol, so an unchanged game can still
+produce a different verdict. The harness does not currently
 certify determinism; see
 [deterministic boot](../reference/deterministic-boot.md) for causes and
 game-side fixes.

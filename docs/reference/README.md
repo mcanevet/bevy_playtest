@@ -19,10 +19,11 @@ Public API surface for integrators.
 - [DynamicWorld snapshots](dynamic-world-snapshots.md) — opt-in,
   reflect-complete world snapshot/restore with digest verification, input
   replay fallback, and `snapshot_replay` provenance
-- [Minimizer](minimize.md) — delta-debug a failing run's recorded
-  inputs down to a load-bearing minimum plus a check-in-ready
-  regression scenario; hold-duration recovery, signature matching,
-  honest-refusal semantics, and budget discipline
+- [Minimizer](minimize.md) (quarantined, opt-in `minimize` feature) —
+  delta-debug a failing run's recorded inputs down to a load-bearing
+  minimum plus a check-in-ready regression scenario; hold-duration
+  recovery, signature matching, honest-refusal semantics, and budget
+  discipline. Non-default; known signature-matching limitations.
 - [Environment variables](environment.md) — every `BEVY_PLAYTEST_*`
   var, and which side of a battery run reads it
 - [SurfaceEntry schema](surface-entry-schema.md) — the
@@ -197,8 +198,10 @@ Public API surface for integrators.
   rule (`render_liveness` violation and report field) was removed
   by the discovery-shrink audit: it never caught a benchmark or
   scenario-level bug, and structural camera checks cannot see
-  pixels anyway. The `render` feature survives as a dependency
-  gate only: its render-sub-app presence probe
+  pixels anyway. The `render`/`screen` features are quarantined
+  (non-default, opt-in, scheduled only, never in the battery or
+  required path). `render` survives as a dependency gate only: its
+  render-sub-app presence probe
   (`capture_rig::render_sub_app_present`) lets GPU-reading
   consumers such as authored captures attach only when a render
   pipeline exists ("not evaluated", never "healthy"); see the

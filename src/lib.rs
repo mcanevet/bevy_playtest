@@ -9,6 +9,7 @@ pub mod battery;
 mod digest;
 pub mod discovery;
 mod driver;
+#[cfg(feature = "ensure")]
 mod ensure;
 mod enums;
 #[allow(dead_code)]
@@ -19,6 +20,7 @@ mod input;
 mod invariant_eval;
 mod issues;
 mod junit;
+#[cfg(feature = "minimize")]
 pub mod minimize;
 mod motion_compile;
 mod oracle;

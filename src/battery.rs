@@ -730,7 +730,8 @@ pub(crate) fn run_with_duration(
     // scenario's seed, so every member of a seed sweep gets its own OS
     // randomness too.
     let effective = effective_seeds(config);
-    let randomness = match detrng_decision(&scenario_arg, effective.first().copied()) {
+    let detrng_marker = dir.join("detrng.marker");
+    let mut randomness = match detrng_decision(&scenario_arg, effective.first().copied()) {
         Ok((so, seed)) => {
             // APPENDED to an inherited LD_PRELOAD: some preloads (e.g.
             // sanitizer runtimes) must come first, and interposition still
@@ -746,7 +747,8 @@ pub(crate) fn run_with_duration(
                 _ => std::ffi::OsString::from(so),
             };
             cmd.env("LD_PRELOAD", preload)
-                .env(crate::plugin::ENV_DETRNG_SEED, seed.to_string());
+                .env(crate::plugin::ENV_DETRNG_SEED, seed.to_string())
+                .env(crate::plugin::ENV_DETRNG_MARKER, &detrng_marker);
             format!("intercepted getrandom() (LD_PRELOAD), seed {seed}")
         }
         Err(reason) => format!("not intercepted: {reason}"),
@@ -894,6 +896,11 @@ pub(crate) fn run_with_duration(
         });
     }
 
+    // Shim proof: a preloaded shim that was never called (no marker
+    // file) did not intercept anything; do not stamp "intercepted".
+    if randomness.starts_with("intercepted ") && !detrng_marker.is_file() {
+        randomness = "not intercepted: shim loaded but getrandom() was never called".to_string();
+    }
     // Randomness decision: stamped on every battery report.
     report.randomness = Some(randomness);
     // Source-scan honesty fields: stamped only when the scan-hit
@@ -1075,9 +1082,10 @@ fn write_run_artifacts(report: &mut PlaytestReport, scenario: &str, seeds: &[u64
     }
 }
 
-/// Opt-out for the deterministic-randomness shim (re-exported from
-/// [`crate::plugin`], where the takeover's known-variable list uses it).
-pub use crate::plugin::ENV_DETRNG_DISABLE;
+/// Opt-in/opt-out for the deterministic-randomness shim (re-exported
+/// from [`crate::plugin`], where the takeover's known-variable list
+/// uses them). The shim is off by default; set `ENV_DETRNG_ENABLE`.
+pub use crate::plugin::{ENV_DETRNG_DISABLE, ENV_DETRNG_ENABLE};
 
 /// Path of the deterministic-randomness shim built by `build.rs`
 /// (empty when it could not be built for this target).
@@ -1091,6 +1099,11 @@ fn detrng_decision(
 ) -> Result<(&'static str, u64), String> {
     if std::env::var_os(ENV_DETRNG_DISABLE).is_some() {
         return Err(format!("disabled by {ENV_DETRNG_DISABLE}"));
+    }
+    if std::env::var_os(ENV_DETRNG_ENABLE).is_none() {
+        return Err(format!(
+            "opt-in disabled (set {ENV_DETRNG_ENABLE} to preload the Linux shim)"
+        ));
     }
     if !cfg!(target_os = "linux") {
         // Platform support, not an interception failure: the child never

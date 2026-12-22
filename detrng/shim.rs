@@ -22,13 +22,16 @@
 
 #![no_std]
 
-use core::sync::atomic::{AtomicU64, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 unsafe extern "C" {
     fn getenv(name: *const u8) -> *const u8;
     fn getpid() -> i32;
     fn gettid() -> i32;
     fn __errno_location() -> *mut i32;
+    fn open(path: *const u8, flags: i32, mode: u32) -> i32;
+    fn write(fd: i32, buf: *const u8, count: usize) -> isize;
+    fn close(fd: i32) -> i32;
 }
 
 const EINVAL: i32 = 22;
@@ -40,6 +43,33 @@ static SEED_PLUS_ONE: AtomicU64 = AtomicU64::new(0);
 /// Stream positions (8-byte words handed out): main thread, others.
 static MAIN_COUNTER: AtomicU64 = AtomicU64::new(0);
 static OTHER_COUNTER: AtomicU64 = AtomicU64::new(0);
+/// Set once the marker file has been written (or attempted), so only
+/// the first getrandom() call touches the filesystem.
+static MARKER_WRITTEN: AtomicBool = AtomicBool::new(false);
+
+/// Write the battery's marker file on first use, proving the shim was
+/// actually loaded and called (not merely placed in LD_PRELOAD).
+fn mark_called() {
+    if MARKER_WRITTEN.swap(true, Ordering::Relaxed) {
+        return;
+    }
+    // SAFETY: NUL-terminated name; result is null or a C string owned
+    // by the environment.
+    let ptr = unsafe { getenv(b"BEVY_PLAYTEST_DETRNG_MARKER\0".as_ptr()) };
+    if ptr.is_null() {
+        return;
+    }
+    // O_WRONLY | O_CREAT | O_TRUNC = 1 | 64 | 512; mode 0600.
+    // SAFETY: ptr is the NUL-terminated marker path from the env.
+    let fd = unsafe { open(ptr, 1 | 64 | 512, 0o600) };
+    if fd >= 0 {
+        let msg = b"called\n";
+        // SAFETY: valid buffer of msg.len() bytes written to fd.
+        let _ = unsafe { write(fd, msg.as_ptr(), msg.len()) };
+        // SAFETY: closing the fd we just opened.
+        unsafe { close(fd) };
+    }
+}
 
 fn seed() -> u64 {
     let cached = SEED_PLUS_ONE.load(Ordering::Relaxed);
@@ -78,6 +108,7 @@ fn splitmix64(mut z: u64) -> u64 {
 /// `buf` must be valid for `len` bytes of writes (the C contract).
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn getrandom(buf: *mut u8, len: usize, flags: u32) -> isize {
+    mark_called();
     if flags & !KNOWN_FLAGS != 0 {
         // SAFETY: errno is thread-local storage owned by libc.
         unsafe { *__errno_location() = EINVAL };

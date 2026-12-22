@@ -1502,8 +1502,9 @@ Two timing facts worth encoding in the first scenario draft:
 
 The `captures` list authors screenshot moments for the generated
 walkthrough: each entry describes WHEN a capture fires and HOW its
-PNG lands on disk. The whole surface requires the
-`screen` cargo feature (default-off); a build without
+PNG lands on disk. The whole surface requires the quarantined,
+non-default `screen` cargo feature (opt-in; scheduled opt-in job only,
+never in the battery or required CI path). A build without
 the feature REJECTS any scenario that authors captures at load —
 parsed-but-never-fired captures would silently vanish as missing
 PNGs, and the harness refuses to guess (see
@@ -1849,9 +1850,13 @@ informational mismatches; recall measured on the healthy-phase
 breakout patches) before any separate decision to promote it to
 gating.
 
-## World-state seeding (`ensure`, the walkthrough build)
+## World-state seeding (`ensure`, quarantined opt-in feature)
 
-The `ensure` section seeds world state before the harness hands
+The `ensure` section requires the quarantined, non-default `ensure`
+cargo feature (no required journey uses it; the battery and required
+CI path do not include it). A build without the feature REJECTS any
+scenario carrying `ensure` at load. When enabled, the `ensure` section
+seeds world state before the harness hands
 control to the game: it plants resources, spawns entities, and
 patches existing ones, all through the reflected-type vocabulary
 the invariants already use. Seeded state is GAME state in every

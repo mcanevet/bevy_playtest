@@ -135,9 +135,9 @@ on more than its seed:
 - **OS-seeded randomness** (mines): the minefield is shuffled with
   `rand::rng()`, seeded from the operating system, so every process
   gets a different board, so mines targets M2 and M4 varied from run to
-  run in this baseline. On Linux the battery now makes this repeatable
-  per seed (a preloaded `getrandom()` shim; see the README), so later
-  baselines no longer carry this noise.
+  run in this baseline. On Linux the battery can make this repeatable
+  per seed when the opt-in preloaded `getrandom()` shim is enabled (off
+  by default; see the README), so later baselines can avoid this noise.
   (alien_cake_addict only seeds its RNG when `GITHUB_ACTIONS=true`;
   its targets are passive, so it matched anyway.)
 - **Background loading** (loading_screen): a level is ready once its

@@ -11,9 +11,11 @@ says who reads the variable.
 | `BEVY_PLAYTEST_REPORT` | child | Report output path (default `<scenario>.report.json`) |
 | `BEVY_PLAYTEST_HEADLESS` | child | Assert headlessness without running a scenario: no window, no display needed when `PlaytestDefaultPlugins` removes winit; `RenderPlugin` still needs a GPU adapter (hardware or lavapipe) |
 | `BEVY_PLAYTEST_ALLOW_MISSING_LOG_CAPTURE` | child | Silence the lost-log-capture warning/violation (the report fields and fail-closed `Inconclusive` remain) |
-| `BEVY_PLAYTEST_SEED` | child | Override the loaded scenario's `bot.seed` (after loading). Pair with `BEVY_PLAYTEST_SCENARIO` (the seed var alone leaves the takeover inert). The default scheduler makes no seed-based choices given the same observed state and history; the Linux shim (default in battery runs) can vary intercepted `getrandom` calls |
+| `BEVY_PLAYTEST_SEED` | child | Override the loaded scenario's `bot.seed` (after loading). Pair with `BEVY_PLAYTEST_SCENARIO` (the seed var alone leaves the takeover inert). The default scheduler makes no seed-based choices given the same observed state and history; the opt-in Linux shim (off by default) can vary intercepted `getrandom` calls when enabled |
+| `BEVY_PLAYTEST_DETRNG_ENABLE` | parent | Opt in to the Linux deterministic-randomness shim: when set (any non-empty value), the battery preloads it; off by default |
 | `BEVY_PLAYTEST_DETRNG_SEED` | child (shim reads it) | Internal: deterministic-randomness shim seed; the battery parent sets it on the child from the scenario seed |
-| `BEVY_PLAYTEST_DETRNG_DISABLE` | parent | Internal: the battery parent reads it to skip preloading the shim on Linux |
+| `BEVY_PLAYTEST_DETRNG_MARKER` | child (shim writes it) | Internal: marker path the shim creates on its first `getrandom()` call; the battery uses it to prove the shim was called before reporting interception |
+| `BEVY_PLAYTEST_DETRNG_DISABLE` | parent | Internal/back-compat: the battery parent reads it to skip preloading the shim on Linux; it overrides `BEVY_PLAYTEST_DETRNG_ENABLE` |
 | `BEVY_PLAYTEST_SOURCE_ROOT` | parent → child | Point the explorer's source scan (its `code` evidence tier) at a non-standard source root. The explorer scans at runtime in the game child; the battery parent forwards this variable to the child when set. Also accepted when set directly on a takeover process |
 | `BEVY_PLAYTEST_SOURCE_SCAN_DISABLE` | parent → child | Set to `1` to disable the explorer's source scan, leaving only the declared/learned/hittable/blind tiers (see [the README](../../README.md#what-watches-a-run)). Forwarded by the battery parent to the child; also accepted directly on a takeover process |
 | `BEVY_PLAYTEST_SUMMARY` | parent | Opt-out for the battery parent's compact end-of-run summary artifacts: default ON. Each battery run writes a unique `target/bevy_playtest/run-<pid>-<nanos>-<seq>/{summary.md,report.json}` pair atomically, prints a short `playtest summary: <unique summary path>` line, and includes the compact summary in failing-test panic messages. Set to `0` to suppress both the parent-side summary file/line and the persisted report JSON copy (the returned report, verdict, exit code, and failure-message summary are unchanged; legacy fixed-path artifacts are still cleaned). See [the battery reference](battery.md#human-run-summary). Under plain `cargo test`, passing-test stdout is captured — read the unique summary path, or pair with `-- --nocapture`; under cargo-nextest, read the unique file or pass `--success-output` (`-S`) and/or `--failure-output`; under Bazel, the paths live in the sandbox, or pass `--test_output=all` plus `--test_arg=--nocapture` to surface the short line |
@@ -29,7 +31,7 @@ child's environment and then sets the child-side variables explicitly:
 `BEVY_PLAYTEST_SCENARIO`, `BEVY_PLAYTEST_REPORT`, the optional seed and
 params overrides, the forwarded `BEVY_PLAYTEST_SOURCE_ROOT` /
 `BEVY_PLAYTEST_SOURCE_SCAN_DISABLE` knobs, and the determinism-shim
-seed. It also isolates the child in a fresh throwaway cwd with a fresh
+seed and marker when the shim is opted in. It also isolates the child in a fresh throwaway cwd with a fresh
 `HOME` and fresh XDG data/config/cache save directory, supervises it
 under one parent-owned deadline in its own Unix process group (killing
 the group so grandchildren are reaped), and retains only a capped tail

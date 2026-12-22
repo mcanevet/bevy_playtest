@@ -692,6 +692,7 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
 /// the next tick is driven or scored). Patch zero-select stays the
 /// ONE apply-time rejection (gate 3, world-content); the caller turns
 /// the error into the Rejected stub.
+#[cfg(feature = "ensure")]
 fn apply_ensure_plan(
     app: &mut App,
     plan: &[crate::ensure::ResolvedEntry],
@@ -1292,6 +1293,7 @@ fn run_scenario_guarded(
     // the entry, applying NOTHING (belt-and-braces with lint: the
     // run boot's registry can diverge from lint's warm-up boot,
     // R1-3/R1-8).
+    #[cfg(feature = "ensure")]
     let ensure_plan: Option<Vec<crate::ensure::ResolvedEntry>> = match &scenario.ensure {
         Some(ensure) => {
             let registry_arc = app
@@ -1311,8 +1313,11 @@ fn run_scenario_guarded(
     // T1 seed application state: the flag flips after the i=0
     // iteration applies the plan (between frame 0 and tick 1 —
     // post-Startup, pre-scored-frames, sec. 13.2).
+    #[cfg(feature = "ensure")]
     let mut ensure_pending = ensure_plan.is_some();
+    #[cfg(feature = "ensure")]
     let mut ensured_echo: Option<crate::state::EnsuredBlock> = None;
+    #[cfg(feature = "ensure")]
     let mut ensure_apply_error: Option<ScenarioError> = None;
     // Explorer v2 place archive (recorder doctrine: driver-side state
     // beside the loop, present only for explorer bot runs).
@@ -1546,6 +1551,7 @@ fn run_scenario_guarded(
                 // `i == 0` branch (after the first update, before tick 1
                 // / settle). Rejection aborts the whole episode before
                 // any scored frame, exactly like the loop path.
+                #[cfg(feature = "ensure")]
                 if ensure_pending {
                     ensure_pending = false;
                     match apply_ensure_plan(
@@ -1703,6 +1709,7 @@ fn run_scenario_guarded(
                 // the unrecorded prelude (after its first update, before
                 // settle) — so this branch does not fire there, and
                 // recorded frame 0 is the first POST-settle tick.
+                #[cfg(feature = "ensure")]
                 if i == 0 && ensure_pending {
                     ensure_pending = false;
                     match apply_ensure_plan(
@@ -2538,6 +2545,7 @@ fn run_scenario_guarded(
     // rejects WITHOUT an ensured block — the echo was never
     // populated. This is the union-or-nothing half that lint can
     // only advise on (world-content, R1-5).
+    #[cfg(feature = "ensure")]
     if let Some(err) = ensure_apply_error.take() {
         return Err(err);
     }
@@ -3050,7 +3058,10 @@ fn run_scenario_guarded(
         // The seeded-run echo lands ONLY when the scenario carried
         // an ensure section AND every entry applied (an aborted
         // apply produces no report with this key — T-ENSURE-3).
+        #[cfg(feature = "ensure")]
         ensured: ensured_echo,
+        #[cfg(not(feature = "ensure"))]
+        ensured: None,
     };
     for oracle in &mut oracles {
         oracle.contribute(&mut report);

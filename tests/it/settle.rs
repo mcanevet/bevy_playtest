@@ -417,6 +417,7 @@ fn panic_during_recorded_run_reports_run_phase() {
 /// the settle phase hit the deadline (`settle_deadline` finding,
 /// status Fail), and this twin FAILED at status Pass. Restored:
 /// GREEN.
+#[cfg(feature = "ensure")]
 #[test]
 fn ensure_applies_before_settle() {
     let _slot = common::run_slot();

@@ -1049,3 +1049,30 @@ fn timeout_bound_applies_unconditionally_and_roundtrips() {
     assert_eq!(s.liveness.timeout_s, 2.0);
     validate_scenario(&s).expect("default valid on long run");
 }
+
+#[cfg(not(feature = "ensure"))]
+#[test]
+fn ensure_section_rejects_when_quarantined_feature_is_off() {
+    let mut json = minimal_scenario("explorer");
+    json["ensure"] = serde_json::json!({"entries":[{"name":"x","op":{"resource":{
+        "resource":"Whatever","value":{}}}}]});
+    let s = parse(json);
+    let err = validate_scenario(&s).unwrap_err().to_string();
+    assert!(
+        err.contains("`ensure` feature") && err.contains("quarantined"),
+        "default build must reject ensure with the opt-in feature reason: {err}"
+    );
+}
+
+#[cfg(not(feature = "screen"))]
+#[test]
+fn captures_reject_when_quarantined_screen_feature_is_off() {
+    let mut json = minimal_scenario("explorer");
+    json["captures"] = serde_json::json!([{"tag":"shot","frame":0}]);
+    let s = parse(json);
+    let err = validate_scenario(&s).unwrap_err().to_string();
+    assert!(
+        err.contains("`screen` feature"),
+        "default build must reject captures with the opt-in feature reason: {err}"
+    );
+}

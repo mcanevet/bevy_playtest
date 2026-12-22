@@ -72,7 +72,9 @@ harness-detected categories:
 
 ## The Linux `getrandom` shim, and what it does not cover
 
-On Linux the battery preloads a tiny shim (`LD_PRELOAD`) whose
+On Linux the deterministic-randomness shim is **opt-in** and off by
+default. Set `BEVY_PLAYTEST_DETRNG_ENABLE=1` in the battery parent's
+environment to preload the tiny shim (`LD_PRELOAD`) whose
 `getrandom()` is seeded from the scenario seed, making the game's
 OS-seeded randomness repeatable across runs. Honest boundaries:
 
@@ -89,9 +91,12 @@ OS-seeded randomness repeatable across runs. Honest boundaries:
   game process that asks the OS for randomness, networking crypto
   included, so it is test-build-only by construction;
   `BEVY_PLAYTEST_DETRNG_DISABLE=1` opts the battery out.
-- **Honest reporting** — a shim build failure (cross builds with a
-  custom target linker may fail the plain-`rustc` build) leaves the
-  run proceeding without interception; the report's `randomness`
-  field says whether interception happened, or why not (platform not supported,
-  the opt-out, a shim that failed to build — in-process runs simply
-  leave the field absent).
+- **Honest reporting + marker proof** — the battery sets a marker
+  path; the shim writes that marker on its first `getrandom()` call.
+  The report's `randomness` field says interception happened only when
+  the marker exists; otherwise it says why not (default opt-in off,
+  platform not supported, disabled, a shim that failed to build, or
+  loaded-but-never-called — in-process runs simply leave the field
+  absent). A shim build failure (cross builds with a custom target
+  linker may fail the plain-`rustc` build) leaves the run proceeding
+  without interception.
