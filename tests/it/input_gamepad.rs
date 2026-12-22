@@ -381,3 +381,38 @@ fn scripted_gamepad_scenario_runs_clean() {
         report.violations
     );
 }
+
+// ---------------------------------------------------------------------------
+// T-gm-1: fleet rejection twin (the scroll precedent)
+// ---------------------------------------------------------------------------
+
+/// Load-rejection helper (the `multi_bots.rs` shape): either stage
+/// counts, but EVERY needle must appear in the message.
+fn assert_load_rejects(json: &str, needles: &[&str]) {
+    let text = match serde_json::from_str::<Scenario>(json) {
+        Ok(s) => bevy_playtest::scenario::validate_scenario(&s)
+            .expect_err("accepted - the guard must reject")
+            .to_string(),
+        Err(e) => e.to_string(),
+    };
+    for needle in needles {
+        assert!(
+            text.contains(needle),
+            "rejection must contain '{needle}': {text}"
+        );
+    }
+}
+
+/// T-gm-1 (RED twin): v1 multi-bot drives keyboards only; a `bots`
+/// entry carrying gamepad inputs must reject at load NAMING THE
+/// ENTRY and the offending list - loud refusal over silent
+/// single-owner arbitration, the same fleet guard family the scroll
+/// twins pinned per-kind (`t_multi_5_rejects_scripted_mouse_scrolls_
+/// entry`).
+#[test]
+fn t_gm_1_rejects_scripted_gamepad_entry_in_fleets() {
+    assert_load_rejects(
+        r#"{"bots":[{"type":"scripted","key_presses":[{"frame":1,"key":"w"}],"gamepad_buttons":[{"frame":2,"button":"south"}]},{"type":"scripted","key_presses":[{"frame":1,"key":"s"}]}],"duration_s":0.5,"tps":60}"#,
+        &["bots entry 0", "gamepad"],
+    );
+}

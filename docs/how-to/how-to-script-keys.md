@@ -46,3 +46,23 @@ An omitted `keys` keeps the explorer's code/bound/blind tiers; an
 explicit list (even empty) narrows keys to those names. An explicitly
 empty `mouse_buttons` opts out of clicks. A fully empty surface is
 rejected at load (a bot that can do nothing is a vacuous run).
+
+For co-op — TWO or more scripted players on one keyboard (each with
+its own frame-indexed schedule, merged onto one input stream) — use a
+`bots` list instead of the singular `bot`; entries are
+`scripted`-only in v1:
+
+```json
+"bots": [
+  { "type": "scripted",
+    "key_presses": [ { "frame": 0, "key": "d", "hold_frames": 60 } ] },
+  { "type": "scripted",
+    "key_presses": [ { "frame": 0, "key": "right", "hold_frames": 60 } ] }
+]
+```
+
+The two forms are mutually exclusive (declaring both rejects at load).
+See
+[Multi-bot scenarios](../reference/scenario-schema.md#multi-bot-scenarios-bots)
+in the schema reference for the full grammar, the entry restrictions,
+and the load-time rejections.

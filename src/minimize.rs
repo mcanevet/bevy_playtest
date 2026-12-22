@@ -309,10 +309,18 @@ pub fn replay_scenario_with_inputs(
     if duration_s.is_finite() && duration_s > 0.0 {
         regression.liveness.timeout_s = regression.liveness.timeout_s.min(duration_s);
     }
+    // R2 (memo §6): single-bot regression reconstruction — the
+    // input-minimizer operates on ONE stream of labeled inputs,
+    // so the regression replay is the SINGULAR-bot form. A
+    // multi-bot scenario reaching here means a caller bypassed
+    // the `MultiBotNotSupported` rejection upstream; fail loudly
+    // rather than reconstructing a silent single-bot forgery of
+    // a co-op script (the ddmin surface REJECTS multi-bot with
+    // its own error arm before ever calling here).
     let bot = regression
         .bot
         .as_mut()
-        .expect("replay_scenario: validated scenarios declare a bot");
+        .expect("replay_scenario: multi-bot scenarios were rejected before reaching here (MinimizeError::MultiBotNotSupported)");
     bot.bot_type = crate::enums::BotType::Scripted;
     bot.key_presses = inputs.key_presses.clone();
     bot.mouse_clicks = inputs.mouse_clicks.clone();
@@ -389,6 +397,14 @@ pub enum MinimizeError {
     /// setup). Distinct from a clean pass: a broken candidate tells
     /// us nothing about the signature.
     Scenario(ScenarioError),
+    /// The scenario being minimized is MULTI-BOT (a `bots` fleet).
+    /// v1 minimization operates on ONE labeled input stream; a
+    /// co-op script (per-bot streams, possible same-key overlaps
+    /// that make labels ambiguous) cannot be honestly collapsed
+    /// to a single-bot replay. LOUD by design (R2, memo §6):
+    /// never silently collapse a fleet into `bot` — the author
+    /// must restate the minimized failure as a single-bot scenario.
+    MultiBotNotSupported,
 }
 
 impl std::fmt::Display for MinimizeError {
@@ -405,6 +421,11 @@ impl std::fmt::Display for MinimizeError {
                  mouse inputs)"
             ),
             Self::Scenario(e) => write!(f, "{e}"),
+            Self::MultiBotNotSupported => write!(
+                f,
+                "multi-bot scenarios ('bots' fleets) are not minimizable in v1 — \
+                 restate the minimized failure as a single-bot scenario"
+            ),
             Self::BudgetExhaustedBeforeHonorCheck => {
                 write!(f, "max_replays is zero: even the honor check cannot run")
             }
@@ -488,6 +509,14 @@ pub fn minimize_failure_with_budget(
     signature: Option<FailureSignature>,
     max_replays: usize,
 ) -> Result<MinimizeOutcome, MinimizeError> {
+    // R2 (memo §6): multi-bot scenarios are REJECTED loudly — the
+    // input-minimizer operates on ONE stream of labeled inputs,
+    // and a fleet's per-bot streams (with possible same-key
+    // overlaps) cannot be honestly collapsed into a single-bot
+    // replay. This is the gate; everything below assumes `bot`.
+    if scenario.is_multi_bot() {
+        return Err(MinimizeError::MultiBotNotSupported);
+    }
     let sig = signature.or_else(|| FailureSignature::of(report)).ok_or(
         MinimizeError::NotReproducible {
             signature: FailureSignature::Crash,

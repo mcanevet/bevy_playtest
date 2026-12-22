@@ -524,15 +524,18 @@ fn removed_bot_policy_rejects_as_unknown_field() {
 }
 
 #[test]
-fn removed_fleet_and_parameterization_fields_reject_as_unknown_fields() {
-    for field in ["bots", "preset", "params", "bot_overrides"] {
-        let mut scenario = minimal_scenario("explorer");
-        scenario[field] = serde_json::json!({});
-        let err = serde_json::from_value::<Scenario>(scenario)
-            .expect_err("removed fleet/parameterization field must fail strict deserialization");
-        assert!(
-            err.to_string().contains(field),
-            "serde error must name the removed field '{field}': {err}"
-        );
-    }
+fn removed_bot_overrides_rejects_as_unknown_field() {
+    let err = serde_json::from_str::<bevy_playtest::scenario::ScenarioOverrides>(
+        r#"{"bot_overrides":{"seed":7}}"#,
+    )
+    .expect_err("removed bot_overrides layer must fail strict deserialization");
+    assert!(err.to_string().contains("unknown field"), "{err}");
+    assert!(err.to_string().contains("bot_overrides"), "{err}");
+
+    let mut scenario = minimal_scenario("scripted");
+    scenario["bot_overrides"] = serde_json::json!({"seed": 7});
+    let err = serde_json::from_value::<Scenario>(scenario)
+        .expect_err("removed scenario bot_overrides field must fail strict deserialization");
+    assert!(err.to_string().contains("unknown field"), "{err}");
+    assert!(err.to_string().contains("bot_overrides"), "{err}");
 }

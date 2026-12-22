@@ -24,6 +24,7 @@ pub mod minimize;
 mod motion_compile;
 mod oracle;
 pub(crate) mod oracles;
+mod params;
 #[cfg(feature = "takeover")]
 pub mod plugin;
 pub(crate) mod progress;

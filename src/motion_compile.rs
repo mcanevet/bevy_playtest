@@ -8,8 +8,8 @@
 //! count, embed a magic pixel constant). The compile forms move
 //! that arithmetic into the harness while keeping the driver's
 //! consumption path BIT-IDENTICAL: a compiled entry produces the
-//! exact stream an author could have written by hand, so
-//! scenario determinism, the winit-parity timing, and every existing pin
+//! exact stream an author could have written by hand, so fleet
+//! determinism, the winit-parity timing, and every existing pin
 //! are untouched (additive grammar; old scenarios parse as before).
 //!
 //! Compilation happens ONCE at scenario load ([`compile_into_

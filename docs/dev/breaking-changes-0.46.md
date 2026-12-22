@@ -32,7 +32,7 @@ settle prelude types are unchanged.
 | `bevy_playtest::rules::*` | Use `bevy_playtest::report::{Rule, FindingRule}`. |
 | `bevy_playtest::junit::*` | Use `bevy_playtest::report::{xml_escape, reports_to_junit}`. |
 | `bevy_playtest::issues::*` | Removed with the issue DB / mint / flock subsystem. |
-| `bevy_playtest::params::*` and scenario parameterization/fleet fields (`preset`, `params`, `bots`, `bot_overrides`) | Removed with the parameterization/fleet/bot-override subsystem; no replacement. Unknown scenario fields reject via `deny_unknown_fields`, and `BEVY_PLAYTEST_PARAMS` is rejected. |
+| `bevy_playtest::params::*` | Use `bevy_playtest::scenario::*` (the scenario loader re-exports the params surface). |
 | `bevy_playtest::settle::*` | Use `bevy_playtest::scenario::*` or the existing root re-exports `bevy_playtest::{Pass, PlaytestSettleReady, ReplayPass}`. |
 | `bevy_playtest::motion_compile::*` | Use `bevy_playtest::scenario::compile_into_deltas`. |
 | `bevy_playtest::driver::*` | Module is private; use root `bevy_playtest::run_scenario`. |
