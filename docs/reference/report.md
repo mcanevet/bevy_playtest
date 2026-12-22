@@ -124,17 +124,17 @@
   entries under EXACTLY the context the child's verdict used, never
   a drifted approximation. A `log_error` with `phase: "prelude"` is
   informational only when this flag is `false`.
-- `scenario_name`: the scenario's `name` as the run loaded it
-  (absent for an unnamed scenario)
+- `scenario_name`: the scenario's `name` as the run loaded it, after
+  parameter substitution (absent for an unnamed scenario)
 - `schema_version`, `frame_count`, `tps`, `simulated_duration_s`,
   `wall_time_s` (the recorded run's wall-clock time; on a
   `settle_assets: true` scenario it measures RECORDED-run time only —
   the settle prelude is excluded, so a settle timeout may consume up to
   the authored deadline without appearing in `wall_time_s`), `error`
 - `effective_seeds` (battery runs only, omitted when empty): the
-  effective bot seed after precedence (`seed_override` >
-  scenario/builtin seed), matching the summary verdict line and
-  failure-message summary
+  effective bot seed(s) after precedence (`seed_override` >
+  scenario/builtin seed), matching the
+  summary verdict line and failure-message summary
 - `battery_report_path` (battery runs only, omitted when summary output
   is opted out or the stable report write failed): the exact
   `target/bevy_playtest/run-<pid>-<nanos>-<seq>/report.json` path this
@@ -331,6 +331,15 @@
 - `required_journey`: `true` when the scenario declared `"required":
   true` (a required journey)
 - `scenario_source`: `"file"`, `"builtin_smoke"`, or `"builtin_battery"`
+- `effective_params` (absent when not applicable; present only when a
+parameterization feature was actually involved — a preset named, document
+`params` declared, or an external layer supplied): the merged effective
+parameters of the run, so a parameterized run is reproducible from its own
+report without the scenario file or the invocation. Carries `preset` (the
+contributing bundle's name, when one did), `params` (the merged map — every
+recorded key substituted at least one token; unused keys reject at load), and
+`sources` (per-key provenance: `preset`, `scenario`, or `external`). Absence means "not parameterized", never
+"empty parameters" (see [Parameterization](scenario-schema.md#parameterization-params-preset-external-layer))
 - `log_capture_available` (absent when not applicable; `log_capture_available: false` also produces a
   `log_capture_lost` violation and makes a log/panic-gated run
   `Inconclusive` (`evidence lost`) — see the

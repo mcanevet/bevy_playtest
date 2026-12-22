@@ -396,6 +396,7 @@ pub fn run_evaluation(
                 scenario: BUILTIN_BATTERY.to_string(),
                 timeout_secs: 900,
                 seed_override: Some(seed),
+                params_override: None,
             },
             Some(duration_s),
         );

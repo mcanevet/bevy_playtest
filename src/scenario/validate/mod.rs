@@ -163,7 +163,10 @@ pub fn validate_scenario(scenario: &Scenario) -> Result<(), ScenarioError> {
         // copy for the same load-time contract).
         None => {
             let mut scratch = scenario.clone();
-            // Steering compilation touches the bot's mouse_motion.
+            // Steering compilation touches the SINGULAR bot's
+            // mouse_motion only (rule 7: multi-bot entries carry
+            // no mouse inputs, so the precondition holds trivially
+            // for them — nothing to compile).
             if let Some(bot) = scratch.bot.as_mut() {
                 crate::motion_compile::compile_into_deltas(&mut bot.mouse_motion)
             } else {

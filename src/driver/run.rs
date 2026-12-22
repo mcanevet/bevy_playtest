@@ -173,7 +173,7 @@ fn scheduled_inputs_delivered(scenario: &Scenario, frame: u64) -> bool {
         any = true;
         last = last.max(at);
     };
-    if let Some(bot) = scenario.bot.as_ref() {
+    for bot in scenario.effective_bots() {
         for kp in &bot.key_presses {
             note(kp.frame.saturating_add(kp.hold_frames.max(1)));
         }
@@ -590,7 +590,9 @@ fn run_scenario_inner(app: &mut App, scenario: &Scenario) -> Result<PlaytestRepo
     // downstream consumer (the motion system, the cursor stream,
     // reports) sees the exact hand-authored-equivalent stream.
     let mut scenario = scenario.clone();
-    // Steering compile touches the bot's mouse_motion.
+    // Steering compile touches the SINGULAR bot only (v1 rule 7:
+    // multi-bot entries carry no mouse inputs — nothing to
+    // compile for them).
     if let Some(bot) = scenario.bot.as_mut() {
         crate::motion_compile::compile_into_deltas(&mut bot.mouse_motion)?;
     }
@@ -903,6 +905,8 @@ impl<'a> RunCtx<'a> {
                 // is "emit no inputs", release tails included.
                 crate::input::deliver::deliver_actions_system
                     .run_if(resource_exists::<crate::input::deliver::ActionQueue>)
+                    // Fleets carry no singular bot (`single_bot()` would
+                    // panic, and run conditions are all evaluated).
                     .run_if(|scenario: Res<ScenarioResource>| {
                         !scenario.0.bot.as_ref().is_some_and(|bot| bot.passive)
                     })
@@ -2523,6 +2527,7 @@ impl<'a> RunCtx<'a> {
             input_trace,
             harness_mode: "in_process".to_string(),
             scenario_source: None,
+            effective_params: None,
             log_capture_available: Some(log_capture_available),
             log_bridge_available: Some(log_bridge_available),
             capture_lost,

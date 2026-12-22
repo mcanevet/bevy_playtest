@@ -42,6 +42,7 @@ fn battery_child_runs_in_its_own_cwd_and_home() {
         binary: env!("CARGO_BIN_EXE_takeover_demo_cwd_check").to_string(),
         scenario: BUILTIN_BATTERY.to_string(),
         timeout_secs: 30,
+        params_override: None,
     })
     .expect_err("marker child writes no report, so the run must fail");
     // The child exits 0 after its self-checks — that refusal to
@@ -87,6 +88,7 @@ fn gpu_panic_gets_named_failure_with_remediation() {
         binary: env!("CARGO_BIN_EXE_takeover_demo_gpu_panic").to_string(),
         scenario: BUILTIN_BATTERY.to_string(),
         timeout_secs: 30,
+        params_override: None,
     })
     .expect_err("GPU-panic child writes no report, so the run must fail");
     match &err {
@@ -116,6 +118,7 @@ fn setup_panic_child_reports_setup_crash() {
         binary: env!("CARGO_BIN_EXE_takeover_demo_setup_panic").to_string(),
         scenario: BUILTIN_BATTERY.to_string(),
         timeout_secs: 30,
+        params_override: None,
     })
     .expect("setup panic is controlled by takeover and writes a report");
     match &report.status {
@@ -142,6 +145,7 @@ fn build_panic_text_reaches_battery_gpu_diagnosis() {
         binary: env!("CARGO_BIN_EXE_takeover_demo_build_panic").to_string(),
         scenario: BUILTIN_BATTERY.to_string(),
         timeout_secs: 30,
+        params_override: None,
     })
     .expect_err("pre-setup panic child writes no report, so the run must fail");
     match &err {
@@ -161,6 +165,7 @@ fn generic_panic_keeps_plain_no_report_failure() {
         binary: env!("CARGO_BIN_EXE_takeover_demo_panic_generic").to_string(),
         scenario: BUILTIN_BATTERY.to_string(),
         timeout_secs: 30,
+        params_override: None,
     })
     .expect_err("generic-panic child writes no report, so the run must fail");
     match &err {
@@ -200,6 +205,7 @@ fn bounded_drain_survives_a_held_pipe() {
         binary: env!("CARGO_BIN_EXE_takeover_demo_stderr_grandchild").to_string(),
         scenario: BUILTIN_BATTERY.to_string(),
         timeout_secs: 3,
+        params_override: None,
     })
     .expect_err("parking child writes no report, so the run must fail");
     std::env::remove_var("BATTERY_TEST_PID_FILE");
@@ -260,6 +266,7 @@ fn held_pipe_does_not_block_exit_diagnosis() {
         binary: env!("CARGO_BIN_EXE_takeover_demo_stderr_grandchild_exit").to_string(),
         scenario: BUILTIN_BATTERY.to_string(),
         timeout_secs: 3,
+        params_override: None,
     })
     .expect_err("grandchild-spawning child writes no report, so the run must fail");
     match &err {
@@ -300,6 +307,7 @@ fn os_randomness_is_deterministic_per_seed() {
             scenario: scenario.to_string_lossy().into_owned(),
             timeout_secs: 60,
             seed_override,
+            params_override: None,
         })
         .expect("demo run completes")
     };
@@ -403,6 +411,7 @@ fn summary_is_written_by_default_with_stable_files() {
         scenario: BUILTIN_BATTERY.to_string(),
         timeout_secs: 60,
         seed_override: None,
+        params_override: None,
     })
     .expect("demo run completes");
     assert_eq!(
@@ -467,6 +476,7 @@ fn summary_opt_out_writes_no_artifacts_and_cleans_legacy_paths() {
         scenario: BUILTIN_BATTERY.to_string(),
         timeout_secs: 60,
         seed_override: None,
+        params_override: None,
     })
     .expect("demo run completes");
     assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Pass);
@@ -493,6 +503,7 @@ fn early_failure_cleans_stale_legacy_artifacts_without_writing_pass_summary() {
         scenario: BUILTIN_BATTERY.to_string(),
         timeout_secs: 1,
         seed_override: None,
+        params_override: None,
     })
     .expect_err("missing binary is an infrastructure error");
     assert!(matches!(
@@ -526,6 +537,51 @@ fn dummy_pass_report() -> bevy_playtest::report::PlaytestReport {
     .expect("dummy report parses")
 }
 
+/// An env knob and a `params_override` carrying
+/// `battery_explore_captures` COMPETE for the same key. Ambiguity is
+/// a config error, never a silent winner.
+#[test]
+fn battery_knob_colliding_with_params_override_key_rejects() {
+    let _slot = common::run_slot();
+    struct Restore;
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            // SAFETY: test env mutation, serialized by the run slot.
+            unsafe { std::env::remove_var(bevy_playtest::battery::ENV_EXPLORE_CAPTURES) };
+        }
+    }
+    // SAFETY: test env mutation, serialized by the run slot.
+    unsafe { std::env::set_var(bevy_playtest::battery::ENV_EXPLORE_CAPTURES, "2") };
+    let _restore = Restore;
+    let overrides =
+        bevy_playtest::scenario::parse_env_params(r#"{"params":{"battery_explore_captures": 3}}"#)
+            .unwrap();
+    let dir = std::env::temp_dir().join(format!(
+        "bevy_playtest_battery_knob_collision_{}_{}",
+        std::process::id(),
+        line!()
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    let err = run_with_config(&BatteryConfig {
+        seed_override: None,
+        binary: env!("CARGO_BIN_EXE_takeover_demo").to_string(),
+        scenario: BUILTIN_BATTERY.to_string(),
+        timeout_secs: 30,
+        params_override: Some(overrides),
+    })
+    .expect_err("two owners for one key must fail the run");
+    match &err {
+        BatteryError::ConfigRejected { reason, .. } => {
+            assert!(
+                reason.contains("battery_explore_captures") && reason.contains("compete"),
+                "collision rejection must name the competing key: {reason}"
+            );
+        }
+        other => panic!("collision must be a config error, got {other:?}"),
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// r1 NIT 2 + NIT 5 folds: a typo'd `BEVY_PLAYTEST_EXPLORE_CAPTURES`
 /// is a CONFIG error (never a spawn-shaped claim), and a knob set
 /// with a NON-battery scenario path (a file) is likewise a config
@@ -551,6 +607,7 @@ fn battery_knob_misconfigurations_fail_as_config_errors() {
         binary: env!("CARGO_BIN_EXE_takeover_demo").to_string(),
         scenario: BUILTIN_BATTERY.to_string(),
         timeout_secs: 30,
+        params_override: None,
     })
     .expect_err("typo'd knob must fail the run");
     match &err {
@@ -588,6 +645,7 @@ fn battery_knob_misconfigurations_fail_as_config_errors() {
         binary: env!("CARGO_BIN_EXE_takeover_demo").to_string(),
         scenario: scenario_path.to_string_lossy().into_owned(),
         timeout_secs: 30,
+        params_override: None,
     })
     .expect_err("knob on a file scenario has no landing zone");
     match &err {
@@ -614,6 +672,7 @@ fn stderr_capture_is_capped_to_tail() {
         binary: env!("CARGO_BIN_EXE_takeover_demo_output_spam").to_string(),
         scenario: BUILTIN_BATTERY.to_string(),
         timeout_secs: 30,
+        params_override: None,
     })
     .expect_err("spam child writes no report, so the run must fail");
     match &err {
@@ -632,6 +691,7 @@ fn child_outcomes_distinguish_crash_report_from_no_report() {
         binary: env!("CARGO_BIN_EXE_takeover_demo_crash").to_string(),
         scenario: BUILTIN_BATTERY.to_string(),
         timeout_secs: 30,
+        params_override: None,
     })
     .expect("crash-report child completes with a report");
     assert!(
@@ -645,6 +705,7 @@ fn child_outcomes_distinguish_crash_report_from_no_report() {
         binary: env!("CARGO_BIN_EXE_takeover_demo_cwd_check").to_string(),
         scenario: BUILTIN_BATTERY.to_string(),
         timeout_secs: 30,
+        params_override: None,
     })
     .expect_err("clean no-report child is an infrastructure failure");
     match &no_report {
@@ -661,6 +722,7 @@ fn unrepresentable_battery_timeout_is_rejected_not_disabled() {
         binary: "does-not-matter".to_string(),
         scenario: BUILTIN_BATTERY.to_string(),
         timeout_secs: u64::MAX,
+        params_override: None,
     })
     .expect_err("unrepresentable watchdog timeout must fail closed");
     match &err {

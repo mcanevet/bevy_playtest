@@ -71,6 +71,10 @@ mod journey_contract;
 mod lint;
 mod marker_union;
 mod motion_compile;
+// Multi-bot scenario twins (RED-first): the co-op grammar — two
+// scripted players, one merged input stream. T-multi-1's BEI arm
+// gates itself on bei-reader inside the suite module.
+mod multi_bots;
 // Measured entity-to-pixel projection twins (RED-first; the
 // dump is a `takeover` rider): sprite/text/mesh entities
 // projected to physical window pixels via the camera pipeline.
@@ -80,6 +84,7 @@ mod negative_validation;
 mod oracles_final_state;
 mod pairwise_global_frame;
 mod pairwise_separation;
+mod params;
 mod progress_liveness;
 mod radio_group;
 // Drives the bevy_camera/bevy_render-typed API surface, which only

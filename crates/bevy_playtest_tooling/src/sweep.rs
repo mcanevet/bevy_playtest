@@ -258,6 +258,9 @@ fn run_member(config: &SweepConfig, seed: u64) -> MemberOutcome {
         scenario: config.scenario.clone(),
         timeout_secs: config.timeout_secs,
         seed_override: Some(seed),
+        // Sweep members parameterize via ENV_PARAMS by hand today;
+        // a SweepConfig params axis can follow demand.
+        params_override: None,
     });
     match result {
         Ok(report) => MemberOutcome {
@@ -370,7 +373,8 @@ pub fn run_sweep(config: &SweepConfig) -> Result<SweepReport, BatteryError> {
     // escalates `log_warn` under `strict_warnings` and honors the
     // scenario's prelude-ERROR phase choice. Both come from what a
     // member's child actually ran (its report), never from re-loading
-    // the scenario here.
+    // the scenario here: game-registered presets and parameter
+    // substitution only exist in the child.
     let flags = member_scenario(outcomes.iter().filter_map(|o| o.report.as_ref()));
 
     // Aggregate blocking findings by rule and canonical target.

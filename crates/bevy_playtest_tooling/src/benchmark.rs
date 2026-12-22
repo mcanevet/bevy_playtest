@@ -368,6 +368,7 @@ pub fn run_variant(
                     // variance (observed ~110 s worst) with margin.
                     timeout_secs: 240,
                     seed_override: Some(seed),
+                    params_override: None,
                 },
                 scenario_duration,
             );
