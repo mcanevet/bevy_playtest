@@ -531,6 +531,46 @@ pub struct PlaytestReport {
     /// reports).
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub game_build_profile: Option<crate::discovery::surface::BuildProfile>,
+    /// Leafwing declared bindings read from the game's `InputMap`s
+    /// during this run (`input-readers` feature; `None` when the
+    /// feature is off or the game spawns no Leafwing state).
+    /// Additive honesty field: lets a report consumer distinguish
+    /// "nothing declared" from "reader not compiled in".
+    #[cfg(feature = "input-readers")]
+    #[serde(skip_serializing_if = "Vec::is_empty", default)]
+    pub lw_declared: Vec<crate::discovery::lw::LwDeclaration>,
+    /// Leafwing intent-tap statistics accumulated across this run
+    /// (`input-readers` feature). Same additive contract as
+    /// [`Self::lw_declared`].
+    #[cfg(feature = "input-readers")]
+    #[serde(skip_serializing_if = "Vec::is_empty", default)]
+    pub lw_tap_stats: Vec<crate::discovery::lw::LwTapStats>,
+    /// Leafwing reconcile of [`Self::lw_declared`] against
+    /// [`Self::lw_tap_stats`] (`input-readers` feature): declared entries
+    /// graded `Declared` / `ManagerPipelineOk`, plus `declared_but_dead`
+    /// alarms for proven-dead wiring and `context_unverified` notes.
+    /// `None` when the game has no Leafwing state or the feature is off.
+    #[cfg(feature = "input-readers")]
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub lw_reconciled: Option<crate::discovery::lw::ReconciledLw>,
+    /// BEI declared bindings (context, action) rows read from the
+    /// game's BSN graph during this run (`input-readers` feature;
+    /// skipped when the game spawns no BEI state). Same additive
+    /// honesty contract as [`Self::lw_declared`].
+    #[cfg(feature = "input-readers")]
+    #[serde(skip_serializing_if = "Vec::is_empty", default)]
+    pub bei_declared: Vec<crate::discovery::bei::BeiDeclaration>,
+    /// BEI intent-tap statistics accumulated across this run
+    /// (`input-readers` feature). Same additive contract.
+    #[cfg(feature = "input-readers")]
+    #[serde(skip_serializing_if = "Vec::is_empty", default)]
+    pub bei_run_stats: Vec<crate::discovery::bei::BeiRunStat>,
+    /// BEI reconcile: `DeclaredButDead` alarms and note grades per
+    /// the locked memo (§3.3). `None` when the game has no BEI
+    /// state or the feature is off.
+    #[cfg(feature = "input-readers")]
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub bei_findings: Option<Vec<crate::discovery::bei::BeiFinding>>,
     /// What the game did during the run, observed generically: state
     /// schedules that ran (and those that never did) and game
     /// resources that changed. `None` on crash stubs and pre-field
@@ -940,6 +980,18 @@ impl PlaytestReport {
             // Crashed-before-reporting stub: no shots were issued.
             explore_captures_issued: None,
             captures: vec![],
+            #[cfg(feature = "input-readers")]
+            lw_declared: vec![],
+            #[cfg(feature = "input-readers")]
+            lw_tap_stats: vec![],
+            #[cfg(feature = "input-readers")]
+            lw_reconciled: None,
+            #[cfg(feature = "input-readers")]
+            bei_declared: vec![],
+            #[cfg(feature = "input-readers")]
+            bei_run_stats: vec![],
+            #[cfg(feature = "input-readers")]
+            bei_findings: None,
             state_trace: None,
             randomness: None,
             effective_seeds: vec![],

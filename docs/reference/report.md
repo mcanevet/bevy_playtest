@@ -372,6 +372,9 @@
   effective wall-clock deadline (authored value or the 30 s default).
   `via_hook` is true iff completion was signaled by the game's readiness
   hook. Additive field: older reports deserialize with `settle` absent.
+- `lw_declared`, `lw_tap_stats` (`input-readers` builds): the game's
+  declared Leafwing bindings as read from its `InputMap`s, and the
+  per-run intent-tap press/fire statistics
 - `state_trace` (absent on crash stubs): state schedules that ran
   (including `state_coverage` when `State<S>` is reflected: per-state
   `declared_variants` / `entered_variants` / `never_entered` — absent
@@ -542,6 +545,10 @@ Report helpers on `PlaytestReport`:
 - `violation_pairs() -> Vec<(&str, &str)>` — deduplicated, sorted
   (rule, target) pairs
 - `has_violation(rule, target) -> bool`
+
+Reports from `input-readers` builds also carry `lw_reconciled`, whose
+entries and findings use the IR specified in
+[the SurfaceEntry schema page](surface-entry-schema.md).
 
 ## Lint-mode reports
 

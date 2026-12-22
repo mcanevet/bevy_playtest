@@ -113,12 +113,16 @@ The built-in battery runs the explorer bot (`bot.type: "explorer"`):
 it observes the game's reaction to each action and aims at your game's
 real input surface — a milliseconds source scan feeds the keys, chords
 and pads your sources mention as its `code` evidence tier, the takeover
-enumerates clickable widgets as they appear, and archetypes that react
-to clicks are learned as targets. The scripted bot (`bot.type: "scripted"`) remains
+enumerates clickable widgets as they appear, the `input-readers`
+feature reads Leafwing Input Manager `InputMap` bindings (and enhanced
+input bindings) by reflection, and archetypes that react to clicks are
+learned as targets. The scripted bot (`bot.type: "scripted"`) remains
 for explicit authored input in targeted scenarios and (with the
 opt-in `minimize` feature) failure minimization.
 Details in the
-[report reference](docs/reference/report.md).
+[report reference](docs/reference/report.md) and
+[declare your actions with Leafwing Input
+Manager](docs/how-to/declare-actions-leafwing.md).
 
 How much the bot actually explores is measured, not asserted: each
 fixture game has committed, falsifiable reach targets, and on the

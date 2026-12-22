@@ -14,7 +14,8 @@ integrator side and no game-code changes beyond the documented entry points.
 - **Bevy version**: 0.20 (game uses `bevy = "0.20"` with a hand-picked
   default-features=false feature list; harness release 0.42.0, also
   Bevy 0.20 — versions match, no override needed).
-- **Input stack**: `bevy_enhanced_input` 0.27 (contexts, not Leafwing).
+- **Input stack**: `bevy_enhanced_input` 0.27 (BEI contexts, not Leafwing) —
+  exercises the BEI reader tier rather than the Leafwing one.
 
 ## Selection rationale
 
@@ -24,8 +25,8 @@ along the axes the battery cares about:
 - turn-based grid gameplay (movement is discrete grid steps with smooth tile
   interpolation, not continuous physics), so frozen-world/liveness semantics
   get exercised from the quiet-game side rather than the always-moving side;
-- `bevy_enhanced_input` — the vendored third-party fixtures use
-  Leafwing (`fixtures/thetawave`);
+- `bevy_enhanced_input` (the BEI reader tier) — all current vendored
+  third-party coverage is Leafwing (`fixtures/thetawave`);
 - heavy UI surface (level import/export, settings, solver toggles) giving the
   explorer a wide clickable surface;
 - it writes to a real SQLite database (`rusqlite`, bundled) at runtime — a
