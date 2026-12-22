@@ -1,48 +1,30 @@
-//! Demon-stack fixture game (planted spatial defect).
+//! Demon-stack fixture game.
 //!
 //! A minimal deterministic arena: six demons converge on a
-//! stationary player and pile into a sustained contact spiral —
-//! the arena-shooter defect whose real-game shape (a six-enemy
-//! contact-damage stack) the `pairwise_separation` rule
-//! was built to judge. This fixture is the rule's fixture-tier
-//! LITMUS: the pile is the planted truth, and the golden-verdict
-//! test in `tests/playtest.rs` pins the rule catching it RED —
-//! one episode, worst pair, bounded roster — plus the fly-by
-//! control that must stay silent.
+//! stationary player and pile into a sustained contact spiral.
 //!
-//! Design constraints (mirrors the known_answer doctrine):
+//! Design constraints:
 //! - Deterministic: no wall clock, no RNG, frame-driven only.
-//! - The planted defect is VISIBLE to the judgement layer by
-//!   construction: `Demon` is `Reflect`-derived and registered, so
-//!   a `pairwise_separation` selector can name it.
+//! - `Demon` is `Reflect`-derived and registered, so authored
+//!   selectors can name it.
 //! - Movement keeps every transform genuinely changing (the pile
-//!   chases a jittering target) — a frozen pile would trip
-//!   `frozen_world`, which is ANOTHER oracle's story, and the
-//!   litmus pins exactly the pairwise finding.
+//!   chases a jittering target) so the frozen-world diagnostic
+//!   stays silent.
 //!
 //! IMPORTANT (do not "fix" silently): the spiral convergence in
-//! `demon_dynamics` has NO separation term. A collision-resolution
-//! pass would erase the planted defect this fixture exists to
-//! exhibit; the pairwise rule must be able to go red against it.
+//! `demon_dynamics` has NO separation term — the planted defect
+//! this fixture exists to exhibit.
 //!
-//! Two further deterministic mechanics ride along as ORACLE-GAP
-//! replicas for the held-out planted-bug campaign's misses
-//! (docs/validation/planted-bugs.md): the beat/aura pair replicates
-//! atelier-chess' `inverted_motion_blend_target` (a `tracks`
-//! scenario judges the follower), and the solve-ledger pair
-//! replicates sokoban-rs' `level_solved_event_never_written` (a
-//! `response` scenario judges the drained demand). Both plants are
+//! The ambience and solve-ledger mechanics ride along as
+//! deterministic benchmark/eval surfaces; their mutations are
 //! runtime-mutable (`DEMON_STACK_MUTATION`, see `Mutation`) and
 //! planted statically for the benchmark (`benchmark/patches/
-//! demon_stack/`), each with RED/GREEN golden tests in
-//! `tests/playtest.rs`. They leave the pile untouched — the
-//! pairwise litmus verdict pins exactly one finding, still.
+//! demon_stack/`).
 
 use bevy::prelude::*;
 
-/// Marker for the selector: `#[derive(Reflect)]` + `register_type`
-/// puts the name `Demon` on the game's reflection surface so an
-/// authored `pairwise_separation` invariant can target it.
+/// Marker for selectors: `#[derive(Reflect)]` + `register_type`
+/// puts the name `Demon` on the game's reflection surface.
 #[derive(Component, Reflect, Default)]
 #[reflect(Component)]
 struct Demon;
@@ -115,8 +97,7 @@ impl Mutation {
 #[derive(Resource, Clone, Copy, Default)]
 struct MutationSetting(Mutation);
 
-/// Leader marker: the ambience BEAT source. `value` is the
-/// reflect-path leaf a `tracks` leader names (`leader_path: "value"`).
+/// Leader marker: the ambience BEAT source.
 #[derive(Component, Reflect, Default)]
 #[reflect(Component)]
 struct Beat {
@@ -153,8 +134,7 @@ const WAVE_PERIOD_FRAMES: u32 = 90;
 
 /// The solve ledger: every `WAVE_PERIOD_FRAMES` a wave's puzzle
 /// completes and the demand is armed (`pending` rises by one); the
-/// record step drains it `SOLVE_RECORD_LAG_FRAMES` later. `pending`
-/// is the numeric leaf the `response` rule watches.
+/// record step drains it `SOLVE_RECORD_LAG_FRAMES` later.
 #[derive(Resource, Reflect, Default)]
 #[reflect(Resource)]
 struct SolveLedger {
@@ -162,13 +142,7 @@ struct SolveLedger {
 }
 
 fn setup(mut commands: Commands) {
-    // Camera: a real game always has one, and `render_liveness`
-    // reports the absence as a standing (informational) finding —
-    // without it, the litmus report would carry a second, planted-
-    // by-omission finding, breaking the golden verdict's "exactly
-    // the pairwise finding and nothing else" claim. The demons are
-    // selected by `Demon`, not proximity to a camera, so this
-    // changes no pair geometry.
+    // Camera: a real game always has one.
     commands.spawn(Camera3d::default());
 
     // Player parked at the origin.
@@ -185,7 +159,7 @@ fn setup(mut commands: Commands) {
         ));
     }
 
-    // The ambience pair: a beat beacon (the tracks leader) and the
+    // The ambience pair: a beat beacon and the
     // aura that must track it. Parked away from the arena so no
     // spatial oracle can confuse them with the pile.
     commands.spawn((Beat::default(), Transform::from_xyz(0.0, 3.0, 0.0)));
@@ -228,10 +202,7 @@ fn player_breathing(frame: Res<Frame>, mut player: Query<&mut Transform, With<Pl
 }
 
 /// The beat beacon: a deterministic slow oscillation (period ~10.5 s
-/// at tps 60) with a DC offset so |value| never dips near the
-/// tracks tolerance — a clean run's blend ramp must be the only
-/// sub-soak disagreement, and the inverted-blend defect must never
-/// close its episode by coasting through a quiet beat.
+/// at tps 60).
 fn beat_pulse(frame: Res<Frame>, mut beacons: Query<&mut Beat>) {
     for mut beat in beacons.iter_mut() {
         beat.value = 0.5 * (frame.0 as f32 * 0.01).sin() + 0.3;
@@ -257,10 +228,8 @@ fn aura_motion(mutation: Res<MutationSetting>, time: Res<Time>, mut motion: ResM
 }
 
 /// The follower: the aura's bob is the blend times the leader's
-/// beat — full engagement (blend 1.0) means the follower leaf
-/// (`translation.y`) EQUALS the leader leaf (`Beat.value`), the
-/// agreement the `tracks` rule judges. A blend stuck at 0 leaves the
-/// follower frozen while the leader keeps beating.
+/// beat. A blend stuck at 0 leaves the follower frozen while the
+/// leader keeps beating.
 fn aura_follows(
     beacons: Query<&Beat>,
     mut auras: Query<&mut Transform, With<Aura>>,

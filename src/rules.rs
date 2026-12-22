@@ -193,11 +193,6 @@ impl Rule {
             Self::NodesInBounds => "Entity positions stay inside declared per-axis play-space bounds (gating only for declared nodes_in_bounds invariants; the global runaway heuristic is a diagnostic).",
             Self::ComponentCheck => "An authored-intent check: a numeric field on a reflected component must satisfy the declared comparison across the selected entities (always, or eventually within a deadline).",
             Self::ResourceCheck => "An authored-intent check: a numeric field on a reflected resource must satisfy the declared comparison (always, or eventually within a deadline) — the resource sibling of component_check: game-wide state like scores, economies and cooldowns.",
-            Self::StagnantResource => "Rate-form liveness: a watched numeric leaf on a reflected resource must change at least once per window of game time while a declared driver leaf strictly advances — constant scoreboards on a running clock are livelocks, not gameplay.",
-            Self::PairwiseSeparation => "Coincident-bodies spatial oracle: every pair of selected entities (via a with_component selector) must stay at least min_distance apart; violating frames fold into episodes, and only an episode that soaks past window_s (in driver units) becomes a finding — sub-soak overlaps are transient fly-bys, not bugs.",
-            Self::Tracks => "Agreement between two things (judgement layer, agreement/relative-frame family, rung 2 — the differential relation): a follower entity's numeric leaf must agree with a leader entity's numeric leaf within `tolerance`, judged per frame; disagreement frames fold into episodes soaked by window_s (driver units), and a catch-up inside the window is a legal fly-by lag, not a bug. The self-pair form — follower and leader the SAME entity, leaves differing — is the pile discriminator's native shape: the composed axis (GlobalTransform) must track the local axis (Transform), so a subtree frozen at identity while its locals advance is an unbounded disagreement. Multi-leader is closest-leader pooling (agreeing with any leader is agreeing); never-resolving either side is gating vacuity.",
-            Self::Response => "Armed demand must be serviced (judgement layer, L4 temporal family): when a watched numeric leaf on a reflected resource rises above `arm_above`, it must fall by at least `drop` within window_s of driver advance — demand without service is the livelock a flat pin calls green (the queue that fills and never drains). One finding per unfulfilled arming, signature the worst shortfall; never-armed is green, and the fixture owns the trigger-proof that arming demonstrably happened.",
-            Self::DanglingEntityRef => "Lifecycle oracle (judgement layer): every registered reflected game component's Entity fields must point at live entities — a game-owned reference to a despawned entity (the vanished-projectile arrow class) is a state bug the moment it exists, so the sweep is periodic post-update, not transition-driven: the referrer stands still while the world changes around it. Two detection paths, each pinned by its own twin: the engine's own field enumeration (`#[entities]` via map_entities with a RECORDER mapper) and a recursive reflect walk (opaque Entity leaves — Option<Entity>, Vec<Entity>, HashMap values) that sees UNMARKED fields too. Exempt by definition: Entity::PLACEHOLDER (the documented sentinel), engine-owned `bevy::`/`bevy_` types (ChildOf hierarchy state is the engine's bookkeeping), harness `bevy_playtest::` types. Name-only authoring surface: no knobs, no selector, no soak — a dangling ref is not an episode. Zero-taint: the sweep reads reflect clones under &World and keeps ALL bookkeeping outside the world (a Resource would spawn a world entity in bevy 0.20 and shift count_spawned against the digest). Gating; a run that never swept one reflected component instance is vacuous — never a silent pass.",
             Self::FiniteTransforms => "Every entity's Transform holds finite values (no NaN/inf).",
             #[cfg(feature = "screen")]
             Self::CaptureUnfulfilled => "An authored capture request that never landed: the scenario asked for walkthrough evidence and the run ended without it — a silently vanished capture is missing evidence, never a quiet pass. Names the capture tag and the reason it never landed (no camera, ambiguous cameras, renderless app, or request still in flight at run end).",
@@ -205,7 +200,6 @@ impl Rule {
             Self::CaptureClearTrap => "A landed capture that is near-uniform and matches the capture camera's effective clear color: almost certainly the render-target-not-rendering trap — the black-screenshot class where the image came back but the scene did not render into it. Strict uniformity-to-clear-color comparison (quantization tolerance included), never luma-based; opted out per-capture with expect_clear.",
             Self::VacuousRun => "Nothing was ever observable: no entities to check and no inputs emitted — the run proves nothing about the game.",
             Self::VacuousInvariant => "An invariant matched zero entities; the check proves nothing until there is something to check.",
-            Self::WindowUnelapsed => "A stagnant_resource window (in driver-leaf units) never elapsed: the driver never advanced past the window over the whole run, so the stagnation verdict is unjudgeable for THIS run — lengthen the run, shrink the window, or accept the note. Informational: a driver that legitimately rests (frozen world aside) is correct behavior, not a failure.",
             Self::ReplayDivergence => "Historical rule from the withdrawn replay certifier; no current code path emits it.",
             Self::SettleDeadline => "The settle prelude (settle_assets: true) never saw the game mark PlaytestSettleReady ready within the settle deadline: the game kept returning from zero-delta settle updates without asserting its world is constituted, and the run ends before recorded frame 0. Gating — a game that never asserts readiness can never certify readiness. The deadline is a cooperative wall-clock guard checked between settle updates (a hang inside one update is not preemptible by it); no readiness-hook alternative (asset quiescence heuristics) exists by design.",
             Self::SettleFailed => "The game called PlaytestSettleReady::fail during the settle prelude: the game itself asserts its loading/setup failed, so the settle phase ends with this gating violation naming the game's reason, and the run ends before recorded frame 0.",
@@ -236,7 +230,6 @@ impl Rule {
                 | Self::LogLevelTampered
                 | Self::ProgressSurfaceEmpty
                 | Self::StalledProgressAdvisory
-                | Self::WindowUnelapsed
                 | Self::CursorTeleport
                 | Self::InputUndelivered
                 | Self::UnconsumedMessages
@@ -263,7 +256,6 @@ declare_rules! {
     FiniteTransforms => "finite_transforms",
     ComponentCheck => "component_check",
     ResourceCheck => "resource_check",
-    StagnantResource => "stagnant_resource",
 
     // Per-injected-input delivery disclosure (B1, roundtable
     // v0.25, cheap tier per the slice owner's disposition):
@@ -277,53 +269,17 @@ declare_rules! {
     // says so on the report instead of looking inert.
     InputUndelivered => "input_undelivered",
 
-    // Coincident-bodies spatial oracle (judgement layer, slice 1):
-    // pairs selected via with_component, folded into episodes,
-    // judged against a window_s soak in driver units.
-    PairwiseSeparation => "pairwise_separation",
-
     // (derived_transform_consistency, forbidden_region,
     // entity_stagnation, eventually_enters, entity_containment:
     // retired by the tier-B rules audit — no scenario-level
     // catch anywhere in the validation campaigns.)
 
 
-    // Agreement/relative-frame family, rung 2 (judgement
-    // layer): the differential relation — a follower
-    // entity's leaf must agree with a leader entity's leaf
-    // within tolerance. The self-pair form (follower and
-    // leader the same entity, leaves differing — composed
-    // axis vs local axis) is the pile discriminator's
-    // native shape.
-    Tracks => "tracks",
-
-    // L4 temporal family (judgement layer, resource-leaf
-    // operators) on the stagnant_resource recorder machinery —
-    // episode folds, driver-unit windows, gap/retreat/freeze
-    // semantics verbatim.
-    //
-    // response: armed demand must be serviced — a rise
-    // above arm_above obliges a fall of at least `drop`
-    // within window_s; unfulfilled arming = one finding,
-    // never-armed = green (trigger-proof is the fixture's).
-    // (growing_since, stays, declared_reset: retired by the
-    // tier-B rules audit — no scenario-level catch.)
-    Response => "response",
-
     // (action_effect, eventually_enters_advisory,
     // hierarchy_absent, unjudgeable_parent, spawn_safety:
     // retired by the tier-B rules audit — no scenario-level
     // catch anywhere in the validation campaigns.)
 
-
-    // Lifecycle oracle (judgement layer, rider G): the
-    // dangling-entity-reference sweep. Post-update, every frame,
-    // two detection paths over reflect clones (#[entities]
-    // map_entities with a RECORDER mapper + the recursive reflect
-    // walk), PLACEHOLDER/engine/harness exemptions, ALL
-    // bookkeeping driver-loop-local (zero-taint digest twin),
-    // gating; never-swept-a-component is gating vacuity.
-    DanglingEntityRef => "dangling_entity_ref",
 
     // (structure_clearance: retired by the tier-B rules audit —
     // no scenario-level catch anywhere in the validation
@@ -387,12 +343,6 @@ declare_rules! {
 
     // Vacuity guard: a single invariant matched zero entities.
     VacuousInvariant => "vacuous_invariant",
-
-    // Post-run elision audit: a stagnant_resource window that never
-    // elapsed under the driver's own advance (informational — the
-    // 0.14 doctrine that a present-but-frozen driver legitimately
-    // passes silently must NOT flip pass->fail).
-    WindowUnelapsed => "window_unelapsed",
 
     // Verification depth.
     ReplayDivergence => "replay_divergence",

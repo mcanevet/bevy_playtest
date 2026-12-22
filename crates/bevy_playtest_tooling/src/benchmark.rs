@@ -214,7 +214,6 @@ pub struct FixtureReport {
 const AUTHORED_RULE_NAMES: &[&str] = &[
     "action_effect",
     "component_check",
-    "dangling_entity_ref",
     "declared_reset",
     "derived_transform_consistency",
     "entity_containment",
@@ -224,17 +223,12 @@ const AUTHORED_RULE_NAMES: &[&str] = &[
     "forbidden_region",
     "growing_since",
     "hierarchy_absent",
-    "pairwise_separation",
     "resource_check",
-    "response",
     "spawn_safety",
-    "stagnant_resource",
     "stays",
     "structure_clearance",
-    "tracks",
     "unjudgeable_parent",
     "vacuous_invariant",
-    "window_unelapsed",
 ];
 
 pub fn is_authored_rule(rule: &str) -> bool {
@@ -1480,23 +1474,23 @@ mod tests {
 
     #[test]
     fn authored_rules_are_separate_from_oracle_recall() {
-        let m = manifest(&[("dangling", &[])]);
+        let m = manifest(&[("authored", &[])]);
         let clean = variant("clean", true, &[], vec![], None);
         let bug = variant(
-            "dangling",
+            "authored",
             false,
             &[],
-            vec![finding("dangling_entity_ref", "inv", 77, true)],
+            vec![finding("component_check", "inv", 77, true)],
             None,
         );
         let report = combine(&m, vec![clean, bug]).unwrap();
         let b = &report.bugs[0];
         assert!(!b.caught);
         assert!(b.caught_by_authored);
-        assert_eq!(b.authored_rules, vec!["dangling_entity_ref"]);
+        assert_eq!(b.authored_rules, vec!["component_check"]);
         assert!(report.oracle_scoreboard.is_empty());
         assert_eq!(report.authored_scoreboard.len(), 1);
-        assert_eq!(report.authored_scoreboard[0].rule, "dangling_entity_ref");
+        assert_eq!(report.authored_scoreboard[0].rule, "component_check");
     }
 
     #[test]

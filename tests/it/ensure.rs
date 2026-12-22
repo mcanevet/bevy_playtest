@@ -32,7 +32,7 @@
 //!   pattern — ensure is pure scenario data, no in-process
 //!   hook needed);
 //! - NO HarnessInjected marker (axis-3b):
-//!   a seeded entity VIOLATES a pairwise_separation rule
+//!   a seeded entity VIOLATES a nodes_in_bounds rule
 //!   (selectors see it — there is no marker filter in the
 //!   archetype walk), and its pose joins the state digest when
 //!   recorded (the digest walks subtract ONLY harness probe
@@ -90,7 +90,7 @@ struct EnTotal {
     en_total: u64,
 }
 
-/// The seeded body: carries a Name so the pairwise selector
+/// The seeded body: carries a Name so the selector
 /// (by_component) and the patch `select` can find it.
 #[derive(Component, Reflect, Clone)]
 #[reflect(Component, no_auto_register)]
@@ -957,41 +957,36 @@ fn t_ensure_7_file_scenario_resolves_inside_the_built_binary() {
 // ---------------------------------------------------------------------------
 
 /// SELECTOR SIDE (positive control, Mutant B): the fixture spawns
-/// a seeded Transform-carrying entity; a pairwise_separation rule
-/// on a marker the seeded entity carries must SEE it — the
-/// violation fires and the run FAILS. The archetype walk
-/// (pairwise.rs:226ff WithComponent) has NO HarnessInjected filter,
-/// so a mutant that inserts the marker on seeded entities (or adds
-/// a Without<HarnessInjected> skip to the selector) flips this twin
-/// RED by passing vacuously; a seeding that never happened also
+/// a seeded Transform-carrying entity; a nodes_in_bounds rule on a
+/// marker the seeded entity carries must SEE it — the violation
+/// fires and the run FAILS. The archetype walk has NO HarnessInjected
+/// filter, so a mutant that inserts the marker on seeded entities (or
+/// adds a Without<HarnessInjected> skip to the selector) flips this
+/// twin RED by passing vacuously; a seeding that never happened also
 /// fails the echo arm first. Seeded state is GAME state in the
 /// selector sense.
 #[test]
 fn t_ensure_8_selectors_judge_seeded_entities_as_game_state() {
     let _slot = common::run_slot();
-    // Two seeded bodies planted COINCIDENT (same translation) with
-    // a shared marker the pairwise rule selects on: the pair sits
-    // inside min_distance from the seed instant onward, soaks past
-    // window_s, and must produce a pairwise_separation violation.
+    // A seeded body planted at the origin inside a declared box that
+    // excludes it: the selector must see the seeded entity and the
+    // bounds check must fail from the seed instant onward.
     let scenario = scenario_with_ensure(
         r#""entries": [
             {"name": "bench_a", "op": {"spawn": {"components":
              {"EnSeed": {"en_leaf": 1.0},
-              "Transform": {"translation": {"x": 0.0, "y": 0.0, "z": 0.0}}}}}},
-            {"name": "bench_b", "op": {"spawn": {"components":
-             {"EnSeed": {"en_leaf": 2.0},
               "Transform": {"translation": {"x": 0.0, "y": 0.0, "z": 0.0}}}}}}
         ]"#,
     );
     let mut scenario = scenario;
     scenario.invariants = vec![serde_json::from_value(serde_json::json!({
-        "name": "seeded_bodies_must_separate",
-        "rule": "pairwise_separation",
+        "name": "seeded_body_out_of_box",
+        "rule": "nodes_in_bounds",
         "target_selector": {"with_component": {"name": "EnSeed"}},
-        "min_distance": 1.0,
-        "window_s": 0.2
+        "min_x": 1.0,
+        "max_x": 10.0
     }))
-    .expect("pairwise invariant parses")];
+    .expect("bounds invariant parses")];
     let mut app = app_fixture();
     let report =
         run_scenario(&mut app, &scenario).expect("run executes once the ensure machinery lands");
@@ -999,8 +994,8 @@ fn t_ensure_8_selectors_judge_seeded_entities_as_game_state() {
         report
             .violations
             .iter()
-            .any(|v| v.rule == "pairwise_separation"),
-        "the pairwise selector must see the seeded coincident pair — \
+            .any(|v| v.rule == "nodes_in_bounds"),
+        "the bounds selector must see the seeded entity — \
          seeded entities are judged as game state: {:?}",
         report.violations
     );

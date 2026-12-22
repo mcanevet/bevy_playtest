@@ -45,8 +45,7 @@ as `<fixture>` variant `clean`.
 A **catch** is a **gating** built-in oracle finding that did not already
 appear on the matching clean-control scenario and is **consistent**
 across the variant's seeds. Built-in oracle rule families are the primary scoreboard;
-authored scenario/invariant rules (`dangling_entity_ref`,
-`resource_check`, `component_check`, ...) are reported in a separate
+authored scenario/invariant rules (`resource_check`, `component_check`, ...) are reported in a separate
 column and never counted in oracle recall. Informational findings
 (`progress_surface_empty`, `*_advisory`, `log_warn`,
 `unconsumed_messages`, ...) are reported in a separate informational

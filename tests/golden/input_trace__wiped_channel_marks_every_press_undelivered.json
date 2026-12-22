@@ -4,7 +4,7 @@
     "notes": [],
     "rows": [
       {
-        "count": 75,
+        "count": 44,
         "kind": "reflected_gameplay_types",
         "remediation": null,
         "status": "active"
@@ -46,7 +46,6 @@
   },
   "finding_summary": {
     "gating": 0,
-    "near_misses": [],
     "warn_only": 2
   },
   "frame_count": 12,

@@ -30,11 +30,6 @@ pub enum InvariantRule {
     NodesInBounds,
     ComponentCheck,
     ResourceCheck,
-    StagnantResource,
-    PairwiseSeparation,
-    Tracks,
-    Response,
-    DanglingEntityRef,
 }
 
 impl InvariantRule {
@@ -51,11 +46,6 @@ impl std::fmt::Display for InvariantRule {
             Self::NodesInBounds => f.write_str("nodes_in_bounds"),
             Self::ComponentCheck => f.write_str("component_check"),
             Self::ResourceCheck => f.write_str("resource_check"),
-            Self::StagnantResource => f.write_str("stagnant_resource"),
-            Self::PairwiseSeparation => f.write_str("pairwise_separation"),
-            Self::Tracks => f.write_str("tracks"),
-            Self::Response => f.write_str("response"),
-            Self::DanglingEntityRef => f.write_str("dangling_entity_ref"),
         }
     }
 }
@@ -263,43 +253,6 @@ impl TargetSelector {
             None => "all".to_string(),
             Some([one]) => one.clone(),
             Some(many) => many.join("|"),
-        }
-    }
-}
-
-/// Spatial read-frame qualifier for `pairwise_separation`
-/// (judgement layer, composed-space family): which transform the
-/// enumeration reads per selected entity. The polarity-like
-/// default question answers itself: `local` preserves every
-/// existing pin byte-for-byte (the additive-safety guarantee the
-/// v0.27 roundtable banked: root-scoped selectors migrate not at
-/// all), while `global` reads the composed `GlobalTransform` —
-/// the tier parented games need, because two bodies riding
-/// different parents into the same WORLD spot are invisible to a
-/// local read (their locals differ), and the reciprocal hole
-/// flags coincident locals under differently-posed parents whose
-/// worlds are 10 units apart.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum SpatialFrame {
-    /// Judge pairs in each entity's LOCAL frame (the historical
-    /// behavior): read `Transform.translation()`. Correct for
-    /// root-level bodies; meaningless-for-parented ones.
-    Local,
-    /// Judge pairs in WORLD space: read
-    /// `GlobalTransform.translation()` — the composed position
-    /// after parent-chain propagation. Bodies lacking a
-    /// `GlobalTransform` are "not checkable" (the bounds-recorder
-    /// doctrine: carrying the marker but no transform of the
-    /// declared frame is an authoring gap, not a game defect).
-    Global,
-}
-
-impl std::fmt::Display for SpatialFrame {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Local => f.write_str("local"),
-            Self::Global => f.write_str("global"),
         }
     }
 }
