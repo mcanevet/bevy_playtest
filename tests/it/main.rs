@@ -38,6 +38,11 @@ mod captures_runtime;
 mod captures_schema;
 mod census;
 mod component_check;
+// BEI declared-tier live wire twins (T-BEI-5): real
+// bevy_enhanced_input registrations under `run_scenario`. Gated:
+// the reader module itself only exists with both features on.
+#[cfg(feature = "input-readers")]
+mod bei_reader;
 mod cursor_teleport;
 // Dangling-entity-reference twins (RED-first): the
 // dangling_entity_ref invariant rule — game-owned components

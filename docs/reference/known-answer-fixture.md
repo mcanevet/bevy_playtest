@@ -55,6 +55,29 @@ would be exactly the false-positive this fixture exists to catch):
 | N3 | wildcard (`"*"` row) | `last_pressed: KeyCode` logger mirroring the last press | structurally a KeyCode field, behaviorally a logger; deliberately NOT reflected — if it were, every probe would diverge from its KeyQ control and the matrix would collapse into false positives |
 | N4 | `KeyX` | raw `just_pressed(KeyX)` read writing a log-only unreflected resource | a raw read must never earn a binding grade from shape alone |
 
+Declared-tier plants (real Leafwing Input Manager 0.22 subsystem —
+per-binding expectations in the additive `lw_rows` key, graded by
+the reader/intent-tap/reconcile lens):
+
+| Plant | Binding | Construction | What it pins |
+|-------|---------|---------------|--------------|
+| L1 | `DisabledAtSpawn` ← `KeyN` | LW action disabled at spawn | the static `declared_but_dead` alarm: pressed-never-fired with `disabled: true` — the pristine run's only true alarm |
+| L2 | `Ignored` ← `KeyO` | declared + enabled, no game handler | wiring fires while the game ignores it → `context_unverified`, never an alarm (wiring liveness ≠ game liveness) |
+| L3 | `Combo` ← `ControlLeft`+`KeyI` | Leafwing's own `ButtonlikeChord` | chord members get notes, never findings, never alarms — even when the chord fires under a synchronized multi-press |
+| L4 | `Gated` ← `KeyP` | real handler + real reflected `GatedUse` witness, but `run_if(in_state(GameState::Menu))` (menu ends frame 30; later presses act nowhere) | context-gated wiring: fires under tap, unverifiable beyond the boot context → `context_unverified`; behaviorally distinct from L2 (handler exists, state unreachable) |
+| L5 | `Live` ← `KeyJ` | unconditional handler bumping reflected `LwUse` | the healthy binding: the reader enumerates it, the tap records pressed-and-fired, reconcile grades `manager_pipeline_ok`. Mutation `LW_dead` disables it at frame 35 — the pressed-never-fired alarm arm, proven on a binding the pristine run grades healthy |
+
+A RON-loaded `InputMap<MenuAction2>` (`RonBound` ← `KeyH`) hosts no
+plant of its own but pins reader enumeration: a map parsed from a
+RON string at startup must be indistinguishable from a code-built
+one. Two `Actionlike` types coexist (multi-map enumeration), and no
+handler consumes `MenuAction2`, so `KeyH` shares L2's
+`context_unverified` grade.
+
+The `context_unverified` grades above are the ground truth for a
+reconcile that has independent liveness evidence (a future lens).
+The per-run reconcile has none, so it emits only the L1 alarm.
+
 Supporting testbeds (kept for future lenses): a bespoke `Keymap`
 resource routing the real WASD bindings
 (shape and behavior), a `MenuFocus` witness, and a
@@ -76,9 +99,10 @@ inert so the rebind contract is explicit from day one).
 
   - `probe_visible`: whether the probe sweep (removed) observed a
     divergence when tapping this key at boot context.
-  - `source_declared`: whether a declared-binding reader cites a
-    source. `false` for the P/N plants (raw reads plus bespoke
-    resources).
+  - `source_declared`: whether a declared-binding reader
+    (Leafwing-style actionlike) cites a source. `false` for the P/N
+    plants (raw reads plus bespoke resources); `true` for the L
+    plants, whose bindings live in real `InputMap`s.
   - `boot_live`: the binding genuinely fires in the boot context.
     P4/P5 are `boot_live: true, probe_visible: false` — live
     bindings single-key 1-frame probes are known to miss. They
@@ -91,32 +115,54 @@ skip it when scoring per-key predictions.
 `context` is a narrative label, not a measured axis. Labels like
 `menu_focused` or `boot` record where the binding is meant to live
 per the plant's construction; they become measurable commitments
-once a multi-context lens exists. What is asserted today: the
-ground-truth integrity checks and closed vocabularies below.
+once a multi-context lens exists. What is asserted today:
+`boot_live` and the negative grades hold against the game's actual
+behavior, and the per-binding expectations in `lw_rows` are graded
+row by row by the committed reconcile lens (see Measurement below).
 
 ## Measurement (`tests/measure.rs`)
 
 The probe-sweep lens that graded liveness against the plant catalog
-went away with the discovery feature. What remains asserted is the
-ground truth's closed vocabularies.
+went away with the discovery feature. What remains asserted:
+
+- the Leafwing declared tier (`lw_reconcile_lens_known_answer_commitments`):
+  reader completeness across both maps (RON-loaded binding included),
+  intent-tap press/fire correlation row by row, exactly one pristine
+  `DeclaredButDead` alarm (L1 KeyN) and no other finding (the per-run
+  reconcile has no liveness evidence, so it emits no
+  `ContextUnverified`), chord members carrying notes only, and
+  byte-identical reconcile output across two runs — all read from the
+  report's `lw_reconciled`;
+- the ground truth's closed vocabularies.
 
 The catalog's per-row probe expectations stay in `ground_truth.json`:
 they describe the game's real behavior and are the yardstick a future
 exploration lens will be measured against.
 
-## Mutations (`KNOWN_ANSWER_MUTATION`)
+## Mutations (`tests/mutation.rs`)
 
 The game accepts `KNOWN_ANSWER_MUTATION` (see the fixture README
 for why the var is deliberately not `BEVY_PLAYTEST_`-prefixed).
 `P1_dead` and `N1_hotbar_full` remain available in the game but have
 no harness test today (they were graded by the removed sweep).
 
+- `LW_dead` — the healthy Live action (L5, KeyJ) is disabled at
+  frame 35, after the reader's declared snapshot but before the
+  scenario's frame-40 press: the declared-tier **alarm** direction.
+  The intent-tap records KeyJ pressed=1, fired=0, disabled=true —
+  the reconcile must add the pressed-never-fired `DeclaredButDead`
+  alarm for KeyJ (disabling is what stops the firing, so the
+  disabled arm and the pressed-never-fired arm coincide). Together
+  with the static L1 plant this proves the alarm channel both ways:
+  a binding healthy-then-killed in the same run alarms, and the
+  pristine run stays false-tap-free.
+
 ## Harness tiers
 
 | Tier | Enabled by | Contents |
 |------|-----------|----------|
 | Battery | `--features playtest` | standard playtest battery + ground-truth round-trip + marker↔row cross-check (fast, no probes) |
-| Measure | `--features playtest,measure` | everything above plus the ground-truth vocabulary checks (opt-in only, never in the plain battery) |
+| Measure | `--features playtest,measure` | everything above plus the Leafwing reconcile lens and the `LW_dead` mutation (opt-in only, never in the plain battery) |
 
 Both tiers require `--test-threads=1` (`run_scenario` is exclusive
 per process).

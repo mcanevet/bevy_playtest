@@ -36,9 +36,19 @@ pub mod __internal {
         try_acquire_run, with_active_run_mutex_locked_for_test, Captured, RunGuard,
     };
     // Battery integration tests pin the summary artifact contract.
+    pub use crate::summary::{emit, render_summary, ARTIFACT_DIR, ENV_SUMMARY};
+    // Declared-input fixture contracts exercise reader/reconcile helpers that
+    // are deliberately not part of the consumer-facing discovery surface.
+    #[cfg(feature = "input-readers")]
+    pub use crate::discovery::bei::{
+        declared_key_pool as bei_declared_key_pool,
+        pressed_keys_this_frame as bei_pressed_keys_this_frame, read_declared as bei_read_declared,
+        tap_manager_pipeline as bei_tap_manager_pipeline,
+    };
     #[cfg(feature = "screen")]
     pub use crate::discovery::capture_rig::phash_4b;
-    pub use crate::summary::{emit, render_summary, ARTIFACT_DIR, ENV_SUMMARY};
+    #[cfg(feature = "input-readers")]
+    pub use crate::discovery::lw::reconcile as lw_reconcile;
     // Tooling-only seam for the unpublished fuzz/tooling crate; never
     // part of the documented API.
     #[cfg(feature = "tooling")]

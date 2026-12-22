@@ -43,13 +43,17 @@ cargo test --manifest-path fixtures/Cargo.toml \
   -- --test-threads=1
 ```
 
-The measurement harness is OPT-IN via the fixture-local `measure`
-feature — the plain battery tier never pays for it:
+Measurement and mutation harnesses are OPT-IN via the fixture-local
+`measure` feature — the plain battery tier never pays for them:
 
 ```sh
-# Ground-truth vocabulary checks
+# D0 sweep lens, graded against ground truth (TP/FP/FN/TN printed)
 cargo test --manifest-path fixtures/Cargo.toml -p fixture_known_answer \
   --features playtest,measure --test measure -- --test-threads=1
+
+# Mutated-code drift (P1_dead, N1_hotbar_full)
+cargo test --manifest-path fixtures/Cargo.toml -p fixture_known_answer \
+  --features playtest,measure --test mutation -- --test-threads=1
 ```
 
 Single-threading is required: `run_scenario` is exclusive per process.
@@ -76,4 +80,6 @@ namespace:
 
 `KNOWN_ANSWER_MUTATION` is FIXTURE-OWNED configuration (part of this
 game's code, read in `src/main.rs`), not harness configuration.
-Its handling never touches library code.
+Its handling never touches library code. The mutation tests
+(`tests/mutation.rs`) rely on it passing verbatim from the test
+process through the battery to the spawned game.
