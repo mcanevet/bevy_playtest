@@ -643,15 +643,27 @@ pub struct GateOutcome {
 }
 
 /// The contextual matchability test: the finding gates under the
-/// run's own escalation context AND is not universe-excluded.
+/// run's own escalation/phase context AND is not universe-excluded.
 /// The classifier is the report's own (`compute_finding_summary`
 /// uses the same function), so the gate's universe can never
 /// disagree with the verdict's.
-pub fn is_matchable(rule: &str, strict_warnings: bool, require_surface: bool) -> bool {
+pub fn is_matchable(
+    rule: &str,
+    phase: Option<&str>,
+    strict_warnings: bool,
+    require_surface: bool,
+    prelude_errors_gate: bool,
+) -> bool {
     if is_universe_excluded(rule) {
         return false;
     }
-    !crate::driver::is_progress_informational_public(rule, strict_warnings, require_surface)
+    !crate::driver::is_violation_informational_public(
+        rule,
+        phase,
+        strict_warnings,
+        require_surface,
+        prelude_errors_gate,
+    )
 }
 
 /// Apply the gate to the (final, audit-complete) violations
@@ -667,6 +679,7 @@ pub fn adjudicate(
     key: &str,
     strict_warnings: bool,
     require_surface: bool,
+    prelude_errors_gate: bool,
 ) -> GateOutcome {
     let mut out = GateOutcome {
         path: load.path.clone(),
@@ -678,7 +691,13 @@ pub fn adjudicate(
             out.matches.push(None);
             continue;
         };
-        if !is_matchable(v.rule.as_str(), strict_warnings, require_surface) {
+        if !is_matchable(
+            v.rule.as_str(),
+            v.phase.as_deref(),
+            strict_warnings,
+            require_surface,
+            prelude_errors_gate,
+        ) {
             // Informational under this run's context (or a rule
             // the classification escalated AWAY): never
             // adjudicable, never softened, never counted — the
@@ -754,6 +773,7 @@ pub fn mint(
     key: &str,
     strict_warnings: bool,
     require_surface: bool,
+    prelude_errors_gate: bool,
     mode: &str,
 ) -> Result<MintedIssues, String> {
     if mode == crate::state::HARNESS_MODE_LINT {
@@ -794,7 +814,13 @@ pub fn mint(
             }
             continue;
         };
-        if !is_matchable(v.rule.as_str(), strict_warnings, require_surface) {
+        if !is_matchable(
+            v.rule.as_str(),
+            v.phase.as_deref(),
+            strict_warnings,
+            require_surface,
+            prelude_errors_gate,
+        ) {
             continue;
         }
         match file.issues.iter_mut().find(|i| i.fingerprint == fp) {
@@ -998,6 +1024,25 @@ mod tests {
         let a = fingerprint_hex("log_error", "my_game::physics", "alpha", "a b");
         let b = fingerprint_hex("log_error", "my_game::physics", "alph", "aa b");
         assert_ne!(a, b);
+    }
+
+    #[test]
+    fn matchable_honors_prelude_phase_and_gate_choice() {
+        assert!(is_matchable(
+            "log_error",
+            Some("prelude"),
+            false,
+            false,
+            true
+        ));
+        assert!(!is_matchable(
+            "log_error",
+            Some("prelude"),
+            false,
+            false,
+            false
+        ));
+        assert!(is_matchable("log_error", Some("run"), false, false, false));
     }
 
     #[test]

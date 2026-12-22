@@ -893,7 +893,7 @@ fn is_zero(n: &usize) -> bool {
 /// did NOT gate on under the SAME escalation context the verdict
 /// used (`strict_warnings` escalates
 /// `log_warn`/`frozen_world_idle` — see
-/// [`crate::driver::is_progress_informational_public`]); they are
+/// [`crate::driver::is_violation_informational_public`]); they are
 /// DISTINCT from `gating` because a skim that merges them inflates
 /// confidence in exactly the wrong direction.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -1202,7 +1202,7 @@ impl PlaytestReport {
     /// against the SAME contextual classifier the run verdict used
     /// (`strict_warnings` escalates `log_warn` and
     /// `frozen_world_idle` — see
-    /// [`crate::driver::is_progress_informational_public`]), so the
+    /// [`crate::driver::is_violation_informational_public`]), so the
     /// summary's verdict-class split can never disagree with the
     /// status line. The near-miss rows join `held_invariants` for
     /// passing episode-tier invariants that saw at least one

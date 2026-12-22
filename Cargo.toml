@@ -292,6 +292,13 @@ name = "takeover_demo_crash"
 path = "src/bin/takeover_demo_crash.rs"
 required-features = ["takeover"]
 
+# Prelude-ERROR child for the prelude_errors_gate expected-findings
+# regression: logs an ERROR during the settle prelude and marks ready.
+[[bin]]
+name = "takeover_demo_prelude_log"
+path = "src/bin/takeover_demo_prelude_log.rs"
+required-features = ["takeover"]
+
 [[bin]]
 name = "takeover_demo_setup_panic"
 path = "src/bin/takeover_demo_setup_panic.rs"

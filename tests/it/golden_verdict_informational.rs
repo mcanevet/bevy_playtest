@@ -22,8 +22,8 @@
 //! context the verdict used (`strict_warnings` escalates
 //! `log_warn`/`frozen_world_idle` — stamped on the report so the
 //! parent-side classifier cannot drift from the child-side one;
-//! `driver::is_progress_informational_public` is the shared
-//! classifier). Presence clauses are NOT weakened: a PINNED
+//! `driver::is_violation_informational_public` is the shared
+//! phase-aware classifier). Presence clauses are NOT weakened: a PINNED
 //! informational finding must still be present (over-pinning stays
 //! legal), and an unexpected GATING finding still fails the pin.
 //!
@@ -174,6 +174,32 @@ fn scoped_expectations_tolerate_informational_noise() {
     let scenario = write_scenario(TELEPORT_ONLY_SCENARIO);
     bevy_playtest::battery::run_and_expect_scoped_findings(
         env!("CARGO_BIN_EXE_takeover_demo"),
+        scenario.to_str().unwrap(),
+        &[],
+    );
+}
+
+/// An opted-out prelude ERROR is reported but informational: both
+/// expected-findings helpers must tolerate it as non-gating and not
+/// report it as UNEXPECTED.
+#[test]
+fn expected_findings_helpers_agree_on_non_gating_prelude_error() {
+    let _slot = common::run_slot();
+    let scenario = write_scenario(
+        r#"{
+        "bot": {"type": "explorer", "seed": 42},
+        "duration_s": 0.2,
+        "tps": 60,
+        "settle_assets": true,
+        "prelude_errors_gate": false}"#,
+    );
+    bevy_playtest::battery::run_and_expect_findings(
+        env!("CARGO_BIN_EXE_takeover_demo_prelude_log"),
+        scenario.to_str().unwrap(),
+        &[],
+    );
+    bevy_playtest::battery::run_and_expect_scoped_findings(
+        env!("CARGO_BIN_EXE_takeover_demo_prelude_log"),
         scenario.to_str().unwrap(),
         &[],
     );

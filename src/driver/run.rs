@@ -2910,6 +2910,7 @@ pub(super) fn run_scenario_inner(
                     &key,
                     scenario.strict_warnings,
                     scenario.liveness.progress.require_surface,
+                    scenario.prelude_errors_gate,
                 );
                 for (v, m) in report.violations.iter_mut().zip(gate.matches.iter()) {
                     v.issue = m.clone();
@@ -2943,6 +2944,7 @@ pub(super) fn run_scenario_inner(
                         &key,
                         scenario.strict_warnings,
                         scenario.liveness.progress.require_surface,
+                        scenario.prelude_errors_gate,
                         "in_process",
                     ) {
                         Ok(m) => report.minted_issues = Some(m),
@@ -3090,6 +3092,7 @@ pub(super) fn finalize_merged_report(
                 &key,
                 scenario.strict_warnings,
                 scenario.liveness.progress.require_surface,
+                scenario.prelude_errors_gate,
             );
             for (v, m) in report.violations.iter_mut().zip(gate.matches.iter()) {
                 v.issue = m.clone();
@@ -3113,6 +3116,7 @@ pub(super) fn finalize_merged_report(
                     &key,
                     scenario.strict_warnings,
                     scenario.liveness.progress.require_surface,
+                    scenario.prelude_errors_gate,
                     "in_process",
                 ) {
                     Ok(m) => report.minted_issues = Some(m),
