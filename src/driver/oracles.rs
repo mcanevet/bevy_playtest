@@ -161,8 +161,6 @@ fn classify_frozen_crossing(
                 if entry.meta.is_none() {
                     entry.meta = Some(crate::discovery::surface::ViolationMeta {
                         stepping,
-                        pairwise_episode: None,
-                        tracks_episode: None,
                         unpromoted_rule: None,
                     });
                 }

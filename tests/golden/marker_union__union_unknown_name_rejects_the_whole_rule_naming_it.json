@@ -95,7 +95,7 @@
     "notes": [],
     "rows": [
       {
-        "count": 75,
+        "count": 44,
         "kind": "reflected_gameplay_types",
         "remediation": null,
         "status": "active"
@@ -227,7 +227,6 @@
   },
   "finding_summary": {
     "gating": 1,
-    "near_misses": [],
     "warn_only": 0
   },
   "frame_count": 240,
@@ -353,97 +352,97 @@
       "channels": 3,
       "churn": true,
       "frame": 0,
-      "surface_hash": 9951064073436466047
+      "surface_hash": 12883910874508485487
     },
     {
       "channels": 3,
       "churn": false,
       "frame": 15,
-      "surface_hash": 9951064073436466047
+      "surface_hash": 12883910874508485487
     },
     {
       "channels": 3,
       "churn": false,
       "frame": 30,
-      "surface_hash": 9951064073436466047
+      "surface_hash": 12883910874508485487
     },
     {
       "channels": 3,
       "churn": false,
       "frame": 45,
-      "surface_hash": 9951064073436466047
+      "surface_hash": 12883910874508485487
     },
     {
       "channels": 3,
       "churn": false,
       "frame": 60,
-      "surface_hash": 9951064073436466047
+      "surface_hash": 12883910874508485487
     },
     {
       "channels": 3,
       "churn": false,
       "frame": 75,
-      "surface_hash": 9951064073436466047
+      "surface_hash": 12883910874508485487
     },
     {
       "channels": 3,
       "churn": false,
       "frame": 90,
-      "surface_hash": 9951064073436466047
+      "surface_hash": 12883910874508485487
     },
     {
       "channels": 3,
       "churn": false,
       "frame": 105,
-      "surface_hash": 9951064073436466047
+      "surface_hash": 12883910874508485487
     },
     {
       "channels": 3,
       "churn": false,
       "frame": 120,
-      "surface_hash": 9951064073436466047
+      "surface_hash": 12883910874508485487
     },
     {
       "channels": 3,
       "churn": false,
       "frame": 135,
-      "surface_hash": 9951064073436466047
+      "surface_hash": 12883910874508485487
     },
     {
       "channels": 3,
       "churn": false,
       "frame": 150,
-      "surface_hash": 9951064073436466047
+      "surface_hash": 12883910874508485487
     },
     {
       "channels": 3,
       "churn": false,
       "frame": 165,
-      "surface_hash": 9951064073436466047
+      "surface_hash": 12883910874508485487
     },
     {
       "channels": 3,
       "churn": false,
       "frame": 180,
-      "surface_hash": 9951064073436466047
+      "surface_hash": 12883910874508485487
     },
     {
       "channels": 3,
       "churn": false,
       "frame": 195,
-      "surface_hash": 9951064073436466047
+      "surface_hash": 12883910874508485487
     },
     {
       "channels": 3,
       "churn": false,
       "frame": 210,
-      "surface_hash": 9951064073436466047
+      "surface_hash": 12883910874508485487
     },
     {
       "channels": 3,
       "churn": false,
       "frame": 225,
-      "surface_hash": 9951064073436466047
+      "surface_hash": 12883910874508485487
     }
   ],
   "schema_version": 2,
@@ -460,7 +459,7 @@
     "game_failure": {
       "first_unmet": "oracle_error @ typo_union",
       "last_input": "bot key_press @ frame 237 (Digit6 hold=1)",
-      "observed": "invariant 'typo_union': unknown component 'NoSuchThing' — not registered in this game's TypeRegistry (components need #[derive(Reflect)] and App::register_type, or the name must be the full registered type path)",
+      "observed": "invariant 'typo_union': unknown component 'NoSuchThing' — not registered in this game's TypeRegistry (components need #[derive(Reflect)] and App::register_type, or the name must be the full registered type path) (recurred across frames 0–239; counted once)",
       "tick": 0
     }
   },
@@ -479,9 +478,9 @@
   "violations": [
     {
       "count": 1,
-      "detail": "invariant 'typo_union': unknown component 'NoSuchThing' — not registered in this game's TypeRegistry (components need #[derive(Reflect)] and App::register_type, or the name must be the full registered type path)",
+      "detail": "invariant 'typo_union': unknown component 'NoSuchThing' — not registered in this game's TypeRegistry (components need #[derive(Reflect)] and App::register_type, or the name must be the full registered type path) (recurred across frames 0–239; counted once)",
       "first_frame": 0,
-      "last_detail": "invariant 'typo_union': unknown component 'NoSuchThing' — not registered in this game's TypeRegistry (components need #[derive(Reflect)] and App::register_type, or the name must be the full registered type path)",
+      "last_detail": "invariant 'typo_union': unknown component 'NoSuchThing' — not registered in this game's TypeRegistry (components need #[derive(Reflect)] and App::register_type, or the name must be the full registered type path) (counted once)",
       "last_frame": 239,
       "rule": "oracle_error",
       "target": "typo_union"

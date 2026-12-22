@@ -12,25 +12,41 @@ pub(super) fn check(rule: &Invariant, errors: &mut Vec<ScenarioError>) {
     if rule.resource.is_some() {
         errors.push(ScenarioError::Rejected(format!(
             "invariant '{}': nodes_in_bounds checks per-entity bounds — \
-                 'resource' belongs to resource_check / stagnant_resource",
+                 'resource' belongs to resource_check",
             rule.name
         )));
     }
-    if rule.window_s.is_some() {
-        errors.push(ScenarioError::Rejected(format!(
-            "invariant '{}': nodes_in_bounds does not use window_s — \
-                 that belongs to stagnant_resource",
-            rule.name
-        )));
+
+    // Union-or-nothing selector validation, shared grammar-wide:
+    // an empty list or blank member rejects at load.
+    match rule.target_selector.as_ref() {
+        Some(crate::enums::TargetSelector::WithComponent { name }) => {
+            if name.trim().is_empty() {
+                errors.push(ScenarioError::Rejected(format!(
+                    "invariant '{}': with_component name must be non-empty",
+                    rule.name
+                )));
+            }
+        }
+        Some(crate::enums::TargetSelector::WithComponentAny { names }) => {
+            if names.is_empty() {
+                errors.push(ScenarioError::Rejected(format!(
+                    "invariant '{}': with_component_any list must name at least one component",
+                    rule.name
+                )));
+            }
+            for name in names {
+                if name.trim().is_empty() {
+                    errors.push(ScenarioError::Rejected(format!(
+                        "invariant '{}': with_component_any names must be non-empty",
+                        rule.name
+                    )));
+                }
+            }
+        }
+        _ => {}
     }
-    if rule.driver_resource.is_some() || rule.driver_path.is_some() {
-        errors.push(ScenarioError::Rejected(format!(
-            "invariant '{}': nodes_in_bounds does not use \
-                 driver_resource/driver_path — those belong to \
-                 stagnant_resource",
-            rule.name
-        )));
-    }
+
     // The invariant NAME is the finding's TARGET
     // (`invariant_eval` reports `rule=nodes_in_bounds`,
     // `target=inv.name`), while the GLOBAL oracle reports

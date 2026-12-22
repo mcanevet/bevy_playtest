@@ -4,7 +4,7 @@
     "notes": [],
     "rows": [
       {
-        "count": 75,
+        "count": 44,
         "kind": "reflected_gameplay_types",
         "remediation": null,
         "status": "active"
@@ -45,13 +45,47 @@
     "strict_warnings": false
   },
   "finding_summary": {
-    "gating": 1,
-    "near_misses": [],
+    "gating": 0,
     "warn_only": 0
   },
   "frame_count": 300,
   "game_build_profile": "debug",
   "harness_mode": "in_process",
+  "held_invariants": [
+    {
+      "deadline_frame": 270,
+      "entity_judgments": 300,
+      "eventually_s": 4.5,
+      "frames_matched": 300,
+      "met_at_frame": 108,
+      "name": "travels_toward_target",
+      "nearest_margin": 0.0666651725769043,
+      "nearest_margin_frame": 108,
+      "observed_max": 1.202704668045044,
+      "observed_min": -16.799997329711914,
+      "peak_entities": 1,
+      "peak_entities_frame": 0,
+      "predicate": "le -4",
+      "rule": "component_check",
+      "target": "AimActor.translation.z",
+      "worst_frame": 23
+    },
+    {
+      "entity_judgments": 300,
+      "frames_matched": 300,
+      "name": "stays_on_aim_line",
+      "nearest_margin": 2.727923631668091,
+      "nearest_margin_frame": 38,
+      "observed_max": 1.2720763683319092,
+      "observed_min": 0.0,
+      "peak_entities": 1,
+      "peak_entities_frame": 0,
+      "predicate": "le 4",
+      "rule": "component_check",
+      "target": "AimActor.translation.x",
+      "worst_frame": 38
+    }
+  ],
   "input_trace": [],
   "log_bridge_available": true,
   "log_capture_available": true,
@@ -66,121 +100,121 @@
       "channels": 4,
       "churn": true,
       "frame": 0,
-      "surface_hash": 6346251272098388221
+      "surface_hash": 13626401822313910393
     },
     {
       "channels": 4,
       "churn": true,
       "frame": 15,
-      "surface_hash": 6346251272098388221
+      "surface_hash": 13626401822313910393
     },
     {
       "channels": 4,
       "churn": true,
       "frame": 30,
-      "surface_hash": 6346251272098388221
+      "surface_hash": 13626401822313910393
     },
     {
       "channels": 4,
       "churn": true,
       "frame": 45,
-      "surface_hash": 6346251272098388221
+      "surface_hash": 13626401822313910393
     },
     {
       "channels": 4,
       "churn": true,
       "frame": 60,
-      "surface_hash": 6346251272098388221
+      "surface_hash": 13626401822313910393
     },
     {
       "channels": 4,
       "churn": true,
       "frame": 75,
-      "surface_hash": 6346251272098388221
+      "surface_hash": 13626401822313910393
     },
     {
       "channels": 4,
       "churn": true,
       "frame": 90,
-      "surface_hash": 6346251272098388221
+      "surface_hash": 13626401822313910393
     },
     {
       "channels": 4,
       "churn": true,
       "frame": 105,
-      "surface_hash": 6346251272098388221
+      "surface_hash": 13626401822313910393
     },
     {
       "channels": 4,
       "churn": true,
       "frame": 120,
-      "surface_hash": 6346251272098388221
+      "surface_hash": 13626401822313910393
     },
     {
       "channels": 4,
       "churn": true,
       "frame": 135,
-      "surface_hash": 6346251272098388221
+      "surface_hash": 13626401822313910393
     },
     {
       "channels": 4,
       "churn": true,
       "frame": 150,
-      "surface_hash": 6346251272098388221
+      "surface_hash": 13626401822313910393
     },
     {
       "channels": 4,
       "churn": true,
       "frame": 165,
-      "surface_hash": 6346251272098388221
+      "surface_hash": 13626401822313910393
     },
     {
       "channels": 4,
       "churn": true,
       "frame": 180,
-      "surface_hash": 6346251272098388221
+      "surface_hash": 13626401822313910393
     },
     {
       "channels": 4,
       "churn": true,
       "frame": 195,
-      "surface_hash": 6346251272098388221
+      "surface_hash": 13626401822313910393
     },
     {
       "channels": 4,
       "churn": true,
       "frame": 210,
-      "surface_hash": 6346251272098388221
+      "surface_hash": 13626401822313910393
     },
     {
       "channels": 4,
       "churn": true,
       "frame": 225,
-      "surface_hash": 6346251272098388221
+      "surface_hash": 13626401822313910393
     },
     {
       "channels": 4,
       "churn": true,
       "frame": 240,
-      "surface_hash": 6346251272098388221
+      "surface_hash": 13626401822313910393
     },
     {
       "channels": 4,
       "churn": true,
       "frame": 255,
-      "surface_hash": 6346251272098388221
+      "surface_hash": 13626401822313910393
     },
     {
       "channels": 4,
       "churn": true,
       "frame": 270,
-      "surface_hash": 6346251272098388221
+      "surface_hash": 13626401822313910393
     },
     {
       "channels": 4,
       "churn": true,
       "frame": 285,
-      "surface_hash": 6346251272098388221
+      "surface_hash": 13626401822313910393
     }
   ],
   "scenario_name": "aim_walk",
@@ -194,14 +228,7 @@
     "schedules_never_run": [],
     "schedules_run": []
   },
-  "status": {
-    "game_failure": {
-      "first_unmet": "pairwise_separation @ avoid_pillar",
-      "last_input": null,
-      "observed": "entities #38 and #39 came within 1.272 (< 2) of each other, sustained for 0.583s of frame clock across frames 264–299 (1 violating pair, worst distance 1.272); a coincidence this long is bodies occupying the same space, not a fly-by",
-      "tick": 264
-    }
-  },
+  "status": "pass",
   "tps": 60,
   "ui_surface": {
     "complete": false,
@@ -214,33 +241,6 @@
       "recapture freshness: enumerated centers reflect the latest recapture, so surface changes are observed at the next recapture boundary"
     ]
   },
-  "violations": [
-    {
-      "_meta": {
-        "pairwise_episode": {
-          "roster": [
-            {
-              "first_frame": 264,
-              "high": 39,
-              "low": 38,
-              "violating_frames": 36,
-              "worst_distance": 1.2720763683319092,
-              "worst_frame": 287
-            }
-          ],
-          "roster_truncated": false,
-          "sampled_pairs": 1
-        },
-        "stepping": null
-      },
-      "count": 1,
-      "detail": "entities #38 and #39 came within 1.272 (< 2) of each other, sustained for 0.583s of frame clock across frames 264–299 (1 violating pair, worst distance 1.272); a coincidence this long is bodies occupying the same space, not a fly-by",
-      "first_frame": 264,
-      "last_detail": "entities #38 and #39 came within 1.272 (< 2) of each other, sustained for 0.583s of frame clock across frames 264–299 (1 violating pair, worst distance 1.272); a coincidence this long is bodies occupying the same space, not a fly-by",
-      "last_frame": 299,
-      "rule": "pairwise_separation",
-      "target": "avoid_pillar"
-    }
-  ],
+  "violations": [],
   "wall_time_s": "<masked>"
 }

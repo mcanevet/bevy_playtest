@@ -826,41 +826,14 @@ fn run_lint(
 /// keeps linting a probe-free scenario side-effect-free.
 fn lint_probe_wanted(scenario: &crate::scenario::Scenario) -> bool {
     use crate::enums::InvariantRule;
-    let invariant_probe = scenario.invariants.iter().any(|inv| {
-        match inv.rule {
-            InvariantRule::ComponentCheck
-            | InvariantRule::ResourceCheck
-            | InvariantRule::StagnantResource => true,
-            // The probe arm for nodes_in_bounds resolves a
-            // `with_component` selector against the registry; a
-            // selector-less (all-entities) declaration gives it
-            // nothing to resolve, so the boot would be paid for a
-            // guaranteed-empty probe.
-            InvariantRule::NodesInBounds => inv.target_selector.is_some(),
-            // pairwise_separation resolves its selector via the
-            // same registry machinery, at both probe and run time
-            // (the driver-loop episode recorder uses the same
-            // resolution).
-            InvariantRule::PairwiseSeparation => true,
-            // tracks resolves BOTH selectors (leader and
-            // follower) via the same registry machinery at probe
-            // time, and the two leaf paths via the entity-path
-            // probe — a typo in the leader name or either leaf
-            // would otherwise masquerade as "never observed" /
-            // "never agreed" for the entire run.
-            InvariantRule::Tracks => true,
-            // The L4 temporal operator resolves its resource,
-            // watched path, and optional driver leaf via the same
-            // registry machinery at probe time — the typos there
-            // would otherwise masquerade as "never observed" /
-            // "never armed" for the entire run.
-            InvariantRule::Response => true,
-            // dangling_entity_ref resolves NOTHING by name — the
-            // registry is the selection (every registered game
-            // component is in scope), so there is no typo to
-            // front-load: a boot would buy nothing.
-            InvariantRule::DanglingEntityRef => false,
-        }
+    let invariant_probe = scenario.invariants.iter().any(|inv| match inv.rule {
+        InvariantRule::ComponentCheck | InvariantRule::ResourceCheck => true,
+        // The probe arm for nodes_in_bounds resolves a
+        // `with_component` selector against the registry; a
+        // selector-less (all-entities) declaration gives it
+        // nothing to resolve, so the boot would be paid for a
+        // guaranteed-empty probe.
+        InvariantRule::NodesInBounds => inv.target_selector.is_some(),
     });
     invariant_probe || progress_surface_probe_wanted(scenario)
 }
@@ -1001,13 +974,7 @@ fn lint_registry_probe(
             let tier = match inv.rule {
                 InvariantRule::NodesInBounds => "with_component bounds checks",
                 InvariantRule::ComponentCheck => "reflected component checks",
-                InvariantRule::ResourceCheck | InvariantRule::StagnantResource => {
-                    "reflected resource checks"
-                }
-                InvariantRule::PairwiseSeparation => "pairwise separation selector probes",
-                InvariantRule::Tracks => "tracks selector probes",
-                InvariantRule::Response => "L4 temporal leaf probes",
-                InvariantRule::DanglingEntityRef => "dangling entity ref sweeps",
+                InvariantRule::ResourceCheck => "reflected resource checks",
             };
             findings.push(ScenarioError::Rejected(format!(
                 "invariant '{}': {}",
@@ -1065,119 +1032,7 @@ fn lint_registry_probe(
                     }
                 }
             }
-            InvariantRule::PairwiseSeparation => {
-                // Same probe doctrine as nodes_in_bounds: the
-                // selector names a component TYPE that must resolve
-                // at run time; there is no numeric path to confirm.
-                for name in probe_selector_names(inv.target_selector.as_ref()) {
-                    if let Err(why) =
-                        crate::invariant_eval::resolve_registration(&registry, name, "component")
-                    {
-                        findings.push(ScenarioError::Rejected(inv_name(&why)));
-                    }
-                }
-            }
-            InvariantRule::ResourceCheck | InvariantRule::StagnantResource => {
-                let Some(resource) = inv.resource.as_deref() else {
-                    continue;
-                };
-                // The watched leaf lives on the primary resource.
-                let primary = crate::invariant_eval::reflect_resource(world, &registry, resource);
-                if let Err(why) = &primary {
-                    findings.push(ScenarioError::Rejected(inv_name(why)));
-                } else if let Ok(crate::invariant_eval::ResourceView::Value(value)) = &primary {
-                    if let Err(why) = crate::invariant_eval::reflect_numeric_path(
-                        *value,
-                        inv.path.as_deref().expect("stage-1 guaranteed"),
-                        "resource",
-                    ) {
-                        findings.push(ScenarioError::Rejected(inv_name(&why)));
-                    }
-                }
-                // stagnant_resource: the driver leaf lives on
-                // `driver_resource`, or the primary resource when the
-                // field is omitted (the documented default).
-                if inv.rule == InvariantRule::StagnantResource {
-                    let driver_root = inv.driver_resource.as_deref().unwrap_or(resource);
-                    let driver =
-                        crate::invariant_eval::reflect_resource(world, &registry, driver_root);
-                    if let Err(why) = &driver {
-                        findings.push(ScenarioError::Rejected(inv_name(why)));
-                    } else if let Ok(crate::invariant_eval::ResourceView::Value(value)) = &driver {
-                        if let Err(why) = crate::invariant_eval::reflect_numeric_path(
-                            *value,
-                            inv.driver_path.as_deref().expect("stage-1 guaranteed"),
-                            "resource",
-                        ) {
-                            findings.push(ScenarioError::Rejected(inv_name(&why)));
-                        }
-                    }
-                }
-            }
-            InvariantRule::Tracks => {
-                // The probe resolves everything the episode
-                // recorder will: both selector components (the
-                // leader and follower sets) and both leaf paths,
-                // via the fallback-aware entity-path probe
-                // (selector component first, Transform fallback —
-                // the run-time doctrine mirrored at probe time).
-                // A typo in any would masquerade as "never
-                // observed" / "never agreed" for the whole run.
-                for (selector, path) in [
-                    (inv.leader_selector.as_ref(), inv.leader_path.as_deref()),
-                    (inv.follower_selector.as_ref(), inv.follower_path.as_deref()),
-                ] {
-                    // Union-or-nothing (decision 10): every named
-                    // component resolves, and a declared leaf path
-                    // probes against EVERY name — the tracks
-                    // fallback-aware probe per name. `all`
-                    // followers have no selector component to
-                    // resolve; the leaf still walks below when a
-                    // component IS at hand.
-                    for name in probe_selector_names(selector) {
-                        if let Err(why) = crate::invariant_eval::resolve_registration(
-                            &registry,
-                            name,
-                            "component",
-                        ) {
-                            findings.push(ScenarioError::Rejected(inv_name(&why)));
-                            continue;
-                        }
-                        if let Some(p) = path {
-                            if let Err(why) = crate::invariant_eval::probe_tracks_leaf_with_fallback(
-                                &registry, name, p,
-                            ) {
-                                findings.push(ScenarioError::Rejected(inv_name(&why)));
-                            }
-                        }
-                    }
-                }
-                // A declared driver leaf (the shared soak grammar)
-                // resolves like containment's would; the probe
-                // front-loads the definite resolution error.
-                if let (Some(res_name), Some(path)) =
-                    (inv.driver_resource.as_deref(), inv.driver_path.as_deref())
-                {
-                    let view = crate::invariant_eval::reflect_resource(world, &registry, res_name);
-                    if let Err(why) = &view {
-                        findings.push(ScenarioError::Rejected(inv_name(why)));
-                    } else if let Ok(crate::invariant_eval::ResourceView::Value(value)) = &view {
-                        if let Err(why) =
-                            crate::invariant_eval::reflect_numeric_path(*value, path, "resource")
-                        {
-                            findings.push(ScenarioError::Rejected(inv_name(&why)));
-                        }
-                    }
-                }
-            }
-            InvariantRule::Response => {
-                // The L4 temporal probe mirrors the
-                // stagnant_resource one: resolve the resource and
-                // the watched leaf; resolve the declared driver
-                // leaf when present. Absence is NEVER a finding (the
-                // Absent doctrine: a late-arriving resource may
-                // still resolve later) — definite resolution
-                // errors only.
+            InvariantRule::ResourceCheck => {
                 let Some(resource) = inv.resource.as_deref() else {
                     continue;
                 };
@@ -1193,29 +1048,6 @@ fn lint_registry_probe(
                         findings.push(ScenarioError::Rejected(inv_name(&why)));
                     }
                 }
-                // A declared driver leaf (the stagnant grammar)
-                // resolves like stagnant's would.
-                if let (Some(res_name), Some(path)) =
-                    (inv.driver_resource.as_deref(), inv.driver_path.as_deref())
-                {
-                    let view = crate::invariant_eval::reflect_resource(world, &registry, res_name);
-                    if let Err(why) = &view {
-                        findings.push(ScenarioError::Rejected(inv_name(why)));
-                    } else if let Ok(crate::invariant_eval::ResourceView::Value(value)) = &view {
-                        if let Err(why) =
-                            crate::invariant_eval::reflect_numeric_path(*value, path, "resource")
-                        {
-                            findings.push(ScenarioError::Rejected(inv_name(&why)));
-                        }
-                    }
-                }
-            }
-            InvariantRule::DanglingEntityRef => {
-                // The sweep resolves NOTHING by name: the registry
-                // is the selection. Nothing to probe here — the
-                // arm exists because the match is exhaustive; the
-                // run's own no-ATR oracle_error covers the only
-                // infra failure this rule can hit.
             }
         }
     }
@@ -1797,35 +1629,6 @@ mod tests {
                 .iter()
                 .any(|f| f.to_string().contains("not a reflected Resource")),
             "a component named as a resource must be a finding: {findings:?}"
-        );
-    }
-
-    /// stale stagnant_resource driver paths (the leaf the windows
-    /// budget watches) probe exactly like watched leaves — on the
-    /// driver_resource, or the primary resource by default.
-    #[test]
-    fn probe_stagnant_driver_paths() {
-        // Driver on the primary resource, valid leaf: clean.
-        let scenario = probe_json(serde_json::json!([
-            { "name": "stag", "rule": "stagnant_resource",
-              "resource": "Score", "path": "home", "driver_path": "home", "window_s": 0.5 }
-        ]));
-        let mut app = probe_game::app();
-        let findings = lint_registry_probe(&mut app, &scenario);
-        assert!(
-            findings.is_empty(),
-            "valid stagnant_resource must lint clean: {findings:?}"
-        );
-        // Driver on the primary resource, BOGUS leaf: finding.
-        let scenario = probe_json(serde_json::json!([
-            { "name": "stag", "rule": "stagnant_resource",
-              "resource": "Score", "path": "home", "driver_path": "hoem", "window_s": 0.5 }
-        ]));
-        let mut app = probe_game::app();
-        let findings = lint_registry_probe(&mut app, &scenario);
-        assert!(
-            findings.iter().any(|f| f.to_string().contains("hoem")),
-            "bogus driver_path on primary resource must be a finding: {findings:?}"
         );
     }
 }

@@ -479,7 +479,6 @@ mod tests {
         crashed.finding_summary = Some(bevy_playtest::report::FindingSummary {
             gating: 0,
             warn_only: 0,
-            near_misses: Vec::new(),
         });
         crashed.escalation_context.strict_warnings = true;
         let flags = member_scenario([&stub, &crashed].into_iter());

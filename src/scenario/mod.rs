@@ -1054,48 +1054,11 @@ pub struct Invariant {
     /// Comparison operator for `component_check`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub check: Option<CheckOp>,
-    /// Registered resource type name (`resource_check` /
-    /// `stagnant_resource`): the full registered type path, or an
-    /// unambiguous short path (same resolution rules as
-    /// `target_selector.with_component`).
+    /// Registered resource type name (`resource_check`): the full
+    /// registered type path, or an unambiguous short path (same
+    /// resolution rules as `target_selector.with_component`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resource: Option<String>,
-    /// Rate-form (`stagnant_resource` only): reflect path to the
-    /// numeric DRIVER leaf that must strictly advance while the
-    /// watched leaf stays constant (e.g. a match clock). Defaults to
-    /// the same resource as `resource`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub driver_resource: Option<String>,
-    /// Rate-form (`stagnant_resource` only): reflect path to the
-    /// numeric driver leaf (on `driver_resource`, default
-    /// `resource`) that must strictly advance for the window to
-    /// accumulate.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub driver_path: Option<String>,
-    /// Rate-form (`stagnant_resource` only): the watched leaf must
-    /// stay constant for at most this many **driver-leaf units** of
-    /// advance before the invariant fires — NOT seconds unless the
-    /// driver literally counts seconds (a tick counter advancing
-    /// +1 per FixedUpdate tick consumes the window in ticks; a
-    /// 300-unit window at 20 ticks/s elapses in 15 wall seconds).
-    /// The budget is consumed in the driver's own unit; the author's
-    /// mental unit is the driver's unit. On the soak-family rules
-    /// (`pairwise_separation`, `tracks`) it is the fly-by soak:
-    /// episodes shorter than the window are discarded as
-    /// transients.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub window_s: Option<f32>,
-    /// Rate-form (`stagnant_resource` only): optional declaration of
-    /// the driver leaf's advance rate, in driver units per wall
-    /// second. Enables load-time fit validation: with the rate
-    /// declared, `window_s / rate` must fit inside `duration_s`, so
-    /// an unelidable window is caught at load with a numerically
-    /// true message instead of a rejected-by-assumption one. When
-    /// omitted, no duration-coupled rejection applies and the
-    /// post-run elision audit (`window_unelapsed`) is the only
-    /// judge. Doubles as documentation of the driver's unit.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub driver_units_per_second: Option<f32>,
     /// Eventually mode (`component_check` and `resource_check`): the
     /// predicate must hold for all selected entities (component) /
     /// for the resource leaf (resource) at least once within this
@@ -1104,95 +1067,6 @@ pub struct Invariant {
     /// resource was present.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub eventually_s: Option<f32>,
-    /// Minimum allowed distance between any two selected entities
-    /// (`pairwise_separation` only): ε semantics — this is
-    /// "coincident bodies", NOT "personal space". The threshold
-    /// must sit BELOW gameplay-speed closing distances or
-    /// legitimate fly-bys false-positive; the rule's soak
-    /// (`window_s`) discards the rest.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub min_distance: Option<f32>,
-    /// Which transform the enumeration reads per selected entity
-    /// (`pairwise_separation` only): `local` (default — the
-    /// historical behavior, additive-safe for every existing
-    /// root-scoped pin) reads `Transform.translation()`;
-    /// `global` reads the composed `GlobalTransform.translation()`
-    /// — the parented-bodies tier. World-space coincidence among
-    /// parented bodies is invisible to the local read (their
-    /// locals differ), and coincident locals under differently-
-    /// posed parents are not world overlap at all.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub spatial_frame: Option<crate::enums::SpatialFrame>,
-    /// CROSS-POPULATION-ONLY pairs (`pairwise_separation` only,
-    /// kickflip's form): judge ONLY pairs whose two entities carry
-    /// DIFFERENT union member markers (a mobile rider vs many
-    /// static props — prop-prop pairs are pure noise, firing by
-    /// construction). Valid ONLY alongside a `with_component_any`
-    /// target_selector (rejected otherwise at validation — there
-    /// are no populations to cross in the single-name or `all`
-    /// forms). Dual-marker (intersection) entities are in every
-    /// set they match and therefore pair with EVERYONE, including
-    /// same-other-population members — intersection entities are
-    /// never excluded from pairing. Default false: all pairs in
-    /// the union (the four-seat majority form — guest-guest and
-    /// staff-staff interpenetration are real bugs too).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub cross_population_only: Option<bool>,
-    /// Numerical agreement band (`tracks` only): the absolute
-    /// slack between the follower leaf and its leader leaf —
-    /// REQUIRED, finite >= 0; any default would silently author
-    /// a band the game never chose.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub tolerance: Option<f32>,
-    /// Arming threshold (`response` only): the watched leaf RISES
-    /// above this value to arm the service obligation — armed
-    /// demand must fall by at least `drop` within `window_s` of
-    /// driver advance. Required, finite.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub arm_above: Option<f64>,
-    /// Service magnitude (`response` only): once armed (the watched
-    /// leaf rises above `arm_above`), the leaf must fall by at
-    /// least this amount within `window_s` of driver advance — in
-    /// LEAF units, measured from the armed value. Required,
-    /// finite > 0.
-    #[serde(default, rename = "drop", skip_serializing_if = "Option::is_none")]
-    pub drop_amount: Option<f64>,
-    /// Leader selector (`tracks` only): a `with_component`
-    /// selector naming the REFERENCE entities whose leaf the
-    /// followers must agree with. REQUIRED; `all` is not
-    /// offered (an unbounded leader set is a cost hole and a
-    /// vacuity trap). Multiple leaders mean closest-leader
-    /// pooling: a follower disagrees only when it disagrees
-    /// with EVERY leader (agreeing with any leader is
-    /// agreeing).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub leader_selector: Option<crate::enums::TargetSelector>,
-    /// Follower selector (`tracks` only): the selector for the
-    /// JUDGED entities. REQUIRED; `all` is allowed — "every
-    /// Transform-carrying entity must track the leader" is a
-    /// legitimate wide demand (the pile discriminator
-    /// authored broad). The follower and leader sets may
-    /// OVERLAP or coincide: the self-pair form (the same
-    /// entity judged through two different leaves) is
-    /// first-class.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub follower_selector: Option<crate::enums::TargetSelector>,
-    /// Numeric reflect path to the LEADER leaf (`tracks` only):
-    /// resolved per leader entity via the generic entity path
-    /// (selector-component first, Transform fallback) — e.g.
-    /// `translation.x` on the leader's Transform.
-    /// REQUIRED, non-empty.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub leader_path: Option<String>,
-    /// Numeric reflect path to the FOLLOWER leaf (`tracks`
-    /// only): resolved per follower entity the same way.
-    /// REQUIRED, non-empty. On the self-pair pile form the
-    /// follower path addresses the composed axis (e.g.
-    /// `0.translation.x` on GlobalTransform) while the leader
-    /// path addresses the local axis (`translation.x`).
-    /// REQUIRED, non-empty.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub follower_path: Option<String>,
 }
 
 impl Scenario {
@@ -1211,7 +1085,6 @@ impl Scenario {
 // (and downstream `bevy_playtest::scenario::X`) resolves unchanged.
 // ---------------------------------------------------------------------------
 
-mod fields;
 mod keys;
 mod validate;
 

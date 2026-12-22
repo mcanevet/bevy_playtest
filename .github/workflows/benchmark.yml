@@ -86,8 +86,6 @@ jobs:
           - { fixture: demon_stack, variant: reinforcement_entity_leak }
           - { fixture: demon_stack, variant: runaway_homing_gain }
           - { fixture: demon_stack, variant: missing_player_panic }
-          - { fixture: demon_stack, variant: solve_record_never_written }
-          - { fixture: demon_stack, variant: aura_motion_blend_inverted }
           - { fixture: loading_screen, variant: clean }
           - { fixture: loading_screen, variant: unload_leaks_level_entities }
           - { fixture: loading_screen, variant: confirmation_counter_never_ticks }

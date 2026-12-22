@@ -1,14 +1,9 @@
 use super::*;
 mod component_check;
-mod dangling_entity_ref;
 mod nodes_in_bounds;
-mod pairwise_separation;
 mod resource_check;
-mod temporal;
-mod tracks;
 
-/// Invariant validation: name discipline, the cross-invariant driver-rate join,
-/// foreign-field discipline, and one shape check per rule.
+/// Invariant validation: name discipline and one shape check per rule.
 pub(super) fn check_invariants(scenario: &Scenario, errors: &mut Vec<ScenarioError>) {
     // Invariant names key the eventual-state and dedup tables —
     // duplicates would silently shadow each other.
@@ -32,75 +27,6 @@ pub(super) fn check_invariants(scenario: &Scenario, errors: &mut Vec<ScenarioErr
             )));
         }
     }
-    // Cross-invariant rate consistency: one driver leaf has ONE
-    // advance rate — two invariants watching the same
-    // (driver_resource, driver_path) pair may not declare different
-    // `driver_units_per_second` values (a lie about the game's clock
-    // either way; the pair with the wrong rate gets silently
-    // mis-fit validation). Full paths are compared as full paths —
-    // two genuinely different types that merely share a final
-    // segment (`a::clock::TickCount` vs `b::TickCount`) are distinct
-    // drivers, exactly as runtime resolution treats them; a SHORT
-    // name on either side collapses by final segment, since a short
-    // name is an unambiguous alias of exactly one registered full
-    // path. `my_game::clock::TickCount` and `TickCount` are one
-    // driver, not two; two full paths differing anywhere are two. Two FULL paths
-    // with the same final segment but different crates/modules are
-    // DISTINCT types, however — runtime resolution matches them by
-    // full path — so they keep separate keys; final-segment
-    // collapsing applies only when a short name is involved on
-    // either side.
-    let final_segment = |path: &str| path.rsplit("::").next().unwrap_or(path).to_string();
-    // Entry (name, path, rate). Full paths must match by full string
-    // (distinct modules with the same final segment are distinct
-    // types at runtime resolution); a short name on either side
-    // makes final-segment comparison the join — mirroring
-    // reflect_resource, where a short name IS an unambiguous alias
-    // of exactly one full path. The driver PATH keeps every leaf
-    // distinct: one resource can drive several leaves.
-    let mut declared: Vec<(String, String, f32)> = Vec::new();
-    let same_leaf = |a: &str, b: &str| -> bool {
-        if a.contains("::") && b.contains("::") {
-            a == b
-        } else {
-            final_segment(a) == final_segment(b)
-        }
-    };
-    // Fields owned by other rules (see `fields`): accepted by the flat
-    // struct, they would otherwise be silently ignored.
-    for rule in &scenario.invariants {
-        errors.extend(
-            super::fields::foreign_field_errors(rule)
-                .into_iter()
-                .map(ScenarioError::Rejected),
-        );
-    }
-    for rule in &scenario.invariants {
-        if let Some(rate) = rule.driver_units_per_second {
-            let driver_resource = rule
-                .driver_resource
-                .clone()
-                .or_else(|| rule.resource.clone())
-                .unwrap_or_default();
-            let driver_path = rule.driver_path.clone().unwrap_or_default();
-            let prior = declared
-                .iter()
-                .find(|(name, path, _)| *path == driver_path && same_leaf(name, &driver_resource));
-            match prior {
-                Some((_, _, existing)) if *existing != rate => {
-                    errors.push(ScenarioError::Rejected(format!(
-                        "invariant '{}': driver_units_per_second is {rate} but the same \
-                         driver leaf ({driver_resource}.{driver_path}) was already \
-                         declared at {existing} units/s — one driver leaf has one rate; \
-                         fix the declarations",
-                        rule.name
-                    )));
-                }
-                Some(_) => {}
-                None => declared.push((driver_resource, driver_path, rate)),
-            }
-        }
-    }
     for rule in &scenario.invariants {
         if rule.eventually_s.is_some()
             && !matches!(
@@ -121,13 +47,7 @@ pub(super) fn check_invariants(scenario: &Scenario, errors: &mut Vec<ScenarioErr
         match rule.rule {
             InvariantRule::ComponentCheck => component_check::check(scenario, rule, errors),
             InvariantRule::NodesInBounds => nodes_in_bounds::check(rule, errors),
-            InvariantRule::ResourceCheck | InvariantRule::StagnantResource => {
-                resource_check::check(scenario, rule, errors)
-            }
-            InvariantRule::PairwiseSeparation => pairwise_separation::check(scenario, rule, errors),
-            InvariantRule::Tracks => tracks::check(scenario, rule, errors),
-            InvariantRule::Response => temporal::check(scenario, rule, errors),
-            InvariantRule::DanglingEntityRef => dangling_entity_ref::check(rule, errors),
+            InvariantRule::ResourceCheck => resource_check::check(scenario, rule, errors),
         }
     }
     for rule in &scenario.invariants {

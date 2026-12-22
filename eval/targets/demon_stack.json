@@ -21,7 +21,7 @@
     },
     {
       "id": "D3",
-      "description": "Spatial litmus verdict itself (one folded pairwise_separation episode) is pinned in the fixture's own golden tests, not the exploration tier",
+      "description": "Spatial litmus verdict itself (the fixture-tier golden verdict) is pinned in the fixture's own golden tests, not the exploration tier",
       "check": {
         "unmeasurable": "the eval tier measures input exploration on the builtin battery; authored-invariant judgment is the fixtures/ test tier's job (fixtures/demon_stack/tests/playtest.rs)"
       }

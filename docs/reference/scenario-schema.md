@@ -133,40 +133,6 @@ scripted-input families, and every class of load-time rejection.
       "value": 0,                    // threshold
       "eventually_s": 3.0            // optional: deadline (seconds)
     },
-    {
-      "name": "string",
-      "rule": "stagnant_resource",   // rate-form livelock catcher
-      "resource": "Scoreboard",      // watched resource type
-      "path": "home",                // watched leaf: must CHANGE within window_s
-      "driver_resource": "MatchClock", // optional: defaults to resource
-      "driver_path": "elapsed_s",     // driver leaf: must strictly advance
-      "window_s": 300.0,              // max DRIVER-LEAF units the watched leaf may
-                                      //  stay constant (NOT seconds unless the driver
-                                      //  counts seconds — the budget is consumed in
-                                      //  the driver's own unit)
-      "driver_units_per_second": 20.0 // optional: driver rate, enables load-time
-                                      //  fit validation (window/rate must fit the run)
-    },
-    {
-      "name": "string",
-      "rule": "dangling_entity_ref", // lifecycle claim: game components'
-                                      //  Entity references must point at LIVE
-                                      //  entities. Name-only — NO knobs: the
-                                      //  registry is the selection (every
-                                      //  registered game component with reflect
-                                      //  data is swept every frame, post-update).
-                                      //  A reference to a despawned entity
-                                      //  (the vanished-projectile class) is a
-                                      //  state bug the MOMENT it exists — not an
-                                      //  episode, so there is no window to size.
-                                      //  Engine components (bevy::/bevy_ prefixed
-                                      //  types — ChildOf hierarchy state) and
-                                      //  harness types are exempt by doctrine;
-                                      //  Entity::PLACEHOLDER never counts
-                                      //  (bevy_ecs-0.20.1 src/entity/mod.rs:529).
-                                      //  GATING findings; a run whose sweep never
-                                      //  judged one reflected component instance
-                                      //  gets a gating vacuous_invariant finding
     }
   ],
   "oracles": ["string"],          // rejected: oracle selection not implemented
@@ -206,20 +172,8 @@ did-you-mean suggestion. Mouse buttons accept the same tolerance
 ## Paths to numeric leaves
 
 `component_check` and `resource_check` read a numeric leaf through
-`path`; `stagnant_resource` reads two — the watched `path` and the
-driver `driver_path`; `response` reads the watched `path` (plus
-the driver when declared); `tracks` reads two
-ENTITY-side leaves, `leader_path` and `follower_path`, resolved
-per entity via a three-tier chain: the selector component first
-(a marker's own reflect data is tried before any fallback), then
-the entity's `Transform`, then the entity's `GlobalTransform` —
-the composed axis reachable as `0.translation.x` through the
-tuple-struct descent WITHOUT an entity-wide `GlobalTransform`
-selector, so the pile self-pair can be authored with both
-selectors naming the sprite marker (the follower set stays
-sprite-scoped; an entity-wide composed-axis selector sweeps every
-bystander — parked cameras, props, backgrounds — into the
-follower set and fires by construction).
+`path`; `component_check` resolves the path on the selector
+component first, then on the entity's `Transform`.
 A path is a
 `bevy_reflect` path: field names, nested fields, and index
 accesses, composed freely.
@@ -261,7 +215,7 @@ and take a bare index — `"path": "0"`, with the leading dot optional
 Two limits of the bevy_reflect 0.20 path grammar: there is **no map
 key access** (an `Access` is a field name or an index — HashMap
 leaves are unreachable), and resolution errors always say
-"component" even for a `resource` or `driver_resource` field (the
+"component" even for a `resource` field (the
 message formatter is shared by all three). An unknown or ambiguous
 name reads the same either way:
 
@@ -278,177 +232,6 @@ worth knowing in advance: with the engine clocks registered (any
 app running `TimePlugin`), the bare name `Time` does **not** match
 anything — use the full paths in [Engine clock drivers](#engine-clock-drivers)
 below.
-
-## Engine clock drivers
-
-The rate-form `stagnant_resource` rule is usually driven by the
-game's own clock — a match clock, turn counter, or day counter in
-the game's own units (see the `stagnant_resource` bullet under
-[Invariants](#invariants)). When the game has no such clock, the
-engine's clocks work: every app running `TimePlugin` has
-`Time<Virtual>`, `Time<Real>`, and `Time<Fixed>` inserted and
-registered. Their registered paths spell the **definition modules**
-of bevy_time, not the crate-root re-exports (`bevy_time::Time<...>`
-fails as unknown):
-
-| Registered path | Driver leaf | Units |
-|---|---|---|
-| `bevy_time::time::Time<bevy_time::virt::Virtual>` | `elapsed_secs_f64` | seconds of virtual time; pauses with `Time::<Virtual>::pause()`, honors `set_relative_speed` |
-| `bevy_time::time::Time<bevy_time::real::Real>` | `elapsed_secs_f64` | seconds of wall time; never pauses |
-| `bevy_time::time::Time<bevy_time::fixed::Fixed>` | `elapsed_secs_f64` | seconds of fixed-timestep sim time; advances in timestep quanta |
-
-Driving on the engine clock looks like:
-
-```json
-{
-  "name": "score-not-stagnant",
-  "rule": "stagnant_resource",
-  "resource": "MatchClock",
-  "path": "score[0]",
-  "driver_resource": "bevy_time::time::Time<bevy_time::virt::Virtual>",
-  "driver_path": "elapsed_secs_f64",
-  "window_s": 10.0
-}
-```
-
-There is deliberately **no shorthand** for these paths. A
-`"driver": "virtual_clock"` alias would hide *which* clock is
-driven, and the rate is the semantics: Virtual pauses, Real does
-not, Fixed steps in quanta. Games that *do* have their own clock
-should drive on it — it encodes the game's time domain, and the
-driver vocabulary stays uniform.
-
-Paths that cannot reach a numeric leaf at all are covered next: some
-std types reflect as opaque values.
-
-## Opaque leaves: the Duration trap
-
-Not every numeric-looking field is reachable. `core::time::Duration`
-reflects as an **opaque** value — no fields, no subpaths — so
-`Time.elapsed`, `Stopwatch.elapsed`, `Timer.stopwatch.elapsed` and
-`Timer.duration` all fail with:
-
-```
-path 'elapsed' resolves to non-numeric type 'core::time::Duration'
-— checks over this resource compare numeric leaves only
-```
-
-(the noun in the quoted message reads `resource` or `component`
-depending on which kind of target the invariant watches)
-
-The workaround is built into bevy_time: `Time` carries a redundant
-float twin of its elapsed time (`elapsed_secs_f64` — the field
-behind the driver leaf in the table above). `Stopwatch`-based types
-have no such twin; if a timer must be watched or driven, watch a
-cumulative float elsewhere (the game's own clock), or add a
-reflected `elapsed_s: f32` twin.
-
-A related hazard when choosing a driver leaf: a **repeating**
-timer's remaining time sawtooths — down to zero, snap back to
-duration, again. A sawtooth is not a strictly-advancing value; the
-window machinery treats a retreating driver as a window reset every
-cycle (by design — seek/replay must not accumulate budget). What
-makes a good driver leaf:
-
-1. **Numeric** — f32/f64 or any integer width (widened to f64).
-2. **Strictly advancing while the game runs** — cumulative
-   elapsed, turn counters, tick counts. Never a wrapped, repeating
-   or clamped value (`elapsed_wrapped`, repeating-timer remaining).
-3. **Freezing when the game freezes** — pausing the clock pauses
-   the stagnation budget; a paused game must not be called
-   stagnant. This is the load-bearing liveness property.
-4. **In the game's own time domain if the game has one** — the
-   author budgets `window_s` in the driver's units (next section).
-
-## Window units: `window_s` is measured in the driver's own units
-
-The stagnation budget is consumed by the driver leaf's own advance,
-in the driver's own units — never converted through `tps`. The
-authoring question is always "how much **driver advance** may pass
-without the watched leaf changing?", and the wall-clock duration of
-the window is an emergent property:
-`wall_seconds ≈ window_s / driver_advance_per_wall_second`.
-
-Load validation checks `window_s` as a positive, finite number.
-When the scenario declares the driver's rate
-(`driver_units_per_second` — the scale-annotating field), the
-loader additionally checks the window's *wall cost*: a window
-larger than what the run can deliver (`window_s /
-driver_units_per_second > duration_s`) rejects at load with the
-rate quoted in the error, so the author learns the mismatch
-before paying for a run. Without a declared rate the default
-frame-clock driver is seconds by definition (1 unit/s), so the
-same fit check applies directly: a `window_s` at or above the
-run's `duration_s` (checked strictly greater, so a window equal
-to the full run stays accepted — fly-by controls pin this shape:
-a judged episode approaches but, by the grace and frame budget,
-never exactly reaches a full-run span) rejects at load for the
-soak-family rules (`pairwise_separation`,
-`tracks` (instant-fire exempt when `window_s` is omitted),
-and `response`, whose
-`window_s` is always required). Otherwise the recorder would
-silently discard every episode as sub-soak — a run that proves
-nothing, reported as Pass.
-
-Three scales, worked:
-
-**1:1 clock.** Driving on `Time<Virtual>.elapsed_secs_f64` at
-default settings, driver units are seconds. `window_s: 10.0` means
-"no change for 10 seconds of virtual time", costing ~10 wall
-seconds per full window at relative speed 1.0.
-
-**Accelerated clock.** A match clock advanced 18× faster than wall
-time, with a driver leaf `minutes` counting in-game minutes:
-
-```json
-{
-  "name": "home-score-not-stagnant",
-  "rule": "stagnant_resource",
-  "resource": "MatchClock",
-  "path": "score[0]",
-  "driver_path": "minutes",
-  "window_s": 5.0
-}
-```
-
-`window_s: 5.0` here means "no score change for 5 **in-game
-minutes**" — roughly 16.7 wall seconds at 18×. The firing report
-quotes the budget in driver units:
-`MatchClock.score[0] stayed 0.000 for 5.000 of driver advance on
-MatchClock.minutes`. Written the other way — thinking seconds —
-`window_s: 30.0` would grant 30 in-game minutes, six times the
-grace the author meant.
-
-**Slow tick counter.** A tick resource advancing once per 1/20 s of
-game time:
-
-```json
-{
-  "name": "economy-not-stagnant",
-  "rule": "stagnant_resource",
-  "resource": "Economy",
-  "path": "gold",
-  "driver_resource": "TickCount",
-  "driver_path": "ticks",
-  "window_s": 200.0
-}
-```
-
-`window_s: 200.0` means "no gold change for 200 **ticks**" — 10
-seconds of game time at 20 ticks per second. Ticks-per-second never
-appears in the JSON, so the conversion is the author's: "~10 seconds
-of grace" → 10 / 0.05 = 200 ticks. Written the other way — thinking
-seconds, writing `10.0` — the window would grant half a second and
-fire constantly. Converting intent into driver units is the whole
-exercise; the harness never converts for you. Declare
-`driver_units_per_second: 20` on this invariant and the loader does
-the arithmetic for you: 200 ticks at 20/s costs ~10 wall seconds,
-and a 4-second run rejects the window at load citing the declared
-rate instead of silently starving the window mid-run. An undeclared
-rate is audited at run time instead: if the run ends with the window
-never fully elapsing, the report carries a `window_unelapsed`
-informational note ("the check was unjudgeable") rather than
-guessing a verdict.
 
 ## The explorer bot (`bot.type: "explorer"`)
 
@@ -530,25 +313,12 @@ Two distinct error classes, at different stages:
   any `captures` list outright with `Rejected` (the engine is
   compiled out; parsed captures would never fire).
   Unknown rule values
-  (e.g. `custom`) and unknown bot types (e.g. `pursuit`, `replay`) fail
-  deserialization naming the offender. Rule-scoped reserved fields
-  reject with `Rejected` naming the invariant: the resource vocabulary
-  (`resource`, `window_s`, `driver_resource`, `driver_path`) is
-  meaningful only on `resource_check` / `stagnant_resource`
-  (`window_s`/`driver_*` also on `pairwise_separation`
-  and `tracks`),
-  and on `response` (where `window_s` is required and the driver
-  defaults to the frame clock), and
-  binding any of it to `component_check` or `nodes_in_bounds` fails
-  at load — a silently-ignored `window_s` on a component check
-  would masquerade as a temporal bound that never existed. The
-  spawn vocabulary extends the same doctrine:
-  `min_distance` it shares with
-  `pairwise_separation` (required there, required here), and
-  `window_s`/`driver_*` never on it — an `all` target_selector
-  there rejects too (the judged
-  archetype must be named). Blank
-  string fields (`path`, `driver_path`, `driver_resource`,
+  (e.g. `custom`, and other retired kinds) and unknown bot
+  types (e.g. `pursuit`, `replay`) fail deserialization naming the
+  offender. Rule-scoped reserved fields reject with `Rejected` naming
+  the invariant: the resource vocabulary (`resource`) is meaningful only
+  on `resource_check`, and binding it to `component_check` or
+  `nodes_in_bounds` fails at load. Blank string fields (`path`,
   `resource`) reject at load too: a blank reflect path resolves the
   resource root, never a numeric leaf.
 - **Invalid values** reject with specific `Rejected` errors:
@@ -587,10 +357,7 @@ single-name form exactly, with the union walked per name:
 
 - **Load validation**: the list must name at least one
   component and no blank members — both reject at load via the
-  scenario validator. On `pairwise_separation` the list caps at
-  32 members (the population mask is one u32 bit per member —
-  the cap rejects loudly instead of shifting overflow). An
-  unknown member is NOT caught at load
+  scenario validator. An unknown member is NOT caught at load
   (load validation is registry-blind); it surfaces at run
   time as a gating `oracle_error` naming the offending member,
   rejecting the whole rule - never a silently narrowed union.
@@ -601,24 +368,8 @@ single-name form exactly, with the union walked per name:
   instantiated contributes ZERO entities without dropping the
   invariant; a union where SOME members instantiate is judged
   normally and is NOT vacuous.
-- **`pairwise_separation` unions**: every pair of
-  union-selected entities must respect `min_distance`. The
-  optional `cross_population_only: true` (pairwise only, and
-  valid ONLY with a `with_component_any` selector - rejected
-  at load otherwise) restricts judgement to pairs whose two
-  entities carry DIFFERENT member markers: the one-rider-many-
-  props shape, where prop-prop overlaps are noise. The default
-  (`false`, or omitted) judges ALL pairs - the union majority
-  form. Dual-marker (intersection) entities are in every
-  population they match, so under cross-only they pair with
-  EVERYONE - they are never excluded from pairing. An exact
-  discriminator is the count: same-population pairs skipped,
-  cross pairs all judged, so a world of N distinct-population
-  bodies yields exactly C(N,2) minus same-population pairs -
-  the deterministic-twin standard pins the arithmetic.
 - **Path features are union-or-nothing**: rules whose data
-  reads walk a path (`component_check`,
-  `tracks` leader/follower leaf resolution) probe EVERY named
+  reads walk a path (`component_check`) probe EVERY named
   member - a path that fails to resolve on ANY member rejects
   the rule loudly naming that member at probe time, never a
   per-member narrowing of the judgement.
@@ -630,22 +381,15 @@ single-name form exactly, with the union walked per name:
   render so a narrowed or widened union is visible in the
   report.
 
-Which sides accept a union: `pairwise_separation`
-(`target_selector`), `nodes_in_bounds` (`target_selector`),
-`tracks` (leader and follower; union leaf
-resolution is per member in AUTHORED ORDER with
-first-successful-resolution winning),
-`component_check` audit tiers and the
-`resource_check` audit filter (per-name reflective tiers,
-membership-gated: an entity is judged once, by the FIRST tier
-whose marker it actually carries — authored order breaks the
-dual-marker tie; an entity carrying no member is judged by
-none). The
-`with_component_any` prerequisites are per MEMBER the same as
-the `with_component` row for that rule (see the table below);
-a marker component (`#[derive(Component, Reflect)]` with
-`#[reflect(Component)]`) satisfies every row for every
-member.
+Which sides accept a union: `nodes_in_bounds` (`target_selector`),
+`component_check` audit tiers and the `resource_check` audit filter
+(per-name reflective tiers, membership-gated: an entity is judged
+once, by the FIRST tier whose marker it actually carries — authored
+order breaks the dual-marker tie; an entity carrying no member is
+judged by none). The `with_component_any` prerequisites are per MEMBER
+the same as the `with_component` row for that rule (see the table
+below); a marker component (`#[derive(Component, Reflect)]` with
+`#[reflect(Component)]`) satisfies every row for every member.
 
 ## Invariants
 
@@ -729,312 +473,17 @@ member.
   be positive, finite, and ≤ `duration_s`). Resources are the
   natural home for economy/score invariants: a coin total that goes
   negative (`check: "ge", value: 0`), a health pool that must
-  eventually recover. `target_selector`, bounds fields, and the
-  driver fields (`driver_resource`/`driver_path`) are rejected for
-  this rule at load. A resource that is registered and reflected but
+  eventually recover. `target_selector` and bounds fields are rejected for this rule at
+  load. A resource that is registered and reflected but
   never inserted over the whole run → `vacuous_invariant`; an
   unknown/ambiguous name, a non-Resource type, or an unresolvable
   path → `oracle_error` naming the invariant (config errors suppress
   the vacuity/deadline audit for that invariant, so the report
   tells one story).
-- `stagnant_resource`: the rate-form livelock oracle. Watches a
-  numeric leaf (`path` on `resource`) and requires it to CHANGE at
-  least once per `window_s`-worth of advance of a declared driver
-  leaf (`driver_path` on `driver_resource`, which defaults to the
-  same resource; the engine clocks are documented under [Engine
-  clock drivers](#engine-clock-drivers)). The window budget is
-  consumed by the DRIVER LEAF'S OWN advance — in the driver's own
-  units, never converted through `tps` — so the author's clock
-  domain is authoritative (a match clock counting literal in-game
-  seconds is the canonical driver; see [Window units](#window-units-windows_s-is-measured-in-the-drivers-own-units)).
-  `window_s` is measured in the DRIVER'S UNITS, not seconds: a tick counter
-  advancing +1 per FixedUpdate tick at 20 ticks/s consumes a
-  `window_s: 300` budget in 300 TICKS (= 15 wall seconds), and a
-  300-second window on such a driver would be written `window_s:
-  6000`. A watched leaf constant for more than `window_s` of driver
-  advance while the driver strictly advances is a livelock finding,
-  reported once per episode. Judgeability: with
-  `driver_units_per_second` declared, `window_s / rate` must fit
-  inside `duration_s` (rejected at load otherwise); with it
-  omitted there is no duration-coupled rejection, and a window the
-  driver's TOTAL observed advance never reached is reported as an
-  informational `window_unelapsed` note at run end (naming the
-  observed advance) — never a failure. Budget windows with headroom:
-  a run of `duration_s` at `tps` observes `ceil(duration_s × tps)`
-  FRAMES and one fewer POSITIVE DELTAS, so a window authored at
-  exactly `duration_s × driver_units_per_second` (e.g. 400 units
-  for a 20 s run at 20 units/s) is unjudgeable by that one unit and
-  lands in the `window_unelapsed` note — author windows at
-  `duration_s × rate − 1` or smaller to guarantee the full budget
-  elapses. Two invariants sharing one
-  driver leaf must declare the same rate or the scenario rejects
-  (a full-path and a short-name declaration of the same type count as
-  one driver; two distinct full paths are always distinct drivers,
-  even when their final segments coincide).
-  (`stagnant_resource` rejects `eventually_s` at load, so the
-  elision audit never interacts with deadlines.) Note:
-  `strict_warnings` does NOT escalate `window_unelapsed` — a
-  driver that legitimately pauses is game behavior, so there is no
-  knob to make an unjudgeable window fail the run; shrink the
-  window or lengthen the run instead. The finding is
-  reported once per stagnation episode; the value changing later clears the episode
-  and starts a fresh window — an oscillating value is "changing",
-  not stagnating. A non-advancing driver FREEZES the window: time
-  stopped (pause screens, victory states), so stagnation is not
-  provable and a paused clock may legitimately hold a frozen
-  scoreboard; a retreating driver (seek/replay) resets the window.
-  An absent driver (removed mid-run, never inserted) breaks
-  observation continuity: the first fully-observed frame afterwards
-  starts a FRESH window — driver advance across the gap is not
-  witnessable, so it may not be credited toward the budget. Likewise
-  the game removing the WATCHED resource mid-run (teardown, back to
-  menu) reads as absence — a legal runtime event, never an
-  `oracle_error` — and a non-finite sample (NaN or infinite) in
-  EITHER leaf is reported loudly (`oracle_error` naming which leaf,
-  watched or driver): a poisoned sample would otherwise disarm or
-  freeze the window forever (NaN never equals itself), and the
-  frame is treated as an observation gap so driver advance across
-  it is never credited. Later non-finite samples on either leaf are
-  covered by this one finding.
-  This is the rule that catches the bugs every generic oracle is
-  blind to: a match whose scoreboard stays 0-0 the whole game
-  while the match clock ticks — the world churns, the clock runs,
-  motion/liveness/progress oracles all stay green, only the value
-  under judgment stands still. Predicate fields
-  (`check`/`value`), `eventually_s`, `target_selector`, and bounds
-  fields are rejected at load; a redundant
-  `driver_resource` equal to `resource` is rejected as likely
-  authoring confusion — the full message is
-  `driver_resource is redundant when it names the same resource as
-  'resource' — omit it (the driver leaf defaults to the same
-  resource)` — and the same-resource driver is authored by setting
-  only `driver_path` (e.g. `"driver_path": "minutes"` on a match
-  clock watched at `score[0]`, driven by its own `minutes` leaf).
-  Honesty doctrine matches `resource_check`:
-  never-resolved resource/leaf → `vacuous_invariant`;
-  a watched leaf that resolved while the DRIVER never did →
-  `vacuous_invariant` naming the driver (stagnation was unprovable,
-  not proven);
-  unknown/ambiguous names → `oracle_error`.
-- `tracks`: the differential leaf-agreement oracle (the
-  judgement layer's agreement/relative-frame family, rung 2)
-  — the rule for the incident class where one entity's state is
-  defined by its AGREEMENT with another entity's state, leaf
-  against leaf: a camera that forgot the follow, a rider that
-  outgrew its mount, and the sprite PILE discriminator's native
-  shape (an entity whose COMPOSED axis must track its own LOCAL
-  axis — the self-pair). `leader_selector` is REQUIRED
-  (`with_component` only; an explicit `all` rejects at load —
-  an unbounded leader set is a cost hole and a vacuity trap)
-  and names the REFERENCE
-  entities; `follower_selector` is REQUIRED (the same selector
-  grammar) and names the JUDGED entities (`all` IS allowed
-  here: "everything must track the leader" is a legitimate
-  demand); `leader_path` and `follower_path` are REQUIRED
-  numeric reflect paths on each side (see
-  [Paths to numeric leaves](#paths-to-numeric-leaves); the
-  entity-path doctrine resolves selector-component first, then
-  the entity's `Transform`, then the entity's `GlobalTransform`
-  (the third tier lets the composed axis be addressed as
-  `0.translation.x` through the tuple-struct descent WITHOUT an
-  entity-wide `GlobalTransform` selector — the pile self-pair
-  stays marker-scoped). The third tier applies to the
-  `with_component` sides only: the wide (`all`) follower form
-  reads its leaf from the entity's `Transform` alone, so a
-  composed-axis leaf is unreachable there (there is no selector
-  component to probe — authoring it starves every pair into
-  clause-3 vacuity, loud but misattributed; keep the wide form
-  to `Transform`-reachable leaves); `tolerance` is
-  REQUIRED, finite ≥ 0 — the
-  agreement band; it has no default because any default would
-  silently author a band the game never chose (the
-  `must_stay` doctrine). Every frame BOTH sides resolve is
-  judged: DISAGREEMENT is `abs(follower − closest leader) >
-  tolerance`, opens an episode AT THE FIRST DISAGREEEMENT FRAME
-  (the violation begins when the leaves first disagreed, not
-  when it ends), and closes when a sample falls back inside
-  the band. POOLING is closest-leader: a follower disagrees
-  only when it disagrees with EVERY leader — its sample is
-  the SMALLEST distance over the leader set (the agreement it
-  could have chosen; a follower agreeing with ANY leader is
-  agreeing).
-  SELF-PAIRS ARE JUDGED (a deliberate departure from
-  containment's self-skip: the follower and leader sets may
-  overlap or coincide, and the same-entity comparison with
-  differing leaves is exactly the pile discriminator —
-  composed axis vs local axis on one sprite). MULTI-FOLLOWER
-  is the norm: every judged entity folds its own episodes.
-  Windows use the shared episode grammar: `window_s` OPTIONAL
-  — PRESENT = the soak (a closed episode becomes a finding
-  only when its span soaks at least `window_s` of driver
-  advance; sub-soak episodes are legal catch-up lag,
-  DISCARDED) with the driver triple (`driver_resource` +
-  `driver_path`, both-halves-or-neither, frame-clock default
-  in seconds, soaks in driver units, window fits `duration_s`
-  at load when a rate is declared); ABSENT = the INSTANT-FIRE
-  form — every closed disagreement episode is a finding, no
-  minimum dwell. GAPS (either selector resolving nothing,
-  either leaf unresolvable on a matched entity, or a
-  non-finite sample) close any open episode WITHOUT findings
-  and re-seed. Still-open episodes at run end are judged
-  against the full-run span (the drain doctrine). The
-  finding's `_meta` carries a `tracks_episode` block
-  (`sampled_entities`, capped worst-first `roster` of
-  disagreeing followers, `roster_truncated`, run-wide
-  DISTINCT leader count `leaders`, both leaves echoed,
-  `tolerance` echoed) — see
-  [the report reference](report.md). Vacuity is the loud-failure
-  doctrine in THREE clauses, all gating under
-  `vacuous_invariant`, transposed from containment: a
-  follower selector that never resolved a checkable entity
-  over the whole run; a leader that never appeared
-  (followers galore must not read green with no reference to
-  track — the anti-gaming clause); and both sides alive but
-  never one judged pair (existence evidence — a wrong-variant
-  leaf starves every pair into vacuity). Foreign vocabulary
-  rejects at load, both directions: the tracks fields
-  (`leader_selector`/`follower_selector`/`leader_path`/
-  `follower_path`) belong to tracks only, and the resource
-  tier's (`resource`, `check`/`value`, `arm_above`/`drop`,
-  `signal_path`/`restore_to`, bounds fields,
-  `eventually_s`) never on tracks.
-- `response` — the L4 TEMPORAL LEAF OPERATOR (the judgement
-  layer's resource-leaf temporal family, surviving sibling of the
-  retired `growing_since`/`stays`/`declared_reset`): the
-  UNSERVICED DEMAND catcher. One episode machine on the
-  `stagnant_resource` recorder machinery. The grammar is verbatim
-  `stagnant_resource` minus the rate knob: a named reflected
-  resource (`resource`), a watched numeric leaf (`path` — see
-  [Paths to numeric leaves](#paths-to-numeric-leaves)), a REQUIRED
-  `window_s`, and the driver grammar (both-halves-or-neither
-  `driver_resource`/`driver_path`, defaulting to the FRAME CLOCK
-  IN SECONDS). Driver honesty is inherited wholesale: a
-  non-advancing driver FREEZES the window, a retreating driver
-  RESETS it, and an absent resource/driver or a non-finite sample
-  on either leaf is an observation GAP.
-  `response` semantics: the leaf rises above `arm_above` (required,
-  finite) → the demand ARMS; the game must service it by dropping
-  at least `drop` (required, strictly positive) within `window_s`
-  of driver advance. A fall ≥ `drop` from the armed level FULFILS.
-  The window elapsing unserviced is the FINDING: ONE per
-  unfulfilled arming, the shortfall (`drop −` best observed fall)
-  the signature. Still-armed at run end with the window elapsed by
-  the full-run span is judged by the drain. Never-arming is CLEAN,
-  no vacuity (nothing owed means nothing judged — the trigger-proof
-  fixture's own doctrine). Foreign vocabulary is rejected at load:
-  `check`/`value`/`tolerance` off response, plus the component-tier
-  vocabulary (`target_selector`, bounds fields, `eventually_s`).
-  Entries ship in `held_invariants` too (the pass-side evidence
-  trace), with the same exclusion guard as the resource tier.
-- `pairwise_separation`: the coincident-bodies spatial oracle.
-  Selects every entity carrying a named registered component
-  (`target_selector: {"with_component": {"name": "..."}}` —
-  required; "all" is rejected at load because pairwising every
-  `Transform` in the world — walls, camera, UI — at O(n²) is
-  never what an author means) and requires every PAIR of
-  selected entities to stay at least `min_distance` apart.
-  The selector also accepts the union form
-  `{"with_component_any": ...}` with optional
-  `cross_population_only` — see
-  [Union selectors](#union-selectors-with_component_any).
-  `min_distance` has ε semantics: it is "coincident bodies",
-  NOT "personal space" — author it BELOW gameplay-speed
-  closing distances or legitimate fly-bys false-positive.
-  Violating frames are folded into EPISODES: a maximal stretch
-  over TIME (not over pair identity — overlapping or handed-off
-  pairs never split an episode, so a persistent offender cannot
-  masquerade as many short findings), and an episode only
-  becomes a finding when its `window_s` soak elapses (forward
-  driver-leaf advance only; a retreating driver is a seek, not
-  progress). Episodes shorter than the soak are discarded as
-  transient fly-bys. The finding reports the WORST observation
-  (minimum distance, tie-broken by earliest frame) plus, in
-  `_meta`, a bounded roster of distinct pairs (first + worst +
-  frame count per pair, capped, truncation-disclosed) so a
-  handoff A–B → A–C cannot hide the persistent offender A.
-  `window_s` is required on `pairwise_separation` (a windowless
-  form is rejected at load) and
-  is measured in DRIVER UNITS like
-  `stagnant_resource`'s window: declare
-  `driver_path`/`driver_resource` for a game-clock soak (both
-  halves or neither — there is no `resource` to default the
-  host to), or omit them to soak against the frame clock in
-  seconds (which has no declarable rate:
-  `driver_units_per_second` without a declared driver is
-  rejected). Soak gaps — a missing, removed, or non-finite
-  driver sample — CLOSE the open episode rather than extending
-  it across an unobservable clock; the evidence gathered so
-  far is judged on its own accumulated span. A selector that
-  never has a pair to check over the whole run →
-  `vacuous_invariant`. `check`/`value`/`eventually_s`/`path`/
-  `resource` and the bounds fields are rejected at load.
-  `spatial_frame` (pairwise only, default `"local"`): which
-  transform the enumeration reads per selected entity — `local`
-  is the historical behavior (each body's own `Transform`, the
-  parent's coordinate space; additive-safe: existing pins are
-  untouched), `global` reads the composed `GlobalTransform` (
-  world space). The tier exists because parented bodies are
-  judged in their parents' frames under `local`: two bodies
-  riding different parents into the same WORLD spot are
-  invisible (their locals differ), and coincident locals under
-  differently-posed parents are flagged although their worlds
-  are apart. The two frames DISCRIMINATE, not decorate: one
-  app-world under `global` passes what `local` flags and flags
-  what `local` passes. Note the harness gates an identity-
-  zeros trap: in a bare App without transform propagation,
-  `GlobalTransform`s stay at the origin — the global frame
-  reports every selected pair coincident (a REAL finding about
-  a non-composing world, not a false positive). Bodies
-  carrying the marker but lacking the declared frame's
-  transform are `not checkable` (the bounds-recorder
-  doctrine). The field is rejected at load on every other rule
-  (parsed-but-never-read knob doctrine).
-- `dangling_entity_ref`: the lifecycle oracle (the judgement
-  layer's lifecycle family) — the rule for the vanished-
-  projectile class: a game component still points at an
-  entity the world no longer has (a homing missile chasing a
-  despawned target forever, a UI list holding a dead enemy's
-  Entity). The author declares the CLAIM by name alone — no
-  selectors, no thresholds, no windows: the sweep's scope is
-  the game's own type registry (every registered component
-  with reflect data that is not engine- or harness-prefixed),
-  and the predicate is fixed (every `Entity` leaf reachable
-  through reflection must resolve in the live entity table).
-  Detection runs POST-UPDATE every frame (the referrer
-  stands still while the WORLD changes around it) through TWO
-  paths, each pinned by its own twin: the engine's own
-  `#[entities]` field enumeration (`ReflectComponent::
-  map_entities` fed a recording mapper — the PRIMARY path for
-  attribute-marked fields) and a recursive reflect walk over a
-  `reflect_clone` (the FALLBACK that alone sees unmarked
-  fields — `Option<Entity>`, `Vec<Entity>`, `HashMap<_,
-  Entity>` shapes). Findings are GATING, attributed (component
-  type + owner entity + target entity), reported once per
-  (owner, component, target) triple at first sight and once
-  per re-entry after a healed frame. `Entity::PLACEHOLDER`
-  (bevy_ecs-0.20.1 src/entity/mod.rs:529) never counts — the
-  documented uninitialized-Entity sentinel — and engine-owned
-  components (`bevy::`/`bevy_` type prefixes: `ChildOf`
-  hierarchy state is the engine's own bookkeeping, never a
-  game leak) are exempt by doctrine, as are harness types
-  (`bevy_playtest::` prefixes — the digest's own exclusion
-  set). Vacuity is the loud-failure doctrine: a run whose
-  sweep never judged one reflected component instance (empty
-  registry or nothing instantiated) gets a gating
-  `vacuous_invariant` finding — never a silent pass. Zero-
-  taint by construction: the sweep reads the world through
-  `&World` reflection and walks clones, and ALL its
-  bookkeeping is driver-loop-local (never a Resource — a
-  Resource spawns a world entity in bevy 0.20, which would
-  taint the digest twin). Every OTHER rule's reserved field
-  rejects on this arm — name-only, both directions
-  (`action`/`scoped_to`/`observable`/`ambient`/
-  `ambient_reference` never on it either).
-
 ### What a `with_component` selector requires of the target type
 
-Every `with_component` selector (and `allow_if` exemptions,
-`min_distance_from` anchors) resolves the SAME way: full
+Every `with_component` selector (and `allow_if` exemptions)
+resolves the SAME way: full
 registered type path, or an unambiguous final path segment
 (with a did-you-mean suggestion for close typos; an ambiguous
 short name instead rejects listing the candidates). The same
@@ -1048,12 +497,9 @@ second prerequisite:
 
 | Rule | Membership decided by | `#[reflect(Component)]` needed? |
 |---|---|---|
-| `pairwise_separation` | archetype (`ComponentId` contains-check) | **No** — registration alone |
-| `tracks` (leader and follower selectors) | archetype | **Yes — required for the SELECTOR-COMPONENT read**: leaf resolution goes selector-component first (a marker's own reflect data is tried before the `Transform`/`GlobalTransform` fallbacks), so both sides' markers need `#[reflect(Component)]` to be readable when the authored path addresses their own fields. Note the fallback tiers apply to the `with_component` sides ONLY — the wide (`all`) follower form reads its leaf from the entity's `Transform` alone, so a composed-axis leaf (`0.translation.x`) is unreachable on the wide side (it cannot be probed: there is no selector component to walk), and authoring it starves every pair into clause-3 vacuity |
 | `nodes_in_bounds` | archetype | **No** — registration alone |
 | `component_check` | archetype | **Yes — required**: the rule READS component values through reflected-data access; a registered type without ReflectComponent data is an `oracle_error` naming `#[reflect(Component)]` |
-| `resource_check` / `stagnant_resource` | n/a (`resource` field) | n/a — resources need `#[derive(Reflect)]` + `#[reflect(Resource)]`, which auto-registers the ReflectComponent data the read goes through (Bevy 0.20 reads reflected resources via the component registration); the `#[reflect(Component)]` attribute itself is not the resource-side requirement |
-| `dangling_entity_ref` | n/a (the registry is the scope) | **Yes — required to be SWEPT**: the sweep enumerates instantiated components through each registration's ReflectComponent data and walks their values; a registered type without `#[reflect(Component)]` is never visited by the sweep (its `Entity` fields go unchecked — a gap, not a finding; carrying the attribute is what puts a component in scope) |
+| `resource_check` | n/a (`resource` field) | n/a — resources need `#[derive(Reflect)]` + `#[reflect(Resource)]`, which auto-registers the ReflectComponent data the read goes through (Bevy 0.20 reads reflected resources via the component registration); the `#[reflect(Component)]` attribute itself is not the resource-side requirement |
 
 Consequences worth knowing before the first run:
 
@@ -1082,7 +528,7 @@ Consequences worth knowing before the first run:
     `with_component` selector
     at a resource silently judges it instead of erroring. To
     check a resource, use the `resource` field
-    (`resource_check` / `stagnant_resource`), never a
+    (`resource_check`), never a
     `with_component` selector.
 - Selector resolution runs at first evaluation (frame 0 of a
   run; lint mode resolves once up front and rejects unknown

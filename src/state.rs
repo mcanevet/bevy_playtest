@@ -478,9 +478,9 @@ pub struct PlaytestReport {
     #[serde(skip_serializing_if = "Vec::is_empty", default)]
     pub progress_samples: Vec<ProgressSample>,
     /// Per-invariant pass-side evidence (passing-invariant trace): one
-    /// compact object per PASSING resource_check/stagnant_resource
+    /// compact object per PASSING resource_check
     /// invariant — observed extrema, the margin frame, frames
-    /// matched, and eventually/stagnant timing. The pass-side mirror
+    /// matched, and eventually timing. The pass-side mirror
     /// of the violations list: a comfortable `ge 0` and a
     /// deadline-met-at-frame-299 previously left NO trace on a
     /// passing report. Constant size (no per-frame arrays), default
@@ -606,10 +606,6 @@ pub struct PlaytestReport {
     /// "not summarized", not "nothing happened".
     ///
     /// The near-miss row is the skim guard the soak doctrine owes
-    /// every passing run: a Pass with `discarded_subsoak_episodes:
-    /// 3, span_vs_soak: 0.8` says "three transient episodes came
-    /// within 80% of failing this run" — a far cry from "nothing
-    /// happened".
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub finding_summary: Option<FindingSummary>,
     /// Escalation context the run's verdict was computed under —
@@ -692,11 +688,6 @@ pub enum EnsuredEntityRef {
     PatchedCount(u64),
 }
 
-/// Near-miss rows cap: worst-first, bounded — a report is a skim
-/// surface, not a log (held_invariants keeps the per-invariant
-/// detail).
-const NEAR_MISS_ROW_CAP: usize = 8;
-
 /// The escalation context a run's verdict was computed under: the
 /// scenario's `strict_warnings` (generic "everything you report, I
 /// mean it" — escalates `log_warn` from informational to gating;
@@ -752,8 +743,7 @@ impl Default for EscalationContext {
 }
 
 /// The top-level finding-summary block: per-verdict-class entry
-/// counts plus the near-miss aggregates over passing episode-tier
-/// invariants. Constant size. `warn_only` counts entries the run
+/// counts. Constant size. `warn_only` counts entries the run
 /// did NOT gate on under the SAME escalation context the verdict
 /// used (`strict_warnings` escalates `log_warn` — see
 /// [`crate::driver::is_violation_informational_public`]); they are
@@ -770,41 +760,6 @@ pub struct FindingSummary {
     /// warn-only escalated findings (`log_warn` etc.). Reported, never
     /// gating THIS run.
     pub warn_only: u64,
-    /// Per-episode-invariant near-miss rows for PASSING invariants
-    /// that observed at least one discarded sub-soak episode — the
-    /// "how close did this pass come to failing" story. Sorted by
-    /// ratio descending (worst first), capped at 8 rows.
-    pub near_misses: Vec<NearMissRow>,
-}
-
-/// One near-miss row: a passing episode-tier invariant that
-/// discarded at least one sub-soak episode, with the worst
-/// discarded episode's span against the invariant's authored soak.
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
-pub struct NearMissRow {
-    /// The invariant's authored name (joined from the held trace).
-    pub invariant: String,
-    /// The rule's report name (joined from the held trace).
-    pub rule: String,
-    /// Sub-soak episodes the soak judgment discarded as transient
-    /// for this invariant over the whole run (a passing run by
-    /// definition discarded every episode it saw).
-    pub discarded_subsoak_episodes: u64,
-    /// The worst discarded episode's driver-unit span.
-    pub worst_span: f64,
-    /// The frame the worst discarded episode started at.
-    pub worst_span_frame: u64,
-    /// The authored soak (`window_s`) the worst episode fell short
-    /// of, in the same driver units as `worst_span` (the authored
-    /// f32 widened to the span's f64; seconds only for the
-    /// frame-clock driver default).
-    pub soak: f64,
-    /// `worst_span / soak`, guaranteed < 1 by the pass-side soak
-    /// judgment (an at-or-above-window episode soaks and fails the
-    /// run, so it can never reach a passing held row). 0.0 when
-    /// the soak is 0 or non-finite (defensive only — a non-finite
-    /// span soaks and never reaches a held row either).
-    pub span_vs_soak: f64,
 }
 
 /// One authored capture as it appears in the report: the tag, the
@@ -1008,11 +963,9 @@ impl PlaytestReport {
     /// (`strict_warnings` escalates `log_warn` — see
     /// [`crate::driver::is_violation_informational_public`]), so the
     /// summary's verdict-class split can never disagree with the
-    /// status line. The near-miss rows join `held_invariants` for
-    /// passing episode-tier invariants that saw at least one
-    /// discarded sub-soak episode. Pure function of the report's
-    /// own rows plus the escalation flags — no other data, so the
-    /// summary can never drift from the rows it summarizes.
+    /// status line. Pure function of the report's own rows plus the
+    /// escalation flags — no other data, so the summary can never
+    /// drift from the rows it summarizes.
     pub fn compute_finding_summary(&mut self, strict_warnings: bool, require_surface: bool) {
         self.compute_finding_summary_with_prelude_gate(strict_warnings, require_surface, true)
     }
@@ -1042,44 +995,6 @@ impl PlaytestReport {
                 gating += 1;
             }
         }
-        let mut near_misses: Vec<NearMissRow> = Vec::new();
-        for h in &self.held_invariants {
-            // Episode-tier held entries carry the near-miss fields;
-            // anything else (flat tiers) has nothing
-            // to summarize here.
-            let (Some(episodes), Some((worst_span, worst_span_frame)), Some(soak)) = (
-                h.episodes_observed,
-                h.worst_episode_span.zip(h.worst_episode_frame),
-                h.window_s,
-            ) else {
-                continue;
-            };
-            if episodes == 0 {
-                continue;
-            }
-            let ratio = if soak.is_finite() && soak > 0.0 {
-                worst_span / (soak as f64)
-            } else {
-                0.0
-            };
-            near_misses.push(NearMissRow {
-                invariant: h.name.clone(),
-                rule: h.rule.clone(),
-                discarded_subsoak_episodes: episodes,
-                worst_span,
-                worst_span_frame,
-                soak: soak as f64,
-                span_vs_soak: ratio,
-            });
-        }
-        // Worst first: the invariant that came closest to failing
-        // leads the list; ties keep insertion order (stable sort).
-        near_misses.sort_by(|a, b| {
-            b.span_vs_soak
-                .partial_cmp(&a.span_vs_soak)
-                .unwrap_or(std::cmp::Ordering::Equal)
-        });
-        near_misses.truncate(NEAR_MISS_ROW_CAP);
         // Stamp the escalation context THE SUMMARY CLASSIFIED UNDER,
         // at the same single choke-point, so parent-side consumers
         // (the battery's golden-verdict APIs) replicate the child's
@@ -1091,11 +1006,7 @@ impl PlaytestReport {
             require_surface,
             prelude_errors_gate,
         };
-        self.finding_summary = Some(FindingSummary {
-            gating,
-            warn_only,
-            near_misses,
-        });
+        self.finding_summary = Some(FindingSummary { gating, warn_only });
     }
 
     /// Sorted, deduplicated list of `(rule, target)` pairs — for

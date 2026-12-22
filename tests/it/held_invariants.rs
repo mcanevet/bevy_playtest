@@ -1,8 +1,6 @@
 //! `held_invariants` report section (the passing-invariant trace): the
 //! pass-side evidence trace — one compact object per PASSING
-//! resource_check / stagnant_resource / component_check /
-//! nodes_in_bounds / pairwise_separation /
-//! pairwise_separation invariant.
+//! resource_check / component_check / nodes_in_bounds invariant.
 //!
 //! Fixture doctrine mirrors `resource_check.rs`: frame-counter time
 //! (60 tps ⇒ dt = 1/60), the scenario JSON harness, and
@@ -132,9 +130,6 @@ fn always_check_reports_extrema_and_margin_frame() {
     assert_eq!(held.worst_frame, Some(0));
     assert!(held.met_at_frame.is_none());
     assert!(held.deadline_frame.is_none());
-    assert!(held.episodes_fired.is_none());
-    assert!(held.driver_advanced.is_none());
-    assert!(held.driver.is_none());
 }
 
 /// A FAILING invariant appears in violations, never in
@@ -245,22 +240,12 @@ fn held_section_round_trips_through_serde() {
         worst_frame: Some(480),
         met_at_frame: None,
         deadline_frame: None,
-        episodes_fired: None,
-        driver_advanced: None,
-        driver: None,
         eventually_s: None,
-        window_s: None,
         entity_judgments: None,
         peak_entities: None,
         peak_entities_frame: None,
         nearest_margin: None,
         nearest_margin_frame: None,
-        episodes_observed: None,
-        worst_episode_span: None,
-        worst_episode_frame: None,
-        pair_judgments: None,
-        closest_approach: None,
-        closest_approach_frame: None,
     };
     let json = serde_json::to_string(&entry).unwrap();
     let back: HeldInvariant = serde_json::from_str(&json).unwrap();
@@ -290,22 +275,12 @@ fn held_section_round_trips_through_serde() {
         worst_frame: None,
         met_at_frame: Some(100),
         deadline_frame: Some(180),
-        episodes_fired: None,
-        driver_advanced: None,
-        driver: None,
         eventually_s: Some(3.0),
-        window_s: None,
         entity_judgments: Some(240),
         peak_entities: Some(4),
         peak_entities_frame: Some(57),
         nearest_margin: Some(0.0107),
         nearest_margin_frame: Some(12),
-        episodes_observed: None,
-        worst_episode_span: None,
-        worst_episode_frame: None,
-        pair_judgments: None,
-        closest_approach: None,
-        closest_approach_frame: None,
     };
     let json = serde_json::to_string(&component_entry).unwrap();
     let back: HeldInvariant = serde_json::from_str(&json).unwrap();
@@ -316,128 +291,6 @@ fn held_section_round_trips_through_serde() {
     assert_eq!(back.nearest_margin_frame, Some(12));
     assert_eq!(back.met_at_frame, Some(100));
     assert_eq!(back.deadline_frame, Some(180));
-    // Episode-tier wire contract: the near-miss fields' wire names
-    // and types round-trip exactly (a declared-driver scenario's
-    // span is a bare number — no unit suffix to lose).
-    let episode_entry = HeldInvariant {
-        name: "no_stacking".to_string(),
-        rule: "pairwise_separation".to_string(),
-        target: "Enemy".to_string(),
-        predicate: Some("ge 0.5".to_string()),
-        frames_matched: 237,
-        observed_min: None,
-        observed_max: None,
-        worst_frame: None,
-        met_at_frame: None,
-        deadline_frame: None,
-        episodes_fired: None,
-        driver_advanced: None,
-        driver: None,
-        eventually_s: None,
-        window_s: Some(1.0),
-        entity_judgments: None,
-        peak_entities: None,
-        peak_entities_frame: None,
-        nearest_margin: None,
-        nearest_margin_frame: None,
-        episodes_observed: Some(2),
-        worst_episode_span: Some(0.317),
-        worst_episode_frame: Some(10),
-        pair_judgments: Some(282_015),
-        closest_approach: Some(0.05),
-        closest_approach_frame: Some(14),
-    };
-    let json = serde_json::to_string(&episode_entry).unwrap();
-    let back: HeldInvariant = serde_json::from_str(&json).unwrap();
-    assert_eq!(back.episodes_observed, Some(2));
-    assert_eq!(back.worst_episode_span, Some(0.317));
-    assert_eq!(back.worst_episode_frame, Some(10));
-    assert_eq!(back.pair_judgments, Some(282_015));
-    assert_eq!(back.closest_approach, Some(0.05));
-    assert_eq!(back.closest_approach_frame, Some(14));
-    assert_eq!(back.window_s, Some(1.0));
-    assert_eq!(back.predicate.as_deref(), Some("ge 0.5"));
-}
-
-// ---------------------------------------------------------------------------
-// stagnant_resource fields
-// ---------------------------------------------------------------------------
-
-/// A passing stagnant_resource carries its episode + driver-advance
-/// evidence: episodes_fired: 0 plus the run-total clock advance.
-#[test]
-fn stagnant_check_reports_driver_advance_total() {
-    let _slot = common::run_slot();
-    let mut app = economy_app(grow_economy);
-    // economy.churns each frame, clock ticks: healthy.
-    let report = run_scenario(
-        &mut app,
-        &scenario_with_invariants(
-            r#""name": "coins_move", "rule": "stagnant_resource",
-               "resource": "HeldEconomy", "path": "coins",
-               "driver_resource": "HeldClock", "driver_path": "elapsed_s",
-               "window_s": 2.0"#,
-        ),
-    )
-    .unwrap();
-    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Pass);
-    let held = report
-        .held_invariants
-        .iter()
-        .find(|h| h.name == "coins_move")
-        .expect("held entry for passing stagnant check");
-    assert_eq!(held.rule, "stagnant_resource");
-    assert_eq!(held.episodes_fired, Some(0));
-    let advanced = held.driver_advanced.expect("run-total driver advance");
-    // 4 s duration at 60 tps: the clock advanced ~4 s minus one
-    // frame's worth of dt at each boundary; approximate match only.
-    let expected = report.frame_count as f64 * DT as f64;
-    assert!(
-        (advanced - expected).abs() < DT as f64 * 2.0,
-        "advanced={advanced} expected≈{expected}"
-    );
-    assert_eq!(held.driver.as_deref(), Some("HeldClock.elapsed_s"));
-    // Stagnant checks judge RATE, not value margins: no extrema.
-    assert!(held.observed_min.is_none());
-    assert!(held.observed_max.is_none());
-    assert!(held.worst_frame.is_none());
-    assert!(held.predicate.is_none());
-}
-
-/// A failing (fired-episode) stagnant check lands in violations, not
-/// held — partition by verdict holds for stagnant too. The held
-/// section's exclusion test relies on the post-audit snapshot.
-#[test]
-fn fired_stagnant_check_is_not_held() {
-    let _slot = common::run_slot();
-    let mut app = App::new();
-    app.register_type::<HeldEconomy>();
-    app.register_type::<HeldClock>();
-    app.register_type::<Transform>();
-    app.insert_resource(HeldEconomy::default());
-    app.insert_resource(HeldClock::default());
-    // Economy FROZEN while the clock runs: the livelock shape.
-    app.add_systems(Update, (tick_clock, wander));
-    app.world_mut().spawn(Transform::from_xyz(0.0, 1.0, 0.0));
-    let report = run_scenario(
-        &mut app,
-        &scenario_with_invariants(
-            r#""name": "coins_frozen", "rule": "stagnant_resource",
-               "resource": "HeldEconomy", "path": "coins",
-               "driver_resource": "HeldClock", "driver_path": "elapsed_s",
-               "window_s": 1.0"#,
-        ),
-    )
-    .unwrap();
-    assert!(report.status.is_game_failure());
-    assert!(
-        report
-            .violations
-            .iter()
-            .any(|v| v.rule == "stagnant_resource" && v.target == "coins_frozen"),
-        "stagnant violation present"
-    );
-    assert!(report.held_invariants.is_empty());
 }
 
 // ---------------------------------------------------------------------------
@@ -536,10 +389,6 @@ fn component_check_reports_workload_and_nearest_margin() {
     // (post-drift 1.0 + 0.01; later frames only get further).
     assert!((held.nearest_margin.unwrap() - 1.01).abs() < eps);
     assert_eq!(held.nearest_margin_frame, Some(0));
-    // Stagnant-tier fields stay absent too.
-    assert!(held.episodes_fired.is_none());
-    assert!(held.driver_advanced.is_none());
-    assert!(held.driver.is_none());
 }
 
 /// The TRINC-shaped walk proof (RED twin): a gating
@@ -649,9 +498,7 @@ fn component_check_extrema_span_the_selector_population() {
 /// the NaN (the finite_transforms oracle fires loudly, failing the
 /// run), so the twin plants it on a custom reflected component's
 /// leaf — the shape the reviewer proved the hole with. The sibling
-/// `EpisodeHeldStats::observe_closest_approach` already filters
-/// ("NaN is the finite_transforms oracle's finding, never folded
-/// here"); this twin pins the same doctrine for
+/// The same doctrine applies here:
 /// `observe_cc_extrema` — non-finite samples are never folded.
 #[test]
 fn component_check_extrema_ignore_non_finite_samples() {
@@ -825,7 +672,6 @@ fn nodes_in_bounds_reports_workload_without_margin() {
     assert!(held.nearest_margin.is_none());
     assert!(held.nearest_margin_frame.is_none());
     assert!(held.observed_min.is_none());
-    assert!(held.episodes_fired.is_none());
 }
 
 /// The all-selector `nodes_in_bounds` shape: no writer ever inserts
@@ -888,22 +734,12 @@ fn twenty_held_invariants_serialize_under_4kb() {
             worst_frame: Some(480),
             met_at_frame: None,
             deadline_frame: None,
-            episodes_fired: None,
-            driver_advanced: None,
-            driver: None,
             eventually_s: None,
-            window_s: None,
             entity_judgments: None,
             peak_entities: None,
             peak_entities_frame: None,
             nearest_margin: None,
             nearest_margin_frame: None,
-            episodes_observed: None,
-            worst_episode_span: None,
-            worst_episode_frame: None,
-            pair_judgments: None,
-            closest_approach: None,
-            closest_approach_frame: None,
         });
     }
     let json = serde_json::to_string(&entries).unwrap();
@@ -914,229 +750,6 @@ fn twenty_held_invariants_serialize_under_4kb() {
         "20 held_invariants serialized to {} bytes (> 4 KB)",
         json.len()
     );
-}
-
-// ---------------------------------------------------------------------------
-// Episode-fold rules: held evidence (pairwise_separation + tracks)
-// ---------------------------------------------------------------------------
-
-/// The pairwise selector marker. Unique short name: other suites
-/// register their own markers and short-name resolution is
-/// ambiguous across same-named types (the MatchClock doctrine).
-#[derive(Component, Reflect, Default)]
-#[reflect(Component)]
-struct HeldRival;
-
-/// Second marker distinguishing the crossing fixture's MOVER from
-/// its static anchor (query iteration is unordered, so per-entity
-/// behavior must ride on components, not iteration order).
-#[derive(Component, Default)]
-struct HeldMover;
-
-/// Bodies drifting monotonically apart: every frame is pairable and
-/// clean — the pure-coverage passing shape (the rule was exercised,
-/// nothing ever came close; zero episodes observed). Sign-anchored:
-/// positive-side bodies accelerate +x, negative-side −x, so the
-/// pair only ever separates.
-fn drift_apart(mut q: Query<&mut Transform, With<HeldRival>>) {
-    for mut t in q.iter_mut() {
-        t.translation.x += if t.translation.x > 0.0 { 0.05 } else { -0.05 };
-    }
-}
-
-fn rival_app(movement: fn(Query<&mut Transform, With<HeldRival>>)) -> App {
-    let mut app = App::new();
-    app.register_type::<HeldRival>();
-    app.register_type::<Transform>();
-    app.add_systems(Update, movement);
-    // Mirrored spawns: ±2.0 → the pair starts 4.0 apart and drifts
-    // apart (only one pair is ever checked).
-    app.world_mut()
-        .spawn((HeldRival, Transform::from_xyz(2.0, 0.0, 0.0)));
-    app.world_mut()
-        .spawn((HeldRival, Transform::from_xyz(-2.0, 0.0, 0.0)));
-    app
-}
-
-/// The crossing near-miss fixture's mover system: a static ANCHOR
-/// at the origin plus a MOVER sweeping through it —
-/// `x = 2 − 0.02·f`, entering `min_distance` (0.5) around frame 75
-/// and exiting by frame ~125. Coincidence lasts ≈50 frames ≈ 0.83s
-/// of frame clock — sub-soak against the 2.0s window, and the
-/// episode the soak judgment discards is exactly the near-miss the
-/// held record must name. The mover's Transform changes every frame
-/// (frozen_world stays quiet).
-#[derive(Resource, Default)]
-struct HeldFrameClock {
-    frame: u32,
-}
-
-fn sweep_through_anchor(
-    mut q: Query<&mut Transform, (With<HeldRival>, With<HeldMover>)>,
-    mut clock: ResMut<HeldFrameClock>,
-) {
-    clock.frame += 1;
-    let x = 2.0 - 0.02 * clock.frame as f32;
-    for mut t in q.iter_mut() {
-        t.translation.x = x;
-    }
-}
-
-fn crossing_app() -> App {
-    let mut app = App::new();
-    app.register_type::<HeldRival>();
-    app.register_type::<Transform>();
-    app.insert_resource(HeldFrameClock::default());
-    app.add_systems(Update, sweep_through_anchor);
-    // The anchor at the origin; the mover sweeping from +2 toward
-    // −2 across the run.
-    app.world_mut()
-        .spawn((HeldRival, Transform::from_xyz(0.0, 0.0, 0.0)));
-    app.world_mut()
-        .spawn((HeldRival, HeldMover, Transform::from_xyz(2.0, 0.0, 0.0)));
-    app
-}
-
-const SEPARATION_NEARMISS_INV: &str = r#"
-    "name": "rivals_apart",
-    "rule": "pairwise_separation",
-    "target_selector": {"with_component": {"name": "HeldRival"}},
-    "min_distance": 0.5,
-    "window_s": 2.0"#;
-
-/// A passing pairwise run with zero episodes: the held record
-/// carries the workload figures and NO span witness (nothing ever
-/// came close). `pair_judgments == frames_matched` (one pair, one
-/// per frame); `frames_matched == frame_count` (recorders observe
-/// every frame; the selector resolves from frame 0).
-#[test]
-fn pairwise_clean_pass_reports_workload_without_span() {
-    let _slot = common::run_slot();
-    let mut app = rival_app(drift_apart);
-    let report =
-        run_scenario(&mut app, &scenario_with_invariants(SEPARATION_NEARMISS_INV)).unwrap();
-    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Pass);
-    let held = report
-        .held_invariants
-        .iter()
-        .find(|h| h.name == "rivals_apart")
-        .expect("held entry for passing pairwise invariant");
-    assert_eq!(held.rule, "pairwise_separation");
-    // The selector component is the judged scope.
-    assert_eq!(held.target, "HeldRival");
-    // min_distance renders in predicate syntax.
-    assert_eq!(held.predicate.as_deref(), Some("ge 0.5"));
-    // One pair checked every frame: workload == frames == all of
-    // them (the selector resolves from frame 0).
-    assert_eq!(held.frames_matched, report.frame_count);
-    assert_eq!(held.pair_judgments, Some(report.frame_count));
-    // Clean run: no episode ever formed.
-    assert_eq!(held.episodes_observed, Some(0));
-    assert!(held.worst_episode_span.is_none());
-    assert!(held.worst_episode_frame.is_none());
-    // The headroom witness: the run's closest approach. The pair
-    // starts 4.0 apart and drifts apart monotonically, so the
-    // minimum is the first OBSERVED frame — post-update, at
-    // ±2.05 (distance ≈ 4.1), and every later frame is farther.
-    let (ca, ca_frame) = held
-        .closest_approach
-        .zip(held.closest_approach_frame)
-        .expect("a pairable run always carries a closest approach");
-    assert!(
-        (4.0..4.2).contains(&ca),
-        "clean-pass closest approach {ca} ≈ the frame-0 distance"
-    );
-    assert_eq!(
-        ca_frame, 0,
-        "monotonic drift: the first frame is the closest"
-    );
-    // Pairwise never carries the entity fields.
-    assert!(held.entity_judgments.is_none());
-    assert!(held.nearest_margin.is_none());
-    // The window rides along for the span-vs-window story.
-    assert_eq!(held.window_s, Some(2.0));
-}
-
-/// A crossing body pair leaves a sub-soak episode: the held record
-/// names it — `episodes_observed: 1`, a `worst_episode_span` honest
-/// about being sub-window, and the frame the episode started. This
-/// is the slice's core promise: the near-miss the soak judgment
-/// silently discarded now has a trace.
-#[test]
-fn pairwise_subsoak_nearmiss_gets_span_witness() {
-    let _slot = common::run_slot();
-    let mut app = crossing_app();
-    let report =
-        run_scenario(&mut app, &scenario_with_invariants(SEPARATION_NEARMISS_INV)).unwrap();
-    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Pass);
-    let held = report
-        .held_invariants
-        .iter()
-        .find(|h| h.name == "rivals_apart")
-        .expect("held entry for passing pairwise invariant");
-    assert_eq!(held.episodes_observed, Some(1));
-    let span = held
-        .worst_episode_span
-        .expect("the crossing's episode carries a span witness");
-    // The span must be sub-window on a passing run (the soak
-    // judgment discarded exactly this episode as transient).
-    assert!(
-        span < 2.0,
-        "passing run's worst span {span} must be sub-window (2.0)"
-    );
-    // Frame-clock driver: span counts seconds, so a real episode
-    // of a crossing lasts > 0.
-    assert!(span > 0.0);
-    assert!(held.worst_episode_frame.is_some());
-    // The crossing's headroom witness: the approach is
-    // predicate-INDEPENDENT — it sweeps THROUGH the anchor
-    // (distance ≈ 0 near frame 100, when `x = 2 − 0.02·f` is
-    // at the origin), so the recorded closest approach is BELOW
-    // `min_distance` on a PASSING run. That is the disclosed
-    // transient: the episode fold handled it as a sub-soak
-    // near-miss, and the held trace names it numerically.
-    let ca = held
-        .closest_approach
-        .expect("a crossing run carries a closest approach");
-    assert!(
-        ca < 0.5,
-        "the sweep crosses the anchor: closest approach {ca} is below min_distance"
-    );
-    assert!(
-        ca <= 0.02,
-        "the sweep passes through the origin: closest approach {ca} ≈ 0"
-    );
-    let ca_frame = held.closest_approach_frame.expect("with its frame");
-    assert!(
-        (90..110).contains(&ca_frame),
-        "the closest approach lands near the crossing point: frame {ca_frame}"
-    );
-}
-
-/// A pairwise invariant with nothing to pair (a single marker) is
-/// VACUOUS — the run fails and there is no held entry (the
-/// violation owns the story).
-#[test]
-fn vacuous_pairwise_gets_no_held_entry() {
-    let _slot = common::run_slot();
-    let mut app = App::new();
-    app.register_type::<HeldRival>();
-    app.register_type::<Transform>();
-    app.add_systems(Update, drift_apart);
-    // A lone survivor: never a pair to check.
-    app.world_mut()
-        .spawn((HeldRival, Transform::from_xyz(0.0, 0.0, 0.0)));
-    let report =
-        run_scenario(&mut app, &scenario_with_invariants(SEPARATION_NEARMISS_INV)).unwrap();
-    assert!(report.status.is_game_failure());
-    assert!(report
-        .violations
-        .iter()
-        .any(|v| v.rule == "vacuous_invariant" && v.target == "rivals_apart"));
-    assert!(report
-        .held_invariants
-        .iter()
-        .all(|h| h.name != "rivals_apart"));
 }
 
 // ---------------------------------------------------------------------------

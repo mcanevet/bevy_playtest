@@ -4,9 +4,8 @@ Public API surface for integrators.
 
 - [Scenario (JSON schema)](scenario-schema.md) — the full grammar:
   bot types, liveness, invariants, scripted input behavior,
-  path and driver authoring (composite leaf paths, engine clock
-  drivers, opaque leaves, window units), and every class of
-  load-time rejection
+  path authoring (composite leaf paths, opaque leaves), and every
+  class of load-time rejection
 - [Oracles](#oracles) — what watches a run, and each rule's evidence
   and honest boundary
 - [Report](report.md) — every `PlaytestReport` JSON field, what each
@@ -28,9 +27,8 @@ Public API surface for integrators.
 - [Known-answer fixture](known-answer-fixture.md) — the planted-truth
   fixture: hand-authored input surface, committed ground truth, and
   the measurement harness
-- [Judgement-litmus fixture](judgement-litmus-fixture.md) — the planted
-  spatial defect: a six-demon contact pile the `pairwise_separation`
-  rule must catch as one folded episode, plus the fly-by control
+- [Demon-stack fixture](judgement-litmus-fixture.md) — the deterministic
+  arena fixture used by the benchmark and evaluation sets
 - [Thetawave fixture](thetawave-fixture.md) — the real-world fixture:
   a ported third-party game (Theta Wave, MIT) checked against real
   gameplay

@@ -1164,7 +1164,7 @@
     },
     {
       "id": "D3",
-      "description": "Spatial litmus verdict itself (one folded pairwise_separation episode) is pinned in the fixture's own golden tests, not the exploration tier",
+      "description": "Spatial litmus verdict itself (the fixture-tier golden verdict) is pinned in the fixture's own golden tests, not the exploration tier",
       "hits": null,
       "runs": 20,
       "median_frame": null,
