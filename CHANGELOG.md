@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.51.0](https://github.com/mcanevet/bevy_playtest/compare/bevy_playtest-v0.50.0...bevy_playtest-v0.51.0) - 2026-12-22
+
+### Fixed
+
+- [**breaking**] fail closed on lost evidence capture ([#323](https://github.com/mcanevet/bevy_playtest/pull/323))
+
 ## [0.50.0](https://github.com/mcanevet/bevy_playtest/compare/bevy_playtest-v0.49.0...bevy_playtest-v0.50.0) - 2026-12-21
 
 ### Added
