@@ -119,6 +119,22 @@ pub fn is_progress_informational_public(
     is_progress_informational(rule, strict_warnings, require_surface)
 }
 
+/// Phase-aware informational classifier shared by verdict, finding summary
+/// and report rendering. A prelude-phase `log_error` is informational only
+/// when the scenario explicitly sets `prelude_errors_gate: false`.
+pub fn is_violation_informational_public(
+    rule: &str,
+    phase: Option<&str>,
+    strict_warnings: bool,
+    require_surface: bool,
+    prelude_errors_gate: bool,
+) -> bool {
+    if !prelude_errors_gate && rule == "log_error" && phase == Some("prelude") {
+        return true;
+    }
+    is_progress_informational_public(rule, strict_warnings, require_surface)
+}
+
 /// Whether a rule is informational (non-gating). When the scenario sets
 /// `strict_warnings`, log warnings and the frozen-world idle advisory
 /// escalate to gating failures (strict_warnings is the generic
@@ -186,6 +202,7 @@ fn undelivered_input_findings(
             ),
             last_detail: format!("{} undelivered press(es) of '{}'", hits.len(), code),
             meta: None,
+            phase: None,
             issue: None,
         });
     }
@@ -227,6 +244,7 @@ fn vacuity_findings(
             detail: format!("no entities to observe — the run is vacuous; {remedy}"),
             last_detail: "no entities to observe — the run is vacuous".to_string(),
             meta: None,
+            phase: None,
             issue: None,
         });
     }
@@ -249,6 +267,7 @@ fn vacuity_findings(
                 ),
                 last_detail: format!("invariant '{}' matched zero entities", inv.name),
                 meta: None,
+                phase: None,
                 issue: None,
             });
         }

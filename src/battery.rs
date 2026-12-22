@@ -1262,7 +1262,7 @@ pub fn run_and_expect_findings(
     let expected_pairs: std::collections::BTreeSet<(&str, &str)> =
         expected.iter().map(|(r, t, _)| (*r, *t)).collect();
     // The "stay alone" clause exempts entries the run's OWN verdict
-    // classified as non-gating, under the stamped escalation
+    // classified as non-gating, under the stamped escalation/phase
     // context (item-10, roundtable v0.26): informational disclosures
     // (cursor_teleport, input_undelivered, log_warn,
     // progress_surface_empty, ...) are REPORT CONTENT, never verdict
@@ -1270,9 +1270,10 @@ pub fn run_and_expect_findings(
     // golden verdict. Same precedent as the sweep's informational
     // fingerprint skip (`FindingFingerprint::of_blocking`): the
     // exemption consults the SAME shared classifier the child's
-    // status flips used (`is_progress_informational_public`),
+    // status flips used (`is_violation_informational_public`),
     // context included, so an escalated `log_warn` (gating under
-    // `strict_warnings`) is NOT exempt here either. Presence is
+    // `strict_warnings`) is NOT exempt here either, and an opted-out
+    // prelude `log_error` IS exempt. Presence is
     // unaffected: a PINNED informational finding (explicitly listed
     // in `expected`) is still checked above and must still be
     // present — over-pinning stays legal, the exemption only
@@ -1281,10 +1282,12 @@ pub fn run_and_expect_findings(
     let ctx = report.escalation_context;
     for v in &report.violations {
         if !expected_pairs.contains(&(v.rule.as_str(), v.target.as_str()))
-            && !crate::driver::is_progress_informational_public(
+            && !crate::driver::is_violation_informational_public(
                 v.rule.as_str(),
+                v.phase.as_deref(),
                 ctx.strict_warnings,
                 ctx.require_surface,
+                ctx.prelude_errors_gate,
             )
         {
             problems.push(format!(
@@ -1481,10 +1484,12 @@ pub fn run_and_expect_scoped_findings(binary: &str, scenario: &str, expects: &[E
     }
     for (v, used) in report.violations.iter().zip(covered.iter()) {
         if !used
-            && !crate::driver::is_progress_informational_public(
+            && !crate::driver::is_violation_informational_public(
                 v.rule.as_str(),
+                v.phase.as_deref(),
                 report.escalation_context.strict_warnings,
                 report.escalation_context.require_surface,
+                report.escalation_context.prelude_errors_gate,
             )
         {
             problems.push(format!(
@@ -1610,6 +1615,7 @@ mod tests {
             detail: "no Transform or UI change for N frames — soft-lock?".to_string(),
             last_detail: "no Transform or UI change for N frames — soft-lock?".to_string(),
             meta: None,
+            phase: None,
             issue: None,
         }
     }
@@ -1854,7 +1860,7 @@ mod tests {
 #[cfg(feature = "tooling")]
 #[doc(hidden)]
 pub mod __tooling {
-    pub use crate::driver::is_progress_informational_public;
+    pub use crate::driver::{is_progress_informational_public, is_violation_informational_public};
     pub use crate::issues::{
         adjudicate, fingerprint_hex, fingerprint_of, is_matchable, mint, scenario_key, status_name,
         ENV_ISSUES_FILE, ENV_UPDATE_ISSUES,

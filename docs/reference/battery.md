@@ -146,16 +146,24 @@ outcome:
 | `GameFailure` | 1 | a gate fired or a deadline was missed |
 | `Crash` | 2 | panic or abnormal child death |
 | `ConfigRejected` | 3 | scenario/env rejected; report written by the takeover |
-| `Inconclusive` | 4 | currently missing readiness (`settle_assets` deadline missed); lost/unavailable evidence, setup timeout, and child-process classification are not yet produced as `Inconclusive` |
+| `Inconclusive` | 4 | missing readiness (`settle_assets` deadline missed) or lost/unavailable evidence (`capture_lost > 0`, unavailable log subscriber/bridge) |
 
 Precedence when several signals are present is
 `ConfigRejected > Crash > Inconclusive > GameFailure > Pass`. No lower
 signal can turn a higher one into a passing run; in particular a crash
 outranks an inconclusive signal (the outcome is `Crash` and the lower
-signal remains reported). In this release production emits
-`Inconclusive` only for missing readiness (a `settle_assets` timeout);
-other inconclusive reasons are reserved for later evidence-capture and
-process-harness work.
+signal remains reported). Evidence loss blocks both Pass and
+expected-failure acceptance; acknowledgements such as
+`BEVY_PLAYTEST_ALLOW_MISSING_LOG_CAPTURE` only silence the warning,
+not the fail-closed `Inconclusive`.
+
+Scenario-level prelude ERROR gating defaults to **gate**:
+`"prelude_errors_gate": true` (the default) makes ERROR logs captured
+inside a `settle_assets` prelude fail the run; setting it to `false`
+keeps those findings in the report with `phase: "prelude"` while
+counting them as informational so the run can pass. Prelude panics
+always remain Crash. Captured findings carry
+`phase: "setup" | "prelude" | "run" | "finalize"`.
 
 The takeover's first 10 stderr lines carry the outcome, the first unmet
 expectation (if any), observed value, tick, last input, and one exact

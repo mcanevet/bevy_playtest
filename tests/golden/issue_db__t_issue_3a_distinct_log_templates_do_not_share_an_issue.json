@@ -274,6 +274,7 @@
       },
       "last_detail": "faulted past the rim",
       "last_frame": 29,
+      "phase": "run",
       "rule": "log_error",
       "target": "my_game::physics"
     },
@@ -283,6 +284,7 @@
       "first_frame": 0,
       "last_detail": "moved inside the floor",
       "last_frame": 29,
+      "phase": "run",
       "rule": "log_error",
       "target": "my_game::physics"
     }

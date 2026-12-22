@@ -17,6 +17,10 @@ fn default_tps() -> u32 {
 fn default_true() -> bool {
     true
 }
+
+fn is_true_bool(value: &bool) -> bool {
+    *value
+}
 fn default_duration() -> f32 {
     15.0
 }
@@ -153,6 +157,11 @@ pub struct Scenario {
     /// render/audio warnings that are benign without a GPU.
     #[serde(default)]
     pub strict_warnings: bool,
+    /// Whether ERROR logs captured during the settle `prelude` phase gate
+    /// the run. Default true; when false they are still reported with
+    /// `phase: "prelude"` but are informational.
+    #[serde(default = "default_true", skip_serializing_if = "is_true_bool")]
+    pub prelude_errors_gate: bool,
     /// Mark this scenario as a required journey. Required journeys run
     /// with the issue gate disabled: open/muted issues can never turn a
     /// failing journey into a pass. Default false (ordinary scenarios

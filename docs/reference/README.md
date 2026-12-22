@@ -127,14 +127,20 @@ Public API surface for integrators.
   any-frame, so a game whose entities despawn before the end is not
   flagged)
 - **Log capture** — ERROR → Fail, WARN → informational (unless
-  `strict_warnings: true`). A log→tracing bridge is installed
+  `strict_warnings: true`); lost or unavailable capture makes a
+  log/panic-gated run `Inconclusive` (Crash outranks). A log→tracing
+  bridge is installed
   alongside the capture subscriber, so events emitted through the
   `log` crate — bevy's B000x hierarchy validators (B0001/B0004...),
   wgpu/naga, asset loaders, any log-crate user — are captured too
   (they are invisible without a bridge: bevy's validators speak
   `log`, not `tracing`). If the bridge loses the write-once `log`
-  logger slot to a game-provided backend, the report gains an
-  informational `log_bridge_lost` violation.
+  logger slot to a game-provided backend, the report gains a
+  `log_bridge_lost` violation and the run fails closed as
+  `Inconclusive` (evidence lost). Every captured log/panic carries
+  `phase` ∈ `setup | prelude | run | finalize`; message-less events
+  record their formatted field list; dropped events increment
+  `capture_lost` and make the run `Inconclusive` (Crash outranks).
 - **Log level defense** — while the harness bridge owns the `log`
   logger slot, the `log` max level is harness-owned state for the
   duration of a run: the driver re-asserts it at run start and at

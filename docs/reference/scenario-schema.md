@@ -99,6 +99,9 @@ scripted-input families, and every class of load-time rejection.
   "simulated_time": boolean,      // default true
   "single_threaded": boolean,      // default true
   "strict_warnings": boolean,     // default false
+  "prelude_errors_gate": boolean, // default true; when false, prelude-phase
+                                  // ERROR logs are reported with phase "prelude"
+                                  // but are informational rather than gating
   "required": boolean,            // default false; required journey: issue gate off
   "duration_s": number,           // default 15.0; max 3600
   "verify_replay": boolean,       // withdrawn: true is rejected at validation
@@ -1715,7 +1718,13 @@ recording until the GAME asserts readiness:
   (`bevy_playtest::PlaytestSettleReady::mark_ready(&mut World)`; a
   game that knows loading failed calls `fail(world, reason)` instead).
   Recorded frame 0 is then the first post-settle tick, with full
-  oracle/capture observation.
+  oracle/capture observation. Log and panic capture stays active during
+  the prelude: prelude findings are preserved and carry
+  `phase: "prelude"`. Prelude ERROR logs gate by default; a scenario can
+  explicitly choose non-gating prelude ERRORs with
+  `"prelude_errors_gate": false`, which still reports the finding with
+  `phase: "prelude"` and counts it as informational (`warn_only`).
+  Prelude panics always remain Crash with `phase: "prelude"`.
 - `"settle_deadline_s": number` — the WALL-CLOCK settle deadline
   (default 30 when settle_assets is true). Checked COOPERATIVELY
   between settle updates: an infinite hang inside one `app.update()`

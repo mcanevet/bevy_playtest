@@ -14,7 +14,7 @@ use crate::issues::{GateOutcome, IssueStatus};
 use crate::state::ViolationEntry;
 
 /// The scenario knobs that turn informational rules into gating ones.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Escalation {
     /// `strict_warnings`: `log_warn` and `frozen_world_idle` gate.
     pub strict_warnings: bool,
@@ -22,6 +22,19 @@ pub struct Escalation {
     /// progress oracle's findings (never escalates them to gating —
     /// the demoted progress rules are warn-only by construction).
     pub require_surface: bool,
+    /// `prelude_errors_gate`: whether prelude-phase ERROR logs gate
+    /// (default true).
+    pub prelude_errors_gate: bool,
+}
+
+impl Default for Escalation {
+    fn default() -> Self {
+        Self {
+            strict_warnings: false,
+            require_surface: false,
+            prelude_errors_gate: true,
+        }
+    }
 }
 
 impl Escalation {
@@ -30,15 +43,18 @@ impl Escalation {
         Escalation {
             strict_warnings: scenario.strict_warnings,
             require_surface: scenario.liveness.progress.require_surface,
+            prelude_errors_gate: scenario.prelude_errors_gate,
         }
     }
 
     /// Whether a finding under `rule` fails the run (unknown rules do).
     pub fn gates(self, finding: &ViolationEntry) -> bool {
-        !crate::driver::is_progress_informational_public(
+        !crate::driver::is_violation_informational_public(
             finding.rule.as_str(),
+            finding.phase.as_deref(),
             self.strict_warnings,
             self.require_surface,
+            self.prelude_errors_gate,
         )
     }
 }
@@ -204,6 +220,7 @@ mod tests {
     const PLAIN: Escalation = Escalation {
         strict_warnings: false,
         require_surface: false,
+        prelude_errors_gate: true,
     };
 
     fn run(findings: &[ViolationEntry]) -> Verdict {

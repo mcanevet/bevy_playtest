@@ -830,6 +830,7 @@ fn run_lint(
             detail: err.to_string(),
             last_detail: err.to_string(),
             meta: None,
+            phase: None,
             issue: None,
         })
         .collect();

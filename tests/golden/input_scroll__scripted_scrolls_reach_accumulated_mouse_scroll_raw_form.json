@@ -59,14 +59,14 @@
   "finding_summary": {
     "gating": 0,
     "near_misses": [],
-    "warn_only": 1
+    "warn_only": 0
   },
   "frame_count": 120,
   "game_build_profile": "debug",
   "harness_mode": "in_process",
   "input_trace": [],
-  "log_bridge_available": false,
-  "log_capture_available": false,
+  "log_bridge_available": true,
+  "log_capture_available": true,
   "metrics": {
     "crash_detected": false,
     "frame_count": 120,
@@ -159,16 +159,6 @@
       "recapture freshness: enumerated centers reflect the latest recapture, so surface changes are observed at the next recapture boundary"
     ]
   },
-  "violations": [
-    {
-      "count": 1,
-      "detail": "log capture was OFF for this process (another tracing subscriber won the global default): log_error/log_warn findings are under-reported",
-      "first_frame": 0,
-      "last_detail": "log capture OFF",
-      "last_frame": 0,
-      "rule": "log_capture_lost",
-      "target": "world"
-    }
-  ],
+  "violations": [],
   "wall_time_s": "<masked>"
 }

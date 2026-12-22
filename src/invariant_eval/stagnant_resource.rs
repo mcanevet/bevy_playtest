@@ -474,6 +474,7 @@ pub(crate) fn audit_resource_checks(
                         inv.name
                     ),
                     meta: None,
+                    phase: None,
                     issue: None,
                 });
             } else {
@@ -510,6 +511,7 @@ pub(crate) fn audit_resource_checks(
                         ),
                         last_detail: format!("{held_note} within the {deadline_s}s deadline"),
                         meta: None,
+                        phase: None,
                         issue: None,
                     });
                 }
@@ -575,6 +577,7 @@ pub(crate) fn audit_resource_checks(
                         inv.name
                     ),
                     meta: None,
+                    phase: None,
                     issue: None,
                 });
             }

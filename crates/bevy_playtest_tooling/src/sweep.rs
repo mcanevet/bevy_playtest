@@ -25,7 +25,7 @@
 //! take over at all).
 
 use bevy_playtest::battery::__tooling as issues;
-use bevy_playtest::battery::__tooling::is_progress_informational_public;
+use bevy_playtest::battery::__tooling::is_violation_informational_public;
 use bevy_playtest::battery::{self, BatteryConfig, BatteryError, DEFAULT_TIMEOUT_SECS};
 use bevy_playtest::report::PlaytestStatus;
 use bevy_playtest::report::{canonical_target, PlaytestReport, ViolationEntry};
@@ -412,6 +412,7 @@ fn member_scenario<'a>(reports: impl Iterator<Item = &'a PlaytestReport>) -> Sce
         .map(|r| ScenarioFlags {
             strict_warnings: r.escalation_context.strict_warnings,
             require_surface: r.escalation_context.require_surface,
+            prelude_errors_gate: r.escalation_context.prelude_errors_gate,
             name: r.scenario_name.clone(),
             ran: true,
         })
@@ -419,15 +420,28 @@ fn member_scenario<'a>(reports: impl Iterator<Item = &'a PlaytestReport>) -> Sce
 }
 
 /// Contextual escalation knobs the child applied when deciding
-/// which violations gate (see `driver::is_progress_informational`),
+/// which violations gate (see `driver::is_violation_informational`),
 /// and the scenario name the issue fingerprints key on, as a member
 /// report recorded them. `ran` = some member's report carries them.
-#[derive(Clone, Default)]
+#[derive(Clone)]
 struct ScenarioFlags {
     strict_warnings: bool,
     require_surface: bool,
+    prelude_errors_gate: bool,
     name: Option<String>,
     ran: bool,
+}
+
+impl Default for ScenarioFlags {
+    fn default() -> Self {
+        Self {
+            strict_warnings: false,
+            require_surface: false,
+            prelude_errors_gate: true,
+            name: None,
+            ran: false,
+        }
+    }
 }
 
 /// Recover the typed [`PlaytestStatus`] from the member's stringified
@@ -485,8 +499,9 @@ pub fn run_sweep(config: &SweepConfig) -> Result<SweepReport, BatteryError> {
         )));
     }
 
-    // The child's gating is CONTEXTUAL — `is_progress_informational`
-    // escalates `log_warn` under `strict_warnings` — and
+    // The child's gating is CONTEXTUAL — `is_violation_informational`
+    // escalates `log_warn` under `strict_warnings` and honors the
+    // scenario's prelude-ERROR phase choice — and
     // the issue fingerprints key on the scenario's name. Both come
     // from what a member's child actually ran (its report), never
     // from re-loading the scenario here: game-registered presets and
@@ -513,8 +528,10 @@ pub fn run_sweep(config: &SweepConfig) -> Result<SweepReport, BatteryError> {
         issues::fingerprint_of(v, &key).filter(|_| {
             issues::is_matchable(
                 v.rule.as_str(),
+                v.phase.as_deref(),
                 flags.strict_warnings,
                 flags.require_surface,
+                flags.prelude_errors_gate,
             )
         })
     };
@@ -578,10 +595,12 @@ pub fn run_sweep(config: &SweepConfig) -> Result<SweepReport, BatteryError> {
         } else if !status.is_pass() {
             let gating_uncovered = o.report.as_ref().is_some_and(|r| {
                 r.violations.iter().any(|v| {
-                    !is_progress_informational_public(
+                    !is_violation_informational_public(
                         v.rule.as_str(),
+                        v.phase.as_deref(),
                         flags.strict_warnings,
                         flags.require_surface,
+                        flags.prelude_errors_gate,
                     ) && recordable(v).is_none()
                 })
             });
@@ -613,6 +632,7 @@ pub fn run_sweep(config: &SweepConfig) -> Result<SweepReport, BatteryError> {
                 &key,
                 flags.strict_warnings,
                 flags.require_surface,
+                flags.prelude_errors_gate,
             );
             for (f, m) in findings.iter_mut().zip(gate.matches) {
                 f.issue = m;
@@ -636,8 +656,10 @@ pub fn run_sweep(config: &SweepConfig) -> Result<SweepReport, BatteryError> {
                             // match was not tested, so it did not heal.
                             && issues::is_matchable(
                                 &e.rule,
+                                None,
                                 flags.strict_warnings,
                                 flags.require_surface,
+                                flags.prelude_errors_gate,
                             )
                             && !load.sighted.contains(&e.fingerprint)
                     })
@@ -657,6 +679,7 @@ pub fn run_sweep(config: &SweepConfig) -> Result<SweepReport, BatteryError> {
                         &key,
                         flags.strict_warnings,
                         flags.require_surface,
+                        flags.prelude_errors_gate,
                         "battery",
                     )
                     .unwrap_or_else(|err| MintedIssues {

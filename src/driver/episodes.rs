@@ -75,6 +75,7 @@ pub fn run_scenario_with_archive(
     let mut input_count = 0u64;
     let mut worst_frame_ms = 0f64;
     let mut last_report: Option<PlaytestReport> = None;
+    let mut capture_lost = 0u32;
     let mut pending_replay: Option<(PlaceKey, Vec<Action>)> = None;
     #[cfg(feature = "snapshot")]
     let mut pending_snapshot: Option<crate::snapshot::WorldSnapshot> = None;
@@ -141,6 +142,7 @@ pub fn run_scenario_with_archive(
         episode_epoch += 1;
         let (mut report, signal) =
             run_scenario_inner(&mut app, scenario, config, &mut archive, &mut carry)?;
+        capture_lost = capture_lost.saturating_add(report.capture_lost);
         let advanced = report.frame_count.saturating_sub(base);
         wall_time_s += report.wall_time_s;
         #[cfg(feature = "input-readers")]
@@ -389,6 +391,7 @@ pub fn run_scenario_with_archive(
     let mut final_report = last_report.ok_or_else(|| {
         ScenarioError::Rejected("run_scenario_with_archive: zero frame budget".to_string())
     })?;
+    final_report.capture_lost = capture_lost;
     final_report.violations = merged_violations.snapshot();
     final_report.action_log = action_log;
     final_report.input_trace = input_trace;
@@ -859,6 +862,7 @@ mod tests {
             detail: "boom".to_string(),
             last_detail: "boom".to_string(),
             meta: None,
+            phase: None,
             issue: None,
         });
         finalize_merged_report(&mut failure, &scenario, false).unwrap();
@@ -892,6 +896,7 @@ mod tests {
                 detail: "boom".to_string(),
                 last_detail: "boom".to_string(),
                 meta: None,
+                phase: None,
                 issue: None,
             });
         finalize_merged_report(&mut failure_no_logs, &scenario, false).unwrap();

@@ -408,10 +408,12 @@ pub fn run_variant_with_policy(
                         .iter()
                         .map(|v| {
                             let rule = v.rule.to_string();
-                            let gating = !bevy_playtest::battery::__tooling::is_progress_informational_public(
+                            let gating = !bevy_playtest::battery::__tooling::is_violation_informational_public(
                                 &rule,
+                                v.phase.as_deref(),
                                 esc.strict_warnings,
                                 esc.require_surface,
+                                esc.prelude_errors_gate,
                             );
                             RunFinding {
                                 rule,

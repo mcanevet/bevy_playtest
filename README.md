@@ -147,7 +147,8 @@ The oracles watching every run:
   warn-only `progress_surface_empty` note (reported, never gating).
 - **Panics** — captured into the report, status Crash.
 - **Logs** — ERROR fails; WARN is informational (escalatable via
-  `strict_warnings`).
+  `strict_warnings`); lost or unavailable capture makes a
+  log-gated run `Inconclusive`.
 - **Vacuity guard** — a run where nothing observable ever existed
   (no `Transform`- or UI-bearing entity at any point) fails loudly
   instead of passing green: a Pass

@@ -618,7 +618,7 @@ fn render_family(
         if !rules.iter().any(|r| *r == v.rule.as_str()) {
             continue;
         }
-        if informational_under(ctx, v.rule.as_str()) {
+        if informational_under(ctx, v.rule.as_str(), v.phase.as_deref()) {
             informational.push(v);
         } else {
             gating.push(v);
@@ -637,7 +637,7 @@ fn render_family(
         parts.push(format_fired("informational", &informational));
     }
     if held > 0 {
-        let info = rules.iter().all(|r| informational_under(ctx, r));
+        let info = rules.iter().all(|r| informational_under(ctx, r, None));
         parts.push(format!(
             "held {held} ({})",
             if info { "informational" } else { "gating" }
@@ -647,7 +647,7 @@ fn render_family(
         if let Some(reason) = special_reason {
             parts.push(reason.to_string());
         } else if applicable {
-            let info = rules.iter().all(|r| informational_under(ctx, r));
+            let info = rules.iter().all(|r| informational_under(ctx, r, None));
             parts.push(format!(
                 "held ({})",
                 if info { "informational" } else { "gating" }
@@ -724,7 +724,7 @@ fn render_verdict(out: &mut String, report: &PlaytestReport, seeds: &[u64], repo
     let gating = report
         .violations
         .iter()
-        .filter(|v| !informational_under(ctx, v.rule.as_str()))
+        .filter(|v| !informational_under(ctx, v.rule.as_str(), v.phase.as_deref()))
         .count();
     let informational = report.violations.len().saturating_sub(gating);
     out.push_str(&format!(
@@ -735,11 +735,17 @@ fn render_verdict(out: &mut String, report: &PlaytestReport, seeds: &[u64], repo
 
 /// Escalation-aware informational classification mirroring the run's own
 /// verdict context.
-fn informational_under(run_context: crate::state::EscalationContext, rule: &str) -> bool {
-    crate::driver::is_progress_informational_public(
+fn informational_under(
+    run_context: crate::state::EscalationContext,
+    rule: &str,
+    phase: Option<&str>,
+) -> bool {
+    crate::driver::is_violation_informational_public(
         rule,
+        phase,
         run_context.strict_warnings,
         run_context.require_surface,
+        run_context.prelude_errors_gate,
     )
 }
 
@@ -890,6 +896,7 @@ mod tests {
         report.escalation_context = crate::state::EscalationContext {
             strict_warnings: true,
             require_surface: false,
+            prelude_errors_gate: true,
         };
         let strict = render_summary(&report, "battery", None);
         assert!(strict.contains("logs: gating fired"), "{strict}");

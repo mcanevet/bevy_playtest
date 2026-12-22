@@ -1,9 +1,10 @@
 //! The LogPlugin race: when a game-installed tracing subscriber wins
 //! the write-once global default BEFORE the harness's capture
-//! subscriber installs, the run must admit log capture is lost —
-//! report field `log_capture_available=false` + an informational
-//! `log_capture_lost` violation — instead of implying "no errors
-//! were logged" with a green report.
+//! subscriber installs, the run must admit log capture is lost and
+//! fail closed: `log_capture_available=false`, an informational
+//! `log_capture_lost` violation, and outcome `Inconclusive` (evidence
+//! lost) instead of implying "no errors were logged" with a green
+//! report.
 //!
 //! Own test binary: installing a competing subscriber is a
 //! process-wide, irreversible act (the harness's capture subscriber
@@ -56,10 +57,16 @@ fn lost_subscriber_race_reports_log_capture_lost() {
             .violations
             .iter()
             .any(|v| v.rule == "log_capture_lost"),
-        "informational log_capture_lost violation must be present: {:?}",
+        "log_capture_lost violation must be present: {:?}",
         report.violations
     );
-    // Informational: must NOT gate the status (the run only logged,
-    // did not violate a gating rule).
-    assert_eq!(report.status, PlaytestStatus::Pass);
+    // Fail closed: unavailable capture on a log/panic-gated run can
+    // never be green.
+    assert!(
+        report.status.is_inconclusive(),
+        "missing capture must make the run Inconclusive: {:?}",
+        report.status
+    );
+    assert_eq!(report.inconclusive_reason.as_deref(), Some("evidence lost"));
+    assert!(!matches!(report.status, PlaytestStatus::Pass));
 }

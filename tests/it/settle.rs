@@ -275,35 +275,32 @@ fn hook_failed_gates() {
 // Suppression
 // ---------------------------------------------------------------------------
 
-/// Suppression twin: log-derived gating findings MUST NOT fire from
-/// the settle window. The game logs an error on EVERY update while
-/// its loader has not finished (i.e. only during the settle prelude);
-/// after settling it stays silent. The run must PASS — no log_error
-/// from the prelude (capture suppressed) and no frozen_world from the
-/// thousands of static settle updates (oracle gated).
-///
-/// RED proof (mechanism neuter: `sinks::suppress_capture(true)` ->
-/// `(())` no-op in the prelude — one clause): the prelude's log_error
-/// events reached the report, the run failed with log_error findings,
-/// and this twin FAILED at status Pass. Restored: GREEN.
+/// Prelude ERROR preservation twin: an ERROR logged during the settle
+/// prelude is preserved, reported with `phase: "prelude"`, and gates
+/// by default. Frozen-world remains gated during prelude updates.
 #[test]
-fn settle_window_suppresses_log_findings() {
+fn settle_window_preserves_prelude_error_with_phase() {
     let _slot = common::run_slot();
     let mut app = se_app(false);
     app.add_systems(bevy_app::Update, |loader: Res<SeLoader>| {
         if !loader.loaded {
-            tracing::error!("boot failed loudly (suppressed in the settle window)");
+            tracing::error!("boot failed loudly during settle");
         }
     });
     let scenario = se_scenario(r#""settle_assets": true"#);
     let report = run_scenario(&mut app, &scenario).expect("run");
-    assert_eq!(
-        report.status,
-        PlaytestStatus::Pass,
-        "{:?}",
+    assert!(
+        report.status.is_game_failure(),
+        "prelude ERROR must gate by default: {:?}",
         report.violations
     );
-    assert!(!report.violations.iter().any(|v| v.rule == "log_error"));
+    let finding = report
+        .violations
+        .iter()
+        .find(|v| v.rule == "log_error")
+        .expect("prelude log_error must be preserved");
+    assert!(finding.detail.contains("boot failed loudly during settle"));
+    assert_eq!(finding.phase.as_deref(), Some("prelude"));
     assert!(!report.violations.iter().any(|v| v.rule == "frozen_world"));
     // Post-frame-0 detection still works: the same error logged on a
     // RECORDED frame (loader loaded, counter past the settle point)
@@ -316,10 +313,12 @@ fn settle_window_suppresses_log_findings() {
     });
     let report2 = run_scenario(&mut app2, &scenario).expect("run");
     assert!(report2.status.is_game_failure());
-    assert!(report2
+    let post = report2
         .violations
         .iter()
-        .any(|v| v.rule == "log_error" && v.detail.contains("post-settle detonation")));
+        .find(|v| v.rule == "log_error" && v.detail.contains("post-settle detonation"))
+        .expect("post-settle log_error must be reported");
+    assert_eq!(post.phase.as_deref(), Some("run"));
 }
 
 /// Panic-during-settle twin: a game that panics inside the FIRST
@@ -358,6 +357,12 @@ fn panic_during_settle_remains_crash() {
         }
         other => panic!("expected structured Crash, got {other:?}"),
     }
+    let panic = report
+        .violations
+        .iter()
+        .find(|v| v.rule == "panic")
+        .expect("prelude panic finding must be preserved");
+    assert_eq!(panic.phase.as_deref(), Some("prelude"));
 }
 
 #[test]

@@ -95,6 +95,11 @@ pub struct ViolationEntry {
     /// raw text are unaffected.
     #[serde(rename = "_meta", skip_serializing_if = "Option::is_none", default)]
     pub meta: Option<crate::discovery::surface::ViolationMeta>,
+    /// Capture phase for sink-captured findings (panic/log/system_error):
+    /// one of `setup`, `prelude`, `run`, `finalize`. Absent on findings
+    /// produced by the driver oracles.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub phase: Option<String>,
     /// The issue-DB adjudication block (`{id, status}`, additive:
     /// present only when this finding matched a fingerprint in the
     /// run's issues file — open/muted => reported-but-not-gating;
@@ -169,6 +174,7 @@ impl Violations {
             detail: prefixed.clone(),
             last_detail: prefixed.clone(),
             meta: None,
+            phase: None,
             issue: None,
         });
         entry.count += 1;
@@ -353,6 +359,10 @@ fn is_zero_count(n: &usize) -> bool {
     *n == 0
 }
 
+fn is_zero_u32(n: &u32) -> bool {
+    *n == 0
+}
+
 /// Per-evidence-tier candidate counts.
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct EvidenceCoverage {
@@ -443,7 +453,8 @@ pub struct PlaytestReport {
     /// `Some(false)` = another tracing subscriber won the write-once
     /// global default (typically DefaultPlugins' LogPlugin), so
     /// log_error/log_warn findings are under-reported. The run also
-    /// carries an informational `log_capture_lost` violation.
+    /// carries a `log_capture_lost` violation and fails closed as
+    /// Inconclusive (unless Crash wins precedence).
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub log_capture_available: Option<bool>,
     /// Whether the log→tracing bridge (log crate → global tracing
@@ -453,9 +464,16 @@ pub struct PlaytestReport {
     /// wgpu/naga, any log-crate user) are invisible to
     /// log_error/log_warn even though `log_capture_available` may be
     /// `true`. Distinguishes the compound-lost case from
-    /// subscriber-loss alone. Absent on stubs and pre-field reports.
+    /// subscriber-loss alone; false also fails closed as Inconclusive.
+    /// Absent on stubs and pre-field reports.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub log_bridge_available: Option<bool>,
+    /// Number of capture events dropped during this run (buffer cap,
+    /// lock contention, suppression drops). Sticky: any non-zero value
+    /// means evidence was lost and a log/panic-gated run becomes
+    /// `Inconclusive`. Absent means zero.
+    #[serde(default, skip_serializing_if = "is_zero_u32")]
+    pub capture_lost: u32,
     /// The deterministic schedule shuffle seed actually applied to
     /// this single run (`schedule_shuffle_seed` scenario knob), if
     /// any. Absent = canonical schedule order (no shuffle).
@@ -793,13 +811,38 @@ const NEAR_MISS_ROW_CAP: usize = 8;
 /// installed game binary behind the battery) parse as
 /// non-escalated — the correct semantics, since those runs'
 /// verdicts were computed without escalation.
-#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct EscalationContext {
     /// The scenario's `strict_warnings` knob, verbatim.
     pub strict_warnings: bool,
     /// The scenario's `liveness.progress.require_surface` knob,
     /// verbatim.
     pub require_surface: bool,
+    /// The scenario's `prelude_errors_gate` knob (default true; omitted
+    /// from JSON when true to preserve older report bytes).
+    #[serde(
+        default = "default_prelude_errors_gate",
+        skip_serializing_if = "is_true"
+    )]
+    pub prelude_errors_gate: bool,
+}
+
+fn default_prelude_errors_gate() -> bool {
+    true
+}
+
+fn is_true(value: &bool) -> bool {
+    *value
+}
+
+impl Default for EscalationContext {
+    fn default() -> Self {
+        Self {
+            strict_warnings: false,
+            require_surface: false,
+            prelude_errors_gate: true,
+        }
+    }
 }
 
 /// Summary of the explorer v2 place archive: coarse place signatures
@@ -850,7 +893,7 @@ fn is_zero(n: &usize) -> bool {
 /// did NOT gate on under the SAME escalation context the verdict
 /// used (`strict_warnings` escalates
 /// `log_warn`/`frozen_world_idle` — see
-/// [`crate::driver::is_progress_informational_public`]); they are
+/// [`crate::driver::is_violation_informational_public`]); they are
 /// DISTINCT from `gating` because a skim that merges them inflates
 /// confidence in exactly the wrong direction.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -1021,6 +1064,7 @@ impl PlaytestReport {
             effective_params: None,
             log_capture_available: None,
             log_bridge_available: None,
+            capture_lost: 0,
             schedule_shuffle_seed: None,
             // Crashed-before-reporting stub: no settle phase ever ran.
             settle: None,
@@ -1158,7 +1202,7 @@ impl PlaytestReport {
     /// against the SAME contextual classifier the run verdict used
     /// (`strict_warnings` escalates `log_warn` and
     /// `frozen_world_idle` — see
-    /// [`crate::driver::is_progress_informational_public`]), so the
+    /// [`crate::driver::is_violation_informational_public`]), so the
     /// summary's verdict-class split can never disagree with the
     /// status line. The near-miss rows join `held_invariants` for
     /// passing episode-tier invariants that saw at least one
@@ -1166,13 +1210,26 @@ impl PlaytestReport {
     /// own rows plus the escalation flags — no other data, so the
     /// summary can never drift from the rows it summarizes.
     pub fn compute_finding_summary(&mut self, strict_warnings: bool, require_surface: bool) {
+        self.compute_finding_summary_with_prelude_gate(strict_warnings, require_surface, true)
+    }
+
+    /// Compute the finding summary using the scenario's prelude-ERROR
+    /// gating choice.
+    pub fn compute_finding_summary_with_prelude_gate(
+        &mut self,
+        strict_warnings: bool,
+        require_surface: bool,
+        prelude_errors_gate: bool,
+    ) {
         let mut gating = 0u64;
         let mut warn_only = 0u64;
         for v in &self.violations {
-            if crate::driver::is_progress_informational_public(
+            if crate::driver::is_violation_informational_public(
                 v.rule.as_str(),
+                v.phase.as_deref(),
                 strict_warnings,
                 require_surface,
+                prelude_errors_gate,
             ) {
                 warn_only += 1;
             } else {
@@ -1226,6 +1283,7 @@ impl PlaytestReport {
         self.escalation_context = EscalationContext {
             strict_warnings,
             require_surface,
+            prelude_errors_gate,
         };
         self.finding_summary = Some(FindingSummary {
             gating,
@@ -1267,6 +1325,7 @@ impl PlaytestReport {
             detail: msg.to_string(),
             last_detail: msg.to_string(),
             meta: None,
+            phase: None,
             // The gate never consulted an issue file here (this is
             // the pre-run rejection path — there is no finding to
             // adjudicate yet).
@@ -1355,6 +1414,7 @@ mod tests {
                 detail: String::new(),
                 last_detail: String::new(),
                 meta: None,
+                phase: None,
                 issue: None,
             })
             .collect();

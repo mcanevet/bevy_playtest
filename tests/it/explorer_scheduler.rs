@@ -130,6 +130,7 @@ fn spawn_level(mut commands: Commands) {
 }
 
 fn game() -> App {
+    bevy_playtest::report::__internal::ensure_global_subscriber();
     let mut app = App::new();
     app.add_plugins(
         bevy::DefaultPlugins
@@ -165,6 +166,7 @@ fn explorer_finds_a_game_reacting_only_to_a_negative_axis() {
     #[derive(Resource, Default)]
     struct NegativeSeen(bool);
 
+    bevy_playtest::report::__internal::ensure_global_subscriber();
     let mut app = App::new();
     app.add_plugins(
         bevy::DefaultPlugins
@@ -221,6 +223,7 @@ fn explorer_connect_reaction_does_not_credit_the_first_pad_candidate() {
     #[derive(Resource, Default)]
     struct Connected(bool);
 
+    bevy_playtest::report::__internal::ensure_global_subscriber();
     let mut app = App::new();
     app.add_plugins(
         bevy::DefaultPlugins

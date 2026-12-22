@@ -18,12 +18,19 @@ To fix it:
 2. **Check ordering.** `PlaytestPlugin` must be added **after** any
    plugin group that sets a runner — the runner swap is last-set-wins,
    and a wrong order silently disables the takeover entirely.
-3. **Deliberate loss is acknowledged, not silent.** If losing log
-   capture is acceptable for this run, set
-   `BEVY_PLAYTEST_ALLOW_MISSING_LOG_CAPTURE=1` for the game process.
-   The report then records `log_capture_available: false` plus a
-   non-gating `log_capture_lost` violation — visible truth instead of
-   a silent hole.
+3. **Deliberate loss is acknowledged, not silent.** Setting
+   `BEVY_PLAYTEST_ALLOW_MISSING_LOG_CAPTURE=1` for the game process
+   silences the install-time warning and the `log_capture_lost`
+   violation, and the report still records `log_capture_available:
+   false`. It does not waive fail-closed behavior: a log/panic-gated
+   run with unavailable capture is `Inconclusive` (`reason: "evidence
+   lost"`) instead of green, because missing evidence cannot certify
+   that no errors were logged.
 
-The run is never failed on lost log capture alone; acknowledgment only
-suppresses the warning.
+The same fail-closed rule covers a lost `log` bridge
+(`log_bridge_available: false`), dropped capture events
+(`capture_lost > 0` from buffer overflow, lock contention, or
+suppressed drops), and a `LogPlugin` subscriber race. An observed
+Crash outranks evidence loss: the status is Crash while
+`capture_lost` and `inconclusive_reason: "evidence lost"` remain
+reported.
