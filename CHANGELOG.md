@@ -2,6 +2,33 @@
 
 ## [Unreleased]
 
+## [0.52.0](https://github.com/mcanevet/bevy_playtest/compare/bevy_playtest-v0.51.0...bevy_playtest-v0.52.0) - 2026-12-22
+
+### Added
+
+- [**breaking**] final-state oracles, full-transform NaN, advisory heuristics ([#327](https://github.com/mcanevet/bevy_playtest/pull/327))
+- [**breaking**] input boundary and fixture journey contract ([#325](https://github.com/mcanevet/bevy_playtest/pull/325))
+
+### Fixed
+
+- [**breaking**] harden Rust and process hazards ([#328](https://github.com/mcanevet/bevy_playtest/pull/328))
+
+### Other
+
+- Narrow documented public facade and add journey docs ([#342](https://github.com/mcanevet/bevy_playtest/pull/342))
+- Restore multi-bot fleets and scenario parameterization ([#341](https://github.com/mcanevet/bevy_playtest/pull/341))
+- Restore opt-in Leafwing and enhanced-input readers ([#340](https://github.com/mcanevet/bevy_playtest/pull/340))
+- Restore generic invariant kinds ([#339](https://github.com/mcanevet/bevy_playtest/pull/339))
+- remove unused invariant kinds ([#338](https://github.com/mcanevet/bevy_playtest/pull/338))
+- remove Leafwing and enhanced-input readers ([#337](https://github.com/mcanevet/bevy_playtest/pull/337))
+- remove fleets, parameterization, and bot overrides subsystem ([#336](https://github.com/mcanevet/bevy_playtest/pull/336))
+- remove issue store mint and flock subsystem ([#335](https://github.com/mcanevet/bevy_playtest/pull/335))
+- remove archive replay episodes and snapshot feature ([#334](https://github.com/mcanevet/bevy_playtest/pull/334))
+- remove learned explorer policy subsystem ([#333](https://github.com/mcanevet/bevy_playtest/pull/333))
+- *(driver)* split run driver into owned RunCtx phases ([#331](https://github.com/mcanevet/bevy_playtest/pull/331))
+- [**breaking**] quarantine uncertain features and make detrng shim opt-in ([#330](https://github.com/mcanevet/bevy_playtest/pull/330))
+- split required and scheduled workflows ([#329](https://github.com/mcanevet/bevy_playtest/pull/329))
+
 ## [0.51.0](https://github.com/mcanevet/bevy_playtest/compare/bevy_playtest-v0.50.0...bevy_playtest-v0.51.0) - 2026-12-22
 
 ### Fixed
