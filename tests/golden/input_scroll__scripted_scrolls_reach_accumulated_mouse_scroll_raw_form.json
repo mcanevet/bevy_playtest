@@ -133,13 +133,13 @@
     "resource_changes": [
       {
         "change_frames": [
-          11,
-          31,
-          51
+          10,
+          30,
+          50
         ],
-        "first_frame": 11,
+        "first_frame": 10,
         "frames_changed": 3,
-        "last_frame": 51,
+        "last_frame": 50,
         "name": "it::input_scroll::ScrollProbe"
       }
     ],

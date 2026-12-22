@@ -545,6 +545,7 @@ pub(crate) fn vacuous_resource_entry(name: &str, last_frame: u64) -> crate::stat
         meta: None,
         phase: None,
         issue: None,
+        suppressed_by: None,
     }
 }
 

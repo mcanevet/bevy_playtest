@@ -1236,6 +1236,7 @@ pub(crate) fn audit_component_checks(
                     meta: None,
                     phase: None,
                     issue: None,
+                    suppressed_by: None,
                 });
             }
         }
@@ -1258,5 +1259,6 @@ fn vacuous_entry(name: &str, last_frame: u64) -> crate::state::ViolationEntry {
         meta: None,
         phase: None,
         issue: None,
+        suppressed_by: None,
     }
 }

@@ -188,19 +188,22 @@
       "code": "KeyW",
       "frame": 13,
       "kind": "key",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 13
     },
     {
       "code": "KeyA",
       "frame": 29,
       "kind": "key",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 29
     },
     {
       "code": "KeyS",
       "frame": 45,
       "kind": "key",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 45
     }
   ],
   "log_bridge_available": true,

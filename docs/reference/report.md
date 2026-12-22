@@ -36,8 +36,7 @@
   `Inconclusive` 4. The takeover's first 10 stderr lines show the
   outcome, first unmet expectation (if any), observed value, tick, last
   input, and one exact rerun command where available.
-- `violations`: `[{ rule, target, first_frame, last_frame, count, detail,
-  last_detail, phase? }]` — generally aggregated by `(rule, target)`;
+- `violations`: `[{ rule, target, first_frame, last_frame, count, detail, last_detail, meta?, phase?, issue?, suppressed_by? }]` — `suppressed_by` names an earlier missed invariant that makes this dependent miss non-independent (it stays in the report for evidence but does not select `first_unmet` or add a second gating finding). Generally aggregated by `(rule, target)`;
   sink-captured findings (`log_error`, `log_warn`, `panic`,
   `system_error`) also carry `phase` ∈ `setup | prelude | run | finalize`
   and group by phase as well as `(rule, target, digit-normalized message)`.
@@ -141,16 +140,17 @@
   inputs; `details` on a `key_press` entry names the canonical key the
   draw resolved to (the `action` value indexes the draw-time unheld-
   candidate list, which the report does not contain)
-- `input_trace`: `[{ frame, kind, code, status, detail? }]` — the
-  input-delivery trace (B1): one entry per injected PRESS (keys and
+- `input_trace`: `[{ frame, kind, code, status, translated_frame?, consumed_frame?, detail? }]` — `frame` is the emitted tick, `translated_frame` the tick the engine channel showed the translated press, and `consumed_frame` is stamped from the game-side `InputConsumptionWitness` (never inferred from `ButtonInput` alone; absent when no game system recorded consumption). Each entry records the
+  input-delivery trace: one entry per injected PRESS (keys and
   mouse buttons), checked against the engine channel
-  (`ButtonInput<KeyCode>` / `ButtonInput<MouseButton>`) the frame AFTER
-  injection. `kind` is `key` or `mouse_button`; `code` is the
+  (`ButtonInput<KeyCode>` / `ButtonInput<MouseButton>`) after
+  `app.update()` on the injection frame (injection and translation both
+  complete in `PreUpdate`). `kind` is `key` or `mouse_button`; `code` is the
   `KeyCode` debug spelling (`KeyW`, `Space`) or the canonical
   lowercase mouse name (`left`); `status` is one of
-  - `delivered` — `just_pressed` observed at the check frame; the
+  - `delivered` — `just_pressed` observed at the same-frame check; the
     press reached ButtonInput-reading game code
-  - `undelivered` — no fresh-press state the frame after: the press
+  - `undelivered` — no fresh-press state after the frame: the press
     went blind between the harness and the game (missing or doubled
     `InputPlugin`, or game code clearing the channel mid-frame).
     `detail` names the shape: a surviving `pressed` bit means a
@@ -159,8 +159,7 @@
     `input_undelivered` violation per undelivered `code` — it never
     gates (a game reading only raw messages legitimately ignores the
     channel; the trace reports the channel fact, not game intent)
-  - `unresolved` — the run ended before the check frame elapsed
-    (last-frame presses); delivery unknown, honestly
+  - `unresolved` — the check frame never ran; delivery unknown, honestly
   Scope: the trace resolves against the engine channel the harness
   seeds, never against game message readers. A game whose reader is
   disabled by its own logic (a console swallowing a frame's clicks)

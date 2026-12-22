@@ -832,6 +832,7 @@ fn run_lint(
             meta: None,
             phase: None,
             issue: None,
+            suppressed_by: None,
         })
         .collect();
     // Same summary contract as a real run: pure function of the

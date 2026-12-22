@@ -3,6 +3,7 @@
 Task-focused recipes, one per page. Each assumes the
 [tutorial](../tutorial/) basics.
 
+- [Write a required journey](write-a-journey.md) — Game-owned numeric witness, quartet template, control validity and the synthetic fixture caveat
 - [Script keys instead of the explorer](how-to-script-keys.md) — Deterministic key/mouse schedules instead of the explorer
 - [Get JUnit XML for CI](how-to-get-junit-xml-for-ci.md) — Emit JUnit XML that CI dashboards ingest
 - [Call `run_scenario` directly (in-process, no child)](how-to-run-a-scenario-in-process.md) — Use the PlaytestReport object in your own tests

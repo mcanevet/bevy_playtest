@@ -696,6 +696,7 @@ pub fn audit_progress(recorder: ProgressRecorder) -> ProgressAudit {
             meta: None,
             phase: None,
             issue: None,
+            suppressed_by: None,
         });
     }
 
@@ -739,6 +740,7 @@ pub fn audit_progress(recorder: ProgressRecorder) -> ProgressAudit {
                 meta: None,
                 phase: None,
                 issue: None,
+                suppressed_by: None,
             });
         }
         let samples = samples
@@ -869,6 +871,7 @@ pub fn audit_progress(recorder: ProgressRecorder) -> ProgressAudit {
                 meta: None,
                 phase: None,
                 issue: None,
+                suppressed_by: None,
             });
         }
     }

@@ -14,6 +14,11 @@
 /fixtures/*/*
 !/fixtures/*/tests/
 !/fixtures/*/tests/playtest.rs
+# Committed synthetic journey extension source for game_menu (compiled by
+# the generated main.rs; preserved across fetch-script regeneration).
+!/fixtures/game_menu/src/
+/fixtures/game_menu/src/*
+!/fixtures/game_menu/src/journey_extension.rs
 # The known_answer fixture is hand-authored, committed wholesale
 # (source + tests + ground truth) — NOT fetch-script-managed like
 # the showcase games. Later-match-wins over the patterns above.

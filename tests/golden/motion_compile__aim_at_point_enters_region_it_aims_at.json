@@ -210,8 +210,8 @@
     "game_failure": {
       "first_unmet": "pairwise_separation @ avoid_pillar",
       "last_input": null,
-      "observed": "entities #38 and #39 came within 1.272 (< 2) of each other, sustained for 0.550s of frame clock across frames 266–299 (1 violating pair, worst distance 1.272); a coincidence this long is bodies occupying the same space, not a fly-by",
-      "tick": 266
+      "observed": "entities #38 and #39 came within 1.272 (< 2) of each other, sustained for 0.583s of frame clock across frames 264–299 (1 violating pair, worst distance 1.272); a coincidence this long is bodies occupying the same space, not a fly-by",
+      "tick": 264
     }
   },
   "tps": 60,
@@ -232,12 +232,12 @@
         "pairwise_episode": {
           "roster": [
             {
-              "first_frame": 266,
+              "first_frame": 264,
               "high": 39,
               "low": 38,
-              "violating_frames": 34,
+              "violating_frames": 36,
               "worst_distance": 1.2720763683319092,
-              "worst_frame": 289
+              "worst_frame": 287
             }
           ],
           "roster_truncated": false,
@@ -246,9 +246,9 @@
         "stepping": null
       },
       "count": 1,
-      "detail": "entities #38 and #39 came within 1.272 (< 2) of each other, sustained for 0.550s of frame clock across frames 266–299 (1 violating pair, worst distance 1.272); a coincidence this long is bodies occupying the same space, not a fly-by",
-      "first_frame": 266,
-      "last_detail": "entities #38 and #39 came within 1.272 (< 2) of each other, sustained for 0.550s of frame clock across frames 266–299 (1 violating pair, worst distance 1.272); a coincidence this long is bodies occupying the same space, not a fly-by",
+      "detail": "entities #38 and #39 came within 1.272 (< 2) of each other, sustained for 0.583s of frame clock across frames 264–299 (1 violating pair, worst distance 1.272); a coincidence this long is bodies occupying the same space, not a fly-by",
+      "first_frame": 264,
+      "last_detail": "entities #38 and #39 came within 1.272 (< 2) of each other, sustained for 0.583s of frame clock across frames 264–299 (1 violating pair, worst distance 1.272); a coincidence this long is bodies occupying the same space, not a fly-by",
       "last_frame": 299,
       "rule": "pairwise_separation",
       "target": "avoid_pillar"

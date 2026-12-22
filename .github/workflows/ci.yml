@@ -213,6 +213,8 @@ jobs:
       - name: Build fixtures
         run: |
           cargo nextest run --locked --manifest-path fixtures/Cargo.toml --workspace --features playtest --test playtest --no-run
+          cargo nextest run --locked --manifest-path fixtures/Cargo.toml --package fixture_game_menu --features playtest,journey_actor --test playtest --no-run
+          cargo nextest run --locked --manifest-path fixtures/Cargo.toml --package fixture_game_menu --features playtest,journey_actor,journey_nomove --test playtest --no-run
           cargo test --locked --manifest-path fixtures/breakout/Cargo.toml --no-run
 
       # UX pin: plain `cargo test` on breakout must activate the
@@ -235,6 +237,31 @@ jobs:
       - name: Battery tier (all fixtures, nextest)
         run: |
           timeout 600 cargo nextest run --locked --manifest-path fixtures/Cargo.toml --workspace --features playtest --test playtest --profile ci --config-file .config/nextest.toml --test-threads 2
+
+      # Synthetic journey contract quartet on game_menu (labelled synthetic:
+      # proves the harness journey contract, not stock game_menu playability).
+      # Two cached fixture builds: journey_actor, and journey_actor +
+      # journey_nomove, plus the unrelated-ERROR regression variant.
+      - name: Synthetic journey quartet (game_menu journey_actor)
+        run: |
+          timeout 300 cargo nextest run --locked --manifest-path fixtures/Cargo.toml \
+            --package fixture_game_menu --features playtest,journey_actor \
+            --test playtest -E 'test(/synthetic_journey/)' \
+            --profile ci --config-file .config/nextest.toml --test-threads 1
+
+      - name: Synthetic journey nomove control (game_menu journey_nomove)
+        run: |
+          timeout 300 cargo nextest run --locked --manifest-path fixtures/Cargo.toml \
+            --package fixture_game_menu --features playtest,journey_actor,journey_nomove \
+            --test playtest -E 'test(/synthetic_journey/)' \
+            --profile ci --config-file .config/nextest.toml --test-threads 1
+
+      - name: Synthetic journey unrelated-ERROR regression
+        run: |
+          timeout 300 cargo nextest run --locked --manifest-path fixtures/Cargo.toml \
+            --package fixture_game_menu --features playtest,journey_actor,journey_error \
+            --test playtest -E 'test(/synthetic_journey_unrelated_error/)' \
+            --profile ci --config-file .config/nextest.toml --test-threads 1
 
       # Release-purity guard: plain bin builds must NOT resolve
       # bevy_playtest. This is a cargo check + tree walk, not a rebuild.

@@ -69,7 +69,8 @@
       "code": "left",
       "frame": 3,
       "kind": "mouse_button",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 3
     }
   ],
   "log_bridge_available": true,

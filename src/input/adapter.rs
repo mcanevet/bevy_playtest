@@ -362,9 +362,10 @@ pub struct BotKeyboardWriters<'w> {
 /// down when ShiftRight releases) don't clear the modifier early.
 ///
 /// This state is owned by the harness rather than read from
-/// `ButtonInput<KeyCode>` because the bot writes messages during
-/// `Update`; the message→`ButtonInput` translation runs in the next
-/// frame's `PreUpdate`, so the resource lags the bot by one frame.
+/// `ButtonInput<KeyCode>` because the bot writes messages and modifier
+/// state together in `PreUpdate`; translation runs after injection in
+/// the same frame, so the writer tracks modifiers without depending on
+/// the engine resource update order.
 #[derive(Resource, Default)]
 pub struct KeyboardModifierState {
     pub(crate) shift_left_held: bool,
@@ -451,8 +452,8 @@ impl BotKeyboardWriters<'_> {
         // check against ButtonInput (`just_pressed` at the check
         // frame — the fresh-press signal; `pressed` alone survives a
         // mid-frame clear(), probed empirically), resolved by the
-        // driver loop the frame after. Releases carry no state to
-        // trace. The frame is stamped at drain time.
+        // driver loop after translation on the same frame. Releases
+        // carry no state to trace. The frame is stamped at drain time.
         if btn_state.is_pressed() {
             self.ledger.pending.push(PendingDelivery {
                 frame: None,
@@ -688,11 +689,11 @@ impl BotGamepadWriters<'_> {
 
 /// Per-injected-press delivery ledger (B1, roundtable v0.25, cheap
 /// tier). PRESS sites append a pending entry (frame, kind, code);
-/// the driver loop resolves it the frame AFTER injection by reading
-/// `ButtonInput` straight from the world — no schedule placement can
-/// guarantee ordering vs game systems, and the checked quantity
-/// (`just_pressed || pressed`) is stable across the whole post-update
-/// window, so observing outside all schedules is exact. Double
+/// the driver loop resolves it after `app.update()` on the injection
+/// frame by reading `ButtonInput` straight from the world — injection
+/// and translation both complete in `PreUpdate`, and the checked
+/// quantity (`just_pressed || pressed`) is stable across the whole
+/// post-update window, so observing outside all schedules is exact. Double
 /// registration or a foreign `clear()` would erase the state before
 /// our check, which is precisely the anomaly class the trace exists
 /// to surface.

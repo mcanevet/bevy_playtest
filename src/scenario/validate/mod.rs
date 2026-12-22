@@ -68,6 +68,7 @@ pub fn lint_scenario(scenario: &Scenario) -> Vec<ScenarioError> {
         ));
     }
     validate_timing_and_liveness(scenario, &mut errors);
+    validate_journey_completion(scenario, &mut errors);
     validate_settle(scenario, &mut errors);
     validate_progress_config(&scenario.liveness.progress, scenario, &mut errors);
     validate_captures(scenario, &mut errors);
@@ -96,6 +97,43 @@ pub fn lint_scenario(scenario: &Scenario) -> Vec<ScenarioError> {
 
     check_invariants(scenario, &mut errors);
     errors
+}
+
+fn validate_journey_completion(scenario: &Scenario, errors: &mut Vec<ScenarioError>) {
+    if scenario.end_when_all_witnessed {
+        for inv in &scenario.invariants {
+            if !matches!(
+                inv.rule,
+                crate::enums::InvariantRule::ResourceCheck
+                    | crate::enums::InvariantRule::ComponentCheck
+            ) {
+                errors.push(ScenarioError::Rejected(format!(
+                    "invariant '{}': end_when_all_witnessed supports only \
+                     resource_check/component_check invariants ({} cannot be \
+                     witnessed for early completion)",
+                    inv.name, inv.rule
+                )));
+            }
+        }
+    }
+    if let Some(window) = scenario.observation_window_s {
+        if !window.is_finite() || window < 0.0 {
+            errors.push(ScenarioError::Rejected(format!(
+                "observation_window_s must be a finite number >= 0 (got {window})"
+            )));
+        }
+        if !scenario.end_when_all_witnessed {
+            errors.push(ScenarioError::Rejected(
+                "observation_window_s requires end_when_all_witnessed: true".into(),
+            ));
+        } else if window > scenario.duration_s {
+            errors.push(ScenarioError::Rejected(format!(
+                "observation_window_s ({window}) exceeds the run duration ({}) — \
+                 the window can never elapse",
+                scenario.duration_s
+            )));
+        }
+    }
 }
 
 /// Validate a scenario. Rejects (never silently degrades) on:

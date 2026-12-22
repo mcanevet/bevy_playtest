@@ -594,6 +594,7 @@ pub(crate) fn audit_pairwise_separation(
                 meta: None,
                 phase: None,
                 issue: None,
+                suppressed_by: None,
             });
         }
     }

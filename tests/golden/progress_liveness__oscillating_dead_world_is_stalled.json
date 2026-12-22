@@ -351,211 +351,246 @@
       "code": "KeyW",
       "frame": 13,
       "kind": "key",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 13
     },
     {
       "code": "KeyA",
       "frame": 29,
       "kind": "key",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 29
     },
     {
       "code": "KeyS",
       "frame": 45,
       "kind": "key",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 45
     },
     {
       "code": "KeyD",
       "frame": 61,
       "kind": "key",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 61
     },
     {
       "code": "ArrowUp",
       "frame": 77,
       "kind": "key",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 77
     },
     {
       "code": "ArrowDown",
       "frame": 93,
       "kind": "key",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 93
     },
     {
       "code": "ArrowLeft",
       "frame": 109,
       "kind": "key",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 109
     },
     {
       "code": "ArrowRight",
       "frame": 125,
       "kind": "key",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 125
     },
     {
       "code": "Digit0",
       "frame": 141,
       "kind": "key",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 141
     },
     {
       "code": "Digit1",
       "frame": 157,
       "kind": "key",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 157
     },
     {
       "code": "Digit2",
       "frame": 173,
       "kind": "key",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 173
     },
     {
       "code": "Digit3",
       "frame": 189,
       "kind": "key",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 189
     },
     {
       "code": "Digit4",
       "frame": 205,
       "kind": "key",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 205
     },
     {
       "code": "Digit5",
       "frame": 221,
       "kind": "key",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 221
     },
     {
       "code": "Digit6",
       "frame": 237,
       "kind": "key",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 237
     },
     {
       "code": "Digit7",
       "frame": 253,
       "kind": "key",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 253
     },
     {
       "code": "Digit8",
       "frame": 269,
       "kind": "key",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 269
     },
     {
       "code": "Digit9",
       "frame": 285,
       "kind": "key",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 285
     },
     {
       "code": "Space",
       "frame": 301,
       "kind": "key",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 301
     },
     {
       "code": "Enter",
       "frame": 317,
       "kind": "key",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 317
     },
     {
       "code": "Backspace",
       "frame": 333,
       "kind": "key",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 333
     },
     {
       "code": "ShiftLeft",
       "frame": 349,
       "kind": "key",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 349
     },
     {
       "code": "ControlLeft",
       "frame": 365,
       "kind": "key",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 365
     },
     {
       "code": "AltLeft",
       "frame": 381,
       "kind": "key",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 381
     },
     {
       "code": "KeyE",
       "frame": 397,
       "kind": "key",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 397
     },
     {
       "code": "KeyF",
       "frame": 413,
       "kind": "key",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 413
     },
     {
       "code": "KeyR",
       "frame": 429,
       "kind": "key",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 429
     },
     {
       "code": "left",
       "frame": 446,
       "kind": "mouse_button",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 446
     },
     {
       "code": "right",
       "frame": 463,
       "kind": "mouse_button",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 463
     },
     {
       "code": "middle",
       "frame": 480,
       "kind": "mouse_button",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 480
     },
     {
       "code": "KeyW",
       "frame": 496,
       "kind": "key",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 496
     },
     {
       "code": "KeyA",
       "frame": 541,
       "kind": "key",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 541
     },
     {
       "code": "KeyS",
       "frame": 586,
       "kind": "key",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 586
     },
     {
       "code": "KeyD",
       "frame": 631,
       "kind": "key",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 631
     },
     {
       "code": "ArrowUp",
       "frame": 676,
       "kind": "key",
-      "status": "delivered"
+      "status": "delivered",
+      "translated_frame": 676
     }
   ],
   "log_bridge_available": true,

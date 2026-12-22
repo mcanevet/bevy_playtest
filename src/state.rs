@@ -108,6 +108,12 @@ pub struct ViolationEntry {
     /// reports and never-matched findings.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub issue: Option<crate::issues::IssueMatch>,
+    /// Name of an earlier invariant whose missed deadline makes this
+    /// miss a dependent consequence rather than an independent finding.
+    /// Suppressed entries stay in the report for evidence but do not
+    /// select `first_unmet` or add a second failure reason.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub suppressed_by: Option<String>,
 }
 
 /// Runtime violation tracker.
@@ -176,6 +182,7 @@ impl Violations {
             meta: None,
             phase: None,
             issue: None,
+            suppressed_by: None,
         });
         entry.count += 1;
         entry.last_frame = frame;
@@ -275,8 +282,7 @@ impl Default for SettleOutcome {
 
 /// `pressed` for the code. `Undelivered` = neither (the press
 /// went blind between harness and ButtonInput-reading game code).
-/// `Unresolved` = the run ended before the check frame (a press in
-/// the last frame is honestly unresolved, never a false alarm).
+/// `Unresolved` = the run ended before the entry could be resolved.
 /// Statuses about the ENGINE CHANNEL only — a game reading raw
 /// messages (a chat console) never appears here as anything but
 /// a delivered-to-engine fact; per-reader attribution is the
@@ -284,12 +290,33 @@ impl Default for SettleOutcome {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum InputDeliveryStatus {
-    /// `ButtonInput` showed the code the frame after injection.
+    /// `ButtonInput` showed the code after translation on the injection frame.
     Delivered,
-    /// Neither `just_pressed` nor `pressed` on the check frame.
+    /// Neither `just_pressed` nor `pressed` on the same-frame check.
     Undelivered,
-    /// Run ended before the check frame elapsed.
+    /// Run ended before the entry could be resolved.
     Unresolved,
+}
+
+/// Game-side witness for consumed input commands. A game system calls
+/// [`Self::consume`] from the system that actually consumes a command
+/// (not from `ButtonInput` alone); the harness stamps the current frame
+/// onto the matching `input_trace` entry as `consumed_frame`.
+#[derive(bevy_ecs::prelude::Resource, Default, Debug)]
+pub struct InputConsumptionWitness {
+    consumed: Vec<String>,
+}
+
+impl InputConsumptionWitness {
+    /// Record that the calling game system consumed the input identified
+    /// by `code` (for example `"KeyD"` or `"left"`) this frame.
+    pub fn consume(&mut self, code: impl Into<String>) {
+        self.consumed.push(code.into());
+    }
+
+    pub(crate) fn drain_consumed(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.consumed)
+    }
 }
 
 /// Per-injected-press delivery trace entry.
@@ -304,6 +331,15 @@ pub struct InputTraceEntry {
     pub code: String,
     /// Delivery status against the harness-seeded engine channel.
     pub status: InputDeliveryStatus,
+    /// Frame on which the engine channel showed the translated press
+    /// (`ButtonInput::just_pressed` after `app.update()`). This is the
+    /// translation tick, distinct from the emitted tick in `frame`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub translated_frame: Option<u64>,
+    /// Frame on which a game-side witness consumed the command. Never
+    /// inferred from `ButtonInput` alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub consumed_frame: Option<u64>,
     /// Human-facing elaboration; `None` on plain `delivered`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub detail: Option<String>,
@@ -424,8 +460,8 @@ pub struct PlaytestReport {
     pub action_log: Vec<ActionEntry>,
     /// Per-injected-press delivery trace (B1, roundtable v0.25,
     /// cheap tier): one entry per injected key/mouse-button press,
-    /// resolved the frame after injection against the harness-seeded
-    /// `ButtonInput` channels. See [`InputTraceEntry`].
+    /// resolved after translation on the injection frame against the
+    /// harness-seeded `ButtonInput` channels. See [`InputTraceEntry`].
     ///
     /// `default`: reports written by pre-0.25 artifacts (an older
     /// installed game binary behind the battery) parse cleanly with
@@ -1224,13 +1260,15 @@ impl PlaytestReport {
         let mut gating = 0u64;
         let mut warn_only = 0u64;
         for v in &self.violations {
-            if crate::driver::is_violation_informational_public(
-                v.rule.as_str(),
-                v.phase.as_deref(),
-                strict_warnings,
-                require_surface,
-                prelude_errors_gate,
-            ) {
+            if v.suppressed_by.is_some()
+                || crate::driver::is_violation_informational_public(
+                    v.rule.as_str(),
+                    v.phase.as_deref(),
+                    strict_warnings,
+                    require_surface,
+                    prelude_errors_gate,
+                )
+            {
                 warn_only += 1;
             } else {
                 gating += 1;
@@ -1330,6 +1368,7 @@ impl PlaytestReport {
             // the pre-run rejection path — there is no finding to
             // adjudicate yet).
             issue: None,
+            suppressed_by: None,
         }];
         // A scenario_error IS the gating finding of its report; the
         // escalation flags never apply to it, so the honest summary
@@ -1416,6 +1455,7 @@ mod tests {
                 meta: None,
                 phase: None,
                 issue: None,
+                suppressed_by: None,
             })
             .collect();
         rep
