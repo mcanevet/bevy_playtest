@@ -109,7 +109,12 @@ pub const ENV_DETRNG_DISABLE: &str = "BEVY_PLAYTEST_DETRNG_DISABLE";
 /// was actually loaded and called (not merely preloaded).
 pub const ENV_DETRNG_MARKER: &str = "BEVY_PLAYTEST_DETRNG_MARKER";
 
-const KNOWN_ENV_VARS: [&str; 14] = [
+/// Internal: an exact rerun command supplied by the battery parent.
+/// When set, the takeover prints it verbatim instead of reconstructing
+/// a command from its throwaway child paths and environment.
+pub(crate) const ENV_RERUN_COMMAND: &str = "BEVY_PLAYTEST_RERUN_COMMAND";
+
+const KNOWN_ENV_VARS: [&str; 15] = [
     ENV_SCENARIO,
     ENV_REPORT,
     ENV_HEADLESS,
@@ -120,6 +125,8 @@ const KNOWN_ENV_VARS: [&str; 14] = [
     ENV_DETRNG_DISABLE,
     // Battery-parent shim-called marker path; harmless if inherited.
     ENV_DETRNG_MARKER,
+    // Battery-parent supplied exact rerun command; internal, harmless if inherited.
+    ENV_RERUN_COMMAND,
     // Test-selection var (set by the acceptance suite / CI matrix to
     // pick one fixture); inherited by the game process harmlessly.
     "BEVY_PLAYTEST_FIXTURE",
@@ -284,6 +291,12 @@ fn write_rejection_report_to(path: &str, reason: &str) -> Result<(), String> {
 /// available: the current executable plus the scenario/report and any
 /// takeover env knobs that were set.
 fn rerun_command(scenario_path: Option<&str>, report_path: Option<&str>) -> Option<String> {
+    if let Some(command) = std::env::var_os(ENV_RERUN_COMMAND) {
+        let command = command.to_string_lossy();
+        if !command.is_empty() {
+            return Some(command.into_owned());
+        }
+    }
     let exe = std::env::current_exe().ok()?;
     let quote = |s: &str| format!("'{}'", s.replace('\'', "'\\''"));
     let mut envs: Vec<String> = Vec::new();
@@ -1488,6 +1501,16 @@ fn load_scenario(
 fn write_report(path: &str, report: &crate::state::PlaytestReport) -> Result<(), String> {
     let json = serde_json::to_string_pretty(report)
         .map_err(|err| format!("cannot serialize report: {err}"))?;
+    if let Some(parent) = std::path::Path::new(path).parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent).map_err(|err| {
+                format!(
+                    "cannot create report directory '{}': {err}",
+                    parent.display()
+                )
+            })?;
+        }
+    }
     std::fs::write(path, json).map_err(|err| format!("cannot write report '{path}': {err}"))
 }
 

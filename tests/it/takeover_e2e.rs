@@ -284,11 +284,21 @@ fn takeover_stderr_block_on_pass_crash_and_config_rejected() {
 }
 
 #[test]
-fn takeover_unwritable_report_emits_outcome_block_before_error() {
+fn takeover_creates_report_parent_and_reports_unwritable_path() {
     let _slot = common::run_slot();
-    let dir = unique_dir("unwritable");
+    let dir = unique_dir("report-write");
     let report_path = dir.join("missing-parent").join("report.json");
     let out = spawn_game(Some("smoke"), Some(report_path.to_str().unwrap()), &[]);
+    assert_eq!(out.status.code(), Some(exit_code::PASS));
+    assert!(
+        report_path.is_file(),
+        "missing report parent directory must be created"
+    );
+
+    let blocker = dir.join("not-a-directory");
+    std::fs::write(&blocker, b"x").unwrap();
+    let unwritable = blocker.join("report.json");
+    let out = spawn_game(Some("smoke"), Some(unwritable.to_str().unwrap()), &[]);
     assert_eq!(out.status.code(), Some(exit_code::CONFIG_REJECTED));
     let stderr = String::from_utf8_lossy(&out.stderr);
     let first_ten: String = stderr.lines().take(10).collect::<Vec<_>>().join("\n");
@@ -297,7 +307,8 @@ fn takeover_unwritable_report_emits_outcome_block_before_error() {
         "unwritable-report path must lead with the outcome block: {first_ten}"
     );
     assert!(
-        first_ten.contains("cannot write report"),
+        first_ten.contains("cannot write report")
+            || first_ten.contains("cannot create report directory"),
         "the write error must be reported (inside or after the block): {first_ten}"
     );
 }

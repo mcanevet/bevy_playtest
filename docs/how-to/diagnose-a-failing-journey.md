@@ -30,7 +30,12 @@ bevy_playtest: rerun: BEVY_PLAYTEST_SCENARIO='...' ... '/path/to/game'
   through the deadline, so a 3s deadline at 60 TPS reports `tick: 180`.
 - `last_input` names the last delivered input and its frame, or `(none)`.
 - `rerun` is one exact command with the scenario, report path, and relevant
-  `BEVY_PLAYTEST_*` environment restored.
+  `BEVY_PLAYTEST_*` environment restored. Battery runs build this command in
+  the parent from durable inputs: resolved duration variants are persisted
+  under `target/bevy_playtest/rerun-*/scenario.json`, the report destination
+  is a durable path (missing parent directories are created on write), and
+  the command recreates the battery's isolated working directory, `HOME`, and
+  XDG data/config/cache directories.
 
 The same fields live in the JSON report (`status`, `violations`,
 `input_trace`, `finding_summary`). The report is the full evidence; the stderr
@@ -49,9 +54,17 @@ block is the one-screen triage.
 ## 3. Re-run with the printed command
 
 Copy the `rerun:` command verbatim. It preserves the scenario path, report
-path, seed/params/source-scan variables, and any `BEVY_PLAYTEST_*` knob that
-was active. For an in-process `run_scenario` failure (no takeover stderr), run
-the same scenario through the game binary with
+path, seed/params/source-scan variables, and the relevant
+`BEVY_PLAYTEST_*` battery knobs that were active. A battery rerun changes into
+its durable rerun working directory and restores a fresh `HOME` and fresh XDG
+data/config/cache directories, plus top-level read-through symlinks to the
+original working directory. New `./`-relative paths and `$HOME`/XDG writes
+stay in the rerun workspace, but writes through an existing directory symlink
+(for example `./assets/save.json`) still reach the original checkout, matching
+the battery child's isolation guarantee. The rerun command does not clear
+unrelated `BEVY_PLAYTEST_*` variables inherited from your shell, and the strict
+env contract may reject them. For an in-process `run_scenario` failure (no
+takeover stderr), run the same scenario through the game binary with
 `BEVY_PLAYTEST_SCENARIO=<scenario.json> cargo run --features playtest`, or
 inspect the returned `PlaytestReport`.
 

@@ -547,6 +547,119 @@ fn battery_temp_dir_at(now: std::time::SystemTime) -> std::path::PathBuf {
     ))
 }
 
+/// A durable per-run directory for the rerun workspace. Unlike the
+/// throwaway run directory, this survives parent cleanup because the
+/// printed rerun command points at it.
+fn unique_rerun_dir() -> std::path::PathBuf {
+    static RERUN_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let seq = RERUN_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    let cwd = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
+    cwd.join(crate::summary::ARTIFACT_DIR).join(format!(
+        "rerun-{}-{}-{}",
+        std::process::id(),
+        nanos,
+        seq
+    ))
+}
+
+fn resolve_source_root(value: &std::ffi::OsStr) -> std::ffi::OsString {
+    let path = std::path::Path::new(value);
+    if !value.is_empty() && path.is_relative() {
+        if let Ok(cwd) = std::env::current_dir() {
+            return cwd.join(path).into_os_string();
+        }
+    }
+    value.to_os_string()
+}
+
+fn absolute_path(path: &std::path::Path) -> std::path::PathBuf {
+    if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        std::env::current_dir()
+            .unwrap_or_else(|_| std::path::PathBuf::from("."))
+            .join(path)
+    }
+}
+
+fn shell_quote(value: &str) -> String {
+    format!("'{}'", value.replace('\'', "'\\''"))
+}
+
+struct RerunEnv<'a> {
+    seed_override: Option<u64>,
+    params_payload: Option<&'a str>,
+    source_root: Option<&'a std::ffi::OsStr>,
+    source_scan_disable: Option<&'a std::ffi::OsStr>,
+    detrng: Option<&'a (std::ffi::OsString, u64)>,
+}
+
+#[allow(clippy::too_many_arguments)]
+fn build_rerun_command(
+    binary: &str,
+    scenario_arg: &str,
+    report_path: &std::path::Path,
+    rerun_dir: &std::path::Path,
+    rerun_cwd: &std::path::Path,
+    data_dir: &std::path::Path,
+    config_dir: &std::path::Path,
+    cache_dir: &std::path::Path,
+    env: &RerunEnv<'_>,
+) -> String {
+    let scenario =
+        if scenario_arg == BUILTIN_BATTERY || scenario_arg == crate::plugin::SMOKE_LITERAL {
+            scenario_arg.to_string()
+        } else {
+            absolute_path(std::path::Path::new(scenario_arg))
+                .to_string_lossy()
+                .into_owned()
+        };
+    let binary_path = absolute_path(std::path::Path::new(binary));
+    let rerun_cwd_text = rerun_cwd.to_string_lossy();
+    let mut command = format!("cd {} &&", shell_quote(&rerun_cwd_text));
+    let mut push_env = |key: &str, value: &str| {
+        command.push_str(&format!(" {key}={}", shell_quote(value)));
+    };
+    push_env("HOME", &rerun_cwd_text);
+    push_env("XDG_DATA_HOME", &data_dir.to_string_lossy());
+    push_env("XDG_CONFIG_HOME", &config_dir.to_string_lossy());
+    push_env("XDG_CACHE_HOME", &cache_dir.to_string_lossy());
+    push_env(ENV_SCENARIO, &scenario);
+    push_env(ENV_REPORT, &report_path.to_string_lossy());
+    if let Some(seed) = env.seed_override {
+        push_env(crate::plugin::ENV_SEED, &seed.to_string());
+    }
+    if let Some(payload) = env.params_payload {
+        push_env(crate::params::ENV_PARAMS, payload);
+    }
+    if let Some(root) = env.source_root {
+        push_env(
+            crate::discovery::source_scan::ENV_SOURCE_ROOT,
+            &root.to_string_lossy(),
+        );
+    }
+    if let Some(disable) = env.source_scan_disable {
+        push_env(
+            crate::discovery::source_scan::ENV_SOURCE_SCAN_DISABLE,
+            &disable.to_string_lossy(),
+        );
+    }
+    if let Some((preload, seed)) = env.detrng {
+        push_env("LD_PRELOAD", &preload.to_string_lossy());
+        push_env(crate::plugin::ENV_DETRNG_SEED, &seed.to_string());
+        push_env(
+            crate::plugin::ENV_DETRNG_MARKER,
+            &rerun_dir.join("detrng.marker").to_string_lossy(),
+        );
+    }
+    command.push_str(&format!(" {}", shell_quote(&binary_path.to_string_lossy())));
+    command
+}
+
 /// Run with explicit config. Returns the parsed report on any
 /// completed run — INCLUDING failing ones (findings are the report's
 /// content, not an infrastructure error). Inspect `report.status` /
@@ -717,10 +830,45 @@ pub(crate) fn run_with_duration(
             .map_err(|e| BatteryError::Spawn(format!("cannot create battery save dir: {e}")))?;
     }
 
+    // Durable rerun workspace: the child prints a rerun command in its
+    // outcome block, and that command must still work after the
+    // throwaway run directory above is removed. The workspace carries
+    // the same isolated cwd/HOME/XDG arrangement as the live child,
+    // plus a resolved duration variant when one is materialized.
+    let rerun_dir = unique_rerun_dir();
+    struct RerunDirGuard {
+        path: std::path::PathBuf,
+        keep: bool,
+    }
+    impl Drop for RerunDirGuard {
+        fn drop(&mut self) {
+            if !self.keep {
+                let _ = std::fs::remove_dir_all(&self.path);
+            }
+        }
+    }
+    let mut rerun_guard = RerunDirGuard {
+        path: rerun_dir.clone(),
+        keep: false,
+    };
+    let rerun_cwd = rerun_dir.join("child_cwd");
+    std::fs::create_dir_all(&rerun_cwd)
+        .map_err(|e| BatteryError::Spawn(format!("cannot create rerun child cwd: {e}")))?;
+    populate_symlink_tree(&rerun_cwd);
+    let rerun_data_dir = rerun_dir.join("save").join("data");
+    let rerun_config_dir = rerun_dir.join("save").join("config");
+    let rerun_cache_dir = rerun_dir.join("save").join("cache");
+    for save_dir in [&rerun_data_dir, &rerun_config_dir, &rerun_cache_dir] {
+        std::fs::create_dir_all(save_dir)
+            .map_err(|e| BatteryError::Spawn(format!("cannot create rerun save dir: {e}")))?;
+    }
+    let rerun_report_path = rerun_dir.join("report.json");
+
     let mut scenario_arg = config.scenario.clone();
 
     // The duration applies LAST, on top of the scenario chosen above,
-    // via a variant file.
+    // via a durable variant file so the printed rerun remains runnable
+    // after cleanup.
     if let Some(duration_s) = duration_s {
         let mut scenario = if scenario_arg == BUILTIN_BATTERY {
             crate::plugin::battery_scenario()
@@ -735,7 +883,7 @@ pub(crate) fn run_with_duration(
         if duration_s.is_finite() && duration_s > 0.0 {
             scenario.liveness.timeout_s = scenario.liveness.timeout_s.min(duration_s);
         }
-        let path = dir.join("scenario.duration.json");
+        let path = rerun_dir.join("scenario.json");
         let json = serde_json::to_string_pretty(&scenario)
             .map_err(|e| BatteryError::Spawn(format!("serialize scenario variant: {e}")))?;
         std::fs::write(&path, json)
@@ -764,10 +912,14 @@ pub(crate) fn run_with_duration(
     // `code` evidence tier scans at runtime), so forward them
     // explicitly when the parent environment sets them. Unset stays
     // unset: the child falls back to CARGO_MANIFEST_DIR (or no scan).
+    let source_root = std::env::var_os(crate::discovery::source_scan::ENV_SOURCE_ROOT)
+        .map(|value| resolve_source_root(&value));
+    let source_scan_disable =
+        std::env::var_os(crate::discovery::source_scan::ENV_SOURCE_SCAN_DISABLE);
     forward_source_scan_env(
         &mut cmd,
-        std::env::var_os(crate::discovery::source_scan::ENV_SOURCE_ROOT).as_deref(),
-        std::env::var_os(crate::discovery::source_scan::ENV_SOURCE_SCAN_DISABLE).as_deref(),
+        source_root.as_deref(),
+        source_scan_disable.as_deref(),
     );
     // Seed override (seed sweeps + manual repro of a single member):
     // honored by the takeover AFTER scenario loading, so it composes
@@ -789,10 +941,12 @@ pub(crate) fn run_with_duration(
             exit_code: None,
         }
     })?;
+    let mut params_payload: Option<String> = None;
     if let Some(overrides) = overrides {
         match serde_json::to_string(&overrides) {
             Ok(payload) => {
-                cmd.env(crate::params::ENV_PARAMS, payload);
+                cmd.env(crate::params::ENV_PARAMS, &payload);
+                params_payload = Some(payload);
             }
             Err(err) => {
                 return Err(BatteryError::Sweep(format!(
@@ -812,6 +966,7 @@ pub(crate) fn run_with_duration(
     // randomness too.
     let effective = effective_seeds(config);
     let detrng_marker = dir.join("detrng.marker");
+    let mut rerun_detrng: Option<(std::ffi::OsString, u64)> = None;
     let mut randomness = match detrng_decision(&scenario_arg, effective.first().copied()) {
         Ok((so, seed)) => {
             // APPENDED to an inherited LD_PRELOAD: some preloads (e.g.
@@ -827,9 +982,10 @@ pub(crate) fn run_with_duration(
                 }
                 _ => std::ffi::OsString::from(so),
             };
-            cmd.env("LD_PRELOAD", preload)
+            cmd.env("LD_PRELOAD", &preload)
                 .env(crate::plugin::ENV_DETRNG_SEED, seed.to_string())
                 .env(crate::plugin::ENV_DETRNG_MARKER, &detrng_marker);
+            rerun_detrng = Some((preload, seed));
             format!("intercepted getrandom() (LD_PRELOAD), seed {seed}")
         }
         Err(reason) => format!("not intercepted: {reason}"),
@@ -844,6 +1000,24 @@ pub(crate) fn run_with_duration(
         .env("XDG_DATA_HOME", &child_data_dir)
         .env("XDG_CONFIG_HOME", &child_config_dir)
         .env("XDG_CACHE_HOME", &child_cache_dir);
+    let rerun_command = build_rerun_command(
+        &config.binary,
+        &scenario_arg,
+        &rerun_report_path,
+        &rerun_dir,
+        &rerun_cwd,
+        &rerun_data_dir,
+        &rerun_config_dir,
+        &rerun_cache_dir,
+        &RerunEnv {
+            seed_override: config.seed_override,
+            params_payload: params_payload.as_deref(),
+            source_root: source_root.as_deref(),
+            source_scan_disable: source_scan_disable.as_deref(),
+            detrng: rerun_detrng.as_ref(),
+        },
+    );
+    cmd.env(crate::plugin::ENV_RERUN_COMMAND, &rerun_command);
     cmd.stdout(std::process::Stdio::inherit());
     cmd.stderr(std::process::Stdio::piped());
     // Put the child in its own process group on Unix so the watchdog can
@@ -946,6 +1120,7 @@ pub(crate) fn run_with_duration(
             }
         }
     })?;
+    rerun_guard.keep = true;
     let report: PlaytestReport =
         serde_json::from_slice(&bytes).map_err(|e| BatteryError::ReportParse(e.to_string()))?;
     #[cfg(unix)]
@@ -1187,6 +1362,12 @@ fn populate_symlink_tree(child_cwd: &std::path::Path) {
     // parent of) the tree's own destination would loop the tree
     // into itself.
     let skip_prefix = std::fs::canonicalize(std::env::temp_dir()).ok();
+    // Also skip any source entry whose canonical target is an ancestor
+    // of `child_cwd` (notably `target` when the rerun workspace lives
+    // under `target/bevy_playtest/...`): linking it would expose the
+    // destination through its own ancestor and create a self-referential
+    // symlink loop.
+    let child_real = std::fs::canonicalize(child_cwd).ok();
     let Ok(entries) = std::fs::read_dir(".") else {
         return;
     };
@@ -1201,6 +1382,12 @@ fn populate_symlink_tree(child_cwd: &std::path::Path) {
         if skip_prefix
             .as_deref()
             .is_some_and(|prefix| target.starts_with(prefix))
+        {
+            continue;
+        }
+        if child_real
+            .as_deref()
+            .is_some_and(|child| child.starts_with(&target))
         {
             continue;
         }
