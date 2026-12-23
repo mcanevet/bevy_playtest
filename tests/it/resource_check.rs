@@ -1273,7 +1273,7 @@ fn window_boundary_is_strictly_greater() {
 // oracle_error count semantics: once per error class
 // ---------------------------------------------------------------------------
 
-/// A dogfooded authoring failure: one typo'd path under
+/// A field-observed authoring failure: one typo'd path under
 /// `resource_check` used to inflate `count` to the frame count
 /// (observed `count: 300` on a 5 s run; a 20 s run hit 1200).
 /// Under the once-per-error-class doctrine the entry is

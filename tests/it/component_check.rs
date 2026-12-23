@@ -2,7 +2,7 @@
 //! intent oracle comparing a numeric field on a reflected component
 //! (selected by registered type name) against a threshold.
 //!
-//! The central scenario mirrors the doom-clone movement bug: a
+//! The central scenario mirrors a movement bug: a
 //! "forward" input step that flips a sign every frame leaves the
 //! entity oscillating near its spawn point forever — generic
 //! liveness/bounds oracles stay green because the world keeps
@@ -27,7 +27,7 @@ use bevy_transform::prelude::Transform;
 #[reflect(Component)]
 struct Marker;
 
-/// Mirror of the doom bug: forward/back alternate every step, so z
+/// Movement-bug shape: forward/back alternate every step, so z
 /// zig-zags within a narrow band around its spawn area instead of
 /// accumulating forward motion (like the camera whose z is rebuilt
 /// from eye-height ± one step each frame).
@@ -74,7 +74,7 @@ const OSCILLATE_INV: &str = r#"
     "value": 1.0,
     "eventually_s": 2.0"#;
 
-/// THE doom-bug shape: forward input that never accumulates. The
+/// THE movement-bug shape: forward input that never accumulates. The
 /// generic oracles (frozen_world, nodes_in_bounds, NaN) stay quiet —
 /// the world keeps changing and stays in bounds. Only the authored
 /// component_check catches it.
@@ -234,7 +234,7 @@ fn unknown_component_name_reports_oracle_error() {
 }
 
 /// Engine components (Transform) are selectable by short name with
-/// zero game-side harness code — the demo path used for doom's
+/// zero game-side harness code — the demo path used for a
 /// Camera3d player-camera selection.
 #[test]
 fn engine_component_short_name_selects_entities() {
@@ -336,7 +336,7 @@ fn component_check_requires_selector() {
 }
 
 // ---------------------------------------------------------------------------
-// Deadline-enforcement semantics (the adversarial-review D1 fix): an
+// Deadline-enforcement semantics (the D1 fix): an
 // eventually_s predicate that first holds AFTER the deadline must
 // FAIL — "eventually" means "within the deadline", not "sometime
 // before the run ends".
@@ -1076,7 +1076,7 @@ fn integer_leaf_is_compared() {
 }
 
 // ---------------------------------------------------------------------------
-// Round-3 follow-ups: the witness fold-in (W1) and the no-ATR arm (W2)
+// Follow-ups: the witness fold-in (W1) and the no-ATR arm (W2)
 // of the config-error path need behavioral coverage.
 // ---------------------------------------------------------------------------
 

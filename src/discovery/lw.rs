@@ -17,8 +17,7 @@
 //!    that fired in every `ActionState`. A binding whose press
 //!    correlated with a firing earns `manager_pipeline_ok` — WIRING
 //!    liveness ONLY, never game liveness (the game may ignore a
-//!    fired action; that distinction is the product's honesty spine
-//!    and is never blurred here).
+//!    fired action; that distinction is never blurred here).
 //! 3. **Reconciliation** (`reconcile`): cross-grade the declared
 //!    set against the measured draft surface. Exactly one
 //!    alarm-grade outcome exists — `DeclaredButDead` — and it fires

@@ -1,4 +1,4 @@
-//! ddmin failure-minimizer battery: the seats' triage automation.
+//! ddmin failure-minimizer battery: the validation runs' triage automation.
 //!
 //! Every probe rebuilds the App from the builder closure and replays
 //! a scripted scenario — the same exclusive run loop as
@@ -13,7 +13,7 @@
 //! rotating so the generic frozen_world oracle stays quiet and the
 //! failure belongs to score_ceiling alone.
 //!
-//! Litmus discipline (ventredtwin canon): the GREEN twin pins the
+//! Test discipline (ventredtwin canon): the GREEN twin pins the
 //! happy path end-to-end (signature, exact minimal set, hold
 //! recovery >= floor, regression replay, duration trim, budget
 //! accounting); the honesty twins (NotReproducible via process-global
@@ -26,7 +26,7 @@
 //! every surviving press's hold equals floor + recorded draw; a
 //! mutation that drops the `+floor` recovery or the pairing flips
 //! this twin while leaving the pure-core ddmin untouched — that is
-//! the discrimination the design review demanded.
+//! the required discrimination.
 
 use crate::common;
 
@@ -214,7 +214,7 @@ fn budget_exhaustion_returns_best_so_far() {
 }
 
 // ---------------------------------------------------------------------------
-// Minimum-shape twins (round-1 G1): single-press and zero-press
+// Minimum-shape twins (G1): single-press and zero-press
 // ---------------------------------------------------------------------------
 
 /// THE most common triage shape: a one-key bug. The minimum is
@@ -235,8 +235,9 @@ fn single_press_minimum_is_reachable() {
     let report = run_scenario(&mut app, &scen).unwrap();
     assert!(report.status.is_game_failure());
 
-    let outcome = minimize_failure_with_budget(app_fixture, &scen, &report, None, 500)
-        .expect("single-press minimum must be reachable (round-1 G1: the empty-candidate probe must validate)");
+    let outcome = minimize_failure_with_budget(app_fixture, &scen, &report, None, 500).expect(
+        "single-press minimum must be reachable (G1: the empty-candidate probe must validate)",
+    );
     assert_eq!(
         outcome.minimal_inputs.len(),
         1,
@@ -273,7 +274,7 @@ fn zero_press_minimum_is_reachable() {
     assert!(report.status.is_game_failure());
 
     let outcome = minimize_failure_with_budget(app_fixture, &scen, &report, None, 500)
-        .expect("zero-press minimum must be reachable (round-1 G1)");
+        .expect("zero-press minimum must be reachable (G1)");
     assert!(
         outcome.minimal_inputs.is_empty(),
         "an unconditional violation needs no inputs: {:?}",
@@ -291,7 +292,7 @@ fn zero_press_minimum_is_reachable() {
 }
 
 // ---------------------------------------------------------------------------
-// Alias-surface twin (round-1 G2): declared-set normalization
+// Alias-surface twin (G2): declared-set normalization
 // ---------------------------------------------------------------------------
 
 /// `max_replays = 0` cannot even run the honor check: loud error,

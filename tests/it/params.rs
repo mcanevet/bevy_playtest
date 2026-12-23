@@ -134,7 +134,7 @@ fn battery_rejects_unknown_preset_in_layer() {
         params_override: Some(overrides),
     })
     .unwrap_err();
-    // Since the rejection-skeleton slice (B3, roundtable v0.25) the
+    // Since the rejection-skeleton slice (B3) the
     // exit-3 child WRITES its rejection to a report artifact, and
     // the battery classifies it as the distinct `ConfigRejected`
     // infrastructure error carrying the skeleton's reason — strictly
@@ -399,7 +399,7 @@ fn battery_rejects_unknown_builtin_param_and_bad_knob_values() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// r1 NIT 4 fold: an external PRESET on the battery literal can
+/// An external PRESET on the battery literal can
 /// substitute nowhere (the literal declares no tokens) — the same
 /// honesty rule as an unknown param key. Must reject, never
 /// silently drop.

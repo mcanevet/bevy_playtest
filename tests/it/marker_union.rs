@@ -1,9 +1,9 @@
 //! Behavioral battery for the `with_component_any` marker-union
 //! selector (the marker-union build): `TargetSelector::
 //! WithComponentAny { names }` scopes an oracle to the UNION of
-//! the named components' entity sets — the form four dogfood
-//! seats demanded with seven concrete rules (scope poll
-//! consolidation, marker-union memo).
+//! the named components' entity sets — the form four validation
+//! games demanded with seven concrete rules (scope poll
+//! consolidation).
 //!
 //! Doctrine pinned by the twins:
 //! - union-or-nothing: an empty list, an unresolvable name, or
@@ -21,12 +21,12 @@
 //! - the union reaches every selector slot grammar-wide, and the
 //!   SILENT lifecycle (nodes_in_bounds watcher init, recorder
 //!   filter, vacuity audit) treats it exactly like the single
-//!   name form (review round-1 G1 — the twins pin the wiring).
+//!   name form (the twins pin the wiring).
 //!
-//! Twins are RED-first per the litmus doctrine: every passing
+//! Twins are test-first per the negative control doctrine: every passing
 //! twin asserts the union fires where it must, every negative
 //! control asserts it stays silent where it must not, and the
-//! mutation sweep (M1–M7, run manually per the memo) must flip
+//! mutation sweep (M1–M7) must flip
 //! at least one twin in each family.
 
 use crate::common;
@@ -244,7 +244,7 @@ fn union_pairwise_fires_on_same_marker_overlap() {
 
 /// CROSS-POPULATION-ONLY: the A/A overlap (a mutual marker
 /// means same population) MUST be silent, while A/B still
-/// fires — kickflip's rider-vs-props shape: prop-prop pairs are
+/// fires — the example game's rider-vs-props shape: prop-prop pairs are
 /// pure noise.
 #[test]
 fn cross_population_only_skips_same_population_pairs() {
@@ -315,7 +315,7 @@ fn never_instantiated_union_member_contributes_nothing() {
 }
 
 // ---------------------------------------------------------------------------
-// nodes_in_bounds twins: the SILENT LIFECYCLE (review G1)
+// nodes_in_bounds twins: the SILENT LIFECYCLE (G1)
 // ---------------------------------------------------------------------------
 
 /// THE G1 lifecycle pin: a union-selected nodes_in_bounds rule
@@ -568,7 +568,7 @@ fn cross_population_only_passes_clean_when_only_same_population_overlaps() {
 }
 
 // ---------------------------------------------------------------------------
-// G1/G2 round-1 review twins: the tracks union leader
+// G1/G2 twins: the tracks union leader
 // and the component_check per-tier dedup order.
 // ---------------------------------------------------------------------------
 
@@ -588,7 +588,7 @@ struct MuShieldHp {
     hp: f32,
 }
 
-/// G2 RED twin (review round 1): a component_check union where
+/// G2 regression test: a component_check union where
 /// the SECOND member's entity violates. The buggy per-tier walk
 /// inserted every world entity into the dedup set on tier 1
 /// BEFORE checking that tier's membership, so no later tier ever
@@ -637,7 +637,7 @@ fn component_check_union_second_member_violates_both_orders() {
     }
 }
 
-/// G1 RED twin (review round 1): a tracks rule with a UNION
+/// G1 regression test: a tracks rule with a UNION
 /// leader selector. The unconverted runtime gate demanded the
 /// single-name WithComponent form and oracle_errored on a union
 /// — despite validation accepting it and the stage-2 probe
@@ -706,7 +706,7 @@ fn tracks_union_leader_selects_its_members() {
     );
 }
 
-/// NG-2 twin (review round 1): the pairwise membership mask is
+/// NG-2 twin: the pairwise membership mask is
 /// one u32 bit per named population. A union longer than 32
 /// members would overflow the shift (panic in debug, silent
 /// population aliasing in release) — it rejects LOUDLY at load

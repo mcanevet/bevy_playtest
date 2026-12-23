@@ -214,8 +214,8 @@ pub enum TargetSelector {
         name: String,
     },
     /// Apply to every entity that has ANY of the components named
-    /// in `names` — the marker-UNION form (dogfood poll, four seats'
-    /// demand): each name resolves through the same full-path /
+    /// in `names` — the marker-UNION form: each name resolves through
+    /// the same full-path /
     /// unambiguous-short-path walk as `with_component`, and the
     /// selected set is the UNION of the resolved archetype sets.
     /// Loud-failure doctrine (union-or-nothing): an empty list

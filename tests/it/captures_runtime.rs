@@ -2,7 +2,7 @@
 //! frame+settle trigger path, the camera-retarget capture
 //! contract, persistence (run-indexed outdirs), the
 //! `capture_unfulfilled` evidence finding, and verdict
-//! isolation. Litmus-first doctrine: each twin was written RED
+//! isolation. Test-first discipline: each twin was written RED
 //! against the stub before the mechanism landed.
 //!
 //! GPU-needing twins follow the screen_liveness suite's
@@ -536,7 +536,7 @@ fn reruns_produce_equivalent_manifests() {
     if let (Some(d1), Some(d2)) = (&dir1, &dir2) {
         let m1 = std::fs::read_to_string(d1.join("captures.json")).unwrap();
         let m2 = std::fs::read_to_string(d2.join("captures.json")).unwrap();
-        // Mask digest fields before comparing (NG-2/TRINC).
+        // Mask digest fields before comparing (NG-2/the example game).
         let mask = |s: &str| -> serde_json::Value {
             let mut v: serde_json::Value = serde_json::from_str(s).unwrap();
             if let Some(rows) = v.get_mut("captures").and_then(|c| c.as_array_mut()) {
@@ -782,10 +782,10 @@ fn walkthrough_doc_names_landed_pngs() {
 }
 
 // ---------------------------------------------------------------------------
-// Round-1 review findings (implementation review, PR #182): three
+// Review findings: three
 // blocking bugs reproduced RED before the fixes. The twins below
-// are the permanent guards — the reviewer's empirical probes
-// converted, per the litmus amendment request.
+// are the permanent guards — empirical probes
+// converted, per the contract update.
 // ---------------------------------------------------------------------------
 
 /// Flip resource for on_transition twins (test-crate-local so the
@@ -806,7 +806,7 @@ fn register_flip_counter(app: &mut App) {
     app.insert_resource(FlipCounter(0));
 }
 
-/// B1 hardened pin (review round-1): a Camera3D-only game MUST
+/// B1 hardened pin: a Camera3D-only game MUST
 /// land authored captures — the either-or assertion of the G1 pin
 /// passed vacuously when the rig's Camera2d-gated observer never
 /// spawned and the capture vanished. This twin asserts LANDED on
@@ -982,7 +982,7 @@ fn rapid_transitions_queue_both_occurrences() {
     }
 }
 
-/// R3-1 (round-3 review): the QUEUED occurrence must be
+/// The QUEUED occurrence must be
 /// disclosed at finish. The wire's one-in-flight limit strands a
 /// late transition occurrence in queued_fires (observed, never
 /// dispatched); the fix's doc comment promises "misses surface as
@@ -1073,7 +1073,7 @@ fn queued_occurrence_miss_is_disclosed_not_erased() {
 }
 
 // ---------------------------------------------------------------------------
-// R2-1 (round-2 review): the unfulfilled audit is desynchronized
+// The unfulfilled audit is desynchronized
 // from the landed evidence. finish() consumed landed_evidence
 // (mem::take) BEFORE audit_unfulfilled ran, so the N1
 // fulfillment-skip consulted an always-empty vec — a PERFECTLY
@@ -1453,7 +1453,7 @@ fn unlanded_explore_shots_are_never_gating_findings() {
         return;
     }
     let _slot = common::run_slot();
-    // FORCED unlanding (r1 NIT 6 fold — no race luck allowed):
+    // FORCED unlanding (no race luck allowed):
     // total tick budget = ceil(0.02s x 60tps) = 2 frames (0 and 1).
     // The explorer's first place observation is at frame 0 (the
     // empty visited-milestones set makes the first recorded place NEW by
@@ -1506,7 +1506,7 @@ fn unlanded_explore_shots_are_never_gating_findings() {
     // (a real finding) — allowed, never required.
 }
 
-/// r2 NIT 1 fold: the manifest's duty/capability split. With an
+/// The manifest's duty/capability split. With an
 /// AUTHORED capture landed AND explore auto-rows present, the
 /// manifest must keep `landed` denominated in the authored duty
 /// only (`expected`: 1, `landed`: 1) and report the auto rows in
@@ -1589,7 +1589,7 @@ fn manifest_keeps_authored_duty_and_explore_capability_split() {
     assert_eq!(
         manifest["landed"].as_u64(),
         Some(1),
-        "landed must stay denominated in the authored duty (r2 NIT 1): \
+        "landed must stay denominated in the authored duty (duty denomination): \
          mixing auto rows in would show 1 + N here: {manifest}"
     );
     let explore_landed = manifest["explore_landed"]
@@ -1614,7 +1614,7 @@ fn manifest_keeps_authored_duty_and_explore_capability_split() {
 // ---------------------------------------------------------------------------
 // UI-root routing contract: the capture camera must chase UI spawned
 // AFTER the first dispatch (dialogue boxes, prompts). Regression pin for
-// the adversarial-review BLOCKER: routing ran exactly once inside
+// Routing ran exactly once inside
 // ensure_capture_camera, so late UI kept rendering on the primary-window
 // camera — i.e. nowhere in headless — and a "dialogue open" capture
 // showed title+prompt but never the box.

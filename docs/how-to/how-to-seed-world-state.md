@@ -50,9 +50,9 @@ match the run's spawn set); run-start is authoritative.
 a bare JSON string (see the scenario schema's ensure section for
 the full grammar).
 
-## The STAY-ZERO anti-example (camelback's queue)
+## The STAY-ZERO anti-example (an example queue)
 
-camelback's `ProgressMeter` resource carries
+the example game's `ProgressMeter` resource carries
 `stuck_queue_guests`, a must-stay-0 counter the game bumps when a
 guest queues. The tempting seed:
 
@@ -103,7 +103,7 @@ The `ensured` block is the machine surface for CI:
 
 ```json
 "ensured": { "seed_frame": 1, "entries": [
-  { "name": "score", "resolved": ["camelback::ProgressMeter"], "entity": null },
+  { "name": "score", "resolved": ["example_game::ProgressMeter"], "entity": null },
   { "name": "spawn_body", "resolved": ["bevy_ecs::name::Name", "bevy_transform::Transform"],
     "entity": { "Spawned": 0 } },
   { "name": "patch_anchor", "resolved": ["bevy_transform::Transform"],

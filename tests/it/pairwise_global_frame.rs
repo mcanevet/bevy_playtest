@@ -1,6 +1,6 @@
 //! Behavioral battery for `pairwise_separation` under
 //! `spatial_frame: "global"`: the composed-space tier (v0.27
-//! lane-1 first build; roundtable §33).
+//! lane-1 first build).
 //!
 //! THE GAP this tier closes: `pairwise_separation` reads local
 //! `Transform`s, so parented bodies are judged in their parents'
@@ -10,8 +10,8 @@
 //! parents pose the children worlds apart. The `global` frame
 //! reads `GlobalTransform.translation()` instead.
 //!
-//! DoD (roundtable-co-signed): mutation-RED discrimination + absent-
-//! case disclosure. Test 1 is the RED twin (defect-twin blind),
+//! Acceptance criteria: mutation-detecting discrimination + absent-
+//! case disclosure. Test 1 is the regression test (defect-twin blind),
 //! tests 3-4 prove discrimination BOTH directions (the tier
 //! steers, not decorates), tests 6-7 are the disclosure half.
 
@@ -158,10 +158,10 @@ fn parented_cabins_app(movement: ParentMover) -> App {
 }
 
 // ---------------------------------------------------------------------------
-// The composed-space shape (RED twin, defect-blind pre-fix)
+// The composed-space shape (regression test, defect-blind pre-fix)
 // ---------------------------------------------------------------------------
 
-/// THE incident shape, camelback's recipe: parented cabins converge
+/// THE incident shape, the example game's recipe: parented cabins converge
 /// in WORLD space while their locals never move. Under
 /// `spatial_frame: "global"` the episode soaks and one finding
 /// names the pair. Pre-fix this is the gap: the field does not
@@ -313,7 +313,7 @@ fn coincident_locals_still_fail_under_default_local() {
 // Back-compat: the default is byte-for-byte local
 // ---------------------------------------------------------------------------
 
-/// The additive-safety witness (onze's migration-free guarantee):
+/// The additive-safety witness (the example game's migration-free guarantee):
 /// a FLAT (unparented) scene behaves identically under explicit
 /// `global` and under the default — both clean on a healthy spread,
 /// and the whole existing local suite must stay green untouched.

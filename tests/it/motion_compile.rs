@@ -1,16 +1,16 @@
 //! v0.27 first build #2 — steering-compile forms (`turn_to` /
-//! `aim_at_point`) for `mouse_motion` (doom's R23 filing; every
+//! `aim_at_point`) for `mouse_motion` (every
 //! scripted turn fixture previously hand-computed turn trig in
 //! JSON).
 //!
-//! Litmus-first per the roundtable DoD. The three-part RED recipe
-//! from doom's roundtable position, ported in-repo:
+//! Test-first. The three-part RED recipe
+//! from the original design:
 //!
 //! 1. **Steering works end-to-end (flight signature):** an
 //!    aim-compiled scenario drives a yaw-integrating actor INTO a
 //!    `pairwise_separation` ε zone around a pillar — the spatial
 //!    oracle, not the compiler, is the acceptance witness.
-//! 2. **Wrong-angle control (mutation-RED):** the same form aimed
+//! 2. **Wrong-angle control (mutation-detecting):** the same form aimed
 //!    0.4 rad OFF target walks the actor PAST the region — the
 //!    primitive steers, it does not decorate.
 //! 3. **No `cursor_teleport` disclosure:** a click-free compiled
@@ -185,7 +185,7 @@ fn aim_at_point_enters_region_it_aims_at() {
     );
 }
 
-/// Part 2 — wrong-angle control (mutation-RED): the same form,
+/// Part 2 — wrong-angle control (mutation-detecting): the same form,
 /// aim deliberately skewed 0.4 rad to the right of the pillar.
 /// The actor veers past the region and the scenario PASSES — the
 /// compiled aim steered exactly as declared, which is the
@@ -211,7 +211,7 @@ fn wrong_angle_control_misses_region() {
     assert_eq!(
         report.status,
         bevy_playtest::report::PlaytestStatus::Pass,
-        "wrong-angle control must MISS the region (mutation-RED twin)"
+        "wrong-angle control must MISS the region (mutation-detecting twin)"
     );
 }
 
@@ -258,8 +258,8 @@ fn compiled_aim_emits_no_cursor_teleport() {
 
 /// Byte-equality with the hand-authored corpus: turn_to {pi/4
 /// over 30 frames} compiles to the same uniform per-frame delta
-/// a seat author wrote by hand (the R16/R8 corpus pattern; e.g.
-/// doom's 5.235988 px/frame at the game's 0.005 rad/px
+/// an author wrote by hand (the R16/R8 corpus pattern; e.g.
+/// the incident's 5.235988 px/frame at the game's 0.005 rad/px
 /// sensitivity). Pin the ALGEBRA against the corpus number by
 /// choosing rpp = (pi/4/30) / 5.235988 so the compiled
 /// per-frame delta EQUALS 5.235988 exactly.
@@ -498,7 +498,7 @@ fn raw_steering_mix_rejects() {
 }
 
 // ---------------------------------------------------------------------------
-// Deletion-survivor census (litmus honesty; mirrors the v0.27-1 review)
+// Deletion-survivor census (negative control honesty)
 // ---------------------------------------------------------------------------
 
 /// The RED census claim, mechanically pinned: with the grammar

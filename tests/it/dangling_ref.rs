@@ -1,22 +1,22 @@
-//! Dangling-entity-reference twins (RED-first): the
+//! Dangling-entity-reference twins (test-first): the
 //! `dangling_entity_ref` invariant rule — a judgement-layer GATING
 //! oracle detecting game-owned component fields holding `Entity`
 //! values that point at despawned entities (the vanished-projectile
 //! arrow class: something still holds a reference to a target that
 //! no longer exists).
 //!
-//! RED status (litmus-first, the multi-bot precedent 33eb9bb):
+//! test-first status (test-first, the multi-bot precedent 33eb9bb):
 //! pre-grammar, the `dangling_entity_ref` rule name itself rejects
 //! at parse — `InvariantRule`'s `deny_unknown_fields`-equivalent
 //! (serde's unknown-variant rejection on the snake_case enum).
 //! Every twin below asserts the FEATURE outcome it will watch once
 //! the grammar exists, so the RED mode is the load-rejection
 //! flavor (absence-of-grammar, right-reason RED). The verbatim RED
-//! modes are recorded in `.local/red-twin-record-dangling-ref.md`.
+//! modes are covered by the regression suite.
 //!
 //! Twin methodology (docs/reference/judgement-litmus-fixture.md),
 //! each pin named with the mutation it kills:
-//! - T-G-1 (litmus): a CarryingRef component (#[derive(Component,
+//! - T-G-1 (negative control): a CarryingRef component (#[derive(Component,
 //!   Reflect)] + #[entities] Entity field) whose target despawns
 //!   mid-run MUST fire a finding naming the component TYPE, the
 //!   OWNER entity and the TARGET entity (kills: never-fires oracle;
@@ -63,7 +63,7 @@
 //!   field_attributes.rs:46-55), while bevy_ecs_macro_logic-0.20.1
 //!   src/map_entities.rs:36-44 enumerates `#[entities]` fields
 //!   independent of reflect-ignore (kills: deleting the ENTIRE
-//!   primary path -- the reviewer's deletion mutant -- with all
+//!   primary path deletion mutant -- with all
 //!   fallback coverage intact, which the old 7 twins survived).
 //! - T-G-10 (vacuity FIRE): a DECLARED run where some entity IS
 //!   observable (a Transform spawn satisfies the generic
@@ -113,7 +113,7 @@ struct UnmarkedRef {
     maybe: Option<Entity>,
 }
 
-/// The primary-path DISCRIMINATOR fixture (round-1 verdict fix):
+/// The primary-path DISCRIMINATOR fixture:
 /// the interesting reference lives in the `ghost` field, which
 /// carries BOTH `#[entities]` (the ECS map_entities enumeration
 /// keys on it, bevy_ecs_macro_logic-0.20.1
@@ -206,7 +206,7 @@ const G_INV: &str = r#""name": "refs_stay_live", "rule": "dangling_entity_ref""#
 
 /// Despawn the given entity from frame 2 on (past frame 0's
 /// initial scene, giving the reference time to be observed live
-/// first — the litmus's still-live-then-dangling arc).
+/// first — the negative control's still-live-then-dangling arc).
 fn despawn_target_at(frame2: Entity) -> impl Fn(Commands, Local<u64>) + Clone + 'static {
     move |mut commands: Commands, mut frame: Local<u64>| {
         *frame += 1;
@@ -217,7 +217,7 @@ fn despawn_target_at(frame2: Entity) -> impl Fn(Commands, Local<u64>) + Clone + 
 }
 
 // ---------------------------------------------------------------------------
-// T-G-1 + T-G-7 (litmus + periodic-sweep): the carrier holds a
+// T-G-1 + T-G-7 (negative control + periodic-sweep): the carrier holds a
 // live ref, the target despawns mid-run, the carrier itself never
 // moves and never enters any archetype — the DESPAWN is the
 // observable event, and the sweep must fire on the frame after it.
@@ -529,9 +529,7 @@ fn grammar_guards_reject_foreign_fields() {
 // src/map_entities.rs:36-44 keys on the `#[entities]` attribute,
 // independent of reflect-ignore, so the recorded ENTITY VALUE
 // arrives only through the primary path.
-// (Round-1 verdict fix: the reviewer proved deleting the ENTIRE
-// primary path passed the old 7 twins; this twin is exactly the
-// discriminating case their deletion mutant lacked.)
+// Deleting the entire primary path must fail this twin.
 // ---------------------------------------------------------------------------
 
 #[test]

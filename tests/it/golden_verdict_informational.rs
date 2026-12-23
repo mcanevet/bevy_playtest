@@ -1,6 +1,6 @@
 #![cfg(feature = "takeover")]
 
-//! Item-10 litmus (roundtable v0.26): informational disclosures must
+//! Item-10 negative control: informational disclosures must
 //! not break golden-verdict pins. The v0.25 disclosure pair —
 //! `cursor_teleport` (every legacy x/y scripted click's synthesized
 //! frame delta) and `input_undelivered` (every press the seeded
@@ -34,7 +34,7 @@
 // Shared test harness (run-slot serialization)
 use crate::common;
 
-/// The litmus scenario: a scripted run with TWO legacy-form x/y
+/// The negative control scenario: a scripted run with TWO legacy-form x/y
 /// clicks (the second teleports the parked cursor → one merged
 /// `cursor_teleport` disclosure entry) and a `nodes_in_bounds`
 /// invariant the moving entity violates from the first Update — a
@@ -74,7 +74,7 @@ fn write_scenario(contents: &str) -> std::path::PathBuf {
     path
 }
 
-/// THE RED LITMUS: a golden-verdict pin on the gating finding must
+/// THE NEGATIVE CONTROL: a golden-verdict pin on the gating finding must
 /// tolerate the run's informational disclosures. Pre-fix this panics
 /// with `UNEXPECTED finding cursor_teleport` (report noise breaking
 /// the pin); post-fix it is green.
@@ -216,7 +216,7 @@ fn panic_message(result: &std::thread::Result<()>) -> String {
     }
 }
 
-/// Review F4 (roundtable v0.26 backlog → v0.26.x batch-1): a CRASHED
+/// Review finding: a CRASHED
 /// run is never a satisfied one, even when the crash happened late
 /// enough that the report still carries rows and the pins happen to
 /// cover them. Pre-fix behavior: `run_and_expect_findings` had no
@@ -242,7 +242,7 @@ fn crashed_run_fails_golden_verdict_regardless_of_pins() {
     // Discriminating shape: PIN the crash's panic row, so the
     // presence/UNEXPECTED bookkeeping has NOTHING to complain about
     // pre-fix — the only thing that can fail this pin is the crash
-    // clause itself (the exact hole the reviewer's correction named:
+    // clause itself (the exact hole the correction named:
     // a crashed run whose rows are all pinned or informational would
     // have greened pre-fix).
     let result = std::panic::catch_unwind(|| {
@@ -251,8 +251,8 @@ fn crashed_run_fails_golden_verdict_regardless_of_pins() {
             scenario.to_str().unwrap(),
             // Target 'world': panic rows hardcode that target in the
             // capture sink (sinks.rs) — pinning any other target
-            // would fail the litmus on presence complaints pre-fix
-            // and make it non-discriminating (review F1).
+            // would fail the negative control on presence complaints pre-fix
+            // and make it non-discriminating.
             &[("panic", "world", "demo crash")],
         );
     });

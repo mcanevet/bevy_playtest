@@ -5,7 +5,7 @@
 //! recapture cadence and attached to the playtest report as the
 //! additive `entities_on_screen` field. The 2D-world counterpart
 //! to `ui_surface`'s declared-widget enumeration (mirrors
-//! bevy_mcp_harness's screen-position feature).
+//! an earlier harness's screen-position feature).
 //!
 //! Scope doctrine (informational measurement, not an oracle - no
 //! pass/fail verdict is derived from it):

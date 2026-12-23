@@ -57,7 +57,7 @@
 //! RED-then-GREEN doctrine: every twin in this file FAILED on the
 //! pre-implementation tree (the scenario fields do not parse -
 //! grammar-absence RED via `deny_unknown_fields`, recorded
-//! verbatim in .local/red-twin-record-gamepad.md) and PASSES with
+//! recorded in the regression suite) and PASSES with
 //! the implementation. Assertions are exact (no inequality floors)
 //! per the house BN-m lesson.
 
@@ -163,7 +163,7 @@ fn gamepad_fixture_app() -> App {
 // T-gc-1: connection pin
 // ---------------------------------------------------------------------------
 
-/// T-gc-1 (RED twin): a scenario-authored `gamepad_connects` entry
+/// T-gc-1 (regression test): a scenario-authored `gamepad_connects` entry
 /// must materialize a real `Gamepad` component - through the
 /// engine's own `gamepad_connection_system`, driven by the bot's
 /// backend-parity connection event. Exactly one pad; present from
@@ -213,7 +213,7 @@ fn scripted_gamepad_connect_materializes_engine_pad() {
 // T-gb-1: button pin (raw form -> Gamepad digital state + derived channel)
 // ---------------------------------------------------------------------------
 
-/// T-gb-1 (RED twin): a scenario-authored `gamepad_buttons`
+/// T-gb-1 (regression test): a scenario-authored `gamepad_buttons`
 /// press+hold+release must reach the REAL pipeline both ways a game
 /// reads it:
 /// (a) the `Gamepad` component's digital state - `pressed` for
@@ -272,7 +272,7 @@ fn scripted_gamepad_button_drives_digital_state_and_events() {
 // T-ga-1: axis pin (raw authored values, verbatim through the filter)
 // ---------------------------------------------------------------------------
 
-/// T-ga-1 (RED twin): a scenario-authored `gamepad_axes` sweep must
+/// T-ga-1 (regression test): a scenario-authored `gamepad_axes` sweep must
 /// arrive VERBATIM in the analog state (`Gamepad::analog` stores
 /// `filtered_value.raw` - gamepad.rs:1627), with the AxisSettings
 /// filter (deadzone +/-0.05 -> 0, livezone +/-1.0 -> +/-1.0,
@@ -336,7 +336,7 @@ fn scripted_gamepad_axis_delivers_raw_values_through_filter() {
 // T-gf-1: frame-discipline pin
 // ---------------------------------------------------------------------------
 
-/// T-gf-1 (RED twin): referencing a pad BEFORE it is connected must
+/// T-gf-1 (regression test): referencing a pad BEFORE it is connected must
 /// NOT silently no-op - the authored button event for an unconnected
 /// pad is a silent hole bevy itself tolerates
 /// (`gamepad_event_processing_system` skips events whose entity is
@@ -403,7 +403,7 @@ fn assert_load_rejects(json: &str, needles: &[&str]) {
     }
 }
 
-/// T-gm-1 (RED twin): v1 multi-bot drives keyboards only; a `bots`
+/// T-gm-1 (regression test): v1 multi-bot drives keyboards only; a `bots`
 /// entry carrying gamepad inputs must reject at load NAMING THE
 /// ENTRY and the offending list - loud refusal over silent
 /// single-owner arbitration, the same fleet guard family the scroll

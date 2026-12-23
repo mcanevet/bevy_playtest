@@ -2076,7 +2076,7 @@ mod tests {
         use crate::rules::Rule;
         // The tracker merges recurrences of the same (rule, target)
         // into ONE entry with count = occurrences (state.rs dedup).
-        // The reviewer's wedge-hiding attack: menu freeze + a later
+        // A wedge-hiding attack: menu freeze + a later
         // mid-game freeze merge to count=2; a default (times=1)
         // expectation must REFUSE the merged entry — the wedge stays
         // uncovered and the run stays red.

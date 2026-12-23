@@ -1,5 +1,4 @@
-//! Pin the suggest_similar dual-distance cap (BN-m, from the
-//! scenario-split review ledger).
+//! Pin the `suggest_similar` dual-distance cap.
 //!
 //! `suggest_similar` (src/scenario/validate.rs) advertises — in the
 //! doc comment at its head — that did-you-mean suggestions are

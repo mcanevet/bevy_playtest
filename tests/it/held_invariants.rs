@@ -10,7 +10,7 @@
 //!
 //! Suite separated from `resource_check.rs` on purpose: this is a
 //! NEW report surface, own file per the work-split (no collisions
-//! with other agents' edits to that suite).
+//! with other concurrent edits to that suite).
 
 use bevy_app::prelude::*;
 use bevy_ecs::prelude::*;
@@ -506,7 +506,7 @@ fn component_check_reports_workload_and_nearest_margin() {
     assert_eq!(held.entity_judgments, Some(report.frame_count));
     assert_eq!(held.peak_entities, Some(1));
     assert_eq!(held.peak_entities_frame, Some(0));
-    // Numeric arc (the TRINC dogfood gap, RED twin): a
+    // Numeric arc (the example game validation gap, regression test): a
     // component_check whose resolved leaf is numeric reports the
     // run's extrema — min/max across every (frame, entity)
     // sample, frame-stamped, plus the margin frame by the
@@ -542,11 +542,11 @@ fn component_check_reports_workload_and_nearest_margin() {
     assert!(held.driver.is_none());
 }
 
-/// The TRINC-shaped walk proof (RED twin): a gating
+/// The example-game shaped walk proof (regression test): a gating
 /// `eventually_s component_check` on a drifting translation leaf.
 /// The PASS proves the crossing; the held record must ALSO state
 /// the numeric arc — how far the walk went and when it peaked —
-/// the regression evidence TRINC's milestone reviews lean on
+/// the regression evidence milestone checks lean on
 /// ("the avatar reached x = +N, at frame F"), not just
 /// "some obligation held". RED against the current
 /// resource_check-only extrema gate, which discards the arc.
@@ -576,7 +576,7 @@ fn eventually_s_component_check_reports_the_walk_arc() {
     assert_eq!(held.deadline_frame, Some(180));
     assert!(held.frames_matched > 0);
     // The arc: the extrema of the observed series, frame-stamped.
-    // RED twin — currently None on every component_check row.
+    // regression test — currently None on every component_check row.
     assert!(
         held.observed_min.is_some(),
         "eventually_s component_check must ship the walk's min"
@@ -592,7 +592,7 @@ fn eventually_s_component_check_reports_the_walk_arc() {
     );
 }
 
-/// Multi-entity semantics (RED twin): with two matched markers at
+/// Multi-entity semantics (regression test): with two matched markers at
 /// DIFFERENT leaf values, the extrema are the cross-entity min/max
 //    — min/max across (frames × entities), the v1 semantics — so
 /// the held record names the population's true envelope, not one
@@ -614,7 +614,7 @@ fn component_check_extrema_span_the_selector_population() {
         .expect("held entry for passing component_check");
     assert_eq!(held.peak_entities, Some(2));
     let eps = 1e-4;
-    // RED twin — observed_min/observed_max are currently None on
+    // regression test — observed_min/observed_max are currently None on
     // every component_check row.
     assert!(
         (held.observed_min.unwrap() - 0.51).abs() < eps,
@@ -634,10 +634,10 @@ fn component_check_extrema_span_the_selector_population() {
 }
 
 // ---------------------------------------------------------------------------
-// component_check extrema: finite-only fold (adversarial round-1 NIT 1)
+// component_check extrema: finite-only fold
 // ---------------------------------------------------------------------------
 
-/// RED twin (adversarial review round 1, NIT 1): a NON-FINITE leaf
+/// regression test: a NON-FINITE leaf
 /// sample must not poison the component_check extrema. Under `ne`
 /// (the only predicate a NaN value holds — ordered comparisons
 /// fail NaN, but `ne` uses !approx_eq, and (NaN − thr).abs() is
@@ -648,7 +648,7 @@ fn component_check_extrema_span_the_selector_population() {
 /// observed_max = NaN on a PASSING run. The Transform cannot carry
 /// the NaN (the finite_transforms oracle fires loudly, failing the
 /// run), so the twin plants it on a custom reflected component's
-/// leaf — the shape the reviewer proved the hole with. The sibling
+/// leaf. The sibling
 /// `EpisodeHeldStats::observe_closest_approach` already filters
 /// ("NaN is the finite_transforms oracle's finding, never folded
 /// here"); this twin pins the same doctrine for

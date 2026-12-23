@@ -1,7 +1,7 @@
-//! Cursor-teleport slice (B2, roundtable v0.25): the click authoring
+//! Cursor-teleport slice (B2): the click authoring
 //! form and its disclosures.
 //!
-//! Blocker anchored on doom's banked incident: a scripted click in
+//! Anchored on a field incident: a scripted click in
 //! the legacy teleport form (x/y present) jumped the harness cursor,
 //! and the synthesized compensating `MouseMotion` was summed by a
 //! pitch-camera game as a player drag — corrupting the camera's own
@@ -16,7 +16,7 @@
 //!   is reported as an informational `cursor_teleport` finding —
 //!   the hazard is loud, never silent.
 //!
-//! Litmus pairs throughout: each RED-side behavior is asserted
+//! Negative control pairs throughout: each failing side behavior is asserted
 //! against its negative control (the in-place click produces no
 //! motion; the disclosure fires ONLY when a delta is synthesized —
 //! a first-appearance positioned click has no prior position and
@@ -120,7 +120,7 @@ fn click_in_place_writes_no_motion() {
 
 /// Click-in-place after a scripted MOTION establishes a position:
 /// the click fires at the moved-to position and STILL writes no
-/// motion. This is the exact shape of doom's incident minus the
+/// motion. This is the exact shape of the incident minus the
 /// corruption — the camera can keep its bearing because the click
 /// contributes nothing to `AccumulatedMouseMotion`.
 #[test]

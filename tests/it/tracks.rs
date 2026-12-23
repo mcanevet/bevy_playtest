@@ -1,18 +1,18 @@
 //! Behavioral battery for the `tracks` rule: differential leaf
 //! agreement (judgement layer, the agreement/relative-frame
-//! family's rung 2 — the roundtable-0.25 O2 lane). A follower
+//! family's rung 2). A follower
 //! entity's numeric leaf must agree with a leader entity's
 //! numeric leaf within `tolerance`, closest-leader pooled,
 //! judged per frame on the settled world and folded into
 //! disagreement episodes soaked by `window_s`.
 //!
 //! The central scenarios mirror the family's real incidents:
-//!   pile      — onze's sprite-pile (the self-pair form: a
+//!   pile      — the example game's sprite-pile (the self-pair form: a
 //!               sprite's composed axis, GlobalTransform, must
 //!               track its own local axis, Transform — a
 //!               propagation-composition failure freezes the
 //!               composed axis while the local advances);
-//!   camera    — doom's camera-root true-negative (the camera
+//!   camera    — a camera-root true-negative (the camera
 //!               root tracks the player within tolerance —
 //!               green, held evidence).
 
@@ -154,7 +154,7 @@ fn tracks_marker_scoped_composed_axis_leaf_lints_clean() {
     // Transform → GlobalTransform). Today this rejects at load —
     // the probe knows only the two-tier chain — which forces the
     // entity-wide GlobalTransform selector on real scenes (the
-    // bystander sweep three seats hit in the dogfood).
+    // bystander sweep three games hit in the validation).
     let json = tracks_json(serde_json::json!({
         "name": "marker_scoped_composed_tracks_local",
         "rule": "tracks",
@@ -817,7 +817,7 @@ fn wrong_variant_leaf_starves_every_pair_into_vacuity() {
 // entity-wide `GlobalTransform` selector alternative sweeps every
 // bystander (parked cameras at origin, props, backgrounds) into
 // the follower set and false-fires by construction — the wall
-// three seats hit in the O2 dogfood.
+// three games hit in the O2 validation.
 // ---------------------------------------------------------------------------
 
 fn marker_scoped_pile_app(defect: bool, bystander_at_origin: bool) -> App {

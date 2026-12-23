@@ -40,7 +40,7 @@ fn invariant_with_zero_entities_is_vacuous() {
         .is_informational());
 }
 
-/// Regression guard (Copilot review, PR #27): a game that panics before
+/// Regression guard: a game that panics before
 /// any Transform entity exists, with a declared invariant, must remain
 /// `Crash` — the vacuous-invariant reporting must not demote a crash to
 /// a plain failure (exit codes and JUnit classification depend on it).

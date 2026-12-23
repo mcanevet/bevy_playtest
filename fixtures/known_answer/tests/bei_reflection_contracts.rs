@@ -1,8 +1,6 @@
 //! BEI REFLECTION CONTRACTS: pin — against real bevy_enhanced_input
 //! 0.27.2 on Bevy 0.20 — every reflected shape the harness's
-//! pure-reflection reader and intent-tap rely on (design memo
-//! `.local/design-bei-reader.md`, locked after two design-review
-//! rounds). If BEI changes any of these, the reader breaks HERE
+//! pure-reflection reader and intent-tap rely on). If BEI changes any of these, the reader breaks HERE
 //! with a pointed assertion instead of silently misreading a game.
 //!
 //! Mirrors the LW arm (`lw_reflection_contracts.rs`) in spirit but
@@ -51,15 +49,13 @@
 //!    `src/discovery/bei.rs::tests::consume_input_shadowed_key_
 //!    never_false_alarms`).
 //!
-//! RED-twin status (litmus-first): these tests call
+//! test-first status: these tests call
 //! `bevy_playtest::discovery::bei` APIs that DO NOT EXIST YET —
 //! the module lands compile-RED until the reader is implemented.
-//! Per the house rhythm the RED mode is recorded verbatim in the
-//! red-twin record before any fix.
+//! The failing mode was recorded before the fix.
 //!
 //! (Headers may not exceed rustfmt width — kept as one doc
-//! comment; the PINNED ELSEWHERE amendments date from the
-//! implementation-review round-3 fix commit.)
+//! comment; PINNED ELSEWHERE entries were added during implementation.)
 
 #![allow(dead_code)]
 
@@ -180,7 +176,7 @@ fn bei_plugin_registers_the_reader_type_paths() {
 #[test]
 fn reader_enumerates_the_full_binding_census() {
     let app = bei_app();
-    // Harness reader API per the locked memo:
+    // Harness reader API:
     let surface = bevy_playtest::report::__internal::bei_read_declared(app.world());
 
     // Two actions, one binding each, both bare Keyboard: two rows.

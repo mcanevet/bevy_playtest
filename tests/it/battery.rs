@@ -582,7 +582,7 @@ fn battery_knob_colliding_with_params_override_key_rejects() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// r1 NIT 2 + NIT 5 folds: a typo'd `BEVY_PLAYTEST_EXPLORE_CAPTURES`
+/// A typo'd `BEVY_PLAYTEST_EXPLORE_CAPTURES`
 /// is a CONFIG error (never a spawn-shaped claim), and a knob set
 /// with a NON-battery scenario path (a file) is likewise a config
 /// error — the key would substitute nowhere (the duration-variant

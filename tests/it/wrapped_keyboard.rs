@@ -47,8 +47,8 @@ fn wrapped_keyboard_probe(
             ButtonState::Pressed => probe.pressed_count += 1,
             ButtonState::Released => probe.released_count += 1,
         }
-        // Restrict the `Character` assertion to PRESSED events (per the
-        // review request) so repeats/releases cannot inflate the count.
+        // Restrict the `Character` assertion to PRESSED events so
+        // repeats/releases cannot inflate the count.
         if let bevy_input::keyboard::Key::Character(s) = &evt.logical_key {
             if evt.state == ButtonState::Pressed {
                 probe.character_logical_key_count += 1;

@@ -34,7 +34,7 @@
 //!   camera `is_added()` on its first pass so `camera_system`
 //!   computes `target_info` immediately (mutating an existing
 //!   camera's `RenderTarget` does NOT reliably trigger the
-//!   recompute — the bevy_mcp_harness scar). The clone is tagged
+//!   recompute). The clone is tagged
 //!   [`HarnessInjected`] so it stays out of every census and
 //!   camera-sensitive oracle query.
 //! - **Selection rule**: run lazily at the FIRST authored
