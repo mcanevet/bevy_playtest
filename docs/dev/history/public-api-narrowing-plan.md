@@ -1,5 +1,9 @@
 # Public API narrowing and tooling split — analysis, plan & implementation
 
+> **Historical document.** This records the 0.46-era analysis and
+> implementation plan. It is kept for provenance and is not a description of
+> the current architecture; see `docs/ARCHITECTURE.md` for the current surface.
+
 Status: **Phase 1 analysis, implemented in Phase 2.** Phase 2 was rebased onto
 main after the discovery-shrink change (`f71c68b`) and the `v0.45.0` release. The
 scheduled breaking-change wave is therefore **`0.46.0`** (see
@@ -7,10 +11,9 @@ scheduled breaking-change wave is therefore **`0.46.0`** (see
 pre-discovery-shrink baseline; later differences are called out inline and in
 the Phase 2 errata section.
 
-Baseline evidence: `/tmp/opencode/profile-report.md` (transient historical
-measurement on v0.42-era main, 2026-12-19, recorded in the work-item notes)
-and the work-item notes. Key anchors used below are historical baselines, not
-current measurements:
+Baseline evidence: historical profiling measurements on v0.42-era main
+(2026-12-19). Key anchors used below are historical baselines, not current
+measurements:
 
 | Measurement | Baseline |
 |---|---|
@@ -428,7 +431,7 @@ Root re-exports (`run_scenario`, `BatteryConfig`, `PlaytestPlugin`,
 
 No percentage target is committed ahead of Phase 2 measurement. Predictions below
 are arithmetic extrapolations from the profile anchors; each step is verified with
-timed commands before the target is recorded in the work log.
+timed commands before the target is recorded.
 
 ### 5.1 Predicted deltas per step
 
@@ -546,10 +549,9 @@ impact can be measured and rolled back independently.
   - `cargo check --manifest-path fuzz/Cargo.toml` (tooling/fuzz path compiles)
   - `grep -c '^\[\[bin\]\]' Cargo.toml` = 20 (2 tooling bins removed)
   - `cargo package --list -p bevy_playtest | grep -v '^src/'` sanity (no tooling)
-  - Timed measurement (quiet machine, `TMPDIR=~/.cache/claude-build-tmp`, record
-    load average): `cargo clean && /usr/bin/time -f %e cargo check --locked --all-features --all-targets`
+  - Timed measurement (quiet machine, record load average): `cargo clean && /usr/bin/time -f %e cargo check --locked --all-features --all-targets`
     and `cargo clean && /usr/bin/time -f %e cargo build --locked --tests` —
-    compare against 55.5 s / 122.0 s anchors; record in the work log.
+    compare against 55.5 s / 122.0 s anchors; record the result.
 
 ### Step 2 — Delete scaffolding-only sweep test
 - Remove `tests/it/sweep.rs` and `mod sweep;` in `tests/it/main.rs`.

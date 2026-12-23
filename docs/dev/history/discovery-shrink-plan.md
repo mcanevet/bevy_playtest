@@ -1,5 +1,8 @@
 # Discovery-shrink ablation plan (bp-2cn)
 
+> **Historical document.** Kept for provenance; current architecture and
+> workflows are described in `docs/ARCHITECTURE.md` and the how-to/reference docs.
+
 Status: **draft plan v2, post-#303** — analysis only, no `src/` or `tests/`
 changes. Branch `chore/2cn-discovery-analysis` rebased onto `origin/main`
 (`69bedf9`, tier-B prune #303). The baseline doc (v1, off `0f50fb4`) is

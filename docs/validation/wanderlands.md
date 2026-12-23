@@ -37,13 +37,13 @@ and every previous held-out game along the axes the battery cares about:
 - wall-clock coupling in shipped game code (`chrono::Local::now()` for the
   day/night cycle, `getrandom` for new-world seeds) — a source of uncontrolled
   run-to-run divergence no other fixture exercises;
-- NOT vendored: integrated from a fresh shallow clone in `/tmp`, exactly the
-  path a new user takes, so the docs themselves are under test.
+- NOT vendored: integrated from a fresh shallow clone outside the repository,
+  exactly the path a new user takes, so the docs themselves are under test.
 
 ## Integration recipe (exactly what was done)
 
 Followed `docs/tutorial/README.md` steps 1–4 on a shallow clone of the game
-at `/tmp/opencode/heldout/wanderlands`:
+in a fresh temporary clone:
 
 1. `cargo add bevy_playtest --optional` — picked the latest release
    (0.42.0), same version as this repo's checkout.
@@ -101,12 +101,10 @@ doc-improvement nit).
   (`docs/validation/wanderlands.md`). The game is *not* vendored; nothing
   under `fixtures/` was changed.
 - **Deviations from the environment, not the docs**:
-  - Shared-box hygiene: builds used `CARGO_TARGET_DIR=
-    ~/claude-build-tmp/target-wanderlands`, reports
-    `BEVY_PLAYTEST_REPORT=$HOME/claude-build-tmp/wanderlands-reports/<seed>.json`,
-    and `TMPDIR=~/.cache/claude-build-tmp` (with `ulimit -v 16000000`) —
-    `/tmp` is near-full and other integrations run concurrently. No build
-    failure occurred; unlike the sokoban run, nothing had to be retried.
+  - Scratch hygiene: builds used a roomier volume for `CARGO_TARGET_DIR`,
+    `BEVY_PLAYTEST_REPORT`, and `TMPDIR` (with `ulimit -v 16000000`), avoiding
+    a nearly full scratch volume. No build failure occurred; unlike the
+    sokoban run, nothing had to be retried.
   - Data-folder containment: the game writes (and at startup reads) a
     platform data folder — `$XDG_DATA_HOME/wanderlands` or
     `$HOME/.local/share/wanderlands` on Linux, or `dev-data/` next to the

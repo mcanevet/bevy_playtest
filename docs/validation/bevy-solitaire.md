@@ -32,13 +32,13 @@ along the axes the battery cares about:
   real UI buttons — wide screen-graph traversal for the explorer;
 - state persistence to disk (`storage.rs`, save/resume per game mode) — the
   smoke runs already exercised "Resuming <game> after N moves" round-trips;
-- NOT vendored: integrated from a fresh shallow clone in `/tmp`, exactly the
-  path a new user takes, so the docs themselves are under test.
+- NOT vendored: integrated from a fresh shallow clone outside the repository,
+  exactly the path a new user takes, so the docs themselves are under test.
 
 ## Integration recipe (exactly what was done)
 
 Followed `docs/tutorial/README.md` steps 1–4 verbatim on a shallow clone of
-the game at `/tmp/opencode/heldout/bevy-solitaire`:
+the game in a fresh temporary clone:
 
 1. `cargo add bevy_playtest --optional` — picked the latest release
    (0.42.0), same version as this repo's checkout.
@@ -102,9 +102,9 @@ improvement opportunity recorded in the [sokoban report](sokoban-rs.md).
     tutorial's `cargo test` path builds with the manifest dir ambient, where
     assets resolve naturally; only the manual binary-invocation shortcut
     needs the env var.
-  - `/tmp` on this host is a 2.7 GiB volume at 94% capacity; built with
-    `CARGO_TARGET_DIR=~/.cache/claude-build-tmp/heldout-solitaire-target` and
-    wrote reports via `BEVY_PLAYTEST_REPORT` on the home volume. The
+  - The scratch volume was nearly full; built with a roomier
+    `CARGO_TARGET_DIR` and wrote reports via `BEVY_PLAYTEST_REPORT` on that
+    volume. The
     un-rooted report path attempt failed with `No such file or directory`
     (parent dir absent), and the very first direct run before
     `BEVY_ASSET_ROOT` exited 3 with only the asset ERRORs gating. Neither

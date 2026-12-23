@@ -1,13 +1,19 @@
 //! Stable report and finding vocabulary.
 //!
-//! Everything a caller needs to read or construct a
-//! [`PlaytestReport`] is re-exported here. This is an advanced surface:
-//! the supported integration facade is the plugin/battery entry points
+//! Everything needed to read or construct a [`PlaytestReport`] is
+//! re-exported here. This is a deliberately broad advanced surface: the
+//! supported integration facade is the plugin/battery entry points
 //! (`PlaytestPlugin`, `PlaytestDefaultPlugins`, `battery::{run,
 //! run_and_expect_clean, BatteryConfig}`), `scenario::Scenario`, root
 //! `run_scenario`, `report::PlaytestReport`, root `exit_code`, and root
 //! `PlaytestSettleReady`. `Scenario` and `PlaytestReport` are not crate-root
 //! re-exports.
+//!
+//! The wildcard re-exports below keep the complete report/finding vocabulary
+//! (including restored invariant kinds and their metadata) reachable without
+//! duplicating a manual allowlist that can drift. Report fields whose types
+//! live in [`crate::discovery`] are reached through that module; `report`
+//! does not re-export discovery types.
 
 pub use crate::digest::StateDigest;
 pub use crate::enums::*;
@@ -16,12 +22,13 @@ pub use crate::junit::{reports_to_junit, xml_escape};
 pub use crate::rules::{FindingRule, Rule};
 pub use crate::state::*;
 
-/// Crate-internal helpers used by the repository's integration tests and
-/// unpublished tooling crate. Not part of the documented public API.
+/// White-box helpers used by the repository's integration tests and the
+/// unpublished tooling crate. This module is `#[doc(hidden)]` and is not
+/// part of the documented consumer API.
 ///
-/// Each re-export below is kept only because an external test binary or the
-/// tooling crate cannot reach the private module; prefer the public
-/// `report`/`battery`/`scenario`/`plugin`/`discovery` façades first.
+/// Each re-export is kept only because an external test binary or the
+/// tooling crate cannot reach the private item; prefer the public
+/// `report`/`battery`/`scenario`/`plugin`/`discovery` facades first.
 #[doc(hidden)]
 pub mod __internal {
     // White-box state-digest integration tests construct synthetic worlds

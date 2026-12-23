@@ -55,13 +55,13 @@ and all three prior held-outs along the axes the battery cares about:
   identical to a soft-lock. Both extremes now exercised.
 - cleanly separated logic crate (`crypt-core`) with its own unit tests —
   a good future anchor for in-process/reflected-progress declaration work;
-- NOT vendored: integrated from a fresh shallow clone in `/tmp`, exactly the
-  path a new user takes, so the docs themselves are under test.
+- NOT vendored: integrated from a fresh shallow clone outside the repository,
+  exactly the path a new user takes, so the docs themselves are under test.
 
 ## Integration recipe (exactly what was done)
 
 Followed `docs/tutorial/README.md` steps 1–4 on a shallow clone of the game
-at `/tmp/opencode/heldout/slay-the-crypt`:
+in a fresh temporary clone:
 
 1. `cargo add bevy_playtest --optional` — picked the latest release
    (0.42.0), same version as this repo's checkout.
@@ -136,14 +136,14 @@ recorded in all three prior held-out reports (fourth occurrence).
   - None during integration: no feature/API mismatch with Bevy 0.20.1, the
     first `cargo check` after the fix-up compiled clean, and the 16 GiB
     virtual-memory ulimit held on all three gates.
-  - Environment (same as prior reports): the game clone lives on `/tmp`
-    (near-full), so `CARGO_TARGET_DIR` and `BEVY_PLAYTEST_REPORT` were
-    pointed at the home volume (`~/.cache/claude-build-tmp/heldout-crypt-*`).
+  - Environment (same as prior reports): the game clone lived on a nearly
+    full scratch volume, so `CARGO_TARGET_DIR` and `BEVY_PLAYTEST_REPORT` were
+    pointed at a roomier volume.
 
 ## Quality gates (verbatim results)
 
-Under `TMPDIR=~/.cache/claude-build-tmp`, `ulimit -v 16000000` (16 GiB),
-`CARGO_TARGET_DIR=~/.cache/claude-build-tmp/heldout-crypt-target`:
+Under roomier `TMPDIR` and `CARGO_TARGET_DIR` locations, with
+`ulimit -v 16000000` (16 GiB):
 
 - `cargo check`: **pass**, 1 m 32 s wall (clean dep build of the game tree).
 - `cargo check --features playtest`: **pass**, 28.2 s wall (incremental deps).
