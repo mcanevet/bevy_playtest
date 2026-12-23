@@ -1,5 +1,9 @@
 # Held-out planted-bug campaign: 2 bugs per game
 
+> **Historical evidence — v0.42.x, pre-rework.** The measurements on this page
+> used harness main 58a5817 (v0.42.x) and have not been rerun on the current
+> v0.52.x line. See [current-release status](README.md#current-release-status).
+
 Consolidated evidence report for the held-out planted-bug rounds — the
 campaign's miss-rate measurement, complementing the clean-control sweeps in
 [sweeps.md](sweeps.md). Bugs are planted as local uncommitted patches in a

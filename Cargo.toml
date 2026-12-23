@@ -23,7 +23,7 @@ include = [
 ]
 
 [workspace]
-members = [".", "crates/bevy_playtest_tooling"]
+members = [".", "crates/bevy_playtest_tooling", "doc-fixtures/journey-sample"]
 exclude = ["fixtures", "fuzz"]
 
 [dependencies]

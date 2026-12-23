@@ -86,6 +86,14 @@ jobs:
       - name: Feature combination guard (input-readers, no takeover)
         run: cargo check --locked --no-default-features --features input-readers
 
+      # Compile guard for the game-side journey snippets in
+      # docs/how-to/write-a-journey.md: the optional-dependency pattern
+      # must compile with the feature off (no bevy_playtest code) and on.
+      - name: Journey doc sample (feature off and on)
+        run: |
+          cargo check --locked -p journey_doc_sample --no-default-features
+          cargo check --locked -p journey_doc_sample --no-default-features --features playtest
+
       # Doc build: cheap (--no-deps documents only this crate).
       - name: Doc build (deny rustdoc warnings)
         env:

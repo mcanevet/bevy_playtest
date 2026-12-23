@@ -7,8 +7,10 @@ scheduled breaking-change wave is therefore **`0.46.0`** (see
 pre-discovery-shrink baseline; later differences are called out inline and in
 the Phase 2 errata section.
 
-Baseline evidence: `/tmp/opencode/profile-report.md` (measured on v0.42-era main,
-2026-12-19) and the work-item notes. Key anchors used below:
+Baseline evidence: `/tmp/opencode/profile-report.md` (transient historical
+measurement on v0.42-era main, 2026-12-19, recorded in the work-item notes)
+and the work-item notes. Key anchors used below are historical baselines, not
+current measurements:
 
 | Measurement | Baseline |
 |---|---|
@@ -93,9 +95,12 @@ generic capabilities that failed that test:
   `battery::__tooling`, and the `tooling` feature are the nested/doc-hidden
   seams; only `exit_code` is documented consumer API.
 
-## 1. Public surface census (current `src/lib.rs`)
+## 1. Historical public surface census (analysis-time `src/lib.rs`, superseded)
 
-`src/lib.rs` today exposes **28 `pub mod` modules** plus 7 root re-exports:
+At analysis time `src/lib.rs` exposed **28 `pub mod` modules** plus 7 root
+re-exports. This is the pre-narrowing historical census; the current surface
+is the 6 top-level public modules described in the post-restoration section
+above (the pre-restoration snapshot is preserved here for provenance):
 
 ```text
 pub mod battery;        #[cfg(feature = "takeover")]

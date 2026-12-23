@@ -1,0 +1,12 @@
+[package]
+name = "journey_doc_sample"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+bevy = "0.20.1"
+bevy_playtest = { path = "../..", optional = true }
+
+[features]
+playtest = ["dep:bevy_playtest", "bevy_playtest/takeover"]
