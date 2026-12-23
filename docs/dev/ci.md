@@ -14,8 +14,13 @@ Concurrency cancels stale PR runs. Retries: **zero** (`profile.ci` in
 Jobs (all must pass for the `ci` aggregator):
 
 - `lint` — `cargo fmt --all --check`, clippy with `-D warnings`, feature
-  combination checks, rustdoc `-D warnings`, tooling compile check.
-- `test-build` — builds and archives the root workspace test binaries once.
+  combination checks, rustdoc `-D warnings`, and the tooling compile check,
+  all using the explicit supported core feature set (`in-process` +
+  `takeover` defaults, `input-readers`, `tooling`) rather than
+  `--all-features`. Quarantined features (`ensure`, `minimize`, `screen`,
+  `render`) are never compiled or tested in required CI.
+- `test-build` — builds and archives the root workspace test binaries once
+  with that same explicit core feature set.
 - `test` — two `cargo-nextest` partitions running the required core set:
   lib unit tests (except the known lavapipe-crash-prone
   `input::surface::tests::on_screen_sprites_are_hittable_for_clicks_and_drags`
@@ -23,10 +28,14 @@ Jobs (all must pass for the `ci` aggregator):
   (`input_boundary`, `input_trace`, `input_delivery`, `input_gamepad`,
   `input_scroll`, `cursor_teleport`, `multi_bots`, `wrapped_keyboard`,
   `motion_compile`, `bei_reader`), oracles, validation/lint, battery process
-  contract, and the B-item regressions. Explorer, capture/GPU/UI-surface
-  suites, tooling `benchmark`/`evaluation`/`sweep` unit tests, and that
-  crash-prone surface lib test are excluded by the nextest filter and run in
-  `scheduled.yml`.
+  contract, the required explorer representative
+  (`explorer::explorer_reaches_every_screen_and_reports_it`), the required
+  UI-surface representative
+  (`ui_surface::ui_tests::buttons_are_enumerated_with_geometry_and_labels`),
+  and the B-item regressions. The remaining explorer suites,
+  `entities_on_screen`, capture/GPU suites, tooling
+  `benchmark`/`evaluation`/`sweep` unit tests, and that crash-prone surface
+  lib test are excluded by the nextest filter and run in `scheduled.yml`.
 - `fixtures` — generates fixtures from the pinned Bevy revision, builds
   exactly two cached fixture variants (`journey_actor` and
   `journey_actor,journey_nomove`), runs the synthetic `game_menu` journey
@@ -47,9 +56,13 @@ reports/summaries, scheduled nextest logs, and the flagless breakout log.
 Capture pixel dumps/temp files are not uploaded; only reports/summaries and
 logs are retained.
 
-- `non-core-tests` — explorer suites, capture/GPU content, UI surface,
-  `entities_on_screen`, tooling `benchmark`/`evaluation`/`sweep` unit tests,
-  and `input::surface::tests::on_screen_sprites_are_hittable_for_clicks_and_drags`.
+- `non-core-tests` — full explorer suites, capture/GPU content, remaining
+  UI-surface tests, `entities_on_screen`, tooling
+  `benchmark`/`evaluation`/`sweep` unit tests, and
+  `input::surface::tests::on_screen_sprites_are_hittable_for_clicks_and_drags`.
+- `feature-compatibility` — `--all-features` clippy, rustdoc and tooling
+  compile checks. Keeps quarantined feature combinations warning-clean without
+  putting them in the required blocking path.
 - `broad-fixtures` — full fixture battery tier (all generated showcase
   fixtures, capped at two concurrent games) excluding the explicitly
   labelled `thetawave_journey` trio, the flagless breakout UX pin, the

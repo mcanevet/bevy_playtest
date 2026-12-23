@@ -50,16 +50,18 @@ Pre-split required set: `lint`, `test-build`, `test (1..3)`, `fixtures`, and
 the single aggregator `ci`.
 
 Post-split required set (`.github/workflows/ci.yml`):
-- `lint` — unchanged.
-- `test-build` — unchanged archive build; test jobs now run the required
-  core filter only.
+- `lint` — explicit core feature set (`in-process`, `takeover`,
+  `input-readers`, `tooling`); all-features clippy/doc moved to scheduled.
+- `test-build` — archive build with that explicit core feature set; test
+  jobs now run the required core filter only.
 - `test (1..2)` — two partitions of the required core suites (lib unit tests
   except the known lavapipe-crash-prone
   `input::surface::tests::on_screen_sprites_are_hittable_for_clicks_and_drags`
   case; takeover/outcome/verdict; core input probes including
   `input_delivery`, `input_gamepad`, `input_scroll` and `wrapped_keyboard`;
   oracles; validation/lint; battery process contract; B-item regressions).
-  Explorer, captures/GPU/UI-surface suites, tooling
+  Representative explorer and UI-surface tests stay in; the remaining
+  explorer suites, `entities_on_screen`, captures/GPU suites, tooling
   `benchmark`/`evaluation`/`sweep` unit tests, and that crash-prone surface
   lib test moved out.
 - `fixtures` — no longer runs the broad battery tier, flagless breakout UX
@@ -71,9 +73,10 @@ Post-split required set (`.github/workflows/ci.yml`):
 
 Moved to non-required workflows:
 - `.github/workflows/scheduled.yml` (nightly + dispatch): non-core test
-  suites (explorer, captures/GPU, UI surface, `entities_on_screen`,
-  tooling `benchmark`/`evaluation`/`sweep` unit tests, and
-  `input::surface::tests::on_screen_sprites_are_hittable_for_clicks_and_drags`)
+  suites (full explorer suites, captures/GPU, remaining UI-surface tests,
+  `entities_on_screen`, tooling `benchmark`/`evaluation`/`sweep` unit tests,
+  and `input::surface::tests::on_screen_sprites_are_hittable_for_clicks_and_drags`),
+  plus the all-features clippy/rustdoc compatibility job
   and the broad fixture battery, flagless breakout UX pin, and
   unrelated-ERROR regression variant; zero retries; successful-test output
   and nextest logs capture explicit `skipping: ...` messages; uploaded

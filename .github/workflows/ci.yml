@@ -23,10 +23,15 @@ env:
 # Required workflow: fast merge gate. Jobs: lint, test-build, required
 # core test partitions (2), and the fixture quartet + release purity.
 # `ci` aggregates them so the branch-protection required check stays a
-# single stable name. Scheduled/non-required coverage (explorer battery,
-# broad fixtures, GPU content/captures, UI surface, tooling
-# benchmark/evaluation/sweep tests) lives in scheduled.yml and never gates
-# this check.
+# single stable name.
+#
+# Required builds use the explicit supported core feature set:
+# in-process + takeover (the defaults), input-readers, and tooling.
+# Quarantined opt-in features (ensure, minimize, screen, render) are
+# never compiled or tested here. All-features compatibility checks and
+# broader non-required coverage (full explorer suite, entities on screen,
+# captures/GPU content, tooling benchmark/evaluation/sweep tests, broad
+# fixtures) live in scheduled.yml and never gate this check.
 #
 # Caching (Swatinem/rust-cache): one cache per job, saved ONLY from
 # main. It keeps dependency artifacts and prunes this repo's own
@@ -39,10 +44,12 @@ env:
 # Tests run under cargo-nextest: one process per test, so the
 # process-global `run_scenario` exclusivity (tests/common::run_slot)
 # no longer forces subprocess-heavy suites to run one at a time.
-# Required tests have zero retries. The non-core suites (explorer,
-# captures/GPU content, UI surface, tooling benchmark/evaluation/sweep
-# tests, and the lavapipe-crash-prone surface lib test) are filtered out
-# here and run in scheduled.yml. Core input probes stay required.
+# Required tests have zero retries. Representative explorer and UI-surface
+# tests stay in the required core path. The remaining non-core coverage
+# (full explorer suite, entities on screen, captures/GPU content, tooling
+# benchmark/evaluation/sweep tests, and the lavapipe-crash-prone surface
+# lib test) is filtered out here and runs in scheduled.yml. Core input
+# probes stay required.
 jobs:
   # fmt, clippy, rustdoc, feature-combination check. Check-only build
   # (rmeta), so it has its own small cache.
@@ -67,7 +74,7 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Clippy (deny warnings)
-        run: cargo clippy --locked -p bevy_playtest --all-targets --all-features -- -D warnings
+        run: cargo clippy --locked -p bevy_playtest --all-targets --features input-readers,tooling -- -D warnings
 
       # Feature-combination guard: the documented minimal in-process
       # configuration must stay compilable. The state-digest module uses
@@ -98,19 +105,20 @@ jobs:
       - name: Doc build (deny rustdoc warnings)
         env:
           RUSTDOCFLAGS: "-D warnings"
-        run: cargo doc --locked --no-deps --all-features
+        run: cargo doc --locked --no-deps --features input-readers,tooling
 
       # Compile-only coverage for the unpublished tooling workspace crate so
       # the moved benchmark/evaluation/sweep/fuzz code cannot rot. Its unit
       # tests are built and run by test-build/test below.
       - name: Tooling check (all targets)
-        run: cargo check --locked -p bevy_playtest_tooling --all-targets --all-features
+        run: cargo check --locked -p bevy_playtest_tooling --all-targets
 
   # Required core unit + integration tests of the harness itself,
   # including the fault-injection negative controls
-  # (tests/it/fault_injection.rs). Built ONCE here and archived; `test`
-  # runs the required filter in two partitions on parallel runners.
-  # Non-core suites are built and run by scheduled.yml.
+  # (tests/it/fault_injection.rs). Built ONCE here and archived with the
+  # explicit core feature set (no quarantined features); `test` runs the
+  # required filter in two partitions on parallel runners. Non-core suites
+  # and all-features compatibility run in scheduled.yml.
   test-build:
     runs-on: ubuntu-26.04
     timeout-minutes: 45
@@ -132,8 +140,9 @@ jobs:
 
       - name: Build and archive tests
         run: >
-          cargo nextest archive --locked -p bevy_playtest -p bevy_playtest_tooling --all-features --lib --tests
-          --archive-file nextest-archive.tar.zst
+          cargo nextest archive --locked -p bevy_playtest -p bevy_playtest_tooling
+          --features bevy_playtest/in-process,bevy_playtest/takeover,bevy_playtest/input-readers,bevy_playtest/tooling
+          --lib --tests --archive-file nextest-archive.tar.zst
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -176,7 +185,7 @@ jobs:
           cargo nextest run --archive-file nextest-archive.tar.zst
           --extract-to . --extract-overwrite --workspace-remap .
           --partition count:${{ matrix.partition }}/2 --profile ci
-          -E 'not test(/^(?:(?:explorer|explorer_replay|explorer_scheduler|captures_attestation|captures_events|captures_runtime|captures_schema|ensure|minimize|entities_on_screen|ui_surface)::|benchmark::tests::|evaluation::tests::|sweep::tests::|input::surface::tests::on_screen_sprites_are_hittable_for_clicks_and_drags$|settle::ensure_applies_before_settle$|system_error::setup_panic_restores_handler_and_reports_setup_crash$)/)'
+          -E 'not test(/^(?:(?:explorer|explorer_scheduler|entities_on_screen|ui_surface)::|benchmark::tests::|evaluation::tests::|sweep::tests::|input::surface::tests::on_screen_sprites_are_hittable_for_clicks_and_drags$)/) or test(/^(?:explorer::explorer_reaches_every_screen_and_reports_it|ui_surface::ui_tests::buttons_are_enumerated_with_geometry_and_labels)$/)'
 
   # Required consumer-facing contract: the synthetic journey quartet
   # on game_menu (two cached fixture builds) and release purity.

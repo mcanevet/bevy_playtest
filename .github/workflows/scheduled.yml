@@ -1,10 +1,14 @@
 name: Scheduled non-required CI
 
-# Non-required regression coverage: explorer battery/tests, captures and
-# GPU content, UI surface, tooling benchmark/evaluation/sweep unit tests,
-# the lavapipe-crash-prone surface lib test, the full fixture battery and
-# broad exploratory checks. Runs nightly and on dispatch. Never a branch
-# protection check; the required merge gate is `ci` in ci.yml.
+# Non-required regression coverage: full explorer battery/tests (a
+# representative explorer test and UI-surface test are also required in
+# ci.yml), captures and GPU content, remaining UI surface, entities on
+# screen, tooling benchmark/evaluation/sweep unit tests, the
+# lavapipe-crash-prone surface lib test, the full fixture battery and
+# broad exploratory checks. Also carries the all-features clippy/rustdoc
+# compatibility checks that intentionally stay out of the required path.
+# Runs nightly and on dispatch. Never a branch protection check; the
+# required merge gate is `ci` in ci.yml.
 #
 # Reports first-attempt failures (no retries) and explicit skips: the
 # scheduled nextest profile prints successful-test output (including
@@ -27,9 +31,10 @@ env:
   CARGO_INCREMENTAL: "0"
 
 jobs:
-  # Explorer, captures/GPU content, UI surface, tooling
-  # benchmark/evaluation/sweep unit tests and the lavapipe-crash-prone
-  # surface lib test excluded from the required ci.yml filter.
+  # Full explorer/UI-surface suites, entities on screen, captures/GPU
+  # content, tooling benchmark/evaluation/sweep unit tests and the
+  # lavapipe-crash-prone surface lib test excluded from the required
+  # ci.yml filter.
   non-core-tests:
     runs-on: ubuntu-26.04
     timeout-minutes: 45
@@ -64,7 +69,7 @@ jobs:
           cargo nextest run --archive-file nextest-archive.tar.zst \
             --extract-to . --extract-overwrite --workspace-remap . \
             --partition count:${{ matrix.partition }}/2 --profile scheduled \
-            -E 'test(/^(?:(?:explorer|explorer_replay|explorer_scheduler|captures_attestation|captures_events|captures_runtime|captures_schema|ensure|minimize|entities_on_screen|ui_surface)::|benchmark::tests::|evaluation::tests::|sweep::tests::|input::surface::tests::on_screen_sprites_are_hittable_for_clicks_and_drags$)/)' \
+            -E 'test(/^(?:(?:explorer|explorer_scheduler|captures_attestation|captures_events|captures_runtime|captures_schema|ensure|minimize|entities_on_screen|ui_surface)::|benchmark::tests::|evaluation::tests::|sweep::tests::|input::surface::tests::on_screen_sprites_are_hittable_for_clicks_and_drags$)/)' \
             | tee "scheduled-tests-${{ matrix.partition }}.log"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -76,6 +81,36 @@ jobs:
             scheduled-tests-${{ matrix.partition }}.log
           if-no-files-found: ignore
           retention-days: 14
+
+  # All-features compatibility checks for the non-required path. The
+  # required ci.yml gate uses the explicit core feature set and never
+  # compiles quarantined features; this job keeps ensure/minimize/screen/
+  # render combinations lint- and doc-clean without gating merges.
+  feature-compatibility:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: lint
+          save-if: "false"
+
+      - name: Clippy all features (deny warnings)
+        run: cargo clippy --locked -p bevy_playtest --all-targets --all-features -- -D warnings
+
+      - name: Doc build all features (deny rustdoc warnings)
+        env:
+          RUSTDOCFLAGS: "-D warnings"
+        run: cargo doc --locked --no-deps --all-features
+
+      - name: Tooling check (all features, all targets)
+        run: cargo check --locked -p bevy_playtest_tooling --all-targets --all-features
 
   # Quarantined opt-in features: ensure, minimize, and captures/screen/render.
   # None are in the default build or required CI path; this scheduled job
@@ -138,7 +173,7 @@ jobs:
         run: |
           set -o pipefail
           timeout 900 cargo nextest run --locked --features screen,tooling --lib --tests \
-            -E 'test(/^(captures_attestation|captures_events|captures_runtime|captures_schema)::/)' \
+            -E 'test(/^(?:(?:captures_attestation|captures_events|captures_runtime|captures_schema)::|params::battery_explore_captures_env_flows_to_report_provenance$)/)' \
             --profile scheduled | tee scheduled-captures.log
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

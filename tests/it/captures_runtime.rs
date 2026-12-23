@@ -791,7 +791,7 @@ fn walkthrough_doc_names_landed_pngs() {
 /// Flip resource for on_transition twins (test-crate-local so the
 /// reflection surface includes it).
 #[derive(bevy_ecs::prelude::Resource, Debug, bevy_reflect::Reflect)]
-#[reflect(Resource)]
+#[reflect(Resource, no_auto_register)]
 struct FlipCounter(u32);
 
 fn register_flip_counter(app: &mut App) {

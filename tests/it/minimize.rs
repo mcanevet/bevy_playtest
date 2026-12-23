@@ -40,7 +40,7 @@ use bevy_playtest::scenario::Scenario;
 /// (plain `Score` collides with other suites' registered types in
 /// this shared test binary — short-name resolution is ambiguous).
 #[derive(Resource, Reflect, Default)]
-#[reflect(Resource)]
+#[reflect(Resource, no_auto_register)]
 struct MzScore {
     score_mz: u32,
 }

@@ -756,8 +756,6 @@ fn run_lint(
     }
     #[cfg(feature = "ensure")]
     let probe_crashed = probe_crashed || ensure_crashed;
-    #[cfg(not(feature = "ensure"))]
-    let probe_crashed = probe_crashed;
     let mut report = crate::state::PlaytestReport::crashed_empty();
     // Lint mode is not a run: its status is the lint verdict (a boot
     // crash, no lint finding, or lint findings), not crate::verdict.
