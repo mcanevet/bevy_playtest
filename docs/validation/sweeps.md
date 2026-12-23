@@ -139,8 +139,8 @@ fires informational-only:
 
 Appended to the [campaign lessons list](README.md#cross-cutting-environment-lessons):
 
-1. The harness **natively sandboxes child `HOME`** (symlink tree in
-   `battery.rs`), so preference-writing games are contained with **zero
+1. The harness **natively sandboxes child `HOME`** (fresh cwd/HOME/XDG with a
+   read-through mirror in `battery.rs`), so preference-writing games are contained with **zero
    configuration** — atelier-chess' `$HOME/Library/Application Support/`
    writes never touched the real profile across 20 seeds.
 2. The **pipewire default works headless** for cpAL-based games (crypt's

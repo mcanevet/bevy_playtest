@@ -186,8 +186,8 @@ them (none are harness bugs):
   `playtest` feature, so the tutorial's manual step silently differs from
   what the tool produces (four recorded occurrences; every integration did
   the same manual rename). A docs note is owed upstream in this repo.
-- **Child `HOME` is already sandboxed by the harness** (symlink tree in
-  `battery.rs`), so preference-writing games are contained with zero config —
+- **Child `HOME` is already sandboxed by the harness** (fresh cwd/HOME/XDG with
+  a read-through mirror in `battery.rs`), so preference-writing games are contained with zero config —
   atelier-chess' `$HOME/Library/Application Support/` writes never touched the
   real profile across the 20-seed sweep.
 - **Pipewire default works headless for cpAL-based games** (slay-the-crypt's

@@ -17,7 +17,7 @@
 //!   since `cargo test` executes from the package root), HOME
 //!   EQUALS the cwd (the battery repoints it at the same
 //!   directory), a `./`-relative READ resolves (through the
-//!   symlink tree), and both markers were written.
+//!   read-through mirror), and both markers were written.
 //! - exit 2: cwd still IS the parent's working directory.
 //! - exit 3: HOME was not repointed at the cwd.
 //! - exit 4: cwd-relative reads were blinded by the isolation.
@@ -65,7 +65,7 @@ fn main() {
     std::fs::write("cwd_marker.txt", b"cwd").expect("write cwd-relative marker");
     std::fs::write(cwd.join("home_marker.txt"), b"home").expect("write HOME-resolved marker");
     // Read-preservation half of the contract: `./`-relative READS
-    // must keep resolving through the symlink tree (the write-
+    // must keep resolving through the read-through mirror (the write-
     // isolation must not blind real games that read `./assets/...`
     // with raw fs calls). The battery runs `cargo test` from the
     // crate root, so `./Cargo.toml` exists in the ORIGINAL cwd and
@@ -73,7 +73,7 @@ fn main() {
     if !std::path::Path::new("./Cargo.toml").exists() {
         eprintln!(
             "cwd_check FAILED: ./Cargo.toml is not readable from the isolated \
-             cwd — the symlink tree did not preserve cwd-relative reads"
+             cwd — the read-through mirror did not preserve cwd-relative reads"
         );
         std::process::exit(4);
     }
