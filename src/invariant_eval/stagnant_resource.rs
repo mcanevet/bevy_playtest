@@ -446,6 +446,79 @@ fn predicate_implies(implied: &Invariant, implying: &Invariant) -> bool {
     }
 }
 
+/// Compute the presentation-only `suppressed_by` links for missed
+/// `resource_check` expectations.
+///
+/// The dependency relation is stratified by a strict canonical order
+/// (deadline, then name), so it is acyclic: equivalent predicates with
+/// distinct names resolve to one canonical root instead of suppressing
+/// each other, and declaration order cannot change the result. A
+/// suppressed finding still exists as a gating failure; suppression
+/// only selects which root is presented as `first_unmet`.
+fn compute_suppressions<'a>(
+    invariants: &'a [Invariant],
+    deadline_missed: &std::collections::HashMap<&str, f64>,
+) -> std::collections::HashMap<&'a str, &'a str> {
+    let missed: Vec<&'a Invariant> = invariants
+        .iter()
+        .filter(|inv| {
+            inv.rule == InvariantRule::ResourceCheck
+                && deadline_missed.contains_key(inv.name.as_str())
+        })
+        .collect();
+    let dominates = |a: &Invariant, b: &Invariant| -> bool {
+        if a.name == b.name || a.resource != b.resource || a.path != b.path {
+            return false;
+        }
+        let (Some(da), Some(db)) = (
+            deadline_missed.get(a.name.as_str()),
+            deadline_missed.get(b.name.as_str()),
+        ) else {
+            return false;
+        };
+        if da > db || !predicate_implies(a, b) {
+            return false;
+        }
+        // Mutual implication on equal deadlines is predicate equivalence;
+        // break the tie by name so there is exactly one canonical root.
+        let mutual = da >= db && predicate_implies(b, a);
+        !mutual || a.name < b.name
+    };
+    let mut out = std::collections::HashMap::new();
+    for inv in &missed {
+        let mut current: &Invariant = inv;
+        loop {
+            let mut best: Option<&Invariant> = None;
+            for cand in &missed {
+                if !dominates(cand, current) {
+                    continue;
+                }
+                let better = match best {
+                    None => true,
+                    Some(prev) => {
+                        let dc = deadline_missed[cand.name.as_str()];
+                        let dp = deadline_missed[prev.name.as_str()];
+                        dc.total_cmp(&dp)
+                            .then_with(|| cand.name.cmp(&prev.name))
+                            .is_lt()
+                    }
+                };
+                if better {
+                    best = Some(cand);
+                }
+            }
+            match best {
+                Some(next) => current = next,
+                None => break,
+            }
+        }
+        if current.name != inv.name {
+            out.insert(inv.name.as_str(), current.name.as_str());
+        }
+    }
+    out
+}
+
 pub(crate) fn audit_resource_checks(
     invariants: &[Invariant],
     watched: &WatchedResources,
@@ -471,6 +544,7 @@ pub(crate) fn audit_resource_checks(
             (!held_in_time).then_some((inv.name.as_str(), deadline_s as f64))
         })
         .collect();
+    let suppressions = compute_suppressions(invariants, &deadline_missed);
     let mut entries = Vec::new();
     for inv in invariants.iter().filter(|i| {
         i.rule == InvariantRule::ResourceCheck || i.rule == InvariantRule::StagnantResource
@@ -540,24 +614,9 @@ pub(crate) fn audit_resource_checks(
                         ),
                         None => "the predicate never held".to_string(),
                     };
-                    let suppressed_by = invariants
-                        .iter()
-                        .filter(|other| {
-                            other.name != inv.name
-                                && other.rule == InvariantRule::ResourceCheck
-                                && other.resource == inv.resource
-                                && other.path == inv.path
-                                && deadline_missed.get(other.name.as_str()).is_some_and(
-                                    |other_deadline| *other_deadline <= deadline_s as f64,
-                                )
-                                && predicate_implies(other, inv)
-                        })
-                        .min_by(|a, b| {
-                            deadline_missed[a.name.as_str()]
-                                .total_cmp(&deadline_missed[b.name.as_str()])
-                                .then_with(|| a.name.cmp(&b.name))
-                        })
-                        .map(|other| other.name.clone());
+                    let suppressed_by = suppressions
+                        .get(inv.name.as_str())
+                        .map(|root| (*root).to_string());
                     entries.push(crate::state::ViolationEntry {
                         rule: crate::rules::Rule::ResourceCheck.into(),
                         target: inv.name.clone(),
@@ -645,4 +704,185 @@ pub(crate) fn audit_resource_checks(
         }
     }
     entries
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::enums::PlaytestStatus;
+
+    fn resource_ge(name: &str, value: f64, deadline_s: f32) -> Invariant {
+        serde_json::from_value(serde_json::json!({
+            "name": name,
+            "rule": "resource_check",
+            "resource": "Progress",
+            "path": "stage",
+            "check": "ge",
+            "value": value,
+            "eventually_s": deadline_s,
+        }))
+        .expect("valid invariant")
+    }
+
+    fn audit(invariants: &[Invariant]) -> Vec<(String, Option<String>)> {
+        let mut watched = WatchedResources::default();
+        for inv in invariants {
+            watched.matched.insert(inv.name.clone());
+        }
+        super::audit_resource_checks(invariants, &watched, 60, 360)
+            .into_iter()
+            .map(|e| (e.target, e.suppressed_by))
+            .collect()
+    }
+
+    fn verdict_for(invariants: &[Invariant]) -> PlaytestStatus {
+        let mut watched = WatchedResources::default();
+        for inv in invariants {
+            watched.matched.insert(inv.name.clone());
+        }
+        let entries = super::audit_resource_checks(invariants, &watched, 60, 360);
+        crate::verdict::classify(
+            &crate::verdict::OutcomeInputs::default(),
+            &entries,
+            crate::verdict::Escalation::default(),
+        )
+        .status
+    }
+
+    #[test]
+    fn equivalent_predicates_distinct_names_have_one_canonical_root() {
+        let invariants = vec![
+            resource_ge("entered", 1.0, 3.0),
+            resource_ge("confirmed", 1.0, 3.0),
+        ];
+        let entries = audit(&invariants);
+        let roots: Vec<_> = entries
+            .iter()
+            .filter(|(_, s)| s.is_none())
+            .map(|(t, _)| t.as_str())
+            .collect();
+        assert_eq!(roots, vec!["confirmed"]);
+        let entered = entries.iter().find(|(t, _)| t == "entered").unwrap();
+        assert_eq!(entered.1.as_deref(), Some("confirmed"));
+        assert!(!matches!(verdict_for(&invariants), PlaytestStatus::Pass));
+    }
+
+    #[test]
+    fn equal_deadlines_do_not_form_a_cycle() {
+        let invariants = vec![
+            resource_ge("entered", 1.0, 3.0),
+            resource_ge("moved", 2.0, 3.0),
+        ];
+        let entries = audit(&invariants);
+        assert_eq!(
+            entries,
+            vec![
+                ("entered".to_string(), None),
+                ("moved".to_string(), Some("entered".to_string())),
+            ]
+        );
+        assert!(matches!(
+            verdict_for(&invariants),
+            PlaytestStatus::GameFailure { first_unmet: Some(ref f), .. }
+                if f == "resource_check @ entered"
+        ));
+    }
+
+    #[test]
+    fn declaration_order_does_not_change_suppression() {
+        let forward = vec![
+            resource_ge("entered", 1.0, 3.0),
+            resource_ge("confirmed", 1.0, 3.0),
+            resource_ge("moved", 2.0, 3.0),
+        ];
+        let mut reversed = forward.clone();
+        reversed.reverse();
+        let mut forward_entries = audit(&forward);
+        let mut reversed_entries = audit(&reversed);
+        forward_entries.sort();
+        reversed_entries.sort();
+        assert_eq!(forward_entries, reversed_entries);
+        assert_eq!(verdict_for(&forward), verdict_for(&reversed));
+    }
+
+    #[test]
+    fn three_way_equivalent_group_resolves_to_one_root() {
+        let invariants = vec![
+            resource_ge("zeta", 1.0, 3.0),
+            resource_ge("alpha", 1.0, 3.0),
+            resource_ge("middle", 1.0, 3.0),
+        ];
+        let entries = audit(&invariants);
+        let roots: Vec<_> = entries
+            .iter()
+            .filter(|(_, s)| s.is_none())
+            .map(|(t, _)| t.as_str())
+            .collect();
+        assert_eq!(roots, vec!["alpha"]);
+        for (target, suppressed) in &entries {
+            if target != "alpha" {
+                assert_eq!(suppressed.as_deref(), Some("alpha"));
+            }
+        }
+        assert!(!matches!(verdict_for(&invariants), PlaytestStatus::Pass));
+    }
+
+    #[test]
+    fn three_way_threshold_chain_resolves_to_upstream_root() {
+        let invariants = vec![
+            resource_ge("stage3", 3.0, 3.0),
+            resource_ge("stage2", 2.0, 3.0),
+            resource_ge("stage1", 1.0, 3.0),
+        ];
+        let entries = audit(&invariants);
+        let roots: Vec<_> = entries
+            .iter()
+            .filter(|(_, s)| s.is_none())
+            .map(|(t, _)| t.as_str())
+            .collect();
+        assert_eq!(roots, vec!["stage1"]);
+        assert_eq!(
+            entries
+                .iter()
+                .find(|(t, _)| t == "stage2")
+                .unwrap()
+                .1
+                .as_deref(),
+            Some("stage1")
+        );
+        assert_eq!(
+            entries
+                .iter()
+                .find(|(t, _)| t == "stage3")
+                .unwrap()
+                .1
+                .as_deref(),
+            Some("stage1")
+        );
+    }
+
+    #[test]
+    fn all_expectations_missed_never_produce_pass() {
+        for invariants in [
+            vec![
+                resource_ge("entered", 1.0, 3.0),
+                resource_ge("confirmed", 1.0, 3.0),
+            ],
+            vec![
+                resource_ge("stage1", 1.0, 3.0),
+                resource_ge("stage2", 2.0, 6.0),
+            ],
+            vec![
+                resource_ge("a", 1.0, 1.0),
+                resource_ge("b", 2.0, 2.0),
+                resource_ge("c", 3.0, 3.0),
+            ],
+        ] {
+            let status = verdict_for(&invariants);
+            assert!(
+                matches!(status, PlaytestStatus::GameFailure { .. }),
+                "all-missed must fail, got {status:?}"
+            );
+        }
+    }
 }
