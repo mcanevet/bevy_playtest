@@ -292,6 +292,14 @@ name = "takeover_demo_report_exit"
 path = "src/bin/takeover_demo_report_exit.rs"
 required-features = ["takeover"]
 
+# Test harness parent for the battery rerun integration test: runs a
+# failing game through the battery so the test can capture the printed
+# rerun command and execute it after cleanup.
+[[bin]]
+name = "takeover_demo_battery"
+path = "src/bin/takeover_demo_battery.rs"
+required-features = ["takeover"]
+
 # Prelude-ERROR child for the prelude_errors_gate expected-findings
 # regression: logs an ERROR during the settle prelude and marks ready.
 [[bin]]

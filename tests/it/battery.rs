@@ -951,3 +951,225 @@ fn no_report_outcomes_are_preserved_for_fixture_child() {
         other => panic!("expected Crashed, got {other:?}"),
     }
 }
+
+fn parse_rerun_env(rerun: &str, key: &str) -> String {
+    let marker = format!("{key}='");
+    let start = rerun
+        .find(&marker)
+        .unwrap_or_else(|| panic!("rerun missing {key}: {rerun}"))
+        + marker.len();
+    let end = rerun[start..]
+        .find('\'')
+        .map(|i| start + i)
+        .expect("quoted env value");
+    rerun[start..end].to_string()
+}
+
+fn assert_no_ancestor_symlink(cwd: &std::path::Path) {
+    let cwd_real = std::fs::canonicalize(cwd).expect("canonicalize rerun cwd");
+    let entries = std::fs::read_dir(cwd).expect("read rerun cwd");
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let Ok(target) = std::fs::canonicalize(&path) else {
+            continue;
+        };
+        assert!(
+            !cwd_real.starts_with(&target),
+            "rerun cwd symlink {} resolves to ancestor {} (self-referential loop)",
+            path.display(),
+            target.display()
+        );
+    }
+}
+
+/// The rerun command printed during a battery run must remain
+/// executable after the battery removes its throwaway workdir: it
+/// points at durable scenario/report paths and recreates the battery's
+/// isolated working-directory/environment arrangement.
+#[cfg(unix)]
+#[test]
+fn battery_rerun_command_is_executable_after_cleanup() {
+    let _slot = common::run_slot();
+    let dir = std::env::temp_dir().join(format!(
+        "bevy_playtest_durable_rerun_{}_{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    let scenario_path = dir.join("fail.json");
+    std::fs::write(
+        &scenario_path,
+        r#"{"bot":{"type":"scripted","key_presses":[{"key":"KeyW","frame":1}]},
+            "duration_s":0.1,"tps":60,
+            "invariants":[{"name":"bounds","rule":"nodes_in_bounds",
+                          "min_x":-1.0,"max_x":1.0}]}"#,
+    )
+    .unwrap();
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_takeover_demo_battery"))
+        .env(
+            "BATTERY_TEST_GAME_BINARY",
+            env!("CARGO_BIN_EXE_takeover_demo"),
+        )
+        .env("BATTERY_TEST_SCENARIO_PATH", &scenario_path)
+        .output()
+        .expect("spawn battery harness parent");
+    assert!(
+        out.status.success(),
+        "battery harness failed: status {:?}\nstderr: {}",
+        out.status,
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    let rerun = stderr
+        .lines()
+        .find_map(|line| line.strip_prefix("bevy_playtest: rerun: "))
+        .unwrap_or_else(|| panic!("missing printed rerun command in stderr:\n{stderr}"))
+        .to_string();
+    assert!(
+        !rerun.contains("bevy_playtest_battery_"),
+        "rerun must not reference the deleted throwaway run directory: {rerun}"
+    );
+    assert!(
+        rerun.contains("HOME="),
+        "rerun must recreate env isolation: {rerun}"
+    );
+    assert!(
+        rerun.contains("BEVY_PLAYTEST_SCENARIO="),
+        "rerun must restore the scenario: {rerun}"
+    );
+
+    let rerun_out = std::process::Command::new("sh")
+        .arg("-c")
+        .arg(&rerun)
+        .output()
+        .expect("execute captured rerun command");
+    assert_eq!(
+        rerun_out.status.code(),
+        Some(1),
+        "rerun must reproduce game_failure exit 1\nstdout: {}\nstderr: {}",
+        String::from_utf8_lossy(&rerun_out.stdout),
+        String::from_utf8_lossy(&rerun_out.stderr),
+    );
+
+    let rerun_cwd = std::path::PathBuf::from(parse_rerun_env(&rerun, "HOME"));
+    assert_no_ancestor_symlink(&rerun_cwd);
+    let report_path = std::path::PathBuf::from(parse_rerun_env(&rerun, "BEVY_PLAYTEST_REPORT"));
+    let report: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&report_path).expect("rerun report written"))
+            .expect("rerun report parses");
+    assert!(
+        report["status"].get("game_failure").is_some(),
+        "rerun must reproduce the expected failure: {report}"
+    );
+    assert!(
+        report["violations"]
+            .as_array()
+            .is_some_and(|rows| rows.iter().any(|v| v["rule"] == "nodes_in_bounds")),
+        "rerun report must carry the expected violation: {report}"
+    );
+    if let Some(parent) = report_path.parent() {
+        let _ = std::fs::remove_dir_all(parent);
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Duration-overridden battery runs materialize a resolved scenario
+/// variant. That durable copy must survive battery cleanup and the
+/// captured rerun must execute against it and reproduce the failure.
+#[cfg(all(unix, feature = "tooling"))]
+#[test]
+fn battery_duration_rerun_uses_persisted_variant_after_cleanup() {
+    let _slot = common::run_slot();
+    let dir = std::env::temp_dir().join(format!(
+        "bevy_playtest_duration_rerun_{}_{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    let scenario_path = dir.join("fail.json");
+    std::fs::write(
+        &scenario_path,
+        r#"{"bot":{"type":"scripted","key_presses":[{"key":"KeyW","frame":1}]},
+            "duration_s":10.0,"tps":60,
+            "invariants":[{"name":"bounds","rule":"nodes_in_bounds",
+                          "min_x":-1.0,"max_x":1.0}]}"#,
+    )
+    .unwrap();
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_takeover_demo_battery"))
+        .env(
+            "BATTERY_TEST_GAME_BINARY",
+            env!("CARGO_BIN_EXE_takeover_demo"),
+        )
+        .env("BATTERY_TEST_SCENARIO_PATH", &scenario_path)
+        .env("BATTERY_TEST_DURATION_S", "0.1")
+        .output()
+        .expect("spawn battery harness parent");
+    assert!(
+        out.status.success(),
+        "battery harness failed: status {:?}\nstderr: {}",
+        out.status,
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    let rerun = stderr
+        .lines()
+        .find_map(|line| line.strip_prefix("bevy_playtest: rerun: "))
+        .unwrap_or_else(|| panic!("missing printed rerun command in stderr:\n{stderr}"))
+        .to_string();
+    assert!(
+        !rerun.contains("bevy_playtest_battery_"),
+        "rerun must not reference the deleted throwaway run directory: {rerun}"
+    );
+    let rerun_cwd = std::path::PathBuf::from(parse_rerun_env(&rerun, "HOME"));
+    assert_no_ancestor_symlink(&rerun_cwd);
+    let rerun_scenario =
+        std::path::PathBuf::from(parse_rerun_env(&rerun, "BEVY_PLAYTEST_SCENARIO"));
+    // Delete the caller's original scenario before rerunning: the rerun
+    // must depend only on the persisted resolved variant.
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(
+        rerun_scenario.is_file(),
+        "persisted duration scenario must survive cleanup: {}",
+        rerun_scenario.display()
+    );
+    assert_ne!(
+        rerun_scenario, scenario_path,
+        "duration rerun must target the persisted resolved variant"
+    );
+
+    let rerun_out = std::process::Command::new("sh")
+        .arg("-c")
+        .arg(&rerun)
+        .output()
+        .expect("execute captured rerun command");
+    assert_eq!(
+        rerun_out.status.code(),
+        Some(1),
+        "duration rerun must reproduce game_failure exit 1\nstdout: {}\nstderr: {}",
+        String::from_utf8_lossy(&rerun_out.stdout),
+        String::from_utf8_lossy(&rerun_out.stderr),
+    );
+    let report_path = std::path::PathBuf::from(parse_rerun_env(&rerun, "BEVY_PLAYTEST_REPORT"));
+    let report: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&report_path).expect("rerun report written"))
+            .expect("rerun report parses");
+    assert!(
+        report["status"].get("game_failure").is_some(),
+        "duration rerun must reproduce the expected failure: {report}"
+    );
+    assert!(
+        report["violations"]
+            .as_array()
+            .is_some_and(|rows| rows.iter().any(|v| v["rule"] == "nodes_in_bounds")),
+        "duration rerun report must carry the expected violation: {report}"
+    );
+    if let Some(parent) = report_path.parent() {
+        let _ = std::fs::remove_dir_all(parent);
+    }
+}

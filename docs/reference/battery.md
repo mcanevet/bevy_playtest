@@ -106,6 +106,14 @@ The battery parent owns the supervision boundary for every child:
 - **Fresh save directory:** each child gets its own throwaway cwd,
   `HOME`, and XDG data/config/cache directories (a fresh `save`
   subdirectory) so auto-saves and user config never touch the host.
+- **Durable rerun command:** the printed outcome rerun command is built by
+  the battery parent from durable inputs, not from the throwaway run
+  directory. A duration-overridden scenario variant is persisted under
+  `target/bevy_playtest/rerun-*/scenario.json`, the report destination points
+  into that durable rerun directory (with missing parent directories created),
+  and the command restores the same isolated cwd/`HOME`/XDG arrangement plus
+  seed/params/source-scan/determinism-shim variables. It remains executable
+  after the run's throwaway directory is removed.
 - **Distinguished outcomes:** a controlled takeover run that crashes
   returns `Ok(report)` with `status: crash` and exit code 2 (including
   `Crash{phase:"setup"}` for panics in plugin `finish`/`cleanup` or
