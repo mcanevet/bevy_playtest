@@ -341,7 +341,7 @@ pub(super) fn scripted_mouse_system(
         let (button, release_at) = hold_state.scripted_pending[i];
         if state.frame >= release_at {
             if hold_state.release(button) {
-                writers.click(window, button, ButtonState::Released);
+                writers.click_with_hold(window, button, ButtonState::Released, Some(release_at));
             }
             hold_state.scripted_pending.remove(i);
         } else {
@@ -391,12 +391,11 @@ pub(super) fn scripted_mouse_system(
             // Mixed presence is rejected at load; unreachable here.
             (Some(_), None) | (None, Some(_)) => {}
         }
-        writers.click(window, button, ButtonState::Pressed);
+        let release_frame = state.frame + hold_frames;
+        writers.click_with_hold(window, button, ButtonState::Pressed, Some(release_frame));
         state.metrics.input_count += 1;
         hold_state.press(button);
-        hold_state
-            .scripted_pending
-            .push((button, state.frame + hold_frames));
+        hold_state.scripted_pending.push((button, release_frame));
     }
 }
 

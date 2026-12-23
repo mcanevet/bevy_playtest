@@ -173,8 +173,11 @@ advanced or opt-in (see [Architecture](../ARCHITECTURE.md)).
   channel, not game intent: a game reading only raw messages
   legitimately ignores it, and a reader disabled by the game's own
   logic still shows `delivered` on the channel. `consumed_frame` is
-  stamped separately from the game-side `InputConsumptionWitness`.
-  Final-frame presses resolve `delivered` on that frame like any other.
+  stamped separately from the game-side `InputConsumptionWitness` onto
+  the current active, unconsumed press for that code; repeated calls in
+  a hold are idempotent and calls after release/expiry or for unknown
+  codes remain unresolved. Final-frame presses resolve `delivered` on
+  that frame like any other.
 - **Unconsumed messages** — informational, never gating,
   always-on: a game-owned `Message` channel the game WRITES but
   nothing READS — dead wiring between systems (the structural

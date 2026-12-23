@@ -162,6 +162,14 @@
     `input_undelivered` violation per undelivered `code` — it never
     gates (a game reading only raw messages legitimately ignores the
     channel; the trace reports the channel fact, not game intent)
+  - `consumed_frame` is stamped from the game-side
+    `InputConsumptionWitness` only for the most recent press of that
+    `code` that is still inside its active interval `[frame, release)`
+    and not yet consumed. Repeated calls during the same acknowledged
+    hold are idempotent; consumption after release/expiry or for an
+    unknown code is unresolved and absent. Overlapping same-code
+    multi-bot presses resolve to the most recent press (author/trace
+    order), never retroactively to an older ignored press
   - `unresolved` — the check frame never ran; delivery unknown, honestly
   Scope: the trace resolves against the engine channel the harness
   seeds, never against game message readers. A game whose reader is

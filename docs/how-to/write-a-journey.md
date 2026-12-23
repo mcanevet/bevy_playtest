@@ -54,8 +54,8 @@ In the same movement system that consumes the command, also record the
 per-command consumed tick through the game-side witness resource. Insert
 it in your plugin (for example
 `app.init_resource::<bevy_playtest::report::InputConsumptionWitness>()`);
-the harness stamps the current frame onto the matching `input_trace`
-entry:
+the harness stamps the current frame onto the active `input_trace` press
+entry for that code:
 
 ```rust
 fn move_actor(
@@ -72,6 +72,27 @@ fn move_actor(
 
 The fixture extension does this under its `playtest` feature. Consumption
 is never inferred from `ButtonInput` alone.
+
+Attribution semantics:
+
+- Each injected press has an active interval from its injection frame
+  until its scheduled release frame (exclusive). `consume(code)` only
+  stamps the most recent press for `code` emitted at or before the
+  current frame, and only while that press is still active and
+  unconsumed.
+- Repeated `consume(code)` calls during the same acknowledged hold are
+  idempotent and keep the first `consumed_frame`. They never spill over
+  onto an older ignored or expired press. After a release and repress,
+  the new press is a separate command with its own `consumed_frame`.
+- Consumption after the press's active interval has ended (release or
+  expiry), or for a code with no matching harness press, is unresolved
+  and leaves `consumed_frame` absent; it is not attributed to an older
+  command.
+- The witness identifies commands by `code` only. When multiple bots
+  press the same code in overlapping intervals, the most recent press
+  owns consumption for that code (trace/author order is the tie-break);
+  older overlapping presses stay unconsumed. Use distinct per-player
+  codes if you need per-player consumption evidence.
 
 Advance only by `+1`, so `stage = 2` implies `stage = 1` happened first.
 Input injection runs in `PreUpdate` before Bevy's `InputSystems` (with
@@ -183,6 +204,7 @@ intact.
 Read the report's `input_trace` to distinguish the emitted tick (`frame`),
 the translated tick (`translated_frame` on `ButtonInput`) and the
 game-side consumed witness tick (`consumed_frame`, from
-`InputConsumptionWitness`), never inferring consumption from
-`ButtonInput` alone. `PlaytestProgress.stage` remains the gameplay
-milestone witness; the two witnesses answer different questions.
+`InputConsumptionWitness`, stamped only while the matching press is
+active), never inferring consumption from `ButtonInput` alone.
+`PlaytestProgress.stage` remains the gameplay milestone witness; the two
+witnesses answer different questions.
