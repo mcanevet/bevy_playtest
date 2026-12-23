@@ -20,9 +20,11 @@ bevy_playtest: rerun: BEVY_PLAYTEST_SCENARIO='...' ... '/path/to/game'
 - `outcome` is `pass`, `game_failure`, `crash`, `config_rejected`, or
   `inconclusive`.
 - `first_unmet` is the earliest independent gating expectation, formatted
-  `rule @ target`. A later miss marked `suppressed_by` in the report is a
-  dependent miss (for example `moved` when `entered` was never witnessed); do
-  not debug it separately.
+  `rule @ target`. A miss marked `suppressed_by` in the report is a
+  dependent miss under the sound same-deadline predicate implication rule
+  (for example a stronger threshold missed at the same deadline as a weaker
+  missed threshold); do not debug it separately. Cross-deadline misses are
+  independent and each remains gating.
 - `observed` is the finding detail or outcome reason.
 - `tick` is the tick at which the finding became established (or the final
   frame for crash/inconclusive). A missed `eventually_s` deadline is

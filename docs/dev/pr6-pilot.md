@@ -55,19 +55,20 @@ Committed in `fixtures/thetawave/tests/playtest.rs` (fork branch
   only the pinned informational camera-dithering `log_warn` appears.
 - **passive** — passive scripted bot with no inputs. Outcome:
   `GameFailure`, `first_unmet = resource_check @ entered`; `moved` is
-  present with `suppressed_by = entered`; no unrelated gating finding;
-  evidence available; run reaches the last deadline (660 frames at 11 s).
+  present as an independent gating miss (different deadlines, so no sound
+  suppression); no unrelated gating finding; evidence available; run
+  reaches the last deadline (660 frames at 11 s).
 - **wrong-key** — KeyQ (unbound in thetawave's committed `input.ron`)
   substituted for the real entry sequence, later KeyD still delivered.
   Outcome: same accepted failure as passive (`first_unmet =
-  resource_check @ entered`, dependent `moved` suppressed, no other
-  gating finding, evidence available, reaches the last deadline).
+  resource_check @ entered`, `moved` independent, no other gating
+  finding, evidence available, reaches the last deadline).
 
 The control checker rejects ambiguous outcomes (`Inconclusive`, `Crash`,
 `ConfigRejected`, missing report/evidence), non-`GameFailure` statuses,
-unrelated gating findings, a second independent gating miss, or a missing
-`suppressed_by` link. Expected-failure runs are asserted to run to the
-last deadline rather than end early.
+unrelated gating findings, or an unexpected gating-miss count (the two
+cross-deadline journey misses are independent). Expected-failure runs are
+asserted to run to the last deadline rather than end early.
 
 ## One-time broken-movement regression (honest evidence)
 

@@ -200,29 +200,44 @@ fn finalize_input_deliveries(
     }
 }
 
-/// Whether every declared resource/component invariant has been witnessed
-/// at least once. Validation rejects other rule kinds when
+/// Whether every declared resource/component invariant has a witness
+/// within its authored deadline. Validation rejects other rule kinds when
 /// `end_when_all_witnessed` is enabled, so this list is exhaustive there.
-fn all_required_invariants_witnessed(world: &bevy_ecs::world::World, scenario: &Scenario) -> bool {
+fn all_required_invariants_witnessed_in_time(
+    world: &bevy_ecs::world::World,
+    scenario: &Scenario,
+) -> bool {
     if scenario.invariants.is_empty() {
         return false;
     }
     let resources = world.get_resource::<crate::invariant_eval::WatchedResources>();
     let components = world.get_resource::<crate::invariant_eval::WatchedInvariants>();
-    scenario.invariants.iter().all(|inv| match inv.rule {
-        crate::enums::InvariantRule::ResourceCheck => {
-            resources.is_some_and(|w| w.first_held_frame.contains_key(&inv.name))
+    scenario.invariants.iter().all(|inv| {
+        let first_held = match inv.rule {
+            crate::enums::InvariantRule::ResourceCheck => {
+                resources.and_then(|w| w.first_held_frame.get(&inv.name).copied())
+            }
+            crate::enums::InvariantRule::ComponentCheck => {
+                components.and_then(|w| w.first_held_frame.get(&inv.name).copied())
+            }
+            _ => return false,
+        };
+        let Some(frame) = first_held else {
+            return false;
+        };
+        match inv.eventually_s {
+            Some(deadline_s) => {
+                frame <= crate::invariant_eval::deadline_frame(deadline_s, u64::from(scenario.tps))
+            }
+            None => true,
         }
-        crate::enums::InvariantRule::ComponentCheck => {
-            components.is_some_and(|w| w.first_held_frame.contains_key(&inv.name))
-        }
-        _ => false,
     })
 }
 
-/// Whether every scheduled scripted input (including hold/repeat tails)
-/// has been delivered by `frame`.
-fn scheduled_inputs_delivered(scenario: &Scenario, frame: u64) -> bool {
+/// Whether the authored timeline (including hold and repeat tails) has
+/// reached its scheduled end by `frame`. This is only the scheduling
+/// condition; delivery is checked separately from the input trace.
+fn scheduled_input_horizon_reached(scenario: &Scenario, frame: u64) -> bool {
     let mut last = 0u64;
     let mut any = false;
     let mut note = |at: u64| {
@@ -257,6 +272,69 @@ fn scheduled_inputs_delivered(scenario: &Scenario, frame: u64) -> bool {
         }
     }
     !any || frame >= last
+}
+
+/// Whether every scheduled press/click was actually emitted and observed
+/// as delivered on the engine channel, and the full scheduled timeline
+/// (including hold/repeat tails) has elapsed. Scheduled-but-undelivered
+/// inputs must not satisfy early completion.
+fn scheduled_inputs_delivered(
+    scenario: &Scenario,
+    frame: u64,
+    trace: &[crate::state::InputTraceEntry],
+) -> bool {
+    if !scheduled_input_horizon_reached(scenario, frame) {
+        return false;
+    }
+    let mut delivered: std::collections::HashMap<(u64, &'static str, String), usize> =
+        std::collections::HashMap::new();
+    for entry in trace {
+        if entry.status == crate::state::InputDeliveryStatus::Delivered {
+            let kind = if entry.kind == "key" {
+                "key"
+            } else if entry.kind == "mouse_button" {
+                "mouse_button"
+            } else {
+                continue;
+            };
+            *delivered
+                .entry((entry.frame, kind, entry.code.clone()))
+                .or_insert(0) += 1;
+        }
+    }
+    let mut consume = |frame: u64, kind: &'static str, code: String| -> bool {
+        let Some(count) = delivered.get_mut(&(frame, kind, code)) else {
+            return false;
+        };
+        if *count == 0 {
+            return false;
+        }
+        *count -= 1;
+        true
+    };
+    for bot in scenario.effective_bots() {
+        for kp in &bot.key_presses {
+            let Some(canonical) = crate::scenario::normalize_key_name(&kp.key) else {
+                return false;
+            };
+            let Some(code) = keycode_from_canonical(canonical) else {
+                return false;
+            };
+            if !consume(kp.frame, "key", format!("{code:?}")) {
+                return false;
+            }
+        }
+        for click in &bot.mouse_clicks {
+            let Some(button) = mouse_button_from_canonical(&click.button) else {
+                continue;
+            };
+            let code = format!("{button:?}").to_ascii_lowercase();
+            if !consume(click.frame, "mouse_button", code) {
+                return false;
+            }
+        }
+    }
+    true
 }
 
 /// State resource tracking the current run.
@@ -1708,6 +1786,7 @@ impl<'a> RunCtx<'a> {
             tps,
             oracles,
             record_digest,
+            input_trace,
             #[cfg(feature = "input-readers")]
             lw_declared,
             #[cfg(feature = "input-readers")]
@@ -2083,8 +2162,8 @@ impl<'a> RunCtx<'a> {
             }
         }
         if scenario.end_when_all_witnessed
-            && all_required_invariants_witnessed(app.world(), scenario)
-            && scheduled_inputs_delivered(scenario, frame)
+            && all_required_invariants_witnessed_in_time(app.world(), scenario)
+            && scheduled_inputs_delivered(scenario, frame, input_trace)
         {
             let complete_at = *witness_complete_at.get_or_insert(frame);
             let window_frames = crate::scenario::seconds_to_ticks_ceil(
