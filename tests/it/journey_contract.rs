@@ -249,6 +249,46 @@ fn expected_failure_runs_to_last_deadline_and_suppresses_dependent_miss() {
     );
 }
 
+#[test]
+fn equivalent_missed_expectations_do_not_suppress_each_other_to_pass() {
+    let _slot = common::run_slot();
+    let scenario = scenario(
+        r#"{
+          "name": "journey_contract_equivalent_miss",
+          "bot": {"type": "scripted", "passive": true},
+          "tps": 60,
+          "duration_s": 0.6,
+          "liveness": {"timeout_s": 0.6},
+          "invariants": [
+            {"name": "entered", "rule": "resource_check", "resource": "Progress",
+             "path": "stage", "check": "ge", "value": 1, "eventually_s": 0.1},
+            {"name": "confirmed", "rule": "resource_check", "resource": "Progress",
+             "path": "stage", "check": "ge", "value": 1, "eventually_s": 0.1}
+          ]
+        }"#,
+    );
+    let mut app = app_with(0, None);
+    let report = run_scenario(&mut app, &scenario).expect("run completes");
+    match &report.status {
+        PlaytestStatus::GameFailure { first_unmet, .. } => {
+            assert_eq!(first_unmet.as_deref(), Some("resource_check @ confirmed"))
+        }
+        other => panic!("equivalent missed expectations must fail, got {other:?}"),
+    }
+    let entered = report
+        .violations
+        .iter()
+        .find(|v| v.rule == "resource_check" && v.target == "entered")
+        .expect("entered miss present");
+    let confirmed = report
+        .violations
+        .iter()
+        .find(|v| v.rule == "resource_check" && v.target == "confirmed")
+        .expect("confirmed miss present");
+    assert_eq!(entered.suppressed_by.as_deref(), Some("confirmed"));
+    assert_eq!(confirmed.suppressed_by, None);
+}
+
 fn twin_is_valid(report: &PlaytestReport, expected_first: &str) -> bool {
     let expected = format!("resource_check @ {expected_first}");
     let first_ok = matches!(

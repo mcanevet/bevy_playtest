@@ -160,8 +160,11 @@ intact.
 - **Dependent misses.** When `entered` is missed, `moved` is necessarily
   missed too. The harness reports the later miss with
   `suppressed_by: "entered"` instead of treating it as a second
-  independent finding; only the root miss counts toward `first_unmet`
-  and the gating finding count.
+  independent finding; only the canonical root miss counts toward
+  `first_unmet` and the gating finding count. Equivalent predicates
+  under distinct names resolve to one canonical root (deadline, then
+  name), so declaration order cannot create a cycle, and a suppressed
+  finding never erases the gating failure.
 - **No unrelated gating findings.** Any ERROR log, panic, non-finite
   transform, vacuity or other gating invariant finding fails the control
   even if the expected miss is present. World-scale heuristics (runaway,

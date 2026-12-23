@@ -127,10 +127,9 @@ pub fn classify(
         };
     }
 
-    let gating: Vec<&ViolationEntry> = findings
-        .iter()
-        .filter(|f| escalation.gates(f) && f.suppressed_by.is_none())
-        .collect();
+    // Suppression is presentation-only: any gating finding fails the run,
+    // even if a dependency link marks it non-independent.
+    let gating: Vec<&ViolationEntry> = findings.iter().filter(|f| escalation.gates(f)).collect();
     let fail = !gating.is_empty();
     if !fail {
         return Verdict {
@@ -138,7 +137,12 @@ pub fn classify(
             inconclusive_reason,
         };
     }
-    let first = gating.first().copied().or_else(|| findings.first());
+    let first = gating
+        .iter()
+        .copied()
+        .find(|f| f.suppressed_by.is_none())
+        .or_else(|| gating.first().copied())
+        .or_else(|| findings.first());
     let (first_unmet, tick, observed) = match first {
         Some(f) => (
             Some(format!("{} @ {}", f.rule, f.target)),
@@ -291,5 +295,21 @@ mod tests {
             _ => unreachable!(),
         }
         assert!(classify(&inputs, &[], PLAIN).status.is_pass());
+    }
+
+    #[test]
+    fn all_gating_suppressed_still_fails() {
+        let mut a = finding(Rule::ResourceCheck);
+        a.target = "entered".into();
+        a.suppressed_by = Some("confirmed".into());
+        let mut b = finding(Rule::ResourceCheck);
+        b.target = "confirmed".into();
+        b.suppressed_by = Some("entered".into());
+        let verdict = run(&[a, b]);
+        assert!(
+            verdict.status.is_game_failure(),
+            "suppression must not erase gating failures: {:?}",
+            verdict.status
+        );
     }
 }
