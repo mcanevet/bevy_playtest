@@ -74,6 +74,11 @@ for `cargo test` integration:
   load — exit 3 with a rejection-skeleton report; the reason is read
   from the artifact, and `Ok(report)` always means the game ran and
   produced a report, including a `Crash`/`Crash{phase:"setup"}` report),
+  `ReportExitMismatch` (the child wrote a report whose status
+  contradicts its process exit — wrong exit code, exit 3 without a
+  `ConfigRejected` status, or a fatal signal/abort after writing the
+  report; the parsed report is retained as evidence via
+  `BatteryError::report()` and the run is never accepted as clean),
   `GpuMissing` (bevy_render found no GPU adapter — headless-CI
   hosts without a software rasterizer; see
   [the headless-CI how-to](../how-to/headless-ci-gpu.md)), and
@@ -102,7 +107,7 @@ The battery parent owns the supervision boundary for every child:
   `HOME`, and XDG data/config/cache directories (a fresh `save`
   subdirectory) so auto-saves and user config never touch the host.
 - **Distinguished outcomes:** a controlled takeover run that crashes
-  returns `Ok(report)` with `status: crash` (including
+  returns `Ok(report)` with `status: crash` and exit code 2 (including
   `Crash{phase:"setup"}` for panics in plugin `finish`/`cleanup` or
   setup); a clean exit with no report is `NoReport`; a nonzero/signal
   death with no report is `Crashed` (or `GpuMissing` when the retained
@@ -110,6 +115,18 @@ The battery parent owns the supervision boundary for every child:
   stay `ReportParse`/`Spawn`/`Timeout`/`Sweep`. Panics that happen
   before the takeover owns setup (for example in plugin `build`) cannot
   write a report, so their stderr text is still preserved for diagnosis.
+- **Exit-status/report-status consistency matrix:** a completed run is
+  accepted only when the child exited normally with the exact exit code
+  its report status mandates (`Pass`→0, `GameFailure`→1, `Crash`→2,
+  `ConfigRejected`→3, `Inconclusive`→4). `ConfigRejected` is surfaced as
+  `BatteryError::ConfigRejected` with the artifact's reason; any other
+  mismatch — a reported status paired with another exit code, or a
+  fatal signal/abort after a report was written — is
+  `BatteryError::ReportExitMismatch`, an infrastructure failure that
+  retains the parsed report as evidence (`BatteryError::report()`) and
+  can never be accepted by `run_and_expect_clean` or the other
+  assertion helpers. Missing-report behavior is unchanged
+  (`NoReport`/`Crashed`/`GpuMissing`).
 
 ## Plugins
 
