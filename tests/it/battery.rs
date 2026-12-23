@@ -730,3 +730,224 @@ fn unrepresentable_battery_timeout_is_rejected_not_disabled() {
         other => panic!("expected InvalidTimeout, got {other:?}"),
     }
 }
+
+struct FixtureEnv;
+
+impl FixtureEnv {
+    fn set(kind: &str, exit_code: Option<i32>, abort: bool) -> Self {
+        // SAFETY: test env mutation, serialized by the run slot.
+        unsafe {
+            std::env::set_var("BATTERY_TEST_REPORT_KIND", kind);
+            match exit_code {
+                Some(code) => std::env::set_var("BATTERY_TEST_EXIT_CODE", code.to_string()),
+                None => std::env::remove_var("BATTERY_TEST_EXIT_CODE"),
+            }
+            if abort {
+                std::env::set_var("BATTERY_TEST_ABORT", "1");
+            } else {
+                std::env::remove_var("BATTERY_TEST_ABORT");
+            }
+        }
+        Self
+    }
+}
+
+impl Drop for FixtureEnv {
+    fn drop(&mut self) {
+        // SAFETY: test env mutation, serialized by the run slot.
+        unsafe {
+            std::env::remove_var("BATTERY_TEST_REPORT_KIND");
+            std::env::remove_var("BATTERY_TEST_EXIT_CODE");
+            std::env::remove_var("BATTERY_TEST_ABORT");
+        }
+    }
+}
+
+fn run_fixture(
+    kind: &str,
+    exit_code: Option<i32>,
+    abort: bool,
+) -> Result<bevy_playtest::report::PlaytestReport, BatteryError> {
+    let _env = FixtureEnv::set(kind, exit_code, abort);
+    run_with_config(&BatteryConfig {
+        seed_override: None,
+        binary: env!("CARGO_BIN_EXE_takeover_demo_report_exit").to_string(),
+        scenario: BUILTIN_BATTERY.to_string(),
+        timeout_secs: 30,
+        params_override: None,
+    })
+}
+
+#[test]
+fn report_exit_consistency_accepts_matching_outcomes() {
+    let _slot = common::run_slot();
+    use bevy_playtest::report::PlaytestStatus;
+
+    let pass = run_fixture("pass", None, false).expect("pass report with exit 0 is consistent");
+    assert_eq!(pass.status, PlaytestStatus::Pass);
+
+    let failure = run_fixture("game_failure", None, false)
+        .expect("game_failure report with exit 1 is consistent");
+    assert!(failure.status.is_game_failure());
+
+    let crash = run_fixture("crash", None, false).expect("crash report with exit 2 is consistent");
+    assert!(crash.status.is_crash());
+
+    let inconclusive = run_fixture("inconclusive", None, false)
+        .expect("inconclusive report with exit 4 is consistent");
+    assert!(inconclusive.status.is_inconclusive());
+
+    let err = run_fixture("config_rejected", None, false)
+        .expect_err("config rejection stays a distinct infrastructure error");
+    match err {
+        BatteryError::ConfigRejected { reason, exit_code } => {
+            assert_eq!(exit_code, Some(3));
+            assert!(reason.contains("fixture config rejection"), "{reason}");
+        }
+        other => panic!("expected ConfigRejected, got {other:?}"),
+    }
+}
+
+#[test]
+fn report_exit_consistency_rejects_mismatches_and_retains_report() {
+    let _slot = common::run_slot();
+    use bevy_playtest::report::PlaytestStatus;
+
+    let cases = [
+        ("pass", 1, PlaytestStatus::Pass, 0),
+        ("pass", 3, PlaytestStatus::Pass, 0),
+        (
+            "game_failure",
+            0,
+            PlaytestStatus::GameFailure {
+                first_unmet: None,
+                tick: None,
+                observed: None,
+                last_input: None,
+            },
+            1,
+        ),
+        (
+            "crash",
+            0,
+            PlaytestStatus::Crash {
+                phase: "run".to_string(),
+                message: Some("fixture crash".to_string()),
+                location: None,
+            },
+            2,
+        ),
+        (
+            "inconclusive",
+            0,
+            PlaytestStatus::Inconclusive {
+                reason: "fixture inconclusive".to_string(),
+            },
+            4,
+        ),
+        (
+            "config_rejected",
+            0,
+            PlaytestStatus::ConfigRejected {
+                errors: vec!["fixture config rejection".to_string()],
+            },
+            3,
+        ),
+    ];
+    for (kind, actual_exit, expected_status, expected_code) in cases {
+        let err = run_fixture(kind, Some(actual_exit), false)
+            .expect_err("inconsistent report/exit pair must be rejected");
+        match &err {
+            BatteryError::ReportExitMismatch {
+                expected_exit_code,
+                exit_code,
+                signal,
+                report,
+            } => {
+                assert_eq!(*expected_exit_code, expected_code, "{kind}");
+                assert_eq!(*exit_code, Some(actual_exit), "{kind}");
+                assert_eq!(*signal, None, "{kind}");
+                assert_eq!(report.status, expected_status, "{kind}");
+            }
+            other => panic!("{kind}: expected ReportExitMismatch, got {other:?}"),
+        }
+        assert_eq!(
+            err.report().map(|r| &r.status),
+            Some(&expected_status),
+            "{kind}: parsed report must be retained as evidence"
+        );
+    }
+
+    // A passing report followed by an abort/fatal signal is never clean.
+    let err = run_fixture("pass", None, true)
+        .expect_err("passing report followed by abort must be rejected");
+    match &err {
+        BatteryError::ReportExitMismatch {
+            expected_exit_code,
+            exit_code,
+            signal,
+            report,
+        } => {
+            assert_eq!(*expected_exit_code, 0);
+            assert_eq!(*exit_code, None);
+            #[cfg(unix)]
+            assert!(signal.is_some(), "abort must surface as a fatal signal");
+            let _ = (signal, exit_code);
+            assert_eq!(report.status, PlaytestStatus::Pass);
+        }
+        other => panic!("expected ReportExitMismatch, got {other:?}"),
+    }
+    assert_eq!(err.report().map(|r| &r.status), Some(&PlaytestStatus::Pass));
+}
+
+#[test]
+fn run_and_expect_clean_rejects_inconsistent_report_exit() {
+    let _slot = common::run_slot();
+    let _env = FixtureEnv::set("pass", Some(1), false);
+    let result = std::panic::catch_unwind(|| {
+        bevy_playtest::battery::run_and_expect_clean(
+            env!("CARGO_BIN_EXE_takeover_demo_report_exit"),
+            BUILTIN_BATTERY,
+        );
+    });
+    let panic = result.expect_err("clean assertion must not accept a mismatch");
+    let msg = panic
+        .downcast_ref::<String>()
+        .map(String::as_str)
+        .or_else(|| panic.downcast_ref::<&str>().copied())
+        .unwrap_or("<non-string panic>");
+    assert!(msg.contains("terminated inconsistently"), "{msg}");
+    assert!(msg.contains("retained as evidence"), "{msg}");
+}
+
+#[test]
+fn no_report_outcomes_are_preserved_for_fixture_child() {
+    let _slot = common::run_slot();
+    let clean =
+        run_fixture("none", Some(0), false).expect_err("clean exit without report stays NoReport");
+    match clean {
+        BatteryError::NoReport { exit_code } => assert_eq!(exit_code, Some(0)),
+        other => panic!("expected NoReport, got {other:?}"),
+    }
+    let crashed =
+        run_fixture("none", Some(7), false).expect_err("nonzero exit without report stays Crashed");
+    match crashed {
+        BatteryError::Crashed { exit_code, signal } => {
+            assert_eq!(exit_code, Some(7));
+            assert_eq!(signal, None);
+        }
+        other => panic!("expected Crashed, got {other:?}"),
+    }
+    let aborted =
+        run_fixture("none", None, true).expect_err("signal death without report stays Crashed");
+    match aborted {
+        BatteryError::Crashed { exit_code, signal } => {
+            assert_eq!(exit_code, None);
+            #[cfg(unix)]
+            assert!(signal.is_some());
+            #[cfg(not(unix))]
+            let _ = signal;
+        }
+        other => panic!("expected Crashed, got {other:?}"),
+    }
+}

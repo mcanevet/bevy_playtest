@@ -377,6 +377,19 @@ pub enum BatteryError {
         reason: String,
         exit_code: Option<i32>,
     },
+    /// The child wrote a parseable report whose status does not match
+    /// how the process terminated: an exit code other than the one its
+    /// `PlaytestStatus` mandates (including exit 3 paired with a
+    /// non-`ConfigRejected` status), or a fatal signal/abort after the
+    /// report was written. The parsed report is retained as evidence
+    /// (accessible through [`BatteryError::report`]) and the run is
+    /// never accepted as clean.
+    ReportExitMismatch {
+        expected_exit_code: i32,
+        exit_code: Option<i32>,
+        signal: Option<i32>,
+        report: Box<PlaytestReport>,
+    },
     /// The seed sweep failed on infrastructure (a member run that
     /// errored before producing a report), not on a game finding.
     Sweep(String),
@@ -428,6 +441,19 @@ impl std::fmt::Display for BatteryError {
                      and never ran: {reason}"
                 )
             }
+            Self::ReportExitMismatch {
+                expected_exit_code,
+                exit_code,
+                signal,
+                report,
+            } => write!(
+                f,
+                "game wrote a {} report (which requires exit code \
+                 {expected_exit_code}) but terminated inconsistently \
+                 (exit code {exit_code:?}, signal {signal:?}) — the report \
+                 is retained as evidence and the run is not accepted",
+                report.status
+            ),
             Self::Sweep(e) => {
                 write!(f, "seed sweep infrastructure failure: {e}")
             }
@@ -435,7 +461,64 @@ impl std::fmt::Display for BatteryError {
     }
 }
 
+impl BatteryError {
+    /// The parsed child report retained as evidence for an inconsistent
+    /// exit-status/report-status outcome, when one was available.
+    pub fn report(&self) -> Option<&PlaytestReport> {
+        match self {
+            Self::ReportExitMismatch { report, .. } => Some(report),
+            _ => None,
+        }
+    }
+}
+
 impl std::error::Error for BatteryError {}
+
+/// Enforce the child exit-status / report-status consistency matrix.
+///
+/// A normal exit whose code equals the report's status exit code is the
+/// only accepted outcome (with `ConfigRejected` mapped to the distinct
+/// infrastructure error carrying the artifact's reason). A fatal signal
+/// or any other exit code after a report was written is an
+/// infrastructure failure that retains the parsed report as evidence.
+fn reconcile_report_exit_status(
+    report: PlaytestReport,
+    exit_code: Option<i32>,
+    signal: Option<i32>,
+) -> Result<PlaytestReport, BatteryError> {
+    if report.status.is_config_rejected() {
+        if signal.is_none() && exit_code == Some(crate::plugin::exit_code::CONFIG_REJECTED) {
+            let reason = match &report.status {
+                crate::enums::PlaytestStatus::ConfigRejected { errors } => errors
+                    .first()
+                    .cloned()
+                    .unwrap_or_else(|| "unknown config rejection".to_string()),
+                _ => report
+                    .error
+                    .clone()
+                    .unwrap_or_else(|| "unknown config rejection".to_string()),
+            };
+            return Err(BatteryError::ConfigRejected { reason, exit_code });
+        }
+        return Err(BatteryError::ReportExitMismatch {
+            expected_exit_code: crate::plugin::exit_code::CONFIG_REJECTED,
+            exit_code,
+            signal,
+            report: Box::new(report),
+        });
+    }
+    let expected_exit_code = report.status.exit_code();
+    if signal.is_none() && exit_code == Some(expected_exit_code) {
+        Ok(report)
+    } else {
+        Err(BatteryError::ReportExitMismatch {
+            expected_exit_code,
+            exit_code,
+            signal,
+            report: Box::new(report),
+        })
+    }
+}
 
 /// A unique per-run temp-directory path (not yet created).
 ///
@@ -863,36 +946,16 @@ pub(crate) fn run_with_duration(
             }
         }
     })?;
-    let mut report: PlaytestReport =
+    let report: PlaytestReport =
         serde_json::from_slice(&bytes).map_err(|e| BatteryError::ReportParse(e.to_string()))?;
-
-    // Config-rejection classification: an exit-3 child whose report is
-    // the `takeover_config` ConfigRejected skeleton was REJECTED before
-    // any run — the game never executed, so returning `Ok(report)`
-    // would hand the caller a "verdict" with zero frames: a rejected
-    // scenario BELIEVED TO HAVE RUN is
-    // the worst repro failure mode (the params doctrine). Surface
-    // it as a distinct infrastructure error carrying the
-    // skeleton's own reason, read from the artifact — the battery
-    // says exactly why no run happened without parsing stderr.
-    if status.code() == Some(crate::plugin::exit_code::CONFIG_REJECTED)
-        && report.harness_mode == "takeover_config"
-    {
-        let reason = match &report.status {
-            crate::enums::PlaytestStatus::ConfigRejected { errors } => errors
-                .first()
-                .cloned()
-                .unwrap_or_else(|| "unknown config rejection".to_string()),
-            _ => report
-                .error
-                .clone()
-                .unwrap_or_else(|| "unknown config rejection".to_string()),
-        };
-        return Err(BatteryError::ConfigRejected {
-            reason,
-            exit_code: status.code(),
-        });
-    }
+    #[cfg(unix)]
+    let signal = {
+        use std::os::unix::process::ExitStatusExt;
+        status.signal()
+    };
+    #[cfg(not(unix))]
+    let signal = None;
+    let mut report = reconcile_report_exit_status(report, status.code(), signal)?;
 
     // Shim proof: a preloaded shim that was never called (no marker
     // file) did not intercept anything; do not stamp "intercepted".
