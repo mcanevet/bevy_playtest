@@ -6,10 +6,13 @@ playtest report. Along the way we'll add the harness to the game's
 runs the built-in battery, and watch a bot play the game while oracles
 check it. By the end you'll have a repeatable playtest you can extend.
 
-The integration touches three files — `Cargo.toml`, `src/main.rs`,
-`tests/playtest.rs` — needs no scenario to start, no contract in game
-code, and compiles to zero bevy_playtest code in normal and release
-builds.
+This basic exploratory path touches three files — `Cargo.toml`,
+`src/main.rs`, `tests/playtest.rs` — needs no scenario or game-side
+witness to start, and compiles to zero bevy_playtest code in normal and
+release builds. The stronger journey-contract path, which checks
+game-owned gameplay milestones and input consumption, does require a
+small cfg-gated contract in game code; see [write a required
+journey](../how-to/write-a-journey.md).
 
 ## 1. Add the dependency (self-dev-dependency pattern)
 

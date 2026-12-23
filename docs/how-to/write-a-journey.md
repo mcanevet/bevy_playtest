@@ -35,6 +35,8 @@ Register it in the game's plugin:
 ```rust
 app.register_type::<PlaytestProgress>()
    .init_resource::<PlaytestProgress>();
+#[cfg(feature = "playtest")]
+app.init_resource::<bevy_playtest::report::InputConsumptionWitness>();
 ```
 
 Update it only from the gameplay systems it describes:
@@ -51,27 +53,34 @@ Update it only from the gameplay systems it describes:
   cleanly.
 
 In the same movement system that consumes the command, also record the
-per-command consumed tick through the game-side witness resource. Insert
-it in your plugin (for example
-`app.init_resource::<bevy_playtest::report::InputConsumptionWitness>()`);
-the harness stamps the current frame onto the active `input_trace` press
-entry for that code:
+per-command consumed tick through the game-side witness resource
+(initialized above under `cfg(feature = "playtest")`); the harness stamps
+the current frame onto the matching active `input_trace` press interval
+for that code. Gate the import, parameter, and call on the `playtest`
+feature so normal builds with only the optional dependency still compile:
 
 ```rust
 fn move_actor(
     keys: Res<ButtonInput<KeyCode>>,
-    mut consumption: ResMut<bevy_playtest::report::InputConsumptionWitness>,
+    #[cfg(feature = "playtest")] mut consumption: Option<
+        ResMut<bevy_playtest::report::InputConsumptionWitness>,
+    >,
     // ... actor, progress, motion
 ) {
     if keys.pressed(KeyCode::KeyD) {
-        consumption.consume("KeyD"); // inside the system that consumes it
+        #[cfg(feature = "playtest")]
+        if let Some(witness) = consumption.as_deref_mut() {
+            witness.consume("KeyD"); // inside the system that consumes it
+        }
         // record baseline, apply displacement, advance stage 2
     }
 }
 ```
 
-The fixture extension does this under its `playtest` feature. Consumption
-is never inferred from `ButtonInput` alone.
+The fixture extension (`fixtures/game_menu/src/journey_extension.rs`)
+uses the same feature-gated pattern, and a small consumer fixture in the
+repository compiles this documented pattern with `playtest` off and on
+in CI. Consumption is never inferred from `ButtonInput` alone.
 
 Attribution semantics:
 

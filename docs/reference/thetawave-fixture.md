@@ -130,6 +130,33 @@ instead, not through the frozen declaration list. And because the
 game's background picker uses `rand::thread_rng`, the fixture makes
 no determinism or byte-stability assertions.
 
+## Known historical upstream gameplay bug
+
+A longer evaluation run against this third-party game surfaced a **real
+upstream thetawave bug** (triaged 2026-12-14, before the v0.52 line; not yet
+rerun on v0.52):
+
+- The arena's side barriers sit at `x = ±500` (`arena/barrier.rs`), but the
+  despawn gate at `y = -600` is only 1000 units wide (`arena/gate.rs:20`).
+  Entities that escape past a side wall therefore fall forever without ever
+  touching the gate.
+- The `nodes_in_bounds` oracle flagged this on a longer gameplay run (seed 2):
+  entities `589v39` at `(782.62, -1260.44, 20)` and `644v37` at
+  `(598.54, -1260.44, 20)`, out of bounds and still moving away after 30
+  frames. The first 20-seed audit flagged `nodes_in_bounds` on 3/20 seeds,
+  and the post-fix audit on 1/20 (that audit had 2/20 total gating failures;
+  the other was a `log_warn` case), while 20 × 1200-frame audit runs were too
+  short to reproduce it.
+- The oracle is correct; this is not a harness false alarm. No upstream issue
+  was filed; the suggested fix is to widen the despawn gate or despawn
+  entities past the side walls.
+
+This fixture's committed battery/journey tests exercise the input surface and
+journey witness, not long free-play runs, so they do not assert this bug. It
+is recorded here so the real-world evidence stays visible; rerunning the
+current v0.52 harness on longer runs is still pending (see
+[validation status](../validation/README.md#current-release-status)).
+
 ## Running
 
 Standard battery tier (same as every fixture):

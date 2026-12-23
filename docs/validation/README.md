@@ -1,5 +1,10 @@
 # Held-out game validation
 
+> **Historical evidence — v0.42.0, pre-rework.** The integrations, smoke runs,
+> sweeps, and planted-bug rounds linked from this page were measured on harness
+> release 0.42.0 / main 58a5817. They are not validation of the current
+> v0.52.x release.
+
 Index of the held-out integration campaign: external Bevy games integrated
 strictly by following the [tutorial](../tutorial/README.md), with no prior
 harness knowledge on the integrator side, no game-code changes beyond the
@@ -19,6 +24,56 @@ themselves are under test.
 
 The consolidated 20-seed held-out sweeps for all five games are covered in
 [sweeps.md](sweeps.md).
+
+## Current-release status
+
+The external-game evidence in this directory has **not** been rerun on the
+current v0.52.x release. Local clones of all five games from the earlier
+campaign are available on the author's machine under `/tmp/opencode/heldout/`
+(sokoban-rs, bevy-solitaire, atelier-chess, slay-the-crypt) and
+`/tmp/opencode/bevy-candidates/Wanderlands`, but their integration wiring still
+pins `bevy_playtest = "0.42.0"`; they also carry uncommitted campaign patches.
+Treat them as starting points, not current-release results.
+
+To rerun validation honestly:
+
+1. Recreate each integration from a fresh clone at the recorded upstream commit
+   (or verify the clone's dirty files against its report), following the
+   [tutorial](../tutorial/README.md) rather than copying old patches blind.
+2. Point the optional dependency at the current v0.52.x checkout/release and
+   run a feature-off `cargo check` plus `cargo test --features playtest
+   --test playtest`.
+3. Run the two smoke seeds
+   (`BEVY_PLAYTEST_SEED=42` and `43`, `BEVY_PLAYTEST_SCENARIO=playtests/smoke.json`,
+   `cargo run --features playtest`) and then the 20-seed clean sweeps with the
+   tooling/evaluation command, recording harness version, game commit, verdicts,
+   findings, and environment deviations.
+4. Replace this status with the new results only after runs complete; do not
+   edit the historical 0.42 tables in place.
+
+## Historical real upstream bug finding: thetawave arena escape
+
+The thetawave fixture's longer evaluation runs surfaced a **real upstream game
+bug**, not a harness false alarm (recorded 2026-12-14, before the v0.52 line):
+
+- On a longer gameplay run (seed 2), `nodes_in_bounds` flagged entities
+  `589v39` at `(782.62, -1260.44, 20)` and `644v37` at
+  `(598.54, -1260.44, 20)`, still moving away after 30 frames.
+- Triage found the arena's side barriers at `x = ±500` (`arena/barrier.rs`),
+  while the despawn gate at `y = -600` is only 1000 units wide
+  (`arena/gate.rs:20`). Entities that escape past a side wall fall forever
+  without ever reaching the gate. The oracle is correct.
+- The 20 × 1200-frame audit runs did not reproduce it because those runs were
+  too short; the first 20-seed audit flagged `nodes_in_bounds` on 3/20 seeds,
+  and the post-fix audit on 1/20 (that audit had 2/20 total gating failures;
+  the other was a `log_warn` case).
+- No upstream report was filed (the follow-up was dropped); a proper upstream
+  fix is to widen the despawn gate or despawn entities once they pass the side
+  walls. See the
+  [thetawave fixture reference](../reference/thetawave-fixture.md#known-historical-upstream-gameplay-bug).
+
+This finding also shows why the current v0.52 release still needs fresh
+external-game validation rather than inheriting the 0.42 tables above.
 
 ## Frozen selection rationale
 

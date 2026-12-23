@@ -1,16 +1,29 @@
 # bevy_playtest
 
 A playtesting harness for Bevy games. Drive your game headlessly with
-scripted inputs or an exploratory bot, check the game outcomes you
-declare, and fail `cargo test` with a readable report. No test hooks,
-no contract in game code: the bot reads your game's own sources and
-registered types to find out what to press. A reported failure,
-re-run with the same seed, is expected to recur — the harness reports
-what it observed and what it did not observe, not a playability
-certificate.
+scripted inputs or an exploratory bot, check the outcomes or exact
+gameplay milestones you declare, and fail `cargo test` with a readable
+report. A reported failure, re-run with the same seed, is expected to
+recur — the harness reports what it observed and what it did not
+observe, not a playability certificate.
 
-The integration touches three files, needs no scenario to start, and
-compiles to zero bevy_playtest code in normal and release builds.
+There are two adoption paths, with different requirements and claims:
+
+1. **Basic exploratory path (no game hooks).** Add an optional dependency
+   and a cfg-guarded plugin, then run the built-in battery. No game-side
+   witness or scenario is required: the bot reads your game's own sources
+   and registered types to find out what to press, and built-in oracles
+   watch panics, ERROR logs, non-finite transforms, and vacuity. This path
+   touches three files and compiles to zero bevy_playtest code in normal
+   and release builds.
+2. **Journey-contract path (stronger gameplay gate).** Declare a required
+   journey whose milestones come from game-owned state: the game exposes a
+   reflected numeric witness resource and records input consumption in the
+   real system that consumes the command, both under `cfg(feature =
+   "playtest")`. Scripted input is then checked against those witnesses,
+   with passive / wrong-key / broken-movement controls. This path requires
+   a small, explicit contract in game code; see [write a required
+   journey](docs/how-to/write-a-journey.md).
 
 ```mermaid
 flowchart LR
@@ -20,7 +33,7 @@ flowchart LR
     O --> R["PlaytestReport\nviolations, diagnostics,\nevidence (JSON / JUnit XML)"]
 ```
 
-## Quick start
+## Quick start (basic exploratory path)
 
 **1. `Cargo.toml`** — add the harness as an optional dependency. This
 picks the latest release, built for Bevy 0.20; on an older Bevy, pick the
@@ -266,10 +279,11 @@ assertions are not among the oracles.
   shim was actually called.
 - **Quarantined features:** `ensure`, `minimize`, and
   `captures`/`screen`/`render` are non-default opt-in features. They
-  are never in the battery or required CI path; scheduled opt-in jobs
-  cover them. Captures add a cloned camera and GPU-readback
-  machinery, so treat them as separate evidence, not part of the core
-  verdict.
+  are never in the battery or required test selection; the required
+  lint/check jobs still compile them under `--all-features` as a
+  compatibility guard, while their test runs live in scheduled opt-in
+  jobs. Captures add a cloned camera and GPU-readback machinery, so
+  treat them as separate evidence, not part of the core verdict.
 - **Time:** simulation time is stepped by 1/tps per update (the first
   update of a fresh clock may observe zero delta); OS wall clock,
   async tasks and the render thread are not controlled.

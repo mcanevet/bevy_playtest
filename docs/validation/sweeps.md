@@ -1,13 +1,21 @@
 # Held-out sweeps: 20 seeds × 5,000 frames per game
 
+> **Historical evidence — v0.42.x, pre-rework.** Every result on this page was
+> produced on **harness main 58a5817 (v0.42.x)**, before the later rework and
+> current v0.52.x line. It is not validation of the current release, and none
+> of these sweeps has been rerun on v0.52. Current-release validation is
+> still needed; see [current-release status](README.md#current-release-status).
+
 Consolidated evidence report for the five 20-seed clean-control sweeps that
 extend the [integration + smoke campaign](README.md). Every sweep ran on
 **harness main 58a5817 (v0.42.x)** against **unmodified external games**, with
 a clean-variant protocol that plants zero bugs and zero scenarios — this is
 the campaign's false-alarm measurement, not a bug hunt.
 
-Raw aggregates live in `/tmp/opencode/heldout-results/`
-(`*-sweep.json` per game, `*-clean-manifest.json` for the bench-CLI games).
+The raw aggregates were recorded in the transient scratch directory
+`/tmp/opencode/heldout-results/` (`*-sweep.json` per game,
+`*-clean-manifest.json` for the bench-CLI games); treat that path as
+historical provenance, not a durable artifact.
 
 ## Protocol
 
@@ -146,7 +154,7 @@ Appended to the [campaign lessons list](README.md#cross-cutting-environment-less
    Feature-request candidate: per-seed hooks, or a supported multi-seed
    manual runner.
 
-## Bottom line
+## Bottom line (historical v0.42.x result)
 
 Across **100 clean runs** on five unmodified external games the harness
 produced **zero gating false alarms**; the seeded explorer bot reached
