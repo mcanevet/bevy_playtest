@@ -59,11 +59,12 @@ Copy the `rerun:` command verbatim. It preserves the scenario path, report
 path, seed/params/source-scan variables, and the relevant
 `BEVY_PLAYTEST_*` battery knobs that were active. A battery rerun changes into
 its durable rerun working directory and restores a fresh `HOME` and fresh XDG
-data/config/cache directories, plus top-level read-through symlinks to the
-original working directory. New `./`-relative paths and `$HOME`/XDG writes
-stay in the rerun workspace, but writes through an existing directory symlink
-(for example `./assets/save.json`) still reach the original checkout, matching
-the battery child's isolation guarantee. The rerun command does not clear
+data/config/cache directories, plus a read-through mirror of the original
+working directory (real directories with symlinks to existing files). New
+`./`-relative files and directories anywhere in that tree and `$HOME`/XDG
+writes stay in the rerun workspace; overwriting an existing file still reaches
+the original checkout through its file symlink, matching the battery child's
+write-isolation guarantee. The rerun command does not clear
 unrelated `BEVY_PLAYTEST_*` variables inherited from your shell, and the strict
 env contract may reject them. For an in-process `run_scenario` failure (no
 takeover stderr), run the same scenario through the game binary with

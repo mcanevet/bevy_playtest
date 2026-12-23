@@ -791,19 +791,21 @@ pub(crate) fn run_with_duration(
     // USERPROFILE — the `directories`-style crates' degradations
     // there are weaker than on Unix.)
     //
-    // Reads still resolve: the throwaway dir's top level is a
-    // SYMLINK TREE — one symlink per entry of the original cwd
+    // Reads still resolve: the throwaway dir mirrors the original
+    // cwd as real directories containing symlinks to existing files
     // (created BEFORE the child starts). A game reading
     // `./assets/...` with raw `fs` calls (not the asset server —
     // real games do this; the thetawave fixture's background
-    // picker is the shipped proof) resolves through the symlink to
-    // the original tree, exactly as it did before isolation. New
-    // `./`-relative file CREATION (auto-saves, logs, caches) has
-    // no symlink to follow and lands in the throwaway dir; the
-    // RAII guard removes it with everything else. Overwriting a
-    // tracked file still writes through to the real tree — the
-    // same exposure the inherited-cwd status quo had for those
-    // paths, never worse.
+    // picker is the shipped proof) resolves through those file
+    // symlinks to the original tree, exactly as it did before
+    // isolation. Because directories are real, new `./`-relative
+    // paths anywhere in the tree (auto-saves, logs, caches, new
+    // nested files under `saves/`, `assets/`, `config/`) stay in
+    // the throwaway dir and the RAII guard removes them.
+    // Overwriting an existing file still writes through to the
+    // real tree; mutable per-user state belongs in `$HOME` or the
+    // fresh XDG dirs below. This is write isolation for new paths,
+    // not general filesystem sandboxing.
     //
     // Asset SERVER loading is doubly unaffected: bevy resolves its
     // default asset root from `BEVY_ASSET_ROOT` / `CARGO_MANIFEST_DIR`
@@ -818,9 +820,12 @@ pub(crate) fn run_with_duration(
     let child_cwd = dir.join("child_cwd");
     std::fs::create_dir_all(&child_cwd)
         .map_err(|e| BatteryError::Spawn(format!("cannot create battery child cwd: {e}")))?;
-    populate_symlink_tree(&child_cwd);
+    populate_read_tree(
+        &std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from(".")),
+        &child_cwd,
+    );
     // A fresh save directory for per-user data/config/cache lookups (XDG),
-    // separate from the read-through cwd symlink tree so a game using its
+    // separate from the read-through cwd mirror so a game using its
     // platform save location cannot write through a symlink into the host.
     let child_data_dir = dir.join("save").join("data");
     let child_config_dir = dir.join("save").join("config");
@@ -854,7 +859,10 @@ pub(crate) fn run_with_duration(
     let rerun_cwd = rerun_dir.join("child_cwd");
     std::fs::create_dir_all(&rerun_cwd)
         .map_err(|e| BatteryError::Spawn(format!("cannot create rerun child cwd: {e}")))?;
-    populate_symlink_tree(&rerun_cwd);
+    populate_read_tree(
+        &std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from(".")),
+        &rerun_cwd,
+    );
     let rerun_data_dir = rerun_dir.join("save").join("data");
     let rerun_config_dir = rerun_dir.join("save").join("config");
     let rerun_cache_dir = rerun_dir.join("save").join("cache");
@@ -1347,67 +1355,79 @@ fn detrng_decision(
     Ok((DETRNG_SO, seed))
 }
 
-/// Populate a fresh directory with one symlink per top-level entry
-/// of the process's current working directory. Best-effort by
-/// design: a skipped entry degrades the child's read isolation for
-/// that path only, never the spawn; an ALREADY-symlinked source
-/// tree simply chains (symlink to symlink), and name collisions
-/// (hidden files etc.) are overwritten harmlessly inside the
-/// throwaway dir.
-fn populate_symlink_tree(child_cwd: &std::path::Path) {
-    // Entries under the temp root get NO symlink: if the parent cwd
-    // itself lives inside `std::env::temp_dir()` (developer ran
-    // `cargo test` from a scratch checkout), the freshly-created
-    // throwaway dir sits there too, and a symlink pointing at (a
-    // parent of) the tree's own destination would loop the tree
-    // into itself.
-    let skip_prefix = std::fs::canonicalize(std::env::temp_dir()).ok();
-    // Also skip any source entry whose canonical target is an ancestor
-    // of `child_cwd` (notably `target` when the rerun workspace lives
-    // under `target/bevy_playtest/...`): linking it would expose the
-    // destination through its own ancestor and create a self-referential
-    // symlink loop.
+/// Mirror `source_cwd` into `child_cwd` for read-through access without
+/// letting new nested paths write back into `source_cwd`.
+///
+/// Directories are created as REAL directories in `child_cwd`, while
+/// existing files are symlinked to their canonical source paths. A game
+/// can therefore keep reading `./assets/...` and other existing files,
+/// but creating a new file or directory under an existing directory
+/// (for example `./saves/new_campaign.json` or
+/// `./assets/generated_cache.bin`) lands in the throwaway tree instead of
+/// following a directory symlink into the original checkout. Overwriting
+/// an existing file still writes through its file symlink to the source
+/// tree; writable per-user state belongs in `$HOME` or the fresh XDG
+/// directories.
+///
+/// Best-effort by design: unreadable entries and unsupported links are
+/// skipped rather than aborting the spawn. Any source entry whose
+/// canonical target is `child_cwd` or an ancestor of it is skipped so the
+/// mirror never points through its own destination (for example a rerun
+/// workspace under the checkout's `target/`). Entries under the system
+/// temp root are NOT skipped wholesale: a checkout living under
+/// `TMPDIR` must still be mirrored.
+fn populate_read_tree(source_cwd: &std::path::Path, child_cwd: &std::path::Path) {
     let child_real = std::fs::canonicalize(child_cwd).ok();
-    let Ok(entries) = std::fs::read_dir(".") else {
+    let mut ancestors = Vec::new();
+    if let Ok(source_real) = std::fs::canonicalize(source_cwd) {
+        ancestors.push(source_real);
+    }
+    populate_read_tree_at(source_cwd, child_cwd, child_real.as_deref(), &mut ancestors);
+}
+
+fn populate_read_tree_at(
+    source_dir: &std::path::Path,
+    dest_dir: &std::path::Path,
+    child_real: Option<&std::path::Path>,
+    ancestors: &mut Vec<std::path::PathBuf>,
+) {
+    let Ok(entries) = std::fs::read_dir(source_dir) else {
         return;
     };
     for entry in entries.flatten() {
-        // Canonicalize the target: `read_dir(".")` yields RELATIVE
-        // paths, and a symlink target resolves relative to the
-        // SYMLINK's directory (the child cwd), which would make it
-        // dangle. The absolute spelling never dangles.
+        // Canonicalize the target: symlink targets resolve relative to
+        // the SYMLINK's directory (the child cwd), so an absolute target
+        // never dangles.
         let Ok(target) = std::fs::canonicalize(entry.path()) else {
             continue;
         };
-        if skip_prefix
-            .as_deref()
-            .is_some_and(|prefix| target.starts_with(prefix))
-        {
+        if let Some(child) = child_real {
+            if child.starts_with(&target) || target.starts_with(child) {
+                continue;
+            }
+        }
+        if ancestors.iter().any(|ancestor| ancestor == &target) {
             continue;
         }
-        if child_real
-            .as_deref()
-            .is_some_and(|child| child.starts_with(&target))
-        {
-            continue;
-        }
-        let link = child_cwd.join(entry.file_name());
-        #[cfg(unix)]
-        let _ = std::os::unix::fs::symlink(target, link);
-        #[cfg(windows)]
-        {
-            // Windows needs the RIGHT symlink flavor for the entry
-            // type: `symlink_dir` on a file (or vice versa) fails,
-            // which would silently blind HALF the tree. An entry
-            // whose type cannot be read (race) gets both flavors
-            // tried, best-effort like everything here.
-            let is_dir = entry.file_type().map(|t| t.is_dir());
-            let _ = match is_dir {
-                Some(true) => std::os::windows::fs::symlink_dir(&target, &link),
-                Some(false) => std::os::windows::fs::symlink_file(&target, &link),
-                None => std::os::windows::fs::symlink_dir(&target, &link)
-                    .or_else(|_| std::os::windows::fs::symlink_file(&target, &link)),
-            };
+        let link = dest_dir.join(entry.file_name());
+        match std::fs::metadata(&target) {
+            Ok(meta) if meta.is_dir() => {
+                if std::fs::create_dir_all(&link).is_err() {
+                    continue;
+                }
+                ancestors.push(target.clone());
+                populate_read_tree_at(&target, &link, child_real, ancestors);
+                ancestors.pop();
+            }
+            Ok(_) => {
+                #[cfg(unix)]
+                let _ = std::os::unix::fs::symlink(&target, &link);
+                #[cfg(windows)]
+                {
+                    let _ = std::os::windows::fs::symlink_file(&target, &link);
+                }
+            }
+            Err(_) => {}
         }
     }
 }
@@ -1909,6 +1929,69 @@ mod tests {
             )),
             Some(&None)
         );
+    }
+
+    #[test]
+    fn read_tree_isolates_nested_new_paths_and_preserves_existing_reads() {
+        let base = battery_temp_dir();
+        let source = base.join("source");
+        let dest = base.join("dest");
+        std::fs::create_dir_all(source.join("assets/nested")).unwrap();
+        std::fs::create_dir_all(&dest).unwrap();
+        std::fs::write(source.join("Cargo.toml"), "existing file").unwrap();
+        std::fs::write(source.join("assets/nested/existing.txt"), "existing nested").unwrap();
+
+        populate_read_tree(&source, &dest);
+
+        assert_eq!(
+            std::fs::read_to_string(dest.join("Cargo.toml")).unwrap(),
+            "existing file"
+        );
+        assert_eq!(
+            std::fs::read_to_string(dest.join("assets/nested/existing.txt")).unwrap(),
+            "existing nested"
+        );
+        let assets = std::fs::symlink_metadata(dest.join("assets")).unwrap();
+        assert!(assets.is_dir() && !assets.file_type().is_symlink());
+
+        std::fs::write(dest.join("assets/nested/new.bin"), b"new").unwrap();
+        std::fs::create_dir_all(dest.join("assets/nested/new_dir")).unwrap();
+        std::fs::write(dest.join("assets/nested/new_dir/file"), b"new").unwrap();
+        assert!(!source.join("assets/nested/new.bin").exists());
+        assert!(!source.join("assets/nested/new_dir").exists());
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn read_tree_still_mirrors_checkout_under_system_temp() {
+        // A checkout whose cwd is inside the system temp root must not
+        // be skipped wholesale: only entries that are the destination or
+        // an ancestor of it are excluded.
+        let base = std::env::temp_dir().join(format!(
+            "bevy_playtest_read_tree_temp_{}_{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos()
+        ));
+        let source = base.join("checkout");
+        let dest = base.join("child");
+        std::fs::create_dir_all(source.join("assets")).unwrap();
+        std::fs::create_dir_all(&dest).unwrap();
+        std::fs::write(source.join("assets/read.txt"), "read").unwrap();
+
+        populate_read_tree(&source, &dest);
+
+        assert_eq!(
+            std::fs::read_to_string(dest.join("assets/read.txt")).unwrap(),
+            "read"
+        );
+        std::fs::write(dest.join("assets/new.txt"), "new").unwrap();
+        assert!(!source.join("assets/new.txt").exists());
+
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]
