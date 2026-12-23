@@ -5,7 +5,7 @@
 //! in DRIVER units against the declared driver resource (frame
 //! clock in seconds by default).
 //!
-//! The litmus doctrine: the operator ships its RED (the
+//! The test discipline: the operator ships its RED (the
 //! incident shape the rule exists to catch) plus its negative
 //! control (the well-behaved twin that must PASS — no rule is
 //! trusted until it has proven it can fail AND that its passing

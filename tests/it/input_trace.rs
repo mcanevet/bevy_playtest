@@ -1,11 +1,10 @@
-//! Input-delivery trace (B1, roundtable v0.25, cheap tier per the
-//! slice owner's disposition): every injected press is checked the
+//! Input-delivery trace (B1): every injected press is checked the
 //! frame after injection against the harness-seeded ENGINE channel
 //! (`ButtonInput<KeyCode>` / `ButtonInput<MouseButton>`), disclosed
 //! per-entry in `report.input_trace` and aggregated as one
 //! informational `input_undelivered` finding per undelivered code.
 //!
-//! Anchor: overmind's misattributed incident (a console opened on
+//! Anchor: a field incident (a console opened on
 //! `ButtonInput` but its own game bug left the channel blind —
 //! letters typed, nothing arrived; two hours of harness suspicion
 //! that a delivery line would have prevented) and its still-standing
@@ -18,8 +17,7 @@
 //! readers — a game reading only raw messages (a chat console)
 //! legitimately shows `delivered` while ignoring nothing is wrong.
 //! Per-reader attribution is the polish tier, deliberately not
-//! built (the slice owner's rider: it would downgrade the item if
-//! it required static-scan machinery).
+//! built; doing so would require static-scan machinery.
 
 // Shared test harness (run-slot serialization)
 use crate::common;

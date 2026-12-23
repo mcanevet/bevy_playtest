@@ -1,8 +1,8 @@
 //! Scenario-authored captures: load-time validation twins (T1) and
-//! the additive-honesty report contract (T6). Litmus battery for
+//! the additive-honesty report contract (T6). Negative control battery for
 //! the capture/walkthrough build — every grammar rejection here is a
-//! RED twin written BEFORE the grammar type exists (the build's
-//! litmus-first doctrine), then kept forever as the regression pin.
+//! regression test written BEFORE the grammar type exists (the build's
+//! test-first discipline), then kept forever as the regression pin.
 //!
 //! Validation tests need no `common::run_slot()` — they never run
 //! an App (pure `validate_scenario` calls, like component_check's
@@ -58,7 +58,7 @@ fn capture_unknown_trigger_kind_rejects_naming_it() {
 
 /// Tags must be globally unique within a scenario: PNGs are
 /// tag-named, duplicates would clobber each other's files
-/// (balloT-ordered ruling, 5/5 ratified).
+/// (contract shape).
 #[test]
 fn capture_duplicate_tags_reject_at_load() {
     let scenario = scenario_with_captures(
@@ -75,8 +75,8 @@ fn capture_duplicate_tags_reject_at_load() {
 
 /// Two captures on the SAME frame serialize awkwardly (one
 /// dispatch per render frame is the upstream constraint) — reject
-/// the collision at load, not as a mid-run warning (camelback's
-/// memo flag, ratified).
+/// the collision at load, not as a mid-run warning (the example game's
+/// disclosure flag).
 #[test]
 fn capture_same_frame_collision_rejects_at_load() {
     let scenario = scenario_with_captures(
@@ -163,7 +163,7 @@ fn capture_on_event_loads_clean_at_shape_validation() {
 // rejections must not over-fire).
 // ---------------------------------------------------------------------------
 
-/// The documented happy path from the design memo: frame trigger +
+/// The documented happy path from the design notes: frame trigger +
 /// settle modifier + caption.
 #[test]
 fn capture_frame_with_settle_and_caption_loads_clean() {
@@ -175,7 +175,7 @@ fn capture_frame_with_settle_and_caption_loads_clean() {
 }
 
 /// Multiple distinct tags on distinct frames are fine (the walkthrough
-/// storyboard shape every seat authored).
+/// storyboard shape every game authored).
 #[test]
 fn capture_series_with_distinct_tags_loads_clean() {
     let scenario = scenario_with_captures(
@@ -328,7 +328,7 @@ fn report_row_outdir_round_trips_and_hides_when_absent() {
 /// typo'd name — NEVER a runtime unfulfilled (a phantom trigger
 /// accepted at load would die silently as a missing PNG).
 ///
-/// AMENDMENT (disclosed in the review request): the committed-RED
+/// Note: the committed-RED
 /// form called `validate_scenario` (no World); the locked design
 /// resolves short names against the WORLD's registered message
 /// channels, which `validate_scenario` cannot see. "Load time" is
@@ -375,7 +375,7 @@ struct TEvent4Channel;
 
 // ---------------------------------------------------------------------------
 // Explorer auto-captures (`explore_captures`): validation twins
-// (free-walkthrough build). Same litmus discipline as T1 above.
+// (free-walkthrough build). Same negative control discipline as T1 above.
 // ---------------------------------------------------------------------------
 
 /// Minimal explorer scenario with the explore_captures knob.
@@ -487,7 +487,7 @@ fn explore_captures_with_active_explorer_still_loads_clean() {
     validate_scenario(&scenario).expect("non-passive explorer keeps the knob valid");
 }
 
-/// r1 NIT 1 fold: authored tags matching the auto-tag grammar
+/// Authored tags matching the auto-tag grammar
 /// (explore_ followed by digits) would be misattributed to the
 /// auto ledger in every downstream count. Lint reserves the
 /// pattern; `explore_cave`-shaped authored tags stay lawful.

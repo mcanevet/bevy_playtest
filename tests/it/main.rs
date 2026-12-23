@@ -45,7 +45,7 @@ mod consumption_attribution;
 #[cfg(feature = "input-readers")]
 mod bei_reader;
 mod cursor_teleport;
-// Dangling-entity-reference twins (RED-first): the
+// Dangling-entity-reference twins (test-first): the
 // dangling_entity_ref invariant rule — game-owned components
 // holding Entity values that point at despawned entities.
 mod dangling_ref;
@@ -72,12 +72,12 @@ mod journey_contract;
 mod lint;
 mod marker_union;
 mod motion_compile;
-// Multi-bot scenario twins (RED-first): the co-op grammar — two
+// Multi-bot scenario twins (test-first): the co-op grammar — two
 // scripted players, one merged input stream. T-multi-1's BEI arm
 // gates itself on bei-reader inside the suite module.
 mod multi_bots;
-// Measured entity-to-pixel projection twins (RED-first; the
-// dump is a `takeover` rider): sprite/text/mesh entities
+// Measured entity-to-pixel projection twins (test-first; the
+// dump is optional): sprite/text/mesh entities
 // projected to physical window pixels via the camera pipeline.
 #[cfg(feature = "takeover")]
 mod entities_on_screen;

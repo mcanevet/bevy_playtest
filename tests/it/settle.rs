@@ -1,5 +1,4 @@
-//! Replay-settle prelude twins (issue #299, RED-first; spec:
-//! `.local/review-verdict-replay-settle-r2.md`). The prelude is the
+//! Replay-settle prelude twins (test-first). The prelude is the
 //! opt-in `settle_assets` window: an UNRECORDED pre-frame-0 phase of
 //! zero-delta updates that ends when the game marks
 //! `PlaytestSettleReady` (or the wall-clock deadline expires — a
@@ -620,7 +619,7 @@ fn settle_resources_are_digest_invisible() {
         r1.state_digest, r2.state_digest,
         "the digest must not see the harness resources"
     );
-    // Capability-census equality (r2 R6 + impl-review NIT 1b): the
+    // Capability-census equality: the
     // census's reflected-gameplay-types count must not move either —
     // the resources are excluded by the same engine/harness path
     // filter, and neither registration nor presence may change it.

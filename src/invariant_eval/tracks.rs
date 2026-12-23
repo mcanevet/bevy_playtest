@@ -238,8 +238,7 @@ fn tk_collect_entities(
 /// selector, whose follower set is the whole scene — every
 /// bystander (a parked camera at the origin, props,
 /// backgrounds) becomes a false follower and fires by
-/// construction on any real scene (the O2 dogfood wall; three
-/// seats hit it independently). Order-preserving: only paths
+/// construction on any real scene. Order-preserving: only paths
 /// that failed both prior tiers ever reach the third, so
 /// existing resolutions keep their exact behavior and error
 /// strings.

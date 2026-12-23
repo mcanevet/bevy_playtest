@@ -103,7 +103,7 @@ fn key_draw_labels(report: &bevy_playtest::report::PlaytestReport) -> Vec<&str> 
 /// negative is pinned by the control test below: without the BSN,
 /// the same seed never draws them. Backbone keys (KeyW etc.) may
 /// still be drawn as PROBE PRIORS — the explorer layers them over
-/// every surface (memo §3.4 seeds the pool, it does not amputate
+/// every surface (design note §3.4 seeds the pool, it does not amputate
 /// the explorer's own prior) — so absence-of-backbone is NOT the
 /// pin; presence-of-declared is.
 #[test]
@@ -238,7 +238,7 @@ fn live_sever_via_action_mock_yields_declared_but_dead_mocked() {
 }
 
 /// T-BEI-5 precedence: an AUTHORED raw_surface stays authoritative —
-/// the declared pool must NOT leak into the draws (memo §3.4). KeyJ
+/// the declared pool must NOT leak into the draws (design note §3.4). KeyJ
 /// and KeyK are declared by the BSN but NOT in the authored surface,
 /// so drawing either would prove the declared pool overrode the
 /// author. (Backbone/prior keys may still be drawn as probe

@@ -282,10 +282,8 @@ fn apply_rc_outcome(
 ) {
     if let Some(why) = &outcome.config_error {
         watched.config_errored.insert(inv.name.clone());
-        // Scenario-property doctrine: once per distinct error class,
-        // never per frame (the dogfooded finding — one typo'd
-        // resource_check path produced `count: 300` on a 5 s run;
-        // the same mechanism scaled to 1200 on a 20 s run).
+        // Scenario-property doctrine: report once per distinct error
+        // class, never per frame.
         report_config_error_once(
             &mut violations.0,
             &mut watched.oracle_error_seen,
@@ -860,8 +858,8 @@ pub(crate) fn resolve_registration<'a>(
 /// `noun` names WHAT the path resolves against in the error message —
 /// "component" for per-entity component roots (component_check and
 /// the with_component bounds recorder), "resource" for reflected
-/// resources (resource_check / stagnant_resource). Dogfood finding:
-/// resource_check errors used to say "does not resolve on this
+/// resources (resource_check / stagnant_resource). resource_check
+/// errors used to say "does not resolve on this
 /// component" — true for two of the three call sites, misleading for
 /// the resource ones. The caller owns the noun; there is no
 /// blanket default to drift again.

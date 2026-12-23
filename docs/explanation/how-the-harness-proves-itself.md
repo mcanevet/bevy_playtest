@@ -152,7 +152,7 @@ game binary** via a self-dev-dependency that activates the
 `playtest` feature. The committed `tests/playtest.rs` runs the
 built-in battery (`BUILTIN_BATTERY`) — every fixture except
 `demon_stack`, whose golden-verdict tests instead run two authored
-litmus scenarios (the pile and the fly-by control) through
+negative-control scenarios (the pile and the fly-by control) through
 `battery::run_with_config` — and asserts per-game known findings
 (e.g. `mines` and `game_menu` are pointer-driven and now run
 clean — the synthetic-pointer bot delivers wrapped `WindowEvent`s and

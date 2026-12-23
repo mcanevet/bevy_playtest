@@ -119,7 +119,6 @@ surviving fetch regeneration):
     (displacement-only disabled -> `first_unmet = resource_check @ moved`
     with `entered` witnessed, then reverted) and the waived-inventory /
     deferred-owner-rollout status are recorded in
-    [`docs/dev/history/pr6-pilot.md`](../dev/history/pr6-pilot.md). Owner-game rollout is
     not done here.
 
 Known honest limitation, asserted as fact rather than papered over:

@@ -731,10 +731,10 @@ fn lint_e2e_stage1_findings_defer_the_probe() {
 }
 
 // ---------------------------------------------------------------------------
-// Stage-2 progress-surface probe (dogfood round-4 gap)
+// Stage-2 progress-surface probe (validation gap)
 // ---------------------------------------------------------------------------
 
-/// Camelback round-4's lint-vs-run divergence, closed: a typo'd
+/// A field-reported lint-vs-run divergence, closed: a typo'd
 /// progress marker passed lint clean (nothing but invariants was
 /// probeable, so the probe never booted) and only failed a real
 /// 90s run — with a confusing oracle_error plus a second-order

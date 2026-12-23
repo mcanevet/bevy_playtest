@@ -857,8 +857,7 @@ impl HeldBookkeeping {
             // Extrema and the margin frame, tracked for
             // resource_check (single leaf per frame) and
             // component_check (min/max across frames x entities,
-            // frame-stamped — the TRINC dogfood gap: the walk
-            // proof's numeric arc). Stagnant invariants judge
+            // frame-stamped). Stagnant invariants judge
             // RATE, not value margins — their watched-leaf extrema
             // carry no margin meaning, so they stay excluded.
             let (observed_min, observed_max, worst_frame) = if inv.rule

@@ -1,10 +1,10 @@
-//! Attestation + deterministic-manifest twins (RED-first, the
-//! riderF captures gap-fill): every capture's report row becomes
+//! Attestation + deterministic-manifest twins (test-first):
+//! every capture's report row becomes
 //! ATTESTED (digest, dimensions, PNG file name, honest outcome)
 //! and the per-run `captures.json` manifest becomes
 //! byte-comparable across two runs of the same seeded scenario.
 //!
-//! RED status (litmus-first, the a11y-tree precedent):
+//! test-first status (test-first, the a11y-tree precedent):
 //! the new report fields and manifest fields do not exist yet, so
 //! the twins below that read them fail with the missing-key /
 //! missing-struct-field reason. The GREEN commit turns them; they
@@ -55,8 +55,8 @@
 //!   named — never a silently swallowed hash. The run ALSO
 //!   gates on capture_unfulfilled (that contract is phase-1's;
 //!   this pin guards the ROW side of the honesty).
-//! - T-ATT-7 (serde/schema pin): a hand-written PRE-RIDER
-//!   report row JSON (the exact wire shape shipped in 0.30,
+//! - T-ATT-7 (serde/schema pin): a hand-written legacy
+//!   report row JSON (the earlier wire shape,
 //!   none of the new fields present) still deserializes into
 //!   ReportCapture — the additive-only proof
 //!   inside schema_version 2. Expectations are hand-derived
@@ -67,8 +67,7 @@
 //!   field consistency: the row's visual evidence and the
 //!   series' state evidence name the SAME frame and hash);
 //!   without `record_digest` the field is honestly absent.
-//! - T-ATT-9 (contended state-weld pin): the round-1 review
-//!   fold. T-ATT-8's frame happens to have requested ==
+//! - T-ATT-9 (contended state-weld pin): T-ATT-8's frame happens to have requested ==
 //!   landed == dispatched, so it cannot discriminate the WELD
 //!   FRAME CHOICE — a lookup-by-dispatched_at (or landed_frame)
 //!   mutant passes it. T-ATT-9 authors CONTENDED scheduling — a
@@ -532,7 +531,7 @@ fn unwritable_root_row_attests_failure_not_silence() {
 }
 
 // ---------------------------------------------------------------------------
-// T-ATT-7: serde/schema pin — pre-rider rows still deserialize
+// T-ATT-7: serde/schema pin — legacy rows still deserialize
 // ---------------------------------------------------------------------------
 
 /// The exact wire shape a 0.30 (phase-1) report shipped for one
@@ -553,7 +552,7 @@ fn pre_rider_report_row_json_still_deserializes() {
         }
     ]"#;
     let rows: Vec<bevy_playtest::report::ReportCapture> =
-        serde_json::from_str(pre_rider).expect("pre-rider row JSON deserializes");
+        serde_json::from_str(pre_rider).expect("legacy row JSON deserializes");
     let row = &rows[0];
     // Hand-derived expectations (the 0.30 wire contract, frozen):
     assert_eq!(row.tag, "phase-one");

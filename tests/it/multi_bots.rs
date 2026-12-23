@@ -1,17 +1,16 @@
-//! Multi-bot scenario twins (RED-first, memo
-//! `.local/design-multi-bot-scenarios.md`): the co-op grammar —
+//! Multi-bot scenario twins (test-first): the co-op grammar —
 //! `bots: Vec<BotConfig>` alongside the singular `bot` — driving
 //! TWO independent scripted players against one merged input
 //! stream, exactly like two physical keyboards on one machine.
 //!
-//! RED status (litmus-first, committed before the grammar): every
+//! test-first status (committed before the grammar): every
 //! twin below calls for the MULTI-BOT surface, and pre-grammar the
 //! `bots` key itself rejects — `deny_unknown_fields` "unknown
 //! field `bots`" at parse. Each twin asserts the FEATURE outcome it
 //! will watch once the grammar exists, so the RED mode is the
 //! load-rejection flavor (the captures-phase-1 precedent e086f19e:
 //! absence-of-grammar, right-reason RED). The verbatim RED modes
-//! are recorded in `.local/red-twin-record-multi-bots.md`.
+//! are covered by the regression suite.
 //!
 //! Fixture discipline: Mb-prefixed types (the Score-collision
 //! lesson), run_slot gated (run_scenario holds process-global
@@ -37,7 +36,7 @@ use bevy_playtest::scenario::Scenario;
 
 // ---------------------------------------------------------------------------
 // Fixture: a minimal TWO-KEYBOARD app — two avatars, disjoint key
-// sets, ButtonInput-driven movement. TRINC-shaped: each "player"
+// sets, ButtonInput-driven movement. example-game shaped: each "player"
 // owns a rig; the merged stream moves both.
 // ---------------------------------------------------------------------------
 
@@ -110,7 +109,7 @@ fn mb_two_bot_scenario() -> Scenario {
         "duration_s": 1.0, "tps": 60
     }"#,
     )
-    .expect("RED twin scenario parses once the multi-bot grammar lands")
+    .expect("regression scenario parses once the multi-bot grammar lands")
 }
 
 // ---------------------------------------------------------------------------
@@ -212,7 +211,7 @@ fn t_multi_2_interleaved_presses_share_one_stream_in_author_order() {
         x_of(1)
     );
 
-    // P1 (round-1, the memo's law-3 discrimination arm): a ONE-BOT
+    // P1 (the single-bot discrimination arm): a ONE-BOT
     // control pressing the SAME two keys at the SAME frames must
     // produce a BYTE-IDENTICAL input_trace — the merged stream is
     // the only game-visible artifact, and it cannot tell two
@@ -280,7 +279,7 @@ fn mb_edge_probe(mut probe: ResMut<MbEdgeProbe>, mut events: MessageReader<Keybo
 }
 
 /// T-multi-3: two bots press the SAME key at the same frame with
-/// EQUAL holds — per-bot physical parity (memo D-1) means TWO
+/// EQUAL holds — per-bot physical parity (design note D-1) means TWO
 /// Pressed and TWO Released messages, exactly like two people
 /// hammering the same key on two keyboards. A single
 /// refcount-suppressed pair would be a stream no hardware can
@@ -334,7 +333,7 @@ fn t_multi_3_same_key_overlap_emits_per_bot_messages() {
 // T-multi-4: two-player doorway law proof
 // ---------------------------------------------------------------------------
 
-/// T-multi-4: the TRINC doorway — two scripted avatars walk into the
+/// T-multi-4: the example game doorway — two scripted avatars walk into the
 /// same one-wide doorway; the lower-id-wins contention resolves
 /// (avatar 0 passes, avatar 1 waits).
 #[test]
@@ -374,7 +373,7 @@ fn t_multi_4_two_players_through_the_doorway_resolve_by_id() {
         .iter(app.world())
         .map(|(a, t)| (a.player, t.translation.x))
         .collect();
-    // P6 (round-2 pin): this is FIXTURE-INTEGRITY armor, not B1
+    // P6: this is fixture-integrity armor, not B1
     // coverage — the fixture avatars cannot despawn, so as an
     // aliveness law it is vacuous; what it catches is a rig
     // regression (startup systems failing to spawn both avatars)
@@ -388,7 +387,7 @@ fn t_multi_4_two_players_through_the_doorway_resolve_by_id() {
             .map(|(_, x)| *x)
             .expect("avatar present")
     };
-    // B1 (round-1): the outcome must pin BOTH avatars' finals, not
+    // B1: the outcome must pin BOTH avatars' finals, not
     // just the order. Under the silent-second-bot-drop mutant (M2,
     // effective_bots() yielding only entry 0) only KeyD presses:
     // avatar 1 never moves and sits at x = -14 while avatar 0
@@ -421,7 +420,7 @@ fn t_multi_4_two_players_through_the_doorway_resolve_by_id() {
     );
 }
 
-/// The two-avatar app WITH the TRINC-shaped doorway law:
+/// The two-avatar app WITH example-game-shaped doorway law:
 /// both players march +X from -15 and -14 into a one-wide door
 /// band; when both are inside, only the LOWER player index
 /// advances (their sim's law: lower id wins).
@@ -680,7 +679,7 @@ mod bei_census {
     struct MbStrafe;
 
     /// Two contexts, DISJOINT key sets (KeyJ/KeyK vs KeyN/KeyM) —
-    /// two humans on one keyboard, TRINC's per-player rig shape.
+    /// two humans on one keyboard, the example game's per-player rig shape.
     fn mb_bei_app() -> App {
         bevy_playtest::report::__internal::ensure_global_subscriber();
         let mut app = App::new();
@@ -690,12 +689,12 @@ mod bei_census {
         app.add_plugins(bevy::input::InputPlugin);
         app.add_plugins(EnhancedInputPlugin);
         // Two contexts, DISJOINT key sets (KeyJ vs KeyK/KeyN) — two
-        // humans on one keyboard, TRINC's per-player rig shape.
+        // humans on one keyboard, the example game's per-player rig shape.
         // Two separate player graphs (one spawn_scene each):
         // census identity is per (context, action) ENTITY, so two
         // roots are the honest per-player shape.
         // Two contexts, DISJOINT key sets (KeyJ vs KeyK/KeyN) — two
-        // humans on one keyboard, TRINC's per-player rig shape.
+        // humans on one keyboard, the example game's per-player rig shape.
         // Both contexts register BEFORE the ONE `.finish()` — the
         // finish consumes the plugin's registries (a second
         // `add_input_context` after a finish would find no registry).

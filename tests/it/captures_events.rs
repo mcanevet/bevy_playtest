@@ -1,11 +1,9 @@
 //! Runtime twins for the on_event capture trigger (fast-follow to
-//! the walkthrough build). Litmus-first doctrine: committed RED
+//! the walkthrough build). Test-first discipline: committed RED
 //! against the current tree (on_event rejects at load naming the
 //! fast-follow), turning GREEN when the mechanism lands.
 //!
-//! Mechanism contract (locked memo
-//! `.local/design-captures-onevent-fastfollow.md`, review rounds
-//! 1-2):
+//! Mechanism contract (design notes 1-2):
 //! - M1-GENERIC: short name resolved at LOAD against registered
 //!   `Messages<T>` wrapper component names; detection = the
 //!   wrapper resource entity's change-tick delta, polled once per
@@ -146,7 +144,7 @@ fn event_fired_at_frame_lands_capture() {
         // whose poll moves ANYWHERE but after app.update() goes
         // RED here: a poll-before-update mutant would stamp 31,
         // a poll-before-writers mutant never fires at all —
-        // round-3 F4: pin the slot, not just presence).
+        // Pin the slot, not just presence).
         assert_eq!(
             row.requested_frame, 30,
             "requested_frame must stamp the FIRE frame exactly (settle 0, \

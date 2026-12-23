@@ -6,7 +6,7 @@ use super::*;
 /// silently never-fire and leave a missing PNG the author
 /// discovers only in the output directory.
 ///
-/// Checks (ballot-ratified shapes):
+/// Checks:
 /// 1. EXACTLY ONE trigger form per capture (frame, on_event,
 ///    on_transition) — missing or multiple both reject, naming the
 ///    tag.

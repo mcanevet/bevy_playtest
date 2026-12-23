@@ -687,8 +687,8 @@ fn declared_empty_surface_is_warn_only() {
         .expect("progress_surface_empty reported for a declared scenario");
     // The remediation must name the ECS role attributes, not just
     // "Reflect + register_type": derive alone attaches no role data
-    // in Bevy 0.20, and the under-specified wording sent a dogfooding
-    // round-4 report down a dead end.
+    // in Bevy 0.20, and the under-specified wording sent a validation
+    // field report down a dead end.
     assert!(
         entry.detail.contains("#[reflect(Component)]")
             && entry.detail.contains("#[reflect(Resource)]"),

@@ -150,7 +150,7 @@ pub fn builtin_presets() -> Vec<Preset> {
         name: "spatial_bracket".into(),
         meaning: "Coincident-body bracket pair for arcade/spatial \
                       games: a clean epsilon and a firing epsilon around \
-                      the seat-measured human chord."
+                      a measured human chord."
             .into(),
         params: BTreeMap::from([
             ("clean_min_distance".to_string(), serde_json::json!(0.55)),

@@ -413,12 +413,12 @@ fn takeover_config_errors() {
     }
 }
 
-/// B3 (roundtable v0.25): the report-always contract holds on the
+/// B3: the report-always contract holds on the
 /// exit-3 path too. A load-rejected takeover must leave a
 /// machine-readable rejection skeleton at the derived report path
 /// — one `config_error` violation carrying the reason — so a
 /// battery parent distinguishes "config rejected" from "crashed
-/// with no report" without parsing stderr. Litmus pair: the
+/// with no report" without parsing stderr. Negative control pair: the
 /// rejection fires the skeleton, the clean load does not (its
 /// report is the ordinary run report, no `config_error` entry).
 #[test]

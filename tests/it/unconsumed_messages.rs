@@ -1,5 +1,5 @@
-//! Unconsumed-messages twins (RED-first): the `unconsumed_messages`
-//! audit (rider H) — an always-on, end-of-run INFORMATIONAL
+//! Unconsumed-messages twins (test-first): the `unconsumed_messages`
+//! audit — an always-on, end-of-run INFORMATIONAL
 //! structural oracle. A game-owned `Message` channel the game
 //! WRITES (a system holding `MessageWriter<T>` /
 //! `ResMut<Messages<T>>` access) that NOTHING reads (no system
@@ -7,12 +7,12 @@
 //! resource) is dead wiring between systems: the internal
 //! analogue of declared-but-dead input bindings.
 //!
-//! RED status: behavior-absence — the twins assert the FEATURE
+//! test-first status: behavior-absence — the twins assert the FEATURE
 //! outcome (a finding named for the channel, informationally,
 //! never gating) and fail today because nothing implements it.
 //! Negative twins (live-consumed, late-read, engine-exempt) pass
 //! trivially in RED, as negative twins do in behavior-absence
-//! mode; the record at .local/red-twin-record-unconsumed-messages.md
+//! mode; recorded in the regression suite
 //! pins the exact RED inventory.
 //!
 //! Mechanics the twins pin (bevy_ecs-0.20.1 receipts):
@@ -113,7 +113,7 @@ fn base_app() -> App {
 }
 
 // ---------------------------------------------------------------------------
-// T-H-1 (litmus): the game writes HsDeadSignal every frame; no
+// T-H-1 (negative control): the game writes HsDeadSignal every frame; no
 // system ever reads it. An informational unconsumed_messages
 // finding naming the channel must appear — and must NOT gate:
 // the run still reads Pass.
@@ -374,7 +374,7 @@ fn engine_owned_channel_never_fires() {
 // byte-identical across the two runs (the audit never touches the
 // world: it walks schedules and resource metadata post-loop, so
 // no entity, archetype, or component-count movement can leak into
-// the digest), and the litmus finding must fire in both.
+// the digest), and the negative control finding must fire in both.
 // ---------------------------------------------------------------------------
 
 #[test]
@@ -399,7 +399,7 @@ fn audit_is_deterministic_and_digest_neutral() {
         a.violations
             .iter()
             .any(|v| v.rule == "unconsumed_messages" && v.detail.contains("HsDeadSignal")),
-        "precondition: the litmus fires"
+        "precondition: the negative control fires"
     );
     let av: Vec<(&str, &str, u64)> = a
         .violations

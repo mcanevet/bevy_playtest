@@ -25,7 +25,7 @@ use bevy_playtest::report::PlaytestStatus;
 use bevy_playtest::scenario::Scenario;
 use bevy_transform::prelude::Transform;
 
-/// The dogfood-seen declared box: a 240x88-tile outdoor plane whose
+/// The observed declared box: a 240x88-tile outdoor plane whose
 /// walkable x-range reaches 3800 while every other axis sits inside
 /// the default. Mirrors the measured evidence shape exactly.
 const DECLARED_WIDE_SCENARIO: &str = r#"{
@@ -145,7 +145,7 @@ fn patrol_app_signed(axis: Axis, sign: f32) -> App {
 #[test]
 fn red_declared_box_traveler_never_fires() {
     // THE DEFECT WITNESS: a hero crossing a declared 4300-wide plane
-    // (dogfood shape) travels beyond +1000 on x while INSIDE the
+    // (observed shape) travels beyond +1000 on x while INSIDE the
     // declared box, outward-moving for 60 frames straight — far past
     // RUNAWAY_SECONDS. Today the hardcoded default gate fires a
     // GATING false positive; the twin demands a clean Pass.

@@ -292,8 +292,8 @@ fn observable_moving_entity(app: &mut App) {
 /// `log_warn` entry must count that entry as GATING — the summary
 /// uses the same contextual classifier as the verdict, so it can
 /// never tell a skimmer "these didn't gate" about the very findings
-/// that failed the run. This is the exact blocker the adversarial
-/// review caught in the name-only join.
+/// that failed the run. This is the exact blocker caught in the
+/// name-only join.
 #[test]
 fn strict_escalated_warn_counts_gating_on_fail_report() {
     let _slot = common::run_slot();

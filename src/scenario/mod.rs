@@ -1144,7 +1144,7 @@ pub struct Invariant {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub spatial_frame: Option<crate::enums::SpatialFrame>,
     /// CROSS-POPULATION-ONLY pairs (`pairwise_separation` only,
-    /// kickflip's form): judge ONLY pairs whose two entities carry
+    /// cross-population form): judge ONLY pairs whose two entities carry
     /// DIFFERENT union member markers (a mobile rider vs many
     /// static props — prop-prop pairs are pure noise, firing by
     /// construction). Valid ONLY alongside a `with_component_any`
@@ -1156,8 +1156,7 @@ pub struct Invariant {
     /// bit, so an intersection entity is skipped against members
     /// of any of its own populations and crosses only with entities
     /// whose membership is disjoint. Default false: all pairs in
-    /// the union (the four-seat majority form — guest-guest and
-    /// staff-staff interpenetration are real bugs too).
+    /// the union (interpenetration within a population is also a bug).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cross_population_only: Option<bool>,
     /// Numerical agreement band (`tracks` only): the absolute

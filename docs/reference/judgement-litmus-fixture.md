@@ -5,7 +5,7 @@ whose entire spatial behavior is one deliberately planted defect.
 It is the `pairwise_separation` rule's fixture-tier LITMUS — the
 judgement layer's §8 acceptance exhibit ("demon stack, contact pile
 = one episode, worst pair, bounded roster, soak-discarded fly-bys",
-per `docs/proposals/judgement-layer.md`).
+in the rule's design history).
 
 Same doctrine as the [known-answer fixture](known-answer-fixture.md):
 a rule is only trustworthy if it has been checked against a world
@@ -29,7 +29,7 @@ jittered deterministically by frame counter (no wall clock, no RNG).
 Proportional homing shrinks the step as the distance shrinks, so the
 swarm collapses into sustained near-perfect coincidence around the
 player rather than orbiting — the same shape the arena shooter's
-contact-damage stack produced in dogfooding.
+contact-damage stack observed in game validation.
 
 Construction properties (each pins a specific oracle to SILENT so
 the golden verdict can pin the pairwise finding ALONE):

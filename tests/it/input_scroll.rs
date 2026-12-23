@@ -62,7 +62,7 @@ fn scroll_probe(
     }
 }
 
-/// T-sc-1 (RED twin): a scenario-authored `mouse_scrolls` list drives
+/// T-sc-1 (regression test): a scenario-authored `mouse_scrolls` list drives
 /// the raw `MouseWheel` form — `AccumulatedMouseScroll` must see the
 /// authored deltas, 3 scrolling frames (one per authored entry),
 /// netting to EXACTLY zero (a balanced +3/−3 vertical pair around a
@@ -118,7 +118,7 @@ fn scripted_scrolls_reach_accumulated_mouse_scroll_raw_form() {
     );
 }
 
-/// T-sc-2 (RED twin): the SAME `mouse_scrolls` list must ALSO reach
+/// T-sc-2 (regression test): the SAME `mouse_scrolls` list must ALSO reach
 /// the wrapped `bevy_window::WindowEvent::MouseWheel` form — the
 /// form bevy_picking's mouse backend (and any winit-shaped consumer)
 /// reads. Two proof layers, mirroring the picking click twin:

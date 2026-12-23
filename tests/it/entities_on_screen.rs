@@ -1,11 +1,11 @@
-//! Measured entity-to-pixel projection twins (RED-first): the
+//! Measured entity-to-pixel projection twins (test-first): the
 //! `entities_on_screen` report field - each interactive-world
 //! sprite/text/mesh entity's screen-space center and AABB rect in
 //! PHYSICAL pixels of the chosen camera, the 2D-world counterpart
 //! to `ui_surface`'s declared-widget enumeration (mirrors
-//! bevy_mcp_harness's screen-position feature).
+//! an earlier harness's screen-position feature).
 //!
-//! RED status: the dump does not exist yet, so every twin below
+//! test-first status: the dump does not exist yet, so every twin below
 //! reads the report's serialized JSON and asserts the
 //! `entities_on_screen` key IS there with the contracted shape.
 //! Today each twin fails with "entities_on_screen missing" -
@@ -107,7 +107,7 @@ mod entities_on_screen_tests {
     }
 
     /// App skeleton: DefaultPlugins minus winit (the takeover
-    /// rider precedent) with a Camera2d so projection resolves,
+    /// reference fixture) with a Camera2d so projection resolves,
     /// and a passive bot; no movers - positions must stay
     /// hand-computable.
     fn app_shell() -> App {
@@ -717,7 +717,7 @@ mod entities_on_screen_tests {
                 .any(|n| { n.as_str().unwrap_or("").contains("camera arbitration") }),
             "the arbitration note must disclose multiple eligible cameras: {dump}"
         );
-        // Discrimination (round-2 review: assert_ne! against the
+        // Discrimination (assert_ne! against the
         // first Startup camera only excluded the middle pick - a
         // tie-break flipped to pick the OTHER higher-index camera
         // survived). Compare in matched units and against the

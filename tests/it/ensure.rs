@@ -1,5 +1,4 @@
-//! World-state seeding twins (RED-first, memo
-//! `.local/design-world-state-seeding.md` sections 13-15): a
+//! World-state seeding twins (test-first): a
 //! scenario-level `ensure` section that spawns entities, inserts
 //! resources, and patches components on existing entities — all at
 //! the SAME instant (the T1 ruling): after the first
@@ -38,7 +37,7 @@
 //!   recorded (the digest walks subtract ONLY harness probe
 //!   entities).
 
-// RED status (the multi_bots precedent 33eb9bb): the `ensure` key
+// test-first status (the multi_bots precedent 33eb9bb): the `ensure` key
 // does not exist on the Scenario DTO yet, and `deny_unknown_fields`
 // (scenario/mod.rs:104) rejects it at PARSE — so the twins that
 // author ensure scenarios fail at scenario deserialization with
@@ -868,7 +867,7 @@ fn temp_dir(tag: &str) -> std::path::PathBuf {
 
 /// Two runs of the same takeover child differing ONLY in bot seed
 /// (ENV_SEED) must echo IDENTICAL ensured blocks — world seeds are
-/// constant across sweep members (memo axis 3d). RED today: the
+/// constant across sweep members (design note: axis 3d). RED today: the
 /// child exits CONFIG_ERROR on the unknown `ensure` field, no
 /// report lands, and the twin's expectations fail.
 #[test]
@@ -908,7 +907,7 @@ fn t_ensure_6_ensured_block_is_invariant_under_bot_seed_sweeps() {
 // T-ENSURE-7 MODE-2 (registry resolves inside the built binary)
 // ---------------------------------------------------------------------------
 
-/// The mode-2 claim (memo axis 2): a FILE scenario carrying ensure
+/// The mode-2 claim (design note: axis 2): a FILE scenario carrying ensure
 /// runs against the ALREADY-BUILT game binary, and the entries
 /// resolve against THAT binary's registry — no in-process test
 /// hook involved. `takeover_demo_stock` registers no bespoke game
