@@ -32,7 +32,11 @@ restored capability or explicit workflow needs it:
   override helpers.
 - `minimize` (`minimize`), `ensure` (`ensure`), and captures (`screen` /
   `render`) are quarantined, non-default opt-in features. They never sit in the
-  battery or required CI path.
+  battery or required CI path; required CI compiles and tests only the
+  supported core feature set (default `in-process` + `takeover`, plus
+  `input-readers` and the internal `tooling` feature). All-features
+  compatibility checks and quarantined-feature suites run in non-required
+  scheduled CI.
 - `report::__internal`, `battery::__tooling`, and the `tooling` feature are
   white-box seams for this repository's tests and unpublished tooling crate,
   not documented consumer API.
@@ -52,7 +56,7 @@ restored capability or explicit workflow needs it:
 | `discovery` | Discovery internals stay crate-private; report-facing types are public; source scan, UI surface, state trace, capability census, and opt-in declared-input readers only observe (never gate, except authored findings derived from their evidence). |
 | `params` (re-exported by `scenario`) | Parameter documents, presets, and the external `BEVY_PLAYTEST_PARAMS` layer are explicit, strict, and recorded in `effective_params`; unknown fields (including removed `bot_overrides`) reject. |
 | `battery` | Subprocess supervision: one parent deadline, Unix process group kill, bounded stderr tail, isolated cwd/HOME/save dir, and distinct outcomes for crash, no report, timeout, GPU panic, and config rejection. |
-| `minimize` / `ensure` / `discovery::captures` | Quarantined opt-ins with honest limitations documented; not required for the journey gate and not compiled by default. |
+| `minimize` / `ensure` / `discovery::captures` | Quarantined opt-ins with honest limitations documented; not required for the journey gate, not compiled by default or by required CI, and checked only in non-required scheduled CI. |
 
 ## Removed subsystems (stay deleted)
 

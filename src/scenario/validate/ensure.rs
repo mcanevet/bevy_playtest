@@ -19,7 +19,6 @@ pub(crate) fn validate_ensure(scenario: &Scenario, errors: &mut Vec<ScenarioErro
              explicitly or remove the ensure section",
             ensure.entries.len()
         )));
-        return;
     }
     #[cfg(feature = "ensure")]
     {

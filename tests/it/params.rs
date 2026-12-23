@@ -287,6 +287,7 @@ fn registered_preset_via_api_contributates_lowest_layer() {
 // parameter channel (the scenario-free activation path).
 // ---------------------------------------------------------------------------
 
+#[cfg(feature = "screen")]
 #[test]
 fn battery_explore_captures_env_flows_to_report_provenance() {
     // The full chain for the knob: parent env -> child ENV_PARAMS ->
@@ -380,16 +381,20 @@ fn battery_rejects_unknown_builtin_param_and_bad_knob_values() {
         );
     }
 
-    // The good value parses and re-validates clean.
-    let overrides = parse_env_params(r#"{"params":{"battery_explore_captures": 8}}"#).unwrap();
-    let (scenario, provenance) = bevy_playtest::plugin::battery_scenario_with_params(&overrides)
-        .expect("8 is a legal knob value");
-    assert_eq!(scenario.explore_captures, Some(8));
-    let provenance = provenance.expect("applied knob stamps provenance");
-    assert_eq!(
-        provenance.sources.get("battery_explore_captures"),
-        Some(&bevy_playtest::scenario::ParamSource::External)
-    );
+    // The good value parses and re-validates clean when captures exist.
+    #[cfg(feature = "screen")]
+    {
+        let overrides = parse_env_params(r#"{"params":{"battery_explore_captures": 8}}"#).unwrap();
+        let (scenario, provenance) =
+            bevy_playtest::plugin::battery_scenario_with_params(&overrides)
+                .expect("8 is a legal knob value");
+        assert_eq!(scenario.explore_captures, Some(8));
+        let provenance = provenance.expect("applied knob stamps provenance");
+        assert_eq!(
+            provenance.sources.get("battery_explore_captures"),
+            Some(&bevy_playtest::scenario::ParamSource::External)
+        );
+    }
 
     let _ = std::fs::remove_dir_all(&dir);
 }

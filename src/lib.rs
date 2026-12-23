@@ -30,7 +30,7 @@
 //!   bevy_enhanced_input readers.
 //! - [`battery`] also exports explicit-config, expected-finding and
 //!   parameter-override helpers used by authored scenarios and fixtures.
-//! - [`minimize`] (feature `minimize`), `ensure` (feature `ensure`),
+//! - `minimize` (feature `minimize`), `ensure` (feature `ensure`),
 //!   and `screen`/`render` captures are quarantined, non-default opt-in
 //!   features. They are not part of the battery or required CI path.
 //!

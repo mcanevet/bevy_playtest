@@ -571,6 +571,7 @@ fn lw_fresh_read_wins(kept: usize, fresh: &[crate::discovery::lw::LwDeclaration]
 /// latency at run end; yielding the wire to authored specs over
 /// the last N frames was judged not worth the added scheduler
 /// state at this ceiling.
+#[cfg(feature = "screen")]
 pub(super) const EXPLORE_CAPTURE_SETTLE_FRAMES: u64 = 2;
 
 /// Run one scenario against an already-built `App`.
@@ -1558,7 +1559,7 @@ impl<'a> RunCtx<'a> {
     fn step(
         &mut self,
         app: &mut App,
-        i: u64,
+        #[cfg_attr(not(feature = "ensure"), allow(unused_variables))] i: u64,
         frame: u64,
         loop_state: &mut LoopState,
     ) -> StepOutcome<Vec<String>> {
@@ -2280,12 +2281,12 @@ impl<'a> RunCtx<'a> {
         for oracle in &mut oracles {
             oracle.close(app, &run_end);
         }
-        // Mutated only by the scenario-captures merge below.
-        #[cfg_attr(not(feature = "screen"), allow(unused_mut))]
         let run_violations = app
             .world_mut()
             .remove_resource::<RunViolations>()
             .unwrap_or_default();
+        // Mutated only by the scenario-captures merge below.
+        #[cfg_attr(not(feature = "screen"), allow(unused_mut))]
         let mut violations = run_violations.0;
         let diagnostics = run_violations.1;
         let mut diagnostics_snap = diagnostics.snapshot();

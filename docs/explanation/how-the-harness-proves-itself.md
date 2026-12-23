@@ -168,9 +168,12 @@ Two guards around the battery:
   exclusive per process (by design, see isolation).
 
 Required CI runs only the synthetic `game_menu` journey quartet, release
-purity and the core harness suites. The broad fixture battery, explorer
-coverage, captures/GPU content and crash-prone `DefaultPlugins` probes run
-in the non-required scheduled workflow; see [`docs/dev/ci.md`](../dev/ci.md).
+purity and the core harness suites, including representative explorer and
+UI-surface tests, built with the explicit core feature set (no quarantined
+features). The broad fixture battery, remaining explorer coverage,
+captures/GPU content, crash-prone `DefaultPlugins` probes and all-features
+compatibility checks run in the non-required scheduled workflow; see
+[`docs/dev/ci.md`](../dev/ci.md).
 
 ## Non-test CI gates
 
@@ -180,8 +183,9 @@ Three gates complement the suites:
    tests (the zero-config experience stays honest).
 2. **Release purity** — `cargo tree -e normal` on a plain bin build must not
    resolve bevy_playtest (a game that doesn't opt in must not ship it).
-3. Standard hygiene: formatting, lint and doc gates
-   `--all-features`, rustdoc `-D warnings`.
+3. Standard hygiene: formatting, lint and doc gates on the supported core
+   feature set, rustdoc `-D warnings`; `--all-features` compatibility runs in
+   non-required scheduled CI.
 
 ## The doctrine, compressed
 

@@ -292,5 +292,6 @@ Full documentation: [tutorial](docs/tutorial/) (step by step) ·
 
 CI is split into a fast required merge gate (fmt/clippy, core harness tests,
 release purity and the synthetic journey quartet) and non-required scheduled
-coverage (explorer, captures/GPU content, broad fixtures, benchmark and
-evaluation); see [CI workflows](docs/dev/ci.md).
+coverage (full explorer suite, captures/GPU content, broad fixtures,
+benchmark and evaluation, all-features compatibility); see
+[CI workflows](docs/dev/ci.md).
