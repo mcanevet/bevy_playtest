@@ -2,9 +2,9 @@
 
 > **Historical evidence — v0.42.x, pre-rework.** Every result on this page was
 > produced on **harness main 58a5817 (v0.42.x)**, before the later rework and
-> current v0.52.x line. It is not validation of the current release, and none
-> of these sweeps has been rerun on v0.52. Current-release validation is
-> still needed; see [current-release status](README.md#current-release-status).
+> current v0.52.x line. The current-release rerun (100/100 clean runs, zero
+> gating findings) is recorded in
+> [v0.52-results.md](v0.52-results.md); the tables below are not rewritten.
 
 Consolidated evidence report for the five 20-seed clean-control sweeps that
 extend the [integration + smoke campaign](README.md). Every sweep ran on

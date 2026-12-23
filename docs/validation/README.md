@@ -1,9 +1,9 @@
 # Held-out game validation
 
-> **Historical evidence — v0.42.0, pre-rework.** The integrations, smoke runs,
-> sweeps, and planted-bug rounds linked from this page were measured on harness
-> release 0.42.0 / main 58a5817. They are not validation of the current
-> v0.52.x release.
+> **Mixed-era evidence.** The per-game reports and the tabulated sweeps on this
+> page are historical v0.42.0 / main 58a5817 evidence. The current v0.52.x
+> rerun is recorded separately in
+> [v0.52-results.md](v0.52-results.md); historical tables are not rewritten.
 
 Index of the held-out integration campaign: external Bevy games integrated
 strictly by following the [tutorial](../tutorial/README.md), with no prior
@@ -27,27 +27,22 @@ The consolidated 20-seed held-out sweeps for all five games are covered in
 
 ## Current-release status
 
-The external-game evidence in this directory has **not** been rerun on the
-current v0.52.x release. Local clones of the earlier campaign are not part of this repository, and
-their integration wiring still pins `bevy_playtest = "0.42.0"`; they also
-carry uncommitted campaign patches. Treat any old local clone as a starting
-point, not as current-release results.
+The five external games were rerun on **v0.52.x** on 2026-12-23 using the
+existing recorded-commit clones and their documented integration wiring, with
+only the `bevy_playtest` dependency repointed at the current checkout. Results
+are recorded in [v0.52-results.md](v0.52-results.md):
 
-To rerun validation honestly:
-
-1. Recreate each integration from a fresh clone at the recorded upstream commit
-   (or verify the clone's dirty files against its report), following the
-   [tutorial](../tutorial/README.md) rather than copying old patches blind.
-2. Point the optional dependency at the current v0.52.x checkout/release and
-   run a feature-off `cargo check` plus `cargo test --features playtest
-   --test playtest`.
-3. Run the two smoke seeds
-   (`BEVY_PLAYTEST_SEED=42` and `43`, `BEVY_PLAYTEST_SCENARIO=playtests/smoke.json`,
-   `cargo run --features playtest`) and then the 20-seed clean sweeps with the
-   tooling/evaluation command, recording harness version, game commit, verdicts,
-   findings, and environment deviations.
-4. Replace this status with the new results only after runs complete; do not
-   edit the historical 0.42 tables in place.
+- **Smoke**: all 10 runs (two seeds × five games) `pass`, 0 gating findings.
+  sokoban-rs' historical `nodes_in_bounds` candidate and slay-the-crypt's
+  historical `frozen_world` finding did not reproduce.
+- **20-seed clean sweeps**: **100/100 `pass`, 0 gating findings**. Only
+  informational findings remained: bevy-solitaire `log_warn` 20/20,
+  slay-the-crypt `log_warn` 4/20, Wanderlands
+  `unconsumed_messages_blind` 20/20 and `log_warn` 6/20.
+- This rerun reused the old integration wiring rather than recreating fresh
+  clones through the tutorial; provenance, the exact scenario, environment
+  isolation, and the timeout/retry notes are documented in
+  [v0.52-results.md](v0.52-results.md).
 
 ## Historical real upstream bug finding: thetawave arena escape
 
