@@ -13,7 +13,7 @@ required gate on a game; the exploratory bot stays a diagnostic.
 > must use its own entry and movement systems. The reference pilot also
 > exercises this contract on thetawave's real entry and movement systems
 > (reference game only, non-required; owner-game rollout remains deferred — see
-> [`docs/dev/pr6-pilot.md`](../dev/pr6-pilot.md) and the
+> [`docs/dev/history/pr6-pilot.md`](../dev/history/pr6-pilot.md) and the
 > [thetawave fixture reference](../reference/thetawave-fixture.md)).
 
 ## 1. Add the game-owned witness

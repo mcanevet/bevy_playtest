@@ -9,8 +9,8 @@ Index of the held-out integration campaign: external Bevy games integrated
 strictly by following the [tutorial](../tutorial/README.md), with no prior
 harness knowledge on the integrator side, no game-code changes beyond the
 documented entry points, and no vendoring — each game came from a fresh
-shallow clone in `/tmp`, exactly the path a new user takes, so the docs
-themselves are under test.
+shallow clone outside the repository, exactly the path a new user takes, so
+the docs themselves are under test.
 
 ## Reports
 
@@ -28,12 +28,10 @@ The consolidated 20-seed held-out sweeps for all five games are covered in
 ## Current-release status
 
 The external-game evidence in this directory has **not** been rerun on the
-current v0.52.x release. Local clones of all five games from the earlier
-campaign are available on the author's machine under `/tmp/opencode/heldout/`
-(sokoban-rs, bevy-solitaire, atelier-chess, slay-the-crypt) and
-`/tmp/opencode/bevy-candidates/Wanderlands`, but their integration wiring still
-pins `bevy_playtest = "0.42.0"`; they also carry uncommitted campaign patches.
-Treat them as starting points, not current-release results.
+current v0.52.x release. Local clones of the earlier campaign are not part of this repository, and
+their integration wiring still pins `bevy_playtest = "0.42.0"`; they also
+carry uncommitted campaign patches. Treat any old local clone as a starting
+point, not as current-release results.
 
 To rerun validation honestly:
 
@@ -172,10 +170,10 @@ them (none are harness bugs):
 - **Use data-dir overrides when the game offers them**: Wanderlands documents
   `WANDERLANDS_DATA_DIR`, the neat escape hatch — one scratch dir per seed,
   no scratch `HOME` needed.
-- **`/tmp` disk pressure**: the shared `/tmp` volume (2.7 GiB, at/near 100%)
-  caused `No space left on device` rustc-LLVM and report-write failures
+- **Scratch-volume disk pressure**: building on a small scratch volume caused
+  `No space left on device` rustc-LLVM and report-write failures
   (sokoban-rs); pointing `CARGO_TARGET_DIR`, `TMPDIR`, and
-  `BEVY_PLAYTEST_REPORT` at the home volume fixed it.
+  `BEVY_PLAYTEST_REPORT` at a roomier volume fixed it.
 - **`ulimit -v 16000000` (16 GiB), not the prescribed 8 GiB**: the 8 GiB
   virtual-memory limit SIGABRTs `bevy_pbr` LLVM compilation at the game's
   `opt-level = 3` debug-deps profile (sokoban-rs); 16 GiB held on every

@@ -1,5 +1,8 @@
 # PR6 reference-game pilot on thetawave
 
+> **Historical document.** Kept for provenance; current architecture and
+> workflows are described in `docs/ARCHITECTURE.md` and the how-to/reference docs.
+
 Status: amended PR6 pilot completed on the **thetawave reference game**.
 This is not an owner-game rollout: the detailed owner inventory was waived
 by the owner on 2026-12-22, owner-game PR13 rollout is deferred/waived

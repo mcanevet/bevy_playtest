@@ -31,13 +31,13 @@ along the axes the battery cares about:
   explorer a wide clickable surface;
 - it writes to a real SQLite database (`rusqlite`, bundled) at runtime — a
   filesystem side effect no other fixture exercises;
-- NOT vendored: integrated from a fresh shallow clone in `/tmp`, exactly the
-  path a new user takes, so the docs themselves are under test.
+- NOT vendored: integrated from a fresh shallow clone outside the repository,
+  exactly the path a new user takes, so the docs themselves are under test.
 
 ## Integration recipe (exactly what was done)
 
 Followed `docs/tutorial/README.md` steps 1–4 verbatim on a shallow clone of
-the game at `/tmp/opencode/heldout/sokoban-rs`:
+the game in a fresh temporary clone:
 
 1. `cargo add bevy_playtest --optional` — picked the latest release
    (0.42.0), same version as this repo's checkout.
@@ -90,12 +90,11 @@ improvement opportunity (see obstacles).
 - **Files touched in bevy_playtest**: this report only (`docs/validation/sokoban-rs.md`).
   The game is *not* vendored; nothing under `fixtures/` was changed.
 - **Deviations from the environment, not the docs**:
-  - The game clone lives in `/tmp`, whose volume is only 2.7 GiB and was at
-    100% capacity. The first `cargo check` failed with
+  - The game clone lived on a small scratch volume that filled up. The first
+    `cargo check` failed with
     `rustc-LLVM ERROR: IO failure on output stream: No space left on device`
-    on `syn`; fixed by building with `CARGO_TARGET_DIR=~/.cache/claude-build-tmp/sokoban-target`
-    (on the 380-GiB-free home volume) and writing reports with
-    `BEVY_PLAYTEST_REPORT` pointed there too. A first smoke run printed
+    on `syn`; fixed by building with a `CARGO_TARGET_DIR` on a roomier volume
+    and writing reports with `BEVY_PLAYTEST_REPORT` pointed there too. A first smoke run printed
     `bevy_playtest: cannot write report 'playtests/smoke.json.report.json':
     No space left on device (os error 28)` and exited 0 with no report —
     re-run with the override. Neither issue is harness-specific.

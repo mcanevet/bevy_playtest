@@ -1,5 +1,8 @@
 # Spike: sanitizer/LLVM edge coverage as explorer novelty (Phase 4)
 
+> **Historical document.** Kept for provenance; current architecture and
+> workflows are described in `docs/ARCHITECTURE.md` and the how-to/reference docs.
+
 Status: **research spike, no code changes.** Worker item for exploration
 backlog Phase 4.
 
@@ -161,7 +164,7 @@ Probed locally with the pinned toolchain (`rustc 1.100.1`):
 - **Compile cost/CI:** instrumenting fixtures or a consumer build with global
   RUSTFLAGS means recompiling every dependency and cache invalidation. CI's
   standing directive is that required CI stays as fast as possible with a
-  **≤0 added minutes** target (`docs/dev/public-api-narrowing-plan.md`), and
+  **≤0 added minutes** target (`docs/dev/history/public-api-narrowing-plan.md`), and
   the explorer phase's cost criterion is that the per-PR smoke adds **≤5
   minutes** (`docs/explanation/exploration-targets.md`). Instrumenting all
   fixtures violates both. Making coverage opt-in avoids required-CI cost but
@@ -238,8 +241,8 @@ considered.
 
 ## Probe details and cleanup
 
-Local probe artifacts were created under `~/.cache/claude-build-tmp/sancov-probe`
-(a tiny `t.rs`, instrumented/plain binaries, two `.profraw` files) using the
+Local probe artifacts were created in a scratch directory (a tiny `t.rs`,
+instrumented/plain binaries, two `.profraw` files) using the
 pinned `rustc 1.100.1`; no repository build, no fixture build, no test suite
 was run, and no `src/` or `tests/` file was touched. The probe was a direct
 `rustc -O` compile of a single file outside the repository.

@@ -12,10 +12,9 @@ extend the [integration + smoke campaign](README.md). Every sweep ran on
 a clean-variant protocol that plants zero bugs and zero scenarios — this is
 the campaign's false-alarm measurement, not a bug hunt.
 
-The raw aggregates were recorded in the transient scratch directory
-`/tmp/opencode/heldout-results/` (`*-sweep.json` per game,
-`*-clean-manifest.json` for the bench-CLI games); treat that path as
-historical provenance, not a durable artifact.
+The raw aggregates were recorded in a transient scratch directory
+(`*-sweep.json` per game, `*-clean-manifest.json` for the bench-CLI games);
+they are historical provenance, not durable artifacts.
 
 ## Protocol
 

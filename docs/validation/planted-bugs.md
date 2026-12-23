@@ -13,13 +13,11 @@ with nothing but its built-in battery. This report covers **sokoban-rs**,
 (bevy-solitaire, slay-the-crypt) still have their planted-bug rounds pending
 (their per-game docs' TODO lists say so).
 
-Raw data lives in `/tmp/opencode/heldout-results/`
+Raw data lived in scratch directories outside the repository
 (`sokoban-bugs.json`, `chess-bugs.json`, `wanderlands-bugs.json`, the
 `*.patch` files (`sokoban-bug-*`, `chess-bug-*`, `wanderlands-bug-*`),
 `bench-*.json` variants, and the `sokoban-clean-seeds-1-2.*` log evidence);
-the Wanderlands bench-variant JSONs live under
-`/home/mickael/claude-build-tmp/wanderlands-bugs/` instead of the
-heldout-results dir.
+those scratch directories are historical provenance, not durable artifacts.
 
 ## Method
 

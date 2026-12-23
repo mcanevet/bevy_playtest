@@ -45,13 +45,13 @@ and both prior held-outs along the axes the battery cares about:
 - multi-overlay UI graph (settings panel, promotion picker, game-over,
   confirm-new-game dialog) reachable through labelled buttons — good
   labelled-UI-surface traversal coverage;
-- NOT vendored: integrated from a fresh shallow clone in `/tmp`, exactly the
-  path a new user takes, so the docs themselves are under test.
+- NOT vendored: integrated from a fresh shallow clone outside the repository,
+  exactly the path a new user takes, so the docs themselves are under test.
 
 ## Integration recipe (exactly what was done)
 
 Followed `docs/tutorial/README.md` steps 1–4 on a shallow clone of the game
-at `/tmp/opencode/heldout/atelier-chess`:
+in a fresh temporary clone:
 
 1. `cargo add bevy_playtest --optional` — picked the latest release
    (0.42.0), same version as this repo's checkout.
@@ -138,9 +138,8 @@ recorded in both prior held-out reports.
 
 ## Quality gates (verbatim results)
 
-Under `TMPDIR=~/.cache/claude-build-tmp`, `ulimit -v 16000000` (16 GiB),
-`CARGO_TARGET_DIR=~/.cache/claude-build-tmp/heldout-chess-target` (home
-volume; `/tmp` at 96%):
+Under `TMPDIR` and `CARGO_TARGET_DIR` pointed at a roomier volume, with
+`ulimit -v 16000000` (16 GiB):
 
 - `cargo check`: **pass**, 1 m 30 s wall (clean dep build of the game tree).
 - `cargo check --features playtest`: **pass**, 27.8 s wall (incremental deps).

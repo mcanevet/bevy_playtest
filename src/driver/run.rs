@@ -634,12 +634,109 @@ fn lw_fresh_read_wins(kept: usize, fresh: &[crate::discovery::lw::LwDeclaration]
     lw_should_capture(fresh) || lw_read_replaces(kept, fresh.len())
 }
 
+/// Frozen-world grace derived from the scenario's liveness timeout:
+/// one source of truth, honoring `liveness.timeout_s`.
+fn derive_frozen_grace_frames(scenario: &Scenario) -> Result<u64, ScenarioError> {
+    crate::scenario::seconds_to_ticks_ceil(scenario.liveness.timeout_s, scenario.tps)
+        .map(|ticks| ticks.max(1))
+        .ok_or_else(|| {
+            ScenarioError::Rejected(format!(
+                "liveness.timeout_s {} cannot be represented as a tick count",
+                scenario.liveness.timeout_s
+            ))
+        })
+}
+
+/// Total recorded ticks derived from `duration_s` and `tps`.
+fn derive_total_ticks(scenario: &Scenario) -> Result<u64, ScenarioError> {
+    crate::scenario::seconds_to_ticks_ceil(scenario.duration_s, scenario.tps).ok_or_else(|| {
+        ScenarioError::Rejected(format!(
+            "duration_s {} cannot be represented as a tick count",
+            scenario.duration_s
+        ))
+    })
+}
+
+/// Whether the observation window after early completion has elapsed.
+fn early_completion_window_elapsed(scenario: &Scenario, frame: u64, complete_at: u64) -> bool {
+    let window_frames = crate::scenario::seconds_to_ticks_ceil(
+        scenario.observation_window_s.unwrap_or(0.0),
+        scenario.tps,
+    )
+    .unwrap_or(0);
+    frame.saturating_sub(complete_at) >= window_frames
+}
+
+/// Informational findings for unavailable log evidence. The report fields
+/// always record availability; these entries surface the loss unless the
+/// caller acknowledged it via the environment escape hatch.
+fn log_availability_findings(
+    log_capture_available: bool,
+    log_bridge_available: bool,
+    acknowledged: bool,
+) -> Vec<crate::state::ViolationEntry> {
+    let mut findings = Vec::new();
+    if acknowledged {
+        return findings;
+    }
+    if !log_capture_available {
+        findings.push(crate::state::ViolationEntry {
+            rule: Rule::LogCaptureLost.into(),
+            target: "world".to_string(),
+            first_frame: 0,
+            last_frame: 0,
+            count: 1,
+            detail: "log capture was OFF for this process (another tracing \
+                 subscriber won the global default): log_error/log_warn \
+                 findings are under-reported"
+                .to_string(),
+            last_detail: "log capture OFF".to_string(),
+            meta: None,
+            phase: None,
+            suppressed_by: None,
+        });
+    } else if !log_bridge_available {
+        findings.push(crate::state::ViolationEntry {
+            rule: Rule::LogBridgeLost.into(),
+            target: "world".to_string(),
+            first_frame: 0,
+            last_frame: 0,
+            count: 1,
+            detail: "the log\u{2192}tracing bridge could not be installed (another \
+                 `log` crate logger won the global slot): events emitted \
+                 through `log` (bevy B000x hierarchy validators, wgpu/naga, \
+                 any log-crate user) do not reach the log_error/log_warn \
+                 oracles"
+                .to_string(),
+            last_detail: "log bridge OFF".to_string(),
+            meta: None,
+            phase: None,
+            suppressed_by: None,
+        });
+    }
+    findings
+}
+
+/// Report-visible inconclusive reason derived from settle outcome and
+/// evidence availability.
+fn derive_inconclusive_reason(
+    settle_outcome: Option<&crate::state::SettleOutcome>,
+    evidence_lost: bool,
+) -> Option<String> {
+    settle_outcome
+        .and_then(|s| {
+            (s.outcome == crate::state::SettleResult::Timeout)
+                .then(|| "missing readiness".to_string())
+        })
+        .or_else(|| evidence_lost.then(|| "evidence lost".to_string()))
+}
+
 /// Explore auto-captures: frames between the bot's first reach of
 /// a new milestone and the shot firing. The 2-frame default gives
 /// transient visuals (flashes, wipes, the move's own landing shake)
 /// time to drain before the PNG freezes the moment.
-/// Wire sharing (r1 NIT 7, accepted residual): auto shots ride the
-/// SAME one-in-flight readback wire as authored captures; when a
+/// Auto shots ride the same one-in-flight readback wire as authored
+/// captures; when a
 /// DUE authored capture appears during an in-flight auto readback
 /// the authored retry wins the NEXT slot (index order favors
 /// authored specs), but a readback already in flight cannot be
@@ -682,8 +779,8 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
 /// `i == 0` branch and the settle prelude's pre-settle point — both
 /// apply at the SAME semantic instant (after the first update, before
 /// the next tick is driven or scored). Patch zero-select stays the
-/// ONE apply-time rejection (gate 3, world-content); the caller turns
-/// the error into the Rejected stub.
+/// ONE apply-time rejection; the caller turns the error into the
+/// Rejected stub.
 #[cfg(feature = "ensure")]
 fn apply_ensure_plan(
     app: &mut App,
@@ -710,8 +807,8 @@ fn run_scenario_inner(app: &mut App, scenario: &Scenario) -> Result<PlaytestRepo
     if scenario.settle_assets && app.world().get_resource::<ReplayPass>().is_none() {
         app.insert_resource(ReplayPass(Pass::A));
     }
-    // Readiness hook (issue #299): harness-installed, Pending, BEFORE
-    // the first update of settle-enabled runs. Insert-if-absent, so a
+    // Readiness hook: harness-installed and Pending before the first
+    // update of settle-enabled runs. Insert-if-absent, so a
     // game that re-marks readiness keeps a ready hook. Inert in
     // non-settle runs (the driver never reads it; game calls insert
     // on demand).
@@ -907,6 +1004,199 @@ fn catch_update(app: &mut App) -> bool {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| app.update())).is_ok()
 }
 
+#[cfg(feature = "screen")]
+fn start_capture_engine(
+    app: &mut App,
+    scenario: &Scenario,
+) -> Result<Option<crate::discovery::captures::CaptureEngine>, ScenarioError> {
+    if scenario.captures.is_empty() && scenario.explore_captures.is_none() {
+        return Ok(None);
+    }
+    let mut event_watches: Vec<Option<crate::discovery::captures::EventWatch>> =
+        scenario.captures.iter().map(|_| None).collect();
+    if scenario.captures.iter().any(|cap| cap.on_event.is_some()) {
+        let channels = crate::discovery::captures::registered_message_channels(app.world())
+            .map_err(|why| ScenarioError::Rejected(why.to_string()))?;
+        for (index, cap) in scenario.captures.iter().enumerate() {
+            let Some(short_name) = cap.on_event.as_deref() else {
+                continue;
+            };
+            let watch = crate::discovery::captures::resolve_event_short_name(&channels, short_name)
+                .and_then(|channel| {
+                    crate::discovery::captures::arm_event_watch(app.world(), channel)
+                });
+            match watch {
+                Ok(watch) => {
+                    eprintln!(
+                        "bevy_playtest: on_event '{}': wrapped resource tick-watch on {}",
+                        short_name, watch.full_path
+                    );
+                    event_watches[index] = Some(watch);
+                }
+                Err(why) => {
+                    return Err(ScenarioError::Rejected(format!(
+                        "capture '{}' — on_event resolution failed: {why}",
+                        cap.tag
+                    )));
+                }
+            }
+        }
+    }
+    Ok(Some(crate::discovery::captures::CaptureEngine::new(
+        scenario,
+        scenario.name.as_deref(),
+        event_watches,
+    )))
+}
+
+/// Register the driver's scheduled systems: input injection before Bevy's
+/// `InputSystems` and the frozen-world oracle in `Update`. UI-liveness
+/// observation is registered separately by the run setup under `takeover`.
+fn install_driver_systems(app: &mut App) {
+    app.add_systems(
+        PreUpdate,
+        (
+            (
+                scripted_bot_system.run_if(is_scripted_bot),
+                scripted_mouse_system,
+                scripted_motion_system,
+                scripted_scroll_system,
+                scripted_gamepad_system,
+            )
+                .chain()
+                .run_if(not(resource_exists::<crate::input::deliver::ActionQueue>))
+                .run_if(not(resource_exists::<SettlePreludeActive>)),
+            crate::input::deliver::deliver_actions_system
+                .run_if(resource_exists::<crate::input::deliver::ActionQueue>)
+                .run_if(|scenario: Res<ScenarioResource>| {
+                    !scenario.0.bot.as_ref().is_some_and(|bot| bot.passive)
+                })
+                .run_if(not(resource_exists::<SettlePreludeActive>)),
+        )
+            .before(bevy_input::InputSystems),
+    );
+    app.add_systems(
+        Update,
+        (frozen_world_oracle_system,).run_if(not(resource_exists::<SettlePreludeActive>)),
+    );
+}
+
+fn report_log_level_tamper(app: &mut App, frame: u64) {
+    if sinks::log_level_tampered() != Some(true) {
+        return;
+    }
+    if let Some(mut violations) = app.world_mut().get_resource_mut::<RunViolations>() {
+        violations.0.report(
+            Rule::LogLevelTampered,
+            "world",
+            "the `log` max level was lowered mid-run while the harness \
+                 bridge owned the logger (foreign set_max_level): \
+                 log_error/log_warn findings are under-reported for the \
+                 affected tick tails"
+                .to_string(),
+            frame,
+        );
+    }
+}
+
+#[cfg(feature = "input-readers")]
+fn observe_leafwing(
+    app: &mut App,
+    declared_state: &mut Vec<crate::discovery::lw::LwDeclaration>,
+    tap_stats: &mut Vec<crate::discovery::lw::LwTapStats>,
+    captured: &mut bool,
+) {
+    if !*captured {
+        let declared = crate::discovery::lw::read_declared(app.world());
+        if lw_fresh_read_wins(declared_state.len(), &declared) {
+            *declared_state = declared.clone();
+        }
+        if lw_should_capture(&declared) {
+            *captured = true;
+        }
+    }
+    let pressed = crate::discovery::lw::pressed_keys_this_frame(app.world());
+    let held = crate::discovery::lw::held_inputs_this_frame(app.world());
+    crate::discovery::lw::tap_manager_pipeline(
+        app.world(),
+        &pressed,
+        &held,
+        declared_state,
+        tap_stats,
+    );
+}
+
+#[cfg(feature = "input-readers")]
+fn observe_bei(
+    app: &mut App,
+    declared_state: &mut Vec<crate::discovery::bei::BeiDeclaration>,
+    run_stats: &mut Vec<crate::discovery::bei::BeiRunStat>,
+    captured: &mut bool,
+) {
+    if !*captured {
+        let declared = crate::discovery::bei::read_declared(app.world());
+        if !declared.is_empty() {
+            *declared_state = declared;
+            *captured = true;
+            if let Some(mut res) = app.world_mut().get_resource_mut::<BeiKeySurface>() {
+                res.keys = crate::discovery::bei::declared_key_pool(declared_state);
+            }
+        }
+    }
+    for row in crate::discovery::bei::tap_manager_pipeline(
+        app.world(),
+        crate::discovery::bei::pressed_keys_this_frame(app.world()),
+    ) {
+        row.absorb_into(run_stats);
+    }
+}
+
+#[cfg(feature = "takeover")]
+fn observe_ui_surface(
+    world: &mut bevy_ecs::world::World,
+    frame: u64,
+    recapture_interval: u64,
+    ran_states: &[String],
+    tracker: &mut crate::discovery::ui_surface::UiSurfaceTracker,
+    (recapture_next, explorer_learned): (&mut bool, &std::collections::BTreeSet<Vec<usize>>),
+    entities_on_screen_latest: &mut Option<
+        crate::discovery::entities_on_screen::EntitiesOnScreenDump,
+    >,
+) {
+    if !ran_states.is_empty() || *recapture_next {
+        tracker.request_recapture();
+    }
+    *recapture_next = !ran_states.is_empty();
+    let eos_capture_now =
+        tracker.recapture_pending(frame, recapture_interval) || entities_on_screen_latest.is_none();
+    tracker.observe(world, frame, recapture_interval, explorer_learned);
+    if eos_capture_now {
+        *entities_on_screen_latest =
+            Some(crate::discovery::entities_on_screen::dump_entities_on_screen(world));
+    }
+}
+
+#[cfg(feature = "screen")]
+fn observe_screen_captures(
+    app: &mut App,
+    frame: u64,
+    capture_rig_attached: bool,
+    capture_rig: &mut crate::discovery::capture_rig::CaptureRig,
+    capture_engine: &mut Option<crate::discovery::captures::CaptureEngine>,
+) {
+    let unowned: Vec<(bevy_ecs::prelude::Entity, bevy_image::Image)> = if capture_rig_attached {
+        capture_rig.tick(app.world_mut())
+    } else {
+        Vec::new()
+    };
+    if let Some(engine) = capture_engine.as_mut() {
+        for (entity, image) in unowned {
+            engine.route_landed(entity, image);
+        }
+        engine.tick(app.world_mut(), frame);
+    }
+}
+
 impl<'a> RunCtx<'a> {
     fn setup(
         app: &mut App,
@@ -921,18 +1211,8 @@ impl<'a> RunCtx<'a> {
         }
 
         let tps = scenario.tps as u64;
-        // Frozen-world grace derives from the scenario's liveness timeout:
-        // one source of truth, honoring liveness.timeout_s. Checked conversion
-        // (validation already bounds timeout_s to duration_s).
-        let frozen_grace_frames =
-            crate::scenario::seconds_to_ticks_ceil(scenario.liveness.timeout_s, scenario.tps)
-                .ok_or_else(|| {
-                    ScenarioError::Rejected(format!(
-                        "liveness.timeout_s {} cannot be represented as a tick count",
-                        scenario.liveness.timeout_s
-                    ))
-                })?
-                .max(1);
+        // Checked conversion; validation already bounds timeout_s.
+        let frozen_grace_frames = derive_frozen_grace_frames(&scenario)?;
         // Phantom-write grace: same one source of truth (liveness.timeout_s),
         // expressed in interval units — a phantom regime must persist as
         // long as a true freeze would before it is called out.
@@ -955,8 +1235,8 @@ impl<'a> RunCtx<'a> {
             ..Default::default()
         });
         app.insert_resource(RunViolations::default());
-        // Delivery-trace ledger (B1 cheap tier): seeded like
-        // RunViolations, drained by the driver loop.
+        // Delivery-trace ledger: seeded like RunViolations, drained by
+        // the driver loop.
         app.insert_resource(InputDeliveryLedger::default());
 
         if scenario.simulated_time {
@@ -1014,51 +1294,7 @@ impl<'a> RunCtx<'a> {
             app.insert_resource(crate::digest::StateDigestRecorder::default());
         }
 
-        // Input injection belongs in PreUpdate before Bevy's InputSystems
-        // translation (engine systems under InputPlugin, the fallback
-        // translators otherwise), so game systems in FixedUpdate and Update
-        // observe the same-frame state.
-        app.add_systems(
-            PreUpdate,
-            (
-                // While an `ActionQueue` exists it owns the input devices:
-                // the bots below stand down, so no two writers share a
-                // held button, the cursor or the pad.
-                (
-                    scripted_bot_system.run_if(is_scripted_bot),
-                    scripted_mouse_system,
-                    scripted_motion_system,
-                    scripted_scroll_system,
-                    scripted_gamepad_system,
-                )
-                    .chain()
-                    .run_if(not(resource_exists::<crate::input::deliver::ActionQueue>))
-                    // Settle prelude (issue #299): no inputs are emitted
-                    // during the unrecorded pre-frame-0 settle updates.
-                    .run_if(not(resource_exists::<SettlePreludeActive>)),
-                // Passive guard, as in every bot it replaces: the promise
-                // is "emit no inputs", release tails included.
-                crate::input::deliver::deliver_actions_system
-                    .run_if(resource_exists::<crate::input::deliver::ActionQueue>)
-                    // Fleets carry no singular bot (`single_bot()` would
-                    // panic, and run conditions are all evaluated).
-                    .run_if(|scenario: Res<ScenarioResource>| {
-                        !scenario.0.bot.as_ref().is_some_and(|bot| bot.passive)
-                    })
-                    // Settle prelude (issue #299): no input delivery
-                    // during the unrecorded pre-frame-0 settle updates.
-                    .run_if(not(resource_exists::<SettlePreludeActive>)),
-            )
-                .before(bevy_input::InputSystems),
-        );
-        app.add_systems(
-            Update,
-            (frozen_world_oracle_system,)
-                // Settle prelude (issue #299): no oracle observation
-                // or bookkeeping during the unrecorded pre-frame-0
-                // settle updates.
-                .run_if(not(resource_exists::<SettlePreludeActive>)),
-        );
+        install_driver_systems(app);
 
         // Per-frame RECORDERS (state digest) are NOT
         // scheduled systems: they are invoked by the driver loop directly
@@ -1069,7 +1305,7 @@ impl<'a> RunCtx<'a> {
         // all schedules. Recording here means the series capture the fully
         // settled post-update world every frame, including the final frame.
         let record_digest = scenario.record_digest;
-        // Delivery trace (B1 cheap tier): the settled trace series.
+        // Delivery trace: the settled trace series.
         let input_trace: Vec<crate::state::InputTraceEntry> = Vec::new();
         let press_meta: Vec<PressMeta> = Vec::new();
 
@@ -1081,28 +1317,19 @@ impl<'a> RunCtx<'a> {
             Update,
             ui_liveness_system
                 .before(frozen_world_oracle_system)
-                // Settle prelude (issue #299): no UI-liveness bookkeeping
-                // during the unrecorded pre-frame-0 settle updates.
+                // No UI-liveness bookkeeping during the unrecorded
+                // pre-frame-0 settle updates.
                 .run_if(not(resource_exists::<SettlePreludeActive>)),
         );
 
-        let duration_ticks =
-            crate::scenario::seconds_to_ticks_ceil(scenario.duration_s, scenario.tps).ok_or_else(
-                || {
-                    ScenarioError::Rejected(format!(
-                        "duration_s {} cannot be represented as a tick count",
-                        scenario.duration_s
-                    ))
-                },
-            )?;
-        let total_ticks = duration_ticks;
+        let total_ticks = derive_total_ticks(&scenario)?;
         // Wall-clock run budget/`wall_time_s` origin. The settle prelude
         // re-bases it after the prelude: settle time must not inflate
-        // `wall_time_s` or any wall-budget consumption (r1 D2), and a
-        // slow settle must not pre-spend the run's wall-clock patience.
+        // `wall_time_s` or any wall-budget consumption, and a slow settle
+        // must not pre-spend the run's wall-clock patience.
         let start = std::time::Instant::now();
-        // Settle-prelude outcome (issue #299), kept on the owned run
-        // context so the report can read it after the prelude.
+        // Settle-prelude outcome, kept on the owned run context so the
+        // report can read it after the prelude.
         let settle_outcome: Option<crate::state::SettleOutcome> = None;
 
         // State trace: recorder systems go into every OnEnter/OnExit/
@@ -1111,8 +1338,8 @@ impl<'a> RunCtx<'a> {
         // frames. Kept on the owned run context so a panicking run still
         // reports the partial trace.
         //
-        // Settle runs (issue #299) install AFTER the prelude instead
-        // (inside the run closure): the settle window is unrecorded —
+        // Settle runs install AFTER the prelude instead: the settle window
+        // is unrecorded —
         // states entered and resources written during settle must never
         // appear in the trace, and the trace's change-tick baseline must
         // be the settled world.
@@ -1179,86 +1406,14 @@ impl<'a> RunCtx<'a> {
         #[cfg(feature = "screen")]
         let mut capture_rig = crate::discovery::capture_rig::CaptureRig::new();
 
-        // Walkthrough capture engine (`screen`): one engine
-        // per run, ALWAYS constructed when the scenario authors
-        // captures — even renderless (the engine-absence boundary is a
-        // `capture_unfulfilled` finding, never silence and never a
-        // crash: D6a). The engine shares the liveness rig's observer
-        // and channel (D2-i: one wire, purpose discrimination at
-        // pairing); its own target image is private, so the cadence
-        // never blocks it and vice versa (NG-4 precedence by
-        // construction). Sticky retry (D2-ii): a due authored request
-        // re-attempts every tick until served; adjacency queues, never
-        // drops.
         #[cfg(feature = "screen")]
-    let capture_engine = (!scenario.captures.is_empty() || scenario.explore_captures.is_some())
-    .then(
-        || -> Result<crate::discovery::captures::CaptureEngine, crate::scenario::ScenarioError> {
-            // on_event load resolution (memo-locked, M1-GENERIC): the
-            // short names resolve against registered `Messages<T>`
-            // channels BEFORE the engine exists and BEFORE the first
-            // tick. Unresolvable (typo/absent/ambiguous) and masked-
-            // names failures return a STRUCTURED run-start rejection
-            // (load-time honesty: the author learns at run start,
-            // never from a silently missing PNG); armed watches print
-            // the twinned census arming line (resolved path +
-            // detection plan) so feedback is earliest and the census
-            // cannot drift from the mechanism.
-            // Index-aligned with the specs (None = not an on_event
-            // capture; watch_events indexes by spec position).
-            let mut event_watches: Vec<Option<crate::discovery::captures::EventWatch>> =
-                scenario.captures.iter().map(|_| None).collect();
-            // Belt-and-braces (round-3 review): walk the resource
-            // table ONLY when an on_event capture needs it — in a
-            // masked build, frame/on_transition-only scenarios must
-            // not trip the masked-names diagnostic (unreachable from
-            // the harness graph itself, which unifies bevy_ecs/debug
-            // on, but the boundary belongs at the requirement).
-            if scenario.captures.iter().any(|cap| cap.on_event.is_some()) {
-                let channels = crate::discovery::captures::registered_message_channels(app.world())
-                    .map_err(|why| crate::scenario::ScenarioError::Rejected(why.to_string()))?;
-                for (index, cap) in scenario.captures.iter().enumerate() {
-                    let Some(short_name) = cap.on_event.as_deref() else {
-                        continue;
-                    };
-                    let watch =
-                        crate::discovery::captures::resolve_event_short_name(&channels, short_name)
-                            .and_then(|channel| {
-                                crate::discovery::captures::arm_event_watch(app.world(), channel)
-                            });
-                    match watch {
-                        Ok(watch) => {
-                            eprintln!(
-                                "bevy_playtest: on_event '{}': wrapped resource tick-watch on {}",
-                                short_name, watch.full_path
-                            );
-                            event_watches[index] = Some(watch);
-                        }
-                        Err(why) => {
-                            // Structured run-start rejection, naming the
-                            // tag: the author may have several on_event
-                            // captures and must know WHICH one.
-                            return Err(crate::scenario::ScenarioError::Rejected(format!(
-                                "capture '{}' — on_event resolution failed: {why}",
-                                cap.tag
-                            )));
-                        }
-                    }
-                }
-            }
-            Ok(crate::discovery::captures::CaptureEngine::new(
-                &scenario,
-                scenario.name.as_deref(),
-                event_watches,
-            ))
-        },
-    )
-    .transpose()?;
+        let capture_engine = start_capture_engine(app, &scenario)?;
+
         // (Run-start resolution errors propagate above: an on_event
         // capture with an unresolvable short name rejects the run
         // BEFORE the first tick — load-time honesty.)
-        // B1 (round-1 review): the authored-capture wire needs the
-        // global ScreenshotCaptured observer REGARDLESS of the 2D
+        // The authored-capture wire needs the global ScreenshotCaptured
+        // observer regardless of the 2D
         // cadence gate — Camera3D-only apps never open that gate, and
         // without an observer their authored readbacks fire into a
         // world with no listener and vanish. Demand the observer
@@ -1270,12 +1425,10 @@ impl<'a> RunCtx<'a> {
             capture_rig.ensure_observer(app.world_mut());
         }
 
-        // Run-start ensure resolution (Q5 gate 2): resolve + hydrate
-        // EVERY entry against the run's own registry BEFORE the tick
-        // loop — union-or-nothing. Any failure rejects the run naming
-        // the entry, applying NOTHING (belt-and-braces with lint: the
-        // run boot's registry can diverge from lint's warm-up boot,
-        // R1-3/R1-8).
+        // Resolve and hydrate every ensure entry against the run's own
+        // registry before the tick loop — union-or-nothing. Any failure
+        // rejects the run naming the entry, applying nothing. The run
+        // boot's registry can diverge from lint's warm-up boot.
         #[cfg(feature = "ensure")]
         let ensure_plan: Option<Vec<crate::ensure::ResolvedEntry>> = match &scenario.ensure {
             Some(ensure) => {
@@ -1293,9 +1446,9 @@ impl<'a> RunCtx<'a> {
             }
             None => None,
         };
-        // T1 seed application state: the flag flips after the i=0
-        // iteration applies the plan (between frame 0 and tick 1 —
-        // post-Startup, pre-scored-frames, sec. 13.2).
+        // Seed application state: the flag flips after the i=0 iteration
+        // applies the plan (between frame 0 and tick 1 — post-Startup,
+        // pre-scored-frames).
         #[cfg(feature = "ensure")]
         let ensured_echo: Option<crate::state::EnsuredBlock> = None;
         #[cfg(feature = "ensure")]
@@ -1479,9 +1632,9 @@ impl<'a> RunCtx<'a> {
             ..
         } = loop_state;
         let tps = *tps;
-        // ---- Settle prelude (issue #299, settle_assets only) ----
-        // The UNRECORDED pre-frame-0 phase: first (Startup) zero-delta
-        // update, T1 ensure, then zero-delta
+        // ---- Settle prelude (settle_assets only) ----
+        // The unrecorded pre-frame-0 phase: first (Startup) zero-delta
+        // update, ensure application, then zero-delta
         // settle updates until the game marks PlaytestSettleReady —
         // or the wall-clock deadline expires (GATING violation, never
         // a silent pass). Non-settle scenarios skip ALL of this
@@ -1522,7 +1675,7 @@ impl<'a> RunCtx<'a> {
             if let Some(engine) = capture_engine.as_mut() {
                 engine.observe_settle_update(app.world());
             }
-            // T1 seed application: same point as the plain loop's
+            // Seed application: same point as the plain loop's
             // `i == 0` branch (after the first update, before tick 1
             // / settle). Rejection aborts the whole episode before
             // any scored frame, exactly like the loop path.
@@ -1621,7 +1774,7 @@ impl<'a> RunCtx<'a> {
                 ));
             app.world_mut().remove_resource::<SettlePreludeActive>();
             // Settle time must not inflate `wall_time_s` or any
-            // wall-budget consumption (r1 D2): re-base the origin.
+            // wall-budget consumption: re-base the origin.
             *start = std::time::Instant::now();
             // State trace installs AFTER the prelude: states entered
             // and resources written during settle are pre-frame-0
@@ -1677,16 +1830,17 @@ impl<'a> RunCtx<'a> {
                 .frame_timing
                 .observe(update_started.elapsed().as_secs_f64() * 1000.0);
         }
-        // T1 seed application (sec. 13.2): AFTER the i=0
-        // update returns (post-Startup) and BEFORE tick 1 is
-        // driven or scored. The one-line control-flow difference
+        #[cfg(not(feature = "ensure"))]
+        let _ = i;
+        // Seed application: AFTER the i=0 update returns (post-Startup)
+        // and BEFORE tick 1 is driven or scored. The one-line control-flow difference
         // between T0 and T1. Patch zero-select is the ONE
-        // apply-time rejection (gate 3, world-content): temporal
+        // apply-time rejection: temporal
         // atomicity — the abort lands before any scored frame,
         // and the run rejects without an ensured block (below,
         // the Rejected stub).
         //
-        // Settle runs (issue #299) applied the plan EARLIER, in
+        // Settle runs applied the plan earlier, in
         // the unrecorded prelude (after its first update, before
         // settle) — so this branch does not fire there, and
         // recorded frame 0 is the first POST-settle tick.
@@ -1994,53 +2148,17 @@ impl<'a> RunCtx<'a> {
                 scheduler.tried_kinds(),
             ));
         }
-        // Detection half of the defense: a level still lowered
-        // after app.update() means a game system re-blinds every
-        // tick — repaired next tick, but each tick's tail was
-        // silently lost. Refusal over silence: report it; the
-        // count converges to the number of tampered ticks.
-        if sinks::log_level_tampered() == Some(true) {
-            if let Some(mut v) = app.world_mut().get_resource_mut::<RunViolations>() {
-                v.0.report(
-                    Rule::LogLevelTampered,
-                    "world",
-                    "the `log` max level was lowered mid-run while the harness \
-                         bridge owned the logger (foreign set_max_level): \
-                         log_error/log_warn findings are under-reported for the \
-                         affected tick tails"
-                        .to_string(),
-                    frame,
-                );
-            }
-        }
+        report_log_level_tamper(app, frame);
         #[cfg(feature = "takeover")]
-        {
-            // A state transition means a new screen: refresh the
-            // surface snapshot now and once more next frame (nodes
-            // spawned by deferred commands lay out one frame later).
-            if !ran_states.is_empty() || *recapture_next {
-                ui_surface_tracker.request_recapture();
-            }
-            *recapture_next = !ran_states.is_empty();
-            // Ride the shared boundary predicate the tracker
-            // itself uses (recapture_pending): capture the
-            // entity projection exactly when the enumeration
-            // observes (first snapshot, interval boundaries,
-            // forced recaptures after state transitions). Riding
-            // the same boundaries keeps the report fields'
-            // snapshots in lockstep — same tick, same world.
-            let eos_capture_now = ui_surface_tracker
-                .recapture_pending(frame, ui_recapture_interval)
-                || entities_on_screen_latest.is_none();
-            {
-                let world = app.world();
-                ui_surface_tracker.observe(world, frame, ui_recapture_interval, explorer_learned);
-                if eos_capture_now {
-                    *entities_on_screen_latest =
-                        Some(crate::discovery::entities_on_screen::dump_entities_on_screen(world));
-                }
-            }
-        }
+        observe_ui_surface(
+            app.world_mut(),
+            frame,
+            ui_recapture_interval,
+            &ran_states,
+            ui_surface_tracker,
+            (recapture_next, explorer_learned),
+            entities_on_screen_latest,
+        );
         // Guaranteed end-of-frame recording (see comment above): after
         // ALL schedules (incl. the game's own `Last` systems) ran.
         if record_digest {
@@ -2068,32 +2186,14 @@ impl<'a> RunCtx<'a> {
             .world_mut()
             .get_resource_mut::<crate::digest::StateDigestRecorder>()
             .is_some_and(|mut r| r.changed_since_last_sample());
-        // Screen-liveness tick (`screen`): driver-loop
-        // recorder doctrine. Placement: BEFORE the frame
-        // counter increments. Spawns (probe camera at the first
-        // eligible tick, request entities at cadence ticks) land
-        // here, between `app.update()` calls — the extraction of
-        // the NEXT frame picks them up; captures land 1–2 ticks
-        // later via the game's own ScreenshotPlugin schedule
-        // and the rig's global observer.
         #[cfg(feature = "screen")]
-        let unowned: Vec<(bevy_ecs::prelude::Entity, bevy_image::Image)> = if capture_rig_attached {
-            capture_rig.tick(app.world_mut())
-        } else {
-            Vec::new()
-        };
-        // Walkthrough captures: route the rig's UNOWNED sink
-        // entries (purpose discrimination — D2-i) to the engine,
-        // then tick the engine's own dispatch logic. Placed
-        // right after the rig tick so authored landings register
-        // BEFORE the engine considers its wire state this tick.
-        #[cfg(feature = "screen")]
-        if let Some(engine) = capture_engine.as_mut() {
-            for (entity, image) in unowned {
-                engine.route_landed(entity, image);
-            }
-            engine.tick(app.world_mut(), frame);
-        }
+        observe_screen_captures(
+            app,
+            frame,
+            capture_rig_attached,
+            capture_rig,
+            capture_engine,
+        );
         // Final-state oracles + recorder oracles: observe the
         // settled frame after `app.update()`, from the driver
         // loop rather than as scheduled systems (no schedule
@@ -2109,69 +2209,15 @@ impl<'a> RunCtx<'a> {
             oracle.record(app, &ctx);
         }
         #[cfg(feature = "input-readers")]
-        {
-            // Unlatched (nothing kept, or only pad rows): read
-            // every frame, so a keyboard map spawned mid-run or
-            // bindings inserted in place on a pad-only map are
-            // seen the frame they appear. The first read with a
-            // keyboard or mouse row latches and ends polling.
-            if !*lw_declared_captured {
-                let declared = crate::discovery::lw::read_declared(app.world());
-                // A fresh read with a NON-PAD row ALWAYS stores
-                // before latching — the latching read is
-                // keyboard/mouse evidence, and a stale larger
-                // pad read must not eat it. See
-                // `lw_fresh_read_wins`.
-                if lw_fresh_read_wins(lw_declared.len(), &declared) {
-                    *lw_declared = declared.clone();
-                }
-                if lw_should_capture(&declared) {
-                    *lw_declared_captured = true;
-                }
-            }
-            let pressed = crate::discovery::lw::pressed_keys_this_frame(app.world());
-            let held = crate::discovery::lw::held_inputs_this_frame(app.world());
-            crate::discovery::lw::tap_manager_pipeline(
-                app.world(),
-                &pressed,
-                &held,
-                &*lw_declared,
-                &mut *lw_tap_stats,
-            );
-        }
+        observe_leafwing(app, lw_declared, lw_tap_stats, lw_declared_captured);
         #[cfg(feature = "input-readers")]
-        {
-            if !*bei_declared_captured {
-                let declared = crate::discovery::bei::read_declared(app.world());
-                if !declared.is_empty() {
-                    *bei_declared = declared;
-                    *bei_declared_captured = true;
-                    // Publish the key-ELIGIBLE declared names to the
-                    // bot's key surface resource — a one-way bridge
-                    // from the driver loop to the explorer.
-                    if let Some(mut res) = app.world_mut().get_resource_mut::<BeiKeySurface>() {
-                        res.keys = crate::discovery::bei::declared_key_pool(&*bei_declared);
-                    }
-                }
-            }
-            for row in crate::discovery::bei::tap_manager_pipeline(
-                app.world(),
-                crate::discovery::bei::pressed_keys_this_frame(app.world()),
-            ) {
-                row.absorb_into(&mut *bei_run_stats);
-            }
-        }
+        observe_bei(app, bei_declared, bei_run_stats, bei_declared_captured);
         if scenario.end_when_all_witnessed
             && all_required_invariants_witnessed_in_time(app.world(), scenario)
             && scheduled_inputs_delivered(scenario, frame, input_trace)
         {
             let complete_at = *witness_complete_at.get_or_insert(frame);
-            let window_frames = crate::scenario::seconds_to_ticks_ceil(
-                scenario.observation_window_s.unwrap_or(0.0),
-                scenario.tps,
-            )
-            .unwrap_or(0);
-            if frame.saturating_sub(complete_at) >= window_frames {
+            if early_completion_window_elapsed(scenario, frame, complete_at) {
                 if let Some(mut state) = app.world_mut().get_resource_mut::<RunState>() {
                     state.frame += 1;
                 }
@@ -2282,16 +2328,15 @@ impl<'a> RunCtx<'a> {
             run_phase.set("finalize");
         }
         sinks::set_capture_phase(sinks::CapturePhase::Finalize);
-        // The apply-time ensure abort (gate 3, zero-select): the run
-        // rejects WITHOUT an ensured block — the echo was never
-        // populated. This is the union-or-nothing half that lint can
-        // only advise on (world-content, R1-5).
+        // The apply-time ensure abort: the run rejects without an ensured
+        // block — the echo was never populated. This is the
+        // union-or-nothing half that lint can only advise on.
         #[cfg(feature = "ensure")]
         if let Some(err) = ensure_apply_error.take() {
             return Err(err);
         }
 
-        // Delivery trace tail flush (B1 cheap tier): presses injected on
+        // Delivery trace tail flush: presses injected on
         // the run's last frames never saw their check frame. Also swaps
         // the ledger out of the world so nothing below borrows against it.
         let input_trace_pending = app
@@ -2315,7 +2360,7 @@ impl<'a> RunCtx<'a> {
         };
 
         // Walkthrough capture engine FINISH (outside the panic
-        // boundary — pre-crash landings persist, T10): GPU wait-poll
+        // boundary — pre-crash landings persist): GPU wait-poll
         // once (the rig already polled — idempotent), sweep the direct
         // channel for OUR entities (the rig's sweep left them —
         // pairing is by entity, both sweeps coexist), persist PNGs
@@ -2323,7 +2368,7 @@ impl<'a> RunCtx<'a> {
         // into the run's violation list. Runs even when the rig was
         // NOT attached (renderless apps: the engine never ticked, so
         // every authored capture lands in the unfulfilled audit — the
-        // D6a engine-absence boundary).
+        // engine-absence boundary).
         #[cfg(feature = "screen")]
         let (capture_rows, capture_engine_handle) = match capture_engine {
             Some(engine) => {
@@ -2334,7 +2379,7 @@ impl<'a> RunCtx<'a> {
                 let mut violations = crate::state::Violations::default();
                 // finish consumes the engine: persists PNGs + manifest,
                 // then audits every non-landed slot into the violations
-                // list (D6a).
+                // list.
                 let rows = engine.finish(app.world_mut(), &mut violations);
                 (rows, Some(violations))
             }
@@ -2359,12 +2404,12 @@ impl<'a> RunCtx<'a> {
         for oracle in &mut oracles {
             oracle.close(app, &run_end);
         }
-        // Mutated only by the scenario-captures merge below.
-        #[cfg_attr(not(feature = "screen"), allow(unused_mut))]
         let run_violations = app
             .world_mut()
             .remove_resource::<RunViolations>()
             .unwrap_or_default();
+        // Mutated only by the scenario-captures merge below.
+        #[cfg_attr(not(feature = "screen"), allow(unused_mut))]
         let mut violations = run_violations.0;
         let diagnostics = run_violations.1;
         let mut diagnostics_snap = diagnostics.snapshot();
@@ -2372,8 +2417,8 @@ impl<'a> RunCtx<'a> {
             (a.first_frame, &a.rule, &a.target).cmp(&(b.first_frame, &b.rule, &b.target))
         });
         // Walkthrough capture findings (scenario-captures): the
-        // engine's own violation list (capture_unfulfilled D6a,
-        // capture_clear_trap D5 — both GATING via the rules
+        // engine's own violation list (capture_unfulfilled and
+        // capture_clear_trap — both gating via the rules
         // registry) joins the run's violation list. Both lists use
         // the same (rule, target) keying, so merge is collision-safe;
         // findings ride the SAME status computation below (gating
@@ -2452,38 +2497,14 @@ impl<'a> RunCtx<'a> {
         // world for the annotation and the held-invariant evidence below.
         let books = crate::held::HeldBooks::take(app.world_mut());
 
-        // oracle_error recurrence annotation: config-class errors are
-        // reported once per distinct error class (invariant_eval), but
-        // their entry's first/last frame still spans every frame the
-        // mistake was observed. Fold that span into the detail so the
-        // once-count is self-explaining: `count: 1` with
-        // "recurred across frames 0–299; counted once" — recurrence
-        // documented, not inflated. Scope: entries that went through
-        // the once-guard (tracked in `oracle_error_seen`) — NOT the
-        // NaN-family oracle_errors, which may onset mid-run and already
-        // carry their own "later samples" clause. Entries with count > 1
-        // carry TWO distinct error classes on one invariant (each
-        // counted once); leave their details as-is.
-        let was_deduped = |target: &str| {
+        annotate_deduped_oracle_errors(&mut snap, |target| {
             books
                 .watched_inv
                 .oracle_error_seen
                 .iter()
                 .chain(books.watched.oracle_error_seen.iter())
                 .any(|k| k.starts_with(target) && k.as_bytes().get(target.len()) == Some(&1))
-        };
-        for v in snap.iter_mut() {
-            if v.rule == crate::rules::Rule::OracleError.name()
-                && v.count == 1
-                && was_deduped(&v.target)
-            {
-                v.detail.push_str(&format!(
-                    " (recurred across frames {}\u{2013}{}; counted once)",
-                    v.first_frame, v.last_frame
-                ));
-                v.last_detail.push_str(" (counted once)");
-            }
-        }
+        });
 
         // Action log: one entry per emitted bot action, so a report's claim
         // of bot activity is auditable. It comes from the ActionQueue's own
@@ -2496,69 +2517,17 @@ impl<'a> RunCtx<'a> {
         {
             action_log.extend(explorer_action_entries(&queue.log));
         }
-        // Log-capture honesty: if the harness's capture subscriber lost the
-        // write-once global default (typically DefaultPlugins' LogPlugin
-        // installed first), log_error/log_warn findings are under-reported
-        // for this process. Surface it as an informational violation +
-        // report field rather than letting a green report imply "no errors
-        // were logged". Non-gating by design (see Rule::is_informational):
-        // the condition is environmental, not a game bug. The report FIELD
-        // always records the truth (machine-readable); the VIOLATION entry
-        // is additionally silenced by the acknowledgment env var (human-
-        // facing noise).
+        // Log-capture and log-bridge honesty: report unavailable evidence as
+        // non-gating findings unless the environment acknowledgment silences
+        // the human-facing entry. The report fields always record the truth.
         let log_capture_available = sinks::subscriber_won();
         let log_bridge_available = sinks::bridge_won();
-        if !log_capture_available
-            && std::env::var_os(sinks::ENV_ALLOW_MISSING_LOG_CAPTURE).is_none()
-        {
-            snap.push(crate::state::ViolationEntry {
-                rule: Rule::LogCaptureLost.into(),
-                target: "world".to_string(),
-                first_frame: 0,
-                last_frame: 0,
-                count: 1,
-                detail: "log capture was OFF for this process (another tracing \
-                     subscriber won the global default): log_error/log_warn \
-                     findings are under-reported"
-                    .to_string(),
-                last_detail: "log capture OFF".to_string(),
-                meta: None,
-                phase: None,
-                suppressed_by: None,
-            });
-        }
-
-        // Log-bridge honesty: even when the capture subscriber won the
-        // tracing global default, the log→tracing bridge can have lost
-        // the `log` crate's write-once logger slot (another LogTracer or
-        // custom log backend installed first). Without the bridge, all
-        // `log`-crate events — bevy's B000x hierarchy validators, wgpu/
-        // naga, asset loaders — bypass the capture layer entirely, so
-        // log_error/log_warn under-report. Surface it like
-        // log_capture_lost: informational (environmental, not a game
-        // bug), machine-readable in the report's violations list.
-        if log_capture_available
-            && !sinks::bridge_won()
-            && std::env::var_os(sinks::ENV_ALLOW_MISSING_LOG_CAPTURE).is_none()
-        {
-            snap.push(crate::state::ViolationEntry {
-                rule: Rule::LogBridgeLost.into(),
-                target: "world".to_string(),
-                first_frame: 0,
-                last_frame: 0,
-                count: 1,
-                detail: "the log→tracing bridge could not be installed (another \
-                     `log` crate logger won the global slot): events emitted \
-                     through `log` (bevy B000x hierarchy validators, wgpu/naga, \
-                     any log-crate user) do not reach the log_error/log_warn \
-                     oracles"
-                    .to_string(),
-                last_detail: "log bridge OFF".to_string(),
-                meta: None,
-                phase: None,
-                suppressed_by: None,
-            });
-        }
+        let acknowledged = std::env::var_os(sinks::ENV_ALLOW_MISSING_LOG_CAPTURE).is_some();
+        snap.extend(log_availability_findings(
+            log_capture_available,
+            log_bridge_available,
+            acknowledged,
+        ));
 
         // Deterministic ordering: stats accumulate in registry-walk order,
         // which is registration-stable within a run but sort anyway so
@@ -2589,7 +2558,7 @@ impl<'a> RunCtx<'a> {
         };
         // BEI reconcile (`input-readers`): declared bindings joined with
         // run tap evidence — DeclaredButDead alarms per the locked
-        // six-clause conjunction (memo §3.3), plus chord-class and
+        // six-clause conjunction, plus chord-class and
         // context-inactive notes.
         #[cfg(feature = "input-readers")]
         let bei_findings = if bei_declared.is_empty() && bei_run_stats.is_empty() {
@@ -2615,34 +2584,9 @@ impl<'a> RunCtx<'a> {
             tps,
             &|name| snap.iter().any(|v| v.target == name),
         );
-        let last_input = action_log
-            .last()
-            .map(|a| {
-                let details = a
-                    .details
-                    .as_deref()
-                    .map(|d| format!(" ({d})"))
-                    .unwrap_or_default();
-                format!("{} {} @ frame {}{}", a.source, a.action, a.frame, details)
-            })
-            .or_else(|| {
-                input_trace.last().map(|t| {
-                    let status = match t.status {
-                        crate::state::InputDeliveryStatus::Delivered => "delivered",
-                        crate::state::InputDeliveryStatus::Undelivered => "undelivered",
-                        crate::state::InputDeliveryStatus::Unresolved => "unresolved",
-                    };
-                    format!("{} {} @ frame {} ({status})", t.kind, t.code, t.frame)
-                })
-            });
+        let last_input = last_input_description(&action_log, &input_trace);
         let evidence_lost = capture_lost > 0 || !log_capture_available || !log_bridge_available;
-        let inconclusive = settle_outcome
-            .as_ref()
-            .and_then(|s| {
-                (s.outcome == crate::state::SettleResult::Timeout)
-                    .then(|| "missing readiness".to_string())
-            })
-            .or_else(|| evidence_lost.then(|| "evidence lost".to_string()));
+        let inconclusive = derive_inconclusive_reason(settle_outcome.as_ref(), evidence_lost);
         let crash_message = crash_detected.then(|| {
             captured_panic
                 .as_ref()
@@ -2701,9 +2645,9 @@ impl<'a> RunCtx<'a> {
             // per landed occurrence; empty for capture-less scenarios —
             // skip-serializing keeps older-schema reports byte-
             // compatible). Crafted AFTER the run loop: pre-crash
-            // landings ride the crash report (T10).
+            // landings ride the crash report.
             captures: capture_rows,
-            // Explore auto-captures ISSUED (r1 BLOCKER 3 fold): the
+            // Explore auto-captures ISSUED: the
             // count survives even when a shot's readback races the
             // run end and no row exists — issued minus landed-rows
             // is the honest lost-to-the-runway disclosure.
@@ -2745,7 +2689,7 @@ impl<'a> RunCtx<'a> {
             required_journey: scenario.required,
             // The seeded-run echo lands ONLY when the scenario carried
             // an ensure section AND every entry applied (an aborted
-            // apply produces no report with this key — T-ENSURE-3).
+            // apply produces no report with this key).
             #[cfg(feature = "ensure")]
             ensured: ensured_echo,
             #[cfg(not(feature = "ensure"))]
@@ -2767,6 +2711,50 @@ impl<'a> RunCtx<'a> {
         }
         Ok(report)
     }
+}
+
+fn annotate_deduped_oracle_errors(
+    snap: &mut [crate::state::ViolationEntry],
+    was_deduped: impl Fn(&str) -> bool,
+) {
+    for v in snap.iter_mut() {
+        if v.rule == crate::rules::Rule::OracleError.name()
+            && v.count == 1
+            && was_deduped(&v.target)
+        {
+            v.detail.push_str(&format!(
+                " (recurred across frames {}–{}; counted once)",
+                v.first_frame, v.last_frame
+            ));
+            v.last_detail.push_str(" (counted once)");
+        }
+    }
+}
+
+fn last_input_description(
+    action_log: &[crate::state::ActionEntry],
+    input_trace: &[crate::state::InputTraceEntry],
+) -> Option<String> {
+    action_log
+        .last()
+        .map(|a| {
+            let details = a
+                .details
+                .as_deref()
+                .map(|d| format!(" ({d})"))
+                .unwrap_or_default();
+            format!("{} {} @ frame {}{}", a.source, a.action, a.frame, details)
+        })
+        .or_else(|| {
+            input_trace.last().map(|t| {
+                let status = match t.status {
+                    crate::state::InputDeliveryStatus::Delivered => "delivered",
+                    crate::state::InputDeliveryStatus::Undelivered => "undelivered",
+                    crate::state::InputDeliveryStatus::Unresolved => "unresolved",
+                };
+                format!("{} {} @ frame {} ({status})", t.kind, t.code, t.frame)
+            })
+        })
 }
 
 /// Build a Crash report for a panic or readiness/startup failure outside the
@@ -2831,7 +2819,7 @@ fn setup_crash_report(
 /// on a read worth keeping — one with a NON-PAD row. A pad-only
 /// InputMap at boot must NOT latch (a keyboard map spawned later
 /// would never be read). While unlatched, the loop still STORES
-/// each read (review round 6, item 2): the pad rows are real
+/// each read: the pad rows are real
 /// evidence and must reach `PlaytestReport::lw_declared`.
 #[cfg(all(test, feature = "input-readers"))]
 mod lw_latch_tests {
@@ -2878,8 +2866,7 @@ mod lw_latch_tests {
         assert!(super::lw_should_capture(&keyboard));
     }
 
-    /// Review round 9, item 4 (round 10, item 6, corrected): once
-    /// rows have been seen, a SMALLER PAD-ONLY read never overwrites
+    /// Once rows have been seen, a smaller pad-only read never overwrites
     /// them — a despawning pad-only map (leaving an empty read) does
     /// not erase the evidence already collected; an equal or larger
     /// read does replace.
@@ -2901,8 +2888,7 @@ mod lw_latch_tests {
         );
     }
 
-    /// Review round 10, item 6: the STORE decision is decoupled from
-    /// the LATCH decision. A latching (non-pad-bearing) read ALWAYS
+    /// The store decision is decoupled from the latch decision. A latching (non-pad-bearing) read ALWAYS
     /// stores before latching — a 1-row keyboard map after a 3-row
     /// pad map must reach the report, not be eaten by the size rule;
     /// a pad-only fresh read still needs the size rule against the
@@ -2995,5 +2981,141 @@ mod crash_report_phase_tests {
             "violation phase must agree with status: {:?}",
             report.violations
         );
+    }
+}
+
+#[cfg(test)]
+mod extracted_helpers_tests {
+    use super::*;
+
+    fn scenario(json: &str) -> Scenario {
+        serde_json::from_str(json).unwrap()
+    }
+
+    fn basic_scenario() -> Scenario {
+        scenario(r#"{"bot":{"type":"scripted","passive":true},"duration_s":1.0,"tps":60}"#)
+    }
+
+    #[test]
+    fn derived_ticks_and_grace_use_checked_ceil_conversion() {
+        let mut s = basic_scenario();
+        s.duration_s = 1.01;
+        s.tps = 60;
+        s.liveness.timeout_s = 0.0;
+        assert_eq!(derive_total_ticks(&s).unwrap(), 61);
+        assert_eq!(derive_frozen_grace_frames(&s).unwrap(), 1);
+
+        s.liveness.timeout_s = 0.51;
+        assert_eq!(derive_frozen_grace_frames(&s).unwrap(), 31);
+
+        s.liveness.timeout_s = f32::NAN;
+        assert!(derive_frozen_grace_frames(&s).is_err());
+        s.duration_s = f32::INFINITY;
+        assert!(derive_total_ticks(&s).is_err());
+    }
+
+    #[test]
+    fn early_completion_waits_for_the_observation_window() {
+        let mut s = basic_scenario();
+        s.tps = 10;
+        s.observation_window_s = Some(0.5);
+        assert!(!early_completion_window_elapsed(&s, 4, 0));
+        assert!(early_completion_window_elapsed(&s, 5, 0));
+        assert!(early_completion_window_elapsed(&s, 10, 5));
+
+        s.observation_window_s = None;
+        assert!(early_completion_window_elapsed(&s, 5, 5));
+    }
+
+    #[test]
+    fn log_availability_findings_report_loss_once_unless_acknowledged() {
+        assert!(log_availability_findings(true, true, false).is_empty());
+        assert!(log_availability_findings(false, false, true).is_empty());
+
+        let capture_lost = log_availability_findings(false, false, false);
+        assert_eq!(capture_lost.len(), 1);
+        assert_eq!(capture_lost[0].rule, Rule::LogCaptureLost);
+
+        let bridge_lost = log_availability_findings(true, false, false);
+        assert_eq!(bridge_lost.len(), 1);
+        assert_eq!(bridge_lost[0].rule, Rule::LogBridgeLost);
+    }
+
+    #[test]
+    fn inconclusive_reason_prefers_missing_readiness_then_evidence_loss() {
+        assert_eq!(derive_inconclusive_reason(None, false), None);
+        assert_eq!(
+            derive_inconclusive_reason(None, true).as_deref(),
+            Some("evidence lost")
+        );
+        let timeout = crate::state::SettleOutcome {
+            outcome: crate::state::SettleResult::Timeout,
+            ..Default::default()
+        };
+        assert_eq!(
+            derive_inconclusive_reason(Some(&timeout), true).as_deref(),
+            Some("missing readiness")
+        );
+        let quiet = crate::state::SettleOutcome::default();
+        assert_eq!(
+            derive_inconclusive_reason(Some(&quiet), true).as_deref(),
+            Some("evidence lost")
+        );
+    }
+
+    #[test]
+    fn deduped_oracle_error_annotates_span_only_for_tracked_targets() {
+        let entry = |target: &str, count: u64| crate::state::ViolationEntry {
+            rule: Rule::OracleError.into(),
+            target: target.to_string(),
+            first_frame: 0,
+            last_frame: 299,
+            count,
+            detail: "boom".to_string(),
+            last_detail: "boom".to_string(),
+            meta: None,
+            phase: None,
+            suppressed_by: None,
+        };
+        let mut snap = vec![
+            entry("resource:foo", 1),
+            entry("resource:bar", 1),
+            entry("resource:baz", 1),
+        ];
+        annotate_deduped_oracle_errors(&mut snap, |t| t == "resource:foo" || t == "resource:baz");
+        assert!(snap[0]
+            .detail
+            .contains("recurred across frames 0–299; counted once"));
+        assert_eq!(snap[1].detail, "boom");
+        assert!(snap[2].detail.contains("recurred"));
+    }
+
+    #[test]
+    fn last_input_prefers_action_log_then_falls_back_to_trace() {
+        let action = crate::state::ActionEntry {
+            frame: 7,
+            source: "explorer".to_string(),
+            action: "KeyW".to_string(),
+            details: Some("press".to_string()),
+        };
+        let trace = crate::state::InputTraceEntry {
+            frame: 3,
+            kind: "key".to_string(),
+            code: "KeyQ".to_string(),
+            status: crate::state::InputDeliveryStatus::Undelivered,
+            translated_frame: None,
+            consumed_frame: None,
+            detail: None,
+        };
+        assert_eq!(
+            last_input_description(std::slice::from_ref(&action), std::slice::from_ref(&trace))
+                .as_deref(),
+            Some("explorer KeyW @ frame 7 (press)")
+        );
+        assert_eq!(
+            last_input_description(&[], std::slice::from_ref(&trace)).as_deref(),
+            Some("key KeyQ @ frame 3 (undelivered)")
+        );
+        assert_eq!(last_input_description(&[], &[]), None);
     }
 }
