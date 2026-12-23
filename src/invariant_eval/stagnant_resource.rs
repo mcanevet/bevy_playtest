@@ -437,10 +437,11 @@ fn predicate_implies(implied: &Invariant, implying: &Invariant) -> bool {
     };
     use crate::enums::CheckOp::*;
     match (ic, sc) {
-        (Ge, Ge) | (Gt, Gt) => iv <= sv,
-        (Gt, Ge) => iv <= sv,
-        (Le, Le) | (Lt, Lt) => iv >= sv,
-        (Lt, Le) => iv >= sv,
+        // Non-strict satisfies itself at equality; strict does not.
+        (Ge, Ge) | (Ge, Gt) | (Gt, Gt) => iv <= sv,
+        (Gt, Ge) => iv < sv,
+        (Le, Le) | (Le, Lt) | (Lt, Lt) => iv >= sv,
+        (Lt, Le) => iv > sv,
         (Equals, Equals) => iv == sv,
         _ => false,
     }
@@ -476,12 +477,16 @@ fn compute_suppressions<'a>(
         ) else {
             return false;
         };
-        if da > db || !predicate_implies(a, b) {
+        // Sound inference is restricted to equal deadlines: a stronger
+        // predicate missed by an earlier deadline can still hold later,
+        // so cross-deadline misses remain independent. At equal
+        // deadlines, if `b` implies `a`, a missed `a` implies missed `b`.
+        if da != db || !predicate_implies(a, b) {
             return false;
         }
         // Mutual implication on equal deadlines is predicate equivalence;
         // break the tie by name so there is exactly one canonical root.
-        let mutual = da >= db && predicate_implies(b, a);
+        let mutual = predicate_implies(b, a);
         !mutual || a.name < b.name
     };
     let mut out = std::collections::HashMap::new();
@@ -713,12 +718,16 @@ mod tests {
     use crate::enums::PlaytestStatus;
 
     fn resource_ge(name: &str, value: f64, deadline_s: f32) -> Invariant {
+        resource_check(name, "ge", value, deadline_s)
+    }
+
+    fn resource_check(name: &str, check: &str, value: f64, deadline_s: f32) -> Invariant {
         serde_json::from_value(serde_json::json!({
             "name": name,
             "rule": "resource_check",
             "resource": "Progress",
             "path": "stage",
-            "check": "ge",
+            "check": check,
             "value": value,
             "eventually_s": deadline_s,
         }))
@@ -860,6 +869,71 @@ mod tests {
                 .as_deref(),
             Some("stage1")
         );
+    }
+
+    #[test]
+    fn equal_threshold_gt_ge_uses_sound_implication() {
+        // `ge 1` does not follow from `gt 1`? It does: `x > 1 => x >= 1`.
+        // The unsound reverse (`x >= 1 => x > 1`) must not select `gt`
+        // as the canonical root; the weaker `ge` miss explains `gt`.
+        let invariants = vec![
+            resource_check("a_gt", "gt", 1.0, 3.0),
+            resource_check("z_ge", "ge", 1.0, 3.0),
+        ];
+        let entries = audit(&invariants);
+        let gt = entries.iter().find(|(t, _)| t == "a_gt").unwrap();
+        let ge = entries.iter().find(|(t, _)| t == "z_ge").unwrap();
+        assert_eq!(ge.1, None);
+        assert_eq!(gt.1.as_deref(), Some("z_ge"));
+    }
+
+    #[test]
+    fn equal_threshold_le_lt_uses_sound_implication() {
+        let invariants = vec![
+            resource_check("a_lt", "lt", 1.0, 3.0),
+            resource_check("z_le", "le", 1.0, 3.0),
+        ];
+        let entries = audit(&invariants);
+        let lt = entries.iter().find(|(t, _)| t == "a_lt").unwrap();
+        let le = entries.iter().find(|(t, _)| t == "z_le").unwrap();
+        assert_eq!(le.1, None);
+        assert_eq!(lt.1.as_deref(), Some("z_le"));
+    }
+
+    #[test]
+    fn cross_deadline_time_predicates_remain_independent() {
+        // A: stage >= 1 by 3s; B: stage >= 2 by 6s. Missing A does not
+        // make B impossible (the game can reach 2 between 4s and 6s).
+        let invariants = vec![
+            resource_ge("entered", 1.0, 3.0),
+            resource_ge("moved", 2.0, 6.0),
+        ];
+        let entries = audit(&invariants);
+        assert_eq!(
+            entries,
+            vec![("entered".to_string(), None), ("moved".to_string(), None),]
+        );
+        assert!(matches!(
+            verdict_for(&invariants),
+            PlaytestStatus::GameFailure { first_unmet: Some(ref f), .. }
+                if f == "resource_check @ entered"
+        ));
+    }
+
+    #[test]
+    fn independent_resource_failures_are_not_suppressed() {
+        let mut other = resource_ge("other", 1.0, 3.0);
+        other.resource = Some("OtherProgress".to_string());
+        let invariants = vec![
+            resource_ge("entered", 1.0, 3.0),
+            resource_check("moved", "gt", 1.0, 3.0),
+            other,
+        ];
+        let entries = audit(&invariants);
+        let by_target = |name: &str| entries.iter().find(|(t, _)| t == name).unwrap().1.clone();
+        assert_eq!(by_target("entered"), None);
+        assert_eq!(by_target("moved").as_deref(), Some("entered"));
+        assert_eq!(by_target("other"), None);
     }
 
     #[test]

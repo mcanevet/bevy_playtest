@@ -104,10 +104,10 @@ surviving fetch regeneration):
     before the duration.
   - **passive** (no scripted inputs) and **wrong-key** (KeyQ, unbound in
     `input.ron`, substituted for the entry sequence) assert `GameFailure`
-    with `first_unmet = resource_check @ entered`, `moved` marked
-    `suppressed_by = entered`, exactly one independent gating expectation,
-    no unrelated gating findings, available evidence, and a run reaching
-    the last deadline.
+    with `first_unmet = resource_check @ entered`, `moved` as an
+    independent gating miss (the 9s and 10.5s deadlines differ, so the
+    sound rule does not suppress it), no unrelated gating findings,
+    available evidence, and a run reaching the last deadline.
   - These scenarios use thetawave's **real** `OnEnter(AppStates::Game)`
     spawn path and real `player_movement_system` (game-owned
     `PlaytestProgress`, stage 0 boot / 1 entered / 2 moved after first

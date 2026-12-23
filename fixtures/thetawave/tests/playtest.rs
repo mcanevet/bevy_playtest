@@ -471,19 +471,11 @@ mod thetawave_journey {
                 gating += 1;
             }
         }
-        if gating != 1 {
+        let expected_gating = if expected_first == "entered" { 2 } else { 1 };
+        if gating != expected_gating {
             return Some(format!(
-                "expected exactly one independent gating expectation, got {gating}"
+                "expected {expected_gating} independent gating expectation(s), got {gating}"
             ));
-        }
-        if expected_first == "entered" {
-            let moved = report
-                .violations
-                .iter()
-                .find(|v| v.rule == "resource_check" && v.target == "moved");
-            if moved.and_then(|v| v.suppressed_by.as_deref()) != Some("entered") {
-                return Some("moved miss must be suppressed_by entered".into());
-            }
         }
         None
     }

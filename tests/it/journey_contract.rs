@@ -204,7 +204,7 @@ fn end_when_all_witnessed_rejects_unsupported_invariant_kind() {
 }
 
 #[test]
-fn expected_failure_runs_to_last_deadline_and_suppresses_dependent_miss() {
+fn expected_failure_runs_to_last_deadline_and_preserves_independent_misses() {
     let _slot = common::run_slot();
     let scenario = scenario(
         r#"{
@@ -236,11 +236,14 @@ fn expected_failure_runs_to_last_deadline_and_suppresses_dependent_miss() {
         .iter()
         .find(|v| v.rule == "resource_check" && v.target == "moved")
         .expect("moved miss present");
-    assert_eq!(moved.suppressed_by.as_deref(), Some("entered"));
+    assert_eq!(
+        moved.suppressed_by, None,
+        "cross-deadline misses must stay independent"
+    );
     assert_eq!(
         report.finding_summary.as_ref().map(|s| s.gating),
-        Some(1),
-        "suppressed miss must not count as a second independent gating finding"
+        Some(2),
+        "both cross-deadline misses are independent gating findings"
     );
     assert!(
         report.frame_count >= 36,
@@ -298,10 +301,10 @@ fn twin_is_valid(report: &PlaytestReport, expected_first: &str) -> bool {
     if !first_ok || report.capture_lost != 0 || report.log_capture_available != Some(true) {
         return false;
     }
-    let expected_targets: &[&str] = if expected_first == "entered" {
-        &["entered", "moved"]
+    let (expected_targets, expected_gating): (&[&str], usize) = if expected_first == "entered" {
+        (&["entered", "moved"], 2)
     } else {
-        &["moved"]
+        (&["moved"], 1)
     };
     let ctx = report.escalation_context;
     let mut gating = 0;
@@ -321,7 +324,7 @@ fn twin_is_valid(report: &PlaytestReport, expected_first: &str) -> bool {
             return false;
         }
     }
-    gating == 1
+    gating == expected_gating
 }
 
 #[test]
@@ -346,5 +349,85 @@ fn unrelated_error_makes_expected_failure_twin_fail() {
     assert!(
         !twin_is_valid(&report, "entered"),
         "an unrelated gating ERROR must invalidate the expected-failure control: {report:?}"
+    );
+}
+#[derive(Resource, Default)]
+struct LateWitness {
+    tick: u64,
+}
+
+#[test]
+fn late_witness_does_not_complete_run_early() {
+    let _slot = common::run_slot();
+    let scenario = scenario(
+        r#"{
+          "name": "journey_contract_late_witness",
+          "bot": {"type": "scripted", "passive": true},
+          "tps": 60,
+          "duration_s": 0.5,
+          "end_when_all_witnessed": true,
+          "observation_window_s": 0.0,
+          "liveness": {"timeout_s": 0.5},
+          "invariants": [
+            {"name": "entered", "rule": "resource_check", "resource": "Progress",
+             "path": "stage", "check": "ge", "value": 1, "eventually_s": 0.1}
+          ]
+        }"#,
+    );
+    let mut app = app_with(0, None);
+    app.insert_resource(LateWitness::default());
+    app.add_systems(
+        Update,
+        |mut late: ResMut<LateWitness>, mut progress: ResMut<Progress>| {
+            late.tick = late.tick.saturating_add(1);
+            if late.tick == 11 {
+                progress.stage = 1;
+            }
+        },
+    );
+    let report = run_scenario(&mut app, &scenario).expect("run completes");
+    assert!(matches!(report.status, PlaytestStatus::GameFailure { .. }));
+    assert!(
+        report.frame_count >= 30,
+        "late witness past its 0.1s deadline must not satisfy early completion: {} frames",
+        report.frame_count
+    );
+}
+
+#[test]
+fn undelivered_scheduled_input_does_not_complete_run_early() {
+    let _slot = common::run_slot();
+    let scenario = scenario(
+        r#"{
+          "name": "journey_contract_undelivered_input",
+          "bot": {"type": "scripted", "key_presses": [
+            {"frame": 5, "key": "KeyW", "hold_frames": 1}
+          ]},
+          "tps": 60,
+          "duration_s": 0.5,
+          "end_when_all_witnessed": true,
+          "observation_window_s": 0.0,
+          "liveness": {"timeout_s": 0.5},
+          "invariants": [
+            {"name": "entered", "rule": "resource_check", "resource": "Progress",
+             "path": "stage", "check": "ge", "value": 1, "eventually_s": 0.5}
+          ]
+        }"#,
+    );
+    let mut app = app_with(1, None);
+    app.add_systems(Update, |mut keys: ResMut<ButtonInput<KeyCode>>| {
+        keys.clear();
+    });
+    let report = run_scenario(&mut app, &scenario).expect("run completes");
+    assert!(
+        report.input_trace.iter().any(|t| t.code == "KeyW"
+            && t.status == bevy_playtest::report::InputDeliveryStatus::Undelivered),
+        "scheduled press must be traced as undelivered: {:?}",
+        report.input_trace
+    );
+    assert!(
+        report.frame_count >= 30,
+        "scheduled-but-undelivered input must not satisfy early completion: {} frames",
+        report.frame_count
     );
 }

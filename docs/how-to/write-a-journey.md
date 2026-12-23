@@ -137,13 +137,17 @@ Optionally set `"settle_assets": true` and call
 [scenario reference](../reference/scenario-schema.md).
 
 `end_when_all_witnessed` may end a run early only after every declared
-`resource_check` / `component_check` invariant is witnessed, every
-scheduled scripted input (including hold and repeat tails) has been
-delivered, and `observation_window_s` has elapsed after both. Validation
-rejects other invariant kinds alongside this knob (for example
-`nodes_in_bounds`), because they cannot be witnessed for early completion.
-Expected-failure runs never satisfy the witness condition and run to the
-last deadline. Leave the field off to always run the full `duration_s`.
+`resource_check` / `component_check` invariant is witnessed **within its
+authored `eventually_s` deadline** (a late witness is not a witness for
+early completion), every scheduled scripted input (including hold and
+repeat tails) has been scheduled, emitted, and — for key/mouse-button
+presses — actually observed as `delivered` on the engine channel in
+`input_trace` (scheduled time alone is not delivery), and
+`observation_window_s` has elapsed after both. Validation rejects other
+invariant kinds alongside this knob (for example `nodes_in_bounds`),
+because they cannot be witnessed for early completion. Expected-failure
+runs never satisfy the witness condition and run to the last deadline.
+Leave the field off to always run the full `duration_s`.
 
 ## 3. Build the quartet
 
@@ -178,14 +182,17 @@ intact.
 
 ## 4. Control-validity rules
 
-- **Dependent misses.** When `entered` is missed, `moved` is necessarily
-  missed too. The harness reports the later miss with
-  `suppressed_by: "entered"` instead of treating it as a second
-  independent finding; only the canonical root miss counts toward
-  `first_unmet` and the gating finding count. Equivalent predicates
-  under distinct names resolve to one canonical root (deadline, then
-  name), so declaration order cannot create a cycle, and a suppressed
-  finding never erases the gating failure.
+- **Dependent misses.** Automatic suppression is presentation-only and
+  mathematically sound: it applies only to missed expectations with the
+  same resource/path, the same deadline, and an implied predicate (for
+  example `stage >= 1` missed at the same deadline explains `stage > 1`
+  missed). Equivalent predicates under distinct names resolve to one
+  canonical root (deadline, then name), so declaration order cannot
+  create a cycle, and a suppressed finding never erases the gating
+  failure. Cross-deadline misses remain independent: `entered` (`>= 1`
+  by 3s) and `moved` (`>= 2` by 6s) can both be reported as independent
+  gating findings because a game could reach stage 2 between seconds 4
+  and 6.
 - **No unrelated gating findings.** Any ERROR log, panic, non-finite
   transform, vacuity or other gating invariant finding fails the control
   even if the expected miss is present. World-scale heuristics (runaway,

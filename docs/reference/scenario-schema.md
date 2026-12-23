@@ -101,7 +101,7 @@ scripted-input families, and every class of load-time rejection.
                                   // ERROR logs are reported with phase "prelude"
                                   // but are informational rather than gating
   "required": boolean,            // default false
-  "end_when_all_witnessed": boolean, // default false; early completion after resource/component witnesses, inputs and window
+  "end_when_all_witnessed": boolean, // default false; early completion after in-time resource/component witnesses, actually delivered inputs and window
   "observation_window_s": number, // optional seconds after all witnesses+inputs before early end (requires end_when_all_witnessed)
   "duration_s": number,           // default 15.0; max 3600
   "verify_replay": boolean,       // withdrawn: true is rejected at validation
