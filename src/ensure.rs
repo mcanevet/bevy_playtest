@@ -1,30 +1,30 @@
-//! World-state seeding (the `ensure` surface, design memo sec. 13).
+//! World-state seeding (the `ensure` surface).
 //!
 //! The mechanism in one breath: every entry's component/resource
 //! name is resolved through the game's own `TypeRegistry` (the
 //! same `resolve_registration` walk the invariant tier uses), its
 //! authored JSON value is hydrated into an OWNED dynamic
-//! reflection value, and the whole entry list applies at T1 —
-//! between the driver's frame 0 (post-Startup) and tick 1.
+//! reflection value, and the whole entry list applies at a single
+//! instant — between the driver's frame 0 (post-Startup) and tick 1.
 //!
-//! Settle runs (`settle_assets: true`, issue #299) apply at the SAME
+//! Settle runs (`settle_assets: true`) apply at the SAME
 //! semantic instant, shifted one window earlier: inside the
 //! unrecorded settle prelude, after its first (Startup, zero-delta)
 //! update and BEFORE the settle updates — so seeding is in place
 //! before the settled world is constituted, and recorded frame 0 is
 //! the first post-settle tick.
 //!
-//! Union-or-nothing (Q5): resolution happens for ALL entries
+//! Union-or-nothing: resolution happens for ALL entries
 //! BEFORE anything applies; any failure rejects the whole
 //! scenario, applying nothing. The residual failures are world-
 //! CONTENT ones no registry gate can judge — a patch selecting zero
 //! entities, or naming a component a selected entity lacks or that
 //! is immutable; they fire at apply time, before tick 1 is scored
-//! (sec. 13.4's temporal-atomicity reconciliation).
+//! (temporal atomicity: no scored frame observes a partial seed).
 //!
 //! No `HarnessInjected` marker ever lands on a seeded entity:
 //! seeded state is GAME state in both the selector and the digest
-//! senses (memo axis 3b).
+//! senses.
 
 use crate::scenario::{EnsureEntry, EnsureOp, EnsureSpec};
 use bevy_ecs::prelude::World;
@@ -108,7 +108,7 @@ pub(crate) struct ResolvedEntry {
 }
 
 /// Resolve every entry against `registry` WITHOUT touching any
-/// world — the run-start gate (Q5 chain, gates 2): any failure
+/// world — the run-start gate: any failure
 /// rejects the whole scenario naming the offending entry and
 /// cause. The owned values decouple apply time from the registry
 /// borrow, so the driver can apply against `app.world_mut()`
@@ -128,7 +128,7 @@ pub(crate) fn resolve_entries(
 /// probed INDIVIDUALLY so sibling findings list together (the
 /// aggregate-all doctrine — a typo'd entry name must not bury a
 /// second bad entry). Run-start keeps the all-or-nothing form and
-/// stays authoritative (R1-3/R1-8). Only the takeover's lint mode
+/// stays authoritative. Only the takeover's lint mode
 /// calls it.
 #[cfg(feature = "takeover")]
 pub(crate) fn lint_resolve_findings(ensure: &EnsureSpec, registry: &TypeRegistry) -> Vec<String> {
@@ -335,11 +335,9 @@ fn missing_fields(info: &TypeInfo, json: &serde_json::Value) -> Vec<String> {
 /// insert`'s FromReflect/Default fallback merges the missing
 /// fields. A serializer-first design would have demanded the
 /// sequence form (glam's `Deserialize`) or a custom processor;
-/// the type-info-first design needs neither. (Flagged in the
-/// GREEN report as the spec's implied-but-unstated authoring
-/// form ruling: map-form struct fields ARE the authoring
-/// grammar; sequence forms stay valid at leaves via the
-/// delegate.)
+/// the type-info-first design needs neither. (Map-form struct
+/// fields ARE the authoring grammar; sequence forms stay valid at
+/// leaves via the delegate.)
 fn hydrate(
     registry: &TypeRegistry,
     registration: &bevy_reflect::TypeRegistration,
@@ -478,7 +476,7 @@ fn build_dynamic(
 /// that no registry check can judge: a patch selecting zero
 /// entities, a patch naming a component some matched entity lacks,
 /// or a patch on an immutable component. On any failure the FIRST
-/// failing op aborts — temporal atomicity (sec. 13.4): earlier
+/// failing op aborts — temporal atomicity: earlier
 /// entries stay written, but no SCORED frame ever observes a
 /// partially-seeded world (tick 0 is never scored; the abort
 /// lands before tick 1).

@@ -1,7 +1,7 @@
 use super::*;
 
-/// Offline (registry-free) shape checks for the ensure section
-/// (design memo sec. 13.2/13.4): empty entry list and duplicate
+/// Offline (registry-free) shape checks for the ensure section:
+/// empty entry list and duplicate
 /// entry names. Registry-dependent rejections (unknown component,
 /// ambiguous short name, hydration shape, the component-in-resource-
 /// slot noun mismatch) live in the stage-2 lint probe and run-start
@@ -30,9 +30,8 @@ pub(crate) fn validate_ensure(scenario: &Scenario, errors: &mut Vec<ScenarioErro
             ));
             return;
         }
-        // Scenario-unique stable keys (Q4): duplicates reject, naming
-        // BOTH entries (the R2-1 clarification — one finding per
-        // duplicate, not one per set).
+        // Scenario-unique stable keys: duplicates reject, naming
+        // BOTH entries (one finding per duplicate, not one per set).
         let mut seen: std::collections::HashSet<&str> = std::collections::HashSet::new();
         for (idx, entry) in ensure.entries.iter().enumerate() {
             if !seen.insert(entry.name.as_str()) {

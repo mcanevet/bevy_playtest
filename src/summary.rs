@@ -458,8 +458,8 @@ fn render_explore_captures(out: &mut String, report: &PlaytestReport) {
                     .is_some_and(|c| c.starts_with("explore auto-capture"))
         })
         .collect();
-    // Issued count (r1 BLOCKER 3 fold): the denominator is what
-    // the driver ENQUEUED, not what survived to a row -- a shot
+    // Issued count: the denominator is what the driver ENQUEUED,
+    // not what survived to a row -- a shot
     // whose readback raced the run end leaves no row at all, so
     // a rows-only denominator would launder the loss (7/7 while
     // 8 were issued). `explore_captures_issued` carries the
@@ -1047,8 +1047,8 @@ mod tests {
 
     #[test]
     fn explore_captures_line_denominates_by_issued_and_notes_losses() {
-        // r1 BLOCKER 3 fold: 3 landed rows but 4 ISSUED — the
-        // denominator must be the issued count (rows-only would
+        // 3 landed rows but 4 ISSUED — the denominator must be the
+        // issued count (rows-only would
         // launder the lost shot as 3/3) and the loss must be
         // called out explicitly.
         let mut report = base_report();

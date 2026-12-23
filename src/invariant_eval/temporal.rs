@@ -13,7 +13,7 @@ use super::*;
 // (absent resource, non-finite sample, absent driver) break
 // continuity so no obligation is judged across unknowable time.
 //
-// Verdict doctrine (locked memo spec, 2026-11-29):
+// Verdict doctrine:
 // - response: arms when the leaf rises above `arm_above`; the
 //   obligation is a fall by ≥ `drop` from the ARMED value within
 //   `window_s` of driver advance. One finding per unfulfilled
@@ -22,8 +22,8 @@ use super::*;
 //   trigger-proof).
 //
 // The growth-family siblings (growing_since, stays, declared_reset)
-// were retired by the tier-B rules audit: no scenario-level catch
-// anywhere in the validation campaigns. This module keeps the shared
+// were retired: no scenario-level catch anywhere in the validation
+// campaigns. This module keeps the shared
 // recorder machinery alive for `response` alone.
 //
 // A single-App run closes still-open temporal stretches at run end via

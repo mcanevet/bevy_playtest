@@ -123,8 +123,8 @@ pub struct Scenario {
     /// byte-compatible reports.
     #[serde(default)]
     pub captures: Vec<CaptureSpec>,
-    /// The walkthrough outdir ROOT (OQ5 ruling: a scenario field,
-    /// never an env var — the battery strips every
+    /// The walkthrough outdir ROOT (a scenario field, never an
+    /// env var — the battery strips every
     /// `BEVY_PLAYTEST_*` variable from the child, so an env
     /// surface would die in battery runs). Absolute or relative
     /// path, applied verbatim as the parent of
@@ -132,7 +132,7 @@ pub struct Scenario {
     /// harness-managed default root.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub captures_root: Option<String>,
-    /// Capture resolution `[width, height]` (D3c): the offscreen
+    /// Capture resolution `[width, height]`: the offscreen
     /// capture target's size — the capture camera retargets the
     /// game camera to an image of these dimensions. Default
     /// 1280x720 when absent.
@@ -152,11 +152,10 @@ pub struct Scenario {
     /// `docs/how-to/how-to-prove-a-scenario-is-deterministic.md`.
     #[serde(default)]
     pub verify_replay: bool,
-    /// World-state seeding (the ensure surface, design memo sec. 13):
-    /// spawn entities, insert resources, and patch components on
-    /// existing entities — all applied at the SAME instant (the T1
-    /// ruling: between the first `app.update()` and tick 1, reported
-    /// as `seed_frame: 1`). Union-or-nothing: ANY entry failure
+    /// World-state seeding (the ensure surface): spawn entities,
+    /// insert resources, and patch components on existing entities —
+    /// all applied at the SAME instant (between the first
+    /// `app.update()` and tick 1, reported as `seed_frame: 1`). Union-or-nothing: ANY entry failure
     /// (lint, run-start, or apply-time zero-select) rejects the whole
     /// scenario, applying nothing. Patch selects by EXACT `Name` and
     /// patches every collision. Absence = no seeding, byte-identical
@@ -198,10 +197,10 @@ pub struct Scenario {
     /// first frame. Absent = no shuffle (byte-identical default).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub schedule_shuffle_seed: Option<u64>,
-    /// Opt-in replay-settle prelude (issue #299): when true, the driver
-    /// runs an UNRECORDED pre-frame-0 phase before the recorded tick
-    /// loop — the first (Startup) `app.update()` with zero simulated
-    /// delta, the T1 `ensure` application, then further zero-delta updates until the game marks
+    /// Opt-in replay-settle prelude: when true, the driver runs an
+    /// UNRECORDED pre-frame-0 phase before the recorded tick loop —
+    /// the first (Startup) `app.update()` with zero simulated delta,
+    /// the `ensure` application, then further zero-delta updates until the game marks
     /// `PlaytestSettleReady` (a gating deadline hard-fails a game that
     /// never marks). Recorded frame 0 is then the first post-settle
     /// tick with full oracle/capture observation. Requires
@@ -437,11 +436,11 @@ pub struct CaptureTransition {
     pub to: Option<String>,
 }
 
-/// The world-state seeding section (design memo sec. 13.1 grammar).
+/// The world-state seeding section (authoring grammar).
 /// `entries` is length >= 1 (a present-but-empty ensure is a typo
 /// signal: the marker-union empty-list posture — rejected at
 /// lint/validate, never silently accepted) and applies in AUTHORED
-/// order at T1. Overlapping entries (spawn-then-patch the same
+/// order at the seed instant. Overlapping entries (spawn-then-patch the same
 /// entity, two resource writes) are legal and apply in order.
 #[derive(Deserialize, Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -449,8 +448,8 @@ pub struct EnsureSpec {
     pub entries: Vec<EnsureEntry>,
 }
 
-/// One ensure entry: a scenario-unique stable key (`name`, Q4
-/// day-one requirement — duplicates reject naming BOTH entries)
+/// One ensure entry: a scenario-unique stable key (`name` —
+/// duplicates reject naming BOTH entries)
 /// plus exactly one operation.
 #[derive(Deserialize, Serialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -461,7 +460,7 @@ pub struct EnsureEntry {
     pub op: EnsureOp,
 }
 
-/// The three op kinds (sec. 13.1), EXTERNALLY TAGGED (serde's
+/// The three op kinds, EXTERNALLY TAGGED (serde's
 /// default enum representation): the wire form is `"op":
 /// {"spawn": {"components": …}}` — one op per entry, the tag
 /// is the op kind. Component values are ONE FLAT map
@@ -555,8 +554,8 @@ pub struct BotConfig {
 
 /// A scripted mouse click: position + button + hold, frame-indexed.
 ///
-/// Position is optional since the cursor-teleport slice (roundtable
-/// v0.25, B2): with `x`/`y` ABSENT the click fires **in place**, at
+/// Position is optional: with `x`/`y` ABSENT the click fires **in
+/// place**, at
 /// whatever position the harness cursor currently holds — no
 /// `CursorMoved`, no `MouseMotion`, exactly the message set a real
 /// OS click without a preceding move produces. With `x`/`y` PRESENT
@@ -570,8 +569,8 @@ pub struct BotConfig {
 #[serde(deny_unknown_fields)]
 pub struct MouseClickInput {
     pub frame: u64,
-    /// Window-space cursor position in logical pixels. Optional
-    /// since the cursor-teleport slice: absent = click in place.
+    /// Window-space cursor position in logical pixels. Optional:
+    /// absent = click in place.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub x: Option<f32>,
     /// See [`Self::x`].
@@ -910,8 +909,8 @@ pub enum ProgressMode {
 /// non-ticker surface change occurred. It gates as `stalled_progress`
 /// only when the config declares what progress means (`markers`,
 /// `include_paths`, mode `markers`, or `require_surface`); an
-/// undeclared scenario is SILENT (rules-audit demote: the counts-only
-/// auto core cannot tell a dead game from a quiet stretch).
+/// undeclared scenario is SILENT (the counts-only auto core cannot
+/// tell a dead game from a quiet stretch).
 ///
 /// An empty surface (nothing verifiable at all) yields the warn-only
 /// `progress_surface_empty` for a declared scenario, and nothing for
@@ -955,8 +954,8 @@ pub struct ProgressConfig {
     /// `stalled_progress`, and an empty surface is reported under the
     /// warn-only `progress_surface_empty` (reported, never gating).
     /// Without it the progress oracle is silent about stalls and empty
-    /// surfaces (rules-audit demote). Set when the scenario's
-    /// purpose REQUIRES verifiable progress (regression gateways);
+    /// surfaces. Set when the scenario's purpose REQUIRES verifiable
+    /// progress (regression gateways);
     /// leave off for exploratory playtests.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub require_surface: bool,

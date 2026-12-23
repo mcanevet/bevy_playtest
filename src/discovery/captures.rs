@@ -8,26 +8,26 @@
 //! asynchronously, and the engine persists it as a PNG under a
 //! run-indexed outdir and records the row in the report and the
 //! manifest. Walkthrough evidence cannot silently vanish: a capture
-//! that never lands is a GATING `capture_unfulfilled` finding
-//! (D6a), and a landed capture that is near-uniform and matches
-//! the capture camera's effective clear color trips the GATING
-//! `capture_clear_trap` tripwire (D5) unless the author opts out
-//! with `expect_clear`.
+//! that never lands is a GATING `capture_unfulfilled` finding, and
+//! a landed capture that is near-uniform and matches the capture
+//! camera's effective clear color trips the GATING
+//! `capture_clear_trap` tripwire unless the author opts out with
+//! `expect_clear`.
 //!
-//! # Design (memo-locked, round-2 READY)
+//! # Design
 //!
-//! - **Rig extension, not a sibling (D2)**: one capture wire, one
+//! - **Rig extension, not a sibling**: one capture wire, one
 //!   sink, one pending map — the screen-liveness rig owns the
 //!   observer and the between-tick drain discipline; this engine
 //!   discriminates its pending entries by PURPOSE (liveness
 //!   sample vs authored capture) and takes PRECEDENCE over the
-//!   liveness cadence (NG-4: an authored capture never waits for
-//!   a liveness sample to finish; per-target one-in-flight is
+//!   liveness cadence (an authored capture never waits for a
+//!   liveness sample to finish; per-target one-in-flight is
 //!   preserved because the two purposes use DISTINCT targets).
-//!   An authored capture request is STICKY (D2-ii): on skip it
+//!   An authored capture request is STICKY: on skip it
 //!   re-attempts next tick until served; a slow GPU may delay an
 //!   authored capture, it may never silently drop one.
-//! - **Capture-camera contract (D3)**: the game camera is cloned
+//! - **Capture-camera contract**: the game camera is cloned
 //!   (full `EntityCloner` clone, minus the `RenderTarget` which
 //!   is replaced) into a fresh entity carrying
 //!   `RenderTarget::Image` FROM BIRTH — clone-at-spawn makes the
@@ -37,7 +37,7 @@
 //!   recompute — the bevy_mcp_harness scar). The clone is tagged
 //!   [`HarnessInjected`] so it stays out of every census and
 //!   camera-sensitive oracle query.
-//! - **Selection rule (R2)**: run lazily at the FIRST authored
+//! - **Selection rule**: run lazily at the FIRST authored
 //!   need. Exactly one game camera ⇒ take it. Else the
 //!   highest-`order` camera targeting a window; ties at the top
 //!   order ⇒ the capture is unfulfilled with the candidate list
@@ -46,14 +46,13 @@
 //!   authored absolute tick; `on_transition` fires when a
 //!   reflected resource's field (reflect-compared value; an
 //!   absent `from`/`to` matches any) transitions, on EVERY
-//!   occurrence (multi-fire, D5a), with a settle countdown per
-//!   occurrence. **`on_event`** (fast-follow, memo-locked) fires
-//!   when a registered `Messages<T>` channel's wrapper resource
-//!   `changed`-tick advances since the previous frame - the
-//!   M1-GENERIC poll (name resolved at LOAD against registered
-//!   resource component names; NO Reflect on `T`; tick-delta the
-//!   ONLY observable, P2).
-//! - **Persistence (D6/R1)**: PNG via the `image` crate directly
+//!   occurrence (multi-fire), with a settle countdown per
+//!   occurrence. **`on_event`** fires when a registered
+//!   `Messages<T>` channel's wrapper resource `changed`-tick
+//!   advances since the previous frame - the generic poll (name
+//!   resolved at LOAD against registered resource component names;
+//!   NO Reflect on `T`; tick-delta the ONLY observable).
+//! - **Persistence**: PNG via the `image` crate directly
 //!   (upstream `save_to_disk` requires an AssetServer; the
 //!   driver-loop context has none), written ATOMICALLY (temp
 //!   file + rename inside the run outdir — a crash mid-write can
@@ -109,13 +108,13 @@ use crate::rules::Rule;
 use crate::scenario::{CaptureSpec, Scenario};
 use crate::state::{ReportCapture, Violations};
 
-/// Default offscreen capture target resolution (D3c): 1280x720.
+/// Default offscreen capture target resolution: 1280x720.
 pub const CAPTURE_W: u32 = 1280;
 pub const CAPTURE_H: u32 = 720;
 
 /// Clear-trap threshold: a capture whose pixels are MORE than
 /// this fraction near-uniform AND match the capture camera's
-/// effective clear color (within tolerance) trips (D5/NG-5). A
+/// effective clear color (within tolerance) trips. A
 /// scene that draws anything at 1280x720 covers >1% of the image
 /// except at extreme zooms.
 const CLEAR_TRAP_FRACTION: f64 = 0.99;
@@ -139,8 +138,8 @@ pub(crate) const STATUS_CAPTURE_FAILED: &str = "capture_failed";
 /// (`explore_000`..`explore_999`, :03 format at construction).
 /// A loose `starts_with("explore_")` sniff would misclassify a
 /// lawful AUTHORED tag like `explore_cave` as auto traffic —
-/// corrupting the walkthrough header and manifest denominators
-/// (r1 NIT 1). Lint additionally reserves this pattern for the
+/// corrupting the walkthrough header and manifest denominators.
+/// Lint additionally reserves this pattern for the
 /// engine (see `validate_captures`).
 pub(crate) fn is_auto_explore_tag(tag: &str) -> bool {
     tag.len() > "explore_".len()
@@ -160,7 +159,7 @@ const CLEAR_COLOR_TOLERANCE: i32 = 3;
 
 /// One authored occurrence's runtime state machine (Pending →
 /// InFlight → Landed/Unfulfilled). A capture may fire MANY times
-/// (D5a multi-fire); each OCCURRENCE gets its own entry.
+/// (multi-fire); each OCCURRENCE gets its own entry.
 //
 // Landed carries the full readback Image; the other variants
 // are tiny. Boxing would churn every landing path for no gain —
@@ -176,7 +175,7 @@ pub(crate) enum Slot {
     InFlight { dispatched_at: u64 },
     /// Landed (terminal for FRAME captures; transition captures
     /// re-arm to Pending in record_landing). The image itself
-    /// lives in `landed_evidence` the moment it pairs (B2); the
+    /// lives in `landed_evidence` the moment it pairs; the
     /// slot's Landed state is only wire bookkeeping for the
     /// unfulfilled audit.
     Landed,
@@ -198,7 +197,7 @@ pub(crate) struct CaptureEngine {
     slots: Vec<Slot>,
     /// Settled-fire counters for on_transition captures: a
     /// trigger fired at tick T; the request dispatches at
-    /// T + settle. A capture may fire MANY times (D5a); each
+    /// T + settle. A capture may fire MANY times; each
     /// occurrence pushes a (index, fire_at) and appends a row.
     queued_fires: Vec<(usize, u64)>,
     /// Per-spec last observed transition value (as comparable
@@ -226,25 +225,25 @@ pub(crate) struct CaptureEngine {
     ui_roots_retargeted: Vec<Entity>,
     /// Request entity -> (capture index, dispatch tick). OUR
     /// pending map: pairing by entity decides ownership between
-    /// the two wire users (D2-i) — the rig pairs sink entries
-    /// against ITS map and ROUTES the rest here; every entry in
+    /// the two wire users — the rig pairs sink entries against ITS
+    /// map and ROUTES the rest here; every entry in
     /// this map is an authored request by construction.
     pending: HashMap<Entity, (usize, u64)>,
     /// LANDED occurrence evidence, appended the MOMENT a readback
-    /// pairs (B2: mid-run landings must survive the multi-fire
-    /// re-arm; the slot goes back to watching while the image is
+    /// pairs (mid-run landings must survive the multi-fire re-arm;
+    /// the slot goes back to watching while the image is
     /// retained here for finish-time persistence and judging).
     landed_evidence: Vec<(usize, u64, Image)>,
-    /// Per-spec count of OBSERVED transition occurrences (N1:
-    /// the unfulfilled audit must never claim "never observed"
-    /// after a transition fired — false evidence is worse than
-    /// silence). Counts edge hits in watch_transitions.
+    /// Per-spec count of OBSERVED transition occurrences (the
+    /// unfulfilled audit must never claim "never observed" after a
+    /// transition fired — false evidence is worse than silence).
+    /// Counts edge hits in watch_transitions.
     observed_fires: Vec<u32>,
-    /// Per-spec last resource-watch error (N1: a permanently
+    /// Per-spec last resource-watch error (a permanently
     /// unresolvable resource names its error in the unfulfilled
     /// reason, never masquerades as "never observed").
     watch_errors: Vec<Option<String>>,
-    /// on_event (M1-GENERIC): per-spec armed watch, resolved at
+    /// on_event: per-spec armed watch, resolved at
     /// load. `None` = not an event capture. The tuple is the
     /// wrapper resource's ComponentId, its full type path (the
     /// arming census line prints it), and the LAST frame's
@@ -258,8 +257,8 @@ pub(crate) struct CaptureEngine {
     /// integrity) stop at this boundary: auto captures are
     /// evidence, never duty.
     base_spec_count: usize,
-    /// Settle-era fires (issue #299, per AUTHORED spec): a
-    /// transition/event trigger observed DURING the unrecorded settle
+    /// Settle-era fires (per AUTHORED spec): a transition/event
+    /// trigger observed DURING the unrecorded settle
     /// prelude. Such an occurrence is never photographed (the window
     /// is unrecorded) and must never become a `capture_unfulfilled`
     /// finding — blaming the game for a capture the harness chose not
@@ -268,8 +267,8 @@ pub(crate) struct CaptureEngine {
 }
 
 /// Whether this spec's trigger is the WATCHING class
-/// (on_transition / on_event): multi-fire (D5a — one PNG per
-/// occurrence that can land, re-arm on landing) and the
+/// (on_transition / on_event): multi-fire (one PNG per occurrence
+/// that can land, re-arm on landing) and the
 /// run-end truthfulness special case (a watched capture with
 /// landed occurrences is FULFILLED; misses disclose as
 /// InFlight/queued findings).
@@ -303,8 +302,8 @@ pub(crate) struct EventWatch {
 /// Where captures persist when the scenario does not name a
 /// root. Kept next to the run's artifacts: `<temp>/
 /// bevy_playtest/captures/`. Scenario-authored roots are used
-/// verbatim (OQ5: a scenario field, never an env var — the
-/// battery strips every BEVY_PLAYTEST_* variable).
+/// verbatim (a scenario field, never an env var — the battery
+/// strips every BEVY_PLAYTEST_* variable).
 fn default_captures_root() -> PathBuf {
     std::env::temp_dir().join("bevy_playtest").join("captures")
 }
@@ -347,8 +346,8 @@ impl CaptureEngine {
                 ));
             }
         }
-        // Run-indexed exclusive-create outdir allocation (D6):
-        // try n = 0, 1, 2, ... until create_dir succeeds. A
+        // Run-indexed exclusive-create outdir allocation: try
+        // n = 0, 1, 2, ... until create_dir succeeds. A
         // concurrent second run therefore lands in a distinct
         // directory; overwriting a previous run's files is
         // impossible by construction.
@@ -445,7 +444,7 @@ impl CaptureEngine {
     /// How many AUTHORED specs the run started with (the dynamic
     /// tail is explore auto-captures; audits that enumerate the
     /// AUTHOR'S promises stop here).
-    /// Record one AUTHORED landing the rig routed to us (D2-i):
+    /// Record one AUTHORED landing the rig routed to us:
     /// (request entity, image). The dispatch tick comes from OUR
     /// pending map (inserted at dispatch time). Moves the slot's
     /// current occurrence to Landed. Non-authored entities (the
@@ -464,14 +463,14 @@ impl CaptureEngine {
             // pending map); ignore defensively.
             return;
         };
-        // Retain the landing the moment it pairs (B2): the
-        // evidence vec is the source of truth at finish; the SLOT
+        // Retain the landing the moment it pairs: the evidence vec
+        // is the source of truth at finish; the SLOT
         // tracks only the CURRENT occurrence's wire state.
         self.landed_evidence
             .push((index, dispatched_at, image.clone()));
         if is_watch_trigger(&self.specs[index]) {
-            // Multi-fire (D5a): back to watching immediately —
-            // the slot never rests on a landed watching
+            // Multi-fire: back to watching immediately — the slot
+            // never rests on a landed watching
             // occurrence.
             self.slots[index] = Slot::Pending { fire_at: None };
         } else {
@@ -483,7 +482,7 @@ impl CaptureEngine {
     /// watch transitions, and dispatch DUE requests (frame and
     /// transition alike) when our target is free. Sticky retry:
     /// a due request that cannot dispatch stays due (it retries
-    /// every tick until served; D2-ii).
+    /// every tick until served).
     pub(crate) fn tick(&mut self, world: &mut World, tick: u64) {
         // 1a. Event watch (BEFORE firing, same slot discipline as
         //     transitions; the driver calls tick exactly once per
@@ -521,12 +520,12 @@ impl CaptureEngine {
                 self.dispatch(world, index, tick);
                 if !self.pending.is_empty() {
                     // One in flight: later due captures stay
-                    // Pending and retry next tick (D2-ii).
+                    // Pending and retry next tick.
                     break;
                 }
             }
             // Queued transition fires: earliest first (FIFO
-            // matches the wire). Pop by POSITION (B3): retaining
+            // matches the wire). Pop by POSITION: retaining
             // by index would wipe EVERY queued occurrence of the
             // same spec — two rapid transitions queue two
             // occurrences and both must eventually dispatch.
@@ -542,21 +541,21 @@ impl CaptureEngine {
             }
         }
         // (Re-arm now happens in record_landing, the moment a
-        // transition occurrence's readback pairs — B2: mid-run
-        // landings must immediately return the slot to watching
-        // while their images are retained as evidence.)
+        // transition occurrence's readback pairs — mid-run landings
+        // must immediately return the slot to watching while their
+        // images are retained as evidence.)
     }
 
-    /// Fire detection for `on_event` captures (M1-GENERIC poll,
-    /// memo-locked): per armed spec, poll the wrapper resource
+    /// Fire detection for `on_event` captures: per armed spec, poll
+    /// the wrapper resource
     /// entity's `changed` tick by ComponentId and compare to the
     /// PREVIOUS frame's snapshot (delta, never an at-load
     /// baseline). A delta is exactly ONE occurrence (same-frame
     /// multi-sends coalesce — the documented v1 gap); it queues
     /// a fire at `tick + settle` exactly like a transition. The
-    /// tick-delta is the ONLY observable consulted (P2): buffer
-    /// state (messages_a/messages_b) is never read. Saturation is
-    /// a non-issue (review rounds 1 and 3): ticks are plain u32s
+    /// tick-delta is the ONLY observable consulted: buffer state
+    /// (messages_a/messages_b) is never read. Saturation is a
+    /// non-issue: ticks are plain u32s
     /// (no compressed range), a false-equality collision needs a
     /// full ~2^32 wrap between consecutive polls, and
     /// `Tick::check_tick` only re-basepoints PAST ticks once they
@@ -564,7 +563,7 @@ impl CaptureEngine {
     /// CHECK_TICK_THRESHOLD = 518.4M) — both orders of magnitude
     /// beyond the validator's frame cap, which the per-frame poll
     /// cadence makes unreachable anyway.
-    /// Settle-era observation (issue #299): called by the driver
+    /// Settle-era observation: called by the driver
     /// after EACH prelude `app.update()` while the settle phase is
     /// active. Same watch/baseline polling as the recorded frame's
     /// `tick`, but NOTHING is dispatched or queued: a trigger seen
@@ -613,7 +612,7 @@ impl CaptureEngine {
                     // One occurrence. Record BEFORE queueing so a
                     // later never-landed audit can distinguish
                     // "observed N fires, M landed" from "never
-                    // observed" (N1 truthfulness parity).
+                    // observed".
                     self.observed_fires[index] += 1;
                     let settle = self.specs[index].settle_frames.unwrap_or(0);
                     self.queued_fires.push((index, tick + settle));
@@ -660,7 +659,7 @@ impl CaptureEngine {
                     // Unknown-for-now is common early (registration
                     // races); remember the LATEST error so a
                     // permanently unresolvable resource names it
-                    // at the unfulfilled audit (N1).
+                    // at the unfulfilled audit.
                     self.watch_errors[index] = Some(why);
                     continue;
                 }
@@ -790,7 +789,7 @@ impl CaptureEngine {
         };
     }
 
-    /// Lazy camera selection + clone (D3/R2). True on success.
+    /// Lazy camera selection + clone. True on success.
     /// Failure resolves the slot to Unfulfilled (candidates
     /// named) and returns false.
     fn ensure_capture_camera(&mut self, world: &mut World, index: usize) -> bool {
@@ -807,8 +806,8 @@ impl CaptureEngine {
                     .resource_mut::<bevy_asset::Assets<Image>>()
                     .add(target);
                 self.target_handle = Some(handle.clone());
-                // Clone-at-spawn (D3): full clone of the game
-                // camera into a fresh entity whose RenderTarget is
+                // Clone-at-spawn: full clone of the game camera
+                // into a fresh entity whose RenderTarget is
                 // REPLACED with our image FROM BIRTH — is_added()
                 // is true on the clone's first pass, so
                 // camera_system computes target_info immediately
@@ -883,7 +882,7 @@ impl CaptureEngine {
     /// final frames land; sweep the direct channel for OUR
     /// requests; persist PNGs + manifest; emit findings; produce
     /// the report rows. Runs OUTSIDE the panic boundary (the
-    /// driver's finish seam) so pre-crash landings survive (T10).
+    /// driver's finish seam) so pre-crash landings survive.
     pub(crate) fn finish(
         mut self,
         world: &mut World,
@@ -923,8 +922,8 @@ impl CaptureEngine {
             let chan = chan.lock().unwrap();
             while let Ok((entity, image)) = chan.try_recv() {
                 if let Some((index, dispatched_at)) = self.pending.remove(&entity) {
-                    // Face 2 of R2-1: a straggler rescued HERE is
-                    // a real landing — the SLOT must tell the
+                    // A straggler rescued HERE is a real landing —
+                    // the SLOT must tell the
                     // truth afterwards (frame captures land,
                     // transition captures re-arm to watching).
                     // Without this, an InFlight slot would still
@@ -940,8 +939,8 @@ impl CaptureEngine {
                 }
             }
         }
-        // R2-1 (audit/evidence desync): landed counts per spec,
-        // computed BEFORE landed_evidence is consumed — the
+        // Landed counts per spec, computed BEFORE landed_evidence
+        // is consumed — the
         // source of truth the unfulfilled audit must consult.
         // (The previous fulfillment-skip read the vec AFTER
         // mem::take, i.e. always empty: healthy multi-fire runs
@@ -954,8 +953,8 @@ impl CaptureEngine {
         for (index, _, _) in stranded.iter() {
             landed_counts[*index] += 1;
         }
-        // Landed evidence (B2): every mid-run pairing already
-        // retained its image in `landed_evidence`; the finish
+        // Landed evidence: every mid-run pairing already retained
+        // its image in `landed_evidence`; the finish
         // channel sweep contributes any stragglers. The SLOTS
         // carry only wire state; the audit reads slots AND these
         // counts together.
@@ -990,9 +989,9 @@ impl CaptureEngine {
             // back None may NOT carry a silent null — the row
             // names the reason (degenerate readback bytes).
             let digest_absent_reason = digest.is_none().then(|| UNREADABLE_PIXEL_DATA.to_string());
-            // Persist (D6): tag + requested-frame filename. The
+            // Persist: tag + requested-frame filename. The
             // REQUESTED frame is the authored trigger (the
-            // scenario-author's timeline); it is the memo's
+            // scenario-author's timeline); it is the
             // occurrence-disambiguation key (a multi-fire
             // transition tag never collides with itself).
             let requested_frame = requested_frame_of(spec, index, dispatched_at);
@@ -1071,9 +1070,9 @@ impl CaptureEngine {
                 });
             }
         }
-        // Manifest (D6/R1): sorted by requested frame, written
-        // even on partial runs (crash evidence survives). The
-        // header carries the expected-vs-landed count (D6a).
+        // Manifest: sorted by requested frame, written even on
+        // partial runs (crash evidence survives). The header carries
+        // the expected-vs-landed count.
         let mut walkthrough_status: std::collections::HashMap<(String, u64), Option<String>> =
             std::collections::HashMap::new();
         for section in &walkthrough {
@@ -1210,14 +1209,14 @@ impl CaptureEngine {
                 );
             }
         }
-        // Post-run unfulfilled audit (D6a): every non-landed slot
-        // becomes a capture_unfulfilled finding naming the tag
-        // and the WHY (renderless apps land here with every slot
+        // Post-run unfulfilled audit: every non-landed slot
+        // becomes a capture_unfulfilled finding naming the tag and
+        // the WHY (renderless apps land here with every slot
         // still Pending — the engine-absence boundary is loud,
         // never a silent pass and never a crash). Runs INSIDE
         // finish so the driver only shuttles one value.
-        // R3-1 (queued occurrence disclosure): whatever STILL
-        // sits in queued_fires after the final tick is a missed
+        // Queued occurrence disclosure: whatever STILL sits in
+        // queued_fires after the final tick is a missed
         // occurrence - observed, never dispatched, never
         // readback. The audit may neither lie NOR omit; each
         // residue entry becomes a capture_unfulfilled finding
@@ -1242,13 +1241,13 @@ impl CaptureEngine {
         rows
     }
 
-    /// The clear-color tripwire (D5/NG-5) for ONE landed image:
-    /// operand is the capture camera's EFFECTIVE clear color
+    /// The clear-color tripwire for ONE landed image: operand is
+    /// the capture camera's EFFECTIVE clear color
     /// (camera override or the world's `ClearColor` resource),
     /// compared per-pixel as sRGB u8 within tolerance, over the
     /// fraction of pixels matching. Strict
     /// uniformity-to-clear-color, NEVER luma. Returns the judged
-    /// status for the manifest (T7-masking: reruns compare with
+    /// status for the manifest (reruns compare with
     /// `tripwire_status` masked, never sorted on it).
     fn judge_one(
         &self,
@@ -1291,7 +1290,7 @@ impl CaptureEngine {
         Some("ok".to_string())
     }
 
-    /// Post-run unfulfilled audit (D6a): every non-landed slot
+    /// Post-run unfulfilled audit: every non-landed slot
     /// becomes a capture_unfulfilled finding naming the tag and
     /// the WHY. Runs INSIDE `finish` — renderless apps (where
     /// the engine never dispatched) land here with every slot
@@ -1319,16 +1318,15 @@ impl CaptureEngine {
                     );
                 }
                 Slot::Pending { fire_at } => {
-                    // N1 (evidence honesty): a transition capture
-                    // that landed at least one occurrence is
-                    // FULFILLED — the slot sits in re-armed
-                    // watching (D5a asks for one PNG per occurrence
-                    // that CAN land; misses surface as InFlight/
-                    // queued findings, never as erasure of the
-                    // landed evidence). Consult the COUNTS captured
-                    // before consumption (R2-1: reading the
-                    // evidence vec here post-take saw only
-                    // emptiness and LIED about healthy runs).
+                    // A transition capture that landed at least
+                    // one occurrence is FULFILLED — the slot sits in
+                    // re-armed watching (one PNG per occurrence that
+                    // CAN land; misses surface as InFlight/queued
+                    // findings, never as erasure of the landed
+                    // evidence). Consult the COUNTS captured before
+                    // consumption (reading the evidence vec here
+                    // post-take saw only emptiness and LIED about
+                    // healthy runs).
                     if is_watch_trigger(&self.specs[index]) && landed > 0 {
                         continue;
                     }
@@ -1355,9 +1353,9 @@ impl CaptureEngine {
                         None => {
                             // Trigger-class-aware wording: the
                             // event class must name the EVENT
-                            // SHORT NAME (T-EVENT-2 — the finding
-                            // identifies the message type, not
-                            // just the tag); transitions keep
+                            // SHORT NAME (the finding identifies the
+                            // message type, not just the tag);
+                            // transitions keep
                             // their established wording.
                             if let Some(short_name) = &self.specs[index].on_event {
                                 match self.observed_fires[index] {
@@ -1403,9 +1401,8 @@ impl CaptureEngine {
                     );
                 }
                 Slot::InFlight { dispatched_at } => {
-                    // Truthful per-occurrence miss (R2-1): names
-                    // the dispatched frame of THE missed
-                    // occurrence. A stranded-sweep rescue already
+                    // Truthful per-occurrence miss: names the
+                    // dispatched frame of THE missed occurrence. A stranded-sweep rescue already
                     // moved the slot out of InFlight, so reaching
                     // here means this occurrence's readback
                     // genuinely never arrived.
@@ -1426,15 +1423,15 @@ impl CaptureEngine {
     }
 }
 
-/// The manifest document (`captures.json`, D6/R1). Sorted by
-/// requested frame; header carries expected-vs-landed counts.
+/// The manifest document (`captures.json`). Sorted by requested
+/// frame; header carries expected-vs-landed counts.
 #[derive(serde::Serialize)]
 struct ManifestDoc {
     expected: u64,
     landed: u64,
     /// AUTO explore captures that landed (the `explore_NNN`
-    /// rows). Separate from `landed` (authored duty, r1 NIT 1):
-    /// mixing them would let `landed` exceed `expected` — the
+    /// rows). Separate from `landed` (authored duty): mixing them
+    /// would let `landed` exceed `expected` — the
     /// capability, not the duty, must never inflate the duty's
     /// numbers. Non-gating by construction (auto rows never
     /// reach the unfulfilled audit).
@@ -1508,7 +1505,7 @@ fn requested_frame_of(spec: &CaptureSpec, index: usize, dispatched_at: u64) -> u
     }
 }
 
-/// Select the capture camera source (R2). Exactly-one rule:
+/// Select the capture camera source. Exactly-one rule:
 /// - one game camera total ⇒ that one;
 /// - else among window-targeting cameras, the highest `order`;
 ///   ties at the top ⇒ Err naming the candidates (never a guess).
@@ -1604,8 +1601,8 @@ fn clear_mismatch_fraction(image: &Image, clear: [u8; 4]) -> Option<f64> {
     Some(mismatches as f64 / total as f64)
 }
 
-/// The capture camera's EFFECTIVE clear color (NG-5): the
-/// camera's own override, else the world's `ClearColor`
+/// The capture camera's EFFECTIVE clear color: the camera's own
+/// override, else the world's `ClearColor`
 /// resource. Returned as sRGB u8 RGBA. None when undefined
 /// (`ClearColorConfig::None`, no camera, no resource) — the
 /// tripwire operand must be well-defined or skipped.
@@ -1684,7 +1681,7 @@ fn sanitize_dir_name(name: &str) -> String {
 }
 
 // ---------------------------------------------------------------------------
-// on_event (fast-follow, memo-locked): M1-GENERIC load-time resolution
+// on_event: load-time resolution
 // ---------------------------------------------------------------------------
 
 /// One registered message channel extracted from the world: the
@@ -1698,8 +1695,7 @@ pub(crate) struct EventChannel {
     pub(crate) component_id: bevy_ecs::component::ComponentId,
     /// Full registered type path of the wrapper
     /// (`bevy_ecs::message::messages::Messages<path::T>`),
-    /// printed by the arming census line (review B1's twinning
-    /// sentence).
+    /// printed by the arming census line.
     pub(crate) full_path: String,
     /// The inner `T`'s type path (stripped of the wrapper prefix
     /// and suffix); FINAL SEGMENT of this is the short-name key.
@@ -1707,8 +1703,8 @@ pub(crate) struct EventChannel {
 }
 
 /// Why an `on_event` short name could not be resolved at load.
-/// The rejection MUST say WHICH class it is (review round-1 P1):
-/// a typo and a masked build are DIFFERENT failures with
+/// The rejection MUST say WHICH class it is: a typo and a masked
+/// build are DIFFERENT failures with
 /// different remediations.
 #[derive(Debug)]
 pub(crate) enum EventResolutionFailure {
@@ -1739,8 +1735,8 @@ pub(crate) enum EventResolutionFailure {
     /// Component names are MASKED in this host build — a
     /// GRAPH-WIDE property (the `debug` feature lives in the
     /// shared bevy_ecs the whole dependency graph uses; when
-    /// masked, ALL name resolution fails, not just some names —
-    /// P1's correction). Honest counting limitation: classifying
+    /// masked, ALL name resolution fails, not just some names).
+    /// Honest counting limitation: classifying
     /// a resource as a `Messages<T>` wrapper NEEDS readable
     /// names, so this carries the count of registered resource
     /// components that could not be INSPECTED, not of message
@@ -1823,8 +1819,8 @@ pub(crate) fn registered_message_channels(
 }
 
 /// PURE classification of registered resource-component names
-/// into message channels (T-EVENT-6's unit-twin seam: the masked
-/// sentinel is fed here directly, no World needed). Returns
+/// into message channels (the masked sentinel is fed here directly,
+/// no World needed). Returns
 /// `Err(masked_count)` when ANY entry carries the masked
 /// sentinel — masking is graph-wide, so one masked name poisons
 /// the whole table (partial resolution is impossible by
@@ -1938,8 +1934,8 @@ pub(crate) fn resolve_event_short_name(
 }
 
 // ---------------------------------------------------------------------------
-// Unit twins: on_event resolution seam (T-EVENT-6 and companions).
-// The masked-names case CANNOT be produced from the `it` suite (the
+// Unit twins: on_event resolution seam. The masked-names case
+// CANNOT be produced from the `it` suite (the
 // host graph carries bevy_ecs/debug via the bevy metacrate), so the
 // resolution/classification seam is pure over fed inputs and pinned
 // here.
@@ -1981,10 +1977,10 @@ mod event_resolution_tests {
         );
     }
 
-    /// T-EVENT-6 (the masked-names twin, P3): a masked entry in
-    /// the resource table REJECTS with the count-diagnostic and
-    /// the game-developer remediation — the TYPO wording never
-    /// appears (that is T-EVENT-4's class), and the count names
+    /// The masked-names twin: a masked entry in the resource table
+    /// REJECTS with the count-diagnostic and the game-developer
+    /// remediation — the TYPO wording never appears, and the count
+    /// names
     /// how many registered resources could not be inspected.
     #[test]
     fn masked_names_reject_with_count_diagnostic_not_typo_wording() {
@@ -2031,8 +2027,8 @@ mod event_resolution_tests {
         );
     }
 
-    /// Short-name resolution (T-EVENT-4's seam, pure half): final
-    /// path-segment match; ambiguity is loud, never a silent pick.
+    /// Short-name resolution (pure half): final path-segment match;
+    /// ambiguity is loud, never a silent pick.
     #[test]
     fn short_name_resolution_matches_final_segment_and_rejects_ambiguity_loudly() {
         let entries = vec![
@@ -2058,8 +2054,8 @@ mod event_resolution_tests {
         // in its OWN diagnostic arm — must NOT carry the typo
         // wording (no "matches"-negation lead, no add_message /
         // check-the-spelling remediation) nor the channel-count
-        // parenthetical (round-3 F3: a reused arm garbles two
-        // contradictory clauses into one message).
+        // parenthetical (a reused arm would garble two contradictory
+        // clauses into one message).
         let err = resolve_event_short_name(&channels, "Whack").unwrap_err();
         let msg = err.to_string();
         assert!(

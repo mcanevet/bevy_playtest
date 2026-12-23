@@ -310,8 +310,8 @@ pub fn replay_scenario_with_inputs(
     if duration_s.is_finite() && duration_s > 0.0 {
         regression.liveness.timeout_s = regression.liveness.timeout_s.min(duration_s);
     }
-    // R2 (memo §6): single-bot regression reconstruction — the
-    // input-minimizer operates on ONE stream of labeled inputs,
+    // Single-bot regression reconstruction: the input-minimizer
+    // operates on ONE stream of labeled inputs,
     // so the regression replay is the SINGULAR-bot form. A
     // multi-bot scenario reaching here means a caller bypassed
     // the `MultiBotNotSupported` rejection upstream; fail loudly
@@ -402,8 +402,8 @@ pub enum MinimizeError {
     /// v1 minimization operates on ONE labeled input stream; a
     /// co-op script (per-bot streams, possible same-key overlaps
     /// that make labels ambiguous) cannot be honestly collapsed
-    /// to a single-bot replay. LOUD by design (R2, memo §6):
-    /// never silently collapse a fleet into `bot` — the author
+    /// to a single-bot replay. LOUD by design: never silently
+    /// collapse a fleet into `bot` — the author
     /// must restate the minimized failure as a single-bot scenario.
     MultiBotNotSupported,
 }
@@ -510,8 +510,8 @@ pub fn minimize_failure_with_budget(
     signature: Option<FailureSignature>,
     max_replays: usize,
 ) -> Result<MinimizeOutcome, MinimizeError> {
-    // R2 (memo §6): multi-bot scenarios are REJECTED loudly — the
-    // input-minimizer operates on ONE stream of labeled inputs,
+    // Multi-bot scenarios are REJECTED loudly — the input-minimizer
+    // operates on ONE stream of labeled inputs,
     // and a fleet's per-bot streams (with possible same-key
     // overlaps) cannot be honestly collapsed into a single-bot
     // replay. This is the gate; everything below assumes `bot`.

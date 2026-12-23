@@ -21,8 +21,8 @@
 //!    action type path) <- `ActionOf<C>`(context entity). Rows are
 //!    per (context, action) ENTITY pair with the binding census
 //!    nested under each row; action type names are LABELS, never
-//!    dedupe keys (a duplicate action instance is a second row —
-//!    the T-BEI-1 dup arm). The NINE-VARIANT Binding census is
+//!    dedupe keys (a duplicate action instance is a second row). The
+//!    NINE-VARIANT Binding census is
 //!    complete (Keyboard, MouseButton, MouseMotion, MouseWheel,
 //!    GamepadButton, GamepadAxis, AnyKey, Custom, None) — the walk
 //!    never crashes on AnyKey/None. Tap/alarm ELIGIBILITY: only
@@ -35,12 +35,11 @@
 //!    describe THIS frame's presses. Tap credit is exact per
 //!    binding per tick: a press observed and a firing observed
 //!    must share the tick for the manager pipeline to be credited
-//!    (`manager_pipeline_ok`, the same-tick window the T-BEI-2
-//!    twin pins). WIRING liveness ONLY (see the discipline in
+//!    (`manager_pipeline_ok`, the same-tick window the twin
+//!    pins). WIRING liveness ONLY (see the discipline in
 //!    `super::lw`).
 //! 3. **Reconciliation** (`reconcile`): the `DeclaredButDead`
-//!    alarm per the LOCKED single-conjunction spec (design memo
-//!    `.local/design-bei-reader.md` §3.3, review rounds 1-2):
+//!    alarm per the single-conjunction alarm spec:
 //!    fires IFF (binding is bare Keyboard/MouseButton with empty
 //!    mod_keys) AND (neither the binding nor its action carries a
 //!    condition beyond the implicit Down) AND (its canonical key
@@ -71,7 +70,7 @@
 //!
 //! Gamepad/AnyKey/Custom/Motion/Wheel/None bindings are
 //! enumerated-with-note and never alarm and never seed the
-//! explorer key pool (a key-press model — memo N4). Mouse-button
+//! explorer key pool (a key-press model). Mouse-button
 //! names join the canonical MOUSE space via
 //! [`normalize_mouse_button_name`] — never the key normalizer,
 //! whose "left" spelling collides with ArrowLeft.
@@ -117,8 +116,7 @@ pub struct BeiBinding {
     pub kind: String,
     /// True when modded (non-empty `ModKeys`) or condition-decorated
     /// (binding- or action-level): expected misses on this binding
-    /// are notes, never alarms (memo §3.3 clauses 1-2; round-1 D3,
-    /// round-2 C1).
+    /// are notes, never alarms.
     pub chord_class: bool,
     /// Tap/alarm eligibility (bare Keyboard/MouseButton, empty
     /// mod_keys, no condition beyond the implicit Down at either
@@ -191,8 +189,8 @@ pub struct BeiTapStats {
     /// Wiring liveness for THIS frame: at least one declared
     /// binding's canonical key was pressed this frame AND the
     /// action fired this frame (state `Fired` or events FIRE/
-    /// ONGOING). The same-tick window — a press on one tick and
-    /// a firing on another never earns credit (T-BEI-2).
+    /// ONGOING). The same-tick window — a press on one tick and a
+    /// firing on another never earns credit.
     pub manager_pipeline_ok: bool,
     /// Canonical key names of THIS action's declared bindings the
     /// driver pressed THIS frame (per-binding press evidence for
@@ -204,7 +202,7 @@ pub struct BeiTapStats {
     /// Context observed INACTIVE this frame (clause-4 note fuel).
     pub context_inactive_now: bool,
     /// Active `ActionMock` observed on the action this frame
-    /// (sever evidence — annotates, never excludes; memo §3.3).
+    /// (sever evidence — annotates, never excludes).
     pub mocked_now: bool,
 }
 
@@ -222,7 +220,7 @@ pub struct BeiRunStat {
     pub context_entity: Entity,
     pub action_entity: Entity,
     /// Canonical key names of declared bindings the driver was
-    /// observed pressing at least once (memo clause 5 fuel).
+    /// observed pressing at least once (clause-5 evidence).
     #[serde(default)]
     pub pressed_inputs: std::collections::BTreeSet<String>,
     /// Frames any declared binding was pressed.
@@ -281,12 +279,12 @@ impl BeiTapStats {
     }
 }
 
-/// The key-ELIGIBLE declared key pool (memo §3.4, T-BEI-5):
-/// canonical names of bare Keyboard/MouseButton bindings with
-/// empty mod_keys, in deterministic reader row order. Motion/
-/// wheel/gamepad/AnyKey/Custom/None and modded/chord-class
-/// bindings never seed a key-press pool (memo N4: the bot is a
-/// key-press model). Mouse buttons enter THEIR canonical space
+/// The key-ELIGIBLE declared key pool: canonical names of bare
+/// Keyboard/MouseButton bindings with empty mod_keys, in
+/// deterministic reader row order. Motion/wheel/gamepad/AnyKey/
+/// Custom/None and modded/chord-class bindings never seed a
+/// key-press pool (the bot is a key-press model). Mouse buttons
+/// enter THEIR canonical space
 /// ("left" et al) — a mouse press, not a key collision (the
 /// key normalizer's "left" means ArrowLeft).
 pub fn declared_key_pool(declared: &[BeiDeclaration]) -> Vec<String> {
@@ -425,8 +423,7 @@ pub fn read_declared(world: &World) -> Vec<BeiDeclaration> {
 /// `ActionOf<C>` — the reflected registry component whose path
 /// starts with `ActionOf<` for the GAME's context types. The
 /// context ENTITY rides the reflected `entity` field; the context
-/// TYPE NAME rides the generic parameter of the registration path
-/// (round-1 review N1).
+/// TYPE NAME rides the generic parameter of the registration path.
 fn action_owner(
     registry: &TypeRegistry,
     condition_paths: &[String],
@@ -645,8 +642,8 @@ fn bits_u8(value: &dyn PartialReflect) -> Option<u8> {
 /// `manager_pipeline_ok` credits ONLY when a declared binding's
 /// canonical key press and the action's firing coincide on THIS
 /// frame (BEI evaluates in `PreUpdate`, so the post-update state
-/// describes this frame's presses — the same-tick window the
-/// T-BEI-2 twin pins). WIRING liveness ONLY: a credited action the
+/// describes this frame's presses — the same-tick window the twin
+/// pins). WIRING liveness ONLY: a credited action the
 /// game ignores is a note, never an alarm (see `reconcile`).
 pub fn tap_manager_pipeline(
     world: &World,
@@ -709,8 +706,8 @@ pub fn tap_manager_pipeline(
                 }
             }
             // Sever evidence: an active ActionMock (enabled: true)
-            // on the action entity. Annotates only — the alarm
-            // still evaluates (memo §3.3).
+            // on the action entity. Annotates only — the alarm still
+            // evaluates.
             if let Some(mock) = mock_rc.as_ref().and_then(|rc| rc.reflect(action_ref)) {
                 if let ReflectRef::Struct(s) = mock.reflect_ref() {
                     if let Some(enabled) = s.field("enabled") {
@@ -721,7 +718,7 @@ pub fn tap_manager_pipeline(
                 }
             }
         }
-        // Context inactivity: clause-4 note fuel (memo §3.3).
+        // Context inactivity: clause-4 note fuel.
         let mut context_inactive_now = false;
         if let Some(rc) = activity_rc.as_ref() {
             if let Ok(ctx_ref) = world.get_entity(decl.context_entity) {
@@ -755,7 +752,7 @@ pub fn tap_manager_pipeline(
 /// `DeclaredButDead` alarm per the locked single-conjunction
 /// spec, plus chord-class/context coverage notes.
 ///
-/// ALARM (memo §3.3, all six clauses required):
+/// ALARM (all six clauses required):
 /// 1. binding eligible (bare Keyboard/MouseButton, empty
 ///    mod_keys);
 /// 2. no condition beyond the implicit Down at binding or action
@@ -864,20 +861,16 @@ pub enum BeiFinding {
         key: String,
         kind: String,
     },
-    /// Context inactive at press time: note grade (memo Q1 —
-    /// note-grade in v1, matching the lw.rs live-context
-    /// precedent).
+    /// Context inactive at press time: note grade in v1, matching
+    /// the lw.rs live-context precedent.
     ContextUnverified { action: String, key: String },
 }
 
 // ---------------------------------------------------------------------------
-// Harness-side twins: T-BEI-3/T-BEI-4 (reconcile alarm matrix) and
-// T-BEI-5 (explorer seeding). Synthetic declarations/stats, `reconcile`
-// called directly — same doctrine as the lw.rs reconcile twins. RED
-// recorded verbatim in `.local/red-twin-record-bei.md` (this batch was
-// part of the committed-RED plan: the four committed fixture twins were
-// compile-RED on the missing module; these harness-side twins pin the
-// grades the fixture runs cannot reach without a driver).
+// Harness-side twins: the reconcile alarm matrix and explorer seeding.
+// Synthetic declarations/stats, `reconcile` called directly — same
+// doctrine as the lw.rs reconcile twins. These twins pin the grades
+// the fixture runs cannot reach without a driver.
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -971,21 +964,21 @@ mod tests {
         );
     }
 
-    /// T-BEI-3 + T-BEI-4: the locked six-clause alarm conjunction.
-    /// Alarms fire ONLY on the proven-dead arm; every exclusion
-    /// demotes to a note or to silence. Both sides asserted
-    /// OUTRIGHT (house lesson 1/3 — no "landed || finding"
-    /// vacuity, no substring scans on liar text).
+    /// The six-clause alarm conjunction. Alarms fire ONLY on the
+    /// proven-dead arm; every exclusion demotes to a note or to
+    /// silence. Both sides asserted OUTRIGHT (no
+    /// "landed || finding" vacuity, no substring scans on liar
+    /// text).
     #[test]
     fn reconcile_alarm_matrix() {
         let declared = vec![
             // Alive: pressed and fires.
             decl("Alive", 0, 10, vec![kb(1, "KeyJ", false, true)]),
-            // T-BEI-3 sever: ActionMock Manual on the action; the
+            // Sever arm: ActionMock Manual on the action; the
             // binding is bare/eligible, context live, key pressed,
             // never fired -> the ALARM arm, annotated mocked=true.
             decl("MockSevered", 0, 11, vec![kb(2, "KeyN", false, true)]),
-            // Binding-level condition (C1): chord_class binding ->
+            // Binding-level condition: chord_class binding ->
             // note, never alarm.
             decl(
                 "ConditionedBinding",
@@ -1058,8 +1051,8 @@ mod tests {
         }));
     }
 
-    /// T-BEI-4 consume_input shadowing: the key fired via ANOTHER
-    /// action (sticky clause 3), so the silent action's pressed
+    /// consume_input shadowing: the key fired via ANOTHER action
+    /// (sticky clause 3), so the silent action's pressed
     /// binding cannot alarm — and the FIRING action is credited
     /// (silence is lack of evidence, not suppression of truth).
     #[test]
@@ -1080,9 +1073,9 @@ mod tests {
         );
     }
 
-    /// T-BEI-5: explorer seeding. The declared KEY-ELIGIBLE pool is
-    /// exactly the bare key bindings (modded/conditioned/gamepad/
-    /// motion/wheel/none never seed a key-press pool — memo N4),
+    /// Explorer seeding. The declared KEY-ELIGIBLE pool is exactly
+    /// the bare key bindings (modded/conditioned/gamepad/motion/
+    /// wheel/none never seed a key-press pool),
     /// and the declared pool REPLACES the backbone only when no
     /// surface is authored and the pool is non-empty. Authoring
     /// precedence: `raw_surface` wins over the declared tier.
@@ -1173,8 +1166,8 @@ mod tests {
         );
         // Super is deliberately NOT named: `SuperLeft` is
         // unemittable (in neither the canonical key space nor the
-        // writers). Review round 3, item 3: a set SUPER bit makes
-        // the whole binding INCOMPLETE — no mods are published, so
+        // writers). A set SUPER bit makes the whole binding
+        // INCOMPLETE — no mods are published, so
         // CONTROL|SUPER + KeyS never reads as Ctrl+S and SUPER +
         // KeyS never reads as a plain key. The binding stays
         // chord-class via the raw bits (never eligible).

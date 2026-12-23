@@ -665,8 +665,8 @@ pub fn audit_progress(recorder: ProgressRecorder) -> ProgressAudit {
     // count engine and harness bookkeeping too — they are not
     // evidence that THIS game's state is observable. The verifiable
     // surface is the path-addressable channels: reflected component
-    // types, markers, include_paths resources. Rules-audit demote:
-    // OPT-IN and warn-only — the finding is emitted ONLY for a
+    // types, markers, include_paths resources. Demoted: OPT-IN and
+    // warn-only — the finding is emitted ONLY for a
     // scenario that declares what progress means (otherwise the
     // counts-only core is the norm for exploratory playtests, and an
     // empty surface is the battery's ordinary shape, not noise worth
@@ -800,8 +800,8 @@ pub fn audit_progress(recorder: ProgressRecorder) -> ProgressAudit {
                 last_crossing.frame
             )
         };
-        // Rules-audit demote: a stalled window in an UNDECLARED scenario
-        // emits NOTHING. The counts-only core cannot tell a dead game
+        // Demotion: a stalled window in an UNDECLARED scenario emits
+        // NOTHING. The counts-only core cannot tell a dead game
         // from a quiet stretch (walking, aiming, waiting in a menu), and
         // the former advisory was pure noise on every default-battery
         // run. Declaring progress (markers, include_paths, mode

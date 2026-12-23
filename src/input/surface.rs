@@ -1495,8 +1495,8 @@ mod tests {
         );
     }
 
-    /// Review round 2, item 5: the same chord arrives from different
-    /// producers in different orders — a Leafwing binding keeps
+    /// The same chord arrives from different producers in different
+    /// orders — a Leafwing binding keeps
     /// binding order ([KeyS, ControlLeft]), the source scan keeps
     /// source order ([ControlLeft, KeyS]). Every list is normalized
     /// to modifiers first before dedup, so the chord is ONE
@@ -1537,8 +1537,8 @@ mod tests {
         assert_eq!(out.len(), 1, "{out:?}");
     }
 
-    /// Review round 5, item 3: a DECLARED all-modifier chord (BEI
-    /// ShiftLeft + CONTROL, LW modified(Control, Shift)) compiles
+    /// A DECLARED all-modifier chord (BEI ShiftLeft + CONTROL, LW
+    /// modified(Control, Shift)) compiles
     /// to `Action::Keys` fine and is tried — while the same shape
     /// from the CODE tier, a text-scan guess, stays dropped.
     #[test]
@@ -1570,8 +1570,8 @@ mod tests {
             &mut out,
         );
         assert!(out.is_empty(), "a code-tier guess stays dropped: {out:?}");
-        // Review round 6, item 1: normalization dedupes BEFORE the
-        // member-count check, so [KeyS, KeyS] is one key, not a
+        // Normalization dedupes BEFORE the member-count check, so
+        // [KeyS, KeyS] is one key, not a
         // two-member chord pressing KeyS twice.
         let dup = chords(&[&["KeyS", "KeyS"]]);
         let mut out = Vec::new();

@@ -196,11 +196,12 @@ pub struct ActionEntry {
     pub details: Option<String>,
 }
 
-/// One per-injected-input DELIVERY trace entry (B1, roundtable
-/// v0.25, cheap tier): whether each injected press registered on
-/// the engine channel the harness seeds. `Delivered` = the frame
-/// after injection, `ButtonInput` showed `just_pressed` or
-/// Outcome of the settle prelude (`settle_assets: true`, issue #299).
+/// One per-injected-input DELIVERY trace entry: whether each
+/// injected press registered on the engine channel the harness
+/// seeds. `Delivered` = the frame after injection, `ButtonInput`
+/// showed `just_pressed` or `pressed`.
+///
+/// Outcome of the settle prelude (`settle_assets: true`).
 /// Attached to every settle-enabled run's report as
 /// `PlaytestReport::settle`; absent (`None`) for non-settle runs and
 /// crash stubs.
@@ -432,8 +433,8 @@ pub struct PlaytestReport {
     pub wall_time_s: f64,
     pub error: Option<String>,
     pub action_log: Vec<ActionEntry>,
-    /// Per-injected-press delivery trace (B1, roundtable v0.25,
-    /// cheap tier): one entry per injected key/mouse-button press,
+    /// Per-injected-press delivery trace: one entry per injected
+    /// key/mouse-button press,
     /// resolved after translation on the injection frame against the
     /// harness-seeded `ButtonInput` channels. See [`InputTraceEntry`].
     ///
@@ -489,7 +490,7 @@ pub struct PlaytestReport {
     /// any. Absent = canonical schedule order (no shuffle).
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub schedule_shuffle_seed: Option<u64>,
-    /// The settle prelude's outcome (issue #299, `settle_assets: true`):
+    /// The settle prelude's outcome (`settle_assets: true`):
     /// whether it ran, how it ended (quiet / timeout / failed), how
     /// many unrecorded zero-delta updates it consumed, the effective
     /// wall-clock deadline, and whether completion was signaled by the
@@ -599,8 +600,8 @@ pub struct PlaytestReport {
     #[serde(skip_serializing_if = "Vec::is_empty", default)]
     pub bei_run_stats: Vec<crate::discovery::bei::BeiRunStat>,
     /// BEI reconcile: `DeclaredButDead` alarms and note grades per
-    /// the locked memo (§3.3). `None` when the game has no BEI
-    /// state or the feature is off.
+    /// the reconcile contract. `None` when the game has no BEI state
+    /// or the feature is off.
     #[cfg(feature = "input-readers")]
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub bei_findings: Option<Vec<crate::discovery::bei::BeiFinding>>,
@@ -709,10 +710,10 @@ pub struct PlaytestReport {
     /// Whether the scenario declared itself a required journey.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub required_journey: bool,
-    /// The world-state seeding echo (design memo sec. 13.3): present
-    /// on seeded runs ONLY (the additive-field doctrine — an unseeded
-    /// report is byte-identical to pre-ensure reports minus this
-    /// key; T-ENSURE-3 pins the subtraction). Entries echo in
+    /// The world-state seeding echo: present on seeded runs ONLY
+    /// (the additive-field doctrine — an unseeded report is
+    /// byte-identical to pre-ensure reports minus this key). Entries
+    /// echo in
     /// AUTHORED order with their resolved full type paths and the
     /// entity outcome (spawn: the new entity's index; patch: the
     /// nonzero patched count; resource: none).
@@ -720,10 +721,10 @@ pub struct PlaytestReport {
     pub ensured: Option<crate::state::EnsuredBlock>,
 }
 
-/// The `ensured` report block (design memo sec. 13.3): what a
-/// seeded run echoes about its OWN seeding. `seed_frame` is
-/// ALWAYS 1 in v1 (the T1 ruling — apply between frame 0 and
-/// tick 1); entries echo in AUTHORED order; resolved paths are
+/// The `ensured` report block: what a seeded run echoes about its
+/// OWN seeding. `seed_frame` is ALWAYS 1 in v1 (applied between
+/// frame 0 and tick 1); entries echo in AUTHORED order; resolved
+/// paths are
 /// FULL type paths (never authored short names); the entity
 /// outcome discloses spawn indices (so post-run tooling can
 /// re-find the seeded entity) and patch counts (collision

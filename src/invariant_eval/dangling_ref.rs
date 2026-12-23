@@ -49,7 +49,7 @@
 //! - Harness types: `bevy_playtest::` prefixes (the digest's own
 //!   exclusion set, src/digest.rs:196) are observation gear.
 //!
-//! Zero-taint (T-G-8, the digest doctrine): the sweep READS the
+//! Zero-taint (the digest doctrine): the sweep READS the
 //! world through `&World` reflection and walks `reflect_clone`s —
 //! it never inserts, removes or mutates anything. ALL bookkeeping
 //! is DRIVER-LOOP-LOCAL (the capture-engine precedent): no

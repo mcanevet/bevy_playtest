@@ -26,7 +26,7 @@ pub(super) fn validate_captures(scenario: &Scenario, errors: &mut Vec<ScenarioEr
     if scenario.captures.is_empty() {
         return; // Opt-in grammar: nothing authored, nothing to check.
     }
-    // D6a load-rejection: a build without the `screen`
+    // Load-rejection: a build without the `screen`
     // feature has no capture engine — authored captures could only
     // parse and never fire, surfacing as missing PNGs long after the
     // fact. Reject LOUDLY at load instead (never silence).
@@ -125,7 +125,7 @@ pub(super) fn validate_captures(scenario: &Scenario, errors: &mut Vec<ScenarioEr
                     cap.tag
                 )));
             }
-            // Auto-tag reservation (r1 NIT 1): the engine mints
+            // Auto-tag reservation: the engine mints
             // `explore_<zero-padded digits>` tags for new-place
             // auto-captures and filters its own traffic by that
             // exact grammar (walkthrough header, manifest,

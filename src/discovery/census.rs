@@ -85,9 +85,9 @@ pub(crate) const MASKED_NAME_SENTINEL: &str = "<Enable the debug feature to see 
 /// (connection system takes Commands, processing system is `.after` it —
 /// mirroring InputPlugin's own edge, gamepad/lib wiring in bevy_input
 /// 0.20.1) auto-inserts this on bare apps; without the skip every bare
-/// app's audit goes blind. (Verified by the round-3 structural review:
-/// a bare App+TransformPlugin harness graph carries exactly four
-/// exclusive systems — the three drivers plus this one.)
+/// app's audit goes blind. (Verified structurally: a bare
+/// App+TransformPlugin harness graph carries exactly four exclusive
+/// systems — the three drivers plus this one.)
 pub(crate) const ENGINE_DRIVER_NAMES: &[&str] = &[
     "bevy_app::main_schedule::Main::run_main",
     "bevy_app::main_schedule::FixedMain::run_fixed_main",

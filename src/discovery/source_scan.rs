@@ -6,9 +6,8 @@
 //! code mentions KeyE" earns a key a place in the explorer surface
 //! (where a wrong guess costs one inert keypress), and nothing more.
 //! Meaning stays discovery's behavioral job; this layer attaches
-//! zero semantics to any key. That division is the design rule the
-//! adversarial reviews froze: source candidates → runtime
-//! verification is the funnel.
+//! zero semantics to any key. That division is the design rule:
+//! source candidates → runtime verification is the funnel.
 //!
 //! A short POISON list (`Escape`, `Tab`) is filtered out — the two
 //! keys a blind bot can use to derail the run into a different
@@ -270,9 +269,8 @@ fn scan_text(text: &str, rel_file: &str, result: &mut SourceScanResult) {
     // preceding `fn NAME(` line, else nearest `impl`/item line.
     // (Heuristic: best-effort.)
     //
-    // Defense in depth: the stripper is byte-level, so an
-    // unforeseen UTF-8 edge (a fix for one was itself found by
-    // adversarial review) must fail OPEN here, recorded — never
+    // Defense in depth: the stripper is byte-level, so an unforeseen
+    // UTF-8 edge must fail OPEN here, recorded — never
     // silently zero the file's findings and never panic. Recover
     // per-invariant: skip the file with an `unreadable` record.
     let Some(stripped_str) = std::str::from_utf8(&stripped).ok().or_else(|| {
@@ -908,8 +906,8 @@ mod tests {
 
     // -----------------------------------------------------------------
     // Adversarial regressions: every case below is a confirmed or
-    // suspected lexer defect found in review; each encodes the
-    // actual rustc semantics it exercises.
+    // suspected lexer defect; each encodes the actual rustc semantics
+    // it exercises.
     // -----------------------------------------------------------------
 
     fn keys_of_result(text: &str) -> Vec<String> {
@@ -928,7 +926,7 @@ mod tests {
 
     #[test]
     fn apostrophe_in_string_no_longer_wipes_real_code() {
-        // C1 false negative: `'static` + a string containing "it's".
+        // False negative: `'static` + a string containing "it's".
         // The old 32-byte lookahead paired the lifetime's `'` with
         // the string's apostrophe, blanking through real code.
         let src = "let v: Vec<&'static str> = vec![\"it's fine\"]; let k = (KeyCode::KeyR, 'c');";
@@ -941,7 +939,7 @@ mod tests {
 
     #[test]
     fn apostrophe_in_comment_no_longer_promotes_comment_to_code() {
-        // C1 false positive: the wipe crossed a `//` marker, and the
+        // False positive: the wipe crossed a `//` marker, and the
         // comment's KeyCode mention became a scan hit.
         let src = "fn f<'a>(x: &'a u8) {} // don't bind KeyCode::Space here";
         assert!(
@@ -976,7 +974,7 @@ mod tests {
 
     #[test]
     fn backslash_newline_continuation_inside_string() {
-        // C2: `\<newline>` is a legal line continuation; the old
+        // `\<newline>` is a legal line continuation; the old
         // string branch broke at the newline and re-synced inside
         // string content, eating real code after the close.
         let src = "let s = \"a\\\nb\"; KeyCode::KeyO;";
@@ -1003,7 +1001,7 @@ mod tests {
 
     #[test]
     fn raw_string_closes_only_with_at_least_n_hashes() {
-        // C3, probe-verified against rustc:
+        // Raw-string hash counting, probe-verified against rustc:
         // - `r#"title="#` — `"` + exactly 1 hash CLOSES (content
         //   is `title=`);
         // - `r##"z"#w"##` — `"` + 1 hash < 2 is CONTENT;
@@ -1109,8 +1107,8 @@ mod tests {
 
     #[test]
     fn unterminated_block_comment_at_eof_with_multibyte_tail() {
-        // C1 regression (found in review round 2): a WIP comment
-        // ending in a multibyte char at EOF (no trailing newline)
+        // Regression: a WIP comment ending in a multibyte char at
+        // EOF (no trailing newline)
         // used to leave a dangling continuation byte — invalid
         // UTF-8, silently zeroing the file's hits.
         let src = "fn f(k: Res<ButtonInput<KeyCode>>) { if k.pressed(KeyCode::KeyW) {} } /* WIP é";
@@ -1130,7 +1128,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn symlink_cycles_terminate() {
-        // C4: a symlink pointing at a parent must not hang or
+        // A symlink pointing at a parent must not hang or
         // multiply the scan. Bounded by the visited-set guard.
         let root = tempdir();
         std::fs::create_dir_all(root.join("src")).unwrap();
@@ -1155,8 +1153,8 @@ mod tests {
 
     #[test]
     fn fuzz_strip_length_and_utf8_invariants() {
-        // Ported from review: combinatorial snippets over lexer
-        // atoms must always preserve length and UTF-8 validity.
+        // Combinatorial snippets over lexer atoms must always preserve
+        // length and UTF-8 validity.
         let atoms: Vec<&str> = vec![
             "\"a\"",
             "\"it's\"",

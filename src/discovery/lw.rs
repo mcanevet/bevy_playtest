@@ -1,5 +1,4 @@
-//! Declared-tier reader for Leafwing Input Manager 0.22 (Bevy ^0.20)
-//! — the D1-d "declared tier".
+//! Declared-tier reader for Leafwing Input Manager 0.22 (Bevy ^0.20).
 //!
 //! Three cooperating capabilities, one module:
 //!
@@ -271,7 +270,7 @@ fn extract_binding(
 
     parse_typetag(&json, action, action_map, rows);
 
-    let _ = world; // reserved: gamepad-associated bindings (D2+)
+    let _ = world; // reserved: gamepad-associated bindings
 }
 
 /// Parse typetagged JSON `{"<Kind>": payload}` into declaration
@@ -729,7 +728,7 @@ fn chord_held(group: &[String], held: &std::collections::BTreeSet<String>) -> bo
 ///
 /// Stats accumulate per (action-map, action) in `stats`. `declared`
 /// seeds the binding join: only bindings the reader declared
-/// participate (D1 scope: keyboard keys, non-chord).
+/// participate (scope: keyboard keys, non-chord).
 ///
 /// WIRING liveness ONLY: a fired action with no world effect is a
 /// `manager_pipeline_ok` binding the game ignores — a note, never
@@ -1006,7 +1005,7 @@ fn observe_action_datum(
         return;
     };
     if kind.variant_name() != "Button" {
-        return; // axis/dual-axis actions: out of D1 tap scope
+        return; // axis/dual-axis actions: out of tap scope
     }
     let Some(button_data) = kind.field_at(0) else {
         return;
@@ -1177,10 +1176,10 @@ pub fn aggregate_lw_evidence(reports: &[&crate::state::PlaytestReport]) -> Optio
     })
 }
 
-/// Reconcile the declared tier against the draft sweep.
+/// Reconcile the declared tier against the sweep evidence.
 ///
-/// Alarm discipline (THE point of D1-d — a false alarm destroys the
-/// channel, so the rules are exhaustive):
+/// Alarm discipline (THE point of this reader — a false alarm
+/// destroys the channel, so the rules are exhaustive):
 ///
 /// - **`DeclaredButDead` (alarm)**: fires for a non-chord binding
 ///   only when the wiring itself is provably dead, in exactly one
@@ -1915,8 +1914,7 @@ mod tests {
         assert_eq!(rows[0].chord_group, None);
     }
 
-    /// Review round 2, item 5: the group keeps BINDING order as the
-    /// game wrote it (`ButtonlikeChord::from_single(KeyS).with(
+    /// The group keeps BINDING order as the game wrote it (`ButtonlikeChord::from_single(KeyS).with(
     /// ModifierKey::Control)` gives [KeyS, ControlLeft]), while the
     /// scan spells the same chord [ControlLeft, KeyS]. Every group
     /// is normalized to modifiers first, so the same chord from
@@ -2138,8 +2136,8 @@ mod tests {
         );
     }
 
-    /// Pad rows are evidence data only (review item 4): they never
-    /// enter the tap's press join, the reconcile's entries, its
+    /// Pad rows are evidence data only: they never enter the tap's
+    /// press join, the reconcile's entries, its
     /// retracted residue, or its alarms — the pad was never driven,
     /// so none of those could be honestly earned.
     #[test]
@@ -2476,9 +2474,8 @@ mod tests {
             stats: vec![],
         };
         let out = reconcile(&evidence, &Default::default());
-        // Review round 6, item 3: a chord MEMBER does not declare a
-        // solo press, so it retracts nothing — only solo rows
-        // retract.
+        // A chord MEMBER does not declare a solo press, so it retracts
+        // nothing — only solo rows retract.
         assert_eq!(out.retracted_residue, ["KeyJ"]);
     }
 
@@ -2537,8 +2534,8 @@ mod tests {
         assert!(aggregate_lw_evidence(&[&empty, &empty]).is_none());
     }
 
-    /// Review round 2, item 1: two entities often share one InputMap
-    /// (per-player clones), so identical rows arrive interleaved
+    /// Two entities often share one InputMap (per-player clones), so
+    /// identical rows arrive interleaved
     /// with different rows. The canonical sort must order by EVERY
     /// field (chord_group included), or the duplicates land apart
     /// and `dedup` — which only removes ADJACENT equals — keeps
@@ -2650,8 +2647,8 @@ mod tests {
             .any(|r| r.chord && r.input == "KeyJ" && r.input_kind == "KeyCode"));
     }
 
-    /// Review round 3, item 4: the canonical sort must order by
-    /// EVERY field — `chord` included — or a SOLO row and an
+    /// The canonical sort must order by EVERY field — `chord`
+    /// included — or a SOLO row and an
     /// INCOMPLETE-CHORD row for the same action and input (a Super
     /// member leaves the chord without a group) interleave with
     /// different rows and `dedup` keeps both copies.
@@ -2685,8 +2682,8 @@ mod tests {
         assert!(rows.iter().any(|r| r.chord && r.chord_group.is_none()));
     }
 
-    /// Review round 5, item 1: one action bound to two chords sharing
-    /// a member (Redo = Ctrl+Y and Ctrl+Shift+Z) yields TWO
+    /// One action bound to two chords sharing a member (Redo = Ctrl+Y
+    /// and Ctrl+Shift+Z) yields TWO
     /// ControlLeft rows — different `chord_group`s, identical
     /// reconcile-wise. The reconcile must emit ONE entry (and one
     /// residue claim) per (action_map, action, input, chord), not
@@ -2754,8 +2751,8 @@ mod tests {
         assert_eq!(chord_residues, 1, "residue claims dedupe (sorted + dedup)");
     }
 
-    /// Review round 6, item 3: a chord MEMBER does not declare a
-    /// solo press — its row retracts no draft residue, so an
+    /// A chord MEMBER does not declare a solo press — its row
+    /// retracts no draft residue, so an
     /// honest DiscoveredButUndeclared finding survives a raw,
     /// undeclared press of that key.
     #[test]
@@ -2779,10 +2776,9 @@ mod tests {
         );
     }
 
-    /// Review round 6, item 3 (main-parity): a ModifierKey chord
-    /// member got NO surface entry on main (the reader could not
-    /// decode it) — a modifier press alone is the chord's business.
-    /// Keep exactly that.
+    /// A ModifierKey chord member gets NO surface entry (the reader
+    /// cannot decode it alone) — a modifier press alone is the
+    /// chord's business.
     #[test]
     fn chord_member_modifier_key_rows_get_no_surface_entry() {
         let modifier_member = LwDeclaration {
@@ -2807,15 +2803,12 @@ mod tests {
         assert!(out.entries.iter().any(|e| e.input == "KeyK"));
     }
 
-    /// Review round 6, item 4 (rounds 7-9, generalized and made
-    /// per-frame): a solo row whose input is a member of another
-    /// action's chord group keeps its press credit EXCEPT on frames
-    /// where that chord is fully held — Leafwing's
-    /// `PrioritizeLongest` suppresses the shorter action (Sprint =
-    /// Shift under Crouch = Shift+C) only then, so the withheld
-    /// credit mirrors it exactly. Round 7 extended this from solo
-    /// ModifierKey rows to ANY solo row clashing with a chord
-    /// member; round 9 made it per-frame.
+    /// A solo row whose input is a member of another action's chord
+    /// group keeps its press credit EXCEPT on frames where that chord
+    /// is fully held — Leafwing's `PrioritizeLongest` suppresses the
+    /// shorter action (Sprint = Shift under Crouch = Shift+C) only
+    /// then, so the withheld credit mirrors it exactly. This applies
+    /// to any solo row clashing with a chord member, per frame.
     #[test]
     fn solo_modifier_key_rows_never_join_the_press_join_or_alarm() {
         // Crouch = ModifierKey::Shift + KeyC, and Sprint = Shift
@@ -2856,8 +2849,8 @@ mod tests {
             stats.len() == 1 && stats[0].pressed_inputs.contains("ShiftLeft"),
             "a solo Shift press credits (no chord held): {stats:?}"
         );
-        // Review round 10, item 2: HELD, not just-pressed. Hold
-        // KeyC down, THEN tap Shift — only Shift is just-pressed,
+        // HELD, not just-pressed. Hold KeyC down, THEN tap Shift —
+        // only Shift is just-pressed,
         // but the chord is fully held, so the credit is withheld.
         let mut stats = Vec::new();
         let pressed = std::iter::once("ShiftLeft".to_string()).collect();
@@ -2934,8 +2927,8 @@ mod tests {
         );
     }
 
-    /// Review round 7: a solo KEYCODE binding that is a member of
-    /// ANOTHER action's chord (Shoot = KeyS, Save = Ctrl+S) is
+    /// A solo KEYCODE binding that is a member of ANOTHER action's
+    /// chord (Shoot = KeyS, Save = Ctrl+S) is
     /// clash-suppressed too — pressing Ctrl+S makes Leafwing's
     /// `PrioritizeLongest` suppress Shoot, so the tap must not
     /// credit the KeyS press to Shoot, and the reconcile must not
@@ -2984,9 +2977,8 @@ mod tests {
             stats.len() == 1 && stats[0].pressed_inputs.is_empty() && stats[0].pressed_frames == 0,
             "a fully-held clashing chord withholds the press credit: {stats:?}"
         );
-        // Review round 9, item 2: the same key tapped ALONE (no
-        // Ctrl held) still credits — a genuinely dead Shoot can
-        // still be proven.
+        // The same key tapped ALONE (no Ctrl held) still credits — a
+        // genuinely dead Shoot can still be proven.
         let mut stats = Vec::new();
         let pressed = std::iter::once("KeyS".to_string()).collect();
         let held = std::iter::once("KeyS".to_string()).collect();
@@ -3049,9 +3041,8 @@ mod tests {
             out.findings
         );
         // ...but a Shoot tapped alone (the credited press in
-        // pressed_inputs) and still dead DOES alarm — item 2's
-        // whole point: a genuinely dead clashing binding is not
-        // silenced for the run.
+        // pressed_inputs) and still dead DOES alarm: a genuinely dead
+        // clashing binding is not silenced for the run.
         let evidence = LwRunEvidence {
             declared: vec![
                 LwDeclaration {
@@ -3096,11 +3087,10 @@ mod tests {
         );
     }
 
-    /// Review round 8, item 1: clash suppression gates the PRESS
-    /// arm only. PrioritizeLongest explains a missing firing after
-    /// a press; an action disabled at every tapped frame is dead
-    /// with no press needed — main's alarm, unrestored by the
-    /// exemption.
+    /// Clash suppression gates the PRESS arm only. PrioritizeLongest
+    /// explains a missing firing after a press; an action disabled at
+    /// every tapped frame is dead with no press needed — the alarm
+    /// stays, unrestored by the exemption.
     #[test]
     fn clash_suppression_never_vetoes_the_disabled_arm() {
         // Shoot = KeyS disabled all run; KeyS sits in Save's chord.
@@ -3136,8 +3126,8 @@ mod tests {
         );
     }
 
-    /// Review round 8, item 2: an action never clashes with ITSELF —
-    /// Leafwing's resolve_clash skips same-action pairs — so an
+    /// An action never clashes with ITSELF — Leafwing's resolve_clash
+    /// skips same-action pairs — so an
     /// action's OWN chord groups never exempt its solo bindings.
     /// Save bound to KeyS AND Ctrl+S keeps its
     /// pressed-never-fired alarm.
@@ -3192,8 +3182,8 @@ mod tests {
         );
     }
 
-    /// Review round 8, item 3: a "chord" of fewer than TWO members
-    /// is not a chord — Leafwing's clashes_with requires
+    /// A "chord" of fewer than TWO members is not a chord —
+    /// Leafwing's clashes_with requires
     /// `group.len() > 1`. A single-member group
     /// (ButtonlikeChord::from_single(KeyS), or a duplicate-member
     /// group normalized down to one key) suppresses nothing and
@@ -3313,8 +3303,8 @@ mod tests {
         );
     }
 
-    /// Review round 10, item 1: the per-(map, action) clash-group
-    /// list is NEVER filtered per binding. Shoot = KeyS + KeyX next
+    /// The per-(map, action) clash-group list is NEVER filtered per
+    /// binding. Shoot = KeyS + KeyX next
     /// to Save = Ctrl+S: the group [ControlLeft, KeyS] survives the
     /// KeyX pass, so a KeyS press under a held Ctrl is still
     /// withheld — an in-place filter would let KeyX eat the group
@@ -3367,8 +3357,8 @@ mod tests {
         );
     }
 
-    /// Review round 10, item 3: a chord with a MOUSE member
-    /// (Ctrl+MouseLeft = Grab) counts as held when Ctrl is down and
+    /// A chord with a MOUSE member (Ctrl+MouseLeft = Grab) counts as
+    /// held when Ctrl is down and
     /// the left button is held — the clash set sees held mouse
     /// buttons, so a solo Ctrl row (Shoot = Ctrl... absurd, say
     /// PanCamera = ControlLeft) is suppressed during the
@@ -3420,8 +3410,8 @@ mod tests {
         );
     }
 
-    /// Review round 10, item 4: Leafwing's decompose expands each
-    /// `ModifierKey` member into BOTH physical sides, so
+    /// Leafwing's decompose expands each `ModifierKey` member into
+    /// BOTH physical sides, so
     /// `from_single(ModifierKey::Shift)` is a TWO-input chord to
     /// `clashes_with` and DOES suppress Sprint = ShiftLeft — the
     /// decompressed count, not the normalized list length, decides
@@ -3458,8 +3448,8 @@ mod tests {
         // test pins the modifier-members-count-twice rule only.
     }
 
-    /// Review round 9, item 3: clash suppression applies only under
-    /// Leafwing's default `PrioritizeLongest`. Under `PressAll` the
+    /// Clash suppression applies only under Leafwing's default
+    /// `PrioritizeLongest`. Under `PressAll` the
     /// shorter action fires too, so no press credit is withheld —
     /// the reflected `ClashStrategy` resource, when the game
     /// registers and inserts one, decides. No resource (or an

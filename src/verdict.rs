@@ -86,7 +86,7 @@ pub struct Verdict {
     pub inconclusive_reason: Option<String>,
 }
 
-/// Decide a run's outcome with the C2 precedence.
+/// Decide a run's outcome with the precedence rules.
 pub fn classify(
     inputs: &OutcomeInputs,
     findings: &[ViolationEntry],

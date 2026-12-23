@@ -1,13 +1,9 @@
 //! The harness-owned capture routing rig (`screen` feature).
 //!
-//! History: this module used to host the informational
-//! `screen_liveness` pixel-hash rule; the rule was retired by the
-//! tier-B rules audit (no scenario-level catch anywhere in the
-//! validation campaigns — its verdicts were evidence, never gating).
-//! What survives is the capture WIRE the rest of the harness shares:
-//! the ONE global `ScreenshotCaptured` observer and its sink,
-//! drained between ticks and at run end (the authored-capture
-//! engine routes its landings through it — B1), and the
+//! This module hosts the capture WIRE the rest of the harness
+//! shares: the ONE global `ScreenshotCaptured` observer and its
+//! sink, drained between ticks and at run end (the authored-capture
+//! engine routes its landings through it), and the
 //! perceptual-hash helper the capture clear-trap tripwire uses,
 //! plus the render sub-app presence gate every GPU-reading
 //! consumer attaches on (`render_liveness`'s informational camera
@@ -142,8 +138,8 @@ impl CaptureRig {
     /// authored requests) funnels into the sink; ownership is
     /// decided by entity pairing at drain time.
     ///
-    /// B1 (round-1 review): the authored-capture wire DEPENDS on
-    /// this observer existing — before this split the observer
+    /// The authored-capture wire DEPENDS on this observer existing —
+    /// before this split the observer
     /// spawned lazily behind a 2D cadence gate, and in
     /// Camera3D-only apps authored readbacks fired
     /// `ScreenshotCaptured` into a world with no listener and

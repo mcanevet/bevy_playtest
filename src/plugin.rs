@@ -475,9 +475,9 @@ fn run_takeover(app: &mut App, config: &TakeoverConfig) -> ! {
     // Rejection-skeleton helper scoped to THIS takeover: the report
     // path is known (part of the takeover config), so every
     // config-error exit below writes the machine-readable record
-    // first — the report-always contract holds on every exit path
-    // (B3, roundtable v0.25): a config rejection must be
-    // distinguishable from a crash with no report, from the parent
+    // first — the report-always contract holds on every exit path:
+    // a config rejection must be distinguishable from a crash with
+    // no report, from the parent
     // alone, without parsing stderr prose.
     fn reject(config: &TakeoverConfig, reason: &str) -> ! {
         let report = rejection_report(reason);
@@ -546,7 +546,7 @@ fn run_takeover(app: &mut App, config: &TakeoverConfig) -> ! {
     if let Some(value) = std::env::var_os(ENV_SEED) {
         match value.to_string_lossy().parse::<u64>() {
             Ok(seed) => {
-                // Fleet lever (R1): the seed stamps every effective
+                // Fleet override: the seed stamps every effective
                 // bot, matching the battery's override precedence.
                 for bot in scenario.bots.iter_mut().chain(scenario.bot.as_mut()) {
                     bot.seed = seed;
@@ -669,8 +669,7 @@ fn run_lint(
     // error before seeing the second today. A typo'd selector under
     // a gated rule surfaces at lint time instead of after the
     // recorder ships — the docs' "probe is live while gated" claim
-    // is thereby true at every commit of the slice, not just after
-    // the gate lifts.
+    // is thereby true even before the gate lifts.
     //
     // The probe runs REAL game schedules (plugin finishing plus one
     // warm-up frame) and shares the run's crash contract exactly: a
@@ -723,8 +722,8 @@ fn run_lint(
     // component (here, online) — the author fixes both lists at
     // once (the ensure aggregate-all doctrine: sibling entries list
     // together). Belt-and-braces only up to run-start, which
-    // re-resolves against the boot registry and stays authoritative
-    // (R1-3/R1-8).
+    // re-resolves against the boot registry and stays
+    // authoritative.
     #[cfg(feature = "ensure")]
     let mut ensure_crashed = false;
     #[cfg(feature = "ensure")]
@@ -946,7 +945,7 @@ fn progress_surface_probe_wanted(scenario: &crate::scenario::Scenario) -> bool {
 /// must not bury an unresolvable component here). Resolution
 /// messages are the run's own (shared `resolve_entry`), so lint
 /// and run-start wording cannot drift; run-start re-resolves at
-/// boot and stays authoritative (R1-3/R1-8).
+/// boot and stays authoritative.
 #[cfg(feature = "ensure")]
 fn ensure_lint_probe(
     app: &mut App,
@@ -1364,8 +1363,8 @@ pub fn smoke_scenario_with_params(
 /// grace — shorter than the run so the liveness oracle CAN fire;
 /// static-screen games are covered by the grace, not by an unreachable
 /// oracle). Progress-liveness runs in auto mode; a game with no
-/// reflected game-state types reports nothing extra (rules-audit
-/// demote: an empty surface in an undeclared scenario is silent), so
+/// reflected game-state types reports nothing extra (an empty surface
+/// in an undeclared scenario is silent), so
 /// the quick start is green on a stock game. The battery declares no
 /// progress either, so a stall is silent too. A scenario file that
 /// declares progress — e.g.
@@ -1407,7 +1406,7 @@ pub fn battery_scenario_with_params(
 > {
     let mut scenario = battery_scenario()?;
     let mut sources = std::collections::BTreeMap::new();
-    // Preset parity (r1 NIT 4 fold): the battery literal exposes NO
+    // Preset parity: the battery literal exposes NO
     // parameter tokens, so an external preset (like an unknown
     // parameter) could substitute nowhere. Same honesty rule,
     // same rejection: "could substitute nowhere" rejects, not

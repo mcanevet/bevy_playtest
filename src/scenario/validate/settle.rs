@@ -1,6 +1,6 @@
 use super::*;
 
-/// Settle prelude validation (issue #299): hard rejects for the
+/// Settle prelude validation: hard rejects for the
 /// `settle_assets` / `settle_deadline_s` surface. Every rejection is
 /// load-bearing — the schema docs name each one.
 pub(super) fn validate_settle(scenario: &Scenario, errors: &mut Vec<ScenarioError>) {

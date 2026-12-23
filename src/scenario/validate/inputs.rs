@@ -237,7 +237,7 @@ pub(super) fn check_inputs(scenario: &Scenario, total_ticks: u64, errors: &mut V
                     click.frame
                 )));
             }
-            // Cursor-teleport slice: position coordinates come as a PAIR
+            // Cursor teleport: position coordinates come as a PAIR
             // — both present (legacy teleport form) or both absent
             // (click-in-place). A half-specified position is an authoring
             // slip that must reject loudly, not default one axis to 0.

@@ -16,7 +16,7 @@ pub(super) fn check_bots(scenario: &Scenario, errors: &mut Vec<ScenarioError>) {
     // the flag, so the loader must reject either way. Either
     // side can give: remove the inputs or drop "passive".
     //
-    // Multi-bot (memo §3.2): the same honesty guards run PER
+    // Multi-bot: the same honesty guards run PER
     // EFFECTIVE BOT — a passive entry is a legal SPECTATOR while
     // its siblings play; a passive bot declaring inputs is an
     // authoring contradiction whoever makes it. Rule 9: seed on a
@@ -127,8 +127,8 @@ pub(super) fn check_bots(scenario: &Scenario, errors: &mut Vec<ScenarioError>) {
 /// multi-bot restrictions (scripted entries, no mouse/gamepad).
 /// Runs before the per-bot lints so those see the validated set.
 pub(super) fn check_bot_set_grammar(scenario: &Scenario, errors: &mut Vec<ScenarioError>) {
-    // Bot-set grammar (the multi-bot surface, memo §3.1 rules
-    // 1-7). Hoisted BEFORE every per-bot lint: the structural
+    // Bot-set grammar (the multi-bot surface). Hoisted BEFORE every
+    // per-bot lint: the structural
     // rules are bot-count-independent, and the per-bot loop
     // below must run on the VALIDATED effective set (a both-present
     // scenario would otherwise lint the singular bot while the

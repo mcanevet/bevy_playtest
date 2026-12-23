@@ -423,8 +423,8 @@ fn apply_outcome(
     if let Some(why) = &outcome.config_error {
         // Remember the failure so the post-run audit stays silent
         // about this invariant: a config error already failed the
-        // run; vacuous/deadline entries on top would misattribute
-        // an author-side problem to the game (N-B/N-C from review).
+        // run; vacuous/deadline entries on top would misattribute an
+        // author-side problem to the game.
         watched.config_errored.insert(inv.name.clone());
         // A config error is a property of the scenario, not of
         // time: report the first occurrence per distinct error
@@ -604,8 +604,8 @@ fn eval_one(world: &World, registry: &TypeRegistry, inv: &Invariant) -> CcOutcom
             let Some(reflect) = reflect_component.reflect(entity_ref) else {
                 // This entity is not in THIS tier's set — the
                 // dedup slot is NOT consumed (membership gates
-                // the dedup, review round-1 G2: inserting
-                // before the reflect check let tier 1 starve
+                // the dedup: inserting before the reflect check let
+                // tier 1 starve
                 // every later tier, silently narrowing the
                 // union to its first name in authored order).
                 continue;

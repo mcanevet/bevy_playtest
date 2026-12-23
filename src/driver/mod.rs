@@ -191,8 +191,8 @@ fn undelivered_input_findings(
     input_trace: &[crate::state::InputTraceEntry],
 ) -> Vec<crate::state::ViolationEntry> {
     let mut out = Vec::new();
-    // Delivery-trace findings (B1 cheap tier): undelivered presses →
-    // one informational `input_undelivered` finding per CODE
+    // Delivery-trace findings: undelivered presses → one
+    // informational `input_undelivered` finding per CODE
     // (deduped across frames — the disclosure names the blind
     // channel; the trace series carries the per-frame facts).
     for code in input_trace
