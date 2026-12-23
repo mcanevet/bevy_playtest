@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [0.52.1](https://github.com/mcanevet/bevy_playtest/compare/bevy_playtest-v0.52.0...bevy_playtest-v0.52.1) - 2026-12-23
+
+### Other
+
+- Report deadline failure tick and order findings after audits ([#347](https://github.com/mcanevet/bevy_playtest/pull/347))
+- Enforce battery report and exit-status consistency ([#345](https://github.com/mcanevet/bevy_playtest/pull/345))
+- Fix false-green suppression of missed resource expectations ([#344](https://github.com/mcanevet/bevy_playtest/pull/344))
+
 ## [0.52.0](https://github.com/mcanevet/bevy_playtest/compare/bevy_playtest-v0.51.0...bevy_playtest-v0.52.0) - 2026-12-22
 
 ### Added
