@@ -327,8 +327,8 @@ pub(crate) fn gamepad_axis_from_canonical(
     })
 }
 
-/// Per-injected-press pending ledger (B1 cheap tier): writers append
-/// on every Pressed write; the driver loop drains it frame-after.
+/// Per-injected-press pending ledger: writers append on every
+/// Pressed write; the driver loop drains it frame-after.
 /// The entry's frame is stamped at DRAIN time (once per tick, before
 /// resolve), so the writers never need `RunState` — systems holding
 /// `ResMut<RunState>` (every bot) would conflict with a `Res`
@@ -349,7 +349,7 @@ pub struct BotKeyboardWriters<'w> {
     pub(crate) window: MessageWriter<'w, bevy_window::WindowEvent>,
     pub(crate) modifiers: ResMut<'w, KeyboardModifierState>,
     /// Delivery ledger: every Pressed write registers a pending
-    /// check (B1 cheap tier). Owned by the writers so every
+    /// check. Owned by the writers so every
     /// injection path — scheduled holds, scripted key
     /// presses, explorer escapes, combo modifiers — traces through
     /// ONE chokepoint. The frame is stamped at drain time (see
@@ -463,8 +463,8 @@ impl BotKeyboardWriters<'_> {
             self.window
                 .write(bevy_window::WindowEvent::KeyboardInput(raw));
         }
-        // Delivery trace (B1 cheap tier): presses register a pending
-        // check against ButtonInput (`just_pressed` at the check
+        // Delivery trace: presses register a pending check against
+        // ButtonInput (`just_pressed` at the check
         // frame — the fresh-press signal; `pressed` alone survives a
         // mid-frame clear(), probed empirically), resolved by the
         // driver loop after translation on the same frame. Releases
@@ -502,7 +502,7 @@ pub struct BotMouseWriters<'w, 's> {
     /// in a real run; the takeover has no winit).
     pub(crate) primary:
         Query<'w, 's, &'static mut bevy_window::Window, With<bevy_window::PrimaryWindow>>,
-    /// Delivery ledger (B1 cheap tier): see
+    /// Delivery ledger: see
     /// [`BotKeyboardWriters::ledger`].
     pub(crate) ledger: ResMut<'w, InputDeliveryLedger>,
 }
@@ -542,7 +542,7 @@ impl BotMouseWriters<'_, '_> {
             self.window
                 .write(bevy_window::WindowEvent::MouseButtonInput(raw));
         }
-        // Delivery trace (B1 cheap tier): see `BotKeyboardWriters`.
+        // Delivery trace: see `BotKeyboardWriters`.
         // The frame is stamped at drain time.
         if btn_state.is_pressed() {
             self.ledger.pending.push(PendingDelivery {
@@ -665,7 +665,7 @@ impl BotMouseWriters<'_, '_> {
 /// the same button refcount: `Released` is emitted only when the last
 /// holder lets go.
 ///
-/// Cursor-teleport slice (B2, roundtable v0.25): a click with NO
+/// Cursor teleport: a click with NO
 /// authored position fires in place (no cursor events, real-OS
 /// parity); a click WITH position teleports as before but every
 /// synthesized frame delta is disclosed as an informational
@@ -684,7 +684,7 @@ impl BotMouseWriters<'_, '_> {
 /// the engine rather than duplicated by the bot (documented in the
 /// schema page: unlike keys/mouse there is no wrapped WindowEvent
 /// form and no `ButtonInput` resource — digital state lives on the
-/// `Gamepad` component, so the B1 input-trace ledger has NO
+/// `Gamepad` component, so the input-trace ledger has NO
 /// gamepad entry to resolve; delivery assurance rides the twin
 /// tests instead).
 #[derive(SystemParam)]
@@ -727,8 +727,8 @@ impl BotGamepadWriters<'_> {
     }
 }
 
-/// Per-injected-press delivery ledger (B1, roundtable v0.25, cheap
-/// tier). PRESS sites append a pending entry (frame, kind, code);
+/// Per-injected-press delivery ledger. PRESS sites append a pending
+/// entry (frame, kind, code);
 /// the driver loop resolves it after `app.update()` on the injection
 /// frame by reading `ButtonInput` straight from the world — injection
 /// and translation both complete in `PreUpdate`, and the checked

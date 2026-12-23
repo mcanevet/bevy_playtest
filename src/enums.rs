@@ -271,9 +271,9 @@ impl TargetSelector {
 /// (judgement layer, composed-space family): which transform the
 /// enumeration reads per selected entity. The polarity-like
 /// default question answers itself: `local` preserves every
-/// existing pin byte-for-byte (the additive-safety guarantee the
-/// v0.27 roundtable banked: root-scoped selectors migrate not at
-/// all), while `global` reads the composed `GlobalTransform` —
+/// existing pin byte-for-byte (additive safety: root-scoped
+/// selectors need no migration), while `global` reads the composed
+/// `GlobalTransform` —
 /// the tier parented games need, because two bodies riding
 /// different parents into the same WORLD spot are invisible to a
 /// local read (their locals differ), and the reciprocal hole

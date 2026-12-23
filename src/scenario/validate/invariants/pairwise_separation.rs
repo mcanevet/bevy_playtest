@@ -42,7 +42,7 @@ pub(super) fn check(scenario: &Scenario, rule: &Invariant, errors: &mut Vec<Scen
             // named population (the cross_population_only
             // discriminator): a longer union would shift
             // overflow - loud at load, never a silently
-            // aliased mask (review round-1 NG-2).
+            // aliased mask.
             if names.len() > 32 {
                 errors.push(ScenarioError::Rejected(format!(
                     "invariant '{}': with_component_any lists at most \

@@ -357,8 +357,8 @@ pub(super) fn scripted_mouse_system(
             continue;
         };
         let hold_frames = click.hold_frames.max(1);
-        // Cursor-teleport slice (B2, roundtable v0.25): a click with
-        // NO authored position fires IN PLACE — a real OS click
+        // Cursor teleport: a click with NO authored position fires
+        // IN PLACE — a real OS click
         // without a preceding move produces no CursorMoved and no
         // MouseMotion, so neither is written here. Games that read
         // the cursor position still see the click land wherever the
@@ -465,8 +465,8 @@ mod passive_backstop_tests {
         crate::input::adapter::add_adapter_channels_for_test(&mut app);
         app.init_resource::<KeyboardModifierState>();
         app.insert_resource(RunState::default());
-        // Delivery ledger (B1 trace): the writer params require it
-        // even on the passive path.
+        // Delivery ledger: the writer params require it even on the
+        // passive path.
         app.insert_resource(InputDeliveryLedger::default());
         // RunViolations: pre-existing omission (the clicks backstop
         // panicked on the missing resource even before the delivery

@@ -776,7 +776,8 @@ pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport
     run_scenario_inner(app, scenario)
 }
 
-/// Apply the resolved ensure plan at T1. Shared by the plain loop's
+/// Apply the resolved ensure plan at the seed instant. Shared by
+/// the plain loop's
 /// `i == 0` branch and the settle prelude's pre-settle point — both
 /// apply at the SAME semantic instant (after the first update, before
 /// the next tick is driven or scored). Patch zero-select stays the
@@ -1834,8 +1835,9 @@ impl<'a> RunCtx<'a> {
         #[cfg(not(feature = "ensure"))]
         let _ = i;
         // Seed application: AFTER the i=0 update returns (post-Startup)
-        // and BEFORE tick 1 is driven or scored. The one-line control-flow difference
-        // between T0 and T1. Patch zero-select is the ONE
+        // and BEFORE tick 1 is driven or scored. This is the one-line
+        // control-flow difference between frame 0 and tick 1. Patch
+        // zero-select is the ONE
         // apply-time rejection: temporal
         // atomicity — the abort lands before any scored frame,
         // and the run rejects without an ensured block (below,

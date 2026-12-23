@@ -212,8 +212,8 @@ fn eval_pairwise(
         return err("pairwise_separation requires a with_component selector (validated)".into());
     };
     let cross_only = inv.cross_population_only.unwrap_or(false);
-    // The frame tier (v0.27 composed-space build): `global` reads
-    // the composed position, `local` (default) the historical
+    // The frame tier: `global` reads the composed position, `local`
+    // (default) the historical
     // local read; only the per-entity translation source differs.
     let global_frame = inv.spatial_frame == Some(crate::enums::SpatialFrame::Global);
     let Some(min_distance) = inv.min_distance else {

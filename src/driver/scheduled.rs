@@ -8,7 +8,7 @@ use bevy_input::ButtonState;
 /// keyboard input chain. Presses are held for `hold_frames` frames before
 /// release to avoid the same-frame press+release cancellation bug.
 /// ONE bot's scheduled-keyboard hold queue. A bots fleet gets one
-/// queue PER BOT (memo §3.2, D-1): each queue independently tracks
+/// queue PER BOT: each queue independently tracks
 /// its own press/hold/release cycle, and the driver merges the
 /// per-bot emissions onto the one game-visible `KeyboardInput`
 /// stream (there is no cross-bot arbitration — two players can

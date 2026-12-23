@@ -111,7 +111,7 @@ pub fn compute_digest(world: &mut World) -> u64 {
     // state — subtract them so capture churn cannot masquerade as
     // simulation activity.
     let entity_count = world.entities().count_spawned();
-    // Settle-prelude harness resources (issue #299): bevy 0.20
+    // Settle-prelude harness resources: bevy 0.20
     // resources are entities, so ReplayPass/PlaytestSettleReady would
     // shift the breadth counts by harness bookkeeping. Same hygiene as
     // the probe entities: subtract what the harness added.
@@ -1621,8 +1621,8 @@ mod tests {
 
     #[test]
     fn changed_since_last_sample_first_call_reports_no_step() {
-        // Doctrine (drive-by fix from round-2 review): the initial
-        // frame's digest is a STATE, not a STEP — at tick 0 there
+        // Doctrine: the initial frame's digest is a STATE, not a STEP
+        // — at tick 0 there
         // is no prior frame to have changed from. The first call
         // must therefore report `false` even when a digest exists,
         // so a static-but-digestable world is not accused of

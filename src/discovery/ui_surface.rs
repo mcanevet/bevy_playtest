@@ -672,8 +672,8 @@ impl UiSurfaceTracker {
     /// this same predicate (evaluate-BEFORE-observe ordering —
     /// observe clears `forced`, so callers must decide first), and
     /// sibling measurements (the a11y-tree dump) ride the exact
-    /// same cadence through it; extracting it keeps the copies
-    /// from drifting (review MINOR-4).
+    /// same cadence through it; extracting it keeps the copies from
+    /// drifting.
     pub(crate) fn recapture_pending(&self, tick: u64, interval: u64) -> bool {
         let boundary = tick.is_multiple_of(interval);
         // `is_first` is deliberately explicit even though tick 0 is

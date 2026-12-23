@@ -37,7 +37,7 @@
 //!   `"n": 3` → `"scenario-3"`). Nested structures do not embed
 //!   and reject loudly (use the whole-string form).
 //!
-//! # Anti-false-confidence doctrine (the slice's whole point)
+//! # Anti-false-confidence doctrine
 //!
 //! A parameterized run's report RECORDS the effective merged
 //! parameters with per-key layer provenance ([`EffectiveParams`]):

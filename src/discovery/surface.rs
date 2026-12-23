@@ -24,7 +24,7 @@ pub enum BuildProfile {
 impl BuildProfile {
     /// The profile this library was compiled with — the honest
     /// default a producer stamps when it cannot ask the game
-    /// binary. A probe parent runs the GAME's binary, so the D1-c
+    /// binary. A probe parent runs the GAME's binary, so the
     /// producer must read the profile from the run, not from this
     /// helper; this is the fallback for in-proces producers and
     /// tests.
@@ -228,11 +228,11 @@ pub struct PairwiseEpisodeMeta {
     /// How many DISTINCT violating pairs the episode saw in total —
     /// `roster.len()` plus the pairs the cap dropped. Disclosed so
     /// `_meta` never lies by omission when a crowd exceeds the cap
-    /// (`roster_truncated`). (Enumeration itself is uncapped in
-    /// this slice: each frame walks all `n·(n−1)/2` candidate pairs
-    /// over the selector's `n` checkable entities, O(n²) time; the
-    /// author bounds the cost by choosing the selector; a sampling
-    /// stride stays TBD by the cost model per the design doc.)
+    /// (`roster_truncated`). (Enumeration itself is uncapped here:
+    /// each frame walks all `n·(n−1)/2` candidate pairs over the
+    /// selector's `n` checkable entities, O(n²) time; the author
+    /// bounds the cost by choosing the selector; a sampling stride
+    /// stays TBD by the cost model.)
     pub sampled_pairs: u64,
     /// Distinct violating pairs with first/worst/count evidence,
     /// worst-first. Capped at the roster cap; `roster_truncated`

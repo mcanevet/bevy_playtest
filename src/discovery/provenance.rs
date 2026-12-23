@@ -19,7 +19,7 @@
 
 use serde::{Deserialize, Serialize};
 
-/// Canonical intent-tap stage names. The intent-tap producer (D1-d)
+/// Canonical intent-tap stage names. The intent-tap producer
 /// records WHERE along the input pipeline a tap was observed;
 /// these constants are the closed vocabulary so serialized evidence
 /// stays stable as more stages appear. More constants arrive with
@@ -46,8 +46,8 @@ pub enum ProvenanceGrade {
     /// reached the input manager and matched a binding — WIRING
     /// liveness, a localization grade. NEVER asserts game liveness:
     /// a wiring-forgotten binding fires the action with zero world
-    /// effect. Effect-signature observation (attribution core, D2+)
-    /// completes the triple-check; until then a tap-only verdict is
+    /// effect. Effect-signature observation (attribution core) would
+    /// complete the triple-check; until then a tap-only verdict is
     /// reported with this grade, not promoted.
     ManagerPipelineOk,
 }
@@ -76,7 +76,7 @@ mod tests {
     fn tap_stage_constant_is_the_wire_name() {
         // The stage constant and the grade share the "manager
         // pipeline" vocabulary; the constant is what an
-        // Evidence::TapObserved { stage } will carry once the D1-d
+        // Evidence::TapObserved { stage } will carry once that
         // producer exists.
         assert_eq!(TAP_STAGE_MANAGER_PIPELINE, "manager_pipeline");
     }

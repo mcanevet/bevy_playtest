@@ -265,26 +265,23 @@ declare_rules! {
     ResourceCheck => "resource_check",
     StagnantResource => "stagnant_resource",
 
-    // Per-injected-input delivery disclosure (B1, roundtable
-    // v0.25, cheap tier per the slice owner's disposition):
-    // every injected key/mouse press is checked after translation on the injection frame
-    // injection against the harness-seeded ENGINE channel
+    // Per-injected-input delivery disclosure: every injected
+    // key/mouse press is checked after translation on the injection
+    // frame against the harness-seeded ENGINE channel
     // (ButtonInput<KeyCode> / ButtonInput<MouseButton> just_pressed
     // or pressed). Undelivered presses get one informational
-    // finding per CODE so a silently input-blind run — the exact
-    // class overmind's two-hour misattribution hunt and its
-    // still-standing swallowed-click incident both belong to —
-    // says so on the report instead of looking inert.
+    // finding per CODE so a silently input-blind run says so on the
+    // report instead of looking inert.
     InputUndelivered => "input_undelivered",
 
-    // Coincident-bodies spatial oracle (judgement layer, slice 1):
+    // Coincident-bodies spatial oracle (judgement layer):
     // pairs selected via with_component, folded into episodes,
     // judged against a window_s soak in driver units.
     PairwiseSeparation => "pairwise_separation",
 
     // (derived_transform_consistency, forbidden_region,
     // entity_stagnation, eventually_enters, entity_containment:
-    // retired by the tier-B rules audit — no scenario-level
+    // retired — no scenario-level
     // catch anywhere in the validation campaigns.)
 
 
@@ -306,17 +303,17 @@ declare_rules! {
     // above arm_above obliges a fall of at least `drop`
     // within window_s; unfulfilled arming = one finding,
     // never-armed = green (trigger-proof is the fixture's).
-    // (growing_since, stays, declared_reset: retired by the
-    // tier-B rules audit — no scenario-level catch.)
+    // (growing_since, stays, declared_reset: retired — no
+    // scenario-level catch.)
     Response => "response",
 
     // (action_effect, eventually_enters_advisory,
     // hierarchy_absent, unjudgeable_parent, spawn_safety:
-    // retired by the tier-B rules audit — no scenario-level
-    // catch anywhere in the validation campaigns.)
+    // retired — no scenario-level catch anywhere in the validation
+    // campaigns.)
 
 
-    // Lifecycle oracle (judgement layer, rider G): the
+    // Lifecycle oracle (judgement layer): the
     // dangling-entity-reference sweep. Post-update, every frame,
     // two detection paths over reflect clones (#[entities]
     // map_entities with a RECORDER mapper + the recursive reflect
@@ -325,15 +322,14 @@ declare_rules! {
     // gating; never-swept-a-component is gating vacuity.
     DanglingEntityRef => "dangling_entity_ref",
 
-    // (structure_clearance: retired by the tier-B rules audit —
-    // no scenario-level catch anywhere in the validation
-    // campaigns.)
+    // (structure_clearance: retired — no scenario-level catch
+    // anywhere in the validation campaigns.)
 
 
     // Structural render-path health (informational; render-liveness
     // feature). A visual game with no working camera is soft-broken,
-    // (screen_liveness: retired by the tier-B rules audit —
-    // informational pixel-hash evidence with no campaign catch.)
+    // (screen_liveness: retired — informational pixel-hash evidence
+    // with no campaign catch.)
 
 
     // Authored-capture evidence contract (gating; scenario-captures
@@ -348,13 +344,13 @@ declare_rules! {
     // landed capture that is near-uniform and matches the capture
     // camera's effective clear color is almost certainly the
     // render-target-not-rendering trap — the "black screenshot"
-    // class the design memo (D5) mandates the engine catch. Strict
+    // class the engine must catch. Strict
     // uniformity-to-clear-color comparison, never luma-based;
     // opted out per-capture with expect_clear.
     #[cfg(feature = "screen")]
     CaptureClearTrap => "capture_clear_trap",
 
-    // Structural dead-wiring audit (rider H, always-on):
+    // Structural dead-wiring audit (always-on):
     // a game-owned `Message` channel the game WRITES (a system
     // holding the access WRITE bit on the `Messages<T>` wrapper)
     // but nothing READS (no system holds read-WITHOUT-write on
@@ -364,8 +360,7 @@ declare_rules! {
     // held consumption is invisible in bevy 0.20, so every
     // blindness withholds per-channel findings behind one
     // fail-open disclosure memo (unconsumed_messages_blind).
-    // Promotion to gating is a later owner ruling on real-game
-    // evidence.
+    // Informational until real-game evidence supports gating.
     UnconsumedMessages => "unconsumed_messages",
 
     // The fail-open half of the unconsumed_messages audit: the
@@ -396,7 +391,7 @@ declare_rules! {
 
     // Verification depth.
     ReplayDivergence => "replay_divergence",
-    // Settle-prelude gating rules (issue #299, src/settle.rs + driver
+    // Settle-prelude gating rules (src/settle.rs + driver
     // prelude): the opt-in replay-settle phase fails loudly, never
     // silently. settle_deadline: the game never marked
     // PlaytestSettleReady ready within the wall-clock deadline.
@@ -444,12 +439,10 @@ declare_rules! {
     // click-in-place form (x/y absent) produces no teleport and no
     // disclosure. Informational by design: existing scenarios depend
     // on the teleport message set, and the disclosure exists to
-    // EXPLAIN, not to gate — authors migrate at their leisure (the
-    // alternative click_in_place keyword arrives with the O5 grammar
-    // slice). Anchor: doom's Round-2 banked incident (pitch-camera
-    // corrupting its own compass bearing when a scripted click's
-    // compensating motion was summed as a player drag), ratified as
-    // blocker B2 in roundtable v0.25 (13/13).
+    // EXPLAIN, not to gate — authors migrate at their leisure.
+    // Anchor incident: a pitch-camera game corrupting its own compass
+    // bearing when a scripted click's compensating motion was summed
+    // as a player drag.
     CursorTeleport => "cursor_teleport",
 }
 

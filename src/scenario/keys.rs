@@ -178,10 +178,10 @@ mod tests {
         names.iter().map(|n| n.to_string()).collect()
     }
 
-    /// Review round 6, item 1: EVERY member normalizes — modifiers
-    /// first, the other keys sorted, duplicates removed everywhere
-    /// — so the same chord arrives as one list however it was
-    /// spelled, and a repeated member is not a chord of two.
+    /// EVERY member normalizes — modifiers first, the other keys
+    /// sorted, duplicates removed everywhere — so the same chord
+    /// arrives as one list however it was spelled, and a repeated
+    /// member is not a chord of two.
     #[test]
     fn chord_members_normalize_fully_sorted_and_deduped() {
         // Order among non-modifier keys does not make two chords.

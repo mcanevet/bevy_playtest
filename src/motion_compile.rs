@@ -2,8 +2,7 @@
 //! `mouse_motion` (`turn_to` / `aim_at_point`) into plain per-frame
 //! cursor deltas.
 //!
-//! v0.27 roundtable first build #2 (doom's R23 filing): every
-//! scripted turn fixture previously hand-computed turn trig in
+//! Every scripted turn fixture previously hand-computed turn trig in
 //! JSON (derive yaw on paper, divide by sensitivity and frame
 //! count, embed a magic pixel constant). The compile forms move
 //! that arithmetic into the harness while keeping the driver's

@@ -370,9 +370,9 @@ pub enum BatteryError {
     /// to return. The skeleton's reason is carried for the caller —
     /// strictly more diagnosable than the pre-skeleton `NoReport`
     /// (the battery reads the exact rejection from the artifact
-    /// instead of inferring from a missing file). Introduced with
-    /// the takeover's rejection-skeleton slice (roundtable v0.25,
-    /// B3): `Ok(report)` must always mean "the game ran".
+    /// instead of inferring from a missing file). The rejection
+    /// skeleton preserves the invariant that `Ok(report)` always
+    /// means "the game ran".
     ConfigRejected {
         reason: String,
         exit_code: Option<i32>,
@@ -699,7 +699,7 @@ fn effective_overrides(
             }
         }
     };
-    // Route by the EFFECTIVE scenario (r1 NIT 5 fold): the knob's
+    // Route by the EFFECTIVE scenario: the knob's
     // child-side landing zone (`battery_explore_captures` inside
     // ENV_PARAMS) is honored ONLY on the builtin battery literal
     // path. On any OTHER path — a file scenario, INCLUDING the
@@ -1558,8 +1558,8 @@ fn expected_findings_outcome_problem(status: &crate::enums::PlaytestStatus) -> O
 /// disclosures — `cursor_teleport`, `input_undelivered`,
 /// non-escalated `log_warn`, ...) are report content, never
 /// verdict content, so they cannot break a golden verdict
-/// (item-10, roundtable v0.26; same exemption as the sweep's
-/// informational fingerprint skip, under the SAME escalation
+/// (same exemption as the informational fingerprint skip, under
+/// the SAME escalation
 /// context the run's verdict used — an escalated `log_warn` is
 /// gating and still fails the pin). Enumerating informational
 /// entries in `expected` remains legal and keeps them checked
@@ -1608,7 +1608,7 @@ pub fn run_and_expect_findings(
         expected.iter().map(|(r, t, _)| (*r, *t)).collect();
     // The "stay alone" clause exempts entries the run's OWN verdict
     // classified as non-gating, under the stamped escalation/phase
-    // context (item-10, roundtable v0.26): informational disclosures
+    // context: informational disclosures
     // (cursor_teleport, input_undelivered, log_warn,
     // progress_surface_empty, ...) are REPORT CONTENT, never verdict
     // content — they cannot flip run status, so they cannot change a

@@ -1,4 +1,4 @@
-//! Unconsumed-messages audit (rider H): a game-owned `Message`
+//! Unconsumed-messages audit: a game-owned `Message`
 //! channel the game WRITES but nothing reads — dead wiring between
 //! systems (the internal analogue of declared-but-dead input
 //! bindings).
@@ -12,9 +12,8 @@
 //! observer, a non-driver exclusive system, or a read-all system,
 //! per-channel findings are WITHHELD and exactly one
 //! `unconsumed_messages_blind` memo discloses why plus the
-//! candidate channel names. Promotion to gating is a later owner
-//! ruling on real-game evidence (kickflip/camelback/overmind
-//! seats are the natural validators).
+//! candidate channel names. Kept informational until real-game
+//! evidence supports gating.
 //!
 //! MECHANISM (all bevy_ecs-0.20.1 receipts):
 //! - Channels: every registered `Messages<T>` wrapper RESOURCE
@@ -67,8 +66,8 @@
 //!   read-less body would hide a real consumer. Whole-run
 //!   informational findings tolerate this class of false
 //!   positive; promoting to gating would not (it would need a
-//!   capture-time census of run conditions, out of this slice's
-//!   detour budget). The SAME tier absorbs
+//!   capture-time census of run conditions, beyond this tier's
+//!   scope). The SAME tier absorbs
 //!   `Commands::write_message` command WRITERS: the queued
 //!   command writes the channel at flush time through exclusive
 //!   world access (bevy_ecs-0.20.1 src/system/commands/

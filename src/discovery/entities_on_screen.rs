@@ -335,8 +335,8 @@ pub(crate) fn project_entities_on_screen(
                 let world_center = global.transform_point(aabb_center);
                 let center = project_world_point(camera, camera_transform, world_center);
                 // ALL-corners projection: every Aabb corner goes
-                // through the camera and min/max is taken in
-                // screen space (T-EOS-10). Under a rotated
+                // through the camera and min/max is taken in screen
+                // space. Under a rotated
                 // GlobalTransform the min/max corner pair alone
                 // yields a rect neither tight nor enclosing.
                 let rect = world.get::<Aabb>(entity).and_then(|aabb| {
