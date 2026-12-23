@@ -48,7 +48,12 @@ pub(super) fn scripted_bot_system(
     for queue in hold_state.held.iter_mut() {
         queue.retain(|(code, release_at)| {
             if state.frame >= *release_at {
-                keyboard.key_event(*code, ButtonState::Released, primary_window.single().ok());
+                keyboard.key_event_with_hold(
+                    *code,
+                    ButtonState::Released,
+                    primary_window.single().ok(),
+                    Some(*release_at),
+                );
                 false
             } else {
                 true
@@ -76,12 +81,18 @@ pub(super) fn scripted_bot_system(
             };
             // Per-press hold duration (default 1 frame after the press).
             let hold_frames = kp.hold_frames.max(1);
+            let release_frame = state.frame + hold_frames;
             // Dual-form emission mirrors winit's pipeline: raw `KeyboardInput`
             // plus wrapped `WindowEvent::KeyboardInput`, with `logical_key`
             // derived for the key code and `text` set on printable presses.
-            keyboard.key_event(code, ButtonState::Pressed, primary_window.single().ok());
+            keyboard.key_event_with_hold(
+                code,
+                ButtonState::Pressed,
+                primary_window.single().ok(),
+                Some(release_frame),
+            );
             state.metrics.input_count += 1;
-            hold_state.held[slot].push((code, state.frame + hold_frames));
+            hold_state.held[slot].push((code, release_frame));
         }
     }
 }

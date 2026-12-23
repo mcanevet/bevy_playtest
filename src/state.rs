@@ -276,7 +276,17 @@ pub enum InputDeliveryStatus {
 /// Game-side witness for consumed input commands. A game system calls
 /// [`Self::consume`] from the system that actually consumes a command
 /// (not from `ButtonInput` alone); the harness stamps the current frame
-/// onto the matching `input_trace` entry as `consumed_frame`.
+/// onto the current active `input_trace` press for that code as
+/// `consumed_frame`.
+///
+/// Attribution is best-effort per code: only the most recent press
+/// emitted at or before the frame is considered, only while its active
+/// interval (injection through scheduled release/expiry) has not ended
+/// and it is not already consumed. Repeated calls during one
+/// acknowledged hold are idempotent; calls after expiry or for unknown
+/// codes are unresolved and stamp nothing. Overlapping same-code
+/// multi-bot presses resolve to the most recent press, never
+/// retroactively to an older ignored one.
 #[derive(bevy_ecs::prelude::Resource, Default, Debug)]
 pub struct InputConsumptionWitness {
     consumed: Vec<String>,

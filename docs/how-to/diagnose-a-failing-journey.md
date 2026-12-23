@@ -74,9 +74,12 @@ rerun is an attempt, not a guarantee; see
   An ERROR log, panic, NaN, vacuity, or extra invariant miss fails the control
   test even when the expected miss is present.
 - **Input not reaching the game**: compare the trace fields. `delivered` but
-  no `consumed_frame` means the game did not consume it in the expected
-  system; `undelivered` means the channel was wiped or a duplicate
-  `InputPlugin`/translation path fought the harness.
+  no `consumed_frame` means the game did not record consumption while that
+  press was active (or called `consume` after release/expiry, or for a code
+  with no active command — consumption attribution is best-effort per code
+  and unresolved calls leave the field absent); `undelivered` means the
+  channel was wiped or a duplicate `InputPlugin`/translation path fought the
+  harness.
 - **Gating invariant/bounds**: use the declared per-axis `nodes_in_bounds`
   target and `first_frame`; world-scale `frozen_world` and runaway entries live
   under `diagnostics` and never gate.

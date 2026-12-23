@@ -39,6 +39,52 @@ use std::sync::Arc;
 // Run state
 // ---------------------------------------------------------------------------
 
+/// Driver-side lifecycle metadata for one `input_trace` entry. The
+/// active interval is `[entry.frame, end)` where `end` is the known
+/// scheduled release frame or the frame on which an explicit release
+/// write was observed.
+#[derive(Clone, Debug, Default)]
+struct PressMeta {
+    release_frame: Option<u64>,
+    closed_frame: Option<u64>,
+}
+
+impl PressMeta {
+    fn active_at(&self, frame: u64) -> bool {
+        match self.release_frame.or(self.closed_frame) {
+            Some(end) => frame < end,
+            None => true,
+        }
+    }
+}
+
+/// Attribute a game-side `consume(code)` call to the current command
+/// for that code. Only the most recent press emitted at or before
+/// `frame` is considered: if it is still active and not yet consumed,
+/// stamp it; repeated consumption during the same acknowledged hold,
+/// consumption after release/expiry, and consumption of an unknown
+/// code are no-ops and never fall back to an older press.
+fn attribute_consumption(
+    trace: &mut [crate::state::InputTraceEntry],
+    meta: &[PressMeta],
+    code: &str,
+    frame: u64,
+) {
+    let Some(idx) = trace
+        .iter()
+        .rposition(|entry| entry.code == code && entry.frame <= frame)
+    else {
+        return;
+    };
+    let Some(press_meta) = meta.get(idx) else {
+        return;
+    };
+    if trace[idx].consumed_frame.is_some() || !press_meta.active_at(frame) {
+        return;
+    }
+    trace[idx].consumed_frame = Some(frame);
+}
+
 /// Resolves the pending-press ledger each frame, appending the
 /// settled trace entries. Called by the driver loop AFTER
 /// `app.update()`: injection runs in `PreUpdate` before `InputSystems`,
@@ -48,6 +94,7 @@ fn resolve_input_deliveries(
     world: &mut bevy_ecs::world::World,
     pending: &mut Vec<PendingDelivery>,
     trace: &mut Vec<crate::state::InputTraceEntry>,
+    meta: &mut Vec<PressMeta>,
     current_frame: u64,
 ) {
     let mut still_pending = Vec::with_capacity(pending.len());
@@ -115,6 +162,10 @@ fn resolve_input_deliveries(
                 }
             }),
         });
+        meta.push(PressMeta {
+            release_frame: p.release_frame,
+            closed_frame: None,
+        });
     }
     *pending = still_pending;
 }
@@ -126,6 +177,7 @@ fn resolve_input_deliveries(
 fn finalize_input_deliveries(
     pending: Vec<PendingDelivery>,
     trace: &mut Vec<crate::state::InputTraceEntry>,
+    meta: &mut Vec<PressMeta>,
 ) {
     for p in pending {
         trace.push(crate::state::InputTraceEntry {
@@ -140,6 +192,10 @@ fn finalize_input_deliveries(
                  unknown, honestly"
                     .to_string(),
             ),
+        });
+        meta.push(PressMeta {
+            release_frame: p.release_frame,
+            closed_frame: None,
         });
     }
 }
@@ -729,6 +785,7 @@ struct RunCtx<'a> {
     oracles: Vec<Box<dyn crate::oracle::Oracle>>,
     record_digest: bool,
     input_trace: Vec<crate::state::InputTraceEntry>,
+    press_meta: Vec<PressMeta>,
     total_ticks: u64,
     start: std::time::Instant,
     settle_outcome: Option<crate::state::SettleOutcome>,
@@ -936,6 +993,7 @@ impl<'a> RunCtx<'a> {
         let record_digest = scenario.record_digest;
         // Delivery trace (B1 cheap tier): the settled trace series.
         let input_trace: Vec<crate::state::InputTraceEntry> = Vec::new();
+        let press_meta: Vec<PressMeta> = Vec::new();
 
         // UI liveness watcher must observe this frame's changes BEFORE the
         // oracle consumes them. Registered separately so the whole system
@@ -1179,6 +1237,7 @@ impl<'a> RunCtx<'a> {
             oracles,
             record_digest,
             input_trace,
+            press_meta,
             total_ticks,
             start,
             settle_outcome,
@@ -1505,6 +1564,7 @@ impl<'a> RunCtx<'a> {
     ) -> StepOutcome<Vec<String>> {
         let Self {
             input_trace,
+            press_meta,
             state_trace,
             #[cfg(feature = "ensure")]
             ensure_plan,
@@ -1586,26 +1646,47 @@ impl<'a> RunCtx<'a> {
                     p.frame = Some(frame);
                 }
             }
-            resolve_input_deliveries(app.world_mut(), &mut ledger, &mut *input_trace, frame);
+            resolve_input_deliveries(
+                app.world_mut(),
+                &mut ledger,
+                &mut *input_trace,
+                press_meta,
+                frame,
+            );
             app.world_mut()
                 .get_resource_mut::<InputDeliveryLedger>()
                 .expect("delivery ledger seeded before loop")
                 .pending = ledger;
         }
-        // Game-side consumption witness: stamp the current frame
-        // onto the latest matching unconsumed press. Never
-        // inferred from ButtonInput alone.
+        // Explicit releases for generic writers (e.g. ActionQueue)
+        // close their press's active interval before consumption is
+        // attributed on this frame.
+        let releases = app
+            .world_mut()
+            .get_resource_mut::<InputDeliveryLedger>()
+            .map(|mut ledger| std::mem::take(&mut ledger.releases))
+            .unwrap_or_default();
+        for release in releases {
+            let release_frame = release.frame.unwrap_or(frame);
+            if let Some(idx) = (0..input_trace.len()).rev().find(|&idx| {
+                input_trace[idx].code == release.code
+                    && input_trace[idx].frame <= release_frame
+                    && press_meta[idx].release_frame.is_none()
+                    && press_meta[idx].closed_frame.is_none()
+            }) {
+                press_meta[idx].closed_frame = Some(release_frame);
+            }
+        }
+        // Game-side consumption witness: attribute each call to the
+        // current active command for its code. Never inferred from
+        // ButtonInput alone.
         let consumed = app
             .world_mut()
             .get_resource_mut::<crate::state::InputConsumptionWitness>()
             .map(|mut witness| witness.drain_consumed())
             .unwrap_or_default();
         for code in consumed {
-            if let Some(entry) = input_trace.iter_mut().rev().find(|entry| {
-                entry.code == code && entry.consumed_frame.is_none() && entry.frame <= frame
-            }) {
-                entry.consumed_frame = Some(frame);
-            }
+            attribute_consumption(input_trace, press_meta, &code, frame);
         }
         let ran_states = state_trace
             .as_mut()
@@ -2084,6 +2165,7 @@ impl<'a> RunCtx<'a> {
             capability_census,
             mut oracles,
             mut input_trace,
+            mut press_meta,
             start,
             settle_outcome,
             state_trace,
@@ -2138,7 +2220,7 @@ impl<'a> RunCtx<'a> {
             .remove_resource::<InputDeliveryLedger>()
             .map(|l| l.pending)
             .unwrap_or_default();
-        finalize_input_deliveries(input_trace_pending, &mut input_trace);
+        finalize_input_deliveries(input_trace_pending, &mut input_trace, &mut press_meta);
 
         let wall_time_s = start.elapsed().as_secs_f64();
 

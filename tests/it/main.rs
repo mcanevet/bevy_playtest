@@ -38,6 +38,7 @@ mod captures_runtime;
 mod captures_schema;
 mod census;
 mod component_check;
+mod consumption_attribution;
 // BEI declared-tier live wire twins (T-BEI-5): real
 // bevy_enhanced_input registrations under `run_scenario`. Gated:
 // the reader module itself only exists with both features on.

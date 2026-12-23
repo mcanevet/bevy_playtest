@@ -336,6 +336,7 @@ pub(crate) fn gamepad_axis_from_canonical(
 #[derive(Resource, Default)]
 pub struct InputDeliveryLedger {
     pub(crate) pending: Vec<PendingDelivery>,
+    pub(crate) releases: Vec<PendingRelease>,
 }
 
 /// Bundled message writers for the keyboard bots: the raw
@@ -411,6 +412,20 @@ impl BotKeyboardWriters<'_> {
         btn_state: ButtonState,
         primary_window: Option<Entity>,
     ) {
+        self.key_event_with_hold(key_code, btn_state, primary_window, None);
+    }
+
+    /// [`Self::key_event`] with a known exclusive release frame for the
+    /// press (scheduled holds know their release boundary at injection
+    /// time). Generic callers pass `None`; their press stays active
+    /// until the matching `Released` write closes it.
+    pub(crate) fn key_event_with_hold(
+        &mut self,
+        key_code: KeyCode,
+        btn_state: ButtonState,
+        primary_window: Option<Entity>,
+        release_frame: Option<u64>,
+    ) {
         // Resolve the modifier state the OS would have had at this
         // event, then fold the event itself into the tracked state.
         let shift_held = self.modifiers.shift_held();
@@ -461,6 +476,12 @@ impl BotKeyboardWriters<'_> {
                 code: format!("{key_code:?}"),
                 key: Some(key_code),
                 button: None,
+                release_frame,
+            });
+        } else if release_frame.is_none() {
+            self.ledger.releases.push(PendingRelease {
+                frame: None,
+                code: format!("{key_code:?}"),
             });
         }
     }
@@ -498,6 +519,19 @@ impl BotMouseWriters<'_, '_> {
         button: bevy_input::mouse::MouseButton,
         btn_state: ButtonState,
     ) {
+        self.click_with_hold(primary_window, button, btn_state, None);
+    }
+
+    /// [`Self::click`] with a known exclusive release frame for the
+    /// press. Generic callers pass `None` and rely on the matching
+    /// `Released` write to close the interval.
+    pub(crate) fn click_with_hold(
+        &mut self,
+        primary_window: Option<Entity>,
+        button: bevy_input::mouse::MouseButton,
+        btn_state: ButtonState,
+        release_frame: Option<u64>,
+    ) {
         let raw = bevy_input::mouse::MouseButtonInput {
             button,
             state: btn_state,
@@ -517,6 +551,12 @@ impl BotMouseWriters<'_, '_> {
                 code: format!("{button:?}").to_ascii_lowercase(),
                 key: None,
                 button: Some(button),
+                release_frame,
+            });
+        } else if release_frame.is_none() {
+            self.ledger.releases.push(PendingRelease {
+                frame: None,
+                code: format!("{button:?}").to_ascii_lowercase(),
             });
         }
     }
@@ -710,6 +750,17 @@ pub(crate) struct PendingDelivery {
     /// Resolved `KeyCode` / `MouseButton` for the channel check.
     pub(crate) key: Option<bevy_input::keyboard::KeyCode>,
     pub(crate) button: Option<bevy_input::mouse::MouseButton>,
+    /// Exclusive frame at which a scheduled hold is released. `None`
+    /// for generic writers, whose matching `Released` write closes the
+    /// active interval via [`PendingRelease`].
+    pub(crate) release_frame: Option<u64>,
+}
+
+/// One injected release for a press without a pre-known release frame.
+#[derive(Clone, Debug)]
+pub(crate) struct PendingRelease {
+    pub(crate) frame: Option<u64>,
+    pub(crate) code: String,
 }
 
 /// Register the wrapped window-event channel the adapter's writers
