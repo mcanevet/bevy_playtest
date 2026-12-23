@@ -97,6 +97,22 @@ pub struct ViolationEntry {
     pub suppressed_by: Option<String>,
 }
 
+/// Deterministic finding order: failure-established tick first, then the
+/// run-level `vacuous_run` guard ahead of per-invariant findings at the same
+/// tick, then rule and target.
+pub(crate) fn compare_findings(a: &ViolationEntry, b: &ViolationEntry) -> std::cmp::Ordering {
+    let priority = |entry: &ViolationEntry| match entry.rule.name() {
+        "vacuous_run" => 0,
+        _ => 1,
+    };
+    (a.first_frame, priority(a), &a.rule, &a.target).cmp(&(
+        b.first_frame,
+        priority(b),
+        &b.rule,
+        &b.target,
+    ))
+}
+
 /// Runtime violation tracker.
 #[derive(Clone, Debug, Default)]
 pub struct Violations {
@@ -153,9 +169,7 @@ impl Violations {
     /// Snapshot sorted by first_frame.
     pub fn snapshot(&self) -> Vec<ViolationEntry> {
         let mut v: Vec<ViolationEntry> = self.entries.values().cloned().collect();
-        v.sort_by(|a, b| {
-            (a.first_frame, &a.rule, &a.target).cmp(&(b.first_frame, &b.rule, &b.target))
-        });
+        v.sort_by(compare_findings);
         v
     }
 }

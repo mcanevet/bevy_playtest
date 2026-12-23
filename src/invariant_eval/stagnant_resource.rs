@@ -536,7 +536,7 @@ pub(crate) fn audit_resource_checks(
             if watched.config_errored.contains(&inv.name) {
                 return None;
             }
-            let deadline_frames = (deadline_s * tps as f32).ceil() as u64;
+            let deadline_frames = super::deadline_frame(deadline_s, tps);
             let held_in_time = watched
                 .first_held_frame
                 .get(&inv.name)
@@ -601,7 +601,8 @@ pub(crate) fn audit_resource_checks(
         }
         if inv.rule == InvariantRule::ResourceCheck {
             if let Some(deadline_s) = inv.eventually_s {
-                let deadline_frames = (deadline_s * tps as f32).ceil() as u64;
+                let deadline_frames = super::deadline_frame(deadline_s, tps);
+                let established_tick = super::deadline_failure_tick(deadline_s, tps, last_frame);
                 let held_in_time = watched
                     .first_held_frame
                     .get(&inv.name)
@@ -620,8 +621,8 @@ pub(crate) fn audit_resource_checks(
                     entries.push(crate::state::ViolationEntry {
                         rule: crate::rules::Rule::ResourceCheck.into(),
                         target: inv.name.clone(),
-                        first_frame: 0,
-                        last_frame: deadline_frames.min(last_frame),
+                        first_frame: established_tick,
+                        last_frame: established_tick,
                         count: 1,
                         detail: format!(
                             "authored intent missed its {deadline_s}s deadline \

@@ -100,16 +100,31 @@ impl PlaytestReport {
                         v.rule, v.target, v.first_frame, v.last_frame, v.count, v.last_detail
                     ));
                 }
-                let headline = self
-                    .violations
-                    .first()
-                    .map(|v| format!("{} @ {}", v.rule, v.target))
-                    .unwrap_or_else(|| "failed".to_string());
-                let ftype = self
-                    .violations
-                    .first()
-                    .map(|v| v.rule.name().to_string())
-                    .unwrap_or_else(|| "failure".to_string());
+                let (headline, ftype) = match &self.status {
+                    PlaytestStatus::GameFailure {
+                        first_unmet: Some(first),
+                        ..
+                    } => {
+                        let rule = first
+                            .split_once(" @ ")
+                            .map(|(rule, _)| rule)
+                            .unwrap_or(first.as_str());
+                        (first.clone(), rule.to_string())
+                    }
+                    _ => {
+                        let headline = self
+                            .violations
+                            .first()
+                            .map(|v| format!("{} @ {}", v.rule, v.target))
+                            .unwrap_or_else(|| "failed".to_string());
+                        let ftype = self
+                            .violations
+                            .first()
+                            .map(|v| v.rule.name().to_string())
+                            .unwrap_or_else(|| "failure".to_string());
+                        (headline, ftype)
+                    }
+                };
                 out.push_str(&format!(
                     "        <failure message=\"{}\" type=\"{}\">\n{}        </failure>\n",
                     xml_escape(&headline),
@@ -279,6 +294,26 @@ mod tests {
         assert!(!tc.contains("<&\""), "{tc}");
         assert!(tc.contains("count 1"));
         assert!(tc.contains("frames 412..412"));
+    }
+
+    #[test]
+    fn failure_headline_uses_verdict_first_unmet_not_first_row() {
+        let mut r = fail_report();
+        r.status = PlaytestStatus::GameFailure {
+            first_unmet: Some("resource_check @ entered".into()),
+            tick: Some(180),
+            observed: Some("missed deadline".into()),
+            last_input: None,
+        };
+        let mut earlier = r.violations[0].clone();
+        earlier.rule = crate::rules::Rule::LogCaptureLost.into();
+        earlier.target = "world".into();
+        earlier.first_frame = 0;
+        earlier.last_frame = 0;
+        r.violations.insert(0, earlier);
+        let tc = r.to_junit_testcase("fail-case", "suite");
+        assert!(tc.contains("message=\"resource_check @ entered\""), "{tc}");
+        assert!(tc.contains("type=\"resource_check\""), "{tc}");
     }
 
     #[test]

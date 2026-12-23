@@ -137,12 +137,14 @@ pub fn classify(
             inconclusive_reason,
         };
     }
+    let by_tick = |a: &&ViolationEntry, b: &&ViolationEntry| crate::state::compare_findings(a, b);
     let first = gating
         .iter()
         .copied()
-        .find(|f| f.suppressed_by.is_none())
-        .or_else(|| gating.first().copied())
-        .or_else(|| findings.first());
+        .filter(|f| f.suppressed_by.is_none())
+        .min_by(by_tick)
+        .or_else(|| gating.iter().copied().min_by(by_tick))
+        .or_else(|| findings.iter().min_by(by_tick));
     let (first_unmet, tick, observed) = match first {
         Some(f) => (
             Some(format!("{} @ {}", f.rule, f.target)),

@@ -1203,7 +1203,8 @@ pub(crate) fn audit_component_checks(
             continue;
         }
         if let Some(deadline_s) = inv.eventually_s {
-            let deadline_frames = (deadline_s * tps as f32).ceil() as u64;
+            let deadline_frames = super::deadline_frame(deadline_s, tps);
+            let established_tick = super::deadline_failure_tick(deadline_s, tps, last_frame);
             // The deadline is the temporal bound the author wrote:
             // satisfaction requires the predicate to have first held
             // for all matched entities AT or BEFORE this frame —
@@ -1223,8 +1224,8 @@ pub(crate) fn audit_component_checks(
                 entries.push(crate::state::ViolationEntry {
                     rule: crate::rules::Rule::ComponentCheck.into(),
                     target: inv.name.clone(),
-                    first_frame: 0,
-                    last_frame: deadline_frames.min(last_frame),
+                    first_frame: established_tick,
+                    last_frame: established_tick,
                     count: 1,
                     detail: format!(
                         "authored intent missed its {deadline_s}s deadline \

@@ -394,6 +394,16 @@ fn eventually_deadline_miss_fails() {
         .expect("resource_check deadline violation");
     assert_eq!(entry.target, "rich_eventually");
     assert!(entry.detail.contains("deadline"), "{}", entry.detail);
+    // The deadline is established at ceil(3.0 * 60) = 180 frames; the
+    // evaluated interval is 0..=180, not the reported failure tick.
+    assert_eq!(entry.first_frame, 180);
+    assert_eq!(entry.last_frame, 180);
+    match &report.status {
+        bevy_playtest::report::PlaytestStatus::GameFailure { tick, .. } => {
+            assert_eq!(*tick, Some(180));
+        }
+        other => panic!("expected game failure, got {other:?}"),
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -1871,4 +1881,169 @@ fn frozen_driver_window_unelapsed_note_pins_frozen_wording() {
     );
     // Informational: the run passes despite the note.
     assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Pass);
+}
+
+// ---------------------------------------------------------------------------
+// Failure-established ordering across runtime and run-end audit findings
+// ---------------------------------------------------------------------------
+
+fn frame_gated_error_system(
+    mut frame: bevy_ecs::prelude::Local<u64>,
+    mut fired: bevy_ecs::prelude::Local<bool>,
+) {
+    if *frame == 90 && !*fired {
+        log::error!("synthetic runtime failure after the deadline");
+        *fired = true;
+    }
+    *frame += 1;
+}
+
+/// A runtime failure earlier than a later missed deadline must remain the
+/// reported first unmet, even though the deadline finding comes from a
+/// run-end audit.
+#[test]
+fn earlier_runtime_failure_outranks_later_deadline_audit() {
+    let _slot = common::run_slot();
+    bevy_playtest::report::__internal::ensure_global_subscriber();
+    let mut app = economy_app(grow_economy);
+    app.add_systems(Update, frame_gated_error_system);
+    let report = run_scenario(
+        &mut app,
+        &scenario_with_invariants(
+            r#"
+    "name": "late_deadline",
+    "rule": "resource_check",
+    "resource": "RcEconomy",
+    "path": "coins",
+    "check": "gt",
+    "value": 9999,
+    "eventually_s": 3.0"#,
+        ),
+    )
+    .unwrap();
+    assert!(report.status.is_game_failure());
+    match &report.status {
+        bevy_playtest::report::PlaytestStatus::GameFailure {
+            first_unmet, tick, ..
+        } => {
+            assert_eq!(first_unmet.as_deref(), Some("log_error @ log"));
+            assert_eq!(*tick, Some(90));
+        }
+        other => panic!("expected game failure, got {other:?}"),
+    }
+    let deadline = report
+        .violations
+        .iter()
+        .find(|v| v.rule == "resource_check" && v.target == "late_deadline")
+        .expect("deadline miss present");
+    assert_eq!(deadline.first_frame, 180);
+    let error_pos = report
+        .violations
+        .iter()
+        .position(|v| v.rule == "log_error")
+        .expect("runtime error present");
+    let deadline_pos = report
+        .violations
+        .iter()
+        .position(|v| v.rule == "resource_check" && v.target == "late_deadline")
+        .expect("deadline present");
+    assert!(
+        error_pos < deadline_pos,
+        "findings must be ordered by established tick"
+    );
+}
+
+/// A later runtime failure must not outrank an earlier deadline audit that
+/// is appended during finalization.
+#[test]
+fn earlier_deadline_audit_outranks_later_runtime_failure() {
+    let _slot = common::run_slot();
+    bevy_playtest::report::__internal::ensure_global_subscriber();
+    let mut app = economy_app(grow_economy);
+    // The deadline is at 1s (frame 60); the runtime error at frame 90.
+    app.add_systems(Update, frame_gated_error_system);
+    let report = run_scenario(
+        &mut app,
+        &scenario_with_invariants(
+            r#"
+    "name": "early_deadline",
+    "rule": "resource_check",
+    "resource": "RcEconomy",
+    "path": "coins",
+    "check": "gt",
+    "value": 9999,
+    "eventually_s": 1.0"#,
+        ),
+    )
+    .unwrap();
+    assert!(report.status.is_game_failure());
+    match &report.status {
+        bevy_playtest::report::PlaytestStatus::GameFailure {
+            first_unmet, tick, ..
+        } => {
+            assert_eq!(
+                first_unmet.as_deref(),
+                Some("resource_check @ early_deadline")
+            );
+            assert_eq!(*tick, Some(60));
+        }
+        other => panic!("expected game failure, got {other:?}"),
+    }
+    let deadline = report
+        .violations
+        .iter()
+        .find(|v| v.rule == "resource_check" && v.target == "early_deadline")
+        .expect("deadline miss present");
+    assert_eq!(deadline.first_frame, 60);
+}
+
+/// Declaration order must not outrank failure-established tick.
+#[test]
+fn declaration_order_does_not_outrank_earlier_deadline_tick() {
+    let _slot = common::run_slot();
+    let json = r#"{"bot":{"type":"explorer","seed":42},"duration_s":4.0,"tps":60,
+        "invariants":[
+            {"name":"declared_first_late","rule":"resource_check","resource":"RcScoreboard",
+             "path":"home","check":"gt","value":9999,"eventually_s":0.5},
+            {"name":"declared_second_early","rule":"resource_check","resource":"RcMatchClock",
+             "path":"elapsed_s","check":"gt","value":9999,"eventually_s":0.1}
+        ]}"#;
+    let scenario: bevy_playtest::scenario::Scenario = serde_json::from_str(json).unwrap();
+    let mut app = match_app();
+    let report = run_scenario(&mut app, &scenario).unwrap();
+    assert!(report.status.is_game_failure());
+    match &report.status {
+        bevy_playtest::report::PlaytestStatus::GameFailure {
+            first_unmet, tick, ..
+        } => {
+            assert_eq!(
+                first_unmet.as_deref(),
+                Some("resource_check @ declared_second_early")
+            );
+            assert_eq!(*tick, Some(6));
+        }
+        other => panic!("expected game failure, got {other:?}"),
+    }
+    let early = report
+        .violations
+        .iter()
+        .find(|v| v.target == "declared_second_early")
+        .unwrap();
+    let late = report
+        .violations
+        .iter()
+        .find(|v| v.target == "declared_first_late")
+        .unwrap();
+    assert_eq!(early.first_frame, 6);
+    assert_eq!(late.first_frame, 30);
+    assert!(
+        report
+            .violations
+            .iter()
+            .position(|v| v.target == "declared_second_early")
+            < report
+                .violations
+                .iter()
+                .position(|v| v.target == "declared_first_late")
+    );
 }

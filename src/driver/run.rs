@@ -2246,13 +2246,6 @@ impl<'a> RunCtx<'a> {
         ));
 
         snap.extend(undelivered_input_findings(&input_trace));
-        snap.sort_by(|a, b| {
-            (a.first_frame, &a.rule, &a.target).cmp(&(
-                b.first_frame,
-                &b.rule.clone(),
-                &b.target.clone(),
-            ))
-        });
 
         // The status is decided once, from the final findings, when the
         // report is built (crate::verdict). Until then, findings only add up.
@@ -2510,6 +2503,9 @@ impl<'a> RunCtx<'a> {
             last_input,
             ..Default::default()
         };
+        // Order every finding only after all run-end audits and guards have
+        // contributed, so the classifier sees true failure-established order.
+        snap.sort_by(crate::state::compare_findings);
         let verdict = crate::verdict::classify(&outcome_inputs, &snap, escalation);
         let mut report = PlaytestReport {
             schema_version: 2,
@@ -2651,9 +2647,7 @@ fn setup_crash_report(
     };
     report.error = Some(message);
     let mut violations = crate::sinks::to_violation_entries(drained, scenario.strict_warnings);
-    violations.sort_by(|a, b| {
-        (a.first_frame, &a.rule, &a.target).cmp(&(b.first_frame, &b.rule, &b.target))
-    });
+    violations.sort_by(crate::state::compare_findings);
     report.violations = violations;
     report.metrics.crash_detected = true;
     report.tps = scenario.tps as u64;

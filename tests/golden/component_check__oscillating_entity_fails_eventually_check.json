@@ -401,7 +401,7 @@
       "first_unmet": "component_check @ forward_progress",
       "last_input": "bot key_press @ frame 173 (Digit2 hold=1)",
       "observed": "authored intent missed its 2s deadline (~120 frames): the predicate never held. The check was authored as game intent and the game failed to fulfill it in time",
-      "tick": 0
+      "tick": 120
     }
   },
   "tps": 60,
@@ -420,7 +420,7 @@
     {
       "count": 1,
       "detail": "authored intent missed its 2s deadline (~120 frames): the predicate never held. The check was authored as game intent and the game failed to fulfill it in time",
-      "first_frame": 0,
+      "first_frame": 120,
       "last_detail": "the predicate never held within the 2s deadline",
       "last_frame": 120,
       "rule": "component_check",

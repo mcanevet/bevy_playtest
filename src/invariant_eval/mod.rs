@@ -526,6 +526,18 @@ pub(crate) fn sample_declared_driver(
     }
 }
 
+/// Frame count covered by an `eventually_s` deadline at `tps`.
+pub(crate) fn deadline_frame(deadline_s: f32, tps: u64) -> u64 {
+    (deadline_s * tps as f32).ceil() as u64
+}
+
+/// Tick at which a missed deadline is established. The evaluated interval
+/// is `0..=deadline_frame`; the failure itself is established at the end of
+/// that interval, clamped to the run's last recorded frame.
+pub(crate) fn deadline_failure_tick(deadline_s: f32, tps: u64, last_frame: u64) -> u64 {
+    deadline_frame(deadline_s, tps).min(last_frame)
+}
+
 /// Vacuity entry for a resource invariant whose leaf never resolved.
 pub(crate) fn vacuous_resource_entry(name: &str, last_frame: u64) -> crate::state::ViolationEntry {
     crate::state::ViolationEntry {
