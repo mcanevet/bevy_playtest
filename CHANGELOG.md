@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+## [0.52.2](https://github.com/mcanevet/bevy_playtest/compare/bevy_playtest-v0.52.1...bevy_playtest-v0.52.2) - 2026-12-23
+
+### Other
+
+- Clean internal process labels from source comments ([#357](https://github.com/mcanevet/bevy_playtest/pull/357))
+- Refactor driver phases into focused helpers and archive historical docs ([#355](https://github.com/mcanevet/bevy_playtest/pull/355))
+- Isolate nested battery cwd writes with directory mirror ([#354](https://github.com/mcanevet/bevy_playtest/pull/354))
+- align required feature set and coverage with quarantine policy
+- Fix early completion deadlines and sound miss suppression ([#351](https://github.com/mcanevet/bevy_playtest/pull/351))
+- Clarify adoption paths and validation evidence ([#350](https://github.com/mcanevet/bevy_playtest/pull/350))
+- Make battery rerun commands durable and executable ([#349](https://github.com/mcanevet/bevy_playtest/pull/349))
+- Attribute input consumption to active press intervals ([#348](https://github.com/mcanevet/bevy_playtest/pull/348))
+
 ## [0.52.1](https://github.com/mcanevet/bevy_playtest/compare/bevy_playtest-v0.52.0...bevy_playtest-v0.52.1) - 2026-12-23
 
 ### Other
