@@ -88,18 +88,19 @@ fn oscillating_entity_fails_eventually_check() {
         &report,
     );
     assert!(report.status.is_game_failure());
-    assert!(
-        report
-            .violations
-            .iter()
-            .any(|v| v.rule == "component_check"),
-        "expected a component_check violation among {:?}",
-        report
-            .violations
-            .iter()
-            .map(|v| v.rule.clone())
-            .collect::<Vec<_>>()
-    );
+    let finding = report
+        .violations
+        .iter()
+        .find(|v| v.rule == "component_check")
+        .expect("expected a component_check violation");
+    assert_eq!(finding.first_frame, 120);
+    assert_eq!(finding.last_frame, 120);
+    match &report.status {
+        bevy_playtest::report::PlaytestStatus::GameFailure { tick, .. } => {
+            assert_eq!(*tick, Some(120));
+        }
+        other => panic!("expected game failure, got {other:?}"),
+    }
 }
 
 /// Control: monotonic forward movement satisfies the same intent.

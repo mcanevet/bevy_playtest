@@ -40,7 +40,7 @@
   `Inconclusive` 4. The takeover's first 10 stderr lines show the
   outcome, first unmet expectation (if any), observed value, tick, last
   input, and one exact rerun command where available.
-- `violations`: `[{ rule, target, first_frame, last_frame, count, detail, last_detail, meta?, phase?, suppressed_by? }]` — `suppressed_by` names the canonical earlier missed invariant that makes this dependent miss non-independent (it stays in the report for evidence but does not select `first_unmet` or add a second gating finding; suppression is presentation-only and never turns an all-missed run into a pass). Generally aggregated by `(rule, target)`;
+- `violations`: `[{ rule, target, first_frame, last_frame, count, detail, last_detail, meta?, phase?, suppressed_by? }]` — findings are ordered by failure-established tick (`first_frame`), then rule and target, after all run-end audits. For a missed `eventually_s` deadline, `first_frame` and `last_frame` are the deadline frame (clamped to the run's last frame); the evaluated interval ran from frame 0 through that deadline and is not the failure onset. `suppressed_by` names the canonical earlier missed invariant that makes this dependent miss non-independent (it stays in the report for evidence but does not select `first_unmet` or add a second gating finding; suppression is presentation-only and never turns an all-missed run into a pass). Generally aggregated by `(rule, target)`;
   sink-captured findings (`log_error`, `log_warn`, `panic`,
   `system_error`) also carry `phase` ∈ `setup | prelude | run | finalize`
   and group by phase as well as `(rule, target, digit-normalized message)`.

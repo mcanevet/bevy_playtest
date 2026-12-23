@@ -935,7 +935,7 @@ impl HeldBookkeeping {
             let (met_at_frame, deadline_frame) = match inv.eventually_s {
                 Some(secs) => {
                     // Same formula as the post-run deadline audit.
-                    let deadline = (secs * tps as f32).ceil() as u64;
+                    let deadline = crate::invariant_eval::deadline_frame(secs, tps);
                     (first_held, Some(deadline))
                 }
                 None => (None, None),

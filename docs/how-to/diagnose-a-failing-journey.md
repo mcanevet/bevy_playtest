@@ -24,8 +24,10 @@ bevy_playtest: rerun: BEVY_PLAYTEST_SCENARIO='...' ... '/path/to/game'
   dependent miss (for example `moved` when `entered` was never witnessed); do
   not debug it separately.
 - `observed` is the finding detail or outcome reason.
-- `tick` is the first frame of the finding (or the final frame for
-  crash/inconclusive).
+- `tick` is the tick at which the finding became established (or the final
+  frame for crash/inconclusive). A missed `eventually_s` deadline is
+  established at its deadline frame: the evaluated interval runs from frame 0
+  through the deadline, so a 3s deadline at 60 TPS reports `tick: 180`.
 - `last_input` names the last delivered input and its frame, or `(none)`.
 - `rerun` is one exact command with the scenario, report path, and relevant
   `BEVY_PLAYTEST_*` environment restored.
@@ -39,7 +41,7 @@ block is the one-screen triage.
 | Outcome | Exit | Action |
 |---|---|---|
 | `pass` | 0 | Nothing to fix. |
-| `game_failure` | 1 | Start at `first_unmet` and its `first_frame` in `violations`; inspect `input_trace` (`frame`, `translated_frame`, `consumed_frame`) to see whether the input was emitted, translated, and consumed by the game witness. |
+| `game_failure` | 1 | Start at `first_unmet` and its `first_frame` in `violations` (the failure-established tick, not the start of the evaluated interval); inspect `input_trace` (`frame`, `translated_frame`, `consumed_frame`) to see whether the input was emitted, translated, and consumed by the game witness. |
 | `crash` | 2 | Read `status.crash.phase` (`setup`, `prelude`, `run`, `finalize`), message, and location. A setup panic may have stderr diagnostics instead of a report. |
 | `config_rejected` | 3 | Fix scenario/environment errors listed in `status.config_rejected.errors`. Run with `BEVY_PLAYTEST_LINT=1` to collect every error at once. See [handle a rejected scenario](how-to-handle-a-rejected-scenario.md). |
 | `inconclusive` | 4 | Evidence or readiness is missing; see below. |
