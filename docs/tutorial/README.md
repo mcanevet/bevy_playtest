@@ -164,19 +164,21 @@ explains how.
 
 ## 5. Make it repeat
 
-Same seed → same bot behavior given the same observed state. A failing
-run is expected to reproduce on a re-run, so when a failure appears we
-leave the seed alone and re-run to reproduce while we debug the game.
+Same seed → same bot behavior given the same observed state. A same-seed
+rerun is an attempt to reproduce a failure, not a guarantee, so when a
+failure appears we leave the seed alone and re-run while debugging, but
+do not assume the verdict must recur.
 
 Bot input itself is deterministic by construction (authored scripted
-timelines or the explorer scheduler), while game-side randomness and
-wall-clock reads are not controlled by the bot seed. The default
-scheduler makes no seed-based choices given the same observed state and
-history. The Linux shim is opt-in (off by default; enable with
-`BEVY_PLAYTEST_DETRNG_ENABLE=1`) and when enabled can vary calls to
-the intercepted `getrandom` symbol, so an unchanged game can still
-produce a different verdict. The harness does not currently
-certify determinism; see
+timelines or the explorer scheduler), while unseeded game RNG, wall-clock
+reads, OS entropy, async/render threads, and unordered iteration are not
+controlled by the bot seed. The default scheduler makes no seed-based
+choices given the same observed state and history. On Linux the
+deterministic `getrandom` shim is opt-in (off by default; enable with
+`BEVY_PLAYTEST_DETRNG_ENABLE=1`), and even when enabled it only covers
+intercepted `getrandom` calls on the main thread, so an unchanged game can
+still produce a different verdict. The harness does not currently certify
+determinism; see
 [deterministic boot](../reference/deterministic-boot.md) for causes and
 game-side fixes.
 

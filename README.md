@@ -3,9 +3,13 @@
 A playtesting harness for Bevy games. Drive your game headlessly with
 scripted inputs or an exploratory bot, check the outcomes or exact
 gameplay milestones you declare, and fail `cargo test` with a readable
-report. A reported failure, re-run with the same seed, is expected to
-recur — the harness reports what it observed and what it did not
-observe, not a playability certificate.
+report. A same-seed rerun is an attempt to reproduce a reported failure,
+not a guarantee: bot input is deterministic given the same observed state
+and history, but unseeded game RNG, wall clock, OS entropy, async/render
+threads, and unordered iteration can still differ (see
+[deterministic boot](docs/reference/deterministic-boot.md), including the
+opt-in Linux `getrandom` shim caveat). The harness reports what it observed
+and what it did not observe, not a playability certificate.
 
 There are two adoption paths, with different requirements and claims:
 
@@ -222,10 +226,17 @@ validated against the current grammar in CI, so those examples
 cannot rot silently.
 
 The committed [oracle benchmark](benchmark/README.md) is historical:
-revision 2b29995, archived fixtures. 14/40 planted mutations produced
-a qualifying gating finding; 10/35 excluding the harness's own litmus
-fixture. Not a measure of current sensitivity or of false-alarm
-probability on other games. Missed bugs are classified
+revision 2b29995 baseline snapshot, archived fixtures. 14/40 planted
+mutations produced a qualifying gating finding; 10/35 excluding the
+harness's own litmus fixture. Not a measure of current sensitivity or of
+false-alarm probability on other games. Current benchmark manifests contain
+42 bugs; `demon_stack` has two newer bugs/scenarios
+(`solve_record_never_written`, `aura_motion_blend_inverted`) with no
+baseline measurement yet because `benchmark/baseline/demon_stack.json`
+still reflects the older 5-bug battery snapshot. The v0.52 external-game
+validation evidence measures clean-control/false alarms only; detection
+recall remains historical and needs benchmark regeneration via the
+expensive `workflow_dispatch` workflow run. Missed bugs are classified
 (`exploration_gap`, `oracle_gap`, `indeterminate`, `error`) rather
 than hidden.
 
