@@ -2,6 +2,24 @@
 
 ## [Unreleased]
 
+## [0.53.0](https://github.com/mcanevet/bevy_playtest/compare/bevy_playtest-v0.52.2...bevy_playtest-v0.53.0) - 2026-12-24
+
+### Fixed
+
+- durable reruns, scheduled coverage and docs followups ([#366](https://github.com/mcanevet/bevy_playtest/pull/366))
+- close high-severity correctness gaps ([#368](https://github.com/mcanevet/bevy_playtest/pull/368))
+- cover core settle tests and reject App reuse ([#364](https://github.com/mcanevet/bevy_playtest/pull/364))
+- reject foreign invariant fields and remove replay leftover ([#365](https://github.com/mcanevet/bevy_playtest/pull/365))
+- close false-pass correctness gaps ([#362](https://github.com/mcanevet/bevy_playtest/pull/362))
+- make battery reruns shell-safe and fix docs drift ([#363](https://github.com/mcanevet/bevy_playtest/pull/363))
+
+### Other
+
+- record architecture decision and extract input-reader adapter ([#367](https://github.com/mcanevet/bevy_playtest/pull/367))
+- clarify reproducibility and benchmark evidence boundaries ([#369](https://github.com/mcanevet/bevy_playtest/pull/369))
+- *(battery)* run children in caller worktree with fresh profiles ([#361](https://github.com/mcanevet/bevy_playtest/pull/361))
+- remove agent process artifacts from source and docs
+
 ## [0.52.2](https://github.com/mcanevet/bevy_playtest/compare/bevy_playtest-v0.52.1...bevy_playtest-v0.52.2) - 2026-12-23
 
 ### Other
