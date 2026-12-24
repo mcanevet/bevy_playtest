@@ -26,14 +26,22 @@ but a same-seed rerun is an attempt, not a guarantee.
    `record_digest: true` to record per-frame state digests (observation only)
    and compare the runs.
 5. **Pin it once understood.** If the finding is a known issue you're
-   tracking (rather than fixing right away), pin it with plain assertions
-   instead of letting the test fail forever. Get the report with
-   `battery::run(...)`, then:
-   `assert_eq!(report.violation_rules(), ["finite_transforms"])` for
-   rule-only, or `assert_eq!(report.violation_pairs(),
-   [("nodes_in_bounds", "bounds")])` to pin both rule and target. The test passes while the known finding is
-   present and fails when it changes (fixed → empty set, regression → a new
-   rule/target appears).
+   tracking (rather than fixing right away), use the status-aware helpers so
+   a crash, rejected config, or inconclusive run can never satisfy the pin:
+   - `battery::run_and_expect_findings(binary, scenario, &[(rule, target,
+     detail_needle)])` pins each expected finding by rule, target, and a
+     short detail phrase, and rejects unexpected gating findings.
+   - `battery::run_and_expect_scoped_findings` with
+     `ExpectFinding::new(report::Rule::LogError, justification).target(...)
+     .first_frame_in(...).times(...)` adds phase and occurrence-count
+     scoping.
+   If you assert on `battery::run(...)` directly, check `report.status` is
+   the expected `Pass`/`GameFailure` before comparing
+   `violation_rules()`/`violation_pairs()`: those accessors only inspect
+   violation rows and would also match a crashed or inconclusive report.
+   The test passes while the known finding is present and fails when it
+   changes (fixed → missing expectation, regression → a new gating
+   finding, unavailable evidence → status check fails).
 
 See [handle a rejected scenario](how-to-handle-a-rejected-scenario.md) if the failure
 is at scenario load instead.

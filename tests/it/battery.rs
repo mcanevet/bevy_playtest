@@ -1013,6 +1013,21 @@ fn battery_rerun_command_is_executable_after_cleanup() {
         rerun.contains("XDG_STATE_HOME="),
         "rerun must restore fresh XDG state isolation: {rerun}"
     );
+    let rerun_scenario =
+        std::path::PathBuf::from(parse_rerun_env(&rerun, "BEVY_PLAYTEST_SCENARIO"));
+    // This test constructs the scenario directory manually. Delete it
+    // before rerunning to pin the durable-copy lifecycle for ordinary
+    // (non-duration) runs.
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(
+        rerun_scenario.is_file(),
+        "persisted ordinary scenario must survive caller temp cleanup: {}",
+        rerun_scenario.display()
+    );
+    assert_ne!(
+        rerun_scenario, scenario_path,
+        "ordinary rerun must target the persisted scenario copy"
+    );
 
     // Execute the pasted command inside an outer shell that prints its
     // status afterward: the rerun must not exit that outer shell (it is
@@ -1052,7 +1067,6 @@ fn battery_rerun_command_is_executable_after_cleanup() {
     if let Some(parent) = report_path.parent() {
         let _ = std::fs::remove_dir_all(parent);
     }
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Duration-overridden battery runs materialize a resolved scenario

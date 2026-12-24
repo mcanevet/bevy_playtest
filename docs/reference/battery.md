@@ -118,9 +118,12 @@ The battery parent owns the supervision boundary for every child:
   the battery parent from durable inputs, not from the throwaway run
   directory. It runs in the original working directory and allocates fresh
   temporary `HOME` and XDG data/config/cache/state directories on every
-  invocation. A duration-overridden scenario variant is persisted under
-  `target/bevy_playtest/rerun-*/scenario.json`; the report destination is a
-  durable path whose parent is created when the rerun runs. Plus
+  invocation. A readable file scenario (including a duration-overridden
+  variant) is persisted under `target/bevy_playtest/rerun-*/scenario.json`
+  so the rerun survives deletion of the caller's temporary scenario; if the
+  source cannot be read, the rerun keeps pointing at the original path. The
+  report destination is a durable path whose parent is created when the rerun
+  runs. Plus
   seed/params/source-scan/determinism-shim variables and the original asset
   and manifest root variables are restored. The command runs in a subshell
   (so it returns to your shell with the child's exit status) and strips

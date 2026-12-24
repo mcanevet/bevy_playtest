@@ -802,8 +802,9 @@ pub(crate) fn run_with_duration(
     }
 
     // The rerun command recreates fresh profile directories on demand.
-    // Only materialized duration variants need a durable directory here;
-    // ordinary runs retain no rerun workspace.
+    // A durable scenario copy is written here so the rerun remains
+    // runnable even if the caller's scenario was temporary; builtin
+    // literals need no file.
     let rerun_dir = unique_rerun_dir();
     struct RerunDirGuard {
         path: std::path::PathBuf,
@@ -821,9 +822,26 @@ pub(crate) fn run_with_duration(
 
     let mut scenario_arg = config.scenario.clone();
 
-    // The duration applies LAST, on top of the scenario chosen above,
-    // via a durable variant file so the printed rerun remains runnable
-    // after cleanup.
+    // Persist the effective scenario beside the rerun report so the
+    // printed rerun remains runnable after the caller deletes a
+    // temporary scenario file. The duration applies LAST, on top of the
+    // chosen scenario, into the same durable copy.
+    let persist_scenario = |rerun_dir: &std::path::Path,
+                            rerun_guard: &mut Option<RerunDirGuard>,
+                            path: &std::path::Path,
+                            json: &str,
+                            what: &str|
+     -> Result<(), BatteryError> {
+        std::fs::create_dir_all(rerun_dir)
+            .map_err(|e| BatteryError::Spawn(format!("cannot create rerun artifact dir: {e}")))?;
+        *rerun_guard = Some(RerunDirGuard {
+            path: rerun_dir.to_path_buf(),
+            keep: false,
+        });
+        std::fs::write(path, json)
+            .map_err(|e| BatteryError::Spawn(format!("write scenario {what}: {e}")))
+    };
+    let rerun_scenario_path = rerun_dir.join("scenario.json");
     if let Some(duration_s) = duration_s {
         let mut scenario = if scenario_arg == BUILTIN_BATTERY {
             crate::plugin::battery_scenario()
@@ -838,18 +856,27 @@ pub(crate) fn run_with_duration(
         if duration_s.is_finite() && duration_s > 0.0 {
             scenario.liveness.timeout_s = scenario.liveness.timeout_s.min(duration_s);
         }
-        std::fs::create_dir_all(&rerun_dir)
-            .map_err(|e| BatteryError::Spawn(format!("cannot create rerun artifact dir: {e}")))?;
-        rerun_guard = Some(RerunDirGuard {
-            path: rerun_dir.clone(),
-            keep: false,
-        });
-        let path = rerun_dir.join("scenario.json");
         let json = serde_json::to_string_pretty(&scenario)
             .map_err(|e| BatteryError::Spawn(format!("serialize scenario variant: {e}")))?;
-        std::fs::write(&path, json)
-            .map_err(|e| BatteryError::Spawn(format!("write scenario variant: {e}")))?;
-        scenario_arg = path.to_string_lossy().into_owned();
+        persist_scenario(
+            &rerun_dir,
+            &mut rerun_guard,
+            &rerun_scenario_path,
+            &json,
+            "variant",
+        )?;
+        scenario_arg = rerun_scenario_path.to_string_lossy().into_owned();
+    } else if scenario_arg != BUILTIN_BATTERY && scenario_arg != crate::plugin::SMOKE_LITERAL {
+        if let Ok(json) = std::fs::read_to_string(&scenario_arg) {
+            persist_scenario(
+                &rerun_dir,
+                &mut rerun_guard,
+                &rerun_scenario_path,
+                &json,
+                "copy",
+            )?;
+            scenario_arg = rerun_scenario_path.to_string_lossy().into_owned();
+        }
     }
 
     let mut cmd = std::process::Command::new(&config.binary);

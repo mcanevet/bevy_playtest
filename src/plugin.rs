@@ -12,7 +12,8 @@
 //! - 1: GameFailure (gating violations, missed deadline)
 //! - 2: Crash (panic or abnormal child death)
 //! - 3: ConfigRejected (unreadable scenario, invalid env value)
-//! - 4: Inconclusive (currently: missing readiness / settle prelude timeout)
+//! - 4: Inconclusive (missing readiness, or lost evidence such as log
+//!   capture unavailable or dropped capture events)
 //!
 //! A report is written on every exit path the takeover controls; a
 //! child that dies without one is classified by the parent.
@@ -58,9 +59,9 @@ use bevy_app::prelude::*;
 pub const ENV_SCENARIO: &str = "BEVY_PLAYTEST_SCENARIO";
 /// Optional report output path (default: `<scenario>.report.json`).
 pub const ENV_REPORT: &str = "BEVY_PLAYTEST_REPORT";
-/// Set: assert headlessness even without a scenario. When set, the
-/// plugin (added after DefaultPlugins) replaces winit's runner with a
-/// schedule loop so no window opens and no display is needed.
+/// Set: assert headlessness even without a scenario. No runner swap is
+/// installed in this mode: if `WinitPlugin` is present the run is
+/// rejected with exit code 3 instead of opening a window.
 pub const ENV_HEADLESS: &str = "BEVY_PLAYTEST_HEADLESS";
 /// Optional seed override (takeover runs): when set, overrides the
 /// loaded scenario's `bot.seed` — including the built-in literals —
@@ -417,18 +418,12 @@ fn read_env_config() -> Result<Takeover, String> {
     }))
 }
 
-/// Replace the app's runner with the playtest takeover.
+/// Reject a headless-assert run that would open a window.
 ///
-/// [`run_scenario`] owns the tick loop, so the takeover replaces
-/// `App::run` semantics entirely rather than running as a system
-/// inside the app's own schedule: winit's (or any other) runner is
-/// swapped out before it can drive a single frame, the scenario drains
-/// to completion under `run_scenario`'s loop, then the process exits.
-/// Headless-assert contract: with only [`ENV_HEADLESS`] set there is
-/// no runner swap, so a `WinitPlugin` present at build time means the
-/// app WILL open a window. Refuse loudly instead (the documented
-/// correct plugin order — groups before PlaytestPlugin — is exactly
-/// when this detection is reliable).
+/// With only [`ENV_HEADLESS`] set there is no runner swap, so a
+/// `WinitPlugin` present at build time means the app WILL open a window.
+/// Refuse loudly instead (the documented correct plugin order — groups
+/// before PlaytestPlugin — is exactly when this detection is reliable).
 #[cfg(feature = "takeover")]
 fn assert_headless(app: &App) {
     if app.is_plugin_added::<bevy_winit::WinitPlugin>() {
@@ -455,10 +450,9 @@ fn assert_headless(app: &App) {
 fn assert_headless(_app: &App) {}
 
 fn take_over(app: &mut App, config: TakeoverConfig) {
-    // Register the derived-consistency opt-out marker: like the other
-    // takeover-only mutations below, the game world only pays for
-    // harness vocabulary when a harness run is actually happening —
-    // the inert plugin adds no registry entries.
+    // Replace the app's runner so winit (or any other) cannot drive a
+    // frame: `run_scenario` owns the tick loop, drains to completion,
+    // then the process exits.
     // Silence game audio for the run. Audio keeps working (sinks are
     // still created and played, so games that inspect their audio
     // behave as usual); only the output volume is zero. Bevy multiplies

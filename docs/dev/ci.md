@@ -32,7 +32,7 @@ Jobs (all must pass for the `ci` aggregator):
   (`explorer::explorer_reaches_every_screen_and_reports_it`), the required
   UI-surface representative
   (`ui_surface::ui_tests::buttons_are_enumerated_with_geometry_and_labels`),
-  and the B-item regressions. The remaining explorer suites,
+  and the remaining core regression suites. The remaining explorer suites,
   `entities_on_screen`, capture/GPU suites, tooling
   `benchmark`/`evaluation`/`sweep` unit tests, and that crash-prone surface
   lib test are excluded by the nextest filter and run in `scheduled.yml`.
@@ -56,10 +56,16 @@ reports/summaries, scheduled nextest logs, and the flagless breakout log.
 Capture pixel dumps/temp files are not uploaded; only reports/summaries and
 logs are retained.
 
-- `non-core-tests` — full explorer suites, capture/GPU content, remaining
-  UI-surface tests, `entities_on_screen`, tooling
-  `benchmark`/`evaluation`/`sweep` unit tests, and
-  `input::surface::tests::on_screen_sprites_are_hittable_for_clicks_and_drags`.
+- `non-core-tests` — targeted `--all-features` library and integration
+  test suites selected by a nextest filter: full explorer suites, capture/GPU
+  content, remaining UI-surface tests, `entities_on_screen`, tooling
+  `benchmark`/`evaluation`/`sweep` unit tests,
+  `input::surface::tests::on_screen_sprites_are_hittable_for_clicks_and_drags`,
+  and explicitly named screen-gated discovery unit tests
+  (`discovery::capture_rig::tests` and
+  `discovery::captures::event_resolution_tests`). This lane is filter-based:
+  new non-core test modules must be added explicitly. Some selected suites
+  also have dedicated feature-specific runs in `quarantined-features`.
 - `feature-compatibility` — `--all-features` clippy, rustdoc and tooling
   compile checks. Keeps quarantined feature combinations warning-clean without
   putting them in the required blocking path.
@@ -68,10 +74,10 @@ logs are retained.
   labelled `thetawave_journey` trio, the flagless breakout UX pin, the
   synthetic-journey unrelated-ERROR regression variant, and the dedicated
   **Thetawave real-game journey trio (non-required pilot)** step. That
-  step runs the amended PR6 reference-game controls on thetawave's real
+  step runs the reference-game pilot controls on thetawave's real
   entry and movement systems (`PlaytestProgress` numeric witness), with
   its log uploaded as `scheduled-thetawave-trio.log`. It is non-required:
-  the owner-game rollout / required owner trio remains deferred (PR13).
+  the owner-game rollout and required owner trio remain deferred.
 - `quarantined-features` — builds the default/core configuration to
   confirm it excludes quarantined features, builds the explicit opt-in
   combinations (`ensure`, `minimize`, `takeover,screen`), and runs the

@@ -19,8 +19,9 @@ machine-readable report.
 
 - Runs a Bevy game headless and in-process
 - Drives it with the seeded explorer bot or a scripted key/mouse schedule
-- Watches for: NaN/finite transforms, entities leaving bounds,
-  a frozen world, panics, ERROR logs
+- Gates on: NaN/finite transforms, declared bounds/invariants, panics,
+  ERROR logs; reports runaway-geometry and frozen-world heuristics as
+  non-gating diagnostics
 - Emits JSON and JUnit XML reports; anything it can't genuinely check
   fails at load instead of passing silently (see
   [why never a vacuous pass](explanation/why-never-a-vacuous-pass.md))
