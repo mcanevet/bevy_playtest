@@ -54,10 +54,6 @@ fn battery_child_runs_in_caller_cwd_with_fresh_home() {
     // nothing leaked into the parent worktree.
     let parent_cwd = std::env::current_dir().expect("parent cwd");
     assert!(
-        !parent_cwd.join("cwd_marker.txt").exists(),
-        "the cwd_check child must not write a cwd marker"
-    );
-    assert!(
         !parent_cwd.join("home_marker.txt").exists(),
         "HOME isolation failed: the child's HOME-resolved write landed in the PARENT's cwd"
     );

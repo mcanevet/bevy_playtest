@@ -1,7 +1,8 @@
 //! Cwd/HOME check child for the battery regression tests
 //! (tests/it/battery.rs). It verifies the worktree-default contract:
-//! the child runs in the caller's working directory, gets fresh HOME
-//! and XDG directories, and can still read `./Cargo.toml`.
+//! under `cargo test`, the child runs in the package directory
+//! (`CARGO_MANIFEST_DIR`), gets fresh HOME and XDG directories, and can
+//! still read `./Cargo.toml`.
 //!
 //! Deliberately NOT an App run (same rationale as
 //! `takeover_demo_noop`): the test observes WHERE the child writes,
@@ -21,8 +22,8 @@ fn main() {
     let repo_real = std::fs::canonicalize(&*repo_dir).expect("canonicalize CARGO_MANIFEST_DIR");
     if cwd_real != repo_real {
         eprintln!(
-            "cwd_check FAILED: child cwd ({cwd:?}) is not the caller package dir ({repo_dir:?}); \
-             the battery must run children in the caller's worktree"
+            "cwd_check FAILED: child cwd ({cwd:?}) is not the package dir ({repo_dir:?}); \
+             the battery must inherit the caller's working directory"
         );
         std::process::exit(2);
     }

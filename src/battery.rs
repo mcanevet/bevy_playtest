@@ -800,7 +800,7 @@ pub(crate) fn run_with_duration(
 
     // The rerun command recreates fresh profile directories on demand.
     // Only materialized duration variants need a durable directory here;
-    // ordinary runs retain no workspace mirror.
+    // ordinary runs retain no rerun workspace.
     let rerun_dir = unique_rerun_dir();
     struct RerunDirGuard {
         path: std::path::PathBuf,
