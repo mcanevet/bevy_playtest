@@ -123,6 +123,17 @@ until the full 20-seed workflow dispatch run is done and its combined
 reports are committed separately. PR runs use the quick 2-seed path (same
 shape as `evaluate.yml`) and upload artifacts only.
 
+`baseline/demon_stack.json` still reflects a snapshot that predates the
+newer `demon_stack` bugs/scenarios (`solve_record_never_written`,
+`aura_motion_blend_inverted`), so those have no baseline measurement yet.
+More generally, some current manifest bugs/scenarios are absent from the
+committed baselines until the full `workflow_dispatch` run is regenerated.
+The historical 14/40 (10/35 excluding the litmus fixture) recall figure is
+attributed to revision 2b29995 and is not current recall. The v0.52
+validation evidence measures clean-control/false alarms, not detection
+recall; refreshing recall requires regenerating the baselines via the
+expensive `workflow_dispatch` benchmark run.
+
 ## Adding a planted bug
 
 1. Generate fixtures locally if needed: `./scripts/fetch_bevy_examples.sh`
