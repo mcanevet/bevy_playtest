@@ -328,6 +328,52 @@ fn settle_fail_is_terminal_in_both_signal_orderings() {
     }
 }
 
+/// A clean AppExit requested during the settle prelude is observed
+/// after the update, reported as informational `app_exit`, and stops
+/// the prelude with no recorded frames (only one prelude update runs).
+#[test]
+fn settle_clean_app_exit_stops_and_reports() {
+    let _slot = common::run_slot();
+    let mut app = se_app(false);
+    app.add_systems(
+        bevy_app::Startup,
+        |mut exit: MessageWriter<bevy_app::AppExit>| {
+            exit.write(bevy_app::AppExit::Success);
+        },
+    );
+    let scenario = se_scenario(r#""settle_assets": true"#);
+    let report = run_scenario(&mut app, &scenario).expect("run");
+    // No recorded frames ran, so the vacuity guard fires independently;
+    // the clean exit itself is informational rather than gating.
+    assert!(report.status.is_game_failure(), "{:?}", report.status);
+    assert!(
+        !report.violations.iter().any(|v| v.rule == "app_exit_error"),
+        "{:?}",
+        report.violations
+    );
+    let finding = report
+        .violations
+        .iter()
+        .find(|v| v.rule == "app_exit")
+        .expect("clean exit must be reported");
+    assert!(
+        finding.detail.contains("AppExit::Success"),
+        "{}",
+        finding.detail
+    );
+    assert!(finding.detail.contains("frame 0"), "{}", finding.detail);
+    assert_eq!(report.frame_count, 0);
+    let settle = report.settle.as_ref().expect("settle block present");
+    assert_eq!(settle.outcome, bevy_playtest::report::SettleResult::Exited);
+    assert!(!settle.via_hook);
+    assert_eq!(settle.updates, 1, "no prelude update may run after exit");
+    assert_eq!(
+        app.world().get_resource::<SeCounter>().unwrap().updates,
+        1,
+        "no app update may run after AppExit is observed"
+    );
+}
+
 /// An error AppExit requested during the settle prelude is observed
 /// after the update, gates as `app_exit_error`, and stops the prelude
 /// with no recorded frames.

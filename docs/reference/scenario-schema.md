@@ -1068,9 +1068,12 @@ member.
   observed at elapsed ≤ `window_s` fulfils; a fall reaching `drop`
   only at elapsed > `window_s` is late and fails. The window
   elapsing unserviced is the FINDING: ONE per unfulfilled arming,
-  the shortfall (`drop −` best observed fall) the signature.
-  Still-armed at run end with the window elapsed by the full-run
-  span is judged by the drain. Never-arming is CLEAN,
+  the shortfall (`drop −` best observed fall) the signature when
+  the drop was never reached by the deadline. A service that met
+  the drop only after the deadline is a late-service finding whose
+  detail names the elapsed time past the window rather than a
+  negative shortfall. Still-armed at run end with the window elapsed
+  by the full-run span is judged by the drain. Never-arming is CLEAN,
   no vacuity (nothing owed means nothing judged — the trigger-proof
   fixture's own doctrine). Foreign vocabulary is rejected at load:
   `check`/`value`/`tolerance` off response, plus the component-tier
@@ -1723,9 +1726,16 @@ recording until the GAME asserts readiness:
   is excluded from it. A game that
   never marks ready within the deadline fails LOUDLY with a GATING
   `settle_deadline` finding; a game that calls `fail` fails with a
-  GATING `settle_failed` finding naming the game's reason. There is no
-  silent pass: the outcome also lands in the report's `settle` block
-  (see the report reference).
+  GATING `settle_failed` finding naming the game's reason. Failure is
+  terminal and first-reason-wins: once `fail` is called a later
+  `mark_ready` cannot clear it, a later `fail` keeps the first reason,
+  and a `fail` after `mark_ready` still fails. A game that requests an
+  `AppExit` during the prelude stops the prelude with the report's
+  `settle` outcome `exited` and no recorded frames: a clean exit is the
+  informational `app_exit` finding, an error exit is the GATING
+  `app_exit_error` finding (see [Application exit](#application-exit-app_exit--app_exit_error)).
+  There is no silent pass: the outcome also lands in the report's
+  `settle` block (see the report reference).
 
 Hard rejects (each has a lint twin):
 - `settle_assets: true` with `simulated_time: false` — the zero-delta
@@ -1797,6 +1807,31 @@ Document-only limitations (allowed, no rejection):
   production game behavior must never depend on it. Both it and
   `PlaytestSettleReady` are `bevy_playtest::` types: invisible to the
   state digest and capability census.
+
+## Application exit (`app_exit` / `app_exit_error`)
+
+The driver observes Bevy's `AppExit` message after every settle or
+recorded `app.update()` and stops updating the app immediately (the
+exiting update's frame is still observed and judged for recorded runs):
+
+- `AppExit::Success` records the INFORMATIONAL `app_exit` finding
+  (never gating, never escalated by `strict_warnings`) and stops the
+  app. In a recorded run the scenario ends early — with fewer frames
+  than `duration_s` requested — and the verdict comes from the evidence
+  gathered so far. Because clean exit does not gate, it can produce a
+  PASS with an incomplete window: invariants/windows, eventually
+  deadlines or progress/liveness windows that never elapsed are not
+  judged, and later frames never run. A clean exit before the scenario
+  has exercised those checks is therefore a false-pass risk, not proof
+  that the skipped windows held.
+- `AppExit::Error(code)` records the GATING `app_exit_error` finding
+  naming the code and stops the app, so an error exit cannot end in a
+  misleading Pass.
+- During the `settle_assets` prelude the same policy applies: the
+  prelude stops before recorded frame 0 with `settle` outcome `exited`
+  (and no recorded frames); `app_exit` stays informational while
+  `app_exit_error` gates the run. Other gating prelude findings (e.g.
+  prelude error logs) are preserved alongside it.
 
 ## Informational consistency oracles
 

@@ -102,8 +102,10 @@ pub struct PlaytestSettleReady {
 impl PlaytestSettleReady {
     /// Game-side signal: my world is constituted; settle may end.
     /// Inserts the resource if absent (inert non-settle runs stay
-    /// harmless). Idempotent: re-marking is a no-op. Never overrides a
-    /// failure: once [`Self::fail`] fired, failure is terminal.
+    /// harmless). Idempotent: re-marking is a no-op. Failure always
+    /// wins over readiness regardless of ordering: a call after
+    /// [`Self::fail`] cannot clear the terminal failure, and a
+    /// subsequent [`Self::fail`] still overrides an earlier ready.
     pub fn mark_ready(world: &mut bevy_ecs::prelude::World) {
         Self::insert_marked(world);
         let mut hook = world.resource_mut::<Self>();
@@ -114,9 +116,11 @@ impl PlaytestSettleReady {
 
     /// Game-side signal: loading failed. `reason` names the failure
     /// (e.g. the asset path); it becomes the `settle_failed` finding
-    /// detail verbatim. Failure is terminal for the settle phase: it
-    /// overrides readiness and a later `mark_ready` cannot clear it.
-    /// A repeated failure keeps the first reason.
+    /// detail verbatim. Failure is terminal for the settle phase and
+    /// wins over readiness in both signal orders: a later
+    /// [`Self::mark_ready`] cannot clear it, and `fail` after
+    /// `mark_ready` still fails. First failure reason wins: a
+    /// repeated `fail` keeps the first reason.
     pub fn fail(world: &mut bevy_ecs::prelude::World, reason: impl Into<String>) {
         Self::insert_marked(world);
         let mut hook = world.resource_mut::<Self>();

@@ -1039,7 +1039,7 @@ fn record_app_exit(app: &mut App, exit: bevy_app::AppExit, frame: u64) {
             Rule::AppExit,
             "app",
             format!(
-                "the game requested a clean application exit                  (AppExit::Success) at frame {frame}; the driver stopped                  updating the app"
+                "the game requested a clean application exit (AppExit::Success) at frame {frame}; the driver stopped updating the app"
             ),
             frame,
         ),
@@ -1047,7 +1047,7 @@ fn record_app_exit(app: &mut App, exit: bevy_app::AppExit, frame: u64) {
             Rule::AppExitError,
             "app",
             format!(
-                "the game requested an error application exit                  (AppExit::Error({})) at frame {frame}; the driver stopped                  updating the app",
+                "the game requested an error application exit (AppExit::Error({})) at frame {frame}; the driver stopped updating the app",
                 code.get()
             ),
             frame,
@@ -1909,7 +1909,9 @@ impl<'a> RunCtx<'a> {
         let _ = i;
         // Seed application: AFTER the i=0 update returns (post-Startup)
         // and BEFORE tick 1 is driven or scored. This is the one-line
-        // control-flow difference between frame 0 and tick 1. Patch
+        // control-flow difference between frame 0 and tick 1. Skipped
+        // when frame 0 observed an AppExit (the driver stops instead
+        // of mutating the world after exit, matching the prelude). Patch
         // zero-select is the ONE
         // apply-time rejection: temporal
         // atomicity — the abort lands before any scored frame,
@@ -1921,7 +1923,7 @@ impl<'a> RunCtx<'a> {
         // settle) — so this branch does not fire there, and
         // recorded frame 0 is the first POST-settle tick.
         #[cfg(feature = "ensure")]
-        if i == 0 && *ensure_pending {
+        if i == 0 && *ensure_pending && !*app_exited {
             *ensure_pending = false;
             match apply_ensure_plan(
                 app,

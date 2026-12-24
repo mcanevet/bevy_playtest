@@ -11,11 +11,12 @@ use super::*;
 /// flags.
 #[derive(Resource, Default)]
 pub(crate) struct PairwiseBookkeeping {
-    /// Invariant name → the selector resolved AND a pair was
-    /// enumerable in at least one observed frame (≥2 checkable
-    /// entities: fewer can never violate). Otherwise the invariant
-    /// is vacuous — a pairwise rule with nothing to pairwise
-    /// proves nothing.
+    /// Invariant name → the selector resolved AND at least one
+    /// eligible pair was compared in an observed frame (≥2 checkable
+    /// entities AND a pair surviving `cross_population_only`
+    /// filtering: fewer entities or zero eligible pairs can never
+    /// violate). Otherwise the invariant is vacuous — a pairwise
+    /// rule with nothing to pairwise proves nothing.
     pub matched: std::collections::HashSet<String>,
     /// Invariant name → a resolution/config failure was seen during
     /// the run (already reported as `oracle_error`); the audit
@@ -400,9 +401,9 @@ fn apply_pw_outcome(
         book.matched.insert(inv.name.clone());
     }
     // Held-trace workload fold: judged frames and pair-judgments.
-    // Only pairable frames count (a frame without two checkable
-    // entities judged nothing — mirroring the flat tiers'
-    // "judged something" semantics).
+    // Only pairable frames count (a frame without an eligible pair
+    // after cross_population_only filtering judged nothing —
+    // mirroring the flat tiers' "judged something" semantics).
     if outcome.pairable {
         let n = outcome.checkable_count as u64;
         let stats = book.episode_stats.entry(inv.name.clone()).or_default();

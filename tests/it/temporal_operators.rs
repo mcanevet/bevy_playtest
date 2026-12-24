@@ -252,7 +252,16 @@ fn response_late_service_after_clock_jump_fails() {
         .iter()
         .find(|v| v.rule == "response")
         .expect("late service must produce a response finding");
-    assert!(finding.detail.contains("shortfall"), "{}", finding.detail);
+    assert!(
+        finding.detail.contains("late service") && finding.detail.contains("elapsed 4.000"),
+        "{}",
+        finding.detail
+    );
+    assert!(
+        !finding.detail.contains("shortfall"),
+        "late service must not report a (negative) shortfall: {}",
+        finding.detail
+    );
 }
 
 /// A frozen driver clock never elapses the window: the open

@@ -448,13 +448,24 @@ fn t4_step(
                 machine.phase = T4Phase::ResponseIdle;
             } else if advance && elapsed >= window_s {
                 // Window elapsed unserviced (or serviced late):
-                // ONE finding, the shortfall the signature. The
-                // deadline check must precede serving: a drop
-                // observed after `window_s` is not timely.
-                let shortfall = drop - *best_fall;
-                violations.report(
-                    crate::rules::Rule::Response,
-                    &inv.name,
+                // ONE finding. The deadline check must precede
+                // serving: a drop observed after `window_s` is not
+                // timely. An unserviced arming's signature is the
+                // shortfall; a late service met the drop after the
+                // deadline and reports the late elapsed instead
+                // (never a negative shortfall).
+                let detail = if *best_fall >= drop {
+                    format!(
+                        "{resource_label} rose above arm_above \
+                         {arm_above:.3} (armed at {armed_value:.3}) but \
+                         fell {fall:.3} of the required {drop:.3} only \
+                         after window {window_s:.3} elapsed (elapsed \
+                         {elapsed:.3}) — late service; armed demand was \
+                         not serviced in time (driver: {driver_label})",
+                        fall = *best_fall,
+                    )
+                } else {
+                    let shortfall = drop - *best_fall;
                     format!(
                         "{resource_label} rose above arm_above \
                          {arm_above:.3} (armed at {armed_value:.3}) but \
@@ -463,9 +474,9 @@ fn t4_step(
                          {shortfall:.3}) — armed demand was not serviced \
                          in time (driver: {driver_label})",
                         fall = *best_fall,
-                    ),
-                    frame,
-                );
+                    )
+                };
+                violations.report(crate::rules::Rule::Response, &inv.name, detail, frame);
                 machine.phase = T4Phase::ResponseIdle;
             }
             // Else: obligation open, window not yet
