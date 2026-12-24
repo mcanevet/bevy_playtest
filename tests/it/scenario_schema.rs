@@ -493,6 +493,72 @@ fn pairwise_separation_requires_a_soak_window() {
 }
 
 #[test]
+fn min_distance_and_cross_population_only_reject_on_non_pairwise_rules() {
+    for rule in [
+        "nodes_in_bounds",
+        "component_check",
+        "resource_check",
+        "stagnant_resource",
+        "tracks",
+        "response",
+        "dangling_entity_ref",
+    ] {
+        let mut json = minimal_scenario("explorer");
+        json["invariants"] = serde_json::json!([{
+            "name": "foreign",
+            "rule": rule,
+            "min_distance": 0.5,
+            "cross_population_only": true,
+        }]);
+        let errs = lint_errors(json);
+        assert!(
+            errs.iter().any(|e| {
+                e.contains("'min_distance'")
+                    && e.contains("'cross_population_only'")
+                    && e.contains("not supported by")
+                    && e.contains("pairwise_separation only")
+            }),
+            "{rule}: {errs:?}"
+        );
+    }
+}
+
+#[test]
+fn driver_units_per_second_and_bounds_reject_on_wrong_rules() {
+    let mut json = minimal_scenario("explorer");
+    json["invariants"] = serde_json::json!([{
+        "name": "bounds",
+        "rule": "nodes_in_bounds",
+        "driver_units_per_second": 10.0,
+    }]);
+    let errs = lint_errors(json);
+    assert!(
+        errs.iter().any(|e| {
+            e.contains("'driver_units_per_second'")
+                && e.contains("not supported by nodes_in_bounds")
+        }),
+        "{errs:?}"
+    );
+
+    let mut json = minimal_scenario("explorer");
+    json["invariants"] = serde_json::json!([{
+        "name": "tracks_bounds",
+        "rule": "tracks",
+        "leader_selector": { "with_component": { "name": "Leader" } },
+        "follower_selector": { "with_component": { "name": "Follower" } },
+        "leader_path": "translation.x",
+        "follower_path": "translation.x",
+        "tolerance": 0.1,
+        "min_x": -1.0,
+    }]);
+    let errs = lint_errors(json);
+    assert!(
+        errs.iter().any(|e| e.contains("bounds")),
+        "bounds on tracks must reject: {errs:?}"
+    );
+}
+
+#[test]
 fn pairwise_separation_rejects_foreign_fields() {
     // Rule-exclusive fields silently accepted = the reserved-field
     // hole the schema lint exists to close.

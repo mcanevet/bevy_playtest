@@ -62,9 +62,9 @@ pub(super) fn check(scenario: &Scenario, rule: &Invariant, errors: &mut Vec<Scen
             rule.name, rule.rule
         )));
     }
-    if rule.min_distance.is_some() || rule.eventually_s.is_some() {
+    if rule.eventually_s.is_some() {
         errors.push(ScenarioError::Rejected(format!(
-            "invariant '{}': {} does not use min_distance/eventually_s \
+            "invariant '{}': {} does not use eventually_s \
              — the L4 temporal operator is a resource-leaf episode \
              rule; the author's knobs are the operator fields plus \
              the window/driver grammar",

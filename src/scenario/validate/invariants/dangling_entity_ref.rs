@@ -28,9 +28,6 @@ pub(super) fn check(rule: &Invariant, errors: &mut Vec<ScenarioError>) {
     if rule.target_selector.is_some() {
         foreign.push("'target_selector'");
     }
-    if rule.cross_population_only.is_some() {
-        foreign.push("'cross_population_only'");
-    }
     if rule.leader_selector.is_some() {
         foreign.push("'leader_selector'");
     }
@@ -52,9 +49,6 @@ pub(super) fn check(rule: &Invariant, errors: &mut Vec<ScenarioError>) {
     {
         foreign.push("'min_x/min_y/min_z/max_x/max_y/max_z'");
     }
-    if rule.min_distance.is_some() {
-        foreign.push("'min_distance'");
-    }
     if rule.tolerance.is_some() {
         foreign.push("'tolerance'");
     }
@@ -69,9 +63,6 @@ pub(super) fn check(rule: &Invariant, errors: &mut Vec<ScenarioError>) {
     }
     if rule.driver_path.is_some() {
         foreign.push("'driver_path'");
-    }
-    if rule.driver_units_per_second.is_some() {
-        foreign.push("'driver_units_per_second'");
     }
     if rule.arm_above.is_some() {
         foreign.push("'arm_above'");

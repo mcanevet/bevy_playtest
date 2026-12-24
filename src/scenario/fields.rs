@@ -20,12 +20,23 @@ const OWNED: &[(&str, &[R])] = &[
     // tolerance is shared grammar: tracks' agreement band.
     ("tolerance", &[R::Tracks]),
     ("spatial_frame", &[R::PairwiseSeparation]),
+    ("min_distance", &[R::PairwiseSeparation]),
+    ("cross_population_only", &[R::PairwiseSeparation]),
     ("arm_above", &[R::Response]),
     ("drop", &[R::Response]),
     ("leader_selector", &[R::Tracks]),
     ("follower_selector", &[R::Tracks]),
     ("leader_path", &[R::Tracks]),
     ("follower_path", &[R::Tracks]),
+    (
+        "driver_units_per_second",
+        &[
+            R::StagnantResource,
+            R::PairwiseSeparation,
+            R::Response,
+            R::Tracks,
+        ],
+    ),
 ];
 
 /// Whether `inv` sets the field named `field` (a name from [`OWNED`]).
@@ -33,12 +44,15 @@ fn is_set(inv: &Invariant, field: &str) -> bool {
     match field {
         "tolerance" => inv.tolerance.is_some(),
         "spatial_frame" => inv.spatial_frame.is_some(),
+        "min_distance" => inv.min_distance.is_some(),
+        "cross_population_only" => inv.cross_population_only.is_some(),
         "arm_above" => inv.arm_above.is_some(),
         "drop" => inv.drop_amount.is_some(),
         "leader_selector" => inv.leader_selector.is_some(),
         "follower_selector" => inv.follower_selector.is_some(),
         "leader_path" => inv.leader_path.is_some(),
         "follower_path" => inv.follower_path.is_some(),
+        "driver_units_per_second" => inv.driver_units_per_second.is_some(),
         _ => unreachable!("field {field} is not in OWNED"),
     }
 }
@@ -103,6 +117,35 @@ mod tests {
         .unwrap();
         for (field, _) in OWNED {
             assert!(!is_set(&inv, field));
+        }
+    }
+
+    #[test]
+    fn pairwise_only_fields_reject_on_every_other_rule() {
+        for rule in [
+            R::NodesInBounds,
+            R::ComponentCheck,
+            R::ResourceCheck,
+            R::StagnantResource,
+            R::Tracks,
+            R::Response,
+            R::DanglingEntityRef,
+        ] {
+            let inv: Invariant = serde_json::from_value(serde_json::json!({
+                "name": "t",
+                "rule": rule.to_string(),
+                "min_distance": 0.5,
+                "cross_population_only": true,
+            }))
+            .unwrap();
+            let errs = foreign_field_errors(&inv);
+            assert_eq!(errs.len(), 1, "{rule}: {errs:?}");
+            assert!(
+                errs[0].contains("'min_distance'")
+                    && errs[0].contains("'cross_population_only'")
+                    && errs[0].contains("pairwise_separation only"),
+                "{rule}: {errs:?}"
+            );
         }
     }
 

@@ -186,19 +186,23 @@ pub(super) fn check(scenario: &Scenario, rule: &Invariant, errors: &mut Vec<Scen
         || rule.target_selector.is_some()
         || rule.arm_above.is_some()
         || rule.drop_amount.is_some()
-        || rule.min_distance.is_some()
+        || rule.min_x.is_some()
+        || rule.max_x.is_some()
+        || rule.min_y.is_some()
+        || rule.max_y.is_some()
+        || rule.min_z.is_some()
+        || rule.max_z.is_some()
     {
         errors.push(ScenarioError::Rejected(format!(
             "invariant '{}': tracks does not use the \
              resource/predicate/bounds/anchor/L4 vocabulary \
              (resource, path, check, value, target_selector, \
-             anchor_selector, anchor_half_extents, must_stay, \
+             bounds, anchor_selector, anchor_half_extents, must_stay, \
              arm_above, drop, signal_path, restore_to, \
-             min_distance, grace_frames, \
-             exclude_components) — its authoring surface is \
-             leader_selector, follower_selector, leader_path, \
-             follower_path, tolerance, window_s and the driver \
-             triple",
+             grace_frames, exclude_components) — its authoring \
+             surface is leader_selector, follower_selector, \
+             leader_path, follower_path, tolerance, window_s and \
+             the driver triple",
             rule.name
         )));
     }
