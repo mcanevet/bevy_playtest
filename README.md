@@ -226,19 +226,15 @@ validated against the current grammar in CI, so those examples
 cannot rot silently.
 
 The committed [oracle benchmark](benchmark/README.md) is historical:
-revision 2b29995 baseline snapshot, archived fixtures. 14/40 planted
-mutations produced a qualifying gating finding; 10/35 excluding the
-harness's own litmus fixture. Not a measure of current sensitivity or of
-false-alarm probability on other games. Current benchmark manifests contain
-42 bugs; `demon_stack` has two newer bugs/scenarios
-(`solve_record_never_written`, `aura_motion_blend_inverted`) with no
-baseline measurement yet because `benchmark/baseline/demon_stack.json`
-still reflects the older 5-bug battery snapshot. The v0.52 external-game
-validation evidence measures clean-control/false alarms only; detection
-recall remains historical and needs benchmark regeneration via the
-expensive `workflow_dispatch` workflow run. Missed bugs are classified
-(`exploration_gap`, `oracle_gap`, `indeterminate`, `error`) rather
-than hidden.
+its 14/40 (10/35 excluding the harness's own litmus fixture) recall
+figure is attributed to revision 2b29995, not to current behavior, and
+some current manifest bugs/scenarios have no baseline measurement yet.
+Not a measure of current sensitivity or of false-alarm probability on
+other games. The v0.52 external-game validation evidence measures
+clean-control/false alarms only; detection recall remains historical and
+needs benchmark regeneration via the expensive `workflow_dispatch`
+workflow run. See the [oracle benchmark](benchmark/README.md) for the
+durable evidence boundaries and missed-bug classifications.
 
 ## Going further
 

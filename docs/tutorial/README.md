@@ -175,9 +175,10 @@ reads, OS entropy, async/render threads, and unordered iteration are not
 controlled by the bot seed. The default scheduler makes no seed-based
 choices given the same observed state and history. On Linux the
 deterministic `getrandom` shim is opt-in (off by default; enable with
-`BEVY_PLAYTEST_DETRNG_ENABLE=1`), and even when enabled it only covers
-intercepted `getrandom` calls on the main thread, so an unchanged game can
-still produce a different verdict. The harness does not currently certify
+`BEVY_PLAYTEST_DETRNG_ENABLE=1`), and even when enabled determinism is
+guaranteed only for the main-thread `getrandom` sequence; other threads
+share a seeded stream whose interleaving can vary, so an unchanged game
+can still produce a different verdict. The harness does not currently certify
 determinism; see
 [deterministic boot](../reference/deterministic-boot.md) for causes and
 game-side fixes.
