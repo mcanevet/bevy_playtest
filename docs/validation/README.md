@@ -178,7 +178,7 @@ them (none are harness bugs):
   (`bevy_playtest = ["dep:bevy_playtest"]`) instead of the documented
   `playtest` feature, so the tutorial's manual step silently differs from
   what the tool produces (four recorded occurrences; every integration did
-  the same manual rename). A docs note is owed upstream in this repo.
+  the same manual rename). The README and tutorial now document this.
 - **Child `HOME` is already sandboxed by the harness** (at validation time:
   fresh cwd/HOME/XDG plus a read-through cwd mirror in `battery.rs`; the
   current battery runs in the caller's worktree with fresh HOME/XDG), so

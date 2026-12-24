@@ -98,6 +98,35 @@ fn rejected_scenario_returns_error_not_report() {
 }
 
 #[test]
+fn reusing_app_after_run_is_rejected() {
+    let _slot = common::run_slot();
+    let scenario: Scenario =
+        serde_json::from_str(r#"{"bot":{"type":"explorer","seed":7},"duration_s":0.1,"tps":60}"#)
+            .unwrap();
+    let mut app = minimal_app();
+    spawn_observable_entity(&mut app);
+
+    // A validation rejection happens before the app is consumed.
+    let invalid: Scenario =
+        serde_json::from_str(r#"{"bot":{"type":"explorer","seed":7},"duration_s":-1.0,"tps":60}"#)
+            .unwrap();
+    assert!(run_scenario(&mut app, &invalid).is_err());
+
+    let report = run_scenario(&mut app, &scenario).expect("first run succeeds");
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Pass);
+
+    let err = run_scenario(&mut app, &scenario).expect_err("app must be single-use");
+    assert!(
+        matches!(err, bevy_playtest::scenario::ScenarioError::Rejected(_)),
+        "got {err:?}"
+    );
+    assert!(
+        err.to_string().contains("fresh App"),
+        "error must explain the fresh-app requirement: {err}"
+    );
+}
+
+#[test]
 fn panicking_game_system_yields_crash_status_with_violation() {
     let _slot = common::run_slot();
     fn exploding_system() {
