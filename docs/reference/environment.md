@@ -30,8 +30,9 @@ child's environment and then sets the child-side variables explicitly:
 `BEVY_PLAYTEST_SCENARIO`, `BEVY_PLAYTEST_REPORT`, the optional seed and
 params overrides, the forwarded `BEVY_PLAYTEST_SOURCE_ROOT` /
 `BEVY_PLAYTEST_SOURCE_SCAN_DISABLE` knobs, and the determinism-shim
-seed and marker when the shim is opted in. It also isolates the child in a fresh throwaway cwd with a fresh
-`HOME` and fresh XDG data/config/cache save directory, supervises it
+seed and marker when the shim is opted in. It also gives the child fresh throwaway
+`HOME` and XDG data/config/cache/state directories while running in the caller's
+working directory like `cargo run` (checkout-relative writes persist), supervises it
 under one parent-owned deadline in its own Unix process group (killing
 the group so grandchildren are reaped), and retains only a capped tail
 of child stderr for diagnosis.

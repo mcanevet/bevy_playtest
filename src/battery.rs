@@ -94,12 +94,11 @@ fn forward_source_scan_env(
         match value {
             Some(v) => {
                 if key == crate::discovery::source_scan::ENV_SOURCE_ROOT {
-                    // The child is spawned with a throwaway cwd
-                    // (`cmd.current_dir(&child_cwd)`), so a relative
-                    // source root must be resolved against the caller's
-                    // cwd HERE, before forwarding, or the child would
-                    // scan a path relative to the temp dir. An empty
-                    // value means deliberate disable and stays verbatim.
+                    // Resolve a relative source root against the
+                    // caller's cwd HERE so the child receives an
+                    // unambiguous path even if its working directory
+                    // changes later. An empty value means deliberate
+                    // disable and stays verbatim.
                     let path = std::path::Path::new(v);
                     if !v.is_empty() && path.is_relative() {
                         if let Ok(cwd) = std::env::current_dir() {
@@ -236,13 +235,13 @@ impl StderrTee {
 /// Run one scenario against a game binary and return the parsed
 /// report. `scenario` is either a path to a scenario JSON file or the
 /// built-in literal [`BUILTIN_BATTERY`] (`"battery"`). The child runs
-/// in its own throwaway directory with `HOME` repointed at it (see
-/// [`run_with_config`] — note this blinds `~`-resolved READS to the
-/// throwaway dir, a deliberate determinism gain), inherits stdout,
-/// and its stderr is TEED — forwarded live (visible with
-/// `cargo test -- --nocapture`, though interleaving position can
-/// shift) and buffered so the failure path can diagnose the child's
-/// death (see [`BatteryError::GpuMissing`]).
+/// in the caller's current working directory (like `cargo run`) with
+/// fresh throwaway `HOME` and XDG directories (see [`run_with_config`]
+/// — checkout-relative writes persist and may affect later or parallel
+/// runs). It inherits stdout, and its stderr is TEED — forwarded live
+/// (visible with `cargo test -- --nocapture`, though interleaving
+/// position can shift) and buffered so the failure path can diagnose
+/// the child's death (see [`BatteryError::GpuMissing`]).
 pub fn run(binary: &str, scenario: &str) -> Result<PlaytestReport, BatteryError> {
     run_with_config(&BatteryConfig {
         binary: binary.to_string(),
@@ -547,9 +546,9 @@ fn battery_temp_dir_at(now: std::time::SystemTime) -> std::path::PathBuf {
     ))
 }
 
-/// A durable per-run directory for the rerun workspace. Unlike the
-/// throwaway run directory, this survives parent cleanup because the
-/// printed rerun command points at it.
+/// A durable per-run directory for small rerun artifacts (for example
+/// a materialized duration-variant scenario). Ordinary runs keep no
+/// workspace here.
 fn unique_rerun_dir() -> std::path::PathBuf {
     static RERUN_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let seq = RERUN_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -604,10 +603,7 @@ fn build_rerun_command(
     scenario_arg: &str,
     report_path: &std::path::Path,
     rerun_dir: &std::path::Path,
-    rerun_cwd: &std::path::Path,
-    data_dir: &std::path::Path,
-    config_dir: &std::path::Path,
-    cache_dir: &std::path::Path,
+    caller_cwd: &std::path::Path,
     env: &RerunEnv<'_>,
 ) -> String {
     let scenario =
@@ -619,17 +615,23 @@ fn build_rerun_command(
                 .into_owned()
         };
     let binary_path = absolute_path(std::path::Path::new(binary));
-    let rerun_cwd_text = rerun_cwd.to_string_lossy();
-    let mut command = format!("cd {} &&", shell_quote(&rerun_cwd_text));
+    let mut command = format!(
+        "d=$(mktemp -d) && mkdir -p \"$d/home\" \"$d/data\" \"$d/config\" \"$d/cache\" \"$d/state\" {} && cd {} && \
+         HOME=\"$d/home\" XDG_DATA_HOME=\"$d/data\" XDG_CONFIG_HOME=\"$d/config\" \
+         XDG_CACHE_HOME=\"$d/cache\" XDG_STATE_HOME=\"$d/state\"",
+        shell_quote(&rerun_dir.to_string_lossy()),
+        shell_quote(&caller_cwd.to_string_lossy()),
+    );
     let mut push_env = |key: &str, value: &str| {
         command.push_str(&format!(" {key}={}", shell_quote(value)));
     };
-    push_env("HOME", &rerun_cwd_text);
-    push_env("XDG_DATA_HOME", &data_dir.to_string_lossy());
-    push_env("XDG_CONFIG_HOME", &config_dir.to_string_lossy());
-    push_env("XDG_CACHE_HOME", &cache_dir.to_string_lossy());
     push_env(ENV_SCENARIO, &scenario);
     push_env(ENV_REPORT, &report_path.to_string_lossy());
+    for key in ["CARGO_MANIFEST_DIR", "BEVY_ASSET_ROOT"] {
+        if let Some(value) = std::env::var_os(key) {
+            push_env(key, &value.to_string_lossy());
+        }
+    }
     if let Some(seed) = env.seed_override {
         push_env(crate::plugin::ENV_SEED, &seed.to_string());
     }
@@ -656,7 +658,10 @@ fn build_rerun_command(
             &rerun_dir.join("detrng.marker").to_string_lossy(),
         );
     }
-    command.push_str(&format!(" {}", shell_quote(&binary_path.to_string_lossy())));
+    command.push_str(&format!(
+        " {}; rc=$?; [ -n \"$d\" ] && rm -rf \"$d\"; exit $rc",
+        shell_quote(&binary_path.to_string_lossy())
+    ));
     command
 }
 
@@ -754,9 +759,10 @@ pub(crate) fn run_with_duration(
     // stale PASS summary/report can never masquerade as this run's
     // outcome (including early failures and summary opt-out).
     cleanup_legacy_fixed_artifacts();
+    let caller_cwd = std::env::current_dir()
+        .map_err(|e| BatteryError::Spawn(format!("cannot resolve caller cwd: {e}")))?;
     // Unique temp dir (see `battery_temp_dir`): one throwaway root per
-    // run, shared by the report, child cwd and any `./`-relative child
-    // writes.
+    // run, holding the report and fresh user-state directories.
     let dir = battery_temp_dir();
     std::fs::create_dir_all(&dir).map_err(|e| BatteryError::Spawn(e.to_string()))?;
     // RAII cleanup: EVERY return path (spawn error, timeout, missing
@@ -770,76 +776,31 @@ pub(crate) fn run_with_duration(
     }
     let _guard = TempDirGuard(dir.clone());
     let report_path = dir.join("report.json");
-    // Child cwd/HOME isolation (same treatment as the probe pool's
-    // `execute_job` — see #74): the child used to inherit the
-    // parent's working directory, so a game writing anything
-    // `./`-relative (auto-saves, config, logs) scribbled into
-    // wherever `cargo test` happened to run — the repo tree in CI.
-    // Run the child in its own throwaway subdirectory and repoint
-    // HOME at it: `./`-relative writes land there, and config caches
-    // resolved through $HOME belong to the throwaway run, not to the
-    // developer's real profile. `report_path` is ABSOLUTE
-    // (workspace-rooted), so the parent keeps reading exactly what
-    // it staged regardless of the child's cwd.
-    //
-    // The HOME repoint has a READ-side consequence too (a
-    // deliberate determinism win, shared with the pool): a game
-    // reading `~/.config/...` no longer sees the developer's
-    // profile — those reads now resolve against the throwaway
-    // dir and come up empty, exactly as they would on a fresh
-    // CI machine. (Windows note: only HOME is repointed, not
-    // USERPROFILE — the `directories`-style crates' degradations
-    // there are weaker than on Unix.)
-    //
-    // Reads still resolve: the throwaway dir mirrors the original
-    // cwd as real directories containing symlinks to existing files
-    // (created BEFORE the child starts). A game reading
-    // `./assets/...` with raw `fs` calls (not the asset server —
-    // real games do this; the thetawave fixture's background
-    // picker is the shipped proof) resolves through those file
-    // symlinks to the original tree, exactly as it did before
-    // isolation. Because directories are real, new `./`-relative
-    // paths anywhere in the tree (auto-saves, logs, caches, new
-    // nested files under `saves/`, `assets/`, `config/`) stay in
-    // the throwaway dir and the RAII guard removes them.
-    // Overwriting an existing file still writes through to the
-    // real tree; mutable per-user state belongs in `$HOME` or the
-    // fresh XDG dirs below. This is write isolation for new paths,
-    // not general filesystem sandboxing.
-    //
-    // Asset SERVER loading is doubly unaffected: bevy resolves its
-    // default asset root from `BEVY_ASSET_ROOT` / `CARGO_MANIFEST_DIR`
-    // (inherited env) or the executable's directory — never the
-    // process cwd (bevy_asset::io::file::get_base_path).
-    //
-    // Platform note: symlinks need no privileges on Unix; Windows
-    // may require developer mode for unprivileged symlink creation
-    // — if population fails there the run degrades to a plain
-    // throwaway cwd (reads fall back to creating their own files),
-    // never to a spawn failure.
-    let child_cwd = dir.join("child_cwd");
-    std::fs::create_dir_all(&child_cwd)
-        .map_err(|e| BatteryError::Spawn(format!("cannot create battery child cwd: {e}")))?;
-    populate_read_tree(
-        &std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from(".")),
-        &child_cwd,
-    );
-    // A fresh save directory for per-user data/config/cache lookups (XDG),
-    // separate from the read-through cwd mirror so a game using its
-    // platform save location cannot write through a symlink into the host.
+    // The child runs in the caller's current working directory, like
+    // `cargo run`: relative asset reads and games that expect the game
+    // directory to be the cwd keep working. Runtime writes relative to
+    // cwd persist in the worktree, so mutable per-user state still gets
+    // fresh HOME/XDG directories below to avoid touching the developer's
+    // real profile and to keep repeated runs closer to a clean machine.
+    let child_home = dir.join("home");
     let child_data_dir = dir.join("save").join("data");
     let child_config_dir = dir.join("save").join("config");
     let child_cache_dir = dir.join("save").join("cache");
-    for save_dir in [&child_data_dir, &child_config_dir, &child_cache_dir] {
+    let child_state_dir = dir.join("save").join("state");
+    for save_dir in [
+        &child_home,
+        &child_data_dir,
+        &child_config_dir,
+        &child_cache_dir,
+        &child_state_dir,
+    ] {
         std::fs::create_dir_all(save_dir)
-            .map_err(|e| BatteryError::Spawn(format!("cannot create battery save dir: {e}")))?;
+            .map_err(|e| BatteryError::Spawn(format!("cannot create battery profile dir: {e}")))?;
     }
 
-    // Durable rerun workspace: the child prints a rerun command in its
-    // outcome block, and that command must still work after the
-    // throwaway run directory above is removed. The workspace carries
-    // the same isolated cwd/HOME/XDG arrangement as the live child,
-    // plus a resolved duration variant when one is materialized.
+    // The rerun command recreates fresh profile directories on demand.
+    // Only materialized duration variants need a durable directory here;
+    // ordinary runs retain no workspace mirror.
     let rerun_dir = unique_rerun_dir();
     struct RerunDirGuard {
         path: std::path::PathBuf,
@@ -852,24 +813,7 @@ pub(crate) fn run_with_duration(
             }
         }
     }
-    let mut rerun_guard = RerunDirGuard {
-        path: rerun_dir.clone(),
-        keep: false,
-    };
-    let rerun_cwd = rerun_dir.join("child_cwd");
-    std::fs::create_dir_all(&rerun_cwd)
-        .map_err(|e| BatteryError::Spawn(format!("cannot create rerun child cwd: {e}")))?;
-    populate_read_tree(
-        &std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from(".")),
-        &rerun_cwd,
-    );
-    let rerun_data_dir = rerun_dir.join("save").join("data");
-    let rerun_config_dir = rerun_dir.join("save").join("config");
-    let rerun_cache_dir = rerun_dir.join("save").join("cache");
-    for save_dir in [&rerun_data_dir, &rerun_config_dir, &rerun_cache_dir] {
-        std::fs::create_dir_all(save_dir)
-            .map_err(|e| BatteryError::Spawn(format!("cannot create rerun save dir: {e}")))?;
-    }
+    let mut rerun_guard: Option<RerunDirGuard> = None;
     let rerun_report_path = rerun_dir.join("report.json");
 
     let mut scenario_arg = config.scenario.clone();
@@ -891,6 +835,12 @@ pub(crate) fn run_with_duration(
         if duration_s.is_finite() && duration_s > 0.0 {
             scenario.liveness.timeout_s = scenario.liveness.timeout_s.min(duration_s);
         }
+        std::fs::create_dir_all(&rerun_dir)
+            .map_err(|e| BatteryError::Spawn(format!("cannot create rerun artifact dir: {e}")))?;
+        rerun_guard = Some(RerunDirGuard {
+            path: rerun_dir.clone(),
+            keep: false,
+        });
         let path = rerun_dir.join("scenario.json");
         let json = serde_json::to_string_pretty(&scenario)
             .map_err(|e| BatteryError::Spawn(format!("serialize scenario variant: {e}")))?;
@@ -999,24 +949,21 @@ pub(crate) fn run_with_duration(
         Err(reason) => format!("not intercepted: {reason}"),
     };
 
-    // cwd/HOME isolation (see the comment at `child_cwd` above) +
-    // the stderr tee: stdout still inherited, stderr PIPED so the
-    // tee thread can forward it live and buffer a copy for the
-    // failure path (see `tee_child_stderr`).
-    cmd.current_dir(&child_cwd)
-        .env("HOME", &child_cwd)
+    // Fresh user-state directories; the caller's cwd is inherited so
+    // the game behaves like `cargo run` for relative file reads/writes.
+    // stdout stays inherited; stderr is PIPED so the tee thread can
+    // forward it live and retain a bounded tail for failure diagnosis.
+    cmd.env("HOME", &child_home)
         .env("XDG_DATA_HOME", &child_data_dir)
         .env("XDG_CONFIG_HOME", &child_config_dir)
-        .env("XDG_CACHE_HOME", &child_cache_dir);
+        .env("XDG_CACHE_HOME", &child_cache_dir)
+        .env("XDG_STATE_HOME", &child_state_dir);
     let rerun_command = build_rerun_command(
         &config.binary,
         &scenario_arg,
         &rerun_report_path,
         &rerun_dir,
-        &rerun_cwd,
-        &rerun_data_dir,
-        &rerun_config_dir,
-        &rerun_cache_dir,
+        &caller_cwd,
         &RerunEnv {
             seed_override: config.seed_override,
             params_payload: params_payload.as_deref(),
@@ -1128,7 +1075,9 @@ pub(crate) fn run_with_duration(
             }
         }
     })?;
-    rerun_guard.keep = true;
+    if let Some(guard) = rerun_guard.as_mut() {
+        guard.keep = true;
+    }
     let report: PlaytestReport =
         serde_json::from_slice(&bytes).map_err(|e| BatteryError::ReportParse(e.to_string()))?;
     #[cfg(unix)]
@@ -1353,83 +1302,6 @@ fn detrng_decision(
     }
     let seed = effective_seed.ok_or_else(|| format!("scenario {scenario_arg} declares no bot"))?;
     Ok((DETRNG_SO, seed))
-}
-
-/// Mirror `source_cwd` into `child_cwd` for read-through access without
-/// letting new nested paths write back into `source_cwd`.
-///
-/// Directories are created as REAL directories in `child_cwd`, while
-/// existing files are symlinked to their canonical source paths. A game
-/// can therefore keep reading `./assets/...` and other existing files,
-/// but creating a new file or directory under an existing directory
-/// (for example `./saves/new_campaign.json` or
-/// `./assets/generated_cache.bin`) lands in the throwaway tree instead of
-/// following a directory symlink into the original checkout. Overwriting
-/// an existing file still writes through its file symlink to the source
-/// tree; writable per-user state belongs in `$HOME` or the fresh XDG
-/// directories.
-///
-/// Best-effort by design: unreadable entries and unsupported links are
-/// skipped rather than aborting the spawn. Any source entry whose
-/// canonical target is `child_cwd` or an ancestor of it is skipped so the
-/// mirror never points through its own destination (for example a rerun
-/// workspace under the checkout's `target/`). Entries under the system
-/// temp root are NOT skipped wholesale: a checkout living under
-/// `TMPDIR` must still be mirrored.
-fn populate_read_tree(source_cwd: &std::path::Path, child_cwd: &std::path::Path) {
-    let child_real = std::fs::canonicalize(child_cwd).ok();
-    let mut ancestors = Vec::new();
-    if let Ok(source_real) = std::fs::canonicalize(source_cwd) {
-        ancestors.push(source_real);
-    }
-    populate_read_tree_at(source_cwd, child_cwd, child_real.as_deref(), &mut ancestors);
-}
-
-fn populate_read_tree_at(
-    source_dir: &std::path::Path,
-    dest_dir: &std::path::Path,
-    child_real: Option<&std::path::Path>,
-    ancestors: &mut Vec<std::path::PathBuf>,
-) {
-    let Ok(entries) = std::fs::read_dir(source_dir) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        // Canonicalize the target: symlink targets resolve relative to
-        // the SYMLINK's directory (the child cwd), so an absolute target
-        // never dangles.
-        let Ok(target) = std::fs::canonicalize(entry.path()) else {
-            continue;
-        };
-        if let Some(child) = child_real {
-            if child.starts_with(&target) || target.starts_with(child) {
-                continue;
-            }
-        }
-        if ancestors.iter().any(|ancestor| ancestor == &target) {
-            continue;
-        }
-        let link = dest_dir.join(entry.file_name());
-        match std::fs::metadata(&target) {
-            Ok(meta) if meta.is_dir() => {
-                if std::fs::create_dir_all(&link).is_err() {
-                    continue;
-                }
-                ancestors.push(target.clone());
-                populate_read_tree_at(&target, &link, child_real, ancestors);
-                ancestors.pop();
-            }
-            Ok(_) => {
-                #[cfg(unix)]
-                let _ = std::os::unix::fs::symlink(&target, &link);
-                #[cfg(windows)]
-                {
-                    let _ = std::os::windows::fs::symlink_file(&target, &link);
-                }
-            }
-            Err(_) => {}
-        }
-    }
 }
 
 /// Kill a hung child and reap it (avoid a zombie and — on Windows —
@@ -1894,9 +1766,8 @@ mod tests {
             .and_then(|v| v.clone()),
             Some(std::ffi::OsString::from("1"))
         );
-        // A relative root is resolved against the caller's cwd BEFORE
-        // forwarding: the child runs in a throwaway cwd, so a forwarded
-        // relative path would otherwise resolve against the temp dir.
+        // A relative root is resolved against the caller's cwd before
+        // forwarding so the child receives a stable absolute path.
         let relative = cmd(Some(std::ffi::OsStr::new("src")), None);
         let expected = std::env::current_dir()
             .expect("cwd")
@@ -1929,69 +1800,6 @@ mod tests {
             )),
             Some(&None)
         );
-    }
-
-    #[test]
-    fn read_tree_isolates_nested_new_paths_and_preserves_existing_reads() {
-        let base = battery_temp_dir();
-        let source = base.join("source");
-        let dest = base.join("dest");
-        std::fs::create_dir_all(source.join("assets/nested")).unwrap();
-        std::fs::create_dir_all(&dest).unwrap();
-        std::fs::write(source.join("Cargo.toml"), "existing file").unwrap();
-        std::fs::write(source.join("assets/nested/existing.txt"), "existing nested").unwrap();
-
-        populate_read_tree(&source, &dest);
-
-        assert_eq!(
-            std::fs::read_to_string(dest.join("Cargo.toml")).unwrap(),
-            "existing file"
-        );
-        assert_eq!(
-            std::fs::read_to_string(dest.join("assets/nested/existing.txt")).unwrap(),
-            "existing nested"
-        );
-        let assets = std::fs::symlink_metadata(dest.join("assets")).unwrap();
-        assert!(assets.is_dir() && !assets.file_type().is_symlink());
-
-        std::fs::write(dest.join("assets/nested/new.bin"), b"new").unwrap();
-        std::fs::create_dir_all(dest.join("assets/nested/new_dir")).unwrap();
-        std::fs::write(dest.join("assets/nested/new_dir/file"), b"new").unwrap();
-        assert!(!source.join("assets/nested/new.bin").exists());
-        assert!(!source.join("assets/nested/new_dir").exists());
-
-        let _ = std::fs::remove_dir_all(&base);
-    }
-
-    #[test]
-    fn read_tree_still_mirrors_checkout_under_system_temp() {
-        // A checkout whose cwd is inside the system temp root must not
-        // be skipped wholesale: only entries that are the destination or
-        // an ancestor of it are excluded.
-        let base = std::env::temp_dir().join(format!(
-            "bevy_playtest_read_tree_temp_{}_{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap_or_default()
-                .as_nanos()
-        ));
-        let source = base.join("checkout");
-        let dest = base.join("child");
-        std::fs::create_dir_all(source.join("assets")).unwrap();
-        std::fs::create_dir_all(&dest).unwrap();
-        std::fs::write(source.join("assets/read.txt"), "read").unwrap();
-
-        populate_read_tree(&source, &dest);
-
-        assert_eq!(
-            std::fs::read_to_string(dest.join("assets/read.txt")).unwrap(),
-            "read"
-        );
-        std::fs::write(dest.join("assets/new.txt"), "new").unwrap();
-        assert!(!source.join("assets/new.txt").exists());
-
-        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]

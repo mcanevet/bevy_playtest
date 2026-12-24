@@ -103,26 +103,25 @@ The battery parent owns the supervision boundary for every child:
   only a bounded tail (64 KiB) is retained for no-report diagnosis;
   output beyond the cap is counted/truncated rather than retained
   unboundedly.
-- **Fresh save directory and read-through cwd mirror:** each child gets
-  its own throwaway cwd, `HOME`, and XDG data/config/cache directories (a
-  fresh `save` subdirectory) so auto-saves and user config never touch the
-  host. The throwaway cwd mirrors the original checkout as real
-  directories containing symlinks to existing files: existing `./`-relative
-  reads (such as `./assets/...` accessed with raw `fs` calls) keep working,
-  and new files or directories created anywhere under the mirrored tree
-  stay in the throwaway directory. Overwriting an existing file still
-  writes through its file symlink to the original checkout, so mutable
-  game state must use `$HOME` or the XDG directories, not existing tracked
-  files. This is not general filesystem sandboxing.
+- **Worktree cwd and fresh user profile:** the child runs in the caller's
+  current working directory, like `cargo run`, so existing relative reads
+  (`./assets/...`, raw `fs` calls, game-directory-dependent asset roots) keep
+  working without copying or mirroring the checkout. Checkout-relative writes
+  therefore persist and may affect later or parallel runs; the battery does
+  not clean or restore files in your worktree. Each child still gets fresh
+  throwaway `HOME` and XDG data/config/cache/state directories so user config,
+  saves stored through platform directories, and caches do not touch the
+  developer's real profile. This is not general filesystem sandboxing.
 - **Durable rerun command:** the printed outcome rerun command is built by
   the battery parent from durable inputs, not from the throwaway run
-  directory. A duration-overridden scenario variant is persisted under
-  `target/bevy_playtest/rerun-*/scenario.json`, the report destination points
-  into that durable rerun directory (with missing parent directories created),
-  and the command restores the same isolated cwd/`HOME`/XDG arrangement
-  (including the real-directory/file-symlink read-through mirror) plus
-  seed/params/source-scan/determinism-shim variables. It remains executable
-  after the run's throwaway directory is removed.
+  directory. It runs in the original working directory and allocates fresh
+  temporary `HOME` and XDG data/config/cache/state directories on every
+  invocation. A duration-overridden scenario variant is persisted under
+  `target/bevy_playtest/rerun-*/scenario.json`; the report destination is a
+  durable path whose parent is created when the rerun runs. Plus
+  seed/params/source-scan/determinism-shim variables and the original asset
+  and manifest root variables are restored. It remains executable after the
+  run's throwaway directory is removed.
 - **Distinguished outcomes:** a controlled takeover run that crashes
   returns `Ok(report)` with `status: crash` and exit code 2 (including
   `Crash{phase:"setup"}` for panics in plugin `finish`/`cleanup` or

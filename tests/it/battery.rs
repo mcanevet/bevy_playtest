@@ -1,13 +1,11 @@
 #![cfg(feature = "takeover")]
 
-//! Battery-runner regressions: child cwd/HOME isolation and
-//! no-report death diagnosis. These pin two behaviors: the
-//! cwd/HOME treatment the probe pool already guarantees its own
-//! children (#74 — the battery spawns children the same way and
-//! deserves the same guarantee), and the diagnosis of a child that
-//! dies without a report — a GPU-adapter panic at startup gets a
-//! NAMED failure with host-side remediation instead of an opaque
-//! exit code.
+//! Battery-runner regressions: worktree-default cwd, fresh HOME/XDG
+//! profiles, and no-report death diagnosis. These pin two behaviors:
+//! the battery runs the game in the caller's worktree with fresh user
+//! state directories, and the diagnosis of a child that dies without
+//! a report — a GPU-adapter panic at startup gets a NAMED failure with
+//! host-side remediation instead of an opaque exit code.
 //!
 //! The battery runner spawns the game as a REAL subprocess
 //! (`crate::battery::run_with_config`), so these tests exercise
@@ -24,19 +22,14 @@ use crate::common;
 use bevy_playtest::battery::{run_with_config, BatteryConfig, BatteryError, BUILTIN_BATTERY};
 
 #[test]
-fn battery_child_runs_in_its_own_cwd_and_home() {
+fn battery_child_runs_in_caller_cwd_with_fresh_home() {
     let _slot = common::run_slot();
-    // Isolation regression: battery children used to inherit the
-    // PARENT's working directory, so a game writing anything
-    // `./`-relative (auto-saves, config, logs) scribbled into
-    // wherever `cargo test` happened to run — the repo tree in CI.
-    // The battery must run every child in its own throwaway
-    // directory and repoint HOME there. Unlike the probe pool
-    // (whose per-job workspace survives long enough for the test to
-    // inspect markers), the battery's temp dir is RAII-removed on
-    // every return path, so the child self-checks and the test
-    // asserts on its exit code relayed through the no-report
-    // failure.
+    // Worktree-default regression: the child runs in the caller's
+    // working directory (like cargo run), while HOME and XDG profiles
+    // are fresh throwaway directories so developer config cannot leak
+    // into tests. The battery's temp dir is RAII-removed on every
+    // return path, so the child self-checks and the test asserts on
+    // its exit code relayed through the no-report failure.
     let err = run_with_config(&BatteryConfig {
         seed_override: None,
         binary: env!("CARGO_BIN_EXE_takeover_demo_cwd_check").to_string(),
@@ -47,9 +40,7 @@ fn battery_child_runs_in_its_own_cwd_and_home() {
     .expect_err("marker child writes no report, so the run must fail");
     // The child exits 0 after its self-checks — that refusal to
     // report is itself proof it really ran to completion, and the
-    // exit code relays the self-check verdict: exit 0 means the cwd
-    // was isolated, HOME repointed, and ./-relative reads still
-    // resolve through the symlink tree.
+    // exit code relays the self-check verdict.
     match &err {
         BatteryError::NoReport { exit_code } => assert_eq!(
             exit_code,
@@ -58,18 +49,17 @@ fn battery_child_runs_in_its_own_cwd_and_home() {
         ),
         other => panic!("marker-writing child must yield the no-report refusal, got: {other:?}"),
     }
-    // Self-checks passed => cwd was NOT the parent's directory and
-    // HOME WAS the isolated cwd; markers were written INSIDE the
-    // throwaway dir, which the RAII guard has since removed. Belt
-    // and braces: nothing leaked into THIS process's cwd either.
+    // Self-checks passed: cwd matched the package directory, fresh
+    // HOME/XDG markers stayed in the throwaway profile dirs, and
+    // nothing leaked into the parent worktree.
     let parent_cwd = std::env::current_dir().expect("parent cwd");
     assert!(
         !parent_cwd.join("cwd_marker.txt").exists(),
-        "isolation failed: the child wrote into the PARENT's cwd"
+        "the cwd_check child must not write a cwd marker"
     );
     assert!(
         !parent_cwd.join("home_marker.txt").exists(),
-        "isolation failed: the child's HOME-resolved write landed in the PARENT's cwd"
+        "HOME isolation failed: the child's HOME-resolved write landed in the PARENT's cwd"
     );
 }
 
@@ -965,27 +955,10 @@ fn parse_rerun_env(rerun: &str, key: &str) -> String {
     rerun[start..end].to_string()
 }
 
-fn assert_no_ancestor_symlink(cwd: &std::path::Path) {
-    let cwd_real = std::fs::canonicalize(cwd).expect("canonicalize rerun cwd");
-    let entries = std::fs::read_dir(cwd).expect("read rerun cwd");
-    for entry in entries.flatten() {
-        let path = entry.path();
-        let Ok(target) = std::fs::canonicalize(&path) else {
-            continue;
-        };
-        assert!(
-            !cwd_real.starts_with(&target),
-            "rerun cwd symlink {} resolves to ancestor {} (self-referential loop)",
-            path.display(),
-            target.display()
-        );
-    }
-}
-
 /// The rerun command printed during a battery run must remain
-/// executable after the battery removes its throwaway workdir: it
-/// points at durable scenario/report paths and recreates the battery's
-/// isolated working-directory/environment arrangement.
+/// executable after the battery removes its throwaway directory: it
+/// points at durable scenario/report paths, runs in the original
+/// worktree, and recreates fresh HOME/XDG profile directories.
 #[cfg(unix)]
 #[test]
 fn battery_rerun_command_is_executable_after_cleanup() {
@@ -1033,12 +1006,16 @@ fn battery_rerun_command_is_executable_after_cleanup() {
         "rerun must not reference the deleted throwaway run directory: {rerun}"
     );
     assert!(
-        rerun.contains("HOME="),
-        "rerun must recreate env isolation: {rerun}"
+        rerun.contains("HOME=") && rerun.contains("mktemp -d"),
+        "rerun must recreate fresh profile directories: {rerun}"
     );
     assert!(
         rerun.contains("BEVY_PLAYTEST_SCENARIO="),
         "rerun must restore the scenario: {rerun}"
+    );
+    assert!(
+        rerun.contains("XDG_STATE_HOME="),
+        "rerun must restore fresh XDG state isolation: {rerun}"
     );
 
     let rerun_out = std::process::Command::new("sh")
@@ -1054,8 +1031,6 @@ fn battery_rerun_command_is_executable_after_cleanup() {
         String::from_utf8_lossy(&rerun_out.stderr),
     );
 
-    let rerun_cwd = std::path::PathBuf::from(parse_rerun_env(&rerun, "HOME"));
-    assert_no_ancestor_symlink(&rerun_cwd);
     let report_path = std::path::PathBuf::from(parse_rerun_env(&rerun, "BEVY_PLAYTEST_REPORT"));
     let report: serde_json::Value =
         serde_json::from_slice(&std::fs::read(&report_path).expect("rerun report written"))
@@ -1126,8 +1101,6 @@ fn battery_duration_rerun_uses_persisted_variant_after_cleanup() {
         !rerun.contains("bevy_playtest_battery_"),
         "rerun must not reference the deleted throwaway run directory: {rerun}"
     );
-    let rerun_cwd = std::path::PathBuf::from(parse_rerun_env(&rerun, "HOME"));
-    assert_no_ancestor_symlink(&rerun_cwd);
     let rerun_scenario =
         std::path::PathBuf::from(parse_rerun_env(&rerun, "BEVY_PLAYTEST_SCENARIO"));
     // Delete the caller's original scenario before rerunning: the rerun

@@ -36,8 +36,8 @@ bevy_playtest: rerun: BEVY_PLAYTEST_SCENARIO='...' ... '/path/to/game'
   the parent from durable inputs: resolved duration variants are persisted
   under `target/bevy_playtest/rerun-*/scenario.json`, the report destination
   is a durable path (missing parent directories are created on write), and
-  the command recreates the battery's isolated working directory, `HOME`, and
-  XDG data/config/cache directories.
+  the command runs in the original worktree while recreating fresh temporary
+  `HOME` and XDG data/config/cache/state directories.
 
 The same fields live in the JSON report (`status`, `violations`,
 `input_trace`, `finding_summary`). The report is the full evidence; the stderr
@@ -57,14 +57,11 @@ block is the one-screen triage.
 
 Copy the `rerun:` command verbatim. It preserves the scenario path, report
 path, seed/params/source-scan variables, and the relevant
-`BEVY_PLAYTEST_*` battery knobs that were active. A battery rerun changes into
-its durable rerun working directory and restores a fresh `HOME` and fresh XDG
-data/config/cache directories, plus a read-through mirror of the original
-working directory (real directories with symlinks to existing files). New
-`./`-relative files and directories anywhere in that tree and `$HOME`/XDG
-writes stay in the rerun workspace; overwriting an existing file still reaches
-the original checkout through its file symlink, matching the battery child's
-write-isolation guarantee. The rerun command does not clear
+`BEVY_PLAYTEST_*` battery knobs that were active. A battery rerun runs in the
+original working directory and allocates fresh temporary `HOME` and XDG
+data/config/cache/state directories on every invocation; checkout-relative
+game writes persist in the worktree, matching the battery child's
+worktree-default contract. The rerun command does not clear
 unrelated `BEVY_PLAYTEST_*` variables inherited from your shell, and the strict
 env contract may reject them. For an in-process `run_scenario` failure (no
 takeover stderr), run the same scenario through the game binary with

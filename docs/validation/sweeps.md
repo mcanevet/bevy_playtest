@@ -138,10 +138,12 @@ fires informational-only:
 
 Appended to the [campaign lessons list](README.md#cross-cutting-environment-lessons):
 
-1. The harness **natively sandboxes child `HOME`** (fresh cwd/HOME/XDG with a
-   read-through mirror in `battery.rs`), so preference-writing games are contained with **zero
-   configuration** — atelier-chess' `$HOME/Library/Application Support/`
-   writes never touched the real profile across 20 seeds.
+1. The harness **natively sandboxes child `HOME`** (at validation time: fresh
+   cwd/HOME/XDG plus a read-through cwd mirror in `battery.rs`; the current
+   battery runs in the caller's worktree with fresh HOME/XDG), so
+   preference-writing games are contained with **zero configuration** —
+   atelier-chess' `$HOME/Library/Application Support/` writes never touched
+   the real profile across 20 seeds.
 2. The **pipewire default works headless** for cpAL-based games (crypt's
    SongClock validated clean), but a **dummy/zero-latency audio backend knob
    is a legitimate feature request** for reproducible audio-derived timings —
