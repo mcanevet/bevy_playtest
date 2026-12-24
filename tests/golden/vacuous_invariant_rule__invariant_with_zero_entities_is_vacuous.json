@@ -4,7 +4,7 @@
     "notes": [],
     "rows": [
       {
-        "count": 73,
+        "count": 77,
         "kind": "reflected_gameplay_types",
         "remediation": null,
         "status": "active"
@@ -170,7 +170,7 @@
       "channels": 2,
       "churn": false,
       "frame": 0,
-      "surface_hash": 15441706125542933356
+      "surface_hash": 13323697584041326340
     }
   ],
   "schema_version": 2,
