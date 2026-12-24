@@ -124,17 +124,6 @@ pub(super) fn check(scenario: &Scenario, rule: &Invariant, errors: &mut Vec<Scen
         }
         None => {}
     }
-    // driver_units_per_second: stagnant_resource-only
-    // surface (the rate declaration is meaningful only
-    // for the rule whose budget is consumed in driver
-    // units).
-    if rule.driver_units_per_second.is_some() && !expect_window {
-        errors.push(ScenarioError::Rejected(format!(
-            "invariant '{}': driver_units_per_second belongs to \
-                 stagnant_resource only",
-            rule.name
-        )));
-    }
     // resource_check-only: the predicate triple
     // (path/check/value), same requirements as
     // component_check. stagnant_resource uses `path` as
