@@ -203,5 +203,9 @@ sokoban-rs ~30 met it; atelier-chess ~35 was just over; crypt ~50 and
 Wanderlands ~55 were well over), **zero harness changes were
 needed on any game**, and day one surfaced **1 real bug candidate**
 (sokoban-rs' `auto_solve` zip-ordering drift). All five reports remain at
-status *integration + smoke done; full evaluation TODO*: the 20-seed sweeps,
-planted-bug rounds, and the two holdout games are the final-evaluation work.
+status *integration + smoke done* from the day-one round; the 20-seed clean
+sweeps are recorded in [sweeps.md](sweeps.md) (historical) and the
+current-release rerun in [v0.52-results.md](v0.52-results.md). Planted-bug
+rounds are recorded for three of five games in
+[planted-bugs.md](planted-bugs.md); the remaining two games' planted-bug
+rounds and the two holdout games remain final-evaluation work.

@@ -28,16 +28,19 @@ set -euo pipefail
 
 die() { echo "ERROR: $*" >&2; exit 1; }
 
-# Immutable pin: fetch by commit SHA, not a tag (tags are mutable
-# refs and can be deleted/recreated; commit SHAs cannot).
+# Bevy version pin: Cargo.lock is the single source of truth for the
+# version. Renovate bumps the harness's bevy_* deps (and the lockfiles)
+# — reading the locked version here means a dependency bump
+# automatically picks up the matching showcase sources. Previously the
+# rev was hardcoded and drifted silently whenever renovate bumped
+# Cargo.toml without the .sh.
 #
-# Single source of truth for the Bevy version: Cargo.lock. Renovate
-# bumps the harness's bevy_* deps (and the lockfiles) — reading the
-# locked version here means a dependency bump automatically picks up
-# the matching showcase sources. Previously the rev was hardcoded and
-# drifted silently whenever renovate bumped Cargo.toml without the .sh.
-# We still fetch by SHA: resolve the locked version's tag to its
-# commit at fetch time via `git ls-remote`.
+# The matching upstream tag is resolved to its commit at fetch time via
+# `git ls-remote`; all raw fetches then use that commit SHA rather than
+# the tag ref, so one run cannot mix files from a repointed tag. The
+# resolved revision is logged. This is a version pin, not an
+# independently pinned upstream commit: a force-updated tag could change
+# the fetched fixtures on a later run.
 BEVY_VERSION="$(sed -n '/^name = "bevy_app"$/{n;p;}' Cargo.lock | sed 's/^version = "\(.*\)"$/\1/')"
 [ -n "$BEVY_VERSION" ] || die "could not read bevy_app version from Cargo.lock"
 BEVY_TAG="v${BEVY_VERSION}"
@@ -46,7 +49,7 @@ BEVY_REV="$(git ls-remote https://github.com/bevyengine/bevy "refs/tags/${BEVY_T
 echo "Bevy pin: ${BEVY_TAG} -> ${BEVY_REV}"
 FIXTURES_DIR="fixtures"
 # Local Bevy checkout override — OPT-IN. The default is always the
-# immutable pinned revision fetched from GitHub; a local checkout at a
+# GitHub fetch at the revision resolved above; a local checkout at a
 # different rev would silently produce different fixtures than CI.
 # Set BEVY_PLAYTEST_USE_LOCAL_BEVY=1 (and optionally LOCAL_BEVY=path).
 USE_LOCAL_BEVY="${BEVY_PLAYTEST_USE_LOCAL_BEVY:-0}"
