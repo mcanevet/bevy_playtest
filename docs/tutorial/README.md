@@ -2,9 +2,9 @@
 
 In this tutorial we'll take a Bevy game from nothing to a green
 playtest report. Along the way we'll add the harness to the game's
-`Cargo.toml`, wire up two small cfg-gated helpers, write a test that
-runs the built-in battery, and watch a bot play the game while oracles
-check it. By the end you'll have a repeatable playtest you can extend.
+`Cargo.toml`, wire up a cfg-gated helper and plugin block, write a test
+that runs the built-in battery, and watch a bot play the game while
+oracles check it. By the end you'll have a repeatable playtest you can extend.
 
 This basic exploratory path touches three files — `Cargo.toml`,
 `src/main.rs`, `tests/playtest.rs` — needs no scenario or game-side

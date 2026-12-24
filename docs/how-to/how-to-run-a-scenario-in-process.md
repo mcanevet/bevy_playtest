@@ -19,7 +19,9 @@ fn smoke() {
 
 No bevy_playtest plugin is required: `run_scenario` installs its own
 driver systems for the run. (`PlaytestPlugin` is only available under the
-separate `takeover` feature and is inert outside a takeover run.)
+separate `takeover` feature; when added elsewhere, it is inert unless
+`BEVY_PLAYTEST_SCENARIO` or `BEVY_PLAYTEST_HEADLESS` is set, and it still
+rejects malformed or unknown `BEVY_PLAYTEST_*` configuration.)
 
 Two traps to avoid:
 
