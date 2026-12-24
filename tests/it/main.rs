@@ -98,7 +98,6 @@ mod minimize;
 mod report_integrity;
 mod resource_check;
 mod scenario_schema;
-#[cfg(feature = "screen")]
 mod settle;
 mod state_digest;
 mod state_trace;
