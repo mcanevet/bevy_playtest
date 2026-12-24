@@ -769,10 +769,27 @@ pub(super) const FROZEN_RECENT_REACTION_FRAMES: u64 = 300;
 /// long.
 pub(super) const EMIT_WARMUP_FRAMES: u64 = 12;
 
+/// Marker recording that an `App` has been consumed by a run.
+#[derive(Resource)]
+struct RunConsumed;
+
 /// Run one scenario against an already-built `App`.
 ///
 /// Returns a structured report with violations, metrics, and action log.
+///
+/// The app is consumed: the driver registers systems and installs
+/// harness resources on it. Each scenario requires a fresh `App`; a
+/// second call on the same app is rejected with
+/// [`ScenarioError::Rejected`]. Build a new app for every run (a factory
+/// function is usually simplest).
 pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport, ScenarioError> {
+    if app.world().get_resource::<RunConsumed>().is_some() {
+        return Err(ScenarioError::Rejected(
+            "run_scenario requires a fresh App: this app was already used by a previous \
+             run_scenario call (build a new App for each scenario)"
+                .into(),
+        ));
+    }
     run_scenario_inner(app, scenario)
 }
 
@@ -871,6 +888,7 @@ fn run_scenario_inner(app: &mut App, scenario: &Scenario) -> Result<PlaytestRepo
     };
     if let Some(msg) = finish_error {
         let drained = sinks::drain();
+        app.world_mut().insert_resource(RunConsumed);
         return Ok(setup_crash_report(&scenario, drained, &msg, "setup"));
     }
 
@@ -892,7 +910,7 @@ fn run_scenario_inner(app: &mut App, scenario: &Scenario) -> Result<PlaytestRepo
         }))
     };
     crate::system_error::restore(app, restoration);
-    match guarded_result {
+    let result = match guarded_result {
         Ok(result) => result,
         Err(_) => {
             let drained = sinks::drain();
@@ -904,7 +922,9 @@ fn run_scenario_inner(app: &mut App, scenario: &Scenario) -> Result<PlaytestRepo
                 phase,
             ))
         }
-    }
+    };
+    app.world_mut().insert_resource(RunConsumed);
+    result
 }
 
 fn run_scenario_guarded(
