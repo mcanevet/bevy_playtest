@@ -1064,11 +1064,16 @@ member.
   `response` semantics: the leaf rises above `arm_above` (required,
   finite) → the demand ARMS; the game must service it by dropping
   at least `drop` (required, strictly positive) within `window_s`
-  of driver advance. A fall ≥ `drop` from the armed level FULFILS.
-  The window elapsing unserviced is the FINDING: ONE per
-  unfulfilled arming, the shortfall (`drop −` best observed fall)
-  the signature. Still-armed at run end with the window elapsed by
-  the full-run span is judged by the drain. Never-arming is CLEAN,
+  of driver advance. The deadline is INCLUSIVE: a fall ≥ `drop`
+  observed at elapsed ≤ `window_s` fulfils; a fall reaching `drop`
+  only at elapsed > `window_s` is late and fails. The window
+  elapsing unserviced is the FINDING: ONE per unfulfilled arming,
+  the shortfall (`drop −` best observed fall) the signature when
+  the drop was never reached by the deadline. A service that met
+  the drop only after the deadline is a late-service finding whose
+  detail names the elapsed time past the window rather than a
+  negative shortfall. Still-armed at run end with the window elapsed
+  by the full-run span is judged by the drain. Never-arming is CLEAN,
   no vacuity (nothing owed means nothing judged — the trigger-proof
   fixture's own doctrine). Foreign vocabulary is rejected at load:
   `check`/`value`/`tolerance` off response, plus the component-tier
@@ -1721,9 +1726,15 @@ recording until the GAME asserts readiness:
   is excluded from it. A game that
   never marks ready within the deadline fails LOUDLY with a GATING
   `settle_deadline` finding; a game that calls `fail` fails with a
-  GATING `settle_failed` finding naming the game's reason. There is no
-  silent pass: the outcome also lands in the report's `settle` block
-  (see the report reference).
+  GATING `settle_failed` finding naming the game's reason. Failure is
+  terminal and first-reason-wins: once `fail` is called a later
+  `mark_ready` cannot clear it, a later `fail` keeps the first reason,
+  and a `fail` after `mark_ready` still fails. A game that requests an
+  `AppExit` during the prelude stops the prelude with the report's
+  `settle` outcome `exited` and no recorded frames; clean vs error exit
+  policy is documented with the [Application exit oracle](README.md#oracles).
+  There is no silent pass: the outcome also lands in the report's
+  `settle` block (see the report reference).
 
 Hard rejects (each has a lint twin):
 - `settle_assets: true` with `simulated_time: false` — the zero-delta

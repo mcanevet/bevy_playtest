@@ -102,18 +102,31 @@ pub struct PlaytestSettleReady {
 impl PlaytestSettleReady {
     /// Game-side signal: my world is constituted; settle may end.
     /// Inserts the resource if absent (inert non-settle runs stay
-    /// harmless). Idempotent: re-marking is a no-op.
+    /// harmless). Idempotent: re-marking is a no-op. Failure always
+    /// wins over readiness regardless of ordering: a call after
+    /// [`Self::fail`] cannot clear the terminal failure, and a
+    /// subsequent [`Self::fail`] still overrides an earlier ready.
     pub fn mark_ready(world: &mut bevy_ecs::prelude::World) {
         Self::insert_marked(world);
-        world.resource_mut::<Self>().state = SettleState::Ready;
+        let mut hook = world.resource_mut::<Self>();
+        if !matches!(hook.state, SettleState::Failed(_)) {
+            hook.state = SettleState::Ready;
+        }
     }
 
     /// Game-side signal: loading failed. `reason` names the failure
     /// (e.g. the asset path); it becomes the `settle_failed` finding
-    /// detail verbatim.
+    /// detail verbatim. Failure is terminal for the settle phase and
+    /// wins over readiness in both signal orders: a later
+    /// [`Self::mark_ready`] cannot clear it, and `fail` after
+    /// `mark_ready` still fails. First failure reason wins: a
+    /// repeated `fail` keeps the first reason.
     pub fn fail(world: &mut bevy_ecs::prelude::World, reason: impl Into<String>) {
         Self::insert_marked(world);
-        world.resource_mut::<Self>().state = SettleState::Failed(reason.into());
+        let mut hook = world.resource_mut::<Self>();
+        if !matches!(hook.state, SettleState::Failed(_)) {
+            hook.state = SettleState::Failed(reason.into());
+        }
     }
 
     /// Whether the game marked readiness.
@@ -236,6 +249,23 @@ mod tests {
             "bevy_playtest::settle::ReplayPass",
             "ReplayPass"
         ));
+    }
+
+    #[test]
+    fn failure_is_terminal_in_both_signal_orderings() {
+        let mut world = bevy_ecs::prelude::World::new();
+        PlaytestSettleReady::fail(&mut world, "fail then ready");
+        PlaytestSettleReady::mark_ready(&mut world);
+        let hook = world.resource::<PlaytestSettleReady>();
+        assert!(!hook.is_ready());
+        assert_eq!(hook.failure_reason(), Some("fail then ready"));
+
+        let mut world = bevy_ecs::prelude::World::new();
+        PlaytestSettleReady::mark_ready(&mut world);
+        PlaytestSettleReady::fail(&mut world, "ready then fail");
+        let hook = world.resource::<PlaytestSettleReady>();
+        assert!(!hook.is_ready());
+        assert_eq!(hook.failure_reason(), Some("ready then fail"));
     }
 
     #[test]

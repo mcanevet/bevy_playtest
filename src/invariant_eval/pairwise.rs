@@ -11,11 +11,12 @@ use super::*;
 /// flags.
 #[derive(Resource, Default)]
 pub(crate) struct PairwiseBookkeeping {
-    /// Invariant name → the selector resolved AND a pair was
-    /// enumerable in at least one observed frame (≥2 checkable
-    /// entities: fewer can never violate). Otherwise the invariant
-    /// is vacuous — a pairwise rule with nothing to pairwise
-    /// proves nothing.
+    /// Invariant name → the selector resolved AND at least one
+    /// eligible pair was compared in an observed frame (≥2 checkable
+    /// entities AND a pair surviving `cross_population_only`
+    /// filtering: fewer entities or zero eligible pairs can never
+    /// violate). Otherwise the invariant is vacuous — a pairwise
+    /// rule with nothing to pairwise proves nothing.
     pub matched: std::collections::HashSet<String>,
     /// Invariant name → a resolution/config failure was seen during
     /// the run (already reported as `oracle_error`); the audit
@@ -49,8 +50,9 @@ struct PwOutcome {
     driver: Option<f64>,
     /// First config error this frame, if any.
     config_error: Option<String>,
-    /// The selector resolved AND ≥2 checkable entities co-existed
-    /// this frame.
+    /// The selector resolved AND at least one eligible pair was
+    /// compared this frame (≥2 checkable entities after
+    /// `cross_population_only` filtering).
     pairable: bool,
     /// How many checkable (marker + Transform) entities the
     /// enumeration walked this frame — the workload figure behind
@@ -308,6 +310,7 @@ fn eval_pairwise(
     // pair loop (finite_transforms owns the finding) and their
     // NaN distances must not poison the extremum.
     let mut min_pair_distance: Option<f64> = None;
+    let mut eligible_pairs: usize = 0;
     for i in 0..nodes.len() {
         for j in (i + 1)..nodes.len() {
             let (a_index, a_pos, a_mask) = nodes[i];
@@ -322,6 +325,7 @@ fn eval_pairwise(
             if cross_only && (a_mask & b_mask) != 0 {
                 continue;
             }
+            eligible_pairs += 1;
             let dx = a_pos[0] - b_pos[0];
             let dy = a_pos[1] - b_pos[1];
             let dz = a_pos[2] - b_pos[2];
@@ -366,7 +370,7 @@ fn eval_pairwise(
         pairs,
         driver,
         config_error: None,
-        pairable: true,
+        pairable: eligible_pairs > 0,
         checkable_count: nodes.len(),
         min_pair_distance,
     }
@@ -397,9 +401,9 @@ fn apply_pw_outcome(
         book.matched.insert(inv.name.clone());
     }
     // Held-trace workload fold: judged frames and pair-judgments.
-    // Only pairable frames count (a frame without two checkable
-    // entities judged nothing — mirroring the flat tiers'
-    // "judged something" semantics).
+    // Only pairable frames count (a frame without an eligible pair
+    // after cross_population_only filtering judged nothing —
+    // mirroring the flat tiers' "judged something" semantics).
     if outcome.pairable {
         let n = outcome.checkable_count as u64;
         let stats = book.episode_stats.entry(inv.name.clone()).or_default();

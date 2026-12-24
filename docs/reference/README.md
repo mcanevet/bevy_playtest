@@ -133,6 +133,21 @@ advanced or opt-in (see [Architecture](../ARCHITECTURE.md)).
   a Pass proves nothing; it fails loudly instead (the criterion is
   any-frame, so a game whose entities despawn before the end is not
   flagged)
+- **Application exit (`app_exit` / `app_exit_error`)** — the driver
+  observes Bevy's `AppExit` message after every settle or recorded
+  update and stops updating the app immediately. A clean exit
+  (`AppExit::Success`) is the **informational** `app_exit` finding: it
+  never gates and never escalates with `strict_warnings`, so the run
+  can end early with fewer frames than `duration_s` and a PASS based
+  only on the evidence gathered so far. That is an honest incomplete
+  window and a false-pass risk: windows, eventually deadlines or
+  liveness/progress windows that never elapsed are not judged. An error
+  exit (`AppExit::Error(code)`) is the **gating** `app_exit_error`
+  finding and stops the same way, preventing a misleading Pass. During
+  the `settle_assets` prelude either exit stops before recorded frame 0
+  with `settle.outcome: "exited"` and no recorded frames; a clean exit
+  stays informational there too while an error exit gates and carries
+  the verdict.
 - **Log capture** — ERROR → Fail, WARN → informational (unless
   `strict_warnings: true`); lost or unavailable capture makes a
   log/panic-gated run `Inconclusive` (Crash outranks). A log→tracing

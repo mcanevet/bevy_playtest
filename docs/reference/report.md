@@ -222,8 +222,11 @@
     `vacuous_invariant` finding is the wrong-path signal, since
     vacuous invariants get no entry; for the component tier, the
     frames the selector matched ≥1 entity; for the episode rules,
-    the frames the rule had something to judge — pairwise: ≥2
-    checkable entities co-existed; `tracks`: ≥1 frame BOTH sides
+    the frames the rule had something to judge — pairwise: the
+    selector resolved and at least one eligible pair was compared
+    after `cross_population_only` filtering (a frame whose entities
+    leave zero eligible pairs is not judged; a run with no such
+    frame is vacuous); `tracks`: ≥1 frame BOTH sides
     resolved (≥1 checkable follower AND ≥1 live leader — the pair
     had something to compare); for `response`,
     the frames the recorder resolved BOTH leaves (watched +
@@ -305,10 +308,11 @@
     always strictly below `window_s`; an at-window episode fails
     the run and earns no entry
   - `pair_judgments` (`pairwise_separation`) — run-total
-    candidate pair-judgments: `n·(n−1)/2` per frame where the
-    selector resolved and ≥2 checkable entities co-existed, summed
-    over the run (the exhaustive O(n²) enumeration cost, including
-    pairs `cross_population_only` later filters out before distance
+    candidate pair-judgments: `n·(n−1)/2` on each judged frame
+    (selector resolved and at least one eligible pair survived
+    `cross_population_only` filtering), summed over the run (the
+    exhaustive O(n²) enumeration cost: all enumerated candidate
+    pairs count, including those the filter skips before distance
     math). A workload figure, not a census (pairs re-enumerated each
     frame are re-counted)
   - `closest_approach` / `closest_approach_frame`
@@ -321,9 +325,9 @@
     while the run still passed). Compare against the entry's
     predicate; a passing run can legally carry a value below it,
     and that is precisely the disclosed near-miss. Only frames
-    where the selector resolved and ≥2 checkable entities
-    co-existed contribute, and finite distances only — a judged
-    frame whose every pair distance came back non-finite
+    where the selector resolved and at least one eligible pair survived
+    `cross_population_only` filtering contribute, and finite distances
+    only — a judged frame whose every pair distance came back non-finite
     contributes nothing, so an entry can carry
     `frames_matched > 0` with both fields absent. The earliest
     frame wins ties.
@@ -382,13 +386,21 @@ recorded key substituted at least one token; unused keys reject at load), and
   updates, deadline_s, via_hook }`. `outcome` is `quiet` (the game marked
   `PlaytestSettleReady`; the run proceeded to recorded frame 0), `timeout`
   (the wall-clock deadline expired without readiness — GATING
-  `settle_deadline` finding) or `failed` (the game called `fail(reason)` —
-  GATING `settle_failed` finding naming the game's reason). `updates` counts
+  `settle_deadline` finding), `failed` (the game called `fail(reason)` —
+  GATING `settle_failed` finding naming the game's reason; failure is
+  terminal and first-reason-wins, see the [settle prelude](scenario-schema.md#settle-prelude-settle_assets-issue-299))
+  or `exited` (the game requested an application exit during the prelude —
+  the driver stopped settling with no recorded frames; clean vs error exit
+  policy is in the [Application exit oracle](README.md#oracles); a clean
+  prelude exit with zero recorded frames still fails independently via
+  `vacuous_run` when nothing observable was present).
+  `updates` counts
   ALL settle-phase `app.update()` calls including the first (Startup) one;
   they are unrecorded and consume no frame budget. `deadline_s` is the
   effective wall-clock deadline (authored value or the 30 s default).
   `via_hook` is true iff completion was signaled by the game's readiness
-  hook. Additive field: older reports deserialize with `settle` absent.
+  hook (false for timeouts and exits). Additive field: older reports
+  deserialize with `settle` absent.
 - `lw_declared`, `lw_tap_stats` (`input-readers` builds): the game's
   declared Leafwing bindings as read from its `InputMap`s, and the
   per-run intent-tap press/fire statistics

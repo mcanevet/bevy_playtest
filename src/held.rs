@@ -195,9 +195,10 @@ pub struct HeldInvariant {
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub worst_episode_frame: Option<u64>,
     /// pairwise_separation only: run-total candidate pair-judgments —
-    /// the sum of `n·(n−1)/2` over frames where the selector resolved
-    /// and ≥2 checkable entities co-existed (all enumerated pairs,
-    /// before `cross_population_only` filtering). The component tier's
+    /// the sum of `n·(n−1)/2` over judged frames (selector resolved and
+    /// at least one eligible pair survived `cross_population_only`
+    /// filtering; all enumerated candidate pairs count, including
+    /// those the filter skips before distance math). The component tier's
     /// `entity_judgments` doctrine verbatim (a workload figure, not a
     /// census: pairs re-enumerated every frame are re-counted; an
     /// exact distinct-pair census would cost O(n²) memory on
@@ -246,7 +247,8 @@ type Extremum = (f64, u64);
 pub struct EpisodeHeldStats {
     /// Frames the recorder actually judged this invariant — frames
     /// where the rule had something to judge (pairwise: the
-    /// selector resolved and ≥2 checkable entities co-existed; DTC:
+    /// selector resolved and at least one eligible pair survived
+    /// `cross_population_only` filtering; DTC:
     /// a post-grace frame where ≥1 checkable parented entity was
     /// observed). Mirrors the flat tiers' `frames_matched`/"judged
     /// something" semantics.
@@ -832,7 +834,8 @@ impl HeldBookkeeping {
             // resolved; for the component tier the selector matched
             // ≥1 entity (the fold only runs on such frames); for the
             // episode tier the rule had something to judge
-            // (pairwise: ≥2 checkable entities co-existed; DTC: ≥1
+            // (pairwise: at least one eligible pair survived
+            // cross_population_only filtering; DTC: ≥1
             // checkable parented entity, post-grace).
             let frames_matched = if is_component_tier {
                 self.frames_judged.get(&inv.name).copied().unwrap_or(0)

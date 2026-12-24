@@ -150,6 +150,97 @@ fn panicking_game_system_yields_crash_status_with_violation() {
 }
 
 #[test]
+fn clean_app_exit_stops_driver_and_is_reported() {
+    let _slot = common::run_slot();
+    use bevy_ecs::prelude::*;
+
+    #[derive(Resource, Default)]
+    struct UpdateCount(u32);
+
+    fn quit_after_three(
+        mut count: ResMut<UpdateCount>,
+        mut exit: MessageWriter<bevy_app::AppExit>,
+    ) {
+        count.0 += 1;
+        if count.0 == 3 {
+            exit.write(bevy_app::AppExit::Success);
+        }
+    }
+
+    let scenario: Scenario =
+        serde_json::from_str(r#"{"bot":{"type":"explorer","seed":7},"duration_s":1.0,"tps":60}"#)
+            .unwrap();
+    let mut app = minimal_app();
+    spawn_observable_entity(&mut app);
+    app.init_resource::<UpdateCount>();
+    app.add_systems(bevy_app::Update, quit_after_three);
+    let report = run_scenario(&mut app, &scenario).unwrap();
+    assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Pass);
+    assert!(
+        report
+            .violations
+            .iter()
+            .any(|v| v.rule == "app_exit" && v.detail.contains("AppExit::Success")),
+        "{:?}",
+        report.violations
+    );
+    // Three updates ran (frames 0, 1, 2); the driver stopped instead
+    // of driving the remaining 57 frames of the 1 s scenario.
+    assert_eq!(report.frame_count, 3);
+    assert_eq!(
+        app.world().get_resource::<UpdateCount>().unwrap().0,
+        3,
+        "no app update may run after AppExit is observed"
+    );
+}
+
+#[test]
+fn error_app_exit_gates_instead_of_passing() {
+    let _slot = common::run_slot();
+    use bevy_ecs::prelude::*;
+
+    #[derive(Resource, Default)]
+    struct ErrorExitCount(u32);
+
+    fn fail_after_three(
+        mut count: ResMut<ErrorExitCount>,
+        mut exit: MessageWriter<bevy_app::AppExit>,
+    ) {
+        count.0 += 1;
+        if count.0 == 3 {
+            exit.write(bevy_app::AppExit::Error(
+                std::num::NonZero::<u8>::new(9).unwrap(),
+            ));
+        }
+    }
+
+    let scenario: Scenario =
+        serde_json::from_str(r#"{"bot":{"type":"explorer","seed":7},"duration_s":1.0,"tps":60}"#)
+            .unwrap();
+    let mut app = minimal_app();
+    spawn_observable_entity(&mut app);
+    app.init_resource::<ErrorExitCount>();
+    app.add_systems(bevy_app::Update, fail_after_three);
+    let report = run_scenario(&mut app, &scenario).unwrap();
+    assert!(
+        report.status.is_game_failure(),
+        "error exit must not pass: {:?}",
+        report.status
+    );
+    let finding = report
+        .violations
+        .iter()
+        .find(|v| v.rule == "app_exit_error")
+        .expect("error exit must produce a gating finding");
+    assert!(
+        finding.detail.contains("AppExit::Error(9)"),
+        "{}",
+        finding.detail
+    );
+    assert_eq!(report.frame_count, 3);
+}
+
+#[test]
 fn game_log_error_yields_log_error_violation() {
     let _slot = common::run_slot();
     fn noisy_system() {

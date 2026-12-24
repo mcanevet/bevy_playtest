@@ -271,6 +271,180 @@ fn hook_failed_gates() {
     assert!(settle.via_hook, "hook-signaled failure");
 }
 
+/// Terminal failure: whichever order the game emits fail() and
+/// mark_ready() in the same update, the failure wins and the settle
+/// phase ends Failed before recorded frame 0.
+#[test]
+fn settle_fail_is_terminal_in_both_signal_orderings() {
+    let _slot = common::run_slot();
+    for fail_first in [true, false] {
+        let mut app = se_app(false);
+        if fail_first {
+            app.add_systems(
+                bevy_app::Startup,
+                (
+                    |world: &mut World| {
+                        PlaytestSettleReady::fail(world, "loader exploded");
+                    },
+                    |world: &mut World| {
+                        PlaytestSettleReady::mark_ready(world);
+                    },
+                )
+                    .chain(),
+            );
+        } else {
+            app.add_systems(
+                bevy_app::Startup,
+                (
+                    |world: &mut World| {
+                        PlaytestSettleReady::mark_ready(world);
+                    },
+                    |world: &mut World| {
+                        PlaytestSettleReady::fail(world, "loader exploded");
+                    },
+                )
+                    .chain(),
+            );
+        }
+        let scenario = se_scenario(r#""settle_assets": true"#);
+        let report = run_scenario(&mut app, &scenario).expect("run");
+        assert!(
+            report.status.is_game_failure(),
+            "fail_first={fail_first}: {:?}",
+            report.violations
+        );
+        assert!(
+            report
+                .violations
+                .iter()
+                .any(|v| v.rule == "settle_failed" && v.detail.contains("loader exploded")),
+            "fail_first={fail_first}: {:?}",
+            report.violations
+        );
+        let settle = report.settle.as_ref().expect("settle block present");
+        assert_eq!(settle.outcome, bevy_playtest::report::SettleResult::Failed);
+        assert!(settle.via_hook);
+        assert_eq!(report.frame_count, 0);
+    }
+}
+
+/// A clean AppExit requested during the settle prelude is observed
+/// after the update, reported as informational `app_exit`, and stops
+/// the prelude with no recorded frames (only one prelude update runs).
+#[test]
+fn settle_clean_app_exit_stops_and_reports() {
+    let _slot = common::run_slot();
+    let mut app = se_app(false);
+    app.add_systems(
+        bevy_app::Startup,
+        |mut exit: MessageWriter<bevy_app::AppExit>| {
+            exit.write(bevy_app::AppExit::Success);
+        },
+    );
+    let scenario = se_scenario(r#""settle_assets": true"#);
+    let report = run_scenario(&mut app, &scenario).expect("run");
+    // No recorded frames ran, so the vacuity guard fires independently;
+    // the clean exit itself is informational rather than gating.
+    assert!(report.status.is_game_failure(), "{:?}", report.status);
+    assert!(
+        !report.violations.iter().any(|v| v.rule == "app_exit_error"),
+        "{:?}",
+        report.violations
+    );
+    let finding = report
+        .violations
+        .iter()
+        .find(|v| v.rule == "app_exit")
+        .expect("clean exit must be reported");
+    assert!(
+        finding.detail.contains("AppExit::Success"),
+        "{}",
+        finding.detail
+    );
+    assert!(finding.detail.contains("frame 0"), "{}", finding.detail);
+    let vacuous = report
+        .violations
+        .iter()
+        .filter(|v| v.rule == "vacuous_run" && v.suppressed_by.is_none())
+        .count() as u64;
+    let app_exits = report
+        .violations
+        .iter()
+        .filter(|v| v.rule == "app_exit" && v.suppressed_by.is_none())
+        .count() as u64;
+    assert!(
+        vacuous >= 1,
+        "vacuity must gate this run: {:?}",
+        report.violations
+    );
+    let summary = report.finding_summary.as_ref().expect("summary present");
+    let total = report
+        .violations
+        .iter()
+        .filter(|v| v.suppressed_by.is_none())
+        .count() as u64;
+    assert_eq!(
+        summary.gating + summary.warn_only,
+        total,
+        "summary must account for every unsuppressed violation: {:?}",
+        report.violations
+    );
+    assert_eq!(
+        summary.gating, vacuous,
+        "only vacuous_run gates: {:?}",
+        report.violations
+    );
+    assert_eq!(
+        summary.warn_only, app_exits,
+        "app_exit is informational: {:?}",
+        report.violations
+    );
+    assert_eq!(report.frame_count, 0);
+    let settle = report.settle.as_ref().expect("settle block present");
+    assert_eq!(settle.outcome, bevy_playtest::report::SettleResult::Exited);
+    assert!(!settle.via_hook);
+    assert_eq!(settle.updates, 1, "no prelude update may run after exit");
+    assert_eq!(
+        app.world().get_resource::<SeCounter>().unwrap().updates,
+        1,
+        "no app update may run after AppExit is observed"
+    );
+}
+
+/// An error AppExit requested during the settle prelude is observed
+/// after the update, gates as `app_exit_error`, and stops the prelude
+/// with no recorded frames.
+#[test]
+fn settle_error_app_exit_gates_and_stops() {
+    let _slot = common::run_slot();
+    let mut app = se_app(false);
+    app.add_systems(
+        bevy_app::Startup,
+        |mut exit: MessageWriter<bevy_app::AppExit>| {
+            exit.write(bevy_app::AppExit::Error(
+                std::num::NonZero::<u8>::new(7).unwrap(),
+            ));
+        },
+    );
+    let scenario = se_scenario(r#""settle_assets": true"#);
+    let report = run_scenario(&mut app, &scenario).expect("run");
+    assert!(report.status.is_game_failure(), "{:?}", report.status);
+    let finding = report
+        .violations
+        .iter()
+        .find(|v| v.rule == "app_exit_error")
+        .expect("error exit must gate");
+    assert!(
+        finding.detail.contains("AppExit::Error(7)"),
+        "{}",
+        finding.detail
+    );
+    assert_eq!(report.frame_count, 0);
+    let settle = report.settle.as_ref().expect("settle block present");
+    assert_eq!(settle.outcome, bevy_playtest::report::SettleResult::Exited);
+    assert!(!settle.via_hook);
+}
+
 // ---------------------------------------------------------------------------
 // Suppression
 // ---------------------------------------------------------------------------

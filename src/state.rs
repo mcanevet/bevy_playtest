@@ -229,7 +229,9 @@ pub struct SettleOutcome {
 
 /// How the settle phase ended. `timeout` and `failed` are GATING
 /// (they emit `settle_deadline` / `settle_failed` findings and fail
-/// the run); `quiet` is the healthy case and never gates.
+/// the run); `quiet` is the healthy case and never gates; `exited`
+/// means the game requested an application exit during the prelude
+/// (the exit finding itself carries the verdict).
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum SettleResult {
@@ -241,6 +243,10 @@ pub enum SettleResult {
     /// The game marked the settle failed: gating `settle_failed`
     /// finding, no recorded frames.
     Failed,
+    /// The game requested an application exit before readiness: the
+    /// driver stopped settling and recorded `app_exit` or
+    /// `app_exit_error`, no recorded frames.
+    Exited,
 }
 
 /// `ran: true` is the only attached shape today.
