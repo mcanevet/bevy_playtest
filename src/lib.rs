@@ -69,8 +69,6 @@ pub mod plugin;
 pub(crate) mod progress;
 #[cfg(feature = "takeover")]
 mod radio_group;
-#[cfg(test)]
-mod replay;
 pub mod report;
 mod rules;
 pub mod scenario;

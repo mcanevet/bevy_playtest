@@ -1152,8 +1152,35 @@ impl StateDigestRecorder {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::replay::compare;
     use bevy_app::App;
+
+    #[derive(Clone, Debug)]
+    struct Divergence {
+        frame: u64,
+        pass_a_hash: u64,
+        pass_b_hash: u64,
+    }
+
+    fn compare(a: &[StateDigest], b: &[StateDigest]) -> Result<(), Divergence> {
+        for (fa, fb) in a.iter().zip(b.iter()) {
+            if fa.frame != fb.frame || fa.hash != fb.hash {
+                return Err(Divergence {
+                    frame: fa.frame.min(fb.frame),
+                    pass_a_hash: fa.hash,
+                    pass_b_hash: fb.hash,
+                });
+            }
+        }
+        if a.len() != b.len() {
+            let frame = a.len().min(b.len()) as u64;
+            return Err(Divergence {
+                frame,
+                pass_a_hash: a.get(frame as usize).map(|f| f.hash).unwrap_or(0),
+                pass_b_hash: b.get(frame as usize).map(|f| f.hash).unwrap_or(0),
+            });
+        }
+        Ok(())
+    }
 
     #[test]
     fn hash_canonical_matches_render_canonical_distinguishing_power() {
@@ -1526,6 +1553,18 @@ mod tests {
         assert_eq!(div.frame, 1);
         assert_eq!(div.pass_a_hash, 200);
         assert_eq!(div.pass_b_hash, 999);
+    }
+
+    #[test]
+    fn frames_out_of_step_diverge_at_the_earlier_frame() {
+        let series = |pairs: &[(u64, u64)]| -> Vec<StateDigest> {
+            pairs
+                .iter()
+                .map(|&(frame, hash)| StateDigest { frame, hash })
+                .collect()
+        };
+        let div = compare(&series(&[(0, 1), (2, 5)]), &series(&[(0, 1), (1, 5)])).unwrap_err();
+        assert_eq!(div.frame, 1);
     }
 
     #[test]
