@@ -81,7 +81,7 @@ pub(super) fn scripted_bot_system(
             };
             // Per-press hold duration (default 1 frame after the press).
             let hold_frames = kp.hold_frames.max(1);
-            let release_frame = state.frame + hold_frames;
+            let release_frame = state.frame.saturating_add(hold_frames);
             // Dual-form emission mirrors winit's pipeline: raw `KeyboardInput`
             // plus wrapped `WindowEvent::KeyboardInput`, with `logical_key`
             // derived for the key code and `text` set on printable presses.

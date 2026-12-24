@@ -406,6 +406,68 @@ fn eventually_deadline_miss_fails() {
     }
 }
 
+#[test]
+fn numeric_equality_is_exact_for_integer_leaves_and_finite_only() {
+    let _slot = common::run_slot();
+    #[derive(Resource, Reflect, Default)]
+    #[reflect(Resource)]
+    struct RcBigCounter {
+        value: i64,
+    }
+    #[derive(Resource, Reflect, Default)]
+    #[reflect(Resource)]
+    struct RcInfinite {
+        value: f64,
+    }
+    let mut app = App::new();
+    app.register_type::<RcBigCounter>();
+    app.register_type::<RcInfinite>();
+    app.register_type::<Transform>();
+    app.insert_resource(RcBigCounter {
+        value: 1_000_000_001,
+    });
+    app.insert_resource(RcInfinite {
+        value: f64::INFINITY,
+    });
+    app.add_systems(Update, wander_players);
+    app.world_mut().spawn(Transform::from_xyz(0.0, 1.0, 0.0));
+    let report = run_scenario(
+        &mut app,
+        &scenario_with_invariants(
+            r#"
+    "name": "exact_big_counter",
+    "rule": "resource_check",
+    "resource": "RcBigCounter",
+    "path": "value",
+    "check": "equals",
+    "value": 1000000000
+},{
+    "name": "infinite_not_equal_finite",
+    "rule": "resource_check",
+    "resource": "RcInfinite",
+    "path": "value",
+    "check": "equals",
+    "value": 42.0"#,
+        ),
+    )
+    .unwrap();
+    assert!(report.status.is_game_failure(), "{report:?}");
+    for target in ["exact_big_counter", "infinite_not_equal_finite"] {
+        assert!(
+            report
+                .violations
+                .iter()
+                .any(|v| v.rule == "resource_check" && v.target == target),
+            "expected resource_check violation for {target}, got: {:?}",
+            report
+                .violations
+                .iter()
+                .map(|v| format!("{}:{}", v.rule, v.target))
+                .collect::<Vec<_>>()
+        );
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Vacuity / oracle-error honesty
 // ---------------------------------------------------------------------------

@@ -2476,6 +2476,7 @@ impl<'a> RunCtx<'a> {
             entities_observable,
             crash_detected,
             &scenario,
+            escalation,
             state.frame,
         );
         {

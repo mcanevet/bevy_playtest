@@ -2,7 +2,7 @@ use super::*;
 
 /// The per-bot honesty guards and the per-bot-type requirements, run
 /// over the effective bot set (the singular `bot` or the `bots` list).
-pub(super) fn check_bots(scenario: &Scenario, errors: &mut Vec<ScenarioError>) {
+pub(super) fn check_bots(scenario: &Scenario, total_ticks: u64, errors: &mut Vec<ScenarioError>) {
     // Passive runs promise no inputs — the OBSERVE-ONLY contract.
     // Both honesty guards are HOISTED out of the per-bot-type
     // blocks below: the promise is bot-independent, and the
@@ -118,6 +118,20 @@ pub(super) fn check_bots(scenario: &Scenario, errors: &mut Vec<ScenarioError>) {
                         errors.push(ScenarioError::Rejected(err));
                     }
                 }
+                check_scheduled_input_frame(
+                    "key_presses",
+                    &entry_prefix,
+                    kp.frame,
+                    total_ticks,
+                    errors,
+                );
+                check_hold_release_arithmetic(
+                    "key_presses",
+                    &entry_prefix,
+                    kp.frame,
+                    kp.hold_frames,
+                    errors,
+                );
             }
         }
     }

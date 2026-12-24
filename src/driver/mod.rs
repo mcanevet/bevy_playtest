@@ -240,6 +240,7 @@ fn vacuity_findings(
     entities_observable: bool,
     crash_detected: bool,
     scenario: &Scenario,
+    escalation: crate::verdict::Escalation,
     last_frame: u64,
 ) {
     // Vacuity guard: if the whole run never had a Transform or UI entity the
@@ -249,9 +250,7 @@ fn vacuity_findings(
     // a game whose entities despawn before the end is NOT vacuous.
     // Only on a run with nothing else gating so far: a vacuous run is
     // the reason for a Fail, not one more finding on top of others.
-    let gating_so_far = snap
-        .iter()
-        .any(|v| !is_informational(v.rule.as_str(), scenario.strict_warnings));
+    let gating_so_far = snap.iter().any(|v| escalation.gates(v));
     if !crash_detected && !gating_so_far && !entities_observable {
         let remedy = if cfg!(feature = "takeover") {
             "spawn entities with a Transform or UiTransform so oracles have something to check"

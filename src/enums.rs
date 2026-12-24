@@ -78,23 +78,70 @@ pub enum CheckOp {
     Ne,
 }
 
-/// Relative+absolute tolerance so integer-valued counters compare
-/// exactly and large floats don't need bit-equality (`overall<0 iff
-/// fail` must hold at exact boundaries).
-fn approx_eq(a: f64, b: f64) -> bool {
-    (a - b).abs() <= 1e-9 * a.abs().max(b.abs()).max(1.0)
+/// A reflected numeric leaf: integers stay integers so equality is
+/// exact beyond f64's 2^53 integer-representation range.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum NumericValue {
+    Int(i128),
+    Float(f64),
+}
+
+impl NumericValue {
+    pub(crate) fn as_f64(self) -> f64 {
+        match self {
+            Self::Int(v) => v as f64,
+            Self::Float(v) => v,
+        }
+    }
+
+    pub(crate) fn is_finite(self) -> bool {
+        match self {
+            Self::Int(_) => true,
+            Self::Float(v) => v.is_finite(),
+        }
+    }
+}
+
+const EQUALITY_REL_TOLERANCE: f64 = 1e-9;
+const EQUALITY_ABS_TOLERANCE: f64 = 1e-9;
+
+/// Finite floating-point values compare within an explicit
+/// relative/absolute tolerance. Non-finite values use exact equality:
+/// NaN equals nothing, and an infinity never equals a finite value.
+fn float_eq(a: f64, b: f64) -> bool {
+    if !a.is_finite() || !b.is_finite() {
+        return a == b;
+    }
+    (a - b).abs() <= EQUALITY_ABS_TOLERANCE.max(EQUALITY_REL_TOLERANCE * a.abs().max(b.abs()))
 }
 
 impl CheckOp {
-    /// Single source of truth for numeric comparison.
+    /// Single source of truth for floating-point numeric comparison.
     pub fn holds(self, cur: f64, thr: f64) -> bool {
         match self {
             Self::Lt => cur < thr,
             Self::Le => cur <= thr,
             Self::Gt => cur > thr,
             Self::Ge => cur >= thr,
-            Self::Equals => approx_eq(cur, thr),
-            Self::Ne => !approx_eq(cur, thr),
+            Self::Equals => float_eq(cur, thr),
+            Self::Ne => !float_eq(cur, thr),
+        }
+    }
+
+    /// Integer leaves compare exactly; float leaves use [`Self::holds`].
+    pub(crate) fn holds_numeric(self, cur: NumericValue, thr: NumericValue) -> bool {
+        match (cur, thr) {
+            (NumericValue::Int(a), NumericValue::Int(b)) => match self {
+                Self::Lt => a < b,
+                Self::Le => a <= b,
+                Self::Gt => a > b,
+                Self::Ge => a >= b,
+                Self::Equals => a == b,
+                Self::Ne => a != b,
+            },
+            (NumericValue::Int(a), NumericValue::Float(b)) => self.holds(a as f64, b),
+            (NumericValue::Float(a), NumericValue::Int(b)) => self.holds(a, b as f64),
+            (NumericValue::Float(a), NumericValue::Float(b)) => self.holds(a, b),
         }
     }
     pub fn symbol(self) -> &'static str {
@@ -301,6 +348,32 @@ impl std::fmt::Display for SpatialFrame {
             Self::Local => f.write_str("local"),
             Self::Global => f.write_str("global"),
         }
+    }
+}
+
+#[cfg(test)]
+mod check_op_tests {
+    use super::{CheckOp, NumericValue};
+
+    #[test]
+    fn integer_equality_is_exact() {
+        let observed = NumericValue::Int(1_000_000_001);
+        let expected = NumericValue::Int(1_000_000_000);
+        assert!(!CheckOp::Equals.holds_numeric(observed, expected));
+        assert!(CheckOp::Ne.holds_numeric(observed, expected));
+        assert!(!CheckOp::Equals.holds_numeric(
+            NumericValue::Int(10_000_000_005),
+            NumericValue::Int(10_000_000_000)
+        ));
+    }
+
+    #[test]
+    fn non_finite_floats_do_not_tolerantly_compare_equal() {
+        assert!(!CheckOp::Equals.holds(f64::INFINITY, 42.0));
+        assert!(!CheckOp::Equals.holds(f64::NEG_INFINITY, 42.0));
+        assert!(!CheckOp::Equals.holds(f64::NAN, f64::NAN));
+        assert!(CheckOp::Equals.holds(f64::INFINITY, f64::INFINITY));
+        assert!(CheckOp::Ne.holds(f64::NAN, -250.0));
     }
 }
 

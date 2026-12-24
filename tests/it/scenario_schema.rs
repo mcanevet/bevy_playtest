@@ -704,6 +704,62 @@ fn mouse_motion_rejects_entry_past_run_end() {
 }
 
 #[test]
+fn scripted_inputs_reject_frames_past_run_end_and_release_overflow() {
+    let mut json = minimal_scenario("scripted");
+    json["bot"]["key_presses"] = serde_json::json!([{ "frame": 60, "key": "Space" }]);
+    let err = validate_scenario(&parse(json)).unwrap_err().to_string();
+    assert!(err.contains("run end") && err.contains("silent"), "{err}");
+
+    let mut json = minimal_scenario("scripted");
+    json["bot"]["mouse_clicks"] = serde_json::json!([{ "frame": 60 }]);
+    let err = validate_scenario(&parse(json)).unwrap_err().to_string();
+    assert!(err.contains("run end") && err.contains("silent"), "{err}");
+
+    for (field, value) in [
+        (
+            "key_presses",
+            serde_json::json!([{ "frame": 5, "key": "Space", "hold_frames": u64::MAX }]),
+        ),
+        (
+            "mouse_clicks",
+            serde_json::json!([{ "frame": 5, "hold_frames": u64::MAX }]),
+        ),
+        (
+            "gamepad_buttons",
+            serde_json::json!([{ "frame": 5, "button": "south", "hold_frames": u64::MAX }]),
+        ),
+    ] {
+        let mut json = minimal_scenario("scripted");
+        if field == "gamepad_buttons" {
+            json["bot"]["gamepad_connects"] = serde_json::json!([{ "frame": 0 }]);
+        }
+        json["bot"][field] = value;
+        let err = validate_scenario(&parse(json)).unwrap_err().to_string();
+        assert!(err.contains("release frame overflows"), "{field}: {err}");
+    }
+
+    // A hold crossing the exclusive run end is legal (held until end),
+    // while a press on the final frame with the default hold loads.
+    let mut json = minimal_scenario("scripted");
+    json["bot"]["key_presses"] = serde_json::json!([{ "frame": 59, "key": "Space" }]);
+    json["bot"]["mouse_clicks"] = serde_json::json!([{ "frame": 59 }]);
+    validate_scenario(&parse(json)).expect("final-frame press with hold 1 is valid");
+}
+
+#[test]
+fn multi_bot_key_press_frames_are_validated_for_every_member() {
+    let mut json = minimal_scenario("scripted");
+    json.as_object_mut().unwrap().remove("bot");
+    json["bots"] = serde_json::json!([
+        { "type": "scripted", "key_presses": [{ "frame": 5, "key": "KeyW" }] },
+        { "type": "scripted", "key_presses": [{ "frame": 60, "key": "KeyD" }] }
+    ]);
+    let err = validate_scenario(&parse(json)).unwrap_err().to_string();
+    assert!(err.contains("bots entry 1"), "{err}");
+    assert!(err.contains("run end"), "{err}");
+}
+
+#[test]
 fn explorer_surface_checks() {
     // Unknown key rejected.
     let mut json = minimal_scenario("explorer");
@@ -839,8 +895,11 @@ fn check_op_boundary_semantics() {
     assert!(CheckOp::Ge.holds(10.0, 10.0));
     assert!(!CheckOp::Gt.holds(10.0, 10.0));
     assert!(CheckOp::Equals.holds(10.0, 10.0));
-    // Approx equality: large floats.
+    // Approx equality: large finite floats.
     assert!(CheckOp::Equals.holds(1e15, 1e15 + 1.0));
+    // Non-finite values never compare equal to a finite threshold.
+    assert!(!CheckOp::Equals.holds(f64::INFINITY, 42.0));
+    assert!(!CheckOp::Equals.holds(f64::NAN, f64::NAN));
 }
 
 #[test]
