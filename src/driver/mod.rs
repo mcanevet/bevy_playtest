@@ -6,6 +6,7 @@
 //! final-state oracle checks live in `oracles`; the full rule-name
 //! registry in [`crate::rules`].
 
+mod declared_readers;
 mod explorer;
 mod mouse;
 mod oracles;
