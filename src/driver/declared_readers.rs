@@ -112,51 +112,47 @@ impl DeclaredReaders {
     /// Finalize reconciliation and hand the report its declared-reader rows.
     #[cfg(feature = "input-readers")]
     pub(super) fn finalize(self) -> DeclaredReadersOutcome {
-        #[cfg(feature = "input-readers")]
-        {
-            // Deterministic ordering: stats accumulate in registry-walk order,
-            // which is registration-stable within a run but sort anyway so
-            // byte-stability holds across the double run.
-            let mut lw_tap_stats = self.leafwing.tap_stats;
-            lw_tap_stats
-                .sort_by(|a, b| (&a.action_map, &a.action).cmp(&(&b.action_map, &b.action)));
-            lw_tap_stats.dedup();
-            // Leafwing reconcile on EVERY run (lw-reader): declared bindings
-            // joined with this run's intent-tap evidence. The alarm channel
-            // (`declared_but_dead`: proven-dead wiring) needs no probe data.
-            // No independent liveness evidence exists, so no
-            // `context_unverified` grade is emitted (it would otherwise flag
-            // every working binding).
-            let lw_reconciled = if self.leafwing.declared.is_empty() && lw_tap_stats.is_empty() {
-                None
-            } else {
-                Some(crate::discovery::lw::reconcile_without_liveness(
-                    &crate::discovery::lw::LwRunEvidence {
-                        declared: self.leafwing.declared.clone(),
-                        stats: lw_tap_stats.clone(),
-                    },
-                ))
-            };
-            // BEI reconcile (`input-readers`): declared bindings joined with
-            // run tap evidence — DeclaredButDead alarms per the locked
-            // six-clause conjunction, plus chord-class and
-            // context-inactive notes.
-            let bei_findings = if self.bei.declared.is_empty() && self.bei.run_stats.is_empty() {
-                None
-            } else {
-                Some(crate::discovery::bei::reconcile(
-                    &self.bei.declared,
-                    &self.bei.run_stats,
-                ))
-            };
-            DeclaredReadersOutcome {
-                lw_declared: self.leafwing.declared,
-                lw_tap_stats,
-                lw_reconciled,
-                bei_declared: self.bei.declared,
-                bei_run_stats: self.bei.run_stats,
-                bei_findings,
-            }
+        // Deterministic ordering: stats accumulate in registry-walk order,
+        // which is registration-stable within a run but sort anyway so
+        // byte-stability holds across the double run.
+        let mut lw_tap_stats = self.leafwing.tap_stats;
+        lw_tap_stats.sort_by(|a, b| (&a.action_map, &a.action).cmp(&(&b.action_map, &b.action)));
+        lw_tap_stats.dedup();
+        // Leafwing reconcile on EVERY run (lw-reader): declared bindings
+        // joined with this run's intent-tap evidence. The alarm channel
+        // (`declared_but_dead`: proven-dead wiring) needs no probe data.
+        // No independent liveness evidence exists, so no
+        // `context_unverified` grade is emitted (it would otherwise flag
+        // every working binding).
+        let lw_reconciled = if self.leafwing.declared.is_empty() && lw_tap_stats.is_empty() {
+            None
+        } else {
+            Some(crate::discovery::lw::reconcile_without_liveness(
+                &crate::discovery::lw::LwRunEvidence {
+                    declared: self.leafwing.declared.clone(),
+                    stats: lw_tap_stats.clone(),
+                },
+            ))
+        };
+        // BEI reconcile (`input-readers`): declared bindings joined with
+        // run tap evidence — DeclaredButDead alarms per the locked
+        // six-clause conjunction, plus chord-class and
+        // context-inactive notes.
+        let bei_findings = if self.bei.declared.is_empty() && self.bei.run_stats.is_empty() {
+            None
+        } else {
+            Some(crate::discovery::bei::reconcile(
+                &self.bei.declared,
+                &self.bei.run_stats,
+            ))
+        };
+        DeclaredReadersOutcome {
+            lw_declared: self.leafwing.declared,
+            lw_tap_stats,
+            lw_reconciled,
+            bei_declared: self.bei.declared,
+            bei_run_stats: self.bei.run_stats,
+            bei_findings,
         }
     }
 }
