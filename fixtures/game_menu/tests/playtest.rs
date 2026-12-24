@@ -172,27 +172,14 @@ mod synthetic_journey {
             &["moved"]
         };
         let mut gating = 0;
-        for v in &report.violations {
-            if v.suppressed_by.is_some() {
-                continue;
-            }
+        for v in report.gating_violations() {
             if v.rule != "resource_check" || !expected_names.contains(&v.target.as_str()) {
-                let ctx = report.escalation_context;
-                if !bevy_playtest::report::__internal::is_violation_informational_public(
-                    v.rule.as_str(),
-                    v.phase.as_deref(),
-                    ctx.strict_warnings,
-                    ctx.require_surface,
-                    ctx.prelude_errors_gate,
-                ) {
-                    return Some(format!(
-                        "unrelated gating finding: {} @ {}",
-                        v.rule, v.target
-                    ));
-                }
-            } else {
-                gating += 1;
+                return Some(format!(
+                    "unrelated gating finding: {} @ {}",
+                    v.rule, v.target
+                ));
             }
+            gating += 1;
         }
         let expected_gating = if expected_first == "entered" { 2 } else { 1 };
         if gating != expected_gating {

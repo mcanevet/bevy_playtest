@@ -203,10 +203,13 @@ intact.
   and 6.
 - **No unrelated gating findings.** Any ERROR log, panic, non-finite
   transform, vacuity or other gating invariant finding fails the control
-  even if the expected miss is present. World-scale heuristics (runaway,
-  frozen world) are advisory diagnostics under `diagnostics` and do not
-  alter the verdict. A fixture variant that logs an unrelated ERROR must
-  make the twin check fail.
+  even if the expected miss is present. Assert this with
+  `PlaytestReport::gating_violations()`, which classifies entries under the
+  report's own `escalation_context` and excludes suppressed and
+  informational findings. World-scale heuristics (runaway, frozen world)
+  are advisory diagnostics under `diagnostics` and do not alter the
+  verdict. A fixture variant that logs an unrelated ERROR must make the
+  twin check fail.
 - **No ambiguous controls.** `Inconclusive`, `Crash`, `ConfigRejected`, a
   missing report, missing readiness, or `capture_lost > 0` never count as
   the expected failure. Check evidence availability (`capture_lost == 0`,

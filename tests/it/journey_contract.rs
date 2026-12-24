@@ -306,21 +306,11 @@ fn twin_is_valid(report: &PlaytestReport, expected_first: &str) -> bool {
     } else {
         (&["moved"], 1)
     };
-    let ctx = report.escalation_context;
     let mut gating = 0;
-    for v in &report.violations {
-        if v.suppressed_by.is_some() {
-            continue;
-        }
+    for v in report.gating_violations() {
         if v.rule == "resource_check" && expected_targets.contains(&v.target.as_str()) {
             gating += 1;
-        } else if !bevy_playtest::report::__internal::is_violation_informational_public(
-            v.rule.as_str(),
-            v.phase.as_deref(),
-            ctx.strict_warnings,
-            ctx.require_surface,
-            ctx.prelude_errors_gate,
-        ) {
+        } else {
             return false;
         }
     }
