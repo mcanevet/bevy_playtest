@@ -12,11 +12,16 @@ fn smoke() {
     let mut app = App::new();
     app.add_plugins(bevy::MinimalPlugins);
     // ... input/time plugins and your game systems ...
-    app.add_plugins(bevy_playtest::PlaytestPlugin);
     let report = bevy_playtest::run_scenario(&mut app, &scenario).unwrap();
     assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Pass);
 }
 ```
+
+No bevy_playtest plugin is required: `run_scenario` installs its own
+driver systems for the run. (`PlaytestPlugin` is only available under the
+separate `takeover` feature; when added elsewhere, it is inert unless
+`BEVY_PLAYTEST_SCENARIO` or `BEVY_PLAYTEST_HEADLESS` is set, and it still
+rejects malformed or unknown `BEVY_PLAYTEST_*` configuration.)
 
 Two traps to avoid:
 

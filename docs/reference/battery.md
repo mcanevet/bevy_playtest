@@ -62,9 +62,11 @@ for `cargo test` integration:
   under `strict_warnings` still fails) — and a `crash` status fails
   the run outright
 - `run_with_config(&BatteryConfig)` — explicit config:
-  `BatteryConfig { binary, scenario, timeout_secs, seed_override }`
-  (`seed_override` overrides the scenario's `bot.seed`; see the seed
-  caveat in the README)
+  `BatteryConfig { binary, scenario, timeout_secs, seed_override, params_override }`
+  (`seed_override` overrides the scenario's `bot.seed`;
+  `params_override` supplies the external parameter/preset layer — see
+  [Parameterization](scenario-schema.md#parameterization-params-preset-external-layer);
+  see the seed caveat in the README)
 - `BatteryError` — infrastructure failures only: `Spawn`, `Timeout`,
   `InvalidTimeout` (unrepresentable watchdog timeout — fails closed
   instead of disabling the watchdog),
@@ -120,8 +122,11 @@ The battery parent owns the supervision boundary for every child:
   `target/bevy_playtest/rerun-*/scenario.json`; the report destination is a
   durable path whose parent is created when the rerun runs. Plus
   seed/params/source-scan/determinism-shim variables and the original asset
-  and manifest root variables are restored. It remains executable after the
-  run's throwaway directory is removed.
+  and manifest root variables are restored. The command runs in a subshell
+  (so it returns to your shell with the child's exit status) and strips
+  inherited `BEVY_PLAYTEST_*` variables before setting the rerun's own
+  variables. It remains executable after the run's throwaway directory is
+  removed.
 - **Distinguished outcomes:** a controlled takeover run that crashes
   returns `Ok(report)` with `status: crash` and exit code 2 (including
   `Crash{phase:"setup"}` for panics in plugin `finish`/`cleanup` or

@@ -1014,17 +1014,25 @@ fn battery_rerun_command_is_executable_after_cleanup() {
         "rerun must restore fresh XDG state isolation: {rerun}"
     );
 
+    // Execute the pasted command inside an outer shell that prints its
+    // status afterward: the rerun must not exit that outer shell (it is
+    // wrapped in a subshell), and its status must survive. Stale
+    // BEVY_PLAYTEST_* variables inherited from the caller must be
+    // stripped just like the battery parent strips them.
+    let outer = format!("{rerun}\necho OUTER_SURVIVED:$?");
     let rerun_out = std::process::Command::new("sh")
         .arg("-c")
-        .arg(&rerun)
+        .arg(&outer)
+        .env("BEVY_PLAYTEST_LINT", "1")
+        .env("BEVY_PLAYTEST_UNKNOWN_STALE", "1")
         .output()
         .expect("execute captured rerun command");
-    assert_eq!(
-        rerun_out.status.code(),
-        Some(1),
-        "rerun must reproduce game_failure exit 1\nstdout: {}\nstderr: {}",
-        String::from_utf8_lossy(&rerun_out.stdout),
-        String::from_utf8_lossy(&rerun_out.stderr),
+    let rerun_stdout = String::from_utf8_lossy(&rerun_out.stdout);
+    let rerun_stderr = String::from_utf8_lossy(&rerun_out.stderr);
+    assert!(
+        rerun_out.status.success() && rerun_stdout.contains("OUTER_SURVIVED:1"),
+        "outer shell must survive the rerun with game_failure status preserved\nstatus: {:?}\nstdout: {rerun_stdout}\nstderr: {rerun_stderr}",
+        rerun_out.status,
     );
 
     let report_path = std::path::PathBuf::from(parse_rerun_env(&rerun, "BEVY_PLAYTEST_REPORT"));

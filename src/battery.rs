@@ -59,22 +59,11 @@ use std::sync::{Arc, Mutex};
 /// authored scenario.
 pub use crate::plugin::BATTERY_LITERAL as BUILTIN_BATTERY;
 
-/// How long to wait for the run to finish before failing the test
-/// (runs are bounded by their `duration_s`, but a hung or looping
-/// game must fail the test, not hang CI forever).
 /// Default per-member timeout for sweeps and explicit-config runs
-/// (seconds).
+/// (seconds). Runs are bounded by their `duration_s`, but a hung or
+/// looping game must fail the test, not hang CI forever.
 pub const DEFAULT_TIMEOUT_SECS: u64 = 300;
 
-/// Stable sentence shared by BOTH arms of bevy_render's
-/// `GPU_NOT_FOUND_ERROR_MESSAGE` (bevy_render 0.20.1,
-/// src/renderer/mod.rs:159): the constant is cfg-split per platform —
-/// Linux appends a linux_dependencies.md URL, other platforms stop
-/// here — so only this common part is safe to match. Found in the
-/// child's stderr when `initialize_renderer`'s
-/// `selected_adapter.expect(...)` fires at startup: headless takeover
-/// drops the window, not the renderer, so a camera-bearing game
-/// panics on any host without a GPU adapter (stock CI runners).
 /// Forward the two source-scan knobs into a battery child command.
 /// Explicit `env_remove` when absent so a stale inherited value could
 /// never leak past the parent's strip; set when present. Read by the
@@ -116,6 +105,15 @@ fn forward_source_scan_env(
     }
 }
 
+/// Stable sentence shared by BOTH arms of bevy_render's
+/// `GPU_NOT_FOUND_ERROR_MESSAGE` (bevy_render 0.20.1,
+/// src/renderer/mod.rs:159): the constant is cfg-split per platform —
+/// Linux appends a linux_dependencies.md URL, other platforms stop
+/// here — so only this common part is safe to match. Found in the
+/// child's stderr when `initialize_renderer`'s
+/// `selected_adapter.expect(...)` fires at startup: headless takeover
+/// drops the window, not the renderer, so a camera-bearing game
+/// panics on any host without a GPU adapter (stock CI runners).
 const GPU_PANIC_MARKER: &str =
     "Unable to find a GPU! Make sure you have installed required drivers!";
 
@@ -615,8 +613,13 @@ fn build_rerun_command(
                 .into_owned()
         };
     let binary_path = absolute_path(std::path::Path::new(binary));
+    // Subshell keeps the `exit $rc` from terminating an interactive
+    // caller's shell. Strip inherited BEVY_PLAYTEST_* variables first
+    // (the parent's strict env contract), then set the rerun's explicit
+    // ones after the strip.
     let mut command = format!(
-        "d=$(mktemp -d) && mkdir -p \"$d/home\" \"$d/data\" \"$d/config\" \"$d/cache\" \"$d/state\" {} && cd {} && \
+        "( for _v in $(env | sed -n 's/^\\(BEVY_PLAYTEST[A-Za-z0-9_]*\\)=.*/\\1/p'); do unset \"$_v\" 2>/dev/null || true; done; \
+         d=$(mktemp -d) && mkdir -p \"$d/home\" \"$d/data\" \"$d/config\" \"$d/cache\" \"$d/state\" {} && cd {} && \
          HOME=\"$d/home\" XDG_DATA_HOME=\"$d/data\" XDG_CONFIG_HOME=\"$d/config\" \
          XDG_CACHE_HOME=\"$d/cache\" XDG_STATE_HOME=\"$d/state\"",
         shell_quote(&rerun_dir.to_string_lossy()),
@@ -659,7 +662,7 @@ fn build_rerun_command(
         );
     }
     command.push_str(&format!(
-        " {}; rc=$?; [ -n \"$d\" ] && rm -rf \"$d\"; exit $rc",
+        " {}; rc=$?; [ -n \"$d\" ] && rm -rf \"$d\"; exit $rc )",
         shell_quote(&binary_path.to_string_lossy())
     ));
     command
@@ -673,9 +676,6 @@ pub fn run_with_config(config: &BatteryConfig) -> Result<PlaytestReport, Battery
     run_with_duration(config, None)
 }
 
-/// [`run_with_config`] with the run's duration replaced (seconds of
-/// game time), for the evaluation's fixed frame budget. `None`
-/// changes nothing.
 /// Resolve the effective external-parameter layer for a run:
 /// the caller's `params_override`, merged with the explore-captures
 /// env knob ([`ENV_EXPLORE_CAPTURES`]) expressed as a
@@ -751,6 +751,9 @@ fn effective_overrides(
     })
 }
 
+/// [`run_with_config`] with the run's duration replaced (seconds of
+/// game time), for the evaluation's fixed frame budget. `None`
+/// changes nothing.
 pub(crate) fn run_with_duration(
     config: &BatteryConfig,
     duration_s: Option<f32>,
@@ -1096,21 +1099,16 @@ pub(crate) fn run_with_duration(
     }
     // Randomness decision: stamped on every battery report.
     report.randomness = Some(randomness);
-    // Source-scan honesty fields: stamped only when the scan-hit
-    // arm REPLACED the WASD/arrows default (the fallback arm runs the
-    // unchanged default and leaves both fields None).
-    // Human summary (opt-in, parent-side only): AFTER every stamp so
-    // the printed block tells the same story the written report does.
-    // Printed by the parent — the child's env contract stays
-    // untouched, and with the env unset battery output is
-    // byte-identical to today. Every caller funnels through here
-    // (`run`, `run_and_expect_*`, sweep members, evaluation), so one
-    // hook covers the family uniformly. The literal printed is the
-    // scenario string the CALLER passed ("battery", a path) plus the
-    // caller's seed OVERRIDE (sweep members always set one), so a
-    // per-member block in a seed sweep is attributable and its
-    // reproduce hint is self-contained. `emit` returning `None`
-    // when unset is the byte-identical contract, pinnable by tests.
+    // Human summary/report artifacts (parent-side, default on; opt out
+    // with BEVY_PLAYTEST_SUMMARY=0): written AFTER every stamp so the
+    // printed block tells the same story the written report does. The
+    // child's env contract stays untouched. Every caller funnels
+    // through here (`run`, `run_and_expect_*`, sweep members,
+    // evaluation), so one hook covers the family uniformly. The literal
+    // printed is the scenario string the CALLER passed ("battery", a
+    // path) plus the caller's seed OVERRIDE (sweep members always set
+    // one), so a per-member block in a seed sweep is attributable and
+    // its reproduce hint is self-contained.
     report.effective_seeds = effective;
     if crate::summary::requested() {
         let seeds = report.effective_seeds.clone();

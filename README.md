@@ -35,6 +35,11 @@ flowchart LR
 
 ## Quick start (basic exploratory path)
 
+> **Worktree writes:** battery children run in your current checkout,
+> like `cargo run`. Checkout-relative writes (saves, config, logs) persist
+> in your worktree and may affect later or parallel runs. Fresh `HOME` and
+> XDG directories isolate platform-profile paths, not relative writes.
+
 **1. `Cargo.toml`** — add the harness as an optional dependency. This
 picks the latest release, built for Bevy 0.20; on an older Bevy, pick the
 matching release with `cargo add bevy_playtest@<version> --optional`:
@@ -43,7 +48,12 @@ matching release with `cargo add bevy_playtest@<version> --optional`:
 cargo add bevy_playtest --optional
 ```
 
-then the self-dev-dependency that activates it only for test builds:
+`cargo add --optional` may name the generated feature after the
+dependency (`bevy_playtest`) rather than the documented `playtest`;
+rename or remove that generated feature so the `[features]` entry below
+is the one used.
+
+Then add the self-dev-dependency that activates it only for test builds:
 
 ```toml
 [dev-dependencies]
@@ -139,8 +149,8 @@ Manager](docs/how-to/declare-actions-leafwing.md).
 
 How much the bot actually explores is measured, not asserted: each
 fixture game has committed, falsifiable reach targets, and on the
-committed baseline the default bot reaches every required target on
-20/20 seeds — the per-target table lives in
+committed baseline (commit `7d10a75`) the default bot reaches every
+required target on 20/20 seeds — the per-target table lives in
 [exploration targets](docs/explanation/exploration-targets.md).
 
 What watches a run, split into **gates** (they can fail the run) and
@@ -279,11 +289,11 @@ assertions are not among the oracles.
   shim was actually called.
 - **Quarantined features:** `ensure`, `minimize`, and
   `captures`/`screen`/`render` are non-default opt-in features. They
-  are never in the battery or required test selection; the required
-  lint/check jobs still compile them under `--all-features` as a
-  compatibility guard, while their test runs live in scheduled opt-in
-  jobs. Captures add a cloned camera and GPU-readback machinery, so
-  treat them as separate evidence, not part of the core verdict.
+  are never in the battery or required test selection; required CI uses
+  the explicit core feature set, while scheduled opt-in jobs compile all
+  features as a compatibility guard and run their tests. Captures add a
+  cloned camera and GPU-readback machinery, so treat them as separate
+  evidence, not part of the core verdict.
 - **Time:** simulation time is stepped by 1/tps per update (the first
   update of a fresh clock may observe zero delta); OS wall clock,
   async tasks and the render thread are not controlled.
