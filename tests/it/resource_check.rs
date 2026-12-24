@@ -406,6 +406,96 @@ fn eventually_deadline_miss_fails() {
     }
 }
 
+#[test]
+fn numeric_equality_is_exact_for_integer_leaves_and_finite_only() {
+    let _slot = common::run_slot();
+    #[derive(Resource, Reflect, Default)]
+    #[reflect(Resource)]
+    struct RcBigCounter {
+        value: i64,
+    }
+    #[derive(Resource, Reflect, Default)]
+    #[reflect(Resource)]
+    struct RcHugeCounter {
+        value: i64,
+    }
+    #[derive(Resource, Reflect, Default)]
+    #[reflect(Resource)]
+    struct RcInfinite {
+        value: f64,
+    }
+    let mut app = App::new();
+    app.register_type::<RcBigCounter>();
+    app.register_type::<RcHugeCounter>();
+    app.register_type::<RcInfinite>();
+    app.register_type::<Transform>();
+    app.insert_resource(RcBigCounter {
+        value: 1_000_000_001,
+    });
+    app.insert_resource(RcHugeCounter {
+        value: 9_007_199_254_740_993,
+    });
+    app.insert_resource(RcInfinite {
+        value: f64::INFINITY,
+    });
+    app.add_systems(Update, wander_players);
+    app.world_mut().spawn(Transform::from_xyz(0.0, 1.0, 0.0));
+    let report = run_scenario(
+        &mut app,
+        &scenario_with_invariants(
+            r#"
+    "name": "exact_big_counter",
+    "rule": "resource_check",
+    "resource": "RcBigCounter",
+    "path": "value",
+    "check": "equals",
+    "value": 1000000000
+},{
+    "name": "float_threshold_big_counter",
+    "rule": "resource_check",
+    "resource": "RcBigCounter",
+    "path": "value",
+    "check": "equals",
+    "value": 1000000000.0
+},{
+    "name": "mixed_above_2_53",
+    "rule": "resource_check",
+    "resource": "RcHugeCounter",
+    "path": "value",
+    "check": "equals",
+    "value": 9007199254740992.0
+},{
+    "name": "infinite_not_equal_finite",
+    "rule": "resource_check",
+    "resource": "RcInfinite",
+    "path": "value",
+    "check": "equals",
+    "value": 42.0"#,
+        ),
+    )
+    .unwrap();
+    assert!(report.status.is_game_failure(), "{report:?}");
+    for target in [
+        "exact_big_counter",
+        "float_threshold_big_counter",
+        "mixed_above_2_53",
+        "infinite_not_equal_finite",
+    ] {
+        assert!(
+            report
+                .violations
+                .iter()
+                .any(|v| v.rule == "resource_check" && v.target == target),
+            "expected resource_check violation for {target}, got: {:?}",
+            report
+                .violations
+                .iter()
+                .map(|v| format!("{}:{}", v.rule, v.target))
+                .collect::<Vec<_>>()
+        );
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Vacuity / oracle-error honesty
 // ---------------------------------------------------------------------------
@@ -433,6 +523,40 @@ fn never_inserted_resource_is_vacuous() {
             .violations
             .iter()
             .map(|v| format!("{}: {}", v.rule, v.target))
+            .collect::<Vec<_>>()
+    );
+}
+
+/// A resource_check that actually observed its resource is not vacuous
+/// merely because the world had no Transform/UI entity.
+#[test]
+fn observed_resource_without_entities_is_not_vacuous() {
+    let _slot = common::run_slot();
+    let mut app = App::new();
+    app.register_type::<RcEconomy>();
+    app.insert_resource(RcEconomy::default());
+    app.add_systems(Update, freeze_economy);
+    let report = run_scenario(&mut app, &scenario_with_invariants(COINS_NONNEGATIVE)).unwrap();
+    assert!(report.status.is_game_failure(), "{report:?}");
+    assert!(
+        report.violations.iter().any(|v| v.rule == "vacuous_run"),
+        "expected run-level vacuous_run, got: {:?}",
+        report
+            .violations
+            .iter()
+            .map(|v| format!("{}:{}", v.rule, v.target))
+            .collect::<Vec<_>>()
+    );
+    assert!(
+        !report
+            .violations
+            .iter()
+            .any(|v| v.rule == "vacuous_invariant" && v.target == "coins_nonnegative"),
+        "observed resource must not be marked vacuous_invariant: {:?}",
+        report
+            .violations
+            .iter()
+            .map(|v| format!("{}:{}", v.rule, v.target))
             .collect::<Vec<_>>()
     );
 }

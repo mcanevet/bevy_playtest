@@ -315,16 +315,12 @@ pub(crate) fn oracles(scenario: &Scenario) -> Vec<Box<dyn Oracle>> {
         Box::new(Family::<ie::WatchedInvariants> {
             rules: &[],
             install: Some(|s, w| {
-                // Also a nodes_in_bounds with a component selector: its
-                // recorder shares this bookkeeping.
-                if declares(s, &[InvariantRule::ComponentCheck])
-                    || s.invariants.iter().any(|i| {
-                        i.rule == InvariantRule::NodesInBounds
-                            && i.target_selector
-                                .as_ref()
-                                .is_some_and(|sel| sel.component_names().is_some())
-                    })
-                {
+                // Also nodes_in_bounds (both selectors): its recorder
+                // shares this bookkeeping for vacuity judgment.
+                if declares(
+                    s,
+                    &[InvariantRule::ComponentCheck, InvariantRule::NodesInBounds],
+                ) {
                     w.init_resource::<ie::WatchedInvariants>();
                 }
             }),

@@ -47,6 +47,39 @@ impl std::fmt::Display for ScenarioError {
 
 impl std::error::Error for ScenarioError {}
 
+pub(super) fn check_scheduled_input_frame(
+    label: &str,
+    prefix: &str,
+    frame: u64,
+    total_ticks: u64,
+    errors: &mut Vec<ScenarioError>,
+) {
+    if frame >= total_ticks {
+        errors.push(ScenarioError::Rejected(format!(
+            "{prefix}{label} at frame {frame}: entry starts at/past the \
+             run end ({total_ticks} ticks) — it would fire on no frame \
+             (a silent no-op)"
+        )));
+    }
+}
+
+pub(super) fn check_hold_release_arithmetic(
+    label: &str,
+    prefix: &str,
+    frame: u64,
+    hold_frames: u64,
+    errors: &mut Vec<ScenarioError>,
+) {
+    let hold = hold_frames.max(1);
+    if frame.checked_add(hold).is_none() {
+        errors.push(ScenarioError::Rejected(format!(
+            "{prefix}{label} at frame {frame}: release frame overflows \
+             u64 (frame {frame} + hold_frames {hold}) — release arithmetic \
+             must not wrap"
+        )));
+    }
+}
+
 /// the aggregate-all-errors form the lint mode (`BEVY_PLAYTEST_LINT`)
 /// needs: one pass shows the author every rejection at once instead of
 /// one error per full run.
@@ -93,7 +126,7 @@ pub fn lint_scenario(scenario: &Scenario) -> Vec<ScenarioError> {
         }
     }
     check_bot_set_grammar(scenario, &mut errors);
-    check_bots(scenario, &mut errors);
+    check_bots(scenario, total_ticks, &mut errors);
     check_inputs(scenario, total_ticks, &mut errors);
 
     check_invariants(scenario, &mut errors);

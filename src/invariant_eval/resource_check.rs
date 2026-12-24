@@ -1,4 +1,5 @@
 use super::*;
+use crate::enums::NumericValue;
 
 // ---------------------------------------------------------------------------
 // Reflected-resource access (resource_check / stagnant_resource)
@@ -241,7 +242,7 @@ fn eval_resource_check(world: &World, registry: &TypeRegistry, inv: &Invariant) 
     let Some(check) = inv.check else {
         return err("resource_check requires 'check' (validated)".into());
     };
-    let Some(threshold) = cc_threshold(inv) else {
+    let Some(threshold) = cc_threshold_numeric(inv) else {
         return err("resource_check requires a numeric 'value' (validated)".into());
     };
     let resource = match reflect_resource(world, registry, name) {
@@ -259,14 +260,14 @@ fn eval_resource_check(world: &World, registry: &TypeRegistry, inv: &Invariant) 
         }
         Err(why) => return err(why),
     };
-    let value = match reflect_numeric_path(resource, path, "resource") {
+    let value = match reflect_numeric_value_path(resource, path, "resource") {
         Ok(v) => v,
         Err(why) => return err(why),
     };
     RcOutcome {
         matched: true,
-        held: check.holds(value, threshold),
-        value: Some(value),
+        held: check.holds_numeric(value, threshold),
+        value: Some(value.as_f64()),
         config_error: None,
     }
 }
@@ -506,6 +507,19 @@ pub(crate) fn cc_threshold(inv: &Invariant) -> Option<f64> {
     inv.value.as_ref().and_then(|v| v.as_f64())
 }
 
+/// Threshold preserving JSON integer types for exact integer-leaf
+/// equality.
+fn cc_threshold_numeric(inv: &Invariant) -> Option<NumericValue> {
+    let value = inv.value.as_ref()?;
+    if let Some(i) = value.as_i64() {
+        Some(NumericValue::Int(i as i128))
+    } else if let Some(u) = value.as_u64() {
+        Some(NumericValue::Int(u as i128))
+    } else {
+        value.as_f64().map(NumericValue::Float)
+    }
+}
+
 /// (path, check, threshold) for a component_check invariant, if fully
 /// specified (validation guarantees presence).
 fn cc_fields(inv: &Invariant) -> Option<(&str, crate::enums::CheckOp, f64)> {
@@ -547,6 +561,7 @@ fn eval_one(world: &World, registry: &TypeRegistry, inv: &Invariant) -> CcOutcom
             ),
         };
     };
+    let threshold_numeric = cc_threshold_numeric(inv).unwrap_or(NumericValue::Float(threshold));
     // Per-name reflective tiers (union-or-nothing: every name
     // resolves registration + ReflectComponent data — the rule
     // READS component values, so every marker must be readable).
@@ -620,9 +635,10 @@ fn eval_one(world: &World, registry: &TypeRegistry, inv: &Invariant) -> CcOutcom
             // `Camera3d` select while the check reads `translation.z`.
             // The error names BOTH attempted roots so the author can see
             // which one (or both) failed and on WHICH entity.
-            let value = resolve_entity_numeric_path(reflect, &entity_ref, path);
+            let value = resolve_entity_numeric_value_path(reflect, &entity_ref, path);
             match value {
                 Ok(current) => {
+                    let current_f64 = current.as_f64();
                     // Cross-entity extrema fold: track the smallest
                     // and largest FINITE sample ANY matched entity
                     // presented this frame — the per-frame seed of
@@ -645,29 +661,29 @@ fn eval_one(world: &World, registry: &TypeRegistry, inv: &Invariant) -> CcOutcom
                     // population's arc.
                     if current.is_finite() {
                         outcome.sample_min = Some(match outcome.sample_min {
-                            Some(lo) if current >= lo => lo,
-                            _ => current,
+                            Some(lo) if current_f64 >= lo => lo,
+                            _ => current_f64,
                         });
                         outcome.sample_max = Some(match outcome.sample_max {
-                            Some(hi) if current <= hi => hi,
-                            _ => current,
+                            Some(hi) if current_f64 <= hi => hi,
+                            _ => current_f64,
                         });
                     }
-                    if check.holds(current, threshold) {
+                    if check.holds_numeric(current, threshold_numeric) {
                         // Nearest-margin tracking: among entities that
                         // held, keep the sample closest to the threshold
                         // — the held record's "how close did it get"
                         // evidence. Violating frames contribute no
                         // margin (the held record only exists for
                         // passing runs).
-                        let margin = (current - threshold).abs();
+                        let margin = (current_f64 - threshold).abs();
                         if outcome.nearest_margin.is_none_or(|m| margin < m) {
                             outcome.nearest_margin = Some(margin);
                         }
                     } else {
                         outcome.all_held = false;
                         if outcome.example_bad.is_none() {
-                            outcome.example_bad = Some((entity_ref.id(), current));
+                            outcome.example_bad = Some((entity_ref.id(), current_f64));
                         }
                     }
                 }
@@ -1108,12 +1124,20 @@ pub(crate) fn resolve_entity_numeric_path(
     entity_ref: &bevy_ecs::world::EntityRef,
     path: &str,
 ) -> Result<f64, String> {
-    reflect_numeric_path(reflect, path, "component").or_else(|selector_err| {
+    resolve_entity_numeric_value_path(reflect, entity_ref, path).map(NumericValue::as_f64)
+}
+
+fn resolve_entity_numeric_value_path(
+    reflect: &dyn bevy_reflect::Reflect,
+    entity_ref: &bevy_ecs::world::EntityRef,
+    path: &str,
+) -> Result<NumericValue, String> {
+    reflect_numeric_value_path(reflect, path, "component").or_else(|selector_err| {
         let tf_result = entity_ref
             .get::<Transform>()
             .map(|t| t as &dyn bevy_reflect::Reflect)
             .ok_or_else(|| format!("entity {:?} has no Transform", entity_ref.id()))
-            .and_then(|tf| reflect_numeric_path(tf, path, "component"));
+            .and_then(|tf| reflect_numeric_value_path(tf, path, "component"));
         match tf_result {
             Err(tf_err) => Err(format!(
                 "path '{path}' resolves on neither the selector component \
@@ -1131,23 +1155,29 @@ pub(crate) fn reflect_numeric_path(
     path: &str,
     noun: &str,
 ) -> Result<f64, String> {
+    reflect_numeric_value_path(root, path, noun).map(NumericValue::as_f64)
+}
+
+pub(crate) fn reflect_numeric_value_path(
+    root: &dyn bevy_reflect::Reflect,
+    path: &str,
+    noun: &str,
+) -> Result<NumericValue, String> {
     use bevy_reflect::GetPath;
     let leaf: &dyn bevy_reflect::PartialReflect = root
         .reflect_path(path)
         .map_err(|e| format!("path '{path}' does not resolve on this {noun}: {e}"))?;
-    // Integer leaves: any width converts losslessly to f64 for the
-    // magnitudes games use (up to 2^53).
     macro_rules! int_leaf {
         ($($t:ty),*) => { $(
             if let Some(v) = leaf.try_downcast_ref::<$t>() {
-                return Ok(*v as f64);
+                return Ok(NumericValue::Int(*v as i128));
             }
         )* };
     }
     if let Some(v) = leaf.try_downcast_ref::<f32>() {
-        Ok(*v as f64)
+        Ok(NumericValue::Float(*v as f64))
     } else if let Some(v) = leaf.try_downcast_ref::<f64>() {
-        Ok(*v)
+        Ok(NumericValue::Float(*v))
     } else {
         int_leaf!(u8, u16, u32, u64, usize, i8, i16, i32, i64, isize);
         Err(format!(
@@ -1178,11 +1208,7 @@ pub(crate) fn audit_component_checks(
 ) -> Vec<crate::state::ViolationEntry> {
     let mut entries = Vec::new();
     for inv in invariants.iter().filter(|i| {
-        i.rule == InvariantRule::ComponentCheck
-            || (i.rule == InvariantRule::NodesInBounds
-                && i.target_selector
-                    .as_ref()
-                    .is_some_and(|sel| sel.component_names().is_some()))
+        i.rule == InvariantRule::ComponentCheck || i.rule == InvariantRule::NodesInBounds
     }) {
         // A config/resolution error was already reported during the
         // run (oracle_error, gating). Emitting a vacuous or deadline

@@ -391,7 +391,7 @@ pub(super) fn scripted_mouse_system(
             // Mixed presence is rejected at load; unreachable here.
             (Some(_), None) | (None, Some(_)) => {}
         }
-        let release_frame = state.frame + hold_frames;
+        let release_frame = state.frame.saturating_add(hold_frames);
         writers.click_with_hold(window, button, ButtonState::Pressed, Some(release_frame));
         state.metrics.input_count += 1;
         hold_state.press(button);

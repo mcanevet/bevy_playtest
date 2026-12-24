@@ -1075,6 +1075,51 @@ fn integer_leaf_is_compared() {
     assert_eq!(report.status, bevy_playtest::report::PlaytestStatus::Pass);
 }
 
+/// Integer leaves compare exactly, including above f64's 2^53 exact
+/// integer range.
+#[derive(Component, Reflect, Default)]
+#[reflect(Component)]
+struct BigCounter {
+    hits: i64,
+}
+
+#[test]
+fn large_integer_leaf_equality_is_exact() {
+    let _slot = common::run_slot();
+    let mut app = App::new();
+    app.register_type::<BigCounter>();
+    app.register_type::<Transform>();
+    app.add_systems(Update, |mut q: Query<&mut Transform, With<BigCounter>>| {
+        for mut t in q.iter_mut() {
+            t.translation.x += 0.01;
+        }
+    });
+    app.world_mut().spawn((
+        BigCounter {
+            hits: 1_000_000_001,
+        },
+        Transform::default(),
+    ));
+    let report = run_scenario(
+        &mut app,
+        &scenario_with_invariant(
+            r#"
+    "name": "exact_big_counter",
+    "rule": "component_check",
+    "target_selector": {"with_component": {"name": "BigCounter"}},
+    "path": "hits",
+    "check": "equals",
+    "value": 1000000000"#,
+        ),
+    )
+    .unwrap();
+    assert!(report.status.is_game_failure(), "{report:?}");
+    assert!(report
+        .violations
+        .iter()
+        .any(|v| v.rule == "component_check" && v.target == "exact_big_counter"));
+}
+
 // ---------------------------------------------------------------------------
 // Follow-ups: the witness fold-in (W1) and the no-ATR arm (W2)
 // of the config-error path need behavioral coverage.

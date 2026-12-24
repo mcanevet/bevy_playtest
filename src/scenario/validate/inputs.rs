@@ -229,6 +229,14 @@ pub(super) fn check_inputs(scenario: &Scenario, total_ticks: u64, errors: &mut V
                     Some(click.frame),
                 )));
             }
+            check_scheduled_input_frame("mouse_clicks", "", click.frame, total_ticks, errors);
+            check_hold_release_arithmetic(
+                "mouse_clicks",
+                "",
+                click.frame,
+                click.hold_frames,
+                errors,
+            );
             if click.hold_frames == 0 {
                 errors.push(ScenarioError::Rejected(format!(
                     "mouse_clicks at frame {}: hold_frames must be >= 1 (a \
@@ -528,14 +536,20 @@ pub(super) fn check_inputs(scenario: &Scenario, total_ticks: u64, errors: &mut V
                         unknown_gamepad_button_error(&button.button, None)
                     )));
                 }
-                if button.frame >= total_ticks {
-                    errors.push(ScenarioError::Rejected(format!(
-                        "gamepad_buttons at frame {}: entry starts at/past the \
-                         run end ({} ticks) — it would fire on no frame (a \
-                         silent no-op)",
-                        button.frame, total_ticks
-                    )));
-                }
+                check_scheduled_input_frame(
+                    "gamepad_buttons",
+                    "",
+                    button.frame,
+                    total_ticks,
+                    errors,
+                );
+                check_hold_release_arithmetic(
+                    "gamepad_buttons",
+                    "",
+                    button.frame,
+                    button.hold_frames,
+                    errors,
+                );
                 if let Some(cf) = first_connect_frame {
                     if button.frame <= cf {
                         errors.push(ScenarioError::Rejected(format!(

@@ -232,14 +232,15 @@ fn undelivered_input_findings(
     out
 }
 
-/// The run-level vacuity guards: a run that never had a `Transform` or
+/// The run-level vacuity guard: a run that never had a `Transform` or
 /// UI entity to check gets `vacuous_run` (unless something else already
-/// gates or it crashed), and every declared invariant `vacuous_invariant`.
+/// gates or it crashed). Per-invariant vacuity is decided by each
+/// invariant family's own audit.
 fn vacuity_findings(
     snap: &mut Vec<crate::state::ViolationEntry>,
     entities_observable: bool,
     crash_detected: bool,
-    scenario: &Scenario,
+    escalation: crate::verdict::Escalation,
     last_frame: u64,
 ) {
     // Vacuity guard: if the whole run never had a Transform or UI entity the
@@ -249,9 +250,7 @@ fn vacuity_findings(
     // a game whose entities despawn before the end is NOT vacuous.
     // Only on a run with nothing else gating so far: a vacuous run is
     // the reason for a Fail, not one more finding on top of others.
-    let gating_so_far = snap
-        .iter()
-        .any(|v| !is_informational(v.rule.as_str(), scenario.strict_warnings));
+    let gating_so_far = snap.iter().any(|v| escalation.gates(v));
     if !crash_detected && !gating_so_far && !entities_observable {
         let remedy = if cfg!(feature = "takeover") {
             "spawn entities with a Transform or UiTransform so oracles have something to check"
@@ -270,29 +269,5 @@ fn vacuity_findings(
             phase: None,
             suppressed_by: None,
         });
-    }
-
-    // Per-invariant vacuity guard: an invariant that never had a single
-    // entity to check proves nothing. Same any-frame criterion as
-    // vacuous_run; reported per invariant name so the offender is named.
-    if !entities_observable {
-        for inv in &scenario.invariants {
-            snap.push(crate::state::ViolationEntry {
-                rule: Rule::VacuousInvariant.into(),
-                target: inv.name.clone(),
-                first_frame: 0,
-                last_frame,
-                count: 1,
-                detail: format!(
-                    "invariant '{}' matched zero entities over the whole run; \
-                     the check proves nothing until there is something to check",
-                    inv.name
-                ),
-                last_detail: format!("invariant '{}' matched zero entities", inv.name),
-                meta: None,
-                phase: None,
-                suppressed_by: None,
-            });
-        }
     }
 }

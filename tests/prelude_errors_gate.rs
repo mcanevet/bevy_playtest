@@ -39,6 +39,27 @@ fn scenario(name: Option<&str>, gate: bool) -> Scenario {
 }
 
 #[test]
+fn informational_prelude_error_does_not_suppress_vacuous_run() {
+    let _slot = RUN_LOCK.lock().unwrap();
+    let mut app = App::new();
+    app.add_systems(Startup, |world: &mut World| {
+        tracing::error!(boot_code = 5);
+        PlaytestSettleReady::mark_ready(world);
+    });
+    let report = run_scenario(&mut app, &scenario(None, false)).expect("run");
+    assert!(
+        report.status.is_game_failure(),
+        "an informational prelude error must not hide vacuous_run: {:?}",
+        report.violations
+    );
+    assert!(
+        report.violations.iter().any(|v| v.rule == "vacuous_run"),
+        "vacuous_run must gate when nothing was observable: {:?}",
+        report.violations
+    );
+}
+
+#[test]
 fn prelude_errors_gate_false_reports_phase_but_passes() {
     let _slot = RUN_LOCK.lock().unwrap();
 
