@@ -1,6 +1,6 @@
 [package]
 name = "bevy_playtest"
-version = "0.52.2"
+version = "0.53.0"
 edition = "2021"
 rust-version = "1.97"
 description = "Drive a Bevy game headlessly with scripted inputs or an exploratory bot, check the game outcomes you declare, and fail `cargo test` with a readable report."
