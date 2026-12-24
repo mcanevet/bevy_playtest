@@ -1085,6 +1085,28 @@ impl PlaytestReport {
         })
     }
 
+    /// Gating violations in report order: entries that are not
+    /// suppressed (`suppressed_by`) and whose rule is gating under
+    /// this report's [`Self::escalation_context`], using the same
+    /// classifier as [`Self::compute_finding_summary`]. Informational
+    /// and suppressed entries are excluded.
+    pub fn gating_violations(&self) -> Vec<&ViolationEntry> {
+        let ctx = self.escalation_context;
+        self.violations
+            .iter()
+            .filter(|v| {
+                v.suppressed_by.is_none()
+                    && !crate::driver::is_violation_informational_public(
+                        v.rule.as_str(),
+                        v.phase.as_deref(),
+                        ctx.strict_warnings,
+                        ctx.require_surface,
+                        ctx.prelude_errors_gate,
+                    )
+            })
+            .collect()
+    }
+
     /// Sorted, deduplicated list of violation rule names — for
     /// `assert_eq!(report.violation_rules(), &["frozen_world"])` style
     /// assertions in fixture tests.
@@ -1366,5 +1388,62 @@ mod tests {
         assert!(rep.has_violation("frozen_world", "world"));
         assert!(!rep.has_violation("frozen_world", "other_target"));
         assert!(!rep.has_violation("other_rule", "world"));
+    }
+
+    #[test]
+    fn gating_violations_excludes_informational_and_preserves_report_order() {
+        let mut rep = report_with(&[
+            ("log_error", "server"),
+            ("log_warn", "server"),
+            ("panic", "game_system"),
+        ]);
+        // Default context: log_warn is informational, the others gate.
+        let gating: Vec<(&str, &str)> = rep
+            .gating_violations()
+            .iter()
+            .map(|v| (v.rule.as_str(), v.target.as_str()))
+            .collect();
+        assert_eq!(
+            gating,
+            vec![("log_error", "server"), ("panic", "game_system")]
+        );
+
+        // strict_warnings escalates log_warn to gating.
+        rep.escalation_context.strict_warnings = true;
+        let gating: Vec<(&str, &str)> = rep
+            .gating_violations()
+            .iter()
+            .map(|v| (v.rule.as_str(), v.target.as_str()))
+            .collect();
+        assert_eq!(
+            gating,
+            vec![
+                ("log_error", "server"),
+                ("log_warn", "server"),
+                ("panic", "game_system"),
+            ]
+        );
+    }
+
+    #[test]
+    fn gating_violations_honors_prelude_errors_gate_and_excludes_suppressed() {
+        let mut rep = report_with(&[("log_error", "prelude"), ("panic", "game_system")]);
+        rep.violations[0].phase = Some("prelude".to_string());
+        // prelude_errors_gate defaults to true: the prelude error gates.
+        assert_eq!(rep.gating_violations().len(), 2);
+
+        // Opting out demotes the prelude error only.
+        rep.escalation_context.prelude_errors_gate = false;
+        let rules: Vec<&str> = rep
+            .gating_violations()
+            .iter()
+            .map(|v| v.rule.as_str())
+            .collect();
+        assert_eq!(rules, vec!["panic"]);
+
+        // Suppressed entries are never exposed as gating findings,
+        // even when their rule would otherwise gate.
+        rep.violations[1].suppressed_by = Some("prelude".to_string());
+        assert!(rep.gating_violations().is_empty());
     }
 }
