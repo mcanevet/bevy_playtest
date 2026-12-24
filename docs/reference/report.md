@@ -391,7 +391,10 @@ recorded key substituted at least one token; unused keys reject at load), and
   terminal and the first failure reason wins over readiness in either
   signal order) or `exited` (the game requested an application exit during
   the prelude — the driver stopped settling with no recorded frames and
-  recorded `app_exit` or `app_exit_error`, which carries the verdict).
+  recorded `app_exit` for a clean `AppExit::Success` (informational, never
+  gates) or `app_exit_error` for an error exit (GATING, carries the
+  verdict); a clean prelude exit with zero recorded frames still fails
+  independently via `vacuous_run` when nothing observable was present).
   `updates` counts
   ALL settle-phase `app.update()` calls including the first (Startup) one;
   they are unrecorded and consume no frame budget. `deadline_s` is the
