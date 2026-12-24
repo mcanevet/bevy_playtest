@@ -2,8 +2,8 @@
 
 Measured on `main` at `8669d5a` (v0.48.0), 2026-12-21.
 
-Purpose: baseline for the required-vs-scheduled CI split and deletion work in
-the joint improvement plan (PR 8 compares against these numbers). CI minutes
+Purpose: baseline for the required-vs-scheduled CI split and deletion work
+(the split compares against these numbers). CI minutes
 here mean GitHub Actions wall time per job; they are not billed-minute totals.
 
 ## Required CI wall time and commit-to-verdict
@@ -35,7 +35,7 @@ Not captured in this baseline: CI uses Swatinem/rust-cache seeded from `main`,
 so the observed `test-build` and `fixtures` durations are warm-cache numbers.
 A cold-build number requires a run with no cache; it is deliberately not
 guessed here. Measure with a fresh cache key (or an empty `CARGO_TARGET_DIR`)
-before using it to judge the PR 8 split.
+before using it to judge the CI split.
 
 ## Peak child memory
 
@@ -44,7 +44,7 @@ RSS. The battery spawns game children under a watchdog; measure on a dedicated
 run (for example `/usr/bin/time -v` around one fixture battery invocation) and
 record the sample count there.
 
-## Notes for PR 8 (CI split)
+## Notes for the CI split
 
 Pre-split required set: `lint`, `test-build`, `test (1..3)`, `fixtures`, and
 the single aggregator `ci`.
@@ -59,8 +59,8 @@ Post-split required set (`.github/workflows/ci.yml`):
   `input::surface::tests::on_screen_sprites_are_hittable_for_clicks_and_drags`
   case; takeover/outcome/verdict; core input probes including
   `input_delivery`, `input_gamepad`, `input_scroll` and `wrapped_keyboard`;
-  oracles; validation/lint; battery process contract; B-item regressions).
-  Representative explorer and UI-surface tests stay in; the remaining
+  oracles; validation/lint; battery process contract; core regression
+  suites). Representative explorer and UI-surface tests stay in; the remaining
   explorer suites, `entities_on_screen`, captures/GPU suites, tooling
   `benchmark`/`evaluation`/`sweep` unit tests, and that crash-prone surface
   lib test moved out.
@@ -103,6 +103,18 @@ structure alone.
 
 ### Measured after split
 
-Not yet measured: no post-split GitHub Actions run sample is available in
-this change. Fill this section from actual CI runs once the workflow has
-at least 4 successful `main` runs.
+Sample: 4 consecutive successful `main` push runs after the split and
+required-feature alignment: `51389586843`, `51413797335`, `51545330870`,
+`51562538554` (2026-12-23/24).
+
+| Run | Workflow wall | `test-build` | `lint` | `fixtures` | Slowest `test` partition |
+|---|---|---|---|---|---|
+| 51389586843 | 417 s | 199 s | 87 s | 185 s | 192 s |
+| 51413797335 | 419 s | 191 s | 73 s | 169 s | 195 s |
+| 51545330870 | 421 s | 229 s | 88 s | 150 s | 153 s |
+| 51562538554 | 743 s | 216 s | 71 s | 167 s | 332 s |
+
+Workflow wall median **420 s (~7.0 m)**, range 417–743 s; the last sample's
+wall includes runner queueing after nearby pushes. The critical path is no
+longer always `fixtures`: `test-build` plus the slowest test partition
+dominates these samples.
