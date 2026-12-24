@@ -2219,6 +2219,7 @@ impl<'a> RunCtx<'a> {
             start,
             settle_outcome,
             state_trace,
+            #[cfg(feature = "input-readers")]
             declared_readers,
             #[cfg(feature = "takeover")]
             ui_surface_tracker,
@@ -2447,7 +2448,7 @@ impl<'a> RunCtx<'a> {
             acknowledged,
         ));
 
-        #[allow(unused_variables)]
+        #[cfg(feature = "input-readers")]
         let declared_readers = declared_readers.finalize();
         // Held-invariant evidence (passing-invariant trace): collected from the
         // accumulator resource plus the watched bookkeeping AFTER the

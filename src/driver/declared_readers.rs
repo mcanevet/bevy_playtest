@@ -1,7 +1,9 @@
 //! Input-reader capability adapter (`input-readers`): Leafwing and BEI
 //! declared-reader runtime state, per-frame observation, the BEI key-surface
-//! bridge for the explorer, and final-run reconciliation. Feature gates live
-//! here; the driver loop only calls this adapter.
+//! bridge for the explorer, and final-run reconciliation. Capability feature
+//! gates live here; the driver loop only calls this adapter. The remaining
+//! `input-readers` gates in `run.rs` are limited to conditionally initializing
+//! the optional report fields at the contract boundary.
 
 use super::explorer::ExplorerChordsPads;
 use bevy_app::App;
@@ -51,18 +53,13 @@ pub(super) struct DeclaredReaders {
 }
 
 /// Per-run report contribution computed by [`DeclaredReaders::finalize`].
+#[cfg(feature = "input-readers")]
 pub(super) struct DeclaredReadersOutcome {
-    #[cfg(feature = "input-readers")]
     pub(super) lw_declared: Vec<crate::discovery::lw::LwDeclaration>,
-    #[cfg(feature = "input-readers")]
     pub(super) lw_tap_stats: Vec<crate::discovery::lw::LwTapStats>,
-    #[cfg(feature = "input-readers")]
     pub(super) lw_reconciled: Option<crate::discovery::lw::ReconciledLw>,
-    #[cfg(feature = "input-readers")]
     pub(super) bei_declared: Vec<crate::discovery::bei::BeiDeclaration>,
-    #[cfg(feature = "input-readers")]
     pub(super) bei_run_stats: Vec<crate::discovery::bei::BeiRunStat>,
-    #[cfg(feature = "input-readers")]
     pub(super) bei_findings: Option<Vec<crate::discovery::bei::BeiFinding>>,
 }
 
@@ -113,6 +110,7 @@ impl DeclaredReaders {
     }
 
     /// Finalize reconciliation and hand the report its declared-reader rows.
+    #[cfg(feature = "input-readers")]
     pub(super) fn finalize(self) -> DeclaredReadersOutcome {
         #[cfg(feature = "input-readers")]
         {
@@ -159,10 +157,6 @@ impl DeclaredReaders {
                 bei_run_stats: self.bei.run_stats,
                 bei_findings,
             }
-        }
-        #[cfg(not(feature = "input-readers"))]
-        {
-            DeclaredReadersOutcome {}
         }
     }
 }
