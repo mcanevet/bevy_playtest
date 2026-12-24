@@ -23,7 +23,7 @@ separate `takeover` feature; when added elsewhere, it is inert unless
 `BEVY_PLAYTEST_SCENARIO` or `BEVY_PLAYTEST_HEADLESS` is set, and it still
 rejects malformed or unknown `BEVY_PLAYTEST_*` configuration.)
 
-Two traps to avoid:
+Three traps to avoid:
 
 - **Don't use `PlaytestDefaultPlugins` here.** Outside a takeover run
   (no `BEVY_PLAYTEST_*` env vars set) it is a pure pass-through to
@@ -35,6 +35,9 @@ Two traps to avoid:
 - **`run_scenario` is exclusive per process** — a second concurrent
   call is rejected, not queued. Run such tests serially with
   `--test-threads=1`.
+- **A run consumes the `App`** — `run_scenario` registers systems and
+  harness resources on it, so build a fresh `App` for each scenario. A
+  second call on the same app is rejected.
 
 The alternative for full-fidelity runs against a real game binary is
 [`battery::run`](../reference/battery.md#battery), which drives the
