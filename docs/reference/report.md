@@ -388,13 +388,12 @@ recorded key substituted at least one token; unused keys reject at load), and
   (the wall-clock deadline expired without readiness — GATING
   `settle_deadline` finding), `failed` (the game called `fail(reason)` —
   GATING `settle_failed` finding naming the game's reason; failure is
-  terminal and the first failure reason wins over readiness in either
-  signal order) or `exited` (the game requested an application exit during
-  the prelude — the driver stopped settling with no recorded frames and
-  recorded `app_exit` for a clean `AppExit::Success` (informational, never
-  gates) or `app_exit_error` for an error exit (GATING, carries the
-  verdict); a clean prelude exit with zero recorded frames still fails
-  independently via `vacuous_run` when nothing observable was present).
+  terminal and first-reason-wins, see the [settle prelude](scenario-schema.md#settle-prelude-settle_assets-issue-299))
+  or `exited` (the game requested an application exit during the prelude —
+  the driver stopped settling with no recorded frames; clean vs error exit
+  policy is in the [Application exit oracle](README.md#oracles); a clean
+  prelude exit with zero recorded frames still fails independently via
+  `vacuous_run` when nothing observable was present).
   `updates` counts
   ALL settle-phase `app.update()` calls including the first (Startup) one;
   they are unrecorded and consume no frame budget. `deadline_s` is the

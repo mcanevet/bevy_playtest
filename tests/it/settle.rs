@@ -19,7 +19,6 @@ use crate::common;
 
 use bevy_app::App;
 use bevy_ecs::prelude::*;
-use bevy_playtest::report::__internal::is_violation_informational_public;
 use bevy_playtest::report::PlaytestReport;
 use bevy_playtest::report::PlaytestStatus;
 use bevy_playtest::run_scenario;
@@ -358,47 +357,48 @@ fn settle_clean_app_exit_stops_and_reports() {
         .find(|v| v.rule == "app_exit")
         .expect("clean exit must be reported");
     assert!(
-        is_violation_informational_public(
-            finding.rule.as_str(),
-            finding.phase.as_deref(),
-            false,
-            false,
-            true,
-        ),
-        "app_exit must be informational: {:?}",
-        finding
-    );
-    assert!(
         finding.detail.contains("AppExit::Success"),
         "{}",
         finding.detail
     );
     assert!(finding.detail.contains("frame 0"), "{}", finding.detail);
-    let escalation = report.escalation_context;
-    let mut gating_rules: Vec<&str> = report
+    let vacuous = report
         .violations
         .iter()
-        .filter(|v| {
-            !is_violation_informational_public(
-                v.rule.as_str(),
-                v.phase.as_deref(),
-                escalation.strict_warnings,
-                escalation.require_surface,
-                escalation.prelude_errors_gate,
-            )
-        })
-        .map(|v| v.rule.as_str())
-        .collect();
-    gating_rules.sort_unstable();
-    assert_eq!(
-        gating_rules,
-        vec!["vacuous_run"],
-        "the clean exit must not gate; only vacuity fails this run: {:?}",
+        .filter(|v| v.rule == "vacuous_run" && v.suppressed_by.is_none())
+        .count() as u64;
+    let app_exits = report
+        .violations
+        .iter()
+        .filter(|v| v.rule == "app_exit" && v.suppressed_by.is_none())
+        .count() as u64;
+    assert!(
+        vacuous >= 1,
+        "vacuity must gate this run: {:?}",
         report.violations
     );
     let summary = report.finding_summary.as_ref().expect("summary present");
-    assert_eq!(summary.gating, 1, "only vacuous_run gates");
-    assert_eq!(summary.warn_only, 1, "app_exit is informational");
+    let total = report
+        .violations
+        .iter()
+        .filter(|v| v.suppressed_by.is_none())
+        .count() as u64;
+    assert_eq!(
+        summary.gating + summary.warn_only,
+        total,
+        "summary must account for every unsuppressed violation: {:?}",
+        report.violations
+    );
+    assert_eq!(
+        summary.gating, vacuous,
+        "only vacuous_run gates: {:?}",
+        report.violations
+    );
+    assert_eq!(
+        summary.warn_only, app_exits,
+        "app_exit is informational: {:?}",
+        report.violations
+    );
     assert_eq!(report.frame_count, 0);
     let settle = report.settle.as_ref().expect("settle block present");
     assert_eq!(settle.outcome, bevy_playtest::report::SettleResult::Exited);
