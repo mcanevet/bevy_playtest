@@ -271,6 +271,97 @@ fn hook_failed_gates() {
     assert!(settle.via_hook, "hook-signaled failure");
 }
 
+/// Terminal failure: whichever order the game emits fail() and
+/// mark_ready() in the same update, the failure wins and the settle
+/// phase ends Failed before recorded frame 0.
+#[test]
+fn settle_fail_is_terminal_in_both_signal_orderings() {
+    let _slot = common::run_slot();
+    for fail_first in [true, false] {
+        let mut app = se_app(false);
+        if fail_first {
+            app.add_systems(
+                bevy_app::Startup,
+                (
+                    |world: &mut World| {
+                        PlaytestSettleReady::fail(world, "loader exploded");
+                    },
+                    |world: &mut World| {
+                        PlaytestSettleReady::mark_ready(world);
+                    },
+                )
+                    .chain(),
+            );
+        } else {
+            app.add_systems(
+                bevy_app::Startup,
+                (
+                    |world: &mut World| {
+                        PlaytestSettleReady::mark_ready(world);
+                    },
+                    |world: &mut World| {
+                        PlaytestSettleReady::fail(world, "loader exploded");
+                    },
+                )
+                    .chain(),
+            );
+        }
+        let scenario = se_scenario(r#""settle_assets": true"#);
+        let report = run_scenario(&mut app, &scenario).expect("run");
+        assert!(
+            report.status.is_game_failure(),
+            "fail_first={fail_first}: {:?}",
+            report.violations
+        );
+        assert!(
+            report
+                .violations
+                .iter()
+                .any(|v| v.rule == "settle_failed" && v.detail.contains("loader exploded")),
+            "fail_first={fail_first}: {:?}",
+            report.violations
+        );
+        let settle = report.settle.as_ref().expect("settle block present");
+        assert_eq!(settle.outcome, bevy_playtest::report::SettleResult::Failed);
+        assert!(settle.via_hook);
+        assert_eq!(report.frame_count, 0);
+    }
+}
+
+/// An error AppExit requested during the settle prelude is observed
+/// after the update, gates as `app_exit_error`, and stops the prelude
+/// with no recorded frames.
+#[test]
+fn settle_error_app_exit_gates_and_stops() {
+    let _slot = common::run_slot();
+    let mut app = se_app(false);
+    app.add_systems(
+        bevy_app::Startup,
+        |mut exit: MessageWriter<bevy_app::AppExit>| {
+            exit.write(bevy_app::AppExit::Error(
+                std::num::NonZero::<u8>::new(7).unwrap(),
+            ));
+        },
+    );
+    let scenario = se_scenario(r#""settle_assets": true"#);
+    let report = run_scenario(&mut app, &scenario).expect("run");
+    assert!(report.status.is_game_failure(), "{:?}", report.status);
+    let finding = report
+        .violations
+        .iter()
+        .find(|v| v.rule == "app_exit_error")
+        .expect("error exit must gate");
+    assert!(
+        finding.detail.contains("AppExit::Error(7)"),
+        "{}",
+        finding.detail
+    );
+    assert_eq!(report.frame_count, 0);
+    let settle = report.settle.as_ref().expect("settle block present");
+    assert_eq!(settle.outcome, bevy_playtest::report::SettleResult::Exited);
+    assert!(!settle.via_hook);
+}
+
 // ---------------------------------------------------------------------------
 // Suppression
 // ---------------------------------------------------------------------------

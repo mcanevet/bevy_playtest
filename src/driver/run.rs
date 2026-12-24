@@ -952,6 +952,7 @@ struct LoopState {
     tiers: super::explorer::ExplorerTiers,
     code_chords_pads: super::explorer::ExplorerChordsPads,
     settle_abort: bool,
+    app_exited: bool,
     witness_complete_at: Option<u64>,
     #[cfg(feature = "ensure")]
     ensure_pending: bool,
@@ -1024,6 +1025,34 @@ struct RunCtx<'a> {
 fn catch_update(app: &mut App) -> bool {
     let _panic_owner = sinks::own_panic_output();
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| app.update())).is_ok()
+}
+
+/// Observe and record a Bevy `AppExit` request after an app update.
+/// Clean exits are informational and stop the driver; error exits gate
+/// the run (`app_exit_error`) so they cannot end in a misleading Pass.
+fn record_app_exit(app: &mut App, exit: bevy_app::AppExit, frame: u64) {
+    let Some(mut violations) = app.world_mut().get_resource_mut::<RunViolations>() else {
+        return;
+    };
+    match exit {
+        bevy_app::AppExit::Success => violations.0.report(
+            Rule::AppExit,
+            "app",
+            format!(
+                "the game requested a clean application exit                  (AppExit::Success) at frame {frame}; the driver stopped                  updating the app"
+            ),
+            frame,
+        ),
+        bevy_app::AppExit::Error(code) => violations.0.report(
+            Rule::AppExitError,
+            "app",
+            format!(
+                "the game requested an error application exit                  (AppExit::Error({})) at frame {frame}; the driver stopped                  updating the app",
+                code.get()
+            ),
+            frame,
+        ),
+    }
 }
 
 #[cfg(feature = "screen")]
@@ -1616,6 +1645,7 @@ impl<'a> RunCtx<'a> {
             tiers,
             code_chords_pads,
             settle_abort: false,
+            app_exited: false,
             witness_complete_at: None,
             #[cfg(feature = "ensure")]
             ensure_pending: ensure_plan.is_some(),
@@ -1697,12 +1727,17 @@ impl<'a> RunCtx<'a> {
             if let Some(engine) = capture_engine.as_mut() {
                 engine.observe_settle_update(app.world());
             }
+            let mut exited = false;
+            if let Some(exit) = app.should_exit() {
+                record_app_exit(app, exit, 0);
+                exited = true;
+            }
             // Seed application: same point as the plain loop's
             // `i == 0` branch (after the first update, before tick 1
             // / settle). Rejection aborts the whole episode before
             // any scored frame, exactly like the loop path.
             #[cfg(feature = "ensure")]
-            if *ensure_pending {
+            if *ensure_pending && !exited {
                 *ensure_pending = false;
                 match apply_ensure_plan(
                     app,
@@ -1715,13 +1750,22 @@ impl<'a> RunCtx<'a> {
                     }
                 }
             }
-            if !*settle_abort {
+            let deadline_s = scenario.settle_deadline();
+            if exited {
+                *settle_outcome = Some(crate::state::SettleOutcome {
+                    ran: true,
+                    outcome: crate::state::SettleResult::Exited,
+                    updates: settle_updates,
+                    deadline_s,
+                    via_hook: false,
+                });
+                *settle_abort = true;
+            } else if !*settle_abort {
                 // The settle loop: hook check, deadline check, another
                 // zero-delta update — in that order, every iteration.
                 // The deadline is WALL-CLOCK and cooperative (checked
                 // between updates; a hang inside one update is not
                 // preemptible — documented).
-                let deadline_s = scenario.settle_deadline();
                 let deadline_at =
                     std::time::Instant::now() + std::time::Duration::from_secs_f64(deadline_s);
                 let outcome = loop {
@@ -1777,6 +1821,10 @@ impl<'a> RunCtx<'a> {
                     if let Some(engine) = capture_engine.as_mut() {
                         engine.observe_settle_update(app.world());
                     }
+                    if let Some(exit) = app.should_exit() {
+                        record_app_exit(app, exit, 0);
+                        break (crate::state::SettleResult::Exited, false, true);
+                    }
                 };
                 let (result, via_hook, failed_now) = outcome;
                 *settle_outcome = Some(crate::state::SettleOutcome {
@@ -1829,6 +1877,7 @@ impl<'a> RunCtx<'a> {
             ..
         } = self;
         let LoopState {
+            app_exited,
             #[cfg(feature = "ensure")]
             ensure_pending,
             ..
@@ -1844,6 +1893,10 @@ impl<'a> RunCtx<'a> {
         if !catch_update(app) {
             *crash_detected = true;
             return StepOutcome::Stop;
+        }
+        if let Some(exit) = app.should_exit() {
+            record_app_exit(app, exit, frame);
+            *app_exited = true;
         }
         // Non-gating wall time per update (replaces the old
         // simulated-delta frame-timing metric).
@@ -2301,6 +2354,9 @@ impl<'a> RunCtx<'a> {
                 StepOutcome::Continue(()) => {}
                 StepOutcome::Break => break,
                 StepOutcome::Stop => unreachable!("observe does not drive the app update"),
+            }
+            if loop_state.app_exited {
+                break;
             }
         }
         self.finish_loop(loop_state);

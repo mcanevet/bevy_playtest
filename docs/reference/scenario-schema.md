@@ -1064,11 +1064,13 @@ member.
   `response` semantics: the leaf rises above `arm_above` (required,
   finite) → the demand ARMS; the game must service it by dropping
   at least `drop` (required, strictly positive) within `window_s`
-  of driver advance. A fall ≥ `drop` from the armed level FULFILS.
-  The window elapsing unserviced is the FINDING: ONE per
-  unfulfilled arming, the shortfall (`drop −` best observed fall)
-  the signature. Still-armed at run end with the window elapsed by
-  the full-run span is judged by the drain. Never-arming is CLEAN,
+  of driver advance. The deadline is INCLUSIVE: a fall ≥ `drop`
+  observed at elapsed ≤ `window_s` fulfils; a fall reaching `drop`
+  only at elapsed > `window_s` is late and fails. The window
+  elapsing unserviced is the FINDING: ONE per unfulfilled arming,
+  the shortfall (`drop −` best observed fall) the signature.
+  Still-armed at run end with the window elapsed by the full-run
+  span is judged by the drain. Never-arming is CLEAN,
   no vacuity (nothing owed means nothing judged — the trigger-proof
   fixture's own doctrine). Foreign vocabulary is rejected at load:
   `check`/`value`/`tolerance` off response, plus the component-tier

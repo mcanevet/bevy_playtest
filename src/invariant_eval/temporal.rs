@@ -16,10 +16,13 @@ use super::*;
 // Verdict doctrine:
 // - response: arms when the leaf rises above `arm_above`; the
 //   obligation is a fall by ≥ `drop` from the ARMED value within
-//   `window_s` of driver advance. One finding per unfulfilled
-//   arming, signature = worst shortfall (drop − largest achieved
-//   fall). Never-armed is green (the fixture owns the
-//   trigger-proof).
+//   `window_s` of driver advance. The deadline is INCLUSIVE: a
+//   servicing fall observed at elapsed ≤ `window_s` fulfils, while
+//   elapsed > `window_s` is late (even if the fall arrives on that
+//   late frame) and an unserviced obligation whose elapsed span
+//   reaches `window_s` fails. One finding per unfulfilled arming,
+//   signature = worst shortfall (drop − largest achieved fall).
+//   Never-armed is green (the fixture owns the trigger-proof).
 //
 // The growth-family siblings (growing_since, stays, declared_reset)
 // were retired: no scenario-level catch anywhere in the validation
@@ -432,19 +435,22 @@ fn t4_step(
             ref mut best_fall,
         } => {
             let fall = armed_value - watched_value;
+            let elapsed = driver_value - origin_driver;
             if fall > *best_fall {
                 *best_fall = fall;
                 // Largest achieved fall: the held trace's
                 // near-miss ("how close to servicing").
                 t4_track_worst(book, &inv.name, fall, frame);
             }
-            if fall >= drop {
-                // Serviced in time: fulfilled, back to
-                // idle (re-arms on the next rise).
+            if fall >= drop && elapsed <= window_s {
+                // Serviced within the inclusive deadline: fulfilled,
+                // back to idle (re-arms on the next rise).
                 machine.phase = T4Phase::ResponseIdle;
-            } else if advance && driver_value - origin_driver >= window_s {
-                // Window elapsed unserviced: ONE finding,
-                // the shortfall the signature.
+            } else if advance && elapsed >= window_s {
+                // Window elapsed unserviced (or serviced late):
+                // ONE finding, the shortfall the signature. The
+                // deadline check must precede serving: a drop
+                // observed after `window_s` is not timely.
                 let shortfall = drop - *best_fall;
                 violations.report(
                     crate::rules::Rule::Response,

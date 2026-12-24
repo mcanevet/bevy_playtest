@@ -49,8 +49,9 @@ struct PwOutcome {
     driver: Option<f64>,
     /// First config error this frame, if any.
     config_error: Option<String>,
-    /// The selector resolved AND ≥2 checkable entities co-existed
-    /// this frame.
+    /// The selector resolved AND at least one eligible pair was
+    /// compared this frame (≥2 checkable entities after
+    /// `cross_population_only` filtering).
     pairable: bool,
     /// How many checkable (marker + Transform) entities the
     /// enumeration walked this frame — the workload figure behind
@@ -308,6 +309,7 @@ fn eval_pairwise(
     // pair loop (finite_transforms owns the finding) and their
     // NaN distances must not poison the extremum.
     let mut min_pair_distance: Option<f64> = None;
+    let mut eligible_pairs: usize = 0;
     for i in 0..nodes.len() {
         for j in (i + 1)..nodes.len() {
             let (a_index, a_pos, a_mask) = nodes[i];
@@ -322,6 +324,7 @@ fn eval_pairwise(
             if cross_only && (a_mask & b_mask) != 0 {
                 continue;
             }
+            eligible_pairs += 1;
             let dx = a_pos[0] - b_pos[0];
             let dy = a_pos[1] - b_pos[1];
             let dz = a_pos[2] - b_pos[2];
@@ -366,7 +369,7 @@ fn eval_pairwise(
         pairs,
         driver,
         config_error: None,
-        pairable: true,
+        pairable: eligible_pairs > 0,
         checkable_count: nodes.len(),
         min_pair_distance,
     }

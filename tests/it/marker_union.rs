@@ -518,6 +518,47 @@ fn whitespace_union_name_rejects_cleanly() {
 // Cross-only NEGATIVE CONTROL (M6): same-population-only
 // ---------------------------------------------------------------------------
 
+/// Cross-population vacuity: two entities in the SAME population with
+/// no cross-population pair available must not count as exercised —
+/// zero eligible pairs were compared, so the run reports the invariant
+/// as vacuous rather than silently passing.
+#[test]
+fn cross_population_only_with_no_cross_pair_is_vacuous() {
+    let _slot = common::run_slot();
+    let mut app = App::new();
+    app.register_type::<MuA>();
+    app.register_type::<MuB>();
+    app.register_type::<Transform>();
+    // Two MuA bodies, no MuB anywhere: cross-only filters the only
+    // candidate pair out, leaving zero eligible comparisons.
+    app.world_mut()
+        .spawn((MuA(0.0), Transform::from_xyz(0.0, 0.0, 0.0)));
+    app.world_mut()
+        .spawn((MuA(0.0), Transform::from_xyz(9.0, 0.0, 0.0)));
+    add_moving_background(&mut app);
+    let inv = r#"
+        "name": "players_vs_obstacles",
+        "rule": "pairwise_separation",
+        "target_selector": {"with_component_any": {"names": ["MuA", "MuB"]}},
+        "cross_population_only": true,
+        "min_distance": 1.0,
+        "window_s": 1.0"#;
+    let report = run_scenario(&mut app, &scenario_with_invariant(inv)).unwrap();
+    assert!(report.status.is_game_failure(), "{:?}", report.status);
+    assert!(
+        report
+            .violations
+            .iter()
+            .any(|v| v.rule == "vacuous_invariant" && v.target == "players_vs_obstacles"),
+        "two same-population entities with no cross pair must be vacuous: {:?}",
+        report.violations
+    );
+    assert!(report
+        .held_invariants
+        .iter()
+        .all(|h| h.name != "players_vs_obstacles"));
+}
+
 /// THE M6 discriminator: a scenario where ONLY same-population
 /// pairs violate (two MuA bodies stacked, no MuB anywhere near)
 /// must PASS CLEAN under cross_population_only — prop-prop
