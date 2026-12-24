@@ -28,9 +28,11 @@ Jobs (all must pass for the `ci` aggregator):
   (`input_boundary`, `input_trace`, `input_delivery`, `input_gamepad`,
   `input_scroll`, `cursor_teleport`, `multi_bots`, `wrapped_keyboard`,
   `motion_compile`, `bei_reader`), oracles, validation/lint, battery process
-  contract, the required explorer representative
-  (`explorer::explorer_reaches_every_screen_and_reports_it`), the required
-  UI-surface representative
+  contract, the required explorer representatives
+  (`explorer::explorer_reaches_every_screen_and_reports_it`,
+  `explorer_scheduler::explorer_finds_a_game_reacting_only_to_a_negative_axis`,
+  `explorer_scheduler::explorer_reaches_the_second_screens_button_and_demotes_the_decoy`),
+  the required UI-surface representative
   (`ui_surface::ui_tests::buttons_are_enumerated_with_geometry_and_labels`),
   and the remaining core regression suites. The remaining explorer suites,
   `entities_on_screen`, capture/GPU suites, tooling
