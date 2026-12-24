@@ -115,6 +115,46 @@ fn float_eq(a: f64, b: f64) -> bool {
     (a - b).abs() <= EQUALITY_ABS_TOLERANCE.max(EQUALITY_REL_TOLERANCE * a.abs().max(b.abs()))
 }
 
+/// Exact ordering between an integer and an f64, without converting the
+/// integer through f64 (which rounds above 2^53). Returns `None` only
+/// for NaN (unordered).
+fn int_float_cmp(a: i128, b: f64) -> Option<std::cmp::Ordering> {
+    use std::cmp::Ordering;
+    if b.is_nan() {
+        return None;
+    }
+    if b == f64::INFINITY {
+        return Some(Ordering::Less);
+    }
+    if b == f64::NEG_INFINITY {
+        return Some(Ordering::Greater);
+    }
+    // 2^127: every i128 is strictly below +2^127 and at/above -2^127.
+    const I128_BOUND_AS_F64: f64 = 170141183460469231731687303715884105728.0;
+    if b >= I128_BOUND_AS_F64 {
+        return Some(Ordering::Less);
+    }
+    if b < -I128_BOUND_AS_F64 {
+        return Some(Ordering::Greater);
+    }
+    let trunc = b.trunc() as i128;
+    if b.fract() > 0.0 {
+        Some(if a <= trunc {
+            Ordering::Less
+        } else {
+            Ordering::Greater
+        })
+    } else if b.fract() < 0.0 {
+        Some(if a >= trunc {
+            Ordering::Greater
+        } else {
+            Ordering::Less
+        })
+    } else {
+        Some(a.cmp(&trunc))
+    }
+}
+
 impl CheckOp {
     /// Single source of truth for floating-point numeric comparison.
     pub fn holds(self, cur: f64, thr: f64) -> bool {
@@ -128,19 +168,31 @@ impl CheckOp {
         }
     }
 
-    /// Integer leaves compare exactly; float leaves use [`Self::holds`].
+    fn holds_ordering(self, ord: Option<std::cmp::Ordering>) -> bool {
+        use std::cmp::Ordering;
+        match self {
+            Self::Lt => ord == Some(Ordering::Less),
+            Self::Le => matches!(ord, Some(Ordering::Less | Ordering::Equal)),
+            Self::Gt => ord == Some(Ordering::Greater),
+            Self::Ge => matches!(ord, Some(Ordering::Greater | Ordering::Equal)),
+            Self::Equals => ord == Some(Ordering::Equal),
+            Self::Ne => ord != Some(Ordering::Equal),
+        }
+    }
+
+    /// Integer-to-integer and mixed integer/float comparisons are exact:
+    /// no tolerance crosses the type boundary, so an integer leaf cannot
+    /// compare equal to a nearby float (including above 2^53). Float-to-
+    /// float leaves use [`Self::holds`].
     pub(crate) fn holds_numeric(self, cur: NumericValue, thr: NumericValue) -> bool {
         match (cur, thr) {
-            (NumericValue::Int(a), NumericValue::Int(b)) => match self {
-                Self::Lt => a < b,
-                Self::Le => a <= b,
-                Self::Gt => a > b,
-                Self::Ge => a >= b,
-                Self::Equals => a == b,
-                Self::Ne => a != b,
-            },
-            (NumericValue::Int(a), NumericValue::Float(b)) => self.holds(a as f64, b),
-            (NumericValue::Float(a), NumericValue::Int(b)) => self.holds(a, b as f64),
+            (NumericValue::Int(a), NumericValue::Int(b)) => self.holds_ordering(Some(a.cmp(&b))),
+            (NumericValue::Int(a), NumericValue::Float(b)) => {
+                self.holds_ordering(int_float_cmp(a, b))
+            }
+            (NumericValue::Float(a), NumericValue::Int(b)) => {
+                self.holds_ordering(int_float_cmp(b, a).map(std::cmp::Ordering::reverse))
+            }
             (NumericValue::Float(a), NumericValue::Float(b)) => self.holds(a, b),
         }
     }
@@ -374,6 +426,27 @@ mod check_op_tests {
         assert!(!CheckOp::Equals.holds(f64::NAN, f64::NAN));
         assert!(CheckOp::Equals.holds(f64::INFINITY, f64::INFINITY));
         assert!(CheckOp::Ne.holds(f64::NAN, -250.0));
+    }
+
+    #[test]
+    fn mixed_integer_float_comparisons_are_exact() {
+        let billion_plus_one = NumericValue::Int(1_000_000_001);
+        let billion_float = NumericValue::Float(1_000_000_000.0);
+        assert!(!CheckOp::Equals.holds_numeric(billion_plus_one, billion_float));
+        assert!(CheckOp::Ne.holds_numeric(billion_plus_one, billion_float));
+        assert!(CheckOp::Gt.holds_numeric(billion_plus_one, billion_float));
+        assert!(!CheckOp::Equals.holds_numeric(billion_float, billion_plus_one));
+        assert!(CheckOp::Lt.holds_numeric(billion_float, billion_plus_one));
+        assert!(CheckOp::Equals.holds_numeric(NumericValue::Int(1_000_000_000), billion_float));
+
+        let above_2_53 = NumericValue::Int(9_007_199_254_740_993);
+        let rounded_float = NumericValue::Float(9_007_199_254_740_992.0);
+        assert!(!CheckOp::Equals.holds_numeric(above_2_53, rounded_float));
+        assert!(CheckOp::Gt.holds_numeric(above_2_53, rounded_float));
+
+        assert!(CheckOp::Lt.holds_numeric(NumericValue::Int(1), NumericValue::Float(1.5)));
+        assert!(CheckOp::Ne.holds_numeric(NumericValue::Int(0), NumericValue::Float(f64::NAN)));
+        assert!(CheckOp::Lt.holds_numeric(NumericValue::Int(0), NumericValue::Float(f64::INFINITY)));
     }
 }
 

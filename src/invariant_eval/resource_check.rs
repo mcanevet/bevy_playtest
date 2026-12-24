@@ -1208,11 +1208,7 @@ pub(crate) fn audit_component_checks(
 ) -> Vec<crate::state::ViolationEntry> {
     let mut entries = Vec::new();
     for inv in invariants.iter().filter(|i| {
-        i.rule == InvariantRule::ComponentCheck
-            || (i.rule == InvariantRule::NodesInBounds
-                && i.target_selector
-                    .as_ref()
-                    .is_some_and(|sel| sel.component_names().is_some()))
+        i.rule == InvariantRule::ComponentCheck || i.rule == InvariantRule::NodesInBounds
     }) {
         // A config/resolution error was already reported during the
         // run (oracle_error, gating). Emitting a vacuous or deadline

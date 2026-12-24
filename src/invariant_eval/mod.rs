@@ -139,11 +139,18 @@ pub(crate) fn evaluate_invariants(world: &mut World) {
         match selector {
             TargetSelector::All => {
                 world.resource_scope(|world, mut violations: Mut<RunViolations>| {
-                    let mut held = world.get_resource_mut::<crate::held::HeldBookkeeping>();
-                    let mut all = transforms
-                        .iter()
-                        .map(|(entity, transform)| (*entity, transform));
-                    evaluate_bounds(&inv, frame, &mut violations, held.as_deref_mut(), &mut all);
+                    let judged = {
+                        let mut held = world.get_resource_mut::<crate::held::HeldBookkeeping>();
+                        let mut all = transforms
+                            .iter()
+                            .map(|(entity, transform)| (*entity, transform));
+                        evaluate_bounds(&inv, frame, &mut violations, held.as_deref_mut(), &mut all)
+                    };
+                    if judged > 0 {
+                        if let Some(mut watched) = world.get_resource_mut::<WatchedInvariants>() {
+                            watched.matched.insert(inv.name.clone());
+                        }
+                    }
                 });
             }
             TargetSelector::WithComponent { .. } | TargetSelector::WithComponentAny { .. } => {
@@ -162,7 +169,7 @@ fn evaluate_bounds(
     violations: &mut RunViolations,
     held: Option<&mut crate::held::HeldBookkeeping>,
     transforms: &mut dyn Iterator<Item = (Entity, &Transform)>,
-) {
+) -> usize {
     let min_x = inv.min_x.unwrap_or(-1000.0);
     let max_x = inv.max_x.unwrap_or(1000.0);
     let min_y = inv.min_y.unwrap_or(-1000.0);
@@ -197,6 +204,7 @@ fn evaluate_bounds(
             held.observe_component_frame(&inv.name, judged, frame, None);
         }
     }
+    judged
 }
 
 /// Resource carrying the scenario's invariants into the run loop.

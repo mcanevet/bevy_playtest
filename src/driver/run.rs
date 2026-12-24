@@ -2475,7 +2475,6 @@ impl<'a> RunCtx<'a> {
             &mut snap,
             entities_observable,
             crash_detected,
-            &scenario,
             escalation,
             state.frame,
         );
