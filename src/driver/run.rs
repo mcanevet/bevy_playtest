@@ -1,13 +1,8 @@
-#[cfg(feature = "input-readers")]
-use super::explorer::explorer_bound_chords_pads;
-#[cfg(not(feature = "input-readers"))]
-use super::explorer::ExplorerChordsPads;
+use super::declared_readers::DeclaredReaders;
 use super::explorer::{
     explorer_action_entries, explorer_build_surface, explorer_code_chords_pads, explorer_coverage,
     explorer_observe_frame, explorer_tiers,
 };
-#[cfg(feature = "input-readers")]
-use super::mouse::BeiKeySurface;
 use super::mouse::{CursorInputResource, MouseHoldState};
 use super::oracles::frozen_world_oracle_system;
 #[cfg(feature = "takeover")]
@@ -595,45 +590,6 @@ impl FrameTimingStats {
 // Main run loop
 // ---------------------------------------------------------------------------
 
-/// Whether the driver should stop polling the Leafwing declared
-/// tier and LATCH the read. Polling stops only once the read is
-/// worth keeping: a read with at least one NON-PAD row. A pad-only
-/// InputMap at boot (the chord work made `read_declared` return its
-/// rows) keeps the poll alive, so a keyboard InputMap spawned later
-/// is still read. While polling continues, the latest read is kept
-/// either way — the pad rows are real evidence and must reach
-/// `PlaytestReport::lw_declared`.
-#[cfg(feature = "input-readers")]
-fn lw_should_capture(declared: &[crate::discovery::lw::LwDeclaration]) -> bool {
-    declared
-        .iter()
-        .any(|row| !crate::discovery::lw::is_pad_row(row))
-}
-
-/// Whether a fresh Leafwing read REPLACES the kept one while
-/// unlatched. ALWAYS while the kept read is EMPTY (nothing to lose:
-/// main polled-and-stored every frame). Otherwise only a NON-SMALLER
-/// read does: if the map despawns (or a transient empty read races
-/// it), the rows already seen are real evidence and must survive to
-/// the report; keeping the last non-empty read is monotone (a later
-/// read is the same map's superset-or-equal in practice).
-#[cfg(feature = "input-readers")]
-fn lw_read_replaces(kept: usize, fresh: usize) -> bool {
-    kept == 0 || fresh >= kept
-}
-
-/// Whether the loop STORES a fresh unlatched read, superseding the
-/// kept rows. A fresh read bearing ANY non-pad row ALWAYS wins: it
-/// is the latching keyboard/mouse evidence, and a stale larger pad
-/// read must not eat it — a 1-row keyboard map arriving after a
-/// 3-row pad map latches AND its rows reach the report. A pad-only
-/// fresh read falls back to the size rule: the already-kept rows
-/// are real evidence a smaller read must not erase.
-#[cfg(feature = "input-readers")]
-fn lw_fresh_read_wins(kept: usize, fresh: &[crate::discovery::lw::LwDeclaration]) -> bool {
-    lw_should_capture(fresh) || lw_read_replaces(kept, fresh.len())
-}
-
 /// Frozen-world grace derived from the scenario's liveness timeout:
 /// one source of truth, honoring `liveness.timeout_s`.
 fn derive_frozen_grace_frames(scenario: &Scenario) -> Result<u64, ScenarioError> {
@@ -958,10 +914,6 @@ struct LoopState {
     ensure_pending: bool,
     #[cfg(feature = "takeover")]
     recapture_next: bool,
-    #[cfg(feature = "input-readers")]
-    lw_declared_captured: bool,
-    #[cfg(feature = "input-readers")]
-    bei_declared_captured: bool,
 }
 
 /// Result of one driver phase step.
@@ -988,14 +940,7 @@ struct RunCtx<'a> {
     start: std::time::Instant,
     settle_outcome: Option<crate::state::SettleOutcome>,
     state_trace: Option<crate::discovery::state_trace::StateTraceRecorder>,
-    #[cfg(feature = "input-readers")]
-    lw_declared: Vec<crate::discovery::lw::LwDeclaration>,
-    #[cfg(feature = "input-readers")]
-    lw_tap_stats: Vec<crate::discovery::lw::LwTapStats>,
-    #[cfg(feature = "input-readers")]
-    bei_declared: Vec<crate::discovery::bei::BeiDeclaration>,
-    #[cfg(feature = "input-readers")]
-    bei_run_stats: Vec<crate::discovery::bei::BeiRunStat>,
+    declared_readers: DeclaredReaders,
     #[cfg(feature = "takeover")]
     ui_surface_tracker: crate::discovery::ui_surface::UiSurfaceTracker,
     #[cfg(feature = "takeover")]
@@ -1150,58 +1095,6 @@ fn report_log_level_tamper(app: &mut App, frame: u64) {
     }
 }
 
-#[cfg(feature = "input-readers")]
-fn observe_leafwing(
-    app: &mut App,
-    declared_state: &mut Vec<crate::discovery::lw::LwDeclaration>,
-    tap_stats: &mut Vec<crate::discovery::lw::LwTapStats>,
-    captured: &mut bool,
-) {
-    if !*captured {
-        let declared = crate::discovery::lw::read_declared(app.world());
-        if lw_fresh_read_wins(declared_state.len(), &declared) {
-            *declared_state = declared.clone();
-        }
-        if lw_should_capture(&declared) {
-            *captured = true;
-        }
-    }
-    let pressed = crate::discovery::lw::pressed_keys_this_frame(app.world());
-    let held = crate::discovery::lw::held_inputs_this_frame(app.world());
-    crate::discovery::lw::tap_manager_pipeline(
-        app.world(),
-        &pressed,
-        &held,
-        declared_state,
-        tap_stats,
-    );
-}
-
-#[cfg(feature = "input-readers")]
-fn observe_bei(
-    app: &mut App,
-    declared_state: &mut Vec<crate::discovery::bei::BeiDeclaration>,
-    run_stats: &mut Vec<crate::discovery::bei::BeiRunStat>,
-    captured: &mut bool,
-) {
-    if !*captured {
-        let declared = crate::discovery::bei::read_declared(app.world());
-        if !declared.is_empty() {
-            *declared_state = declared;
-            *captured = true;
-            if let Some(mut res) = app.world_mut().get_resource_mut::<BeiKeySurface>() {
-                res.keys = crate::discovery::bei::declared_key_pool(declared_state);
-            }
-        }
-    }
-    for row in crate::discovery::bei::tap_manager_pipeline(
-        app.world(),
-        crate::discovery::bei::pressed_keys_this_frame(app.world()),
-    ) {
-        row.absorb_into(run_stats);
-    }
-}
-
 #[cfg(feature = "takeover")]
 fn observe_ui_surface(
     world: &mut bevy_ecs::world::World,
@@ -1326,9 +1219,8 @@ impl<'a> RunCtx<'a> {
         app.init_resource::<GamepadHoldState>();
         app.insert_resource(KeyboardModifierState::default());
         app.insert_resource(CursorInputResource::default());
-        // BEI-declared key surface bridge (see [`BeiKeySurface`]).
-        #[cfg(feature = "input-readers")]
-        app.insert_resource(BeiKeySurface::default());
+        let mut declared_readers = DeclaredReaders::new();
+        declared_readers.install(app);
         app.insert_resource(crate::invariant_eval::ScenarioInvariants(
             scenario.invariants.clone(),
         ));
@@ -1396,26 +1288,6 @@ impl<'a> RunCtx<'a> {
         // be the settled world.
         let state_trace = (!scenario.settle_assets)
             .then(|| crate::discovery::state_trace::StateTraceRecorder::install(app));
-
-        // Leafwing declared-tier capture + intent-tap (`input-readers`). Runs
-        // as a driver-loop recorder (like the digest), never a scheduled
-        // system — it must not appear in the game's schedule or the
-        // capability census. Declarations are read once the first
-        // NON-PAD row exists (pad-only maps keep the poll alive for a
-        // keyboard map spawned later — `lw_should_capture`), and held
-        // for the whole run; the tap observes every frame.
-        #[cfg(feature = "input-readers")]
-        let lw_declared: Vec<crate::discovery::lw::LwDeclaration> = Vec::new();
-        #[cfg(feature = "input-readers")]
-        let lw_tap_stats: Vec<crate::discovery::lw::LwTapStats> = Vec::new();
-        // BEI declared tier (`input-readers`): same recorder doctrine as
-        // the lw reader above — declarations captured ONCE at the
-        // first frame where BEI state exists, taps observed post-
-        // update every frame, run evidence absorbed per frame.
-        #[cfg(feature = "input-readers")]
-        let bei_declared: Vec<crate::discovery::bei::BeiDeclaration> = Vec::new();
-        #[cfg(feature = "input-readers")]
-        let bei_run_stats: Vec<crate::discovery::bei::BeiRunStat> = Vec::new();
 
         // Declared UI surface capture (`takeover`). Same recorder
         // doctrine as the lw capture above: invoked from the driver loop,
@@ -1524,14 +1396,7 @@ impl<'a> RunCtx<'a> {
             start,
             settle_outcome,
             state_trace,
-            #[cfg(feature = "input-readers")]
-            lw_declared,
-            #[cfg(feature = "input-readers")]
-            lw_tap_stats,
-            #[cfg(feature = "input-readers")]
-            bei_declared,
-            #[cfg(feature = "input-readers")]
-            bei_run_stats,
+            declared_readers,
             #[cfg(feature = "takeover")]
             ui_surface_tracker,
             #[cfg(feature = "takeover")]
@@ -1651,10 +1516,6 @@ impl<'a> RunCtx<'a> {
             ensure_pending: ensure_plan.is_some(),
             #[cfg(feature = "takeover")]
             recapture_next: false,
-            #[cfg(feature = "input-readers")]
-            lw_declared_captured: false,
-            #[cfg(feature = "input-readers")]
-            bei_declared_captured: false,
         }
     }
 
@@ -2019,14 +1880,7 @@ impl<'a> RunCtx<'a> {
             oracles,
             record_digest,
             input_trace,
-            #[cfg(feature = "input-readers")]
-            lw_declared,
-            #[cfg(feature = "input-readers")]
-            lw_tap_stats,
-            #[cfg(feature = "input-readers")]
-            bei_declared,
-            #[cfg(feature = "input-readers")]
-            bei_run_stats,
+            declared_readers,
             #[cfg(feature = "takeover")]
             ui_surface_tracker,
             #[cfg(feature = "takeover")]
@@ -2059,10 +1913,6 @@ impl<'a> RunCtx<'a> {
             witness_complete_at,
             #[cfg(feature = "takeover")]
             recapture_next,
-            #[cfg(feature = "input-readers")]
-            lw_declared_captured,
-            #[cfg(feature = "input-readers")]
-            bei_declared_captured,
             ..
         } = loop_state;
         let explorer_bot = *explorer_bot;
@@ -2092,10 +1942,7 @@ impl<'a> RunCtx<'a> {
             let want_plan = warmed && queue_idle && reaction_detector.is_idle() && idle_gap_ok;
             // Declared chords and pads, re-read every frame: the
             // readers' declarations may land mid-run.
-            #[cfg(feature = "input-readers")]
-            let bound_chords_pads = explorer_bound_chords_pads(lw_declared, bei_declared);
-            #[cfg(not(feature = "input-readers"))]
-            let bound_chords_pads = ExplorerChordsPads::default();
+            let bound_chords_pads = declared_readers.bound_chords_pads();
             let surface = &explorer_observe_frame(
                 app.world_mut(),
                 &mut *reaction_detector,
@@ -2286,10 +2133,7 @@ impl<'a> RunCtx<'a> {
         for oracle in oracles.iter_mut() {
             oracle.record(app, &ctx);
         }
-        #[cfg(feature = "input-readers")]
-        observe_leafwing(app, lw_declared, lw_tap_stats, lw_declared_captured);
-        #[cfg(feature = "input-readers")]
-        observe_bei(app, bei_declared, bei_run_stats, bei_declared_captured);
+        declared_readers.observe(app);
         if scenario.end_when_all_witnessed
             && all_required_invariants_witnessed_in_time(app.world(), scenario)
             && scheduled_inputs_delivered(scenario, frame, input_trace)
@@ -2375,14 +2219,7 @@ impl<'a> RunCtx<'a> {
             start,
             settle_outcome,
             state_trace,
-            #[cfg(feature = "input-readers")]
-            lw_declared,
-            #[cfg(feature = "input-readers")]
-            lw_tap_stats,
-            #[cfg(feature = "input-readers")]
-            bei_declared,
-            #[cfg(feature = "input-readers")]
-            bei_run_stats,
+            declared_readers,
             #[cfg(feature = "takeover")]
             ui_surface_tracker,
             #[cfg(feature = "takeover")]
@@ -2610,46 +2447,8 @@ impl<'a> RunCtx<'a> {
             acknowledged,
         ));
 
-        // Deterministic ordering: stats accumulate in registry-walk order,
-        // which is registration-stable within a run but sort anyway so
-        // byte-stability holds across the double run.
-        #[cfg(feature = "input-readers")]
-        let lw_tap_stats = {
-            let mut s = lw_tap_stats;
-            s.sort_by(|a, b| (&a.action_map, &a.action).cmp(&(&b.action_map, &b.action)));
-            s.dedup();
-            s
-        };
-        // Leafwing reconcile on EVERY run (lw-reader): declared bindings
-        // joined with this run's intent-tap evidence. The alarm channel
-        // (`declared_but_dead`: proven-dead wiring) needs no probe data.
-        // No independent liveness evidence exists, so no
-        // `context_unverified` grade is emitted (it would otherwise flag
-        // every working binding).
-        #[cfg(feature = "input-readers")]
-        let lw_reconciled = if lw_declared.is_empty() && lw_tap_stats.is_empty() {
-            None
-        } else {
-            Some(crate::discovery::lw::reconcile_without_liveness(
-                &crate::discovery::lw::LwRunEvidence {
-                    declared: lw_declared.clone(),
-                    stats: lw_tap_stats.clone(),
-                },
-            ))
-        };
-        // BEI reconcile (`input-readers`): declared bindings joined with
-        // run tap evidence — DeclaredButDead alarms per the locked
-        // six-clause conjunction, plus chord-class and
-        // context-inactive notes.
-        #[cfg(feature = "input-readers")]
-        let bei_findings = if bei_declared.is_empty() && bei_run_stats.is_empty() {
-            None
-        } else {
-            Some(crate::discovery::bei::reconcile(
-                &bei_declared,
-                &bei_run_stats,
-            ))
-        };
+        #[allow(unused_variables)]
+        let declared_readers = declared_readers.finalize();
         // Held-invariant evidence (passing-invariant trace): collected from the
         // accumulator resource plus the watched bookkeeping AFTER the
         // post-run audits (so `failed` judges against the final, audited
@@ -2737,17 +2536,17 @@ impl<'a> RunCtx<'a> {
                 .is_some()
                 .then_some(issued_explore_captures),
             #[cfg(feature = "input-readers")]
-            lw_declared,
+            lw_declared: declared_readers.lw_declared,
             #[cfg(feature = "input-readers")]
-            lw_tap_stats,
+            lw_tap_stats: declared_readers.lw_tap_stats,
             #[cfg(feature = "input-readers")]
-            lw_reconciled,
+            lw_reconciled: declared_readers.lw_reconciled,
             #[cfg(feature = "input-readers")]
-            bei_declared,
+            bei_declared: declared_readers.bei_declared,
             #[cfg(feature = "input-readers")]
-            bei_run_stats,
+            bei_run_stats: declared_readers.bei_run_stats,
             #[cfg(feature = "input-readers")]
-            bei_findings,
+            bei_findings: declared_readers.bei_findings,
             state_trace: state_trace.map(|recorder| recorder.into_result()),
             settle: settle_outcome,
             randomness: None,
@@ -2893,117 +2692,6 @@ fn setup_crash_report(
         scenario.prelude_errors_gate,
     );
     report
-}
-
-/// The Leafwing declared-tier LATCH rule (`input-readers`): the
-/// driver captures once and stops re-reading, so it may latch only
-/// on a read worth keeping — one with a NON-PAD row. A pad-only
-/// InputMap at boot must NOT latch (a keyboard map spawned later
-/// would never be read). While unlatched, the loop still STORES
-/// each read: the pad rows are real
-/// evidence and must reach `PlaytestReport::lw_declared`.
-#[cfg(all(test, feature = "input-readers"))]
-mod lw_latch_tests {
-    use crate::discovery::lw::LwDeclaration;
-
-    fn row(kind: &str, input: &str) -> LwDeclaration {
-        LwDeclaration {
-            action: "Jump".to_string(),
-            input: input.to_string(),
-            input_kind: kind.to_string(),
-            chord: false,
-            chord_group: None,
-            chord_raw_len: 0,
-            action_map: "test::GameAction".to_string(),
-        }
-    }
-
-    #[test]
-    fn a_pad_only_read_never_latches() {
-        // Boot with a pad-only InputMap: rows exist (the chord work
-        // kept them), but not one is readable as a key/mouse
-        // binding — the driver keeps polling instead of latching.
-        let pad_only = vec![row("GamepadButton", "south")];
-        assert!(
-            !super::lw_should_capture(&pad_only),
-            "a pad-only map must not latch"
-        );
-        assert!(
-            !super::lw_should_capture(&[]),
-            "an empty read never latches"
-        );
-    }
-
-    #[test]
-    fn the_first_non_pad_row_latches() {
-        // A mixed read: any keyboard/mouse row is worth keeping.
-        let mixed = vec![row("GamepadAxis", "left_stick_x"), row("KeyCode", "KeyW")];
-        assert!(
-            super::lw_should_capture(&mixed),
-            "one non-pad row is enough to latch"
-        );
-        // A keyboard-only read latches, as it always did.
-        let keyboard = vec![row("KeyCode", "KeyW")];
-        assert!(super::lw_should_capture(&keyboard));
-    }
-
-    /// Once rows have been seen, a smaller pad-only read never overwrites
-    /// them — a despawning pad-only map (leaving an empty read) does
-    /// not erase the evidence already collected; an equal or larger
-    /// read does replace.
-    #[test]
-    fn a_smaller_read_never_overwrites_kept_rows() {
-        assert!(super::lw_read_replaces(0, 1), "growth replaces");
-        assert!(super::lw_read_replaces(2, 2), "equal replaces");
-        assert!(
-            !super::lw_read_replaces(2, 0),
-            "an empty read after a despawn keeps the seen rows"
-        );
-        assert!(
-            !super::lw_read_replaces(3, 1),
-            "a shrinking read keeps the bigger, already-seen evidence"
-        );
-        assert!(
-            super::lw_read_replaces(0, 0),
-            "empty kept, empty fresh: replaces (nothing to lose)"
-        );
-    }
-
-    /// The store decision is decoupled from the latch decision. A latching (non-pad-bearing) read ALWAYS
-    /// stores before latching — a 1-row keyboard map after a 3-row
-    /// pad map must reach the report, not be eaten by the size rule;
-    /// a pad-only fresh read still needs the size rule against the
-    /// kept rows.
-    #[test]
-    fn a_latching_read_always_stores_even_when_smaller() {
-        // Kept: a 3-row pad read. Fresh: a 1-row KEYBOARD read —
-        // smaller, but it latches, so its rows must be stored.
-        let pad_rows = vec![
-            row("GamepadButton", "south"),
-            row("GamepadButton", "north"),
-            row("GamepadButton", "west"),
-        ];
-        let keyboard_fresh = vec![row("KeyCode", "KeyW")];
-        assert!(
-            super::lw_fresh_read_wins(pad_rows.len(), &keyboard_fresh),
-            "a smaller LATCHING read still stores: keyboard evidence beats the size rule"
-        );
-        // Pad-only fresh reads keep the size rule: a shrinking pad
-        // read must not erase the kept rows.
-        let pad_fresh = vec![row("GamepadButton", "south")];
-        assert!(
-            !super::lw_fresh_read_wins(pad_rows.len(), &pad_fresh),
-            "a smaller pad-only read keeps the bigger, already-seen evidence"
-        );
-        // Equal-size pad read: replaces (monotone).
-        assert!(super::lw_fresh_read_wins(pad_rows.len(), &pad_rows.clone()));
-        // Empty kept: everything wins.
-        assert!(super::lw_fresh_read_wins(0, &pad_fresh));
-        assert!(
-            super::lw_fresh_read_wins(0, &[]),
-            "nothing kept, nothing fresh: a store is a no-op either way"
-        );
-    }
 }
 
 #[cfg(test)]

@@ -1,5 +1,3 @@
-#[cfg(feature = "input-readers")]
-use super::mouse::BeiKeySurface;
 use crate::discovery::source_scan;
 use bevy_ecs::prelude::*;
 
@@ -184,17 +182,6 @@ fn explorer_bound_keys(mut bound: Vec<String>) -> Vec<String> {
     bound
 }
 
-/// Chords whose members include no POISON_KEYS member, the filter
-/// single keys get in the code and bound tiers: a chord holding Escape
-/// or Tab leaves the screen as surely as the bare key.
-fn explorer_poison_free_chords(mut chords: Vec<Vec<String>>) -> Vec<Vec<String>> {
-    chords.retain(|c| {
-        !c.iter()
-            .any(|k| source_scan::POISON_KEYS.contains(&k.as_str()))
-    });
-    chords
-}
-
 /// The code-tier gamepad evidence of a source scan: its gamepad
 /// buttons and axes. (The scan no longer detects chords — the
 /// retired byte-level chord detector produced guesses with no
@@ -220,50 +207,11 @@ pub(super) fn explorer_code_chords_pads(
     }
 }
 
-/// The declared-tier chord and gamepad evidence of the input-manager
-/// readers: Leafwing's complete chord groups and BEI's modded
-/// keyboard bindings (modifiers plus the key) as chords, POISON_KEYS
-/// filtered like bound keys; solo gamepad bindings of either as pads
-/// (a pad button inside a chord does nothing pressed alone).
-#[cfg(feature = "input-readers")]
-pub(super) fn explorer_bound_chords_pads(
-    lw: &[crate::discovery::lw::LwDeclaration],
-    bei: &[crate::discovery::bei::BeiDeclaration],
-) -> ExplorerChordsPads {
-    use crate::input::surface::PadInput;
-    let mut chords: Vec<Vec<String>> = lw.iter().filter_map(|r| r.chord_group.clone()).collect();
-    let mut pads: Vec<(String, PadInput)> = lw
-        .iter()
-        .filter(|r| !r.chord && crate::discovery::lw::is_pad_row(r))
-        .map(|r| (r.input.clone(), PadInput::Button))
-        .collect();
-    for b in bei.iter().flat_map(|row| row.bindings.iter()) {
-        match (b.kind.as_str(), &b.canonical_key_name, &b.pad_name) {
-            ("Keyboard", Some(key), _) if !b.mods.is_empty() => {
-                let mut chord = b.mods.clone();
-                chord.push(key.clone());
-                chords.push(chord);
-            }
-            ("GamepadButton", _, Some(pad)) if b.mods.is_empty() => {
-                pads.push((pad.clone(), PadInput::Button));
-            }
-            ("GamepadAxis", _, Some(pad)) if b.mods.is_empty() => {
-                pads.push((pad.clone(), PadInput::Axis));
-            }
-            _ => {}
-        }
-    }
-    ExplorerChordsPads {
-        chords: explorer_poison_free_chords(chords),
-        pads,
-    }
-}
-
 /// Chord and gamepad evidence for one tier of the explorer surface.
 #[derive(Default)]
 pub(super) struct ExplorerChordsPads {
-    chords: Vec<Vec<String>>,
-    pads: Vec<(String, crate::input::surface::PadInput)>,
+    pub(super) chords: Vec<Vec<String>>,
+    pub(super) pads: Vec<(String, crate::input::surface::PadInput)>,
 }
 
 /// Build the explorer v2 action surface from the run-fixed key tiers
@@ -279,15 +227,7 @@ pub(super) fn explorer_build_surface(
     bound_extra: &ExplorerChordsPads,
     learned: &std::collections::BTreeSet<Vec<usize>>,
 ) -> crate::input::surface::ActionSurface {
-    #[cfg(feature = "input-readers")]
-    let bound: Vec<String> = explorer_bound_keys(
-        world
-            .get_resource::<BeiKeySurface>()
-            .map(|b| b.keys.clone())
-            .unwrap_or_default(),
-    );
-    #[cfg(not(feature = "input-readers"))]
-    let bound: Vec<String> = explorer_bound_keys(Vec::new());
+    let bound: Vec<String> = explorer_bound_keys(super::declared_readers::bound_keys(world));
     let authored_pads: Vec<(String, crate::input::surface::PadInput)> = tiers
         .pads
         .as_deref()
@@ -809,7 +749,7 @@ mod explorer_tiers_tests {
             row("south", "GamepadButton", None),
             row("KeyW", "KeyCode", None),
         ];
-        let got = explorer_bound_chords_pads(&lw, &[]);
+        let got = crate::driver::declared_readers::explorer_bound_chords_pads(&lw, &[]);
         // One entry per member row: the surface builder dedupes them.
         assert_eq!(
             got.chords,
