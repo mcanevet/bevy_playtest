@@ -749,9 +749,6 @@ fn derive_inconclusive_reason(
 #[cfg(feature = "screen")]
 pub(super) const EXPLORE_CAPTURE_SETTLE_FRAMES: u64 = 2;
 
-/// Run one scenario against an already-built `App`.
-///
-/// Returns a structured report with violations, metrics, and action log.
 /// Explorer v2: idle frames the driver waits after a reaction window
 /// closes before emitting the next action, so the baseline rhythm
 /// (reaction.rs's `BASELINE_LONG_RUN` is 3 frames) gets its quiet
@@ -772,6 +769,9 @@ pub(super) const FROZEN_RECENT_REACTION_FRAMES: u64 = 300;
 /// long.
 pub(super) const EMIT_WARMUP_FRAMES: u64 = 12;
 
+/// Run one scenario against an already-built `App`.
+///
+/// Returns a structured report with violations, metrics, and action log.
 pub fn run_scenario(app: &mut App, scenario: &Scenario) -> Result<PlaytestReport, ScenarioError> {
     run_scenario_inner(app, scenario)
 }

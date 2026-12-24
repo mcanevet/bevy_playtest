@@ -1,6 +1,6 @@
 # Scenario (JSON schema)
 
-> Applies to: bevy_playtest 0.37.x on Bevy 0.20. Update this
+> Applies to: bevy_playtest 0.52.x on Bevy 0.20. Update this
 > stamp — and the page — in the same PR that changes the behavior
 > it documents.
 
@@ -57,7 +57,7 @@ scripted-input families, and every class of load-time rejection.
         "unit": "line" | "pixel" }   // default "line" (mouse notches)
     ],
     "gamepad_connects": [           // optional; scripted gamepad connect, any bot type
-      { "frame": number,           // pad materializes in PreUpdate frame+1
+      { "frame": number,           // connects in PreUpdate; button/axis frames must be > this
         "name": string,           // default "bevy-playtest pad"
         "vendor_id": number, "product_id": number } // optional USB ids
     ],
@@ -1308,15 +1308,13 @@ every observation is bot-attributable. (Fixture apps usually
 disable `GilrsPlugin` alongside `WinitPlugin`; a live OS backend
 would compete with the script and break determinism.)
 
-**Frame discipline** (enforced at load): the bot writes during
-`Update`, and the engine consumes in `PreUpdate` of the NEXT frame
-— the same one-frame lag every bot input carries. So the pad
-materializes in `PreUpdate` of connect-frame+1, and button/axis
-entries must reference frames STRICTLY GREATER than the first
-connect frame; an entry at or before it would race the component
-insert and be silently dropped by the engine — the loader rejects
-it loudly instead (bevy itself tolerates the hole; the harness
-doctrine is loud refusal over silent no-op).
+**Frame discipline** (enforced at load): the bot writes in `PreUpdate`
+before `InputSystems`; the engine's `gamepad_connection_system` inserts
+`Name` + `Gamepad` in the same frame, and `gamepad_event_processing_system`
+(ordered after it) folds button/axis events. Validation still requires
+button/axis entries to reference frames STRICTLY GREATER than the first
+connect frame for stable authored timelines; an entry at or before it is
+rejected loudly at load.
 
 **Buttons** are digital writes with `hold_frames` semantics like
 `mouse_clicks`: a press writes the raw analog value 1.0 at `frame`

@@ -61,9 +61,10 @@ path, seed/params/source-scan variables, and the relevant
 original working directory and allocates fresh temporary `HOME` and XDG
 data/config/cache/state directories on every invocation; checkout-relative
 game writes persist in the worktree, matching the battery child's
-worktree-default contract. The rerun command does not clear
-unrelated `BEVY_PLAYTEST_*` variables inherited from your shell, and the strict
-env contract may reject them. For an in-process `run_scenario` failure (no
+worktree-default contract. The rerun command runs in a subshell (so it returns
+to your shell with the child's exit status) and strips unrelated
+`BEVY_PLAYTEST_*` variables inherited from your shell before setting its own
+variables. For an in-process `run_scenario` failure (no
 takeover stderr), run the same scenario through the game binary with
 `BEVY_PLAYTEST_SCENARIO=<scenario.json> cargo run --features playtest`, or
 inspect the returned `PlaytestReport`.

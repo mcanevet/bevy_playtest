@@ -26,6 +26,11 @@ an optional dependency. This picks the latest release, built for Bevy
 cargo add bevy_playtest --optional
 ```
 
+`cargo add --optional` may name the generated feature after the
+dependency (`bevy_playtest`) rather than the documented `playtest`;
+rename or remove that generated feature so the `[features]` entry below
+is the one used.
+
 Then open `Cargo.toml` and add the self-dev-dependency that activates
 it only for test builds:
 
@@ -45,11 +50,11 @@ The whys of this pattern — and the `cargo package` wrinkle where an
 unpacked archive loses the auto-activation — are covered in
 [why the self-dev-dependency pattern](../explanation/why-the-self-dev-dependency-pattern.md).
 
-## 2. Wire the plugin (two cfg'd helper pairs)
+## 2. Wire the plugin (a cfg'd helper and plugin block)
 
 Open `src/main.rs`. We don't extract a `build_app()` or touch
-`WinitPlugin` — instead we add two cfg-gated helper pairs around our
-existing plugin setup. Replace your `DefaultPlugins` wiring with:
+`WinitPlugin` — instead we add a cfg-gated helper around our existing
+plugin setup. Replace your `DefaultPlugins` wiring with:
 
 ```rust
 #[cfg(feature = "playtest")]
@@ -60,18 +65,19 @@ fn default_plugins() -> bevy_playtest::PlaytestDefaultPlugins {
 fn default_plugins() -> bevy::DefaultPlugins {
     bevy::DefaultPlugins
 }
-
-#[cfg(feature = "playtest")]
-fn playtest_plugins() -> (bevy_playtest::PlaytestPlugin,) {
-    (bevy_playtest::PlaytestPlugin,)
-}
-#[cfg(not(feature = "playtest"))]
-fn playtest_plugins() -> () {}
 ```
 
 then use `.add_plugins(default_plugins().set(...))` where you had
-`DefaultPlugins`, and `.add_plugins(playtest_plugins())` before
-`.run()` (after the group — the runner swap is last-set-wins).
+`DefaultPlugins`, and add the takeover plugin in a cfg-guarded block
+before `.run()` (after the group — the runner swap is last-set-wins):
+
+```rust
+    #[cfg(feature = "playtest")]
+    app.add_plugins((bevy_playtest::PlaytestPlugin,));
+```
+
+The asymmetric helper keeps `cargo clippy` clean (a `-> ()` arm trips
+`unused_unit`/`unit_arg`).
 
 `PlaytestDefaultPlugins` is a pass-through to `DefaultPlugins` normally,
 and swaps to a headless runner when `BEVY_PLAYTEST_SCENARIO` is set.
@@ -133,10 +139,10 @@ The battery gates out of the box:
 - **Log capture** — ERROR → Fail, WARN → informational; lost or
   unavailable capture makes a log/panic-gated run `Inconclusive`
   (Crash outranks)
-- **Vacuity guard** — if no entity with a `Transform` existed at any
-  point during the run, a Pass proves nothing; it fails loudly instead
-  (the criterion is any-frame, so a game whose entities despawn before
-  the end is not flagged)
+- **Vacuity guard** — if no entity with a `Transform` (or, under
+  takeover, a `UiTransform`) existed at any point during the run, a Pass
+  proves nothing; it fails loudly instead (the criterion is any-frame,
+  so a game whose entities despawn before the end is not flagged)
 - **Progress heartbeat** — a world that keeps churning while none of
   the game's own state evolves → silent in the battery (the battery
   declares no progress expectation, so the demoted progress oracle
