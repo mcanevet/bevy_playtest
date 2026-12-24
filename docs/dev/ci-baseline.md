@@ -72,10 +72,13 @@ Post-split required set (`.github/workflows/ci.yml`):
   jobs above.
 
 Moved to non-required workflows:
-- `.github/workflows/scheduled.yml` (nightly + dispatch): non-core test
-  suites (full explorer suites, captures/GPU, remaining UI-surface tests,
+- `.github/workflows/scheduled.yml` (nightly + dispatch): filtered non-core
+  test suites (full explorer suites, captures/GPU, remaining UI-surface tests,
   `entities_on_screen`, tooling `benchmark`/`evaluation`/`sweep` unit tests,
-  and `input::surface::tests::on_screen_sprites_are_hittable_for_clicks_and_drags`),
+  `input::surface::tests::on_screen_sprites_are_hittable_for_clicks_and_drags`,
+  and explicitly named screen-gated discovery unit tests
+  `discovery::capture_rig::tests` and
+  `discovery::captures::event_resolution_tests`),
   plus the all-features clippy/rustdoc compatibility job
   and the broad fixture battery, flagless breakout UX pin, and
   unrelated-ERROR regression variant; zero retries; successful-test output
@@ -105,7 +108,8 @@ structure alone.
 
 Sample: 4 consecutive successful `main` push runs after the split and
 required-feature alignment: `51389586843`, `51413797335`, `51545330870`,
-`51562538554` (2026-12-23/24).
+`51562538554` (2026-12-23/24). These samples predate the scheduled-lane
+changes and measure the required `ci` workflow only.
 
 | Run | Workflow wall | `test-build` | `lint` | `fixtures` | Slowest `test` partition |
 |---|---|---|---|---|---|
@@ -114,7 +118,7 @@ required-feature alignment: `51389586843`, `51413797335`, `51545330870`,
 | 51545330870 | 421 s | 229 s | 88 s | 150 s | 153 s |
 | 51562538554 | 743 s | 216 s | 71 s | 167 s | 332 s |
 
-Workflow wall median **420 s (~7.0 m)**, range 417–743 s; the last sample's
-wall includes runner queueing after nearby pushes. The critical path is no
+Workflow wall median **420 s (~7.0 m)**, range 417–743 s; the 743 s sample
+is an unexplained outlier. The critical path is no
 longer always `fixtures`: `test-build` plus the slowest test partition
 dominates these samples.

@@ -56,18 +56,16 @@ reports/summaries, scheduled nextest logs, and the flagless breakout log.
 Capture pixel dumps/temp files are not uploaded; only reports/summaries and
 logs are retained.
 
-- `non-core-tests` — exhaustive `--all-features` library and integration
-  test suite with no test-name allowlist: full explorer suites, capture/GPU
+- `non-core-tests` — targeted `--all-features` library and integration
+  test suites selected by a nextest filter: full explorer suites, capture/GPU
   content, remaining UI-surface tests, `entities_on_screen`, tooling
   `benchmark`/`evaluation`/`sweep` unit tests,
   `input::surface::tests::on_screen_sprites_are_hittable_for_clicks_and_drags`,
-  and feature-gated library unit tests (including
-  `discovery::capture_rig::tests` and `discovery::captures` under `screen`).
-  It intentionally duplicates the required core suites so future test
-  modules are covered without editing a filter, and it also duplicates the
-  quarantined feature suites (ensure, minimize, screen GPU/capture) that
-  `quarantined-features` runs. Runtime headroom for this additional
-  duplication has not yet been measured.
+  and explicitly named screen-gated discovery unit tests
+  (`discovery::capture_rig::tests` and
+  `discovery::captures::event_resolution_tests`). It does not run the
+  required core suites or duplicate the quarantined feature suites that
+  `quarantined-features` runs.
 - `feature-compatibility` — `--all-features` clippy, rustdoc and tooling
   compile checks. Keeps quarantined feature combinations warning-clean without
   putting them in the required blocking path.

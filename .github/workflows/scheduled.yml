@@ -1,10 +1,10 @@
 name: Scheduled non-required CI
 
-# Non-required regression coverage: the exhaustive all-features library
-# and integration test suite (including feature-gated library unit tests,
-# explorer battery/tests, captures and GPU content, UI surface, entities
-# on screen, tooling unit tests, the lavapipe-crash-prone surface lib
-# test), the full fixture battery and broad exploratory checks. Also
+# Non-required regression coverage: targeted non-core all-features suites
+# (full explorer suites, captures/GPU content, remaining UI surface,
+# entities on screen, tooling benchmark/evaluation/sweep unit tests, the
+# lavapipe-crash-prone surface lib test, and screen-gated discovery unit
+# tests), the full fixture battery and broad exploratory checks. Also
 # carries the all-features clippy/rustdoc compatibility checks that
 # intentionally stay out of the required path.
 # Runs nightly and on dispatch. Never a branch protection check; the
@@ -31,14 +31,11 @@ env:
   CARGO_INCREMENTAL: "0"
 
 jobs:
-  # Exhaustive all-features lib + integration suite, deliberately without
-  # a test-name allowlist so feature-gated library unit tests (for example
-  # discovery::capture_rig and discovery::captures under `screen`) and any
-  # future suite are never silently skipped. This duplicates the required
-  # core tests by design, and also duplicates the quarantined feature
-  # suites (ensure, minimize, screen GPU/capture) run by
-  # quarantined-features; runtime headroom is not yet measured. Required
-  # ci.yml remains unchanged.
+  # Targeted all-features non-core suites excluded from the required
+  # ci.yml filter, plus explicit patterns for screen-gated discovery unit
+  # tests (discovery::capture_rig::tests and
+  # discovery::captures::event_resolution_tests). Required ci.yml remains
+  # unchanged.
   non-core-tests:
     runs-on: ubuntu-26.04
     timeout-minutes: 45
@@ -73,6 +70,7 @@ jobs:
           cargo nextest run --archive-file nextest-archive.tar.zst \
             --extract-to . --extract-overwrite --workspace-remap . \
             --partition count:${{ matrix.partition }}/2 --profile scheduled \
+            -E 'test(/^(?:(?:explorer|explorer_scheduler|captures_attestation|captures_events|captures_runtime|captures_schema|settle::captures|ensure|minimize|entities_on_screen|ui_surface)::|discovery::capture_rig::tests::|discovery::captures::event_resolution_tests::|benchmark::tests::|evaluation::tests::|sweep::tests::|input::surface::tests::on_screen_sprites_are_hittable_for_clicks_and_drags$)/)' \
             | tee "scheduled-tests-${{ matrix.partition }}.log"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

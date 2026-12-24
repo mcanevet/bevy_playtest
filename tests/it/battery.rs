@@ -1015,9 +1015,9 @@ fn battery_rerun_command_is_executable_after_cleanup() {
     );
     let rerun_scenario =
         std::path::PathBuf::from(parse_rerun_env(&rerun, "BEVY_PLAYTEST_SCENARIO"));
-    // Fixture helpers write a temporary scenario and delete it as soon as
-    // the battery call returns. Delete it before rerunning to pin the
-    // durable-copy lifecycle for ordinary (non-duration) runs.
+    // This test constructs the scenario directory manually. Delete it
+    // before rerunning to pin the durable-copy lifecycle for ordinary
+    // (non-duration) runs.
     let _ = std::fs::remove_dir_all(&dir);
     assert!(
         rerun_scenario.is_file(),
@@ -1067,7 +1067,6 @@ fn battery_rerun_command_is_executable_after_cleanup() {
     if let Some(parent) = report_path.parent() {
         let _ = std::fs::remove_dir_all(parent);
     }
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Duration-overridden battery runs materialize a resolved scenario
