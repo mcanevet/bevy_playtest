@@ -63,9 +63,9 @@ logs are retained.
   `input::surface::tests::on_screen_sprites_are_hittable_for_clicks_and_drags`,
   and explicitly named screen-gated discovery unit tests
   (`discovery::capture_rig::tests` and
-  `discovery::captures::event_resolution_tests`). It does not run the
-  required core suites or duplicate the quarantined feature suites that
-  `quarantined-features` runs.
+  `discovery::captures::event_resolution_tests`). This lane is filter-based:
+  new non-core test modules must be added explicitly. Some selected suites
+  also have dedicated feature-specific runs in `quarantined-features`.
 - `feature-compatibility` — `--all-features` clippy, rustdoc and tooling
   compile checks. Keeps quarantined feature combinations warning-clean without
   putting them in the required blocking path.
