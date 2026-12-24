@@ -35,7 +35,10 @@ jobs:
   # a test-name allowlist so feature-gated library unit tests (for example
   # discovery::capture_rig and discovery::captures under `screen`) and any
   # future suite are never silently skipped. This duplicates the required
-  # core tests by design; required ci.yml remains unchanged.
+  # core tests by design, and also duplicates the quarantined feature
+  # suites (ensure, minimize, screen GPU/capture) run by
+  # quarantined-features; runtime headroom is not yet measured. Required
+  # ci.yml remains unchanged.
   non-core-tests:
     runs-on: ubuntu-26.04
     timeout-minutes: 45

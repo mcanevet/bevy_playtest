@@ -64,7 +64,10 @@ logs are retained.
   and feature-gated library unit tests (including
   `discovery::capture_rig::tests` and `discovery::captures` under `screen`).
   It intentionally duplicates the required core suites so future test
-  modules are covered without editing a filter.
+  modules are covered without editing a filter, and it also duplicates the
+  quarantined feature suites (ensure, minimize, screen GPU/capture) that
+  `quarantined-features` runs. Runtime headroom for this additional
+  duplication has not yet been measured.
 - `feature-compatibility` — `--all-features` clippy, rustdoc and tooling
   compile checks. Keeps quarantined feature combinations warning-clean without
   putting them in the required blocking path.
