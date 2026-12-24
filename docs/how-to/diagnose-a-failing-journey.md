@@ -33,8 +33,9 @@ bevy_playtest: rerun: BEVY_PLAYTEST_SCENARIO='...' ... '/path/to/game'
 - `last_input` names the last delivered input and its frame, or `(none)`.
 - `rerun` is one exact command with the scenario, report path, and relevant
   `BEVY_PLAYTEST_*` environment restored. Battery runs build this command in
-  the parent from durable inputs: resolved duration variants are persisted
-  under `target/bevy_playtest/rerun-*/scenario.json`, the report destination
+  the parent from durable inputs: file scenarios (including resolved duration
+  variants) are persisted under `target/bevy_playtest/rerun-*/scenario.json`,
+  the report destination
   is a durable path (missing parent directories are created on write), and
   the command runs in the original worktree while recreating fresh temporary
   `HOME` and XDG data/config/cache/state directories.
