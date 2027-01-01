@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.53.1](https://github.com/mcanevet/bevy_playtest/compare/bevy_playtest-v0.53.0...bevy_playtest-v0.53.1) - 2027-01-01
+
+### Other
+
+- ci Update Rust crate serde_json to 1.0.158 ([#379](https://github.com/mcanevet/bevy_playtest/pull/379))
+
 ## [0.53.0](https://github.com/mcanevet/bevy_playtest/compare/bevy_playtest-v0.52.2...bevy_playtest-v0.53.0) - 2026-12-27
 
 ### Added
