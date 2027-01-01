@@ -268,7 +268,7 @@ pub(crate) fn tk_resolve_leaf(
             match reflect_component.reflect(entity_ref) {
                 Some(component) => {
                     resolve_entity_numeric_path(component.as_reflect(), entity_ref, path)
-                        .or_else(&global_tier)
+                        .or_else(global_tier)
                 }
                 // Per-instance absence: the selector matched this
                 // entity in an EARLIER frame; this frame the marker
@@ -285,7 +285,7 @@ pub(crate) fn tk_resolve_leaf(
                         )
                     })
                     .and_then(|tf| reflect_numeric_path(tf, path, "component"))
-                    .or_else(&global_tier),
+                    .or_else(global_tier),
             }
         }
         Some(crate::enums::TargetSelector::WithComponentAny { names }) => {
@@ -349,7 +349,7 @@ pub(crate) fn tk_resolve_leaf(
                     })
                 })
                 .and_then(|tf| reflect_numeric_path(tf, path, "component"))
-                .or_else(&global_tier)
+                .or_else(global_tier)
                 .map_err(|e| {
                     if let Some(fe) = &first_err {
                         format!("{fe}; then the entity's Transform tiers: {e}")
