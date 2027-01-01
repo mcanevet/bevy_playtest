@@ -75,7 +75,8 @@ logs are retained.
   fixtures, capped at two concurrent games) excluding the explicitly
   labelled `thetawave_journey` trio, the flagless breakout UX pin, the
   synthetic-journey unrelated-ERROR regression variant, and the dedicated
-  **Thetawave real-game journey trio (non-required pilot)** step. That
+  **Thetawave real-game journey trio plus nomove control (non-required
+  pilot)** step. That
   step runs the reference-game pilot controls on thetawave's real
   entry and movement systems (`PlaytestProgress` numeric witness) plus
   the broken-movement control (`journey_nomove` fixture variant, built
