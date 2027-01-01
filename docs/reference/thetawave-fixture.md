@@ -41,8 +41,9 @@ game's actual `InputMap`s and that a driven action reaches
   pattern as the showcase games, except the remote is our fork
   because the port is ours. The fork also carries the game-owned
   `PlaytestProgress` journey witness (`src/playtest_witness.rs`) wired
-  into the real gameplay-entry and movement systems, plus the real-game
-  journey trio tests; see the PR6 pilot notes below.
+  into the real gameplay-entry and movement systems, the fixture-crate
+  `journey_nomove` broken-movement control feature, and the real-game
+  journey trio + control tests; see the PR6 pilot notes below.
 
 ### Stand-in assets (honesty statement)
 
@@ -108,18 +109,32 @@ surviving fetch regeneration):
     independent gating miss (the 9s and 10.5s deadlines differ, so the
     sound rule does not suppress it), no unrelated gating findings,
     available evidence, and a run reaching the last deadline.
+  - **nomove control** (fixture-crate feature `journey_nomove`, off in
+    the stock fixture — mirrors the synthetic `game_menu`
+    `journey_nomove` control) disables ONLY the real movement system's
+    velocity application; the input-consumption witness and the
+    `observe_consumed_movement` observation stay intact. The clean
+    journey's own scenario must then fail deterministically:
+    `GameFailure` with `first_unmet = resource_check @ moved`,
+    `entered` witnessed/held, no unrelated gating findings, available
+    evidence, and a run reaching the last deadline. Scheduled CI builds
+    a second cached fixture variant with this feature and runs the
+    control test in its own lane.
   - These scenarios use thetawave's **real** `OnEnter(AppStates::Game)`
     spawn path and real `player_movement_system` (game-owned
     `PlaytestProgress`, stage 0 boot / 1 entered / 2 moved after first
     consumed movement command displacement exceeds epsilon). They are
     not the synthetic `game_menu` extension (`journey_actor`).
-  - CI runs the trio in a **non-required scheduled** step
-    (`scheduled.yml`, log `scheduled-thetawave-trio.log`); it is not a
-    required check. The one-time broken-movement pilot evidence
-    (displacement-only disabled -> `first_unmet = resource_check @ moved`
-    with `entered` witnessed, then reverted) and the waived-inventory /
-    deferred-owner-rollout status are recorded in
-    not done here.
+  - CI runs the trio plus the nomove control in a **non-required
+    scheduled** step (`scheduled.yml`, log
+    `scheduled-thetawave-trio.log`); it is not a required check. The
+    waived-inventory / deferred-owner-rollout status is unchanged: the
+    owner-game rollout remains deferred.
+  - Changing the fixture: change the fork (branch `env-only-captures`),
+    commit, push, cut a new pinned SHA, re-pin `THETAWAVE_REV` in
+    `scripts/fetch_bevy_examples.sh`, and keep the two copies of
+    `tests/playtest.rs` byte-identical (the fetch script verifies this
+    loudly — see Maintenance rules below).
 
 Known honest limitation, asserted as fact rather than papered over:
 the reader snapshot freezes `lw_declared` at the first non-empty
@@ -167,7 +182,10 @@ cargo test --manifest-path fixtures/Cargo.toml \
 ```
 
 `--test-threads=1` is required: `run_scenario` is exclusive per
-process. Debug a scenario directly with
+process. Broken-movement control variant: build the same battery with
+`--features playtest,journey_nomove` (only the displacement is
+disabled; the clean journey's own scenario must then fail first on
+`moved`). Debug a scenario directly with
 `BEVY_PLAYTEST_SCENARIO=<scenario> cargo run --features playtest`.
 
 ## Maintenance rules

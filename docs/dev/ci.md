@@ -77,8 +77,12 @@ logs are retained.
   synthetic-journey unrelated-ERROR regression variant, and the dedicated
   **Thetawave real-game journey trio (non-required pilot)** step. That
   step runs the reference-game pilot controls on thetawave's real
-  entry and movement systems (`PlaytestProgress` numeric witness), with
-  its log uploaded as `scheduled-thetawave-trio.log`. It is non-required:
+  entry and movement systems (`PlaytestProgress` numeric witness) plus
+  the broken-movement control (`journey_nomove` fixture variant, built
+  alongside the stock variant in the fixture cache): the clean journey,
+  passive, wrong-key, and the nomove control failing first on `moved`
+  with `entered` witnessed, all logged to
+  `scheduled-thetawave-trio.log`. It is non-required:
   the owner-game rollout and required owner trio remain deferred.
 - `quarantined-features` — builds the default/core configuration to
   confirm it excludes quarantined features, builds the explicit opt-in

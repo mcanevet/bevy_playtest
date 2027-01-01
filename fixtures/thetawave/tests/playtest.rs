@@ -305,7 +305,10 @@ fn menu_idle_stall_is_deterministic() {}
 /// first button, Enter confirms; Enter joins and readies the keyboard
 /// player), then the real `player_movement_system` consumes held KeyD.
 /// `PlaytestProgress.stage` is game-owned and advanced only by the real
-/// `OnEnter(AppStates::Game)` spawn path and movement system.
+/// `OnEnter(AppStates::Game)` spawn path and movement system. Build the
+/// clean trio with `--features playtest` and the broken-movement control
+/// with `--features playtest,journey_nomove` (only the displacement is
+/// disabled; consumption/witness observation stays intact).
 #[cfg(feature = "playtest")]
 #[allow(dead_code)]
 mod thetawave_journey {
@@ -449,27 +452,14 @@ mod thetawave_journey {
             &["moved"]
         };
         let mut gating = 0;
-        for v in &report.violations {
-            if v.suppressed_by.is_some() {
-                continue;
-            }
+        for v in report.gating_violations() {
             if v.rule != "resource_check" || !expected_names.contains(&v.target.as_str()) {
-                let ctx = report.escalation_context;
-                if !bevy_playtest::report::__internal::is_violation_informational_public(
-                    v.rule.as_str(),
-                    v.phase.as_deref(),
-                    ctx.strict_warnings,
-                    ctx.require_surface,
-                    ctx.prelude_errors_gate,
-                ) {
-                    return Some(format!(
-                        "unrelated gating finding: {} @ {}",
-                        v.rule, v.target
-                    ));
-                }
-            } else {
-                gating += 1;
+                return Some(format!(
+                    "unrelated gating finding: {} @ {}",
+                    v.rule, v.target
+                ));
             }
+            gating += 1;
         }
         let expected_gating = if expected_first == "entered" { 2 } else { 1 };
         if gating != expected_gating {
@@ -480,6 +470,7 @@ mod thetawave_journey {
         None
     }
 
+    #[cfg(not(feature = "journey_nomove"))]
     #[test]
     fn thetawave_journey_clean_reaches_stage_two() {
         let report = run("journey", JOURNEY_SCENARIO);
@@ -507,6 +498,7 @@ mod thetawave_journey {
         );
     }
 
+    #[cfg(not(feature = "journey_nomove"))]
     #[test]
     fn thetawave_journey_passive_control_fails_first_on_entered() {
         let report = run("passive", PASSIVE_SCENARIO);
@@ -520,12 +512,39 @@ mod thetawave_journey {
         );
     }
 
+    #[cfg(not(feature = "journey_nomove"))]
     #[test]
     fn thetawave_journey_wrong_key_control_fails_first_on_entered() {
         let report = run("wrongkey", WRONG_KEY_SCENARIO);
         if let Some(problem) = control_problem(&report, "entered") {
             panic!("wrong-key control invalid: {problem}\n{report:?}");
         }
+        assert!(
+            report.frame_count >= 660,
+            "expected-failure run must reach the last deadline: {}",
+            report.frame_count
+        );
+    }
+
+    /// BROKEN-MOVEMENT CONTROL (fixture feature `journey_nomove`,
+    /// off in the stock fixture): the real movement system's velocity
+    /// application is disabled — the consumption witness and
+    /// `observe_consumed_movement` observation stay intact — so the
+    /// clean journey's own scenario must now fail FIRST on `moved`
+    /// with `entered` witnessed, no unrelated gating findings, and
+    /// evidence available. Mirrors the synthetic game_menu fixture's
+    /// `journey_nomove` control.
+    #[cfg(feature = "journey_nomove")]
+    #[test]
+    fn thetawave_journey_nomove_control_fails_first_on_moved() {
+        let report = run("nomove", JOURNEY_SCENARIO);
+        if let Some(problem) = control_problem(&report, "moved") {
+            panic!("nomove control invalid: {problem}\n{report:?}");
+        }
+        assert!(
+            witness_held(&report, "entered"),
+            "entered must be witnessed before the movement miss: {report:?}"
+        );
         assert!(
             report.frame_count >= 660,
             "expected-failure run must reach the last deadline: {}",
@@ -548,3 +567,8 @@ fn thetawave_journey_passive_control_fails_first_on_entered() {}
 #[test]
 #[ignore = "playtest feature inactive: self-dev-dependency stripped (e.g. cargo package). Run `cargo test --features playtest`."]
 fn thetawave_journey_wrong_key_control_fails_first_on_entered() {}
+
+#[cfg(not(feature = "playtest"))]
+#[test]
+#[ignore = "playtest feature inactive: self-dev-dependency stripped (e.g. cargo package). Run `cargo test --features playtest,journey_nomove`."]
+fn thetawave_journey_nomove_control_fails_first_on_moved() {}
