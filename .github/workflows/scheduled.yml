@@ -226,6 +226,7 @@ jobs:
         run: |
           cargo nextest run --locked --manifest-path fixtures/Cargo.toml --workspace --features playtest --test playtest --no-run
           cargo nextest run --locked --manifest-path fixtures/Cargo.toml --package fixture_game_menu --features playtest,journey_actor,journey_error --test playtest --no-run
+          cargo nextest run --locked --manifest-path fixtures/Cargo.toml --package fixture_thetawave --features playtest,journey_nomove --test playtest --no-run
           cargo test --locked --manifest-path fixtures/breakout/Cargo.toml --no-run
 
       - name: UX pin (flagless breakout cargo test)
@@ -242,10 +243,13 @@ jobs:
             | tee scheduled-fixtures.log
 
       # Non-required reference-game pilot coverage: thetawave's real
-      # entry and movement systems witnessed by PlaytestProgress. This is
-      # non-required and does not make the owner trio required; the
-      # owner-game rollout is deferred.
-      - name: Thetawave real-game journey trio (non-required pilot)
+      # entry and movement systems witnessed by PlaytestProgress, plus
+      # the broken-movement control (`journey_nomove` disables ONLY the
+      # movement displacement): clean journey, passive, wrong-key, and
+      # nomove — quartet-like coverage of the journey contract on the
+      # real game. This is non-required and does not make the owner
+      # trio required; the owner-game rollout is deferred.
+      - name: Thetawave real-game journey trio plus nomove control (non-required pilot)
         run: |
           set -o pipefail
           timeout 600 cargo nextest run --locked --manifest-path fixtures/Cargo.toml \
@@ -253,6 +257,11 @@ jobs:
             -E 'test(/^thetawave_journey::/)' \
             --profile scheduled --config-file .config/nextest.toml --test-threads 1 \
             | tee scheduled-thetawave-trio.log
+          timeout 600 cargo nextest run --locked --manifest-path fixtures/Cargo.toml \
+            --package fixture_thetawave --features playtest,journey_nomove --test playtest \
+            -E 'test(/^thetawave_journey_nomove/)' \
+            --profile scheduled --config-file .config/nextest.toml --test-threads 1 \
+            | tee -a scheduled-thetawave-trio.log
 
       - name: Synthetic journey unrelated-ERROR regression
         run: |
