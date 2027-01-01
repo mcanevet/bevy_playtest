@@ -95,7 +95,7 @@ surviving fetch regeneration):
   - the intent-tap observes the driven action fire;
   - reconcile grades at least one binding
     `manager_pipeline_ok` when driven.
-- **Real-game journey trio (PR6 reference-game pilot)** — scripted
+- **Real-game journey trio + nomove control (PR6 reference-game pilot)** — scripted
   scenarios read the numeric game-owned `PlaytestProgress.stage` via
   `resource_check` (`entered` = stage >= 1, `moved` = stage >= 2):
   - **journey** drives thetawave's own menu actions (ArrowDown selects,
