@@ -461,7 +461,7 @@ mod thetawave_journey {
             }
             gating += 1;
         }
-        let expected_gating = if expected_first == "entered" { 2 } else { 1 };
+        let expected_gating = expected_names.len();
         if gating != expected_gating {
             return Some(format!(
                 "expected {expected_gating} independent gating expectation(s), got {gating}"

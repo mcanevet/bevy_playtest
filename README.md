@@ -230,8 +230,10 @@ regenerated from a full `workflow_dispatch` run at merge commit 2169f3e
 (2027-01-02): 7/42 oracle, 2/2 authored registered scenarios, 9/42
 combined recall; every generic-oracle catch is of the NaN/panic/
 system-error class, and every behavioral/logic bug escaped the generic
-oracle. The misses (8 `oracle_gap`, 3 `exploration_gap`, 23
-`indeterminate`, 1 `starved`) and the recall levers they expose are
+oracle. The misses of the generic-oracle battery (8 `oracle_gap`, 3
+`exploration_gap`, 23 `indeterminate`, 1 `starved` — two of them, the
+`demon_stack` targets, are caught by their authored scenarios) and the
+recall levers they expose are
 detailed in [the oracle benchmark](benchmark/README.md). This recall is
 measured on the benchmark fixtures and planted bugs only — not a measure
 of sensitivity or false-alarm probability on other games. The historical

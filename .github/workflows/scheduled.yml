@@ -259,7 +259,7 @@ jobs:
             | tee scheduled-thetawave-trio.log
           timeout 600 cargo nextest run --locked --manifest-path fixtures/Cargo.toml \
             --package fixture_thetawave --features playtest,journey_nomove --test playtest \
-            -E 'test(/^thetawave_journey_nomove/)' \
+            -E 'test(/^thetawave_journey::thetawave_journey_nomove/)' \
             --profile scheduled --config-file .config/nextest.toml --test-threads 1 \
             | tee -a scheduled-thetawave-trio.log
 
