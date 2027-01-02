@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.53.2](https://github.com/mcanevet/bevy_playtest/compare/bevy_playtest-v0.53.1...bevy_playtest-v0.53.2) - 2027-01-02
+
+### Other
+
+- regenerate benchmark baselines from full dispatch run ([#385](https://github.com/mcanevet/bevy_playtest/pull/385))
+
 ## [0.53.1](https://github.com/mcanevet/bevy_playtest/compare/bevy_playtest-v0.53.0...bevy_playtest-v0.53.1) - 2027-01-01
 
 ### Other
