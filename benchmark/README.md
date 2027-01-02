@@ -126,7 +126,10 @@ shape as `evaluate.yml`) and upload artifacts only.
 The committed baselines were regenerated from workflow_dispatch run
 53263575838 (merge commit 2169f3e, 2027-01-02, 20 seeds × 5,000
 frames). Measured recall: **7/42** oracle, **2/2** authored registered
-scenarios (`demon_stack`), **9/42** combined. The 35 misses classify as
+scenarios (`demon_stack`), **9/42** combined. The 35 misses (misses of
+the generic-oracle battery: two of them, the `demon_stack` targets, are
+caught by their authored scenarios — see `caught_by_authored` below)
+classify as
 8 `oracle_gap`, 3 `exploration_gap`, 23 `indeterminate` and 1 `starved`
 (`loading_screen/unload_leaks_level_entities`, hit by the 240 s
 wall-clock kill switch on all 20 seeds). Every generic-oracle catch is
