@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [0.53.3](https://github.com/mcanevet/bevy_playtest/compare/bevy_playtest-v0.53.2...bevy_playtest-v0.53.3) - 2027-01-02
+
+### Fixed
+
+- make the scheduled nomove filter match the real test path ([#387](https://github.com/mcanevet/bevy_playtest/pull/387))
+
 ## [0.53.2](https://github.com/mcanevet/bevy_playtest/compare/bevy_playtest-v0.53.1...bevy_playtest-v0.53.2) - 2027-01-02
 
 ### Other
