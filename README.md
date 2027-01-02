@@ -225,15 +225,21 @@ every strict JSON example in the reference docs is parsed and
 validated against the current grammar in CI, so those examples
 cannot rot silently.
 
-The committed [oracle benchmark](benchmark/README.md) is historical:
-its 14/40 (10/35 excluding the harness's own litmus fixture) recall
-figure is attributed to revision 2b29995, not to current behavior, and
-some current manifest bugs/scenarios have no baseline measurement yet.
-Not a measure of current sensitivity or of false-alarm probability on
-other games. The v0.52 external-game validation evidence measures
-clean-control/false alarms only; detection recall remains historical and
-needs benchmark regeneration via the expensive `workflow_dispatch`
-workflow run. See the [oracle benchmark](benchmark/README.md) for the
+The committed [oracle benchmark](benchmark/README.md) baselines were
+regenerated from a full `workflow_dispatch` run at merge commit 2169f3e
+(2027-01-02): 7/42 oracle, 2/2 authored registered scenarios, 9/42
+combined recall; every generic-oracle catch is of the NaN/panic/
+system-error class, and every behavioral/logic bug escaped the generic
+oracle. The misses (8 `oracle_gap`, 3 `exploration_gap`, 23
+`indeterminate`, 1 `starved`) and the recall levers they expose are
+detailed in [the oracle benchmark](benchmark/README.md). This recall is
+measured on the benchmark fixtures and planted bugs only — not a measure
+of sensitivity or false-alarm probability on other games. The historical
+14/40 (10/35 excluding the harness's own litmus fixture) recall figure
+is attributed to revision 2b29995 and is no longer the committed
+baseline. The v0.52 external-game validation evidence measures
+clean-control/false alarms only; it is separate from this recall
+measurement. See the [oracle benchmark](benchmark/README.md) for the
 durable evidence boundaries and missed-bug classifications.
 
 ## Going further

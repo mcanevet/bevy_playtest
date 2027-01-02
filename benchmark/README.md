@@ -123,16 +123,26 @@ until the full 20-seed workflow dispatch run is done and its combined
 reports are committed separately. PR runs use the quick 2-seed path (same
 shape as `evaluate.yml`) and upload artifacts only.
 
-`baseline/demon_stack.json` still reflects a snapshot that predates the
-newer `demon_stack` bugs/scenarios (`solve_record_never_written`,
-`aura_motion_blend_inverted`), so those have no baseline measurement yet.
-More generally, some current manifest bugs/scenarios are absent from the
-committed baselines until the full `workflow_dispatch` run is regenerated.
-The historical 14/40 (10/35 excluding the litmus fixture) recall figure is
-attributed to revision 2b29995 and is not current recall. The v0.52
-validation evidence measures clean-control/false alarms, not detection
-recall; refreshing recall requires regenerating the baselines via the
-expensive `workflow_dispatch` benchmark run.
+The committed baselines were regenerated from workflow_dispatch run
+53263575838 (merge commit 2169f3e, 2027-01-02, 20 seeds × 5,000
+frames). Measured recall: **7/42** oracle, **2/2** authored registered
+scenarios (`demon_stack`), **9/42** combined. The 35 misses classify as
+8 `oracle_gap`, 3 `exploration_gap`, 23 `indeterminate` and 1 `starved`
+(`loading_screen/unload_leaks_level_entities`, hit by the 240 s
+wall-clock kill switch on all 20 seeds). Every generic-oracle catch is
+of the NaN/panic/system-error class (`finite_transforms`, `panic`,
+`system_error`) — every behavioral/logic bug escaped the generic
+oracle, and the indeterminate majority is dominated by state-trace
+non-exposure (23 of 23 have honest `unmeasurable` reach declarations),
+which is the biggest recall lever. The clean control produced zero
+gating false alarms across all 8 fixtures × 20 seeds;
+informational-only noise (never gating, never scored) is visible in the
+reports (`desk_toy`/`game_menu` `app_exit`, thetawave tonemapping
+`log_warn`). The `demon_stack` authored scenarios caught both their
+targets on all 20 seeds (`response` median first-finding frame 210,
+`tracks` frame 0). The historical 14/40 (10/35 excluding the litmus
+fixture) recall figure remains attributed to revision 2b29995 and is no
+longer the committed baseline.
 
 ## Adding a planted bug
 
